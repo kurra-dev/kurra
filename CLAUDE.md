@@ -6,94 +6,124 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 cachegate is a SaaS platform for artifact and package/dependency management
 across modern software supply chains: a caching pull-through gateway in
-front of upstream package registries (npm, PyPI, Maven, Docker/OCI, Go
-modules, ...), with integrated AI-assisted risk scoring, security scanning,
-and compliance policy enforcement, aimed at helping companies detect and
-mitigate supply-chain attacks.
+front of upstream package registries, with security scanning and
+compliance controls built in, aimed at helping companies detect and
+mitigate supply-chain attacks. Full product scope and the phased roadmap
+live in `docs/PRODUCT.md` — read that before extending this beyond what's
+described here.
 
-This is an early-stage scaffold: the HTTP server, storage, and
-scan/policy/ai interfaces exist; only the npm adapter has a real (minimal)
-upstream fetch implementation; there is no database, auth, or
-multi-tenancy yet. Expect to be building most of this from the ground up
-rather than extending mature subsystems.
+**Current state (Milestone 1A of Phase 1 — "core platform + npm/PyPI/NuGet
+end-to-end")**: a working multi-tenant caching gateway. npm, PyPI, and
+NuGet are fully wired — auth, caching, and usage metering all work
+end-to-end for these three. Security scanning, compliance policy
+enforcement, SSO, self-hosted packaging, and the remaining six ecosystems
+(Go modules, Cargo, Maven, Docker/OCI, Helm, Terraform) are not built yet —
+see `docs/PRODUCT.md` for that roadmap.
 
 ## Commands
 
 ```sh
-make run    # go run ./cmd/cachegate — starts the API server on :8080
-make build  # bin/cachegate
-make test   # go test ./...
-make fmt    # gofmt -l -w .
-make vet    # go vet ./...
+make dev-db      # starts local PostgreSQL (docker compose) — required before `make run`
+make run         # go run ./cmd/cachegate — starts the API server on :8080
+make build       # bin/cachegate
+make test        # go test ./...        (Postgres-backed tests self-skip without a DB)
+make test-db     # runs the Postgres-backed integration tests against dev-db
+make fmt         # gofmt -l -w .
+make vet         # go vet ./...
+make dev-db-down # stops the local PostgreSQL container
 ```
 
 Single test / single package:
 
 ```sh
-go test ./internal/policy/...
-go test ./internal/policy/ -run TestSeverityThreshold
+go test ./internal/cache/...
+go test ./internal/cache/ -run TestGatewayFetch_MissThenHit
 ```
 
-`make lint` runs `golangci-lint`, which is not installed in this
-environment — install it first (https://golangci-lint.run) or rely on
-`make vet` + `make fmt`.
+`make lint` runs `golangci-lint`, not installed in this environment —
+install it first (https://golangci-lint.run) or rely on `make vet` + `make fmt`.
 
-The module has zero external dependencies (stdlib only) by design — see
-Conventions below before adding one.
+On first run against an empty database, the server bootstraps a default
+tenant/project and prints an admin API token once to stdout (see
+`cmd/cachegate/main.go`'s `bootstrap`) — save it, there is no way to
+retrieve it again. Every request, including the admin API, requires this
+(or a token minted from it) as a bearer token or HTTP Basic password —
+there is no session/cookie login (see Architecture below).
 
 ## Architecture
 
-The core request flow for a package fetch (partially implemented — see
-Status above) chains through five packages, each defined by an interface so
-implementations can be swapped or added independently:
+Request flow for a package fetch:
 
-1. **`internal/api`** — resolves the ecosystem + artifact path from the
-   incoming HTTP request, looks up the matching adapter via
-   `internal/registry.Manager`, and will route ecosystem-specific traffic
-   (`/npm/`, `/pypi/simple/`, `/v2/` for OCI, ...) to it. Currently only
-   exposes `/healthz`.
-2. **`internal/registry`** — defines `Adapter` (one per package ecosystem)
-   and `Manager` (routes an ecosystem name to its adapter). An adapter only
-   knows how to talk to its upstream registry; it does not touch the cache
-   itself. `internal/registry/npm` is the reference implementation new
-   ecosystem adapters (`pypi`, `maven`, `docker`, ...) should mirror.
-3. **`internal/storage`** — `Store` is the blob storage abstraction
-   (content-addressed-ish, keyed by `registry.Artifact.CacheKey()`).
-   `internal/storage/localfs` is the only implementation (local disk); a
-   production object-storage backend is expected to be added as a sibling
-   package implementing the same interface.
-4. **`internal/scan`** + **`internal/ai`** — `scan.Scanner` inspects
-   fetched artifact bytes and produces `scan.Finding`s (vulnerabilities,
-   license issues, SBOM data). `ai.RiskScorer` is meant to contribute
-   AI-derived findings (anomalous releases, typosquat scoring, natural
-   language policy queries) into the same `scan.Report`. Neither has a real
-   implementation yet — only the interfaces.
-5. **`internal/policy`** — `Evaluator` turns a `scan.Report` into an
-   `Allow` / `Quarantine` / `Block` `Verdict`. `SeverityThreshold` is the
-   only implementation: a simple max-severity cutoff standing in for
-   per-tenant compliance rule sets (license allow-lists, org-specific
-   supply-chain rules) that are expected to become swappable per-tenant
-   Evaluators later (a Rego/OPA-backed one is a likely direction).
+1. `internal/api`'s `withAuth` middleware (`auth_middleware.go`) resolves
+   the bearer token — or HTTP Basic password, which is what `pip` sends —
+   to an `auth.Principal` via `auth.TokenStore`.
+2. The matching ecosystem handler (`npm.go` / `pypi.go` / `nuget.go`)
+   parses the request into a `registry.Artifact`. Ecosystem routes mimic
+   each upstream registry's own URL scheme (npm's `/-/` tarball
+   convention, PyPI's simple-index JSON, NuGet's v3-flatcontainer), so
+   existing package-manager tooling only needs a registry-URL config
+   change to point at cachegate.
+3. **Metadata is proxied live and rewritten, not cached**: a package's
+   metadata document (npm's package doc, PyPI's simple index, NuGet's
+   service index) is fetched fresh from upstream on every request, with
+   the URLs inside it rewritten to point back at cachegate — otherwise the
+   client would fetch the actual files directly from the upstream
+   registry and bypass the cache. **Binary artifacts go through
+   `internal/cache.Gateway.Fetch`**, which is what's actually cached.
+4. `cache.Gateway` checks `storage.Store` for a hit (storage keys are
+   tenant/project-scoped by `internal/cache`, not by `registry.Artifact`
+   itself — the adapter interface stays ecosystem-pure). On a miss it
+   calls the ecosystem's `registry.Adapter.Fetch`, writes the full
+   response to storage, then serves from storage. It fetches fully into
+   storage before serving back rather than streaming through — see the
+   comment atop `internal/cache/cache.go` for why (correctness over
+   latency for this milestone).
+5. `internal/api`'s `serveArtifact` (`gateway.go`) streams the result to
+   the client and records usage (`internal/usage.Recorder`) with the
+   actual bytes transferred and whether it was a hit.
 
-**`internal/audit`** sits alongside this chain rather than in it: every
-fetch and policy verdict should be recorded via `audit.Logger`, since
-compliance audit trails are a core product requirement, not an
-afterthought. It currently only logs structured JSON to stdout via
-`log/slog` — it needs a durable sink (e.g. a Postgres table or shipped
-off-host) before it's meaningful for compliance use, so don't treat the
-current stdout logging as sufficient when building real audit features.
+**Admin API** (`admin.go`, RBAC-checked via `rbac.go`) manages
+projects/tokens/usage under a tenant. RBAC only gates the admin API — the
+ecosystem fetch path is gated purely by token validity, matching how CI
+systems actually use it. There is no HTTP endpoint to create a *new*
+tenant (see `docs/PRODUCT.md`'s "self-serve signup deferred" — the only
+tenant most deployments need is created by `bootstrap` in `main.go`).
 
-**`internal/config`** loads everything from `CACHEGATE_*` env vars with
-local-dev defaults (`config.Load()`), no config file parsing.
+**Data layer**: `internal/db` holds the PostgreSQL connection and a small
+hand-rolled migration runner (`migrations/*.sql` via `go:embed`, tracked
+in `schema_migrations` — no migration framework dependency).
+`internal/tenancy`, `internal/auth`, and `internal/usage` each follow the
+interface-in-package-root / implementation-in-`postgres`-subpackage
+pattern (mirroring `storage.Store` / `storage/localfs`): the interface has
+no PostgreSQL in it, so it's mockable without a real database, which is
+what `internal/cache`'s tests rely on (`storage/localfs` + a fake
+`registry.Adapter`, no network or DB needed).
+
+**`internal/scan`, `internal/policy`, `internal/ai`** — interfaces only,
+not wired into the request path yet. `scan.Scanner` will inspect fetched
+bytes and produce findings; `policy.Evaluator` will turn a `scan.Report`
+into an allow/quarantine/block verdict; `ai.RiskScorer` will contribute
+AI-derived findings. This is Phase 2/3 work per `docs/PRODUCT.md`.
+
+**`internal/audit`** still only logs structured JSON to stdout — a
+durable sink is Phase 3 work, not this milestone's.
 
 ## Conventions
 
-- Everything under `internal/` — this is a single deployable service, not a
-  library others import.
+- Everything under `internal/` — this is a single deployable service, not
+  a library others import.
 - Adding a package ecosystem = a new `internal/registry/<name>` package
-  implementing `registry.Adapter`, registered in `cmd/cachegate/main.go`
-  next to `npm.New()`.
-- The module intentionally has no dependencies beyond the Go standard
-  library so the scaffold builds and tests fully offline. Real scanning,
-  AI, and database backends will need third-party packages eventually —
-  that's expected — but keep unrelated additions dependency-free.
+  implementing `registry.Adapter` (the upstream fetch, ecosystem-pure) plus
+  a new `internal/api/<name>.go` (protocol translation: parse the request
+  into a `registry.Artifact`, proxy+rewrite metadata live, call
+  `serveArtifact` for binary content) — see `npm.go` / `pypi.go` /
+  `nuget.go` for the shape to follow. Register the adapter in
+  `cmd/cachegate/main.go` and add its routes in `internal/api/router.go`.
+- Every tenant-scoped table/type carries a `tenant_id` / `TenantID` from
+  the start (shared-schema multi-tenancy — see `docs/PRODUCT.md`).
+  Retrofitting this later is far more expensive than including it now.
+- The module is no longer dependency-free — `internal/db` added
+  `github.com/jackc/pgx/v5`, the first external dependency, deliberately:
+  see the package comment in `internal/db/db.go`. Keep additions beyond
+  that intentional; this still isn't a place to reach for a dependency
+  where the standard library is a short path away.

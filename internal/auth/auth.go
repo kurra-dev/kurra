@@ -1,0 +1,82 @@
+// Package auth handles bearer-token authentication for both the ecosystem
+// fetch path and the admin API — see the product scope doc's Phase 1 plan for why
+// there's no session/password login yet. Tokens are opaque random strings;
+// only a hash is ever persisted, so a leaked database dump can't be
+// replayed as a live token.
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/therealgambo/cachegate/internal/tenancy"
+)
+
+// tokenPrefix marks cachegate tokens recognizably — similar to GitHub's
+// "ghp_" or Stripe's "sk_" — which helps secret-scanning tools catch a
+// stray token committed to a repo.
+const tokenPrefix = "cg_"
+
+// ErrInvalidToken is returned when a presented token doesn't match any
+// live (non-revoked) token.
+var ErrInvalidToken = errors.New("auth: invalid or revoked token")
+
+// Principal is the authenticated identity attached to a request's context
+// after a successful token verification.
+type Principal struct {
+	TenantID  string
+	ProjectID string // empty means the token is tenant-wide
+	UserID    string // empty for tokens not attributed to a user (e.g. the bootstrap token)
+	Role      tenancy.Role
+}
+
+// Token is an issued API token. Plaintext is only ever populated by
+// CreateToken's return value — it is never stored or retrievable again.
+type Token struct {
+	ID        string
+	TenantID  string
+	ProjectID string
+	Name      string
+	Role      tenancy.Role
+	Plaintext string
+	CreatedAt time.Time
+}
+
+// TokenStore issues, verifies, and revokes API tokens.
+type TokenStore interface {
+	// CreateToken mints a new token. projectID may be empty for a
+	// tenant-wide token; createdBy may be empty for tokens not attributed
+	// to a user (the bootstrap admin token).
+	CreateToken(ctx context.Context, tenantID, projectID, name string, role tenancy.Role, createdBy string) (Token, error)
+
+	// VerifyToken resolves a presented plaintext token to a Principal, or
+	// ErrInvalidToken if it doesn't match a live token.
+	VerifyToken(ctx context.Context, plaintext string) (Principal, error)
+
+	// RevokeToken revokes token id, scoped to tenantID so a token from one
+	// tenant can't be used to revoke another tenant's token by guessing its ID.
+	RevokeToken(ctx context.Context, tenantID, id string) error
+}
+
+// GenerateToken returns a new random plaintext token and its storage hash.
+func GenerateToken() (plaintext string, hash []byte, err error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", nil, fmt.Errorf("auth: generate token: %w", err)
+	}
+	plaintext = tokenPrefix + hex.EncodeToString(raw)
+	return plaintext, HashToken(plaintext), nil
+}
+
+// HashToken returns the stored form of a plaintext token. Verification
+// re-hashes the presented token and compares hashes rather than storing
+// plaintext.
+func HashToken(plaintext string) []byte {
+	sum := sha256.Sum256([]byte(plaintext))
+	return sum[:]
+}

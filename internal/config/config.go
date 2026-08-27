@@ -19,6 +19,10 @@ type Config struct {
 	// Environment is a free-form deployment label (e.g. "dev", "staging",
 	// "prod") surfaced in logs and health checks.
 	Environment string
+
+	// DatabaseURL is a standard PostgreSQL connection string. The default
+	// matches deploy/docker-compose.dev.yml for local development.
+	DatabaseURL string
 }
 
 // Load reads configuration from environment variables, applying defaults
@@ -28,6 +32,7 @@ func Load() Config {
 		Addr:        getEnv("CACHEGATE_ADDR", ":8080"),
 		StorageRoot: getEnv("CACHEGATE_STORAGE_ROOT", "./data"),
 		Environment: getEnv("CACHEGATE_ENV", "dev"),
+		DatabaseURL: getEnv("CACHEGATE_DATABASE_URL", "postgres://cachegate:cachegate@localhost:5432/cachegate?sslmode=disable"),
 	}
 }
 

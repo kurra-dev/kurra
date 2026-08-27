@@ -9,46 +9,62 @@ companies detect and mitigate software supply-chain attacks.
 
 ## Status
 
-Early scaffold. The HTTP server, storage, and policy/scan/ai interfaces
-exist; only the npm adapter has a (minimal) upstream fetch implementation,
-and there is no persistent database, auth, or multi-tenancy yet.
+**Milestone 1A of Phase 1** ("core platform + npm/PyPI/NuGet end-to-end")
+is working: multi-tenant auth, RBAC, usage metering, and a real
+pull-through cache for npm, PyPI, and NuGet. Security scanning, compliance
+policy enforcement, SSO, self-hosted packaging, and the remaining six
+ecosystems aren't built yet.
 
 Product scope and phased roadmap are defined in
-the product scope doc — start there for what's planned
-(nine target ecosystems, hybrid cloud/self-hosted deployment, phased
-compliance rollout) before extending the scaffold.
+the product scope doc; the current architecture (what's
+actually wired up vs. still just an interface) is in
+[`CLAUDE.md`](CLAUDE.md).
 
 ## Quickstart
 
 ```sh
-make run   # starts the API server on :8080
+make dev-db          # starts local PostgreSQL
+make run             # starts the API server on :8080; prints a one-time
+                      # admin token on first run against an empty database
 curl localhost:8080/healthz
 ```
 
+Every other route needs that token as a bearer token (or, for tools like
+`pip` that only speak HTTP Basic, as the Basic auth password):
+
 ```sh
-make test  # go test ./...
-make build # bin/cachegate
+curl -H "Authorization: Bearer <token>" localhost:8080/npm/left-pad
+```
+
+```sh
+make test    # go test ./...        (Postgres-backed tests self-skip without dev-db)
+make test-db # runs those tests against dev-db
+make build   # bin/cachegate
 ```
 
 ## Architecture
 
-Request flow for a package fetch (target design; only partially wired up):
+Request flow for a package fetch:
 
-1. `internal/api` resolves the ecosystem + artifact path from the incoming
-   request and looks up the matching adapter via `internal/registry`.
-2. The adapter (`internal/registry/npm`, and future `pypi`, `maven`,
-   `docker`, ...) checks `internal/storage` for a cached copy. On a cache
-   miss, it fetches from the upstream registry.
-3. The fetched artifact is streamed through `internal/scan` (vulnerability
-   lookups, SBOM generation, license detection, AI risk scoring via
-   `internal/ai`) and the results are handed to `internal/policy`, which
-   returns an allow / quarantine / block verdict.
-4. `internal/audit` records the fetch and verdict regardless of outcome.
-5. Allowed artifacts are written to `internal/storage` and served.
+1. `internal/api`'s auth middleware resolves the request's bearer/Basic
+   token to a tenant/project via `internal/auth`.
+2. The ecosystem's handler (`internal/api/npm.go` etc.) parses the request
+   and, for metadata, proxies it live from upstream with URLs rewritten to
+   point back at cachegate. Binary artifacts go through
+   `internal/cache.Gateway`.
+3. `cache.Gateway` checks `internal/storage` for a tenant-scoped cache hit;
+   on a miss it fetches via the matching `internal/registry.Adapter`,
+   writes to storage, then serves.
+4. Usage (`internal/usage`) is recorded with the actual bytes transferred
+   and whether it was a hit.
 
-Each of these is a Go interface (`storage.Store`, `registry.Adapter`,
-`scan.Scanner`, `policy.Evaluator`, `ai.RiskScorer`) so ecosystems and
-backends can be added independently: a new package manager is a new
-`internal/registry/<ecosystem>` package implementing `registry.Adapter`; a
-new storage backend implements `storage.Store`; a new compliance rule set
-implements `policy.Evaluator`.
+Security scanning (`internal/scan`), compliance policy (`internal/policy`),
+and AI-assisted risk scoring (`internal/ai`) are defined as interfaces but
+not yet wired into this flow — see the product scope doc's Phase 2/3.
+
+Each layer is a Go interface so ecosystems and backends can be added
+independently: a new package manager is a new `internal/registry/<name>`
+package implementing `registry.Adapter` plus a new
+`internal/api/<name>.go` for protocol translation (see `CLAUDE.md` for the
+exact pattern to follow); a new storage backend implements
+`storage.Store`; a new compliance rule set implements `policy.Evaluator`.
