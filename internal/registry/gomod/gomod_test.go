@@ -1,0 +1,86 @@
+package gomod
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/therealgambo/cachegate/internal/registry"
+)
+
+func TestAdapterFetch_OK(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/github.com/pkg/errors/@v/v0.9.1.zip" {
+			t.Errorf("unexpected upstream path: %s", r.URL.Path)
+		}
+		w.Write([]byte("zip-bytes"))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	art := registry.Artifact{Ecosystem: "go", Name: "github.com/pkg/errors", Version: "v0.9.1", Path: "zip"}
+	rc, err := a.Fetch(context.Background(), art)
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	defer rc.Close()
+
+	body, err := io.ReadAll(rc)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	if string(body) != "zip-bytes" {
+		t.Fatalf("unexpected body: %q", body)
+	}
+}
+
+func TestAdapterFetch_EscapedModulePathPassedThrough(t *testing.T) {
+	// Uppercase letters in a module path arrive from the go tool already
+	// escaped ("!"+lowercase) — the adapter must not re-escape them.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/github.com/!azure/azure-sdk-for-go/@v/v1.0.0.info" {
+			t.Errorf("unexpected upstream path: %s", r.URL.Path)
+		}
+		w.Write([]byte(`{"Version":"v1.0.0"}`))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	art := registry.Artifact{Ecosystem: "go", Name: "github.com/!azure/azure-sdk-for-go", Version: "v1.0.0", Path: "info"}
+	rc, err := a.Fetch(context.Background(), art)
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	rc.Close()
+}
+
+func TestAdapterFetch_UpstreamError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	art := registry.Artifact{Name: "does-not-exist", Version: "v0.0.0", Path: "mod"}
+	if _, err := a.Fetch(context.Background(), art); err == nil {
+		t.Fatal("expected an error for a non-200 upstream response")
+	}
+}
+
+func TestName(t *testing.T) {
+	if (&Adapter{}).Name() != "go" {
+		t.Fatal(`expected ecosystem name "go"`)
+	}
+}
+
+func TestNew(t *testing.T) {
+	a := New()
+	if a.Upstream != defaultUpstream {
+		t.Fatalf("expected default upstream %q, got %q", defaultUpstream, a.Upstream)
+	}
+	if a.Client != http.DefaultClient {
+		t.Fatal("expected New to use http.DefaultClient")
+	}
+}

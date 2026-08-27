@@ -1,0 +1,165 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/therealgambo/cachegate/internal/auth"
+	"github.com/therealgambo/cachegate/internal/cache"
+	"github.com/therealgambo/cachegate/internal/registry"
+	mavenreg "github.com/therealgambo/cachegate/internal/registry/maven"
+	"github.com/therealgambo/cachegate/internal/storage/localfs"
+	"github.com/therealgambo/cachegate/internal/usage"
+)
+
+func TestMavenParsePath(t *testing.T) {
+	cases := []struct {
+		path        string
+		wantName    string
+		wantVersion string
+		wantOK      bool
+	}{
+		{"com/google/code/gson/gson/2.10.1/gson-2.10.1.jar", "com.google.code.gson:gson", "2.10.1", true},
+		{"com/google/code/gson/gson/2.10.1/gson-2.10.1.jar.sha1", "com.google.code.gson:gson", "2.10.1", true},
+		{"junit/junit/4.13.2/junit-4.13.2.pom", "junit:junit", "4.13.2", true},
+		{"too/short.jar", "", "", false},
+		{"", "", "", false},
+	}
+	for _, c := range cases {
+		name, version, ok := mavenParsePath(c.path)
+		if ok != c.wantOK || name != c.wantName || version != c.wantVersion {
+			t.Errorf("mavenParsePath(%q) = (%q, %q, %v), want (%q, %q, %v)",
+				c.path, name, version, ok, c.wantName, c.wantVersion, c.wantOK)
+		}
+	}
+}
+
+func TestMavenIsMetadataPath(t *testing.T) {
+	cases := []struct {
+		path string
+		want bool
+	}{
+		{"com/google/code/gson/gson/maven-metadata.xml", true},
+		{"com/google/code/gson/gson/maven-metadata.xml.sha1", true},
+		{"com/google/code/gson/gson/maven-metadata.xml.md5", true},
+		{"com/google/code/gson/gson/2.10.1/gson-2.10.1.jar", false},
+		{"com/google/code/gson/gson/2.10.1/maven-metadata.xml", true}, // per-version snapshot metadata
+	}
+	for _, c := range cases {
+		if got := mavenIsMetadataPath(c.path); got != c.want {
+			t.Errorf("mavenIsMetadataPath(%q) = %v, want %v", c.path, got, c.want)
+		}
+	}
+}
+
+// fakeUsageStore discards RecordRequest calls; only Recorder is exercised
+// by serveArtifact, so TenantUsage is never actually called here.
+type fakeUsageStore struct{}
+
+func (fakeUsageStore) RecordRequest(ctx context.Context, tenantID, projectID, ecosystem string, bytes int64, hit bool) error {
+	return nil
+}
+func (fakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage.Counters, error) {
+	return nil, nil
+}
+
+func withTestPrincipal(r *http.Request) *http.Request {
+	p := auth.Principal{TenantID: "t1", ProjectID: "p1"}
+	return r.WithContext(context.WithValue(r.Context(), principalKey{}, p))
+}
+
+func TestMavenHandler_MetadataLiveProxied(t *testing.T) {
+	var upstreamCalls int
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalls++
+		w.Header().Set("Content-Type", "text/xml")
+		w.Write([]byte("<metadata/>"))
+	}))
+	defer upstream.Close()
+
+	orig := mavenUpstream
+	mavenUpstream = upstream.URL
+	defer func() { mavenUpstream = orig }()
+
+	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: fakeUsageStore{}}
+	handler := mavenHandler(deps)
+
+	for i := 0; i < 2; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/maven/com/google/code/gson/gson/maven-metadata.xml", nil)
+		req.SetPathValue("path", "com/google/code/gson/gson/maven-metadata.xml")
+		req = withTestPrincipal(req)
+		rec := httptest.NewRecorder()
+		handler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("request %d: status = %d, want 200", i, rec.Code)
+		}
+		if body := rec.Body.String(); body != "<metadata/>" {
+			t.Fatalf("request %d: body = %q", i, body)
+		}
+	}
+
+	if upstreamCalls != 2 {
+		t.Fatalf("expected metadata to be live-proxied on every request, got %d upstream calls", upstreamCalls)
+	}
+}
+
+func TestMavenHandler_ArtifactCachedThroughGateway(t *testing.T) {
+	var upstreamCalls int
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalls++
+		w.Write([]byte("jar-bytes"))
+	}))
+	defer upstream.Close()
+
+	adapter := &mavenreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}}
+	handler := mavenHandler(deps)
+
+	const path = "com/google/code/gson/gson/2.10.1/gson-2.10.1.jar"
+	var lastBody string
+	for i := 0; i < 2; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/maven/"+path, nil)
+		req.SetPathValue("path", path)
+		req = withTestPrincipal(req)
+		rec := httptest.NewRecorder()
+		handler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
+		}
+		lastBody = rec.Body.String()
+	}
+
+	if lastBody != "jar-bytes" {
+		t.Fatalf("unexpected body: %q", lastBody)
+	}
+	if upstreamCalls != 1 {
+		t.Fatalf("expected the second request to be a cache hit (1 upstream call), got %d", upstreamCalls)
+	}
+}
+
+func TestMavenHandler_RejectsPathTraversal(t *testing.T) {
+	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: fakeUsageStore{}}
+	handler := mavenHandler(deps)
+
+	req := httptest.NewRequest(http.MethodGet, "/maven/../../etc/passwd", nil)
+	req.SetPathValue("path", "../../etc/passwd")
+	req = withTestPrincipal(req)
+	rec := httptest.NewRecorder()
+	handler(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+}

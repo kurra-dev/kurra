@@ -15,9 +15,14 @@ import (
 	"github.com/therealgambo/cachegate/internal/config"
 	"github.com/therealgambo/cachegate/internal/db"
 	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/cachegate/internal/registry/cargo"
+	"github.com/therealgambo/cachegate/internal/registry/gomod"
+	"github.com/therealgambo/cachegate/internal/registry/maven"
 	"github.com/therealgambo/cachegate/internal/registry/npm"
 	"github.com/therealgambo/cachegate/internal/registry/nuget"
+	"github.com/therealgambo/cachegate/internal/registry/oci"
 	"github.com/therealgambo/cachegate/internal/registry/pypi"
+	"github.com/therealgambo/cachegate/internal/registry/terraform"
 	"github.com/therealgambo/cachegate/internal/storage/localfs"
 	"github.com/therealgambo/cachegate/internal/tenancy"
 	tenancypg "github.com/therealgambo/cachegate/internal/tenancy/postgres"
@@ -51,6 +56,12 @@ func main() {
 	reg.Register(npm.New())
 	reg.Register(pypi.New())
 	reg.Register(nuget.New())
+	reg.Register(gomod.New())
+	reg.Register(cargo.New())
+	reg.Register(maven.New())
+	reg.Register(oci.NewDocker())
+	reg.Register(oci.NewHelm())
+	reg.Register(terraform.New())
 
 	tenancyStore := tenancypg.New(database)
 	tokenStore := authpg.New(database)

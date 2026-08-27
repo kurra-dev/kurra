@@ -1,0 +1,238 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/therealgambo/cachegate/internal/auth"
+	"github.com/therealgambo/cachegate/internal/registry"
+	tfregistry "github.com/therealgambo/cachegate/internal/registry/terraform"
+)
+
+// terraformProvidersUpstream and terraformModulesUpstream point at the
+// public Terraform Registry. Vars, not consts, so tests can point them at a
+// fake server (see maven.go's mavenUpstream for the same pattern).
+var (
+	terraformProvidersUpstream = "https://registry.terraform.io/v1/providers"
+	terraformModulesUpstream   = "https://registry.terraform.io/v1/modules"
+)
+
+// Expected routes (added to internal/api/router.go by whoever integrates
+// this adapter — not this file, see the task's hard constraints):
+//
+//	GET /.well-known/terraform.json                                                     -> terraformDiscoveryHandler                       (no auth: discovery precedes credential selection)
+//	GET /terraform/providers/v1/{namespace}/{type}/versions                             -> withTerraformAuth(terraformProviderVersionsHandler)
+//	GET /terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}       -> withTerraformAuth(terraformProviderDownloadMetaHandler)
+//	GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}  -> withTerraformAuth(terraformProviderArchiveHandler(deps))
+//	GET /terraform/modules/v1/{namespace}/{name}/{system}/versions                      -> withTerraformAuth(terraformModuleVersionsHandler)
+//	GET /terraform/modules/v1/{namespace}/{name}/{system}/{version}/download            -> withTerraformAuth(terraformModuleDownloadMetaHandler)
+//	GET /terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}       -> withTerraformAuth(terraformModuleArchiveHandler(deps))
+//
+// {enc} is an EncodeUpstreamURL-encoded upstream archive URL — see
+// registry/terraform's package doc for why a plain name/version path can't
+// carry this the way npm/PyPI/NuGet do.
+
+// withTerraformAuth requires a bearer token — what `terraform login` and
+// static `credentials` blocks in .terraformrc send. Confirmed against
+// Terraform CLI's documented credentials behavior, not against a real
+// `terraform` binary (see tests/terraform/README.md: the one installed here
+// predates this protocol).
+func withTerraformAuth(tokens auth.TokenStore, h http.HandlerFunc) http.HandlerFunc {
+	return withToken(tokens, bearerToken, h)
+}
+
+// terraformDiscoveryHandler serves /.well-known/terraform.json, pointing
+// the providers.v1/modules.v1 service identifiers at cachegate's own
+// routes. Deliberately not behind withTerraformAuth: real registries serve
+// discovery unauthenticated, since it's how the CLI learns where to send
+// credentials in the first place.
+func terraformDiscoveryHandler(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{
+		"providers.v1": "/terraform/providers/v1/",
+		"modules.v1":   "/terraform/modules/v1/",
+	})
+}
+
+// terraformProviderVersionsHandler live-proxies the provider version list —
+// mutable as new versions publish, same reasoning as npm's package doc.
+// The response body carries no download URLs, so nothing needs rewriting.
+func terraformProviderVersionsHandler(w http.ResponseWriter, r *http.Request) {
+	upstreamURL := fmt.Sprintf("%s/%s/%s/versions", terraformProvidersUpstream, r.PathValue("namespace"), r.PathValue("type"))
+	terraformProxyJSON(w, r, upstreamURL, nil)
+}
+
+// terraformProviderDownloadMetaHandler live-proxies a provider's
+// download-metadata document, rewriting download_url to cachegate's own
+// archive route. shasums_url/shasums_signature_url are left pointing at
+// upstream unrewritten — signature/checksum verification isn't cached, a
+// deliberate scope cut (see tests/terraform/README.md); `terraform init`
+// still works, those files just aren't served from cachegate.
+func terraformProviderDownloadMetaHandler(w http.ResponseWriter, r *http.Request) {
+	namespace, typ := r.PathValue("namespace"), r.PathValue("type")
+	version, os_, arch := r.PathValue("version"), r.PathValue("os"), r.PathValue("arch")
+
+	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/download/%s/%s", terraformProvidersUpstream, namespace, typ, version, os_, arch)
+
+	terraformProxyJSON(w, r, upstreamURL, func(doc map[string]any) {
+		downloadURL, ok := doc["download_url"].(string)
+		if !ok {
+			return
+		}
+		archivePath := fmt.Sprintf("/terraform/providers/v1/archive/%s/%s/%s/%s/%s/%s",
+			namespace, typ, version, os_, arch, tfregistry.EncodeUpstreamURL(downloadURL))
+		doc["download_url"] = selfBaseURL(r) + archivePath
+	})
+}
+
+// terraformProviderArchiveHandler serves a provider .zip through the cache.
+// {enc} is the real download_url, encoded by
+// terraformProviderDownloadMetaHandler.
+func terraformProviderArchiveHandler(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		serveArtifact(w, r, deps, registry.Artifact{
+			Ecosystem: "terraform",
+			Name:      fmt.Sprintf("providers/%s/%s", r.PathValue("namespace"), r.PathValue("type")),
+			Version:   r.PathValue("version"),
+			Path:      r.PathValue("enc"),
+		})
+	}
+}
+
+// terraformModuleVersionsHandler live-proxies the module version list —
+// same mutability reasoning as the provider equivalent.
+func terraformModuleVersionsHandler(w http.ResponseWriter, r *http.Request) {
+	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/versions", terraformModulesUpstream,
+		r.PathValue("namespace"), r.PathValue("name"), r.PathValue("system"))
+	terraformProxyJSON(w, r, upstreamURL, nil)
+}
+
+// terraformModuleDownloadMetaHandler live-proxies the module download
+// endpoint's real quirk: a 204 with the source location in an
+// X-Terraform-Get response header, not a JSON body. The header's value
+// follows go-getter's "module source" syntax (see Terraform's Module
+// Sources docs) — a plain http(s) URL, but also possibly a forced getter
+// (git::..., hg::..., s3::...) or an http(s) URL with a go-getter subdir
+// suffix (url//subdir). Only the plain-URL case can be reduced to a single
+// cacheable GET; the rest are passed through unrewritten so the client
+// fetches them directly from their real source, bypassing the cache. This
+// is a known gap: cachegate doesn't implement a go-getter-compatible
+// fetcher (stdlib only, no new deps), so git/hg/S3/GCS-sourced modules and
+// subdir-qualified archives are never cached.
+func terraformModuleDownloadMetaHandler(w http.ResponseWriter, r *http.Request) {
+	namespace, name, system, version := r.PathValue("namespace"), r.PathValue("name"), r.PathValue("system"), r.PathValue("version")
+	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/%s/download", terraformModulesUpstream, namespace, name, system, version)
+
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, upstreamURL, nil)
+	if err != nil {
+		http.Error(w, "bad upstream request", http.StatusInternalServerError)
+		return
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		http.Error(w, "upstream unavailable", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNoContent {
+		w.WriteHeader(resp.StatusCode)
+		io.Copy(w, resp.Body)
+		return
+	}
+
+	source := resp.Header.Get("X-Terraform-Get")
+	if terraformIsCacheableModuleSource(source) {
+		archivePath := fmt.Sprintf("/terraform/modules/v1/archive/%s/%s/%s/%s/%s",
+			namespace, name, system, version, tfregistry.EncodeUpstreamURL(source))
+		source = selfBaseURL(r) + archivePath
+	}
+	w.Header().Set("X-Terraform-Get", source)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// terraformIsCacheableModuleSource reports whether source is a plain
+// http(s) URL cachegate can satisfy with a single GET — no forced getter
+// prefix (git::, hg::, s3::, ...) and no go-getter "//subdir" suffix, both
+// of which need a real go-getter implementation to resolve. See
+// terraformModuleDownloadMetaHandler's doc for the gap this leaves.
+func terraformIsCacheableModuleSource(source string) bool {
+	if source == "" || strings.Contains(source, "::") {
+		return false
+	}
+	u, err := url.Parse(source)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	return !strings.Contains(u.Path, "//")
+}
+
+// terraformModuleArchiveHandler serves a module source archive through the
+// cache. {enc} is the real X-Terraform-Get value, encoded by
+// terraformModuleDownloadMetaHandler — only ever set there when
+// terraformIsCacheableModuleSource already confirmed it's a plain URL.
+func terraformModuleArchiveHandler(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		serveArtifact(w, r, deps, registry.Artifact{
+			Ecosystem: "terraform",
+			Name:      fmt.Sprintf("modules/%s/%s/%s", r.PathValue("namespace"), r.PathValue("name"), r.PathValue("system")),
+			Version:   r.PathValue("version"),
+			Path:      r.PathValue("enc"),
+		})
+	}
+}
+
+// terraformProxyJSON fetches upstreamURL, optionally rewrites the decoded
+// JSON document via rewrite, and writes it to w. A nil rewrite (or a
+// rewrite/decode failure) falls back to the unmodified upstream body,
+// matching npm.go/pypi.go's rewrite-failure fallback.
+func terraformProxyJSON(w http.ResponseWriter, r *http.Request, upstreamURL string, rewrite func(doc map[string]any)) {
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, upstreamURL, nil)
+	if err != nil {
+		http.Error(w, "bad upstream request", http.StatusInternalServerError)
+		return
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		http.Error(w, "upstream unavailable", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		http.Error(w, "upstream read failed", http.StatusBadGateway)
+		return
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		w.WriteHeader(resp.StatusCode)
+		w.Write(body)
+		return
+	}
+
+	if rewrite != nil {
+		if rewritten, ok := terraformRewriteJSON(body, rewrite); ok {
+			body = rewritten
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(body)
+}
+
+func terraformRewriteJSON(body []byte, rewrite func(doc map[string]any)) ([]byte, bool) {
+	var doc map[string]any
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return nil, false
+	}
+	rewrite(doc)
+	rewritten, err := json.Marshal(doc)
+	if err != nil {
+		return nil, false
+	}
+	return rewritten, true
+}
