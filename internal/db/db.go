@@ -1,23 +1,26 @@
 // Package db is the PostgreSQL connection and schema-migration machinery
-// shared by every postgres-backed store.
+// shared by every postgres-backed store. Connect returns a *bun.DB — see
+// the architecture doc for why bun (github.com/uptrace/bun) and its own
+// pgdriver, not pgx.
 package db
 
 import (
 	"context"
 	"database/sql"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
+	"github.com/uptrace/bun/driver/pgdriver"
 )
 
 // Connect opens a connection pool to dsn (a standard PostgreSQL connection
 // string, e.g. "postgres://user:pass@host:5432/dbname?sslmode=disable") and
-// verifies it with a ping before returning.
-func Connect(ctx context.Context, dsn string) (*sql.DB, error) {
-	database, err := sql.Open("pgx", dsn)
-	if err != nil {
-		return nil, err
-	}
-	if err := database.PingContext(ctx); err != nil {
+// verifies it's reachable before returning. bun.DB has no PingContext, so a
+// trivial query stands in for one.
+func Connect(ctx context.Context, dsn string) (*bun.DB, error) {
+	sqldb := sql.OpenDB(pgdriver.NewConnector(pgdriver.WithDSN(dsn)))
+	database := bun.NewDB(sqldb, pgdialect.New())
+	if _, err := database.ExecContext(ctx, "SELECT 1"); err != nil {
 		database.Close()
 		return nil, err
 	}

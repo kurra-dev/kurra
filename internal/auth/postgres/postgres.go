@@ -1,4 +1,5 @@
-// Package postgres is the PostgreSQL implementation of auth.TokenStore.
+// Package postgres is the PostgreSQL implementation of auth.TokenStore,
+// built on bun (github.com/uptrace/bun).
 package postgres
 
 import (
@@ -6,18 +7,20 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/uptrace/bun"
+
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/tenancy"
 )
 
-// Store implements auth.TokenStore against a *sql.DB opened with
+// Store implements auth.TokenStore against a *bun.DB opened with
 // internal/db.Connect, after internal/db.Migrate has applied the schema.
 type Store struct {
-	db *sql.DB
+	db *bun.DB
 }
 
 // New wraps an already-connected, already-migrated database.
-func New(database *sql.DB) *Store {
+func New(database *bun.DB) *Store {
 	return &Store{db: database}
 }
 
@@ -27,57 +30,65 @@ func (s *Store) CreateToken(ctx context.Context, tenantID, projectID, name strin
 		return auth.Token{}, err
 	}
 
-	var projectArg, createdByArg any
-	if projectID != "" {
-		projectArg = projectID
+	row := &apiToken{
+		TenantID:  tenantID,
+		ProjectID: strPtr(projectID),
+		Name:      name,
+		TokenHash: hash,
+		Role:      role,
+		CreatedBy: strPtr(createdBy),
 	}
-	if createdBy != "" {
-		createdByArg = createdBy
-	}
-
-	var t auth.Token
-	err = s.db.QueryRowContext(ctx, `
-		INSERT INTO api_tokens (tenant_id, project_id, name, token_hash, role, created_by)
-		VALUES ($1, $2, $3, $4, $5::membership_role, $6)
-		RETURNING id, tenant_id, coalesce(project_id::text, ''), name, role, created_at
-	`, tenantID, projectArg, name, hash, role, createdByArg,
-	).Scan(&t.ID, &t.TenantID, &t.ProjectID, &t.Name, &t.Role, &t.CreatedAt)
-	if err != nil {
+	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 		return auth.Token{}, err
 	}
-	t.Plaintext = plaintext
-	return t, nil
+
+	return auth.Token{
+		ID:        row.ID,
+		TenantID:  row.TenantID,
+		ProjectID: strVal(row.ProjectID),
+		Name:      row.Name,
+		Role:      row.Role,
+		Plaintext: plaintext,
+		CreatedAt: row.CreatedAt,
+	}, nil
 }
 
 func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
 	hash := auth.HashToken(plaintext)
 
-	var p auth.Principal
-	var projectID, userID sql.NullString
-	err := s.db.QueryRowContext(ctx, `
-		SELECT tenant_id, coalesce(project_id::text, ''), coalesce(created_by::text, ''), role
-		FROM api_tokens
-		WHERE token_hash = $1 AND revoked_at IS NULL
-	`, hash).Scan(&p.TenantID, &projectID, &userID, &p.Role)
+	row := new(apiToken)
+	err := s.db.NewSelect().Model(row).
+		Where("token_hash = ?", hash).
+		Where("revoked_at IS NULL").
+		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return auth.Principal{}, auth.ErrInvalidToken
 	}
 	if err != nil {
 		return auth.Principal{}, err
 	}
-	p.ProjectID = projectID.String
-	p.UserID = userID.String
 
-	// Best-effort last-used tracking; a failure here shouldn't fail the
-	// request that's already been authenticated.
-	_, _ = s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = now() WHERE token_hash = $1`, hash)
+	// Best-effort; a failure here shouldn't fail a request that already
+	// authenticated successfully.
+	_, _ = s.db.NewUpdate().Model((*apiToken)(nil)).
+		Set("last_used_at = now()").
+		Where("token_hash = ?", hash).
+		Exec(ctx)
 
-	return p, nil
+	return auth.Principal{
+		TenantID:  row.TenantID,
+		ProjectID: strVal(row.ProjectID),
+		UserID:    strVal(row.CreatedBy),
+		Role:      row.Role,
+	}, nil
 }
 
 func (s *Store) RevokeToken(ctx context.Context, tenantID, id string) error {
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE api_tokens SET revoked_at = now() WHERE id = $1 AND tenant_id = $2`, id, tenantID)
+	res, err := s.db.NewUpdate().Model((*apiToken)(nil)).
+		Set("revoked_at = now()").
+		Where("id = ?", id).
+		Where("tenant_id = ?", tenantID).
+		Exec(ctx)
 	if err != nil {
 		return err
 	}

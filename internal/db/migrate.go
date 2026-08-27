@@ -2,19 +2,22 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"embed"
 	"fmt"
 	"io/fs"
 	"sort"
+
+	"github.com/uptrace/bun"
 )
 
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
 // Migrate applies every migration under migrations/ not yet recorded in
-// schema_migrations, in filename order, each in its own transaction.
-func Migrate(ctx context.Context, database *sql.DB) error {
+// schema_migrations, in filename order, each in its own transaction. Plain
+// SQL run via bun.DB's Exec methods, not bun's own migrate package — this
+// predates the bun refactor and stays as-is (see the architecture doc).
+func Migrate(ctx context.Context, database *bun.DB) error {
 	if _, err := database.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS schema_migrations (
 			version    text PRIMARY KEY,
@@ -51,15 +54,18 @@ func Migrate(ctx context.Context, database *sql.DB) error {
 	return nil
 }
 
-func isApplied(ctx context.Context, database *sql.DB, version string) (bool, error) {
+// bun.DB/bun.Tx's raw Exec/Query methods use bun's own "?" placeholder
+// syntax (interpolated client-side via the dialect), not Postgres-native
+// "$1" — unlike a plain database/sql driver. See the architecture doc.
+func isApplied(ctx context.Context, database *bun.DB, version string) (bool, error) {
 	var exists bool
 	err := database.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version,
+		`SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = ?)`, version,
 	).Scan(&exists)
 	return exists, err
 }
 
-func applyMigration(ctx context.Context, database *sql.DB, name string) error {
+func applyMigration(ctx context.Context, database *bun.DB, name string) error {
 	sqlBytes, err := migrationFiles.ReadFile("migrations/" + name)
 	if err != nil {
 		return fmt.Errorf("db: read migration %s: %w", name, err)
@@ -74,7 +80,7 @@ func applyMigration(ctx context.Context, database *sql.DB, name string) error {
 	if _, err := tx.ExecContext(ctx, string(sqlBytes)); err != nil {
 		return fmt.Errorf("db: apply migration %s: %w", name, err)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version) VALUES ($1)`, name); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version) VALUES (?)`, name); err != nil {
 		return fmt.Errorf("db: record migration %s: %w", name, err)
 	}
 	return tx.Commit()
