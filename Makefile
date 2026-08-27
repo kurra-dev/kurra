@@ -1,31 +1,22 @@
-.PHONY: build run test test-db dev-db dev-db-down lint fmt vet
+# cachegate — run `make help` (or just `make`) to list available targets.
+#
+# Targets live in domain-specific files under make/ (make/Makefile.*.mk),
+# included below. Structure and the self-documenting `help` target are
+# adapted from:
+# https://www.thapaliya.com/en/writings/well-documented-makefiles/
 
-build:
-	go build -o bin/cachegate ./cmd/cachegate
+SHELL := /usr/bin/env bash
+.DEFAULT_GOAL := help
 
-run:
-	go run ./cmd/cachegate
+APP_NAME         := cachegate
+BIN_DIR          := bin
+IMAGE            := $(APP_NAME):dev
+DEV_DATABASE_URL := postgres://cachegate:cachegate@localhost:5432/cachegate?sslmode=disable
 
-test:
-	go test ./...
+include $(wildcard make/*.mk)
 
-# Local PostgreSQL for development and test-db.
-dev-db:
-	docker compose -f deploy/docker-compose.dev.yml up -d
+##@ General
 
-dev-db-down:
-	docker compose -f deploy/docker-compose.dev.yml down
-
-# Requires `make dev-db` first.
-test-db:
-	CACHEGATE_TEST_DATABASE_URL="postgres://cachegate:cachegate@localhost:5432/cachegate?sslmode=disable" go test ./internal/db/...
-
-fmt:
-	gofmt -l -w .
-
-vet:
-	go vet ./...
-
-# Requires golangci-lint (https://golangci-lint.run) to be installed locally.
-lint:
-	golangci-lint run ./...
+.PHONY: help
+help: ## Display this help
+	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)

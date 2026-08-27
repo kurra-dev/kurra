@@ -13,8 +13,10 @@ in the repo.
 ## How to operate here
 
 - **Use Makefile targets** for anything reproducible — build, test, run,
-  db setup. If a task is worth repeating and doesn't have one yet, add a
-  target instead of running the raw command ad hoc.
+  db setup, container. Run `make help` to list them all. Targets live in
+  `make/Makefile.<domain>.mk`, grouped by `##@` category; if a task is
+  worth repeating and doesn't have one yet, add it to the matching domain
+  file (or a new one) instead of running the raw command ad hoc.
 - **Keep comments short.** Don't restate what the code already says. A
   real design decision or tradeoff belongs in `docs/ARCHITECTURE.md`, not
   a paragraph inline — link to it if the "why" matters, don't re-explain it.
@@ -32,15 +34,13 @@ in the repo.
 
 ## Commands
 
+`make help` is the source of truth. The common loop:
+
 ```sh
-make dev-db      # start local PostgreSQL
-make run         # start the API server (prints a one-time admin token on first run)
-make build       # bin/cachegate
-make test        # go test ./... — Postgres-backed tests self-skip without dev-db
-make test-db     # run the Postgres-backed integration tests against dev-db
-make fmt         # gofmt -l -w .
-make vet         # go vet ./...
-make dev-db-down # stop local PostgreSQL
+make dev-db  # start local PostgreSQL
+make run     # start the API server (prints a one-time admin token on first run)
+make test    # go test ./... — Postgres-backed tests self-skip without dev-db
+make ci      # fmt-check + vet + lint + test — what CI runs
 ```
 
 Single test:
@@ -49,4 +49,4 @@ Single test:
 go test ./internal/cache/ -run TestGatewayFetch_MissThenHit
 ```
 
-`make lint` needs `golangci-lint` installed locally (https://golangci-lint.run).
+`lint`/`ci` need `golangci-lint` installed locally (https://golangci-lint.run).

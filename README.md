@@ -41,6 +41,9 @@ make test-db # runs those tests against dev-db
 make build   # bin/cachegate
 ```
 
+Run `make help` for the full list — targets are grouped by domain under
+[`make/`](make) (build, test, ci, container, development).
+
 ## Architecture
 
 See the architecture doc for the request flow,
