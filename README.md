@@ -13,6 +13,11 @@ Early scaffold. The HTTP server, storage, and policy/scan/ai interfaces
 exist; only the npm adapter has a (minimal) upstream fetch implementation,
 and there is no persistent database, auth, or multi-tenancy yet.
 
+Product scope and phased roadmap are defined in
+the product scope doc — start there for what's planned
+(nine target ecosystems, hybrid cloud/self-hosted deployment, phased
+compliance rollout) before extending the scaffold.
+
 ## Quickstart
 
 ```sh
