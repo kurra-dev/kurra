@@ -26,19 +26,20 @@ func NewRouter(deps Deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealth)
 
-	// Ecosystem routes.
-	mux.HandleFunc("GET /npm/{pkg...}", withAuth(deps.Tokens, npmHandler(deps)))
-	mux.HandleFunc("GET /pypi/simple/{name}/", withAuth(deps.Tokens, pypiSimpleHandler(deps)))
-	mux.HandleFunc("GET /pypi/files/{name}/{path...}", withAuth(deps.Tokens, pypiFileHandler(deps)))
-	mux.HandleFunc("GET /nuget/v3/index.json", withAuth(deps.Tokens, nugetIndexHandler))
-	mux.HandleFunc("GET /nuget/v3-flatcontainer/{id}/index.json", withAuth(deps.Tokens, nugetVersionsHandler))
-	mux.HandleFunc("GET /nuget/v3-flatcontainer/{id}/{version}/{filename}", withAuth(deps.Tokens, nugetPackageHandler(deps)))
+	// Ecosystem routes — each ecosystem owns its own auth wrapper (see
+	// auth_middleware.go), scoped to the scheme its real tooling sends.
+	mux.HandleFunc("GET /npm/{pkg...}", withNpmAuth(deps.Tokens, npmHandler(deps)))
+	mux.HandleFunc("GET /pypi/simple/{name}/", withPypiAuth(deps.Tokens, pypiSimpleHandler(deps)))
+	mux.HandleFunc("GET /pypi/files/{name}/{path...}", withPypiAuth(deps.Tokens, pypiFileHandler(deps)))
+	mux.HandleFunc("GET /nuget/v3/index.json", withNugetAuth(deps.Tokens, nugetIndexHandler))
+	mux.HandleFunc("GET /nuget/v3-flatcontainer/{id}/index.json", withNugetAuth(deps.Tokens, nugetVersionsHandler))
+	mux.HandleFunc("GET /nuget/v3-flatcontainer/{id}/{version}/{filename}", withNugetAuth(deps.Tokens, nugetPackageHandler(deps)))
 
-	// Admin API — RBAC-checked.
-	mux.HandleFunc("POST /api/v1/tenants/{tenantID}/projects", withAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, createProjectHandler(deps))))
-	mux.HandleFunc("POST /api/v1/tenants/{tenantID}/tokens", withAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, createTokenHandler(deps))))
-	mux.HandleFunc("DELETE /api/v1/tenants/{tenantID}/tokens/{tokenID}", withAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, revokeTokenHandler(deps))))
-	mux.HandleFunc("GET /api/v1/tenants/{tenantID}/usage", withAuth(deps.Tokens, requireRole(tenancy.RoleReadOnly, tenantUsageHandler(deps))))
+	// Admin API — RBAC-checked, bearer-only (not an ecosystem convention).
+	mux.HandleFunc("POST /api/v1/tenants/{tenantID}/projects", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, createProjectHandler(deps))))
+	mux.HandleFunc("POST /api/v1/tenants/{tenantID}/tokens", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, createTokenHandler(deps))))
+	mux.HandleFunc("DELETE /api/v1/tenants/{tenantID}/tokens/{tokenID}", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, revokeTokenHandler(deps))))
+	mux.HandleFunc("GET /api/v1/tenants/{tenantID}/usage", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleReadOnly, tenantUsageHandler(deps))))
 
 	return mux
 }

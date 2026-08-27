@@ -7,10 +7,16 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/registry"
 )
 
 const npmUpstream = "https://registry.npmjs.org"
+
+// withNpmAuth requires a bearer token — npm's own _authToken convention.
+func withNpmAuth(tokens auth.TokenStore, h http.HandlerFunc) http.HandlerFunc {
+	return withToken(tokens, bearerToken, h)
+}
 
 // npmHandler serves the npm registry protocol. See the architecture doc
 // for why metadata is proxied+rewritten rather than cached.

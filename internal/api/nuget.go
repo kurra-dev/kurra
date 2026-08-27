@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/registry"
 )
 
@@ -13,6 +14,12 @@ const (
 	nugetIndexUpstream         = "https://api.nuget.org/v3/index.json"
 	nugetFlatContainerUpstream = "https://api.nuget.org/v3-flatcontainer"
 )
+
+// withNugetAuth requires a bearer token — how `dotnet`/`nuget` clients send
+// an API key via the Authorization header.
+func withNugetAuth(tokens auth.TokenStore, h http.HandlerFunc) http.HandlerFunc {
+	return withToken(tokens, bearerToken, h)
+}
 
 // nugetIndexHandler proxies NuGet's v3 service index, rewriting only the
 // PackageBaseAddress resource to point at cachegate.

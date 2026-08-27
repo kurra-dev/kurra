@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/registry"
 )
 
@@ -13,6 +14,12 @@ const (
 	pypiIndexUpstream = "https://pypi.org"
 	pypiFilesUpstream = "https://files.pythonhosted.org"
 )
+
+// withPypiAuth requires a token as the HTTP Basic password — pip's
+// user:token@host index-url syntax; pip has no native bearer support.
+func withPypiAuth(tokens auth.TokenStore, h http.HandlerFunc) http.HandlerFunc {
+	return withToken(tokens, basicPasswordToken, h)
+}
 
 // pypiSimpleHandler proxies PyPI's PEP 691 JSON simple-index protocol.
 // HTML-only clients (pip before 21.2) aren't supported.
