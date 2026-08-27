@@ -32,16 +32,20 @@ in the repo.
 - When adding an ecosystem adapter or another extension point, follow the
   pattern in `docs/ARCHITECTURE.md`'s "Extending cachegate" section rather
   than inventing a new shape.
+- **Never put a migration and application code in the same commit/PR.**
+  `make check-migration-isolation` (part of `make ci`) enforces this — a
+  migration has to be able to ship, and roll back, independently.
 
 ## Commands
 
 `make help` is the source of truth. The common loop:
 
 ```sh
-make dev-db  # start local PostgreSQL
-make run     # start the API server (prints a one-time admin token on first run)
-make test    # go test ./... — Postgres-backed tests self-skip without dev-db
-make ci      # fmt-check + vet + lint + test — what CI runs
+make dev-db     # start local PostgreSQL
+make db-migrate # apply pending migrations (the server also does this at startup)
+make run        # start the API server (prints a one-time admin token on first run)
+make test       # go test ./... — Postgres-backed tests self-skip without dev-db
+make ci         # fmt-check + vet + lint + test + check-migration-isolation
 ```
 
 Single test:

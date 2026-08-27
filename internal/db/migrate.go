@@ -5,83 +5,125 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
-	"sort"
+	"time"
 
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/migrate"
 )
 
 //go:embed migrations/*.sql
-var migrationFiles embed.FS
+var migrationFS embed.FS
 
-// Migrate applies every migration under migrations/ not yet recorded in
-// schema_migrations, in filename order, each in its own transaction. Plain
-// SQL run via bun.DB's Exec methods, not bun's own migrate package — this
-// predates the bun refactor and stays as-is (see the architecture doc).
-func Migrate(ctx context.Context, database *bun.DB) error {
-	if _, err := database.ExecContext(ctx, `
-		CREATE TABLE IF NOT EXISTS schema_migrations (
-			version    text PRIMARY KEY,
-			applied_at timestamptz NOT NULL DEFAULT now()
-		)
-	`); err != nil {
-		return fmt.Errorf("db: ensure schema_migrations: %w", err)
-	}
+// Migrations is cachegate's full migration set, discovered from the SQL
+// files embedded above. Shared by Migrate (server startup) and cmd/migrate
+// (the CLI), so both always see the exact same set.
+var Migrations = migrate.NewMigrations()
 
-	entries, err := fs.ReadDir(migrationFiles, "migrations")
+func init() {
+	sub, err := fs.Sub(migrationFS, "migrations")
 	if err != nil {
-		return fmt.Errorf("db: read migrations dir: %w", err)
+		panic(err)
 	}
-	names := make([]string, 0, len(entries))
-	for _, e := range entries {
-		if !e.IsDir() {
-			names = append(names, e.Name())
-		}
+	if err := Migrations.Discover(sub); err != nil {
+		panic(err)
 	}
-	sort.Strings(names)
+}
 
-	for _, name := range names {
-		applied, err := isApplied(ctx, database, name)
-		if err != nil {
-			return fmt.Errorf("db: check migration %s: %w", name, err)
-		}
-		if applied {
-			continue
-		}
-		if err := applyMigration(ctx, database, name); err != nil {
-			return err
-		}
+// lockWaitTimeout bounds how long Migrate waits to acquire the migration
+// lock before giving up — see the architecture doc for what happens if an
+// instance crashes while holding it.
+const lockWaitTimeout = 2 * time.Minute
+
+// Migrate applies pending migrations under bun's own migration lock, so
+// concurrent instances of a highly-available deployment serialize rather
+// than race to apply the same schema change. See the architecture doc.
+func Migrate(ctx context.Context, database *bun.DB) error {
+	ctx, cancel := context.WithTimeout(ctx, lockWaitTimeout)
+	defer cancel()
+
+	migrator := migrate.NewMigrator(database, Migrations, migrate.WithMarkAppliedOnSuccess(true))
+
+	if err := initWithRetry(ctx, migrator); err != nil {
+		return fmt.Errorf("db: init migrator: %w", err)
+	}
+
+	if err := lockWithRetry(ctx, migrator); err != nil {
+		return err
+	}
+	defer migrator.Unlock(ctx)
+
+	if _, err := migrator.Migrate(ctx); err != nil {
+		return fmt.Errorf("db: apply migrations: %w", err)
 	}
 	return nil
 }
 
-// bun.DB/bun.Tx's raw Exec/Query methods use bun's own "?" placeholder
-// syntax (interpolated client-side via the dialect), not Postgres-native
-// "$1" — unlike a plain database/sql driver. See the architecture doc.
-func isApplied(ctx context.Context, database *bun.DB, version string) (bool, error) {
-	var exists bool
-	err := database.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = ?)`, version,
-	).Scan(&exists)
-	return exists, err
+// initWithRetry retries Init a few times. Init runs "CREATE TABLE ... IF
+// NOT EXISTS" for bun's own tracking tables, and there's no lock to
+// serialize it with yet — the locks table is one of the things it creates.
+// Under a genuine race (several instances starting at once), Postgres can
+// still raise a duplicate-object error between IF NOT EXISTS's existence
+// check and the create; a short retry clears up as soon as the winning
+// attempt finishes, since the objects then really do exist.
+func initWithRetry(ctx context.Context, migrator *migrate.Migrator) error {
+	var err error
+	for attempt := 0; attempt < 5; attempt++ {
+		if err = migrator.Init(ctx); err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	return err
 }
 
-func applyMigration(ctx context.Context, database *bun.DB, name string) error {
-	sqlBytes, err := migrationFiles.ReadFile("migrations/" + name)
-	if err != nil {
-		return fmt.Errorf("db: read migration %s: %w", name, err)
+// lockWithRetry retries Lock (an INSERT into bun_migration_locks that fails
+// on conflict) until it succeeds or ctx is done — another instance may
+// currently hold it.
+func lockWithRetry(ctx context.Context, migrator *migrate.Migrator) error {
+	for {
+		if err := migrator.Lock(ctx); err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("db: acquire migration lock: %w", ctx.Err())
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+// Rollback rolls back the last applied migration group, under the same
+// lock as Migrate. Used by cmd/migrate, not by the server.
+func Rollback(ctx context.Context, database *bun.DB) error {
+	ctx, cancel := context.WithTimeout(ctx, lockWaitTimeout)
+	defer cancel()
+
+	migrator := migrate.NewMigrator(database, Migrations, migrate.WithMarkAppliedOnSuccess(true))
+
+	if err := initWithRetry(ctx, migrator); err != nil {
+		return fmt.Errorf("db: init migrator: %w", err)
 	}
 
-	tx, err := database.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("db: begin migration %s: %w", name, err)
+	if err := lockWithRetry(ctx, migrator); err != nil {
+		return err
 	}
-	defer tx.Rollback()
+	defer migrator.Unlock(ctx)
 
-	if _, err := tx.ExecContext(ctx, string(sqlBytes)); err != nil {
-		return fmt.Errorf("db: apply migration %s: %w", name, err)
+	if _, err := migrator.Rollback(ctx); err != nil {
+		return fmt.Errorf("db: rollback migration: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version) VALUES (?)`, name); err != nil {
-		return fmt.Errorf("db: record migration %s: %w", name, err)
+	return nil
+}
+
+// Status returns every migration with its applied/pending state.
+func Status(ctx context.Context, database *bun.DB) (migrate.MigrationSlice, error) {
+	migrator := migrate.NewMigrator(database, Migrations)
+	if err := initWithRetry(ctx, migrator); err != nil {
+		return nil, fmt.Errorf("db: init migrator: %w", err)
 	}
-	return tx.Commit()
+	return migrator.MigrationsWithStatus(ctx)
 }

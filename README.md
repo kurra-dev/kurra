@@ -42,7 +42,7 @@ make build   # bin/cachegate
 ```
 
 Run `make help` for the full list — targets are grouped by domain under
-[`make/`](make) (build, test, ci, container, development).
+[`make/`](make) (build, test, ci, container, development, database).
 
 ## Architecture
 
