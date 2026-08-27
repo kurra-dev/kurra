@@ -18,10 +18,8 @@ type createTokenRequest struct {
 	Role      string `json:"role"`
 }
 
-// createProjectHandler creates a project under an existing tenant.
-// Creating the tenant itself isn't exposed over HTTP in this milestone —
-// see cmd/cachegate's bootstrap step and the product scope doc's Phase 1 plan
-// for why self-serve tenant creation is deferred.
+// createProjectHandler creates a project under an existing tenant. Tenant
+// creation itself isn't exposed over HTTP — see the architecture doc.
 func createProjectHandler(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tenantID := r.PathValue("tenantID")
@@ -70,8 +68,7 @@ func createTokenHandler(deps Deps) http.HandlerFunc {
 			return
 		}
 
-		// token.Plaintext is returned exactly once, here — it's never
-		// retrievable again after this response.
+		// token.Plaintext is only ever returned here, once.
 		writeJSON(w, http.StatusCreated, token)
 	}
 }

@@ -12,11 +12,8 @@ import (
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// Migrate applies every migration under migrations/ that schema_migrations
-// doesn't already record, in filename order, each inside its own
-// transaction. It's a deliberately small hand-rolled runner rather than a
-// migration framework dependency — see CLAUDE.md's minimal-dependency
-// convention.
+// Migrate applies every migration under migrations/ not yet recorded in
+// schema_migrations, in filename order, each in its own transaction.
 func Migrate(ctx context.Context, database *sql.DB) error {
 	if _, err := database.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS schema_migrations (

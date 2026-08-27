@@ -1,7 +1,6 @@
-// Package nuget implements a registry.Adapter for NuGet package content via
-// the v3-flatcontainer protocol (api.nuget.org). Service-index and
-// version-list proxying live separately in internal/api's nuget.go, since
-// the index needs live URL rewriting rather than caching.
+// Package nuget is a registry.Adapter for NuGet package content via the
+// v3-flatcontainer protocol. Service-index proxying is in internal/api's
+// nuget.go instead.
 package nuget
 
 import (
@@ -29,8 +28,7 @@ func New() *Adapter {
 // Name implements registry.Adapter.
 func (a *Adapter) Name() string { return "nuget" }
 
-// Fetch implements registry.Adapter. art.Path is the flat-container path
-// after the (lowercased) package id, e.g. "1.2.3/newtonsoft.json.1.2.3.nupkg".
+// Fetch implements registry.Adapter.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
 	url := fmt.Sprintf("%s/%s/%s", a.Upstream, art.Name, art.Path)
 

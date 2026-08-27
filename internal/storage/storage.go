@@ -1,7 +1,5 @@
-// Package storage defines the blob storage abstraction that backs cached
-// artifacts. Ecosystem adapters (internal/registry/*) read and write through
-// this interface so the backing implementation — local disk today, an
-// object-storage service later — can change without touching proxy logic.
+// Package storage is the blob storage abstraction that backs cached
+// artifacts.
 package storage
 
 import (

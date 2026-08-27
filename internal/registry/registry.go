@@ -1,20 +1,6 @@
-// Package registry defines the pull-through cache contract implemented by
-// each package-ecosystem adapter (internal/registry/npm, .../pypi,
-// .../maven, .../docker, ...) and a Manager that routes incoming requests
-// to the right one.
-//
-// The intended request path for a package fetch is:
-//
-//  1. api layer resolves the ecosystem + artifact path from the URL and
-//     calls Manager.Adapter(ecosystem).
-//  2. Adapter checks storage.Store for a cached copy; on a miss it fetches
-//     from the upstream registry, streams the artifact through scan.Scanner
-//     and policy.Evaluator, and writes it to storage.Store before serving.
-//  3. audit.Logger records the fetch (who, what, verdict) regardless of
-//     whether it was a cache hit or a fresh pull.
-//
-// Only the interfaces and the npm adapter skeleton exist so far; every other
-// ecosystem should follow the same shape.
+// Package registry defines Adapter, the per-ecosystem upstream-fetch
+// contract, and Manager, which routes to the right one. See
+// the architecture doc for how this fits into the request flow.
 package registry
 
 import (

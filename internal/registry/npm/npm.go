@@ -1,8 +1,5 @@
-// Package npm implements a registry.Adapter for the npm registry
-// (registry.npmjs.org by default). It is the reference adapter — new
-// ecosystems should mirror its shape: resolve an Artifact to an upstream
-// URL, fetch it over HTTP, and hand back the response body unmodified for
-// the caller to scan, evaluate, and cache.
+// Package npm is a registry.Adapter for npm tarballs (registry.npmjs.org).
+// Metadata is handled in internal/api's npm.go instead.
 package npm
 
 import (
@@ -16,12 +13,10 @@ import (
 
 const defaultUpstream = "https://registry.npmjs.org"
 
-// Adapter fetches tarballs and metadata from an upstream npm registry.
+// Adapter fetches tarballs from an upstream npm registry.
 type Adapter struct {
-	// Upstream is the base URL of the upstream registry.
 	Upstream string
-	// Client is the HTTP client used for upstream requests.
-	Client *http.Client
+	Client   *http.Client
 }
 
 // New returns an Adapter pointed at the public npm registry.
@@ -32,8 +27,7 @@ func New() *Adapter {
 // Name implements registry.Adapter.
 func (a *Adapter) Name() string { return "npm" }
 
-// Fetch implements registry.Adapter by issuing a GET against the upstream
-// npm registry for the given artifact.
+// Fetch implements registry.Adapter.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
 	url := fmt.Sprintf("%s/%s/-/%s", a.Upstream, art.Name, art.Path)
 

@@ -1,17 +1,7 @@
-// Package cache orchestrates a pull-through fetch: check storage.Store for
-// a cached copy; on a miss, fetch the artifact from its registry.Adapter,
-// write it to storage, then serve it. Storage keys are tenant/project
-// scoped here, at the orchestration layer — registry.Artifact itself stays
-// ecosystem-pure, and tenancy is layered on top rather than baked into the
-// adapter interface (see the product scope doc's Phase 1 plan).
-//
-// A cache miss is fetched fully into storage before being served back,
-// rather than streamed through to the client while being written. That
-// keeps this milestone simple and guarantees an entry is never left
-// truncated by a client that disconnects mid-download — package artifacts
-// are typically small enough that the extra latency is an acceptable
-// trade for now. Streaming cache-through is a reasonable follow-on
-// optimization once this is proven.
+// Package cache is the pull-through cache: check storage for a hit, fetch
+// via registry.Adapter and populate storage on a miss. See
+// the architecture doc's design decisions for the tenancy-scoping and
+// fetch-then-serve tradeoffs.
 package cache
 
 import (

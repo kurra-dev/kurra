@@ -1,8 +1,5 @@
-// Package auth handles bearer-token authentication for both the ecosystem
-// fetch path and the admin API — see the product scope doc's Phase 1 plan for why
-// there's no session/password login yet. Tokens are opaque random strings;
-// only a hash is ever persisted, so a leaked database dump can't be
-// replayed as a live token.
+// Package auth is bearer/Basic-token authentication for the ecosystem
+// fetch path and the admin API. Only a token's hash is ever persisted.
 package auth
 
 import (
@@ -17,9 +14,7 @@ import (
 	"github.com/therealgambo/cachegate/internal/tenancy"
 )
 
-// tokenPrefix marks cachegate tokens recognizably — similar to GitHub's
-// "ghp_" or Stripe's "sk_" — which helps secret-scanning tools catch a
-// stray token committed to a repo.
+// tokenPrefix marks cachegate tokens recognizably, like GitHub's "ghp_".
 const tokenPrefix = "cg_"
 
 // ErrInvalidToken is returned when a presented token doesn't match any

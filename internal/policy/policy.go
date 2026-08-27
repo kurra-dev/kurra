@@ -1,8 +1,4 @@
 // Package policy turns scan.Report findings into an enforceable decision.
-// This is where compliance rules live: license allow/deny lists,
-// vulnerability severity thresholds, and org-specific supply-chain rules.
-// Evaluator implementations are expected to be swappable per-tenant (e.g. a
-// future OPA/Rego-backed Evaluator) without changing callers.
 package policy
 
 import (
@@ -48,10 +44,8 @@ type Evaluator interface {
 	Evaluate(ctx context.Context, report scan.Report) (Verdict, error)
 }
 
-// SeverityThreshold is a baseline Evaluator that blocks on any finding at or
-// above MaxSeverity. It exists as the default policy and as a reference for
-// more elaborate Evaluator implementations (per-tenant rules, license
-// allow-lists, an AI-assisted risk model in internal/ai, etc.).
+// SeverityThreshold is a baseline Evaluator that blocks on any finding at
+// or above MaxSeverity.
 type SeverityThreshold struct {
 	MaxSeverity scan.Severity
 }

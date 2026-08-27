@@ -1,7 +1,5 @@
-// Package usage records the metering plumbing called out in
-// the product scope doc's Phase 1 plan: request count, bytes served, and cache
-// hit/miss per tenant/project/ecosystem/day. It exists ahead of any pricing
-// decision — the instrumentation shouldn't wait on the billing model.
+// Package usage records request/byte/hit-miss metering per
+// tenant/project/ecosystem/day.
 package usage
 
 import "context"
@@ -25,8 +23,7 @@ type Reader interface {
 	TenantUsage(ctx context.Context, tenantID string) ([]Counters, error)
 }
 
-// Store combines Recorder and Reader — the full interface the postgres
-// implementation satisfies, and what internal/api.Deps depends on.
+// Store combines Recorder and Reader.
 type Store interface {
 	Recorder
 	Reader

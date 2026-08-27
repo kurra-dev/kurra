@@ -1,6 +1,4 @@
-// Command cachegate runs the cachegate API server: a caching pull-through
-// proxy for package registries with integrated security scanning,
-// compliance policy enforcement, and audit logging.
+// Command cachegate runs the cachegate API server. See the architecture doc.
 package main
 
 import (
@@ -77,11 +75,8 @@ func main() {
 	}
 }
 
-// bootstrap creates a default tenant, project, and admin API token on
-// first run. Self-hosted deployments are effectively single-tenant, and
-// early cloud tenants are created the same way until a proper ops/signup
-// flow exists (see the product scope doc's Phase 1 plan). The token is printed
-// once — it is never recoverable again after this.
+// bootstrap creates a default tenant/project/admin token on first run
+// against an empty database. See the architecture doc.
 func bootstrap(ctx context.Context, tenancyStore tenancy.Store, tokenStore auth.TokenStore) error {
 	count, err := tenancyStore.CountTenants(ctx)
 	if err != nil {

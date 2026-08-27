@@ -15,10 +15,9 @@ pull-through cache for npm, PyPI, and NuGet. Security scanning, compliance
 policy enforcement, SSO, self-hosted packaging, and the remaining six
 ecosystems aren't built yet.
 
-Product scope and phased roadmap are defined in
-the product scope doc; the current architecture (what's
-actually wired up vs. still just an interface) is in
-[`CLAUDE.md`](CLAUDE.md).
+Product scope and phased roadmap: the product scope doc.
+Architecture — what's actually wired up vs. still just an interface:
+the architecture doc.
 
 ## Quickstart
 
@@ -44,27 +43,6 @@ make build   # bin/cachegate
 
 ## Architecture
 
-Request flow for a package fetch:
-
-1. `internal/api`'s auth middleware resolves the request's bearer/Basic
-   token to a tenant/project via `internal/auth`.
-2. The ecosystem's handler (`internal/api/npm.go` etc.) parses the request
-   and, for metadata, proxies it live from upstream with URLs rewritten to
-   point back at cachegate. Binary artifacts go through
-   `internal/cache.Gateway`.
-3. `cache.Gateway` checks `internal/storage` for a tenant-scoped cache hit;
-   on a miss it fetches via the matching `internal/registry.Adapter`,
-   writes to storage, then serves.
-4. Usage (`internal/usage`) is recorded with the actual bytes transferred
-   and whether it was a hit.
-
-Security scanning (`internal/scan`), compliance policy (`internal/policy`),
-and AI-assisted risk scoring (`internal/ai`) are defined as interfaces but
-not yet wired into this flow — see the product scope doc's Phase 2/3.
-
-Each layer is a Go interface so ecosystems and backends can be added
-independently: a new package manager is a new `internal/registry/<name>`
-package implementing `registry.Adapter` plus a new
-`internal/api/<name>.go` for protocol translation (see `CLAUDE.md` for the
-exact pattern to follow); a new storage backend implements
-`storage.Store`; a new compliance rule set implements `policy.Evaluator`.
+See the architecture doc for the request flow,
+the layer-by-layer breakdown, and the pattern to follow when adding an
+ecosystem or backend.

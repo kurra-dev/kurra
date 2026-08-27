@@ -1,7 +1,5 @@
-// Package scan defines the contract for inspecting an artifact before it is
-// cached or served: vulnerability lookups, SBOM generation, malware/typosquat
-// heuristics, and license detection all implement Scanner. Findings feed
-// policy.Evaluator, which turns them into an allow/block/quarantine verdict.
+// Package scan defines Scanner, which inspects an artifact and produces
+// Findings for policy.Evaluator.
 package scan
 
 import (

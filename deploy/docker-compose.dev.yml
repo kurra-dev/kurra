@@ -1,7 +1,5 @@
-# Local PostgreSQL for development and the Postgres-backed integration
-# tests (see internal/db/integration_test.go). Not for production use —
-# see the product scope doc's Phase 1 plan for the self-hosted packaging that
-# will eventually replace this.
+# Local PostgreSQL for development and internal/db's integration tests.
+# Not for production use.
 services:
   postgres:
     image: postgres:16

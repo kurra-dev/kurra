@@ -1,6 +1,4 @@
--- Core multi-tenant schema: tenants, projects, users, memberships, API
--- tokens, and usage counters. See internal/tenancy, internal/auth, and
--- internal/usage for the Go types and stores built on top of these tables.
+-- Core multi-tenant schema. See the architecture doc.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
@@ -28,13 +26,9 @@ CREATE TABLE users (
     UNIQUE (tenant_id, email)
 );
 
--- Shared by memberships.role and api_tokens.role: a token carries the same
--- role vocabulary a user membership would, since bootstrap-era tokens stand
--- in for a logged-in admin until SSO/login ships (see the product scope doc).
+-- Shared by memberships.role and api_tokens.role.
 CREATE TYPE membership_role AS ENUM ('admin', 'member', 'read_only');
 
--- A separate table (rather than a role column on users) so a user can
--- belong to more than one tenant later without a schema change.
 CREATE TABLE memberships (
     user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -43,10 +37,7 @@ CREATE TABLE memberships (
     PRIMARY KEY (user_id, tenant_id)
 );
 
--- Bearer tokens for both the ecosystem fetch path and the admin API.
--- project_id NULL means the token is tenant-wide rather than scoped to one
--- project. Only token_hash is ever stored — the plaintext is returned once
--- at creation and never persisted.
+-- project_id NULL means tenant-wide.
 CREATE TABLE api_tokens (
     id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id    uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -62,11 +53,7 @@ CREATE TABLE api_tokens (
 
 CREATE INDEX idx_api_tokens_tenant ON api_tokens(tenant_id);
 
--- Usage metering plumbing (the product scope doc Phase 1): one row per
--- tenant/project/ecosystem/day, upserted per request rather than one row
--- per request. project_id is nullable (tenant-wide usage), so the unique
--- key uses an expression index rather than a PRIMARY KEY, which can't
--- contain COALESCE.
+-- One row per tenant/project/ecosystem/day, upserted per request.
 CREATE TABLE usage_daily_counters (
     id               bigserial PRIMARY KEY,
     tenant_id        uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -78,6 +65,8 @@ CREATE TABLE usage_daily_counters (
     bytes_served     bigint NOT NULL DEFAULT 0
 );
 
+-- Expression index, not a PRIMARY KEY, since project_id is nullable and
+-- PRIMARY KEY can't contain COALESCE.
 CREATE UNIQUE INDEX idx_usage_daily_counters_key
     ON usage_daily_counters (
         tenant_id,

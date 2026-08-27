@@ -15,11 +15,7 @@ const (
 )
 
 // nugetIndexHandler proxies NuGet's v3 service index, rewriting only the
-// PackageBaseAddress resource — the flat-container base clients use to
-// download package content — to point at cachegate. That's the one
-// resource that needs to route through the cache for `dotnet restore` /
-// `nuget install` to benefit from it; search and registration metadata are
-// left pointing upstream for this milestone.
+// PackageBaseAddress resource to point at cachegate.
 func nugetIndexHandler(w http.ResponseWriter, r *http.Request) {
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, nugetIndexUpstream, nil)
 	if err != nil {

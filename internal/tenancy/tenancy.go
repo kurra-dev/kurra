@@ -1,8 +1,6 @@
-// Package tenancy defines the core multi-tenant data model: tenants,
-// projects (an optional grouping under a tenant), users, and their
-// memberships/roles. This is shared-schema multi-tenancy — every row in
-// every tenant-scoped table carries a tenant_id rather than living in a
-// separate schema or database. See the product scope doc's Phase 1 plan for why.
+// Package tenancy is the multi-tenant data model: tenants, projects,
+// users, and memberships/roles. Shared-schema multi-tenancy — see
+// the architecture doc.
 package tenancy
 
 import (
@@ -15,9 +13,8 @@ import (
 // exist.
 var ErrNotFound = errors.New("tenancy: not found")
 
-// Role is a membership's permission level. It's checked only against the
-// admin API (tenant/project/token/user management) — the ecosystem fetch
-// path is gated purely by whether a bearer token is valid, not by role.
+// Role is a membership's permission level, checked only against the admin
+// API — see the architecture doc.
 type Role string
 
 const (
@@ -26,8 +23,7 @@ const (
 	RoleReadOnly Role = "read_only"
 )
 
-// Tenant is the isolation and billing boundary. A self-hosted deployment
-// has exactly one; the cloud SaaS has many.
+// Tenant is the isolation and billing boundary.
 type Tenant struct {
 	ID        string
 	Name      string
@@ -35,8 +31,8 @@ type Tenant struct {
 	CreatedAt time.Time
 }
 
-// Project optionally groups artifacts/tokens/usage under a tenant. A token
-// or usage record with no project is tenant-wide.
+// Project optionally groups artifacts/tokens/usage under a tenant; empty
+// means tenant-wide.
 type Project struct {
 	ID        string
 	TenantID  string
@@ -45,8 +41,7 @@ type Project struct {
 	CreatedAt time.Time
 }
 
-// User exists to attribute API tokens (and, later, audit records) to a
-// person — there is no login flow yet (see the product scope doc's Phase 1 plan).
+// User attributes API tokens to a person — no login flow yet.
 type User struct {
 	ID        string
 	TenantID  string
@@ -54,9 +49,7 @@ type User struct {
 	CreatedAt time.Time
 }
 
-// Membership is a user's role within a tenant, kept as its own row (rather
-// than a column on User) so a user can belong to more than one tenant later
-// without a schema change.
+// Membership is a user's role within a tenant.
 type Membership struct {
 	UserID    string
 	TenantID  string

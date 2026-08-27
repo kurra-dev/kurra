@@ -12,12 +12,8 @@ import (
 
 const npmUpstream = "https://registry.npmjs.org"
 
-// npmHandler serves the npm registry protocol. Package metadata is proxied
-// live from upstream, with dist.tarball URLs rewritten to point back at
-// cachegate — otherwise the npm client would fetch tarballs directly from
-// registry.npmjs.org and bypass the cache entirely. Tarball requests
-// (matched by the "/-/" separator npm itself uses) go through
-// deps.Gateway, which is what's actually cached.
+// npmHandler serves the npm registry protocol. See the architecture doc
+// for why metadata is proxied+rewritten rather than cached.
 func npmHandler(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		pkgPath := r.PathValue("pkg")

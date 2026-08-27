@@ -1,6 +1,5 @@
 // Package config loads cachegate's runtime configuration from environment
-// variables. Kept dependency-free (stdlib only) so the server can build and
-// boot without any package manager access.
+// variables.
 package config
 
 import "os"
@@ -10,18 +9,14 @@ type Config struct {
 	// Addr is the host:port the HTTP API listens on.
 	Addr string
 
-	// StorageRoot is the filesystem path used by the local blob store
-	// (internal/storage/localfs) to cache proxied artifacts. In production
-	// this is expected to be replaced by an object-storage-backed
-	// implementation of storage.Store.
+	// StorageRoot is the local blob store's root directory.
 	StorageRoot string
 
 	// Environment is a free-form deployment label (e.g. "dev", "staging",
 	// "prod") surfaced in logs and health checks.
 	Environment string
 
-	// DatabaseURL is a standard PostgreSQL connection string. The default
-	// matches deploy/docker-compose.dev.yml for local development.
+	// DatabaseURL is a standard PostgreSQL connection string.
 	DatabaseURL string
 }
 

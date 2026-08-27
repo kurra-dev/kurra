@@ -1,8 +1,6 @@
-// Package pypi implements a registry.Adapter for PyPI package files
-// (files.pythonhosted.org). It only fetches the actual package file for
-// the cache-through path — the simple-index metadata protocol is handled
-// separately in internal/api's pypi.go, since it needs live URL rewriting
-// rather than caching.
+// Package pypi is a registry.Adapter for PyPI package files
+// (files.pythonhosted.org). Simple-index metadata is handled in
+// internal/api's pypi.go instead.
 package pypi
 
 import (
@@ -30,9 +28,7 @@ func New() *Adapter {
 // Name implements registry.Adapter.
 func (a *Adapter) Name() string { return "pypi" }
 
-// Fetch implements registry.Adapter. art.Path is the full relative path
-// under files.pythonhosted.org, as rewritten from the simple-index
-// response — it already uniquely identifies the file.
+// Fetch implements registry.Adapter.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
 	url := fmt.Sprintf("%s/%s", a.Upstream, art.Path)
 

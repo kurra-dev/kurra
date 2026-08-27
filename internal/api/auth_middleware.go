@@ -10,13 +10,9 @@ import (
 
 type principalKey struct{}
 
-// withAuth wraps h, requiring a valid API token and attaching the resolved
-// auth.Principal to the request context. Accepts the token either as a
-// bearer token ("Authorization: Bearer <token>", what CI/CD tooling and
-// npm's _authToken use) or as the password in HTTP Basic auth (what pip's
-// user:token@host index-url syntax sends — pip has no native bearer-token
-// support). There is no session/cookie-based login in this milestone (see
-// the product scope doc).
+// withAuth wraps h, requiring a valid API token (bearer or HTTP Basic
+// password — see the architecture doc) and attaching the resolved
+// auth.Principal to the request context.
 func withAuth(tokens auth.TokenStore, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, ok := bearerOrBasicToken(r)
@@ -47,9 +43,8 @@ func bearerOrBasicToken(r *http.Request) (string, bool) {
 	return "", false
 }
 
-// principalFrom returns the auth.Principal attached by withAuth. It's only
-// ever called from within a withAuth-wrapped handler, so a missing value
-// here is a programmer error, not a runtime condition to handle gracefully.
+// principalFrom returns the auth.Principal attached by withAuth. Panics if
+// called outside a withAuth-wrapped handler.
 func principalFrom(r *http.Request) auth.Principal {
 	return r.Context().Value(principalKey{}).(auth.Principal)
 }

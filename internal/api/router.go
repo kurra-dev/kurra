@@ -1,7 +1,5 @@
-// Package api wires HTTP routes to the underlying registry, cache, auth,
-// tenancy, and usage layers. Ecosystem routes mimic each upstream
-// registry's own URL scheme (see npm.go / pypi.go / nuget.go) so existing
-// package-manager tooling needs only a registry-URL config change.
+// Package api is the HTTP layer: routing, auth, and ecosystem/admin
+// handlers. See the architecture doc.
 package api
 
 import (
@@ -28,9 +26,7 @@ func NewRouter(deps Deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealth)
 
-	// Ecosystem routes — every one requires a valid bearer token; the
-	// ecosystem fetch path is gated purely by token validity, not by role
-	// (see rbac.go).
+	// Ecosystem routes.
 	mux.HandleFunc("GET /npm/{pkg...}", withAuth(deps.Tokens, npmHandler(deps)))
 	mux.HandleFunc("GET /pypi/simple/{name}/", withAuth(deps.Tokens, pypiSimpleHandler(deps)))
 	mux.HandleFunc("GET /pypi/files/{name}/{path...}", withAuth(deps.Tokens, pypiFileHandler(deps)))
@@ -38,8 +34,7 @@ func NewRouter(deps Deps) http.Handler {
 	mux.HandleFunc("GET /nuget/v3-flatcontainer/{id}/index.json", withAuth(deps.Tokens, nugetVersionsHandler))
 	mux.HandleFunc("GET /nuget/v3-flatcontainer/{id}/{version}/{filename}", withAuth(deps.Tokens, nugetPackageHandler(deps)))
 
-	// Admin API — RBAC-checked (admin role required for every mutation;
-	// read_only is enough to view usage).
+	// Admin API — RBAC-checked.
 	mux.HandleFunc("POST /api/v1/tenants/{tenantID}/projects", withAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, createProjectHandler(deps))))
 	mux.HandleFunc("POST /api/v1/tenants/{tenantID}/tokens", withAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, createTokenHandler(deps))))
 	mux.HandleFunc("DELETE /api/v1/tenants/{tenantID}/tokens/{tokenID}", withAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, revokeTokenHandler(deps))))

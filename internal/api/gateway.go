@@ -11,10 +11,8 @@ import (
 	"github.com/therealgambo/cachegate/internal/registry"
 )
 
-// serveArtifact resolves art through deps.Gateway for the request's
-// authenticated principal, streams it to w, and records usage with the
-// actual bytes transferred (rather than a size Gateway would have to
-// stat separately).
+// serveArtifact resolves art through deps.Gateway, streams it to w, and
+// records usage.
 func serveArtifact(w http.ResponseWriter, r *http.Request, deps Deps, art registry.Artifact) {
 	principal := principalFrom(r)
 
@@ -40,9 +38,8 @@ func serveArtifact(w http.ResponseWriter, r *http.Request, deps Deps, art regist
 	}
 }
 
-// selfBaseURL reconstructs this server's own base URL from the incoming
-// request, so upstream metadata responses can be rewritten to point back
-// at cachegate instead of the original registry.
+// selfBaseURL reconstructs this server's own base URL, for rewriting
+// upstream metadata to point back at cachegate.
 func selfBaseURL(r *http.Request) string {
 	scheme := "http"
 	if r.TLS != nil {

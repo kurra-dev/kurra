@@ -1,9 +1,5 @@
-// Package db provides the PostgreSQL connection and schema-migration
-// machinery shared by every postgres-backed store (internal/tenancy/postgres,
-// internal/auth/postgres, internal/usage/postgres). It is the first package
-// in cachegate to take an external dependency — the pgx driver — now
-// tracked in go.mod; see CLAUDE.md and the product scope doc's Phase 1 plan for
-// why that line gets crossed here and not earlier.
+// Package db is the PostgreSQL connection and schema-migration machinery
+// shared by every postgres-backed store.
 package db
 
 import (

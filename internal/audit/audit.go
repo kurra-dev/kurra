@@ -1,8 +1,5 @@
-// Package audit records the events compliance controls depend on: every
-// artifact fetch, cache hit, and policy verdict. Structured logging via
-// log/slog today; expected to gain a durable sink (e.g. a Postgres table or
-// an append-only log shipped off-host) before this is production-ready,
-// since compliance audit trails must outlive the process.
+// Package audit records compliance-relevant events. Stdout JSON via
+// log/slog today; needs a durable sink before it's production-ready.
 package audit
 
 import (

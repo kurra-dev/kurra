@@ -14,10 +14,8 @@ const (
 	pypiFilesUpstream = "https://files.pythonhosted.org"
 )
 
-// pypiSimpleHandler proxies PyPI's PEP 691 JSON simple-index protocol,
-// rewriting each file's url to route back through cachegate. Older
-// HTML-only clients (pip before 21.2) aren't supported — a deliberate
-// simplification for this milestone.
+// pypiSimpleHandler proxies PyPI's PEP 691 JSON simple-index protocol.
+// HTML-only clients (pip before 21.2) aren't supported.
 func pypiSimpleHandler(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
@@ -58,12 +56,8 @@ func pypiSimpleHandler(deps Deps) http.HandlerFunc {
 	}
 }
 
-// rewritePypiFileURLs points every file's url at cachegate instead of
-// files.pythonhosted.org. The rewritten URL carries the package name as its
-// own path segment (rather than trying to recover it from the
-// hash-addressed file path, which starts with a literal "packages/" and
-// contains no package name at all) so pypiFileHandler can build an
-// accurate, non-colliding cache key.
+// rewritePypiFileURLs points every file's url at cachegate, carrying name
+// as its own path segment — see the architecture doc.
 func rewritePypiFileURLs(body []byte, r *http.Request, name string) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err != nil {
@@ -91,11 +85,7 @@ func rewritePypiFileURLs(body []byte, r *http.Request, name string) ([]byte, err
 	return json.Marshal(doc)
 }
 
-// pypiFileHandler serves a package file through the cache. name comes from
-// the route (threaded through by rewritePypiFileURLs); path is the full
-// relative path under files.pythonhosted.org, which already uniquely
-// identifies the file on its own (PyPI's file paths are hash-addressed),
-// so no separate version segment is needed.
+// pypiFileHandler serves a package file through the cache.
 func pypiFileHandler(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		serveArtifact(w, r, deps, registry.Artifact{
