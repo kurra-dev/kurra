@@ -44,6 +44,10 @@ make build   # bin/cachegate
 Run `make help` for the full list — targets are grouped by domain under
 [`make/`](make) (build, test, ci, container, development, database).
 
+To manually validate the cache with real package-manager clients (npm,
+pip, and curl for NuGet) against the running server, see
+[`tests/`](tests) — one folder per ecosystem.
+
 ## Architecture
 
 See the architecture doc for the request flow,

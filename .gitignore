@@ -2,3 +2,11 @@
 /data/
 *.test
 .DS_Store
+
+# tests/ fixture artifacts — installed by hand while manually validating
+# the cache, not part of the repo.
+tests/npm/node_modules/
+tests/npm/package-lock.json
+tests/pypi/venv/
+tests/nuget/bin/
+tests/nuget/obj/
