@@ -9,9 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/therealgambo/cachegate/internal/auth"
+	"github.com/therealgambo/cachegate/internal/credential"
+	"github.com/therealgambo/cachegate/internal/policy"
 	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/cachegate/internal/scan"
 	"github.com/therealgambo/cachegate/internal/storage"
 )
 
@@ -19,27 +23,99 @@ import (
 // artifact's ecosystem.
 var ErrUnknownEcosystem = errors.New("cache: unknown ecosystem")
 
+// ErrArtifactBlocked is returned when Gateway.Policy rejects a
+// newly-fetched artifact (only possible when both Gateway.Scanner and
+// Gateway.Policy are configured — nil by default, so this never fires
+// out of the box; see the architecture doc). The artifact is not left in
+// storage.
+type ErrArtifactBlocked struct {
+	Artifact registry.Artifact
+	Verdict  policy.Verdict
+}
+
+func (e *ErrArtifactBlocked) Error() string {
+	reason := strings.Join(e.Verdict.Reasons, "; ")
+	if reason == "" {
+		reason = e.Verdict.Decision.String()
+	}
+	return fmt.Sprintf("cache: artifact %s blocked by policy: %s", e.Artifact.CacheKey(), reason)
+}
+
 // Gateway ties the registry, storage, and tenancy layers together into the
 // actual pull-through cache.
 type Gateway struct {
 	Registry *registry.Manager
 	Storage  storage.Store
+
+	// inflight coalesces concurrent misses for the same storage key into
+	// one upstream fetch — see fetch's doc comment.
+	inflight *singleflightGroup
+	// limiter caps how often each upstream is hit, regardless of how many
+	// distinct cold artifacts are being requested from it at once.
+	limiter *rateLimiter
+
+	// Credentials resolves a tenant's own upstream credential, if they've
+	// configured one, so populate can fetch authenticated instead of
+	// always anonymously. Nil (the default) means always anonymous —
+	// every existing caller/test is unaffected.
+	Credentials credential.Store
+
+	// Settings resolves a tenant's effective settings, used to pick
+	// FetchMode (see ResolveFetchMode) — only consulted by
+	// FetchWithMode/FetchWithAdapterAndMode; Fetch/FetchWithAdapter
+	// always use FetchModeCacheFirst regardless. Nil means always
+	// FetchModeCacheFirst.
+	Settings SettingsResolver
+
+	// Scanner and Policy gate a cache_first-mode miss before it's ever
+	// served — see populate. Both nil by default (no real scan.Scanner
+	// ships with cachegate yet; this is the seam Phase 2 plugs into, per
+	// the product scope doc). Either being nil disables the gate entirely.
+	// Never applied to FetchModeDirect — see FetchMode's doc comment.
+	Scanner scan.Scanner
+	Policy  policy.Evaluator
 }
 
-// New returns a Gateway over the given registry and storage.
-func New(reg *registry.Manager, store storage.Store) *Gateway {
-	return &Gateway{Registry: reg, Storage: store}
+// Option configures optional Gateway behavior. See New.
+type Option func(*Gateway)
+
+// WithUpstreamRateLimit caps requests to each upstream to rps per second,
+// with bursts up to burst. It overrides the package defaults
+// (defaultUpstreamRate/defaultUpstreamBurst); pass rps <= 0 to disable
+// rate limiting entirely (e.g. in tests).
+func WithUpstreamRateLimit(rps float64, burst int) Option {
+	return func(g *Gateway) {
+		g.limiter = newRateLimiter(rps, float64(burst))
+	}
+}
+
+// New returns a Gateway over the given registry and storage, applying any
+// options. With no WithUpstreamRateLimit option, upstream requests are
+// still rate-limited, using package defaults — see defaultUpstreamRate.
+func New(reg *registry.Manager, store storage.Store, opts ...Option) *Gateway {
+	g := &Gateway{
+		Registry: reg,
+		Storage:  store,
+		inflight: newSingleflightGroup(),
+		limiter:  newRateLimiter(defaultUpstreamRate, defaultUpstreamBurst),
+	}
+	for _, opt := range opts {
+		opt(g)
+	}
+	return g
 }
 
 // Fetch resolves art for principal's tenant/project, serving from cache on
 // a hit or fetching-and-caching on a miss. The bool return reports whether
 // this was a cache hit, so the caller can record usage accordingly.
+// Always uses FetchModeCacheFirst, ignoring Gateway.Settings — see
+// FetchWithMode for a mode resolved from tenant/org policy.
 func (g *Gateway) Fetch(ctx context.Context, principal auth.Principal, art registry.Artifact) (io.ReadCloser, bool, error) {
 	adapter, ok := g.Registry.Adapter(art.Ecosystem)
 	if !ok {
 		return nil, false, ErrUnknownEcosystem
 	}
-	return g.fetch(ctx, principal, art, adapter)
+	return g.fetchMode(ctx, principal, art, adapter, FetchModeCacheFirst)
 }
 
 // FetchWithAdapter is like Fetch, but uses adapter directly instead of
@@ -48,11 +124,55 @@ func (g *Gateway) Fetch(ctx context.Context, principal auth.Principal, art regis
 // rather than registered once at startup — Registry's ecosystem→adapter
 // map has only one slot per ecosystem name, which two different tenants'
 // same-labeled ("docker"/"helm") upstreams would otherwise collide over.
+// Always uses FetchModeCacheFirst, ignoring Gateway.Settings — see
+// FetchWithAdapterAndMode.
 func (g *Gateway) FetchWithAdapter(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, bool, error) {
-	return g.fetch(ctx, principal, art, adapter)
+	return g.fetchMode(ctx, principal, art, adapter, FetchModeCacheFirst)
 }
 
-func (g *Gateway) fetch(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, bool, error) {
+// FetchWithMode is like Fetch, but resolves FetchMode from principal's
+// tenant's effective settings (via Gateway.Settings) instead of always
+// using FetchModeCacheFirst. Falls back to FetchModeCacheFirst if
+// Gateway.Settings is nil or the lookup fails.
+func (g *Gateway) FetchWithMode(ctx context.Context, principal auth.Principal, art registry.Artifact) (io.ReadCloser, bool, error) {
+	adapter, ok := g.Registry.Adapter(art.Ecosystem)
+	if !ok {
+		return nil, false, ErrUnknownEcosystem
+	}
+	return g.fetchWithMode(ctx, principal, art, adapter)
+}
+
+// FetchWithAdapterAndMode combines FetchWithAdapter and FetchWithMode —
+// see both.
+func (g *Gateway) FetchWithAdapterAndMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, bool, error) {
+	return g.fetchWithMode(ctx, principal, art, adapter)
+}
+
+func (g *Gateway) fetchWithMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, bool, error) {
+	mode := FetchModeCacheFirst
+	if g.Settings != nil {
+		if settings, err := g.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil {
+			mode = ResolveFetchMode(settings, art.Ecosystem)
+		}
+		// A lookup error falls back to the safe default rather than
+		// failing the request — same posture as a credential lookup
+		// failure in fetchUpstream.
+	}
+	return g.fetchMode(ctx, principal, art, adapter, mode)
+}
+
+// fetchMode checks storage for key first; on a miss, it either populates
+// storage from adapter before serving (FetchModeCacheFirst) or streams
+// upstream directly while populating storage in the background
+// (FetchModeDirect) — see FetchMode's doc comment.
+//
+// FetchModeCacheFirst misses are coalesced through inflight, so N
+// simultaneous requests for the same cold artifact (e.g. a CI fleet all
+// restoring the same dependency at once) result in exactly one upstream
+// fetch — the rest wait for it to land in storage, then read it from
+// there like any other hit. FetchModeDirect deliberately does not
+// coalesce — see fetchDirect. See the architecture doc.
+func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode) (io.ReadCloser, bool, error) {
 	key := storageKey(principal, art)
 
 	exists, err := g.Storage.Exists(ctx, key)
@@ -64,22 +184,212 @@ func (g *Gateway) fetch(ctx context.Context, principal auth.Principal, art regis
 		return rc, true, err
 	}
 
-	upstream, err := adapter.Fetch(ctx, art)
-	if err != nil {
-		return nil, false, fmt.Errorf("cache: fetch upstream: %w", err)
+	if mode == FetchModeDirect {
+		rc, err := g.fetchDirect(ctx, principal, key, art, adapter)
+		return rc, false, err
 	}
-	defer upstream.Close()
 
-	if _, err := g.Storage.Put(ctx, key, upstream); err != nil {
-		return nil, false, fmt.Errorf("cache: write storage: %w", err)
+	if err := g.inflight.Do(key, func() error {
+		return g.populate(key, principal, art, adapter)
+	}); err != nil {
+		return nil, false, err
 	}
 
 	rc, err := g.Storage.Get(ctx, key)
 	return rc, false, err
 }
 
+// populate fetches art from adapter and writes it to storage under key. It
+// deliberately runs on context.Background() rather than any one caller's
+// request context: it may be serving several coalesced callers at once
+// (see fetchMode), and one of them disconnecting shouldn't abort the fetch
+// out from under the others — nor discard work that's about to warm the
+// cache for the next request anyway.
+func (g *Gateway) populate(key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) error {
+	ctx := context.Background()
+
+	// Re-check: a prior populate for this exact key may have completed
+	// (and been evicted from inflight) between fetch's own Exists check
+	// and this goroutine winning the singleflight race.
+	exists, err := g.Storage.Exists(ctx, key)
+	if err != nil {
+		return fmt.Errorf("cache: check storage: %w", err)
+	}
+	if exists {
+		return nil
+	}
+
+	if err := g.limiter.Wait(ctx, g.upstreamRateKey(art, adapter)); err != nil {
+		return fmt.Errorf("cache: rate limit: %w", err)
+	}
+
+	upstream, err := g.fetchUpstream(ctx, principal, art, adapter)
+	if err != nil {
+		return fmt.Errorf("cache: fetch upstream: %w", err)
+	}
+	defer upstream.Close()
+
+	if _, err := g.Storage.Put(ctx, key, upstream); err != nil {
+		_ = g.Storage.Delete(ctx, key) // best-effort: don't leave a truncated entry behind, masquerading as a valid hit
+		return fmt.Errorf("cache: write storage: %w", err)
+	}
+
+	if g.Scanner != nil && g.Policy != nil {
+		if err := g.gate(ctx, key, art); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// gate runs the just-written key back through Scanner+Policy, deleting it
+// and returning ErrArtifactBlocked if the verdict isn't policy.Allow.
+// Only reached when both Scanner and Policy are configured (see populate)
+// — Quarantine is treated the same as Block for now: no manual-review
+// workflow exists yet to make the two behave differently, so neither
+// decision serves the artifact. See the architecture doc.
+func (g *Gateway) gate(ctx context.Context, key string, art registry.Artifact) error {
+	rc, err := g.Storage.Get(ctx, key)
+	if err != nil {
+		return fmt.Errorf("cache: read back for scan: %w", err)
+	}
+	defer rc.Close()
+
+	report, err := g.Scanner.Scan(ctx, rc)
+	if err != nil {
+		return fmt.Errorf("cache: scan: %w", err)
+	}
+	verdict, err := g.Policy.Evaluate(ctx, report)
+	if err != nil {
+		return fmt.Errorf("cache: policy evaluate: %w", err)
+	}
+	if verdict.Decision != policy.Allow {
+		_ = g.Storage.Delete(ctx, key)
+		return &ErrArtifactBlocked{Artifact: art, Verdict: verdict}
+	}
+	return nil
+}
+
+// fetchDirect streams adapter's response to the caller and to storage
+// concurrently (io.Pipe + io.TeeReader), so the caller sees the first
+// bytes immediately instead of waiting for the whole artifact to land on
+// disk first. Deliberately does not go through inflight: fanning one
+// upstream response out to N coalesced callers would need a broadcast
+// reader, not just a wait/replay — a reasonable follow-up, not built here
+// (see the architecture doc). Still rate-limited and credentialed exactly
+// like populate. Never gated by Scanner/Policy — see FetchMode's doc
+// comment.
+func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, key string, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, error) {
+	if err := g.limiter.Wait(ctx, g.upstreamRateKey(art, adapter)); err != nil {
+		return nil, fmt.Errorf("cache: rate limit: %w", err)
+	}
+
+	upstream, err := g.fetchUpstream(ctx, principal, art, adapter)
+	if err != nil {
+		return nil, fmt.Errorf("cache: fetch upstream: %w", err)
+	}
+
+	pr, pw := io.Pipe()
+	go func() {
+		_, putErr := g.Storage.Put(ctx, key, pr)
+		if putErr != nil {
+			_ = g.Storage.Delete(ctx, key) // best-effort: don't leave a truncated background write behind
+		}
+		_ = pr.CloseWithError(putErr) // unblock a writer stuck on a Put that returned early
+	}()
+
+	return &teeReadCloser{tee: io.TeeReader(upstream, pw), upstream: upstream, pw: pw}, nil
+}
+
+// teeReadCloser is fetchDirect's returned io.ReadCloser: reads come from
+// upstream, tee'd into pw (the background Storage.Put's source) as they
+// go. Close must tell pw whether the read side finished cleanly (a real
+// io.EOF) or not (an early Close, or a real read/write error) — reusing
+// pw.Close's ordinary EOF for an incomplete read would let the background
+// Put treat a truncated stream as a complete, validly-cached artifact.
+type teeReadCloser struct {
+	tee      io.Reader
+	upstream io.Closer
+	pw       *io.PipeWriter
+	doneErr  error
+}
+
+func (t *teeReadCloser) Read(p []byte) (int, error) {
+	n, err := t.tee.Read(p)
+	if err != nil {
+		t.doneErr = err
+	}
+	return n, err
+}
+
+func (t *teeReadCloser) Close() error {
+	upstreamErr := t.upstream.Close()
+
+	var pipeErr error
+	if t.doneErr == io.EOF {
+		pipeErr = t.pw.Close() // a clean, complete read — let the background Put see a normal EOF too
+	} else {
+		err := t.doneErr
+		if err == nil {
+			err = io.ErrClosedPipe // Close was called before the read ever finished (e.g. the caller gave up early)
+		}
+		pipeErr = t.pw.CloseWithError(err)
+	}
+
+	if upstreamErr != nil {
+		return upstreamErr
+	}
+	return pipeErr
+}
+
+// fetchUpstream calls adapter.Fetch, or FetchWithCredential if adapter
+// implements registry.CredentialedAdapter and principal's tenant has a
+// credential configured for art's upstream — see internal/credential. Not
+// finding a credential, or any lookup error, falls back to an anonymous
+// Fetch rather than failing the request outright.
+func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, error) {
+	credAdapter, ok := adapter.(registry.CredentialedAdapter)
+	if !ok || g.Credentials == nil {
+		return adapter.Fetch(ctx, art)
+	}
+
+	resolved, err := g.Credentials.GetCredential(ctx, principal.TenantID, art.Ecosystem, art.UpstreamID)
+	if err != nil {
+		return adapter.Fetch(ctx, art)
+	}
+	return credAdapter.FetchWithCredential(ctx, art, registry.Credential{
+		Scheme:   resolved.Scheme,
+		Token:    resolved.Secret,
+		Username: resolved.Username,
+		Password: resolved.Secret,
+	})
+}
+
+// upstreamHoster is implemented by adapters that front more than one real
+// upstream host under the same registered name — currently just OCI,
+// where Name() returns a shared ecosystem label ("docker"/"helm") across
+// every tenant's independently-configured registry (see
+// internal/registry/oci). Rate-limiting by Name() alone would lump all of
+// those tenants' distinct upstreams into one shared bucket.
+type upstreamHoster interface {
+	UpstreamHost() string
+}
+
+// upstreamRateKey returns the key g.limiter should bucket art's fetch
+// under: the adapter's specific upstream host if it knows one, falling
+// back to its ecosystem name (fine for every adapter but OCI's, which has
+// exactly one fixed upstream apiece).
+func (g *Gateway) upstreamRateKey(art registry.Artifact, adapter registry.Adapter) string {
+	if h, ok := adapter.(upstreamHoster); ok {
+		return h.UpstreamHost()
+	}
+	return art.Ecosystem
+}
+
 // storageKey scopes an artifact's cache key to a tenant and, optionally, a
-// project.
+// project. art.CacheKey already folds in art.UpstreamID when set (see its
+// doc comment) — needed so two different OCI upstreams configured by the
+// same tenant don't collide on one cache entry for the same repo path.
 func storageKey(principal auth.Principal, art registry.Artifact) string {
 	project := principal.ProjectID
 	if project == "" {

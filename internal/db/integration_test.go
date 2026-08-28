@@ -10,6 +10,8 @@ import (
 
 	"github.com/therealgambo/cachegate/internal/auth"
 	authpg "github.com/therealgambo/cachegate/internal/auth/postgres"
+	"github.com/therealgambo/cachegate/internal/credential"
+	credentialpg "github.com/therealgambo/cachegate/internal/credential/postgres"
 	"github.com/therealgambo/cachegate/internal/db"
 	orgpg "github.com/therealgambo/cachegate/internal/org/postgres"
 	"github.com/therealgambo/cachegate/internal/tenancy"
@@ -44,6 +46,7 @@ func TestPlatformIntegration(t *testing.T) {
 	tokenStore := authpg.New(database)
 	usageStore := usagepg.New(database)
 	upstreamStore := upstreampg.New(database)
+	credentialStore := credentialpg.New(database)
 
 	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug())
 	if err != nil {
@@ -139,6 +142,48 @@ func TestPlatformIntegration(t *testing.T) {
 	}
 	if err := upstreamStore.DeleteUpstream(ctx, tenant.ID, up.ID); err != nil {
 		t.Fatalf("DeleteUpstream: %v", err)
+	}
+
+	// A tenant-configured upstream credential round-trips through the
+	// store, including the secret it was created with — GetCredential is
+	// the one place that's ever returned, never over the admin API.
+	if _, err := credentialStore.SetCredential(ctx, tenant.ID, "npm", "", "bearer", "", "npm-secret-token"); err != nil {
+		t.Fatalf("SetCredential: %v", err)
+	}
+	resolved, err := credentialStore.GetCredential(ctx, tenant.ID, "npm", "")
+	if err != nil {
+		t.Fatalf("GetCredential: %v", err)
+	}
+	if resolved.Secret != "npm-secret-token" || resolved.Scheme != "bearer" {
+		t.Fatalf("unexpected resolved credential: %+v", resolved)
+	}
+
+	// Re-setting the same (tenant, ecosystem) upserts rather than
+	// conflicting.
+	if _, err := credentialStore.SetCredential(ctx, tenant.ID, "npm", "", "bearer", "", "rotated-token"); err != nil {
+		t.Fatalf("SetCredential (rotate): %v", err)
+	}
+	resolved, err = credentialStore.GetCredential(ctx, tenant.ID, "npm", "")
+	if err != nil {
+		t.Fatalf("GetCredential (after rotate): %v", err)
+	}
+	if resolved.Secret != "rotated-token" {
+		t.Fatalf("expected rotated secret, got %q", resolved.Secret)
+	}
+
+	creds, err := credentialStore.ListCredentials(ctx, tenant.ID)
+	if err != nil {
+		t.Fatalf("ListCredentials: %v", err)
+	}
+	if len(creds) != 1 || creds[0].Ecosystem != "npm" {
+		t.Fatalf("unexpected credential list: %+v", creds)
+	}
+
+	if err := credentialStore.DeleteCredential(ctx, tenant.ID, creds[0].ID); err != nil {
+		t.Fatalf("DeleteCredential: %v", err)
+	}
+	if _, err := credentialStore.GetCredential(ctx, tenant.ID, "npm", ""); !errors.Is(err, credential.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound after delete, got %v", err)
 	}
 }
 

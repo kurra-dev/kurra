@@ -11,3 +11,6 @@ tests/npm/package-lock.json
 tests/pypi/venv/
 tests/nuget/bin/
 tests/nuget/obj/
+tests/terraform/.terraform/
+tests/terraform/.terraform.lock.hcl
+tests/terraform/credentials.tfrc.json

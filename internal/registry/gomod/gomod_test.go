@@ -56,6 +56,28 @@ func TestAdapterFetch_EscapedModulePathPassedThrough(t *testing.T) {
 	rc.Close()
 }
 
+func TestAdapterFetchWithCredential_AttachesBasicAuth(t *testing.T) {
+	var gotUser, gotPass string
+	var gotOK bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUser, gotPass, gotOK = r.BasicAuth()
+		w.Write([]byte("zip-bytes"))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	art := registry.Artifact{Ecosystem: "go", Name: "github.com/pkg/errors", Version: "v0.9.1", Path: "zip"}
+	rc, err := a.FetchWithCredential(context.Background(), art, registry.Credential{Scheme: "basic", Username: "ci", Password: "gomod-token"})
+	if err != nil {
+		t.Fatalf("FetchWithCredential: %v", err)
+	}
+	rc.Close()
+
+	if !gotOK || gotUser != "ci" || gotPass != "gomod-token" {
+		t.Fatalf("unexpected basic auth: user=%q pass=%q ok=%v", gotUser, gotPass, gotOK)
+	}
+}
+
 func TestAdapterFetch_UpstreamError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)

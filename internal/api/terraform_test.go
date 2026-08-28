@@ -93,6 +93,7 @@ func TestTerraformProviderDownloadMetaHandler_RewritesDownloadURL(t *testing.T) 
 	req.SetPathValue("version", "3.7.2")
 	req.SetPathValue("os", "linux")
 	req.SetPathValue("arch", "amd64")
+	req = withTestPrincipal(req)
 	rec := httptest.NewRecorder()
 	terraformProviderDownloadMetaHandler(rec, req)
 
@@ -111,12 +112,17 @@ func TestTerraformProviderDownloadMetaHandler_RewritesDownloadURL(t *testing.T) 
 		t.Fatalf("download_url = %q, want prefix %q", downloadURL, wantPrefix)
 	}
 	encoded := strings.TrimPrefix(downloadURL, wantPrefix)
-	decoded, err := tfregistry.DecodeUpstreamURL(encoded)
+	decoded, tenantID, projectID, err := tfregistry.DecodeUpstreamURL(encoded)
 	if err != nil {
 		t.Fatalf("DecodeUpstreamURL: %v", err)
 	}
 	if decoded != "https://releases.hashicorp.com/terraform-provider-random/3.7.2/terraform-provider-random_3.7.2_linux_amd64.zip" {
 		t.Fatalf("decoded download_url = %q", decoded)
+	}
+	// withTestPrincipal's principal — the archive route authenticates off
+	// this instead of a bearer token, so it has to survive the encode.
+	if tenantID != "t1" || projectID != "p1" {
+		t.Fatalf("decoded tenant/project = (%q, %q), want (\"t1\", \"p1\")", tenantID, projectID)
 	}
 
 	// shasums_url is deliberately left untouched — see the handler's doc.
@@ -145,16 +151,19 @@ func TestTerraformProviderArchiveHandler_CachedThroughGateway(t *testing.T) {
 	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}}
 	handler := terraformProviderArchiveHandler(deps)
 
-	encoded := tfregistry.EncodeUpstreamURL(upstream.URL + "/terraform-provider-random_3.7.2_linux_amd64.zip")
+	encoded := tfregistry.EncodeUpstreamURL(upstream.URL+"/terraform-provider-random_3.7.2_linux_amd64.zip", "t1", "p1")
 
 	var lastBody string
 	for i := 0; i < 2; i++ {
+		// No withTestPrincipal, and no Authorization header at all: this
+		// route self-authenticates off {enc}'s signed tenant/project — see
+		// terraformProviderArchiveHandler's doc — matching what a real
+		// `terraform init` actually sends here.
 		req := httptest.NewRequest(http.MethodGet, "/terraform/providers/v1/archive/hashicorp/random/3.7.2/linux/amd64/"+encoded, nil)
 		req.SetPathValue("namespace", "hashicorp")
 		req.SetPathValue("type", "random")
 		req.SetPathValue("version", "3.7.2")
 		req.SetPathValue("enc", encoded)
-		req = withTestPrincipal(req)
 		rec := httptest.NewRecorder()
 		handler(rec, req)
 
@@ -169,6 +178,81 @@ func TestTerraformProviderArchiveHandler_CachedThroughGateway(t *testing.T) {
 	}
 	if upstreamCalls != 1 {
 		t.Fatalf("expected the second request to be a cache hit (1 upstream call), got %d", upstreamCalls)
+	}
+}
+
+// TestTerraformProviderArchiveHandler_IndependentTokensShareCache is the
+// regression test for the bug the first version of this fix shipped with:
+// a real `terraform init` calls download-metadata fresh every time, and
+// EncodeUpstreamURL stamps a new expiry each call, so two real requests
+// for the very same upstream archive never share one literal {enc} value
+// the way TestTerraformProviderArchiveHandler_CachedThroughGateway's single
+// reused `encoded` does. If the cache key were derived from the raw token
+// instead of the decoded URL, this would always miss — defeating caching
+// for every real terraform init, not just an edge case.
+func TestTerraformProviderArchiveHandler_IndependentTokensShareCache(t *testing.T) {
+	var upstreamCalls int
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalls++
+		w.Write([]byte("zip-bytes"))
+	}))
+	defer upstream.Close()
+
+	adapter := &tfregistry.Adapter{Client: upstream.Client()}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}}
+	handler := terraformProviderArchiveHandler(deps)
+
+	url := upstream.URL + "/terraform-provider-random_3.7.2_linux_amd64.zip"
+
+	var lastBody string
+	for i := 0; i < 2; i++ {
+		// A fresh EncodeUpstreamURL call each iteration, like two separate
+		// download-metadata responses would produce for the same URL —
+		// different tokens (different expiry), same underlying artifact.
+		encoded := tfregistry.EncodeUpstreamURL(url, "t1", "p1")
+		req := httptest.NewRequest(http.MethodGet, "/terraform/providers/v1/archive/hashicorp/random/3.7.2/linux/amd64/"+encoded, nil)
+		req.SetPathValue("namespace", "hashicorp")
+		req.SetPathValue("type", "random")
+		req.SetPathValue("version", "3.7.2")
+		req.SetPathValue("enc", encoded)
+		rec := httptest.NewRecorder()
+		handler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
+		}
+		lastBody = rec.Body.String()
+	}
+
+	if lastBody != "zip-bytes" {
+		t.Fatalf("unexpected body: %q", lastBody)
+	}
+	if upstreamCalls != 1 {
+		t.Fatalf("expected two independently-encoded requests for the same URL to share a cache entry (1 upstream call), got %d", upstreamCalls)
+	}
+}
+
+func TestTerraformProviderArchiveHandler_RejectsTamperedToken(t *testing.T) {
+	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: fakeUsageStore{}}
+	handler := terraformProviderArchiveHandler(deps)
+
+	encoded := tfregistry.EncodeUpstreamURL("https://releases.hashicorp.com/real.zip", "t1", "p1") + "-tampered"
+
+	req := httptest.NewRequest(http.MethodGet, "/terraform/providers/v1/archive/hashicorp/random/3.7.2/linux/amd64/"+encoded, nil)
+	req.SetPathValue("enc", encoded)
+	rec := httptest.NewRecorder()
+	handler(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}
 }
 
@@ -207,6 +291,7 @@ func TestTerraformModuleDownloadMetaHandler_RewritesCacheableSource(t *testing.T
 	req.SetPathValue("name", "vpc")
 	req.SetPathValue("system", "aws")
 	req.SetPathValue("version", "5.19.0")
+	req = withTestPrincipal(req)
 	rec := httptest.NewRecorder()
 	terraformModuleDownloadMetaHandler(rec, req)
 
@@ -219,12 +304,15 @@ func TestTerraformModuleDownloadMetaHandler_RewritesCacheableSource(t *testing.T
 	if !strings.HasPrefix(got, wantPrefix) {
 		t.Fatalf("X-Terraform-Get = %q, want prefix %q", got, wantPrefix)
 	}
-	decoded, err := tfregistry.DecodeUpstreamURL(strings.TrimPrefix(got, wantPrefix))
+	decoded, tenantID, projectID, err := tfregistry.DecodeUpstreamURL(strings.TrimPrefix(got, wantPrefix))
 	if err != nil {
 		t.Fatalf("DecodeUpstreamURL: %v", err)
 	}
 	if decoded != "https://github.com/terraform-aws-modules/terraform-aws-vpc/archive/refs/tags/v5.19.0.zip" {
 		t.Fatalf("decoded source = %q", decoded)
+	}
+	if tenantID != "t1" || projectID != "p1" {
+		t.Fatalf("decoded tenant/project = (%q, %q), want (\"t1\", \"p1\")", tenantID, projectID)
 	}
 }
 
@@ -245,6 +333,7 @@ func TestTerraformModuleDownloadMetaHandler_PassesThroughNonCacheableSource(t *t
 	req.SetPathValue("name", "vpc")
 	req.SetPathValue("system", "aws")
 	req.SetPathValue("version", "5.19.0")
+	req = withTestPrincipal(req)
 	rec := httptest.NewRecorder()
 	terraformModuleDownloadMetaHandler(rec, req)
 
@@ -276,17 +365,18 @@ func TestTerraformModuleArchiveHandler_CachedThroughGateway(t *testing.T) {
 	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}}
 	handler := terraformModuleArchiveHandler(deps)
 
-	encoded := tfregistry.EncodeUpstreamURL(upstream.URL + "/vpc-5.19.0.zip")
+	encoded := tfregistry.EncodeUpstreamURL(upstream.URL+"/vpc-5.19.0.zip", "t1", "p1")
 
 	var lastBody string
 	for i := 0; i < 2; i++ {
+		// No withTestPrincipal: this route self-authenticates off {enc}'s
+		// signed tenant/project, same as the provider archive route.
 		req := httptest.NewRequest(http.MethodGet, "/terraform/modules/v1/archive/terraform-aws-modules/vpc/aws/5.19.0/"+encoded, nil)
 		req.SetPathValue("namespace", "terraform-aws-modules")
 		req.SetPathValue("name", "vpc")
 		req.SetPathValue("system", "aws")
 		req.SetPathValue("version", "5.19.0")
 		req.SetPathValue("enc", encoded)
-		req = withTestPrincipal(req)
 		rec := httptest.NewRecorder()
 		handler(rec, req)
 

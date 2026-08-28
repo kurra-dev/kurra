@@ -30,18 +30,39 @@ func (s *Store) path(key string) string {
 	return filepath.Join(s.Root, filepath.FromSlash(key))
 }
 
-// Put implements storage.Store.
+// Put implements storage.Store. Writes to a temp file in the same
+// directory first, then renames it into place once r has been fully
+// copied — so a concurrent Exists/Get for key never observes a
+// partially-written file while Put is still in progress (a real
+// possibility once a caller can be reading from storage while another
+// goroutine is still writing to it — see cache.Gateway's direct fetch
+// mode). filepath.Dir(p), not os.TempDir(), so the final rename is same-
+// filesystem and therefore atomic.
 func (s *Store) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
 	p := s.path(key)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	dir := filepath.Dir(p)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return 0, err
 	}
-	f, err := os.Create(p)
+
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
 	if err != nil {
 		return 0, err
 	}
-	defer f.Close()
-	return io.Copy(f, r)
+	defer os.Remove(tmp.Name()) // no-op once successfully renamed away
+
+	n, copyErr := io.Copy(tmp, r)
+	closeErr := tmp.Close()
+	if copyErr != nil {
+		return n, copyErr
+	}
+	if closeErr != nil {
+		return n, closeErr
+	}
+	if err := os.Rename(tmp.Name(), p); err != nil {
+		return n, err
+	}
+	return n, nil
 }
 
 // Get implements storage.Store.

@@ -1,0 +1,64 @@
+package tenancy
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/therealgambo/cachegate/internal/org"
+)
+
+// settingsCacheTTL bounds how stale a tenant's effective-settings lookup
+// can be — the same tradeoff internal/api/oci.go's upstreamCacheTTL makes
+// for upstream lookups: short enough that a settings change (e.g. flipping
+// fetch_mode) takes effect quickly, long enough to spare a DB round trip
+// on every cache miss. Not a full invalidation design; that isn't needed
+// yet.
+const settingsCacheTTL = 30 * time.Second
+
+// CachedEffectiveSettings is a short-TTL read-through cache over
+// EffectiveSettings, for callers (cache.Gateway, on every miss) that can't
+// afford a DB round trip per lookup. Implements cache.SettingsResolver.
+type CachedEffectiveSettings struct {
+	tenants Store
+	orgs    org.Store
+
+	mu      sync.Mutex
+	entries map[string]cachedSettings
+}
+
+type cachedSettings struct {
+	settings  map[string]any
+	expiresAt time.Time
+}
+
+// NewCachedEffectiveSettings wraps tenants/orgs with a settingsCacheTTL
+// cache over EffectiveSettings.
+func NewCachedEffectiveSettings(tenants Store, orgs org.Store) *CachedEffectiveSettings {
+	return &CachedEffectiveSettings{tenants: tenants, orgs: orgs, entries: make(map[string]cachedSettings)}
+}
+
+// EffectiveSettings returns tenantID's effective settings (see
+// EffectiveSettings, the uncached function this wraps), serving a cached
+// value when one hasn't expired yet.
+func (c *CachedEffectiveSettings) EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error) {
+	c.mu.Lock()
+	entry, ok := c.entries[tenantID]
+	c.mu.Unlock()
+	if ok && time.Now().Before(entry.expiresAt) {
+		return entry.settings, nil
+	}
+
+	settings, err := EffectiveSettings(ctx, c.tenants, c.orgs, tenantID)
+	if err != nil {
+		slog.ErrorContext(ctx, "effective settings lookup failed", "tenant_id", tenantID, "err", err)
+		return nil, err
+	}
+
+	c.mu.Lock()
+	c.entries[tenantID] = cachedSettings{settings: settings, expiresAt: time.Now().Add(settingsCacheTTL)}
+	c.mu.Unlock()
+
+	return settings, nil
+}

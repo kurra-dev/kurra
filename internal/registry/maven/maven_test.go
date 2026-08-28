@@ -41,6 +41,28 @@ func TestAdapterFetch_OK(t *testing.T) {
 	}
 }
 
+func TestAdapterFetchWithCredential_AttachesBasicAuth(t *testing.T) {
+	var gotUser, gotPass string
+	var gotOK bool
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUser, gotPass, gotOK = r.BasicAuth()
+		w.Write([]byte("jar-bytes"))
+	}))
+	defer upstream.Close()
+
+	a := &Adapter{Upstream: upstream.URL, Client: upstream.Client()}
+	art := registry.Artifact{Ecosystem: "maven", Name: "com.google.code.gson:gson", Version: "2.10.1", Path: "gson-2.10.1.jar"}
+	rc, err := a.FetchWithCredential(context.Background(), art, registry.Credential{Scheme: "basic", Username: "deploy", Password: "maven-token"})
+	if err != nil {
+		t.Fatalf("FetchWithCredential: %v", err)
+	}
+	rc.Close()
+
+	if !gotOK || gotUser != "deploy" || gotPass != "maven-token" {
+		t.Fatalf("unexpected basic auth: user=%q pass=%q ok=%v", gotUser, gotPass, gotOK)
+	}
+}
+
 func TestAdapterFetch_UpstreamNotFound(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)

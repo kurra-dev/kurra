@@ -2,8 +2,10 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
+	"github.com/therealgambo/cachegate/internal/credential"
 	"github.com/therealgambo/cachegate/internal/tenancy"
 )
 
@@ -21,6 +23,27 @@ type createUpstreamRequest struct {
 	Hostname     string `json:"hostname"`
 	UpstreamHost string `json:"upstream_host"`
 	Ecosystem    string `json:"ecosystem"`
+}
+
+type createCredentialRequest struct {
+	Ecosystem string `json:"ecosystem"`
+	// UpstreamID scopes this credential to one tenant-configured OCI
+	// upstream (see POST .../upstreams) — required for "docker"/"helm",
+	// must be empty for every other ecosystem, which has one fixed
+	// upstream per tenant.
+	UpstreamID string `json:"upstream_id"`
+	Scheme     string `json:"scheme"` // "bearer" | "basic" | "raw"
+	Username   string `json:"username"`
+	Secret     string `json:"secret"`
+}
+
+// credentialedEcosystems are the ecosystems whose registry.Adapter
+// implements registry.CredentialedAdapter — see the architecture doc.
+// Terraform is deliberately excluded (see internal/registry/terraform's
+// package doc).
+var credentialedEcosystems = map[string]bool{
+	"npm": true, "pypi": true, "nuget": true, "go": true,
+	"cargo": true, "maven": true, "docker": true, "helm": true,
 }
 
 type createProjectRequest struct {
@@ -274,6 +297,85 @@ func deleteUpstreamHandler(deps Deps) http.HandlerFunc {
 
 		if err := deps.Upstreams.DeleteUpstream(r.Context(), tenantID, r.PathValue("upstreamID")); err != nil {
 			http.Error(w, "delete upstream failed", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// createCredentialHandler upserts the tenant's credential for one
+// ecosystem (or, for docker/helm, one specific tenant-configured
+// upstream) — see internal/credential and the architecture doc. The
+// secret is never echoed back; the response is the same metadata-only
+// shape ListCredentials returns.
+func createCredentialHandler(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		tenantID := r.PathValue("tenantID")
+		if !sameTenant(w, r, tenantID) {
+			return
+		}
+
+		var req createCredentialRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid request body", http.StatusBadRequest)
+			return
+		}
+		if !credentialedEcosystems[req.Ecosystem] {
+			http.Error(w, "ecosystem must be one of: npm, pypi, nuget, go, cargo, maven, docker, helm", http.StatusBadRequest)
+			return
+		}
+		if (req.Ecosystem == "docker" || req.Ecosystem == "helm") == (req.UpstreamID == "") {
+			http.Error(w, "upstream_id is required for docker/helm and must be empty for every other ecosystem", http.StatusBadRequest)
+			return
+		}
+		if req.Scheme != "bearer" && req.Scheme != "basic" && req.Scheme != "raw" {
+			http.Error(w, "scheme must be bearer, basic, or raw", http.StatusBadRequest)
+			return
+		}
+		if req.Secret == "" {
+			http.Error(w, "secret is required", http.StatusBadRequest)
+			return
+		}
+
+		cred, err := deps.Credentials.SetCredential(r.Context(), tenantID, req.Ecosystem, req.UpstreamID, req.Scheme, req.Username, req.Secret)
+		if err != nil {
+			http.Error(w, "set credential failed", http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusCreated, cred)
+	}
+}
+
+func listCredentialsHandler(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		tenantID := r.PathValue("tenantID")
+		if !sameTenant(w, r, tenantID) {
+			return
+		}
+
+		creds, err := deps.Credentials.ListCredentials(r.Context(), tenantID)
+		if err != nil {
+			http.Error(w, "list credentials failed", http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, creds)
+	}
+}
+
+func deleteCredentialHandler(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		tenantID := r.PathValue("tenantID")
+		if !sameTenant(w, r, tenantID) {
+			return
+		}
+
+		err := deps.Credentials.DeleteCredential(r.Context(), tenantID, r.PathValue("credentialID"))
+		if errors.Is(err, credential.ErrNotFound) {
+			http.Error(w, "credential not found", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			http.Error(w, "delete credential failed", http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

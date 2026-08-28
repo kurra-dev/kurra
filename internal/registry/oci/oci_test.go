@@ -91,6 +91,28 @@ func TestAdapterFetch_ManifestByDigest(t *testing.T) {
 	}
 }
 
+func TestAdapterFetchWithCredential_AttachesBasicAuth(t *testing.T) {
+	var gotUser, gotPass string
+	var gotOK bool
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUser, gotPass, gotOK = r.BasicAuth()
+		w.Write([]byte("blob-bytes"))
+	}))
+	defer upstream.Close()
+
+	a := &Adapter{ecosystem: "docker", Upstream: testHost(t, upstream), Scheme: "http", Client: upstream.Client()}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaa"}
+	rc, err := a.FetchWithCredential(context.Background(), art, registry.Credential{Scheme: "basic", Username: "robot", Password: "docker-token"})
+	if err != nil {
+		t.Fatalf("FetchWithCredential: %v", err)
+	}
+	rc.Close()
+
+	if !gotOK || gotUser != "robot" || gotPass != "docker-token" {
+		t.Fatalf("unexpected basic auth: user=%q pass=%q ok=%v", gotUser, gotPass, gotOK)
+	}
+}
+
 func TestAdapterFetch_UpstreamUnauthorized(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="https://auth.example/token",service="example"`)

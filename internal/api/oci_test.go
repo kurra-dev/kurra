@@ -172,12 +172,14 @@ type fakeOCIAdapter struct {
 	ecosystem string
 	body      string
 	calls     int
+	lastArt   registry.Artifact
 }
 
 func (f *fakeOCIAdapter) Name() string { return f.ecosystem }
 
 func (f *fakeOCIAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
 	f.calls++
+	f.lastArt = art
 	return io.NopCloser(bytes.NewBufferString(f.body)), nil
 }
 
@@ -272,6 +274,31 @@ func TestNewHostRouter_BlobCachedOnSecondRequest(t *testing.T) {
 	}
 	if len(usageStore.calls) != 2 || usageStore.calls[0] != "docker" || usageStore.calls[1] != "docker" {
 		t.Fatalf("unexpected usage calls: %v", usageStore.calls)
+	}
+}
+
+// TestNewHostRouter_ArtifactCarriesUpstreamID checks that the resolved
+// upstream row's ID reaches the served registry.Artifact — cache.Gateway
+// needs it to keep two different upstreams' cache entries and credential
+// lookups apart (see internal/registry.Artifact.UpstreamID's doc comment).
+func TestNewHostRouter_ArtifactCarriesUpstreamID(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t)
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"}
+	stubOCIAdapterFactory(t, adapter)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "up-123", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if adapter.lastArt.UpstreamID != "up-123" {
+		t.Fatalf("expected UpstreamID %q on the served artifact, got %q", "up-123", adapter.lastArt.UpstreamID)
 	}
 }
 

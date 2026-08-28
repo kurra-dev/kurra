@@ -3,11 +3,18 @@ package cache
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/therealgambo/cachegate/internal/auth"
+	"github.com/therealgambo/cachegate/internal/credential"
+	"github.com/therealgambo/cachegate/internal/policy"
 	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/cachegate/internal/scan"
 	"github.com/therealgambo/cachegate/internal/storage/localfs"
 )
 
@@ -24,6 +31,145 @@ func (f *fakeAdapter) Name() string { return f.name }
 func (f *fakeAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
 	f.calls++
 	return io.NopCloser(bytes.NewBufferString(f.body)), nil
+}
+
+// blockingAdapter blocks each Fetch until release is closed, and tracks how
+// many calls were in flight concurrently — for exercising Gateway's
+// single-flight coalescing under real concurrency.
+type blockingAdapter struct {
+	name    string
+	body    string
+	release chan struct{}
+
+	calls         atomic.Int32
+	concurrent    atomic.Int32
+	maxConcurrent atomic.Int32
+}
+
+func (f *blockingAdapter) Name() string { return f.name }
+
+func (f *blockingAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	f.calls.Add(1)
+	cur := f.concurrent.Add(1)
+	defer f.concurrent.Add(-1)
+	for {
+		max := f.maxConcurrent.Load()
+		if cur <= max || f.maxConcurrent.CompareAndSwap(max, cur) {
+			break
+		}
+	}
+	<-f.release
+	return io.NopCloser(bytes.NewBufferString(f.body)), nil
+}
+
+// upstreamHostAdapter is a fakeAdapter whose Name() doesn't identify its
+// real upstream host — like internal/registry/oci.Adapter, where Name()
+// is a shared ecosystem label ("docker"/"helm") across tenants.
+type upstreamHostAdapter struct {
+	fakeAdapter
+	host string
+}
+
+func (f *upstreamHostAdapter) UpstreamHost() string { return f.host }
+
+// credentialedFakeAdapter is a fakeAdapter that also implements
+// registry.CredentialedAdapter, recording the last credential it was
+// asked to fetch with (or nil, if Fetch — the anonymous path — was called
+// instead).
+type credentialedFakeAdapter struct {
+	fakeAdapter
+	lastCredential *registry.Credential
+}
+
+func (f *credentialedFakeAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	f.lastCredential = nil
+	return f.fakeAdapter.Fetch(ctx, art)
+}
+
+func (f *credentialedFakeAdapter) FetchWithCredential(ctx context.Context, art registry.Artifact, cred registry.Credential) (io.ReadCloser, error) {
+	f.lastCredential = &cred
+	f.calls++
+	return io.NopCloser(bytes.NewBufferString(f.body)), nil
+}
+
+// fakeCredentialStore is a minimal in-memory credential.Store for tests.
+type fakeCredentialStore struct {
+	byKey map[[3]string]credential.Resolved
+}
+
+func newFakeCredentialStore() *fakeCredentialStore {
+	return &fakeCredentialStore{byKey: make(map[[3]string]credential.Resolved)}
+}
+
+func (s *fakeCredentialStore) set(tenantID, ecosystem, upstreamID string, resolved credential.Resolved) {
+	s.byKey[[3]string{tenantID, ecosystem, upstreamID}] = resolved
+}
+
+func (s *fakeCredentialStore) SetCredential(ctx context.Context, tenantID, ecosystem, upstreamID, scheme, username, secret string) (credential.Credential, error) {
+	panic("not used by these tests")
+}
+
+func (s *fakeCredentialStore) GetCredential(ctx context.Context, tenantID, ecosystem, upstreamID string) (credential.Resolved, error) {
+	resolved, ok := s.byKey[[3]string{tenantID, ecosystem, upstreamID}]
+	if !ok {
+		return credential.Resolved{}, credential.ErrNotFound
+	}
+	return resolved, nil
+}
+
+func (s *fakeCredentialStore) ListCredentials(ctx context.Context, tenantID string) ([]credential.Credential, error) {
+	panic("not used by these tests")
+}
+
+func (s *fakeCredentialStore) DeleteCredential(ctx context.Context, tenantID, id string) error {
+	panic("not used by these tests")
+}
+
+var _ credential.Store = (*fakeCredentialStore)(nil)
+
+// fakeSettingsResolver is a fixed-response SettingsResolver for tests.
+type fakeSettingsResolver struct {
+	settings map[string]any
+	err      error
+}
+
+func (f fakeSettingsResolver) EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error) {
+	return f.settings, f.err
+}
+
+// fixedScanner always returns the same scan.Report, regardless of content.
+type fixedScanner struct {
+	report scan.Report
+}
+
+func (s fixedScanner) Name() string { return "fixed" }
+
+func (s fixedScanner) Scan(ctx context.Context, r io.Reader) (scan.Report, error) {
+	io.Copy(io.Discard, r) // Scanner implementations must fully consume r
+	return s.report, nil
+}
+
+// slowAdapter serves its body through an io.Pipe in two chunks, the
+// second gated behind release — so a direct-mode test can observe partial
+// delivery (bytes the client has read so far) before the "upstream"
+// finishes sending. A plain strings.Reader would let TeeReader/io.Copy
+// drain it in one shot, defeating the point of a streaming test.
+type slowAdapter struct {
+	name    string
+	release chan struct{} // closed to let the second chunk go out
+}
+
+func (a *slowAdapter) Name() string { return a.name }
+
+func (a *slowAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	pr, pw := io.Pipe()
+	go func() {
+		pw.Write([]byte("first-chunk-"))
+		<-a.release
+		pw.Write([]byte("second-chunk"))
+		pw.Close()
+	}()
+	return pr, nil
 }
 
 func TestGatewayFetch_MissThenHit(t *testing.T) {
@@ -111,5 +257,555 @@ func TestGatewayFetch_TenantsAreIsolated(t *testing.T) {
 	}
 	if adapter.calls != 2 {
 		t.Fatalf("expected 2 adapter calls across tenants, got %d", adapter.calls)
+	}
+}
+
+// TestGatewayFetch_CoalescesConcurrentMisses is the CI-fleet scenario: N
+// simultaneous requests for the same cold artifact must result in exactly
+// one upstream fetch, with every caller still getting the artifact back.
+func TestGatewayFetch_CoalescesConcurrentMisses(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	adapter := &blockingAdapter{name: "npm", body: "tarball-bytes", release: make(chan struct{})}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0)) // rate limiting isn't what's under test here
+	principal := auth.Principal{TenantID: "t1", ProjectID: "p1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+
+	const callers = 20
+	var wg sync.WaitGroup
+	wg.Add(callers)
+	results := make([]struct {
+		body string
+		hit  bool
+		err  error
+	}, callers)
+
+	for i := range callers {
+		go func(i int) {
+			defer wg.Done()
+			rc, hit, err := gw.Fetch(context.Background(), principal, art)
+			results[i].hit = hit
+			results[i].err = err
+			if err == nil {
+				b, _ := io.ReadAll(rc)
+				rc.Close()
+				results[i].body = string(b)
+			}
+		}(i)
+	}
+
+	// Wait until every caller is actually blocked inside (or waiting on)
+	// the single in-flight fetch before releasing it, so this exercises
+	// real concurrency rather than accidentally-serialized calls.
+	deadline := time.After(2 * time.Second)
+	for adapter.concurrent.Load() < 1 {
+		select {
+		case <-deadline:
+			t.Fatal("timed out waiting for the coalesced fetch to start")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	time.Sleep(20 * time.Millisecond) // let the other 19 callers queue behind it
+	close(adapter.release)
+	wg.Wait()
+
+	if got := adapter.calls.Load(); got != 1 {
+		t.Fatalf("adapter.Fetch called %d times, want exactly 1", got)
+	}
+	if got := adapter.maxConcurrent.Load(); got != 1 {
+		t.Fatalf("max concurrent upstream fetches was %d, want 1 (coalesced)", got)
+	}
+	for i, r := range results {
+		if r.err != nil {
+			t.Fatalf("caller %d: unexpected error: %v", i, r.err)
+		}
+		if r.body != "tarball-bytes" {
+			t.Fatalf("caller %d: unexpected body: %q", i, r.body)
+		}
+	}
+}
+
+// TestGatewayFetch_RateLimitsUpstream checks that distinct cold artifacts
+// from the same upstream are throttled by WithUpstreamRateLimit, rather
+// than each firing off to upstream unbounded.
+func TestGatewayFetch_RateLimitsUpstream(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	adapter := &fakeAdapter{name: "npm", body: "x"}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	// 10 tokens/sec, burst 1: the first fetch is immediate, the second
+	// (a different artifact, so not coalesced) must wait ~1/10s.
+	gw := New(reg, store, WithUpstreamRateLimit(10, 1))
+	principal := auth.Principal{TenantID: "t1"}
+
+	start := time.Now()
+	art1 := registry.Artifact{Ecosystem: "npm", Name: "pkg-a", Version: "1.0.0", Path: "a.tgz"}
+	if _, _, err := gw.Fetch(context.Background(), principal, art1); err != nil {
+		t.Fatalf("fetch 1: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 30*time.Millisecond {
+		t.Fatalf("first (burst) fetch took %v, want near-instant", elapsed)
+	}
+
+	art2 := registry.Artifact{Ecosystem: "npm", Name: "pkg-b", Version: "1.0.0", Path: "b.tgz"}
+	if _, _, err := gw.Fetch(context.Background(), principal, art2); err != nil {
+		t.Fatalf("fetch 2: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed < 60*time.Millisecond {
+		t.Fatalf("second (rate-limited) fetch took only %v, want to have waited for a new token", elapsed)
+	}
+
+	if adapter.calls != 2 {
+		t.Fatalf("expected 2 adapter calls (different artifacts aren't coalesced), got %d", adapter.calls)
+	}
+}
+
+// TestGatewayFetch_RateLimitsPerUpstreamHost checks that an adapter
+// implementing UpstreamHost (like internal/registry/oci.Adapter) is rate
+// limited per real upstream host rather than per Name(), which for OCI is
+// a shared ecosystem label ("docker"/"helm") across different tenants'
+// different real registries.
+func TestGatewayFetch_RateLimitsPerUpstreamHost(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	// Same Name() ("docker"), different real upstream hosts — must not
+	// share a rate-limit bucket.
+	dockerHub := &upstreamHostAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}, host: "registry-1.docker.io"}
+	ghcr := &upstreamHostAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}, host: "ghcr.io"}
+
+	gw := New(registry.NewManager(), store, WithUpstreamRateLimit(1, 1)) // 1 tok/sec, burst 1
+	principal := auth.Principal{TenantID: "t1"}
+
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
+
+	if _, _, err := gw.FetchWithAdapter(context.Background(), principal, art, dockerHub); err != nil {
+		t.Fatalf("dockerHub fetch: %v", err)
+	}
+
+	start := time.Now()
+	// A second, distinct principal so this isn't a coalesced/cached call —
+	// same artifact identity, different real upstream host and adapter.
+	art2 := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest2"}
+	if _, _, err := gw.FetchWithAdapter(context.Background(), principal, art2, ghcr); err != nil {
+		t.Fatalf("ghcr fetch: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 50*time.Millisecond {
+		t.Fatalf("ghcr fetch took %v, want near-instant — it must not share dockerHub's spent bucket", elapsed)
+	}
+}
+
+// TestGatewayFetch_UsesConfiguredCredential checks that a tenant's
+// configured credential is attached to the upstream fetch instead of
+// going anonymous, when the adapter supports it.
+func TestGatewayFetch_UsesConfiguredCredential(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	adapter := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "npm", body: "tarball-bytes"}}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	creds := newFakeCredentialStore()
+	creds.set("t1", "npm", "", credential.Resolved{
+		Credential: credential.Credential{Scheme: "bearer", Username: ""},
+		Secret:     "npm-secret",
+	})
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw.Credentials = creds
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+
+	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+
+	if adapter.lastCredential == nil {
+		t.Fatal("expected FetchWithCredential to be called, but the adapter fetched anonymously")
+	}
+	if adapter.lastCredential.Scheme != "bearer" || adapter.lastCredential.Token != "npm-secret" {
+		t.Fatalf("unexpected credential passed to the adapter: %+v", adapter.lastCredential)
+	}
+}
+
+// TestGatewayFetch_NoCredentialConfiguredFallsBackToAnonymous checks that
+// a tenant with no credential configured for this ecosystem still fetches
+// successfully, anonymously — a missing credential must never fail the
+// request.
+func TestGatewayFetch_NoCredentialConfiguredFallsBackToAnonymous(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	adapter := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "npm", body: "tarball-bytes"}}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw.Credentials = newFakeCredentialStore() // configured, but empty — no credential for this tenant/ecosystem
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+
+	rc, _, err := gw.Fetch(context.Background(), principal, art)
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	rc.Close()
+
+	if adapter.lastCredential != nil {
+		t.Fatalf("expected an anonymous fetch, got credential %+v", adapter.lastCredential)
+	}
+	if adapter.calls != 1 {
+		t.Fatalf("expected 1 adapter call, got %d", adapter.calls)
+	}
+}
+
+// TestGatewayFetch_NonCredentialedAdapterAlwaysAnonymous checks that a
+// Gateway.Credentials being configured doesn't break adapters that don't
+// implement registry.CredentialedAdapter at all.
+func TestGatewayFetch_NonCredentialedAdapterAlwaysAnonymous(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	adapter := &fakeAdapter{name: "terraform", body: "archive-bytes"}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	creds := newFakeCredentialStore()
+	creds.set("t1", "terraform", "", credential.Resolved{Credential: credential.Credential{Scheme: "bearer"}, Secret: "would-be-ignored"})
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw.Credentials = creds
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "terraform", Name: "x", Path: "archive"}
+
+	rc, _, err := gw.Fetch(context.Background(), principal, art)
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	rc.Close()
+
+	if adapter.calls != 1 {
+		t.Fatalf("expected 1 (anonymous) adapter call, got %d", adapter.calls)
+	}
+}
+
+// TestGatewayFetch_UpstreamIDScopesCacheKeyAndCredential checks that two
+// artifacts differing only in UpstreamID (the OCI multi-upstream case)
+// get separate cache entries and separate credential lookups.
+func TestGatewayFetch_UpstreamIDScopesCacheKeyAndCredential(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	dockerHub := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "dockerhub-bytes"}}
+	ghcr := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "ghcr-bytes"}}
+
+	creds := newFakeCredentialStore()
+	creds.set("t1", "docker", "upstream-dockerhub", credential.Resolved{Credential: credential.Credential{Scheme: "basic", Username: "u1"}, Secret: "s1"})
+	creds.set("t1", "docker", "upstream-ghcr", credential.Resolved{Credential: credential.Credential{Scheme: "basic", Username: "u2"}, Secret: "s2"})
+
+	gw := New(registry.NewManager(), store, WithUpstreamRateLimit(0, 0))
+	gw.Credentials = creds
+	principal := auth.Principal{TenantID: "t1"}
+
+	artHub := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "manifests/latest", UpstreamID: "upstream-dockerhub"}
+	artGhcr := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "manifests/latest", UpstreamID: "upstream-ghcr"}
+
+	rc1, _, err := gw.FetchWithAdapter(context.Background(), principal, artHub, dockerHub)
+	if err != nil {
+		t.Fatalf("dockerHub fetch: %v", err)
+	}
+	body1, _ := io.ReadAll(rc1)
+	rc1.Close()
+
+	rc2, _, err := gw.FetchWithAdapter(context.Background(), principal, artGhcr, ghcr)
+	if err != nil {
+		t.Fatalf("ghcr fetch: %v", err)
+	}
+	body2, _ := io.ReadAll(rc2)
+	rc2.Close()
+
+	// Distinct storage entries despite an identical repo path — the
+	// UpstreamID folded into the cache key kept them apart.
+	if string(body1) != "dockerhub-bytes" || string(body2) != "ghcr-bytes" {
+		t.Fatalf("expected separate cache entries per upstream, got %q and %q", body1, body2)
+	}
+
+	if dockerHub.lastCredential == nil || dockerHub.lastCredential.Username != "u1" || dockerHub.lastCredential.Password != "s1" {
+		t.Fatalf("unexpected credential for dockerHub upstream: %+v", dockerHub.lastCredential)
+	}
+	if ghcr.lastCredential == nil || ghcr.lastCredential.Username != "u2" || ghcr.lastCredential.Password != "s2" {
+		t.Fatalf("unexpected credential for ghcr upstream: %+v", ghcr.lastCredential)
+	}
+}
+
+// TestGatewayFetch_ModeResolvedFromSettings checks that FetchWithMode
+// consults Gateway.Settings to pick a mode, while Fetch (the original,
+// unconditional entry point) ignores it entirely.
+func TestGatewayFetch_ModeResolvedFromSettings(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	adapter := &slowAdapter{name: "npm", release: make(chan struct{})}
+	close(adapter.release) // don't actually exercise streaming here, just which path ran
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw.Settings = fakeSettingsResolver{settings: map[string]any{"fetch_mode": "direct"}}
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+
+	rc, hit, err := gw.FetchWithMode(context.Background(), principal, art)
+	if err != nil {
+		t.Fatalf("FetchWithMode: %v", err)
+	}
+	body, _ := io.ReadAll(rc)
+	rc.Close()
+	if hit || string(body) != "first-chunk-second-chunk" {
+		t.Fatalf("unexpected result: hit=%v body=%q", hit, body)
+	}
+
+	// Give the direct-mode background Put a moment to land, then confirm
+	// it's actually in storage (not just streamed to the client).
+	for range 100 {
+		if exists, _ := store.Exists(context.Background(), "t1/_/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"); exists {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if exists, _ := store.Exists(context.Background(), "t1/_/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"); !exists {
+		t.Fatal("expected the direct-mode fetch to still populate storage in the background")
+	}
+}
+
+// TestGatewayFetch_DirectModeStreamsBeforeStorageCompletes checks the
+// actual point of direct mode: the caller can read bytes as they arrive,
+// before the upstream response — and so the background storage write —
+// has finished.
+func TestGatewayFetch_DirectModeStreamsBeforeStorageCompletes(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	adapter := &slowAdapter{name: "npm", release: make(chan struct{})}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+
+	rc, _, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeDirect)
+	if err != nil {
+		t.Fatalf("fetchMode: %v", err)
+	}
+	defer rc.Close()
+
+	buf := make([]byte, len("first-chunk-"))
+	if _, err := io.ReadFull(rc, buf); err != nil {
+		t.Fatalf("read first chunk: %v", err)
+	}
+	if string(buf) != "first-chunk-" {
+		t.Fatalf("unexpected first chunk: %q", buf)
+	}
+
+	// The upstream hasn't sent the second chunk yet, so storage can't
+	// possibly hold the complete artifact — the whole point of streaming.
+	key := "t1/_/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"
+	if exists, _ := store.Exists(context.Background(), key); exists {
+		t.Fatal("expected storage to not yet have the complete artifact")
+	}
+
+	close(adapter.release)
+	rest, err := io.ReadAll(rc)
+	if err != nil {
+		t.Fatalf("read rest: %v", err)
+	}
+	if string(rest) != "second-chunk" {
+		t.Fatalf("unexpected remainder: %q", rest)
+	}
+}
+
+// TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact checks
+// that closing the returned reader before it's fully consumed (a client
+// disconnect) never leaves a truncated entry that a later Fetch would
+// serve as if it were the complete artifact.
+func TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	adapter := &slowAdapter{name: "npm", release: make(chan struct{})}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+
+	rc, _, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeDirect)
+	if err != nil {
+		t.Fatalf("fetchMode: %v", err)
+	}
+
+	buf := make([]byte, len("first-chunk-"))
+	if _, err := io.ReadFull(rc, buf); err != nil {
+		t.Fatalf("read first chunk: %v", err)
+	}
+	rc.Close() // abort before the second chunk ever arrives
+	close(adapter.release)
+
+	key := "t1/_/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"
+	deadline := time.After(2 * time.Second)
+	for {
+		if exists, _ := store.Exists(context.Background(), key); !exists {
+			break // never landed, or was cleaned up — either is correct
+		}
+		select {
+		case <-deadline:
+			t.Fatal("a truncated entry is still present in storage after an aborted direct-mode fetch")
+		case <-time.After(time.Millisecond):
+		}
+	}
+
+	// A subsequent Fetch must be a real (successful) miss, not a hit
+	// serving whatever partial bytes leaked through.
+	adapter2 := &fakeAdapter{name: "npm", body: "full-artifact"}
+	reg2 := registry.NewManager()
+	reg2.Register(adapter2)
+	gw2 := New(reg2, store, WithUpstreamRateLimit(0, 0))
+	rc2, hit, err := gw2.Fetch(context.Background(), principal, art)
+	if err != nil {
+		t.Fatalf("follow-up Fetch: %v", err)
+	}
+	body, _ := io.ReadAll(rc2)
+	rc2.Close()
+	if hit {
+		t.Fatal("expected a miss, not a hit on truncated/leftover data")
+	}
+	if string(body) != "full-artifact" {
+		t.Fatalf("unexpected body: %q", body)
+	}
+}
+
+// TestGatewayFetch_ScanPolicyGate_Allows checks that a clean scan result
+// still serves the artifact normally.
+func TestGatewayFetch_ScanPolicyGate_Allows(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	adapter := &fakeAdapter{name: "npm", body: "clean-bytes"}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw.Scanner = fixedScanner{report: scan.Report{}}
+	gw.Policy = policy.SeverityThreshold{MaxSeverity: scan.SeverityMedium}
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+
+	rc, _, err := gw.Fetch(context.Background(), principal, art)
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	body, _ := io.ReadAll(rc)
+	rc.Close()
+	if string(body) != "clean-bytes" {
+		t.Fatalf("unexpected body: %q", body)
+	}
+}
+
+// TestGatewayFetch_ScanPolicyGate_Blocks checks that a policy verdict
+// other than Allow prevents the artifact from being served, and doesn't
+// leave it cached for a later request either.
+func TestGatewayFetch_ScanPolicyGate_Blocks(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	adapter := &fakeAdapter{name: "npm", body: "malicious-bytes"}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw.Scanner = fixedScanner{report: scan.Report{Findings: []scan.Finding{
+		{Source: "vuln-db", Severity: scan.SeverityCritical, Summary: "CVE-2026-0001"},
+	}}}
+	gw.Policy = policy.SeverityThreshold{MaxSeverity: scan.SeverityMedium}
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+
+	_, _, err = gw.Fetch(context.Background(), principal, art)
+	var blocked *ErrArtifactBlocked
+	if !errors.As(err, &blocked) {
+		t.Fatalf("expected an ErrArtifactBlocked, got %v", err)
+	}
+	if blocked.Verdict.Decision != policy.Block {
+		t.Fatalf("unexpected decision: %v", blocked.Verdict.Decision)
+	}
+
+	key := storageKey(principal, art)
+	if exists, _ := store.Exists(context.Background(), key); exists {
+		t.Fatal("expected the blocked artifact to not be left in storage")
+	}
+}
+
+// TestGatewayFetch_DirectModeIgnoresPolicyGate checks that FetchModeDirect
+// never consults Scanner/Policy — the documented tradeoff of that mode.
+func TestGatewayFetch_DirectModeIgnoresPolicyGate(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+
+	adapter := &fakeAdapter{name: "npm", body: "would-be-blocked"}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw.Scanner = fixedScanner{report: scan.Report{Findings: []scan.Finding{
+		{Severity: scan.SeverityCritical},
+	}}}
+	gw.Policy = policy.SeverityThreshold{MaxSeverity: scan.SeverityMedium}
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+
+	rc, _, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeDirect)
+	if err != nil {
+		t.Fatalf("expected no error — direct mode must not be gated, got %v", err)
+	}
+	body, _ := io.ReadAll(rc)
+	rc.Close()
+	if string(body) != "would-be-blocked" {
+		t.Fatalf("unexpected body: %q", body)
 	}
 }

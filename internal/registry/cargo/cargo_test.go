@@ -35,6 +35,27 @@ func TestAdapterFetch_OK(t *testing.T) {
 	}
 }
 
+func TestAdapterFetchWithCredential_AttachesBearerAuth(t *testing.T) {
+	var gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		w.Write([]byte("crate-bytes"))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	art := registry.Artifact{Ecosystem: "cargo", Name: "libc", Version: "0.2.0"}
+	rc, err := a.FetchWithCredential(context.Background(), art, registry.Credential{Scheme: "bearer", Token: "crates-token"})
+	if err != nil {
+		t.Fatalf("FetchWithCredential: %v", err)
+	}
+	rc.Close()
+
+	if gotAuth != "Bearer crates-token" {
+		t.Fatalf("unexpected Authorization header: %q", gotAuth)
+	}
+}
+
 func TestAdapterFetch_UpstreamError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)

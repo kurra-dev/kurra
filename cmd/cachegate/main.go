@@ -14,6 +14,8 @@ import (
 	authpg "github.com/therealgambo/cachegate/internal/auth/postgres"
 	"github.com/therealgambo/cachegate/internal/cache"
 	"github.com/therealgambo/cachegate/internal/config"
+	"github.com/therealgambo/cachegate/internal/credential"
+	credentialpg "github.com/therealgambo/cachegate/internal/credential/postgres"
 	"github.com/therealgambo/cachegate/internal/db"
 	"github.com/therealgambo/cachegate/internal/org"
 	orgpg "github.com/therealgambo/cachegate/internal/org/postgres"
@@ -79,25 +81,43 @@ func main() {
 			"won't be able to verify URLs issued by each other")
 	}
 
+	if cfg.CredentialEncryptionKey != "" {
+		key := sha256.Sum256([]byte(cfg.CredentialEncryptionKey))
+		credential.SetEncryptionKey(key[:])
+	} else {
+		slog.Warn("CACHEGATE_CREDENTIAL_ENCRYPTION_KEY not set — using a random per-process key; " +
+			"fine for a single instance, but multiple instances behind a load balancer " +
+			"won't be able to decrypt each other's stored upstream credentials")
+	}
+
 	orgStore := orgpg.New(database)
 	tenancyStore := tenancypg.New(database)
 	tokenStore := authpg.New(database)
 	usageStore := usagepg.New(database)
 	upstreamStore := upstreampg.New(database)
-	gateway := cache.New(reg, store)
+	credentialStore := credentialpg.New(database)
+	gateway := cache.New(reg, store, cache.WithUpstreamRateLimit(cfg.UpstreamRateLimit, cfg.UpstreamRateBurst))
+	gateway.Credentials = credentialStore
+	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
+	// from EffectiveSettings — see cache.ResolveFetchMode and
+	// the architecture doc. Gateway.Scanner/Gateway.Policy are left unset:
+	// no real scan.Scanner ships yet (Phase 2, see the product scope doc), so
+	// this is the seam only — the gate is a no-op until one is wired in.
+	gateway.Settings = tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
 
 	if err := bootstrap(ctx, orgStore, tenancyStore, tokenStore); err != nil {
 		log.Fatalf("bootstrap: %v", err)
 	}
 
 	deps := api.Deps{
-		Registry:  reg,
-		Gateway:   gateway,
-		Tokens:    tokenStore,
-		Tenancy:   tenancyStore,
-		Org:       orgStore,
-		Upstreams: upstreamStore,
-		Usage:     usageStore,
+		Registry:    reg,
+		Gateway:     gateway,
+		Tokens:      tokenStore,
+		Tenancy:     tenancyStore,
+		Org:         orgStore,
+		Upstreams:   upstreamStore,
+		Credentials: credentialStore,
+		Usage:       usageStore,
 	}
 
 	// NewHostRouter dispatches by Host header ahead of the main mux: a

@@ -11,6 +11,14 @@ make dev-db
 make run
 ```
 
+The Postgres data in `make dev-db` persists in a docker volume across
+restarts, so bootstrap (and its one-time admin token) only happens once.
+If it already ran in a previous session, reset to a clean slate first:
+
+```sh
+make db-reset
+```
+
 On first run against an empty database, the server logs a one-time admin
 token and the organization/tenant it belongs to:
 

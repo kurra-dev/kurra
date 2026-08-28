@@ -110,7 +110,7 @@ func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 			return
 		}
 
-		withOCIAuth(deps.Tokens, ociMirrorHandler(up.Ecosystem, up.UpstreamHost, deps))(w, r)
+		withOCIAuth(deps.Tokens, ociMirrorHandler(up.ID, up.Ecosystem, up.UpstreamHost, deps))(w, r)
 	})
 }
 
@@ -121,7 +121,7 @@ var ociAdapterFactory = func(ecosystem, upstreamHost string) registry.Adapter {
 	return ociregistry.New(ecosystem, upstreamHost)
 }
 
-func ociMirrorHandler(ecosystem, upstreamHost string, deps Deps) http.HandlerFunc {
+func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) http.HandlerFunc {
 	base := "https://" + upstreamHost
 	adapter := ociAdapterFactory(ecosystem, upstreamHost)
 
@@ -156,9 +156,10 @@ func ociMirrorHandler(ecosystem, upstreamHost string, deps Deps) http.HandlerFun
 				// needs rewriting to route back through cachegate the way
 				// npm's tarball URLs do.
 				serveArtifactWithAdapter(w, r, deps, registry.Artifact{
-					Ecosystem: ecosystem,
-					Name:      parsed.repo,
-					Path:      "manifests/" + parsed.ref,
+					Ecosystem:  ecosystem,
+					Name:       parsed.repo,
+					Path:       "manifests/" + parsed.ref,
+					UpstreamID: upstreamID,
 				}, adapter)
 				return
 			}
@@ -169,9 +170,10 @@ func ociMirrorHandler(ecosystem, upstreamHost string, deps Deps) http.HandlerFun
 		case ociKindBlobs:
 			// Blobs are always digest-addressed and therefore immutable.
 			serveArtifactWithAdapter(w, r, deps, registry.Artifact{
-				Ecosystem: ecosystem,
-				Name:      parsed.repo,
-				Path:      "blobs/" + parsed.ref,
+				Ecosystem:  ecosystem,
+				Name:       parsed.repo,
+				Path:       "blobs/" + parsed.ref,
+				UpstreamID: upstreamID,
 			}, adapter)
 		}
 	}

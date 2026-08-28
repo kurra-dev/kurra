@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -27,20 +28,21 @@ var (
 //	GET /.well-known/terraform.json                                                     -> terraformDiscoveryHandler                       (no auth: discovery precedes credential selection)
 //	GET /terraform/providers/v1/{namespace}/{type}/versions                             -> withTerraformAuth(terraformProviderVersionsHandler)
 //	GET /terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}       -> withTerraformAuth(terraformProviderDownloadMetaHandler)
-//	GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}  -> withTerraformAuth(terraformProviderArchiveHandler(deps))
+//	GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}  -> terraformProviderArchiveHandler(deps)  (self-authenticates off {enc} — see its doc)
 //	GET /terraform/modules/v1/{namespace}/{name}/{system}/versions                      -> withTerraformAuth(terraformModuleVersionsHandler)
 //	GET /terraform/modules/v1/{namespace}/{name}/{system}/{version}/download            -> withTerraformAuth(terraformModuleDownloadMetaHandler)
-//	GET /terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}       -> withTerraformAuth(terraformModuleArchiveHandler(deps))
+//	GET /terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}       -> terraformModuleArchiveHandler(deps)    (self-authenticates off {enc} — see its doc)
 //
-// {enc} is an EncodeUpstreamURL-encoded upstream archive URL — see
-// registry/terraform's package doc for why a plain name/version path can't
-// carry this the way npm/PyPI/NuGet do.
+// {enc} is an EncodeUpstreamURL-encoded upstream archive URL plus the
+// requesting tenant/project and an expiry — see registry/terraform's
+// package doc for why a plain name/version path can't carry this the way
+// npm/PyPI/NuGet do, and why the archive routes authenticate off {enc}
+// itself rather than withTerraformAuth like every route above them.
 
 // withTerraformAuth requires a bearer token — what `terraform login` and
-// static `credentials` blocks in .terraformrc send. Confirmed against
-// Terraform CLI's documented credentials behavior, not against a real
-// `terraform` binary (see tests/terraform/README.md: the one installed here
-// predates this protocol).
+// static `credentials` blocks in .terraformrc send. Confirmed live against
+// a real `terraform init` for the routes it guards; the two archive routes
+// deliberately don't use it — see terraformProviderArchiveHandler's doc.
 func withTerraformAuth(tokens auth.TokenStore, h http.HandlerFunc) http.HandlerFunc {
 	return withToken(tokens, bearerToken, h)
 }
@@ -74,6 +76,7 @@ func terraformProviderVersionsHandler(w http.ResponseWriter, r *http.Request) {
 func terraformProviderDownloadMetaHandler(w http.ResponseWriter, r *http.Request) {
 	namespace, typ := r.PathValue("namespace"), r.PathValue("type")
 	version, os_, arch := r.PathValue("version"), r.PathValue("os"), r.PathValue("arch")
+	principal := principalFrom(r)
 
 	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/download/%s/%s", terraformProvidersUpstream, namespace, typ, version, os_, arch)
 
@@ -82,22 +85,31 @@ func terraformProviderDownloadMetaHandler(w http.ResponseWriter, r *http.Request
 		if !ok {
 			return
 		}
+		enc := tfregistry.EncodeUpstreamURL(downloadURL, principal.TenantID, principal.ProjectID)
 		archivePath := fmt.Sprintf("/terraform/providers/v1/archive/%s/%s/%s/%s/%s/%s",
-			namespace, typ, version, os_, arch, tfregistry.EncodeUpstreamURL(downloadURL))
+			namespace, typ, version, os_, arch, enc)
 		doc["download_url"] = selfBaseURL(r) + archivePath
 	})
 }
 
 // terraformProviderArchiveHandler serves a provider .zip through the cache.
-// {enc} is the real download_url, encoded by
-// terraformProviderDownloadMetaHandler.
+// {enc} is the real download_url plus the requesting tenant/project and an
+// expiry, encoded by terraformProviderDownloadMetaHandler. Deliberately not
+// behind withTerraformAuth, unlike every other route here: a real
+// `terraform init` never resends the registry's credentials to this URL
+// (see tfregistry.EncodeUpstreamURL's doc), so the route authenticates off
+// the signed token itself instead of a fresh Authorization header.
 func terraformProviderArchiveHandler(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		r, upstreamURL, ok := withTerraformArchivePrincipal(w, r)
+		if !ok {
+			return
+		}
 		serveArtifact(w, r, deps, registry.Artifact{
 			Ecosystem: "terraform",
 			Name:      fmt.Sprintf("providers/%s/%s", r.PathValue("namespace"), r.PathValue("type")),
 			Version:   r.PathValue("version"),
-			Path:      r.PathValue("enc"),
+			Path:      upstreamURL,
 		})
 	}
 }
@@ -124,6 +136,7 @@ func terraformModuleVersionsHandler(w http.ResponseWriter, r *http.Request) {
 // subdir-qualified archives are never cached.
 func terraformModuleDownloadMetaHandler(w http.ResponseWriter, r *http.Request) {
 	namespace, name, system, version := r.PathValue("namespace"), r.PathValue("name"), r.PathValue("system"), r.PathValue("version")
+	principal := principalFrom(r)
 	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/%s/download", terraformModulesUpstream, namespace, name, system, version)
 
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, upstreamURL, nil)
@@ -146,8 +159,9 @@ func terraformModuleDownloadMetaHandler(w http.ResponseWriter, r *http.Request) 
 
 	source := resp.Header.Get("X-Terraform-Get")
 	if terraformIsCacheableModuleSource(source) {
+		enc := tfregistry.EncodeUpstreamURL(source, principal.TenantID, principal.ProjectID)
 		archivePath := fmt.Sprintf("/terraform/modules/v1/archive/%s/%s/%s/%s/%s",
-			namespace, name, system, version, tfregistry.EncodeUpstreamURL(source))
+			namespace, name, system, version, enc)
 		source = selfBaseURL(r) + archivePath
 	}
 	w.Header().Set("X-Terraform-Get", source)
@@ -171,18 +185,45 @@ func terraformIsCacheableModuleSource(source string) bool {
 }
 
 // terraformModuleArchiveHandler serves a module source archive through the
-// cache. {enc} is the real X-Terraform-Get value, encoded by
+// cache. {enc} is the real X-Terraform-Get value plus the requesting
+// tenant/project and an expiry, encoded by
 // terraformModuleDownloadMetaHandler — only ever set there when
-// terraformIsCacheableModuleSource already confirmed it's a plain URL.
+// terraformIsCacheableModuleSource already confirmed it's a plain URL. Not
+// behind withTerraformAuth — see terraformProviderArchiveHandler's doc for
+// why.
 func terraformModuleArchiveHandler(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		r, upstreamURL, ok := withTerraformArchivePrincipal(w, r)
+		if !ok {
+			return
+		}
 		serveArtifact(w, r, deps, registry.Artifact{
 			Ecosystem: "terraform",
 			Name:      fmt.Sprintf("modules/%s/%s/%s", r.PathValue("namespace"), r.PathValue("name"), r.PathValue("system")),
 			Version:   r.PathValue("version"),
-			Path:      r.PathValue("enc"),
+			Path:      upstreamURL,
 		})
 	}
+}
+
+// withTerraformArchivePrincipal authenticates an archive route off its
+// {enc} path value itself, rather than a bearer token — see
+// terraformProviderArchiveHandler's doc for why. Decodes {enc} (rejecting
+// a missing, tampered, or expired token the same way withTerraformAuth
+// rejects a bad bearer token), attaches the embedded tenant/project as an
+// auth.Principal, and returns the request carrying it, plus the plain
+// upstream URL — the caller uses that, not {enc} itself, as the
+// registry.Artifact's Path; see tfregistry.Adapter.Fetch's doc for why
+// the raw signed token can't double as the cache key. ok is false if a
+// response was already written and the caller should stop.
+func withTerraformArchivePrincipal(w http.ResponseWriter, r *http.Request) (req *http.Request, upstreamURL string, ok bool) {
+	upstreamURL, tenantID, projectID, err := tfregistry.DecodeUpstreamURL(r.PathValue("enc"))
+	if err != nil {
+		http.Error(w, "invalid or expired archive token", http.StatusUnauthorized)
+		return r, "", false
+	}
+	principal := auth.Principal{TenantID: tenantID, ProjectID: projectID}
+	return r.WithContext(context.WithValue(r.Context(), principalKey{}, principal)), upstreamURL, true
 }
 
 // terraformProxyJSON fetches upstreamURL, optionally rewrites the decoded

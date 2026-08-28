@@ -49,6 +49,11 @@ func New(ecosystem, upstream string) *Adapter {
 // Name implements registry.Adapter.
 func (a *Adapter) Name() string { return a.ecosystem }
 
+// UpstreamHost implements cache.upstreamHoster: distinct tenants'
+// upstreams share Name() ("docker"/"helm"), so the cache gateway keys
+// upstream rate limiting off this instead — see internal/cache.
+func (a *Adapter) UpstreamHost() string { return a.Upstream }
+
 // Fetch implements registry.Adapter. art.Name is the repository path
 // (e.g. "library/alpine"); art.Path is the distribution-spec suffix after
 // it, e.g. "blobs/sha256:<hex>" or "manifests/sha256:<hex>" — see
@@ -58,6 +63,20 @@ func (a *Adapter) Name() string { return a.ecosystem }
 // against those will 401. See internal/api/oci.go's withOCIAuth doc
 // comment and tests/docker/README.md.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	return a.fetch(ctx, art, nil)
+}
+
+// FetchWithCredential implements registry.CredentialedAdapter. Real
+// private registries (and Docker Hub) require the WWW-Authenticate
+// challenge-response flow this adapter doesn't implement (see the package
+// doc) — a statically-attached credential is a partial improvement over
+// always-anonymous, not a substitute for that flow, so this still won't
+// complete a real docker-login-gated pull end to end.
+func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact, cred registry.Credential) (io.ReadCloser, error) {
+	return a.fetch(ctx, art, &cred)
+}
+
+func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
 	scheme := a.Scheme
 	if scheme == "" {
 		scheme = "https"
@@ -70,6 +89,9 @@ func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadClos
 	}
 	if strings.HasPrefix(art.Path, "manifests/") {
 		req.Header.Set("Accept", acceptManifests)
+	}
+	if cred != nil {
+		registry.ApplyCredential(req, *cred)
 	}
 
 	client := a.Client
@@ -95,4 +117,7 @@ const acceptManifests = "application/vnd.oci.image.manifest.v1+json, " +
 	"application/vnd.docker.distribution.manifest.v2+json, " +
 	"application/vnd.docker.distribution.manifest.list.v2+json, */*"
 
-var _ registry.Adapter = (*Adapter)(nil)
+var (
+	_ registry.Adapter             = (*Adapter)(nil)
+	_ registry.CredentialedAdapter = (*Adapter)(nil)
+)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/cache"
+	"github.com/therealgambo/cachegate/internal/credential"
 	"github.com/therealgambo/cachegate/internal/org"
 	"github.com/therealgambo/cachegate/internal/registry"
 	"github.com/therealgambo/cachegate/internal/tenancy"
@@ -16,13 +17,14 @@ import (
 
 // Deps holds every dependency the API layer routes requests to.
 type Deps struct {
-	Registry  *registry.Manager
-	Gateway   *cache.Gateway
-	Tokens    auth.TokenStore
-	Tenancy   tenancy.Store
-	Org       org.Store
-	Upstreams upstream.Store
-	Usage     usage.Store
+	Registry    *registry.Manager
+	Gateway     *cache.Gateway
+	Tokens      auth.TokenStore
+	Tenancy     tenancy.Store
+	Org         org.Store
+	Upstreams   upstream.Store
+	Credentials credential.Store
+	Usage       usage.Store
 }
 
 // NewRouter builds the top-level HTTP handler for the cachegate API.
@@ -60,10 +62,13 @@ func NewRouter(deps Deps) http.Handler {
 	mux.HandleFunc("GET /.well-known/terraform.json", terraformDiscoveryHandler)
 	mux.HandleFunc("GET /terraform/providers/v1/{namespace}/{type}/versions", withTerraformAuth(deps.Tokens, terraformProviderVersionsHandler))
 	mux.HandleFunc("GET /terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}", withTerraformAuth(deps.Tokens, terraformProviderDownloadMetaHandler))
-	mux.HandleFunc("GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}", withTerraformAuth(deps.Tokens, terraformProviderArchiveHandler(deps)))
+	// The two archive routes below are deliberately NOT withTerraformAuth:
+	// they self-authenticate off {enc}'s signed tenant/project — see
+	// terraformProviderArchiveHandler's doc in terraform.go for why.
+	mux.HandleFunc("GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}", terraformProviderArchiveHandler(deps))
 	mux.HandleFunc("GET /terraform/modules/v1/{namespace}/{name}/{system}/versions", withTerraformAuth(deps.Tokens, terraformModuleVersionsHandler))
 	mux.HandleFunc("GET /terraform/modules/v1/{namespace}/{name}/{system}/{version}/download", withTerraformAuth(deps.Tokens, terraformModuleDownloadMetaHandler))
-	mux.HandleFunc("GET /terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}", withTerraformAuth(deps.Tokens, terraformModuleArchiveHandler(deps)))
+	mux.HandleFunc("GET /terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}", terraformModuleArchiveHandler(deps))
 
 	// Admin API — RBAC-checked, bearer-only (not an ecosystem convention).
 	mux.HandleFunc("POST /api/v1/tenants/{tenantID}/projects", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, createProjectHandler(deps))))
@@ -86,6 +91,13 @@ func NewRouter(deps Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/tenants/{tenantID}/upstreams", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, createUpstreamHandler(deps))))
 	mux.HandleFunc("GET /api/v1/tenants/{tenantID}/upstreams", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleReadOnly, listUpstreamsHandler(deps))))
 	mux.HandleFunc("DELETE /api/v1/tenants/{tenantID}/upstreams/{upstreamID}", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, deleteUpstreamHandler(deps))))
+
+	// Tenant-configured upstream credentials — outbound auth cachegate
+	// attaches to a fetch instead of always going anonymous. See
+	// internal/credential and the architecture doc.
+	mux.HandleFunc("POST /api/v1/tenants/{tenantID}/credentials", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, createCredentialHandler(deps))))
+	mux.HandleFunc("GET /api/v1/tenants/{tenantID}/credentials", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleReadOnly, listCredentialsHandler(deps))))
+	mux.HandleFunc("DELETE /api/v1/tenants/{tenantID}/credentials/{credentialID}", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, deleteCredentialHandler(deps))))
 
 	return mux
 }

@@ -3,14 +3,91 @@
 Validates cachegate's Terraform provider/module registry protocol
 implementation and pull-through cache.
 
-**Caveat**: the `terraform` binary installed in this environment is
-v0.11.13, which predates the registry protocol implemented here entirely
-(introduced in Terraform 0.12+/0.13+) — it cannot exercise these routes.
-Every step below is `curl` against the running server instead, matching
-`../nuget/README.md`'s approach for the same reason. None of this has been
-verified against a real `terraform init`.
+**Caveat (historical)**: earlier versions of this file said the
+`terraform` binary here was v0.11.13, predating the registry protocol
+entirely. That's no longer true — this environment now has v1.15.8 — but
+the `curl` walkthrough below is kept as-is; it matches `../nuget/README.md`'s
+approach and still covers every route individually. "Run (terraform init)"
+below is the real-client path.
 
 See `../README.md` first for how to start the server and get a token.
+
+## Run (terraform init)
+
+**Status: works — confirmed against a real `terraform init` (v1.15.8).**
+This didn't work the first time: Terraform's provider installer never
+forwards the registry's stored credentials to `download_url`, even when
+cachegate rewrites it to point back at cachegate's own host — Terraform
+treats that URL as opaque/third-party (reasonably: it's usually a
+different host, e.g. releases.hashicorp.com). The archive routes used to
+require a bearer token like every other route here, so a real client's
+unauthenticated archive fetch got rejected with 401. Fixed by having
+`terraformProviderArchiveHandler`/`terraformModuleArchiveHandler`
+authenticate off the signed `{enc}` value itself instead of
+`withTerraformAuth` — see `terraformProviderArchiveHandler`'s doc in
+`internal/api/terraform.go` and `EncodeUpstreamURL`'s doc in
+`internal/registry/terraform/terraform.go`. (That fix's first pass also
+briefly broke caching itself — folding an expiry into what became the
+cache key made every independent request for the same URL miss — and
+separately overflowed APFS's 255-byte filename limit; both are covered by
+`TestTerraformProviderArchiveHandler_IndependentTokensShareCache` and
+`TestArtifactCacheKey_LongPathIsHashed` respectively, so a regression here
+should fail loudly rather than needing another live `terraform init` to
+notice.)
+
+Terraform's provider service discovery (`svchost/disco`) always dials
+`.well-known/terraform.json` over **HTTPS** — there's no plain-HTTP
+fallback — so this needs cachegate running with TLS:
+
+```sh
+make dev-tls-cert
+CACHEGATE_TLS_CERT_FILE=deploy/dev-tls/cert.pem \
+CACHEGATE_TLS_KEY_FILE=deploy/dev-tls/key.pem \
+make run
+```
+
+`dev-tls-cert`'s certificate is self-signed, and Terraform's registry
+client has no `-insecure`/skip-verify equivalent. Confirmed against the
+real v1.15.8 binary: `SSL_CERT_FILE`/`SSL_CERT_DIR` do **not** help — this
+build is cgo-linked and validates against the OS keychain directly,
+ignoring those env vars. The cert has to be trusted in the keychain itself:
+
+```sh
+security add-trusted-cert -d -r trustRoot -p ssl \
+  -k ~/Library/Keychains/login.keychain-db deploy/dev-tls/cert.pem
+```
+
+That's a real (if narrowly-scoped: SSL policy only, this one cert) system
+trust change — confirm before running it, and to undo it afterward:
+
+```sh
+security remove-trusted-cert -d deploy/dev-tls/cert.pem
+```
+
+Terraform CLI config files don't expand `${VAR}` the way `.npmrc` does, so
+generate one from the checked-in template instead of committing a token:
+
+```sh
+cd tests/terraform
+sed "s/CACHEGATE_TOKEN_PLACEHOLDER/$CACHEGATE_TOKEN/" \
+  credentials.tfrc.json.tmpl > credentials.tfrc.json
+export TF_CLI_CONFIG_FILE="$PWD/credentials.tfrc.json"
+
+terraform init
+```
+
+`versions.tf` pins `hashicorp/random` 3.7.2 at `localhost:8080/...` — the
+same provider/version as the curl walkthrough below — so `init` exercises
+discovery, the live-proxied version list, the rewritten download-metadata
+response, and a real cache-through archive fetch end to end. `main.tf`
+declares just enough (`random_pet`) to make `init` meaningful; nothing
+here is meant to be `apply`d. Run `init` twice (`rm -rf .terraform
+.terraform.lock.hcl` between runs) and check `../README.md`'s usage
+endpoint — `CacheHitCount` should be 1 after the second, since each run's
+download-metadata call mints its own signed archive URL for the same
+underlying artifact. No module block is included — see "Known gaps" below
+for why a module fixture can't be pinned reliably (unrelated to the auth
+fix above).
 
 ## Routes under test
 
@@ -24,8 +101,11 @@ See `../README.md` first for how to start the server and get a token.
 | `GET /terraform/modules/v1/{namespace}/{name}/{system}/{version}/download` | live-proxied, 204 + `X-Terraform-Get` rewritten |
 | `GET /terraform/modules/v1/archive/.../{enc}` | cache-through |
 
-`{enc}` is the real upstream archive URL, base64url-encoded — see
-`internal/registry/terraform/terraform.go`'s package doc for why.
+`{enc}` is the real upstream archive URL plus the requesting
+tenant/project and a short expiry, base64url-encoded and HMAC-signed —
+see `internal/registry/terraform/terraform.go`'s package doc for why, and
+for why the archive routes aren't behind `withTerraformAuth` like every
+other route here.
 
 ## Run (curl)
 
@@ -100,14 +180,21 @@ archive request above actually hit `archive/{enc}`.
   `terraform-aws-modules/vpc/aws` above, whose registry source is a git
   reference — is passed through unrewritten; the client fetches it
   directly, bypassing the cache. See `terraformIsCacheableModuleSource` in
-  `internal/api/terraform.go`.
+  `internal/api/terraform.go`. This is also why "Run (terraform init)"
+  above has no module block: which public modules resolve to a plain
+  archive URL (cacheable) vs. a `git::` source (not) isn't documented
+  anywhere and can change as publishers update a module, so no module
+  reliably belongs in a committed fixture. If you want to exercise the
+  module archive route with `terraform init`, add a `module` block sourced
+  from `localhost:8080/<namespace>/<name>/<system>` for a module you've
+  confirmed has a plain http(s) source via the curl walkthrough below.
 - **Private provider/module namespaces are unimplemented.** Both live-proxy
   paths always issue unauthenticated requests to the public
   `registry.terraform.io`, the same pattern npm.go/pypi.go/nuget.go use —
   the client's cachegate token is never forwarded upstream.
-- **Auth scheme confidence**: `withTerraformAuth` requires
-  `Authorization: Bearer <token>`, matching `terraform login`'s documented
-  OAuth2-style token exchange and static `credentials` blocks in
-  `.terraformrc`/`credentials.tfrc.json`. This is well-documented Terraform
-  CLI behavior, but — like every ecosystem here except npm/PyPI/NuGet —
-  unverified against a real `terraform` binary in this environment.
+- **Auth scheme**: `withTerraformAuth` requires `Authorization: Bearer
+  <token>` on the versions/download-metadata routes, matching `terraform
+  login`'s documented OAuth2-style token exchange and static `credentials`
+  blocks in `.terraformrc`/`credentials.tfrc.json` — confirmed live by
+  "Run (terraform init)" above. The archive routes deliberately don't use
+  it; see that section for why.

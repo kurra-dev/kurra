@@ -29,11 +29,26 @@ func (a *Adapter) Name() string { return "npm" }
 
 // Fetch implements registry.Adapter.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	return a.fetch(ctx, art, nil)
+}
+
+// FetchWithCredential implements registry.CredentialedAdapter, attaching a
+// tenant-supplied credential (e.g. a paid npm account's token, to avoid
+// the public registry's anonymous rate limit or reach a restricted
+// package) instead of fetching anonymously.
+func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact, cred registry.Credential) (io.ReadCloser, error) {
+	return a.fetch(ctx, art, &cred)
+}
+
+func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
 	url := fmt.Sprintf("%s/%s/-/%s", a.Upstream, art.Name, art.Path)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
+	}
+	if cred != nil {
+		registry.ApplyCredential(req, *cred)
 	}
 
 	resp, err := a.Client.Do(req)
@@ -47,4 +62,7 @@ func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadClos
 	return resp.Body, nil
 }
 
-var _ registry.Adapter = (*Adapter)(nil)
+var (
+	_ registry.Adapter             = (*Adapter)(nil)
+	_ registry.CredentialedAdapter = (*Adapter)(nil)
+)

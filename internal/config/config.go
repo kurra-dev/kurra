@@ -4,6 +4,7 @@ package config
 
 import (
 	"os"
+	"strconv"
 )
 
 // Config holds all runtime configuration for a cachegate instance.
@@ -39,6 +40,22 @@ type Config struct {
 	// request landing on a different instance than the one that issued
 	// the URL fails signature verification.
 	URLSigningKey string
+
+	// UpstreamRateLimit and UpstreamRateBurst configure the token bucket
+	// internal/cache.Gateway applies per upstream registry — the fix for
+	// cachegate having no limit on how hard it hammers npm/crates.io/Maven
+	// Central/etc. UpstreamRateLimit is in requests/second; 0 disables
+	// rate limiting. See cache.WithUpstreamRateLimit,
+	// cache.defaultUpstreamRate/defaultUpstreamBurst for the defaults
+	// applied when these are left unset.
+	UpstreamRateLimit float64
+	UpstreamRateBurst int
+
+	// CredentialEncryptionKey encrypts tenant-configured upstream
+	// credentials at rest (internal/credential.SetEncryptionKey) — see
+	// URLSigningKey's doc comment for the same "random-per-process if
+	// unset, every HA instance needs the same value" posture.
+	CredentialEncryptionKey string
 }
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -58,6 +75,14 @@ func Load() Config {
 		TLSCertFile:   getEnv("CACHEGATE_TLS_CERT_FILE", ""),
 		TLSKeyFile:    getEnv("CACHEGATE_TLS_KEY_FILE", ""),
 		URLSigningKey: getEnv("CACHEGATE_URL_SIGNING_KEY", ""),
+		// Defaults mirror internal/cache's own
+		// defaultUpstreamRate/defaultUpstreamBurst — kept as separate
+		// literals here rather than imported, since config is otherwise a
+		// leaf package with no internal dependencies.
+		UpstreamRateLimit: getEnvFloat("CACHEGATE_UPSTREAM_RATE_LIMIT", 5.0),
+		UpstreamRateBurst: getEnvInt("CACHEGATE_UPSTREAM_RATE_BURST", 10),
+
+		CredentialEncryptionKey: getEnv("CACHEGATE_CREDENTIAL_ENCRYPTION_KEY", ""),
 	}
 }
 
@@ -66,4 +91,28 @@ func getEnv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func getEnvFloat(key string, fallback float64) float64 {
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return fallback
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return fallback
+	}
+	return f
+}
+
+func getEnvInt(key string, fallback int) int {
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return fallback
+	}
+	i, err := strconv.Atoi(v)
+	if err != nil {
+		return fallback
+	}
+	return i
 }
