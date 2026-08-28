@@ -5,6 +5,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"time"
 )
 
 // Config holds all runtime configuration for a cachegate instance.
@@ -72,6 +73,21 @@ type Config struct {
 	TenantRateLimit        float64
 	TenantRateBurst        int
 	TenantConcurrencyLimit int
+
+	// ValkeyAddr, if set, backs both the upstream and tenant rate
+	// limiters with a Valkey-shared implementation
+	// (internal/ratelimit/valkey) instead of the default in-memory one, so
+	// every HA replica enforces one shared view of a key's state instead
+	// of each keeping its own — see the Docker Hub rate-limit design.
+	// Unset (the default) means every limiter stays in-process only,
+	// unchanged from before this existed. ValkeyDialTimeout bounds each
+	// call to Valkey; on expiry the caller falls back to a local
+	// in-memory limiter for that one call rather than blocking or
+	// disabling the limit outright (D5) — defaults to 50ms if unset.
+	ValkeyAddr        string
+	ValkeyPassword    string
+	ValkeyDB          int
+	ValkeyDialTimeout time.Duration
 }
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -106,6 +122,11 @@ func Load() Config {
 		TenantRateLimit:        getEnvFloat("CACHEGATE_TENANT_RATE_LIMIT", 20.0),
 		TenantRateBurst:        getEnvInt("CACHEGATE_TENANT_RATE_BURST", 40),
 		TenantConcurrencyLimit: getEnvInt("CACHEGATE_TENANT_CONCURRENCY_LIMIT", 20),
+
+		ValkeyAddr:        getEnv("CACHEGATE_VALKEY_ADDR", ""),
+		ValkeyPassword:    getEnv("CACHEGATE_VALKEY_PASSWORD", ""),
+		ValkeyDB:          getEnvInt("CACHEGATE_VALKEY_DB", 0),
+		ValkeyDialTimeout: getEnvDuration("CACHEGATE_VALKEY_DIAL_TIMEOUT", 50*time.Millisecond),
 	}
 }
 
@@ -138,4 +159,16 @@ func getEnvInt(key string, fallback int) int {
 		return fallback
 	}
 	return i
+}
+
+func getEnvDuration(key string, fallback time.Duration) time.Duration {
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return fallback
+	}
+	return d
 }

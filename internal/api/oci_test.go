@@ -10,6 +10,7 @@ import (
 
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/cache"
+	"github.com/therealgambo/cachegate/internal/ratelimit"
 	"github.com/therealgambo/cachegate/internal/registry"
 	"github.com/therealgambo/cachegate/internal/storage/localfs"
 	"github.com/therealgambo/cachegate/internal/tenancy"
@@ -237,11 +238,13 @@ func newOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore, *fakeOCIUsageStore)
 	upstreams := newFakeUpstreamStore()
 
 	deps := Deps{
-		Registry:  reg,
-		Gateway:   cache.New(reg, store),
-		Tokens:    &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", ProjectID: "p1"}},
-		Upstreams: upstreams,
-		Usage:     usageStore,
+		Registry:             reg,
+		Gateway:              cache.New(reg, store),
+		Tokens:               &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", ProjectID: "p1"}},
+		Upstreams:            upstreams,
+		Usage:                usageStore,
+		RateLimitTokens:      ratelimit.NewTokenBucket(),
+		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}
 	return deps, upstreams, usageStore
 }

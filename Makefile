@@ -12,6 +12,7 @@ APP_NAME         := cachegate
 BIN_DIR          := bin
 IMAGE            := $(APP_NAME):dev
 DEV_DATABASE_URL := postgres://cachegate:cachegate@localhost:5432/cachegate?sslmode=disable
+DEV_VALKEY_ADDR  := localhost:6379
 
 include $(wildcard make/*.mk)
 

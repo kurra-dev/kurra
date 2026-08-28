@@ -14,6 +14,7 @@ import (
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/credential"
 	"github.com/therealgambo/cachegate/internal/policy"
+	"github.com/therealgambo/cachegate/internal/ratelimit"
 	"github.com/therealgambo/cachegate/internal/registry"
 	"github.com/therealgambo/cachegate/internal/scan"
 	"github.com/therealgambo/cachegate/internal/storage"
@@ -86,6 +87,19 @@ type Option func(*Gateway)
 func WithUpstreamRateLimit(rps float64, burst int) Option {
 	return func(g *Gateway) {
 		g.limiter = newUpstreamLimiter(rps, float64(burst))
+	}
+}
+
+// WithUpstreamRateLimitBackend is WithUpstreamRateLimit, but against a
+// caller-supplied ratelimit.Limiter instead of the default in-memory
+// ratelimit.TokenBucket — e.g. a Valkey-backed one
+// (internal/ratelimit/valkey) so every HA replica shares one upstream
+// budget instead of each enforcing its own. Whichever of
+// WithUpstreamRateLimit/WithUpstreamRateLimitBackend is applied last wins,
+// same as any other Option.
+func WithUpstreamRateLimitBackend(backend ratelimit.Limiter, rps float64, burst int) Option {
+	return func(g *Gateway) {
+		g.limiter = newUpstreamLimiterWithBackend(backend, rps, float64(burst))
 	}
 }
 

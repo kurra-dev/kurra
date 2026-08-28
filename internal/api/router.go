@@ -35,8 +35,8 @@ type Deps struct {
 	// concurrency) comes from Gateway.Settings (tenancy.EffectiveSettings);
 	// RateLimitDefault* are only the fallback for a tenant with no
 	// override configured — see the architecture doc.
-	RateLimitTokens             *ratelimit.TokenBucket
-	RateLimitConcurrency        *ratelimit.ConcurrencyLimiter
+	RateLimitTokens             ratelimit.Limiter
+	RateLimitConcurrency        ratelimit.Concurrency
 	RateLimitDefaultRPS         float64
 	RateLimitDefaultBurst       int
 	RateLimitDefaultConcurrency int

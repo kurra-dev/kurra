@@ -6,11 +6,19 @@ run: ## Run the API server locally (prints a one-time admin token on first run)
 
 .PHONY: dev-db
 dev-db: ## Start local PostgreSQL (docker compose)
-	docker compose -f deploy/docker-compose.dev.yml up -d
+	docker compose -f deploy/docker-compose.dev.yml up -d postgres
 
 .PHONY: dev-db-down
 dev-db-down: ## Stop local PostgreSQL
-	docker compose -f deploy/docker-compose.dev.yml down
+	docker compose -f deploy/docker-compose.dev.yml stop postgres
+
+.PHONY: dev-valkey
+dev-valkey: ## Start local Valkey (docker compose) — internal/ratelimit/valkey's distributed backend
+	docker compose -f deploy/docker-compose.dev.yml up -d valkey
+
+.PHONY: dev-valkey-down
+dev-valkey-down: ## Stop local Valkey
+	docker compose -f deploy/docker-compose.dev.yml stop valkey
 
 .PHONY: dev-tls-cert
 dev-tls-cert: ## Generate a self-signed cert for local TLS testing (deploy/dev-tls/)

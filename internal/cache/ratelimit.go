@@ -19,20 +19,28 @@ const (
 	defaultUpstreamBurst = 10.0
 )
 
-// upstreamLimiter adapts internal/ratelimit.TokenBucket's per-call
-// rate/burst API to Gateway's needs: every upstream shares one fixed
-// policy (only bucket state differs per key), so this just closes over
-// that policy and always passes it through.
+// upstreamLimiter adapts a ratelimit.Limiter's per-call rate/burst API to
+// Gateway's needs: every upstream shares one fixed policy (only bucket
+// state differs per key), so this just closes over that policy and always
+// passes it through. backend defaults to an in-memory ratelimit.TokenBucket
+// (newUpstreamLimiter); WithUpstreamLimiterBackend swaps in a distributed
+// one (internal/ratelimit/valkey) so every HA replica shares the same
+// upstream budget instead of each enforcing its own — see
+// the Docker Hub rate-limit design.
 type upstreamLimiter struct {
-	tb          *ratelimit.TokenBucket
+	backend     ratelimit.Limiter
 	rate, burst float64
 }
 
 func newUpstreamLimiter(rate, burst float64) *upstreamLimiter {
-	return &upstreamLimiter{tb: ratelimit.NewTokenBucket(), rate: rate, burst: burst}
+	return newUpstreamLimiterWithBackend(ratelimit.NewTokenBucket(), rate, burst)
+}
+
+func newUpstreamLimiterWithBackend(backend ratelimit.Limiter, rate, burst float64) *upstreamLimiter {
+	return &upstreamLimiter{backend: backend, rate: rate, burst: burst}
 }
 
 // Wait blocks until a token for key is available, or ctx is done first.
 func (l *upstreamLimiter) Wait(ctx context.Context, key string) error {
-	return l.tb.Wait(ctx, key, l.rate, l.burst)
+	return l.backend.Wait(ctx, key, l.rate, l.burst)
 }

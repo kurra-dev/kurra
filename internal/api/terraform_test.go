@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/therealgambo/cachegate/internal/cache"
+	"github.com/therealgambo/cachegate/internal/ratelimit"
 	"github.com/therealgambo/cachegate/internal/registry"
 	tfregistry "github.com/therealgambo/cachegate/internal/registry/terraform"
 	"github.com/therealgambo/cachegate/internal/storage/localfs"
@@ -173,7 +174,7 @@ func TestTerraformProviderArchiveHandler_CachedThroughGateway(t *testing.T) {
 		t.Fatalf("localfs.New: %v", err)
 	}
 
-	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}, RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter()}
 	handler := terraformProviderArchiveHandler(deps)
 
 	encoded := tfregistry.EncodeUpstreamURL(upstream.URL+"/terraform-provider-random_3.7.2_linux_amd64.zip", "t1", "p1")
@@ -235,7 +236,7 @@ func TestTerraformProviderArchiveHandler_IndependentTokensShareCache(t *testing.
 		t.Fatalf("localfs.New: %v", err)
 	}
 
-	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}, RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter()}
 	handler := terraformProviderArchiveHandler(deps)
 
 	url := upstream.URL + "/terraform-provider-random_3.7.2_linux_amd64.zip"
@@ -272,7 +273,7 @@ func TestTerraformProviderArchiveHandler_IndependentTokensShareCache(t *testing.
 }
 
 func TestTerraformProviderArchiveHandler_RejectsTamperedToken(t *testing.T) {
-	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: fakeUsageStore{}, RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter()}
 	handler := terraformProviderArchiveHandler(deps)
 
 	encoded := tfregistry.EncodeUpstreamURL("https://releases.hashicorp.com/real.zip", "t1", "p1") + "-tampered"
@@ -400,7 +401,7 @@ func TestTerraformModuleArchiveHandler_CachedThroughGateway(t *testing.T) {
 		t.Fatalf("localfs.New: %v", err)
 	}
 
-	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}, RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter()}
 	handler := terraformModuleArchiveHandler(deps)
 
 	encoded := tfregistry.EncodeUpstreamURL(upstream.URL+"/vpc-5.19.0.zip", "t1", "p1")

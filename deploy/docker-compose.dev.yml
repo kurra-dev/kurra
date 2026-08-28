@@ -1,5 +1,5 @@
-# Local PostgreSQL for development and internal/db's integration tests.
-# Not for production use.
+# Local PostgreSQL + Valkey for development and internal/db and
+# internal/ratelimit/valkey's integration tests. Not for production use.
 services:
   postgres:
     image: postgres:16
@@ -13,6 +13,16 @@ services:
       - cachegate-postgres-dev:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cachegate"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
       interval: 2s
       timeout: 5s
       retries: 10

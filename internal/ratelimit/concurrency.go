@@ -2,6 +2,12 @@ package ratelimit
 
 import "sync"
 
+// Concurrency is ConcurrencyLimiter's method set as an interface — see
+// Limiter's doc comment (tokenbucket.go) for why this exists.
+type Concurrency interface {
+	TryAcquire(key string, max int) (ok bool, release func())
+}
+
 // ConcurrencyLimiter caps the number of simultaneously in-flight callers
 // per key, created lazily on first use. Safe for concurrent use.
 // Unweighted — every acquired slot counts as one; there's no per-request
@@ -12,6 +18,8 @@ type ConcurrencyLimiter struct {
 	mu    sync.Mutex
 	inUse map[string]int
 }
+
+var _ Concurrency = (*ConcurrencyLimiter)(nil)
 
 // NewConcurrencyLimiter returns an empty ConcurrencyLimiter.
 func NewConcurrencyLimiter() *ConcurrencyLimiter {
