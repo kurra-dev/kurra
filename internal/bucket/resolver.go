@@ -43,27 +43,28 @@ func NewResolver(store Store, clients *ClientCache) *Resolver {
 
 // ResolveStore implements cache.BucketResolver.
 func (r *Resolver) ResolveStore(ctx context.Context, tenantID string) (storage.Store, bool, error) {
-	b, found, err := r.getBucket(ctx, tenantID)
-	if err != nil || !found {
-		return nil, false, err
+	b, found := r.getBucket(ctx, tenantID)
+	if !found {
+		return nil, false, nil
 	}
 	return r.clients.Get(tenantID, b), true, nil
 }
 
-func (r *Resolver) getBucket(ctx context.Context, tenantID string) (Bucket, bool, error) {
+// getBucket never fails: a lookup error falls back to "not found" (use the
+// deployment default), not a hard error — same posture as
+// cache.Gateway.fetchUpstream's credential-lookup miss — so this has
+// nothing to return an error for.
+func (r *Resolver) getBucket(ctx context.Context, tenantID string) (Bucket, bool) {
 	r.mu.Lock()
 	entry, ok := r.entries[tenantID]
 	r.mu.Unlock()
 	if ok && time.Now().Before(entry.expiresAt) {
-		return entry.bucket, entry.found, nil
+		return entry.bucket, entry.found
 	}
 
 	b, err := r.store.GetBucket(ctx, tenantID)
 	found := err == nil
 	if err != nil && !errors.Is(err, ErrNotFound) {
-		// A lookup failure falls back to "not found" (use the deployment
-		// default), not a hard error — same posture as
-		// cache.Gateway.fetchUpstream's credential-lookup miss.
 		slog.ErrorContext(ctx, "bucket lookup failed", "tenantID", tenantID, "err", err)
 	}
 
@@ -71,5 +72,5 @@ func (r *Resolver) getBucket(ctx context.Context, tenantID string) (Bucket, bool
 	r.entries[tenantID] = cachedRow{bucket: b, found: found, expiresAt: time.Now().Add(resolverCacheTTL)}
 	r.mu.Unlock()
 
-	return b, found, nil
+	return b, found
 }

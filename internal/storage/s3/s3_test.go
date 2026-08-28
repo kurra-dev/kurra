@@ -114,7 +114,7 @@ func TestStore_PresignGet_ReturnsWorkingURL(t *testing.T) {
 		t.Fatalf("PresignGet: %v", err)
 	}
 
-	resp, err := http.Get(url)
+	resp, err := http.Get(url) //nolint:gosec // url is this test's own PresignGet output, not external input
 	if err != nil {
 		t.Fatalf("GET presigned URL: %v", err)
 	}
