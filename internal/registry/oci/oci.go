@@ -102,6 +102,13 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 	if err != nil {
 		return nil, err
 	}
+	// Reported regardless of status — a 429's headers (Retry-After plus,
+	// on Docker Hub, RateLimit-Remaining: 0) are exactly the signal
+	// registry.QuotaObserver exists to capture. See internal/quota and
+	// the Docker Hub rate-limit design's D6/D7.
+	if observer, ok := registry.QuotaObserverFromContext(ctx); ok {
+		observer.ObserveQuota(resp.Header)
+	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
 		return nil, fmt.Errorf("oci: upstream fetch %s: status %d", url, resp.StatusCode)

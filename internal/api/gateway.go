@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -73,6 +74,13 @@ func handleFetchError(c *gin.Context, art registry.Artifact, err error) bool {
 	if errors.As(err, &blocked) {
 		slog.WarnContext(c.Request.Context(), "artifact blocked by policy", "ecosystem", art.Ecosystem, "name", art.Name, "decision", blocked.Verdict.Decision, "reasons", blocked.Verdict.Reasons)
 		c.String(http.StatusForbidden, blocked.Error())
+		return false
+	}
+	var quotaErr *cache.ErrUpstreamQuotaExhausted
+	if errors.As(err, &quotaErr) {
+		retryAfter := max(time.Until(quotaErr.Quota.ResetAt), 0)
+		slog.WarnContext(c.Request.Context(), "upstream quota exhausted", "ecosystem", art.Ecosystem, "name", art.Name, "resetAt", quotaErr.Quota.ResetAt)
+		writeRateLimited(c, retryAfter, quotaErr.Quota.Limit, quotaErr.Quota.Remaining)
 		return false
 	}
 	slog.ErrorContext(c.Request.Context(), "artifact fetch failed", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)

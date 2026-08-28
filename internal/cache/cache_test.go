@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/credential"
 	"github.com/therealgambo/cachegate/internal/policy"
+	"github.com/therealgambo/cachegate/internal/quota"
 	"github.com/therealgambo/cachegate/internal/registry"
 	"github.com/therealgambo/cachegate/internal/scan"
 	"github.com/therealgambo/cachegate/internal/storage/localfs"
@@ -90,6 +93,22 @@ func (f *credentialedFakeAdapter) FetchWithCredential(ctx context.Context, art r
 	f.lastCredential = &cred
 	f.calls++
 	return io.NopCloser(bytes.NewBufferString(f.body)), nil
+}
+
+// quotaReportingFakeAdapter is a fakeAdapter that reports headers to
+// whatever registry.QuotaObserver it finds in ctx — like
+// registry/oci.Adapter — so tests can check Gateway wires the observer
+// through without needing a real OCI adapter/HTTP round trip.
+type quotaReportingFakeAdapter struct {
+	fakeAdapter
+	headers http.Header
+}
+
+func (f *quotaReportingFakeAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	if observer, ok := registry.QuotaObserverFromContext(ctx); ok {
+		observer.ObserveQuota(f.headers)
+	}
+	return f.fakeAdapter.Fetch(ctx, art)
 }
 
 // fakeCredentialStore is a minimal in-memory credential.Store for tests.
@@ -809,3 +828,176 @@ func TestGatewayFetch_DirectModeIgnoresPolicyGate(t *testing.T) {
 		t.Fatalf("unexpected body: %q", body)
 	}
 }
+
+// --- Gateway.Quota (D6/D7) --------------------------------------------
+
+func dockerHubHeaders(remaining int, window time.Duration) http.Header {
+	h := make(http.Header)
+	windowSecs := strconv.Itoa(int(window.Seconds()))
+	h.Set("RateLimit-Limit", "100;w="+windowSecs)
+	h.Set("RateLimit-Remaining", strconv.Itoa(remaining)+";w="+windowSecs)
+	return h
+}
+
+func TestGatewayFetch_QuotaNilByDefaultIsANoOp(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+	adapter := &quotaReportingFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}, headers: dockerHubHeaders(50, time.Hour)}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0)) // Quota left nil — the default
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
+
+	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+		t.Fatalf("Fetch with Gateway.Quota unset: %v, want no error and no panic", err)
+	}
+}
+
+func TestGatewayFetch_QuotaObserverRecordsUpstreamHeaders(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+	adapter := &upstreamHostQuotaAdapter{
+		quotaReportingFakeAdapter: quotaReportingFakeAdapter{
+			fakeAdapter: fakeAdapter{name: "docker", body: "x"},
+			headers:     dockerHubHeaders(42, time.Hour),
+		},
+		host: "registry-1.docker.io",
+	}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	quotaStore := quota.NewMemStore()
+	gw.Quota = quotaStore
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
+
+	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+
+	q, ok, err := quotaStore.Get(context.Background(), quotaKey("t1", "registry-1.docker.io"))
+	if err != nil || !ok {
+		t.Fatalf("quotaStore.Get: ok=%v err=%v, want the fetch to have recorded an observation", ok, err)
+	}
+	if q.Remaining != 42 {
+		t.Fatalf("Remaining = %d, want 42 (from the reported headers)", q.Remaining)
+	}
+}
+
+func TestGatewayFetch_QuotaExhaustedShortCircuitsBeforeUpstream(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+	adapter := &upstreamHostQuotaAdapter{
+		quotaReportingFakeAdapter: quotaReportingFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}},
+		host:                      "registry-1.docker.io",
+	}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	quotaStore := quota.NewMemStore()
+	gw.Quota = quotaStore
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
+
+	now := time.Now()
+	key := quotaKey("t1", "registry-1.docker.io")
+	if err := quotaStore.Set(context.Background(), key, quota.Quota{Remaining: 0, ResetAt: now.Add(time.Hour), ObservedAt: now}); err != nil {
+		t.Fatalf("seeding quota: %v", err)
+	}
+
+	_, _, err = gw.Fetch(context.Background(), principal, art)
+	var quotaErr *ErrUpstreamQuotaExhausted
+	if !errors.As(err, &quotaErr) {
+		t.Fatalf("Fetch error = %v, want *ErrUpstreamQuotaExhausted", err)
+	}
+	if adapter.calls != 0 {
+		t.Fatalf("adapter.calls = %d, want 0 — an already-known-exhausted quota must short-circuit before ever calling upstream", adapter.calls)
+	}
+}
+
+func TestGatewayFetch_QuotaNotYetExhaustedDoesNotBlock(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+	adapter := &upstreamHostQuotaAdapter{
+		quotaReportingFakeAdapter: quotaReportingFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}},
+		host:                      "registry-1.docker.io",
+	}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	quotaStore := quota.NewMemStore()
+	gw.Quota = quotaStore
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
+
+	now := time.Now()
+	key := quotaKey("t1", "registry-1.docker.io")
+	// Remaining > 0: must not block even though a Quota is on record.
+	if err := quotaStore.Set(context.Background(), key, quota.Quota{Remaining: 5, ResetAt: now.Add(time.Hour), ObservedAt: now}); err != nil {
+		t.Fatalf("seeding quota: %v", err)
+	}
+
+	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+		t.Fatalf("Fetch: %v, want no error — quota not yet exhausted", err)
+	}
+	if adapter.calls != 1 {
+		t.Fatalf("adapter.calls = %d, want 1", adapter.calls)
+	}
+}
+
+func TestGatewayFetch_QuotaKeyedPerTenant(t *testing.T) {
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+	adapter := &upstreamHostQuotaAdapter{
+		quotaReportingFakeAdapter: quotaReportingFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}},
+		host:                      "registry-1.docker.io",
+	}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	quotaStore := quota.NewMemStore()
+	gw.Quota = quotaStore
+
+	now := time.Now()
+	if err := quotaStore.Set(context.Background(), quotaKey("tenant-a", "registry-1.docker.io"), quota.Quota{Remaining: 0, ResetAt: now.Add(time.Hour), ObservedAt: now}); err != nil {
+		t.Fatalf("seeding quota: %v", err)
+	}
+
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
+	// tenant-a is exhausted...
+	_, _, err = gw.Fetch(context.Background(), auth.Principal{TenantID: "tenant-a"}, art)
+	var quotaErr *ErrUpstreamQuotaExhausted
+	if !errors.As(err, &quotaErr) {
+		t.Fatalf("tenant-a Fetch error = %v, want *ErrUpstreamQuotaExhausted", err)
+	}
+	// ...but tenant-b, sharing the same upstream, has its own budget.
+	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "tenant-b"}, art); err != nil {
+		t.Fatalf("tenant-b Fetch: %v, want no error — must not share tenant-a's exhausted quota", err)
+	}
+}
+
+// upstreamHostQuotaAdapter combines upstreamHoster (so Gateway keys quota
+// by real upstream host, not the shared "docker" ecosystem label) with
+// quota reporting, matching registry/oci.Adapter's actual shape.
+type upstreamHostQuotaAdapter struct {
+	quotaReportingFakeAdapter
+	host string
+}
+
+func (f *upstreamHostQuotaAdapter) UpstreamHost() string { return f.host }

@@ -9,11 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
+	"time"
 
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/credential"
 	"github.com/therealgambo/cachegate/internal/policy"
+	"github.com/therealgambo/cachegate/internal/quota"
 	"github.com/therealgambo/cachegate/internal/ratelimit"
 	"github.com/therealgambo/cachegate/internal/registry"
 	"github.com/therealgambo/cachegate/internal/scan"
@@ -42,6 +45,22 @@ func (e *ErrArtifactBlocked) Error() string {
 	return fmt.Sprintf("cache: artifact %s blocked by policy: %s", e.Artifact.CacheKey(), reason)
 }
 
+// ErrUpstreamQuotaExhausted is returned when Gateway.Quota already has a
+// still-fresh observation of the upstream reporting zero pulls remaining
+// for this tenant+upstream — checked before ever calling upstream, so a
+// tenant already told "0 remaining, resets in 20 minutes" doesn't spend
+// another real request rediscovering that. See internal/quota and
+// the Docker Hub rate-limit design's D6. Never returned when
+// Gateway.Quota is nil (the default).
+type ErrUpstreamQuotaExhausted struct {
+	Artifact registry.Artifact
+	Quota    quota.Quota
+}
+
+func (e *ErrUpstreamQuotaExhausted) Error() string {
+	return fmt.Sprintf("cache: upstream quota exhausted for %s: resets at %s", e.Artifact.CacheKey(), e.Quota.ResetAt.Format(time.RFC3339))
+}
+
 // Gateway ties the registry, storage, and tenancy layers together into the
 // actual pull-through cache.
 type Gateway struct {
@@ -67,6 +86,17 @@ type Gateway struct {
 	// always use FetchModeCacheFirst regardless. Nil means always
 	// FetchModeCacheFirst.
 	Settings SettingsResolver
+
+	// Quota tracks Docker Hub's reported pull-rate quota per
+	// tenant+upstream, so a fetch that's already known to be exhausted
+	// fails fast (ErrUpstreamQuotaExhausted) instead of spending a real
+	// upstream request rediscovering that — see internal/quota and
+	// the Docker Hub rate-limit design's D6. Nil (the default) means
+	// no proactive check and no observation is ever recorded — every
+	// existing caller/test is unaffected. Only an adapter that reports
+	// into a registry.QuotaObserver (currently just registry/oci.Adapter)
+	// ever populates this; other ecosystems' fetches just never touch it.
+	Quota quota.Store
 
 	// Scanner and Policy gate a cache_first-mode miss before it's ever
 	// served — see populate. Both nil by default (no real scan.Scanner
@@ -361,7 +391,20 @@ func (t *teeReadCloser) Close() error {
 // credential configured for art's upstream — see internal/credential. Not
 // finding a credential, or any lookup error, falls back to an anonymous
 // Fetch rather than failing the request outright.
+//
+// When Gateway.Quota is set, this also checks (and, via
+// registry.WithQuotaObserver, updates) the tenant+upstream's last known
+// Docker Hub quota — see quotaCheck/gatewayQuotaObserver and
+// the Docker Hub rate-limit design's D6/D7.
 func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, error) {
+	if g.Quota != nil {
+		key := quotaKey(principal.TenantID, g.upstreamRateKey(art, adapter))
+		if q, ok, err := g.Quota.Get(ctx, key); err == nil && ok && q.Exhausted(time.Now()) {
+			return nil, &ErrUpstreamQuotaExhausted{Artifact: art, Quota: q}
+		}
+		ctx = registry.WithQuotaObserver(ctx, gatewayQuotaObserver{store: g.Quota, key: key})
+	}
+
 	credAdapter, ok := adapter.(registry.CredentialedAdapter)
 	if !ok || g.Credentials == nil {
 		return adapter.Fetch(ctx, art)
@@ -377,6 +420,36 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 		Username: resolved.Username,
 		Password: resolved.Secret,
 	})
+}
+
+// quotaKey scopes a Docker Hub quota observation to one tenant+upstream —
+// unambiguous since cachegate only ever fetches upstream authenticated
+// with a tenant's own credential (no shared-egress-IP anonymous case to
+// worry about) — see D6's key-choice rationale.
+func quotaKey(tenantID, upstream string) string {
+	return "dockerhub-quota:" + tenantID + ":" + upstream
+}
+
+// gatewayQuotaObserver implements registry.QuotaObserver, recording
+// whatever Docker Hub-shaped rate-limit signal a response's headers
+// contain under key. Constructed fresh per fetchUpstream call.
+type gatewayQuotaObserver struct {
+	store quota.Store
+	key   string
+}
+
+func (o gatewayQuotaObserver) ObserveQuota(headers http.Header) {
+	q, ok := quota.ParseDockerHubHeaders(headers, time.Now())
+	if !ok {
+		return
+	}
+	// context.Background(), not the fetch's own ctx: a caller disconnecting
+	// right as the response headers land shouldn't discard an observation
+	// that's still useful for the next request — same reasoning populate
+	// already applies to running the fetch itself on Background().
+	// Best-effort: a write failure here just means the next fetch won't
+	// benefit from this observation, never fails the fetch that produced it.
+	_ = o.store.Set(context.Background(), o.key, q)
 }
 
 // upstreamHoster is implemented by adapters that front more than one real

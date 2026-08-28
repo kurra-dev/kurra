@@ -23,6 +23,7 @@ import (
 	"github.com/therealgambo/cachegate/internal/db"
 	"github.com/therealgambo/cachegate/internal/org"
 	orgpg "github.com/therealgambo/cachegate/internal/org/postgres"
+	"github.com/therealgambo/cachegate/internal/quota"
 	"github.com/therealgambo/cachegate/internal/ratelimit"
 	valkeyrl "github.com/therealgambo/cachegate/internal/ratelimit/valkey"
 	"github.com/therealgambo/cachegate/internal/registry"
@@ -133,6 +134,7 @@ func main() {
 	tenantTokens := ratelimit.Limiter(ratelimit.NewTokenBucket())
 	tenantConcurrency := ratelimit.Concurrency(ratelimit.NewConcurrencyLimiter())
 	upstreamOpt := cache.WithUpstreamRateLimit(cfg.UpstreamRateLimit, cfg.UpstreamRateBurst)
+	var quotaStore quota.Store // nil unless Valkey is configured — see Gateway.Quota's doc comment
 	if cfg.ValkeyAddr != "" {
 		vcfg := valkeyrl.Config{
 			Addr:        cfg.ValkeyAddr,
@@ -148,6 +150,22 @@ func main() {
 		tenantTokens = ratelimit.Prefixed("tenant:", tokenBackend)
 		tenantConcurrency = ratelimit.PrefixedConcurrency("tenant:", concurrencyBackend)
 		upstreamOpt = cache.WithUpstreamRateLimitBackend(ratelimit.Prefixed("upstream:", tokenBackend), cfg.UpstreamRateLimit, cfg.UpstreamRateBurst)
+
+		// Docker Hub quota tracking (internal/quota) rides the same Valkey
+		// instance — see the Docker Hub rate-limit design's D1/D6. Not
+		// offered as an in-process-only fallback the way the rate limiters
+		// are: it's purely additive to them, so staying off entirely when
+		// Valkey isn't configured is simpler than a single-replica-only
+		// half measure nobody asked for.
+		quotaBackend := quota.NewValkeyStore(quota.ValkeyConfig{
+			Addr:        cfg.ValkeyAddr,
+			Password:    cfg.ValkeyPassword,
+			DB:          cfg.ValkeyDB,
+			DialTimeout: cfg.ValkeyDialTimeout,
+		})
+		defer func() { _ = quotaBackend.Close() }()
+		quotaStore = quotaBackend
+
 		slog.Info("rate limiting backed by Valkey — shared across HA replicas", "addr", cfg.ValkeyAddr)
 	} else {
 		slog.Info("rate limiting is in-process only (CACHEGATE_VALKEY_ADDR not set) — each replica enforces its own view")
@@ -155,6 +173,7 @@ func main() {
 
 	gateway := cache.New(reg, store, upstreamOpt)
 	gateway.Credentials = credentialStore
+	gateway.Quota = quotaStore
 	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
 	// from EffectiveSettings — see cache.ResolveFetchMode and
 	// the architecture doc. Gateway.Scanner/Gateway.Policy are left unset:

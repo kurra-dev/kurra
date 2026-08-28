@@ -135,6 +135,82 @@ func TestAdapterFetch_UpstreamUnauthorized(t *testing.T) {
 	}
 }
 
+type recordingQuotaObserver struct{ lastHeaders http.Header }
+
+func (r *recordingQuotaObserver) ObserveQuota(headers http.Header) { r.lastHeaders = headers }
+
+func TestAdapterFetch_ReportsQuotaHeadersOnSuccess(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("RateLimit-Limit", "100;w=21600")
+		w.Header().Set("RateLimit-Remaining", "88;w=21600")
+		w.Write([]byte("blob-bytes"))
+	}))
+	defer upstream.Close()
+
+	a := &Adapter{ecosystem: "docker", Upstream: testHost(t, upstream), Scheme: "http", Client: upstream.Client()}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaa"}
+
+	observer := &recordingQuotaObserver{}
+	ctx := registry.WithQuotaObserver(context.Background(), observer)
+	rc, err := a.Fetch(ctx, art)
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	rc.Close()
+
+	if observer.lastHeaders == nil {
+		t.Fatal("ObserveQuota was never called")
+	}
+	if got := observer.lastHeaders.Get("RateLimit-Remaining"); got != "88;w=21600" {
+		t.Fatalf("RateLimit-Remaining reported to the observer = %q, want %q", got, "88;w=21600")
+	}
+}
+
+func TestAdapterFetch_ReportsQuotaHeadersOnThrottledResponse(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("RateLimit-Remaining", "0;w=21600")
+		w.Header().Set("Retry-After", "300")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer upstream.Close()
+
+	a := &Adapter{ecosystem: "docker", Upstream: testHost(t, upstream), Scheme: "http", Client: upstream.Client()}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaa"}
+
+	observer := &recordingQuotaObserver{}
+	ctx := registry.WithQuotaObserver(context.Background(), observer)
+	// A 429 is still an error from Fetch's perspective (non-200) — the
+	// point of this test is that the observer sees the headers anyway.
+	if _, err := a.Fetch(ctx, art); err == nil {
+		t.Fatal("expected an error for a 429 upstream response")
+	}
+
+	if observer.lastHeaders == nil {
+		t.Fatal("ObserveQuota was never called for a 429 response — this is exactly the case D6 needs it for")
+	}
+	if got := observer.lastHeaders.Get("Retry-After"); got != "300" {
+		t.Fatalf("Retry-After reported to the observer = %q, want %q", got, "300")
+	}
+}
+
+func TestAdapterFetch_NoObserverInContextIsANoOp(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("blob-bytes"))
+	}))
+	defer upstream.Close()
+
+	a := &Adapter{ecosystem: "docker", Upstream: testHost(t, upstream), Scheme: "http", Client: upstream.Client()}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaa"}
+
+	// No registry.WithQuotaObserver — must not panic just because nothing
+	// is listening.
+	rc, err := a.Fetch(context.Background(), art)
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	rc.Close()
+}
+
 func TestNew_Name(t *testing.T) {
 	a := New("dockerhub-mirror", "registry-1.docker.io")
 	if got := a.Name(); got != "dockerhub-mirror" {
