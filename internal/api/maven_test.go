@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/cache"
 	"github.com/therealgambo/cachegate/internal/registry"
@@ -65,9 +67,33 @@ func (fakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage
 	return nil, nil
 }
 
-func withTestPrincipal(r *http.Request) *http.Request {
-	p := auth.Principal{TenantID: "t1", ProjectID: "p1"}
-	return r.WithContext(context.WithValue(r.Context(), principalKey{}, p))
+// newTestContext builds a *gin.Context for a direct handler-invocation test
+// — the standard pattern this package's tests use in place of gin's normal
+// engine.ServeHTTP dispatch, matching the request/recorder pair to a
+// context without going through real route matching. Shared across this
+// package's test files, same as withTestPrincipal below.
+func newTestContext(rec *httptest.ResponseRecorder, req *http.Request) *gin.Context {
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	return c
+}
+
+// withTestPrincipal attaches a fixed test principal to c, standing in for
+// what a with*Auth middleware would have set from a real token.
+func withTestPrincipal(c *gin.Context) {
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", ProjectID: "p1"})
+}
+
+// callHandler invokes h(c) and then flushes any response gin.Context
+// methods (c.Status, c.Redirect, ...) recorded but didn't write out —
+// gin only flushes those automatically after a full middleware chain via
+// Engine.handleHTTPRequest's post-c.Next() WriteHeaderNow call. Calling a
+// handler directly, as these tests do, bypasses that, so tests need to
+// flush explicitly instead. WriteHeaderNow is a no-op if a body write
+// already flushed the header itself.
+func callHandler(c *gin.Context, h func(*gin.Context)) {
+	h(c)
+	c.Writer.WriteHeaderNow()
 }
 
 func TestMavenHandler_MetadataLiveProxied(t *testing.T) {
@@ -88,10 +114,11 @@ func TestMavenHandler_MetadataLiveProxied(t *testing.T) {
 
 	for i := 0; i < 2; i++ {
 		req := httptest.NewRequest(http.MethodGet, "/maven/com/google/code/gson/gson/maven-metadata.xml", nil)
-		req.SetPathValue("path", "com/google/code/gson/gson/maven-metadata.xml")
-		req = withTestPrincipal(req)
 		rec := httptest.NewRecorder()
-		handler(rec, req)
+		c := newTestContext(rec, req)
+		c.Params = gin.Params{{Key: "path", Value: "/com/google/code/gson/gson/maven-metadata.xml"}}
+		withTestPrincipal(c)
+		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("request %d: status = %d, want 200", i, rec.Code)
@@ -130,10 +157,11 @@ func TestMavenHandler_ArtifactCachedThroughGateway(t *testing.T) {
 	var lastBody string
 	for i := 0; i < 2; i++ {
 		req := httptest.NewRequest(http.MethodGet, "/maven/"+path, nil)
-		req.SetPathValue("path", path)
-		req = withTestPrincipal(req)
 		rec := httptest.NewRecorder()
-		handler(rec, req)
+		c := newTestContext(rec, req)
+		c.Params = gin.Params{{Key: "path", Value: "/" + path}}
+		withTestPrincipal(c)
+		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
@@ -154,10 +182,11 @@ func TestMavenHandler_RejectsPathTraversal(t *testing.T) {
 	handler := mavenHandler(deps)
 
 	req := httptest.NewRequest(http.MethodGet, "/maven/../../etc/passwd", nil)
-	req.SetPathValue("path", "../../etc/passwd")
-	req = withTestPrincipal(req)
 	rec := httptest.NewRecorder()
-	handler(rec, req)
+	c := newTestContext(rec, req)
+	c.Params = gin.Params{{Key: "path", Value: "/../../etc/passwd"}}
+	withTestPrincipal(c)
+	callHandler(c, handler)
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)

@@ -53,6 +53,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/therealgambo/cachegate/internal/tenancy"
 )
 
@@ -158,13 +160,13 @@ func terraformValidRedirectURI(raw string) bool {
 // `terraform login`/`tofu login` opens in the user's browser. Not behind
 // withTerraformAuth: this endpoint *is* the login step, so there's no
 // token yet to require.
-func terraformAuthzHandler(w http.ResponseWriter, r *http.Request) {
-	req, err := terraformAuthzRequestFromValues(r.URL.Query())
+func terraformAuthzHandler(c *gin.Context) {
+	req, err := terraformAuthzRequestFromValues(c.Request.URL.Query())
 	if err != nil {
-		http.Error(w, "invalid login request: "+err.Error(), http.StatusBadRequest)
+		c.String(http.StatusBadRequest, "invalid login request: "+err.Error())
 		return
 	}
-	renderTerraformAuthzForm(w, req, "")
+	renderTerraformAuthzForm(c, req, "")
 }
 
 // terraformAuthzApproveHandler serves POST /oauth/terraform/authz — the
@@ -173,22 +175,22 @@ func terraformAuthzHandler(w http.ResponseWriter, r *http.Request) {
 // why that's the bridge cachegate uses in place of a real session login),
 // then redirects back to the CLI's loopback listener with a freshly signed
 // authorization code.
-func terraformAuthzApproveHandler(deps Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "malformed form", http.StatusBadRequest)
+func terraformAuthzApproveHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if err := c.Request.ParseForm(); err != nil {
+			c.String(http.StatusBadRequest, "malformed form")
 			return
 		}
-		req, err := terraformAuthzRequestFromValues(r.PostForm)
+		req, err := terraformAuthzRequestFromValues(c.Request.PostForm)
 		if err != nil {
-			http.Error(w, "invalid login request: "+err.Error(), http.StatusBadRequest)
+			c.String(http.StatusBadRequest, "invalid login request: "+err.Error())
 			return
 		}
 
-		token := r.PostFormValue("token")
-		principal, err := deps.Tokens.VerifyToken(r.Context(), token)
+		token := c.Request.PostFormValue("token")
+		principal, err := deps.Tokens.VerifyToken(c.Request.Context(), token)
 		if err != nil {
-			renderTerraformAuthzForm(w, req, "That token wasn't recognized — paste a valid cachegate API token.")
+			renderTerraformAuthzForm(c, req, "That token wasn't recognized — paste a valid cachegate API token.")
 			return
 		}
 
@@ -205,7 +207,7 @@ func terraformAuthzApproveHandler(deps Deps) http.HandlerFunc {
 
 		target, err := url.Parse(req.RedirectURI)
 		if err != nil {
-			http.Error(w, "invalid redirect_uri", http.StatusBadRequest)
+			c.String(http.StatusBadRequest, "invalid redirect_uri")
 			return
 		}
 		q := target.Query()
@@ -213,7 +215,7 @@ func terraformAuthzApproveHandler(deps Deps) http.HandlerFunc {
 		q.Set("state", req.State)
 		target.RawQuery = q.Encode()
 
-		http.Redirect(w, r, target.String(), http.StatusSeeOther)
+		c.Redirect(http.StatusSeeOther, target.String())
 	}
 }
 
@@ -265,9 +267,10 @@ type terraformAuthzFormData struct {
 	Error string
 }
 
-func renderTerraformAuthzForm(w http.ResponseWriter, req terraformAuthzRequest, errMsg string) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := terraformAuthzTemplate.Execute(w, terraformAuthzFormData{terraformAuthzRequest: req, Error: errMsg}); err != nil {
+func renderTerraformAuthzForm(c *gin.Context, req terraformAuthzRequest, errMsg string) {
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	c.Status(http.StatusOK)
+	if err := terraformAuthzTemplate.Execute(c.Writer, terraformAuthzFormData{terraformAuthzRequest: req, Error: errMsg}); err != nil {
 		slog.Error("terraform oauth: render authz form", "err", err)
 	}
 }
@@ -279,55 +282,55 @@ func renderTerraformAuthzForm(w http.ResponseWriter, req terraformAuthzRequest, 
 // (withTerraformAuth). Errors follow RFC 6749 §5.2's {"error": "..."}
 // shape, since that's the form a real OAuth client's error reporting
 // expects.
-func terraformTokenHandler(deps Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseForm(); err != nil {
-			writeTerraformOAuthError(w, http.StatusBadRequest, "invalid_request", "malformed form body")
+func terraformTokenHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if err := c.Request.ParseForm(); err != nil {
+			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_request", "malformed form body")
 			return
 		}
-		if grantType := r.PostFormValue("grant_type"); grantType != "authorization_code" {
-			writeTerraformOAuthError(w, http.StatusBadRequest, "unsupported_grant_type", "only authorization_code is supported")
+		if grantType := c.Request.PostFormValue("grant_type"); grantType != "authorization_code" {
+			writeTerraformOAuthError(c, http.StatusBadRequest, "unsupported_grant_type", "only authorization_code is supported")
 			return
 		}
 
-		code, err := parseTerraformOAuthCode(r.PostFormValue("code"))
+		code, err := parseTerraformOAuthCode(c.Request.PostFormValue("code"))
 		if err != nil {
-			writeTerraformOAuthError(w, http.StatusBadRequest, "invalid_grant", "invalid or expired code")
+			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "invalid or expired code")
 			return
 		}
 		if terraformOAuthCodeConsumed(code.Nonce, code.ExpiresAt) {
-			writeTerraformOAuthError(w, http.StatusBadRequest, "invalid_grant", "code has already been used")
+			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "code has already been used")
 			return
 		}
-		if r.PostFormValue("redirect_uri") != code.RedirectURI {
-			writeTerraformOAuthError(w, http.StatusBadRequest, "invalid_grant", "redirect_uri does not match the authorization request")
+		if c.Request.PostFormValue("redirect_uri") != code.RedirectURI {
+			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "redirect_uri does not match the authorization request")
 			return
 		}
-		if r.PostFormValue("client_id") != code.ClientID {
-			writeTerraformOAuthError(w, http.StatusBadRequest, "invalid_client", "client_id does not match the authorization request")
+		if c.Request.PostFormValue("client_id") != code.ClientID {
+			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_client", "client_id does not match the authorization request")
 			return
 		}
-		if !terraformVerifyPKCE(code.CodeChallenge, r.PostFormValue("code_verifier")) {
-			writeTerraformOAuthError(w, http.StatusBadRequest, "invalid_grant", "code_verifier does not match code_challenge")
+		if !terraformVerifyPKCE(code.CodeChallenge, c.Request.PostFormValue("code_verifier")) {
+			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "code_verifier does not match code_challenge")
 			return
 		}
 
-		issued, err := deps.Tokens.CreateToken(r.Context(), code.TenantID, code.ProjectID, "terraform login", tenancy.Role(code.Role), code.UserID)
+		issued, err := deps.Tokens.CreateToken(c.Request.Context(), code.TenantID, code.ProjectID, "terraform login", tenancy.Role(code.Role), code.UserID)
 		if err != nil {
-			slog.ErrorContext(r.Context(), "terraform oauth: mint token failed", "err", err)
-			writeTerraformOAuthError(w, http.StatusInternalServerError, "server_error", "failed to issue token")
+			slog.ErrorContext(c.Request.Context(), "terraform oauth: mint token failed", "err", err)
+			writeTerraformOAuthError(c, http.StatusInternalServerError, "server_error", "failed to issue token")
 			return
 		}
 
-		writeJSON(w, http.StatusOK, map[string]string{
+		c.JSON(http.StatusOK, gin.H{
 			"access_token": issued.Plaintext,
 			"token_type":   "bearer",
 		})
 	}
 }
 
-func writeTerraformOAuthError(w http.ResponseWriter, status int, code, description string) {
-	writeJSON(w, status, map[string]string{"error": code, "error_description": description})
+func writeTerraformOAuthError(c *gin.Context, status int, code, description string) {
+	c.JSON(status, gin.H{"error": code, "error_description": description})
 }
 
 // terraformVerifyPKCE reports whether verifier's S256 challenge (RFC 7636

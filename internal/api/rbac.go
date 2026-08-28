@@ -3,6 +3,8 @@ package api
 import (
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/therealgambo/cachegate/internal/tenancy"
 )
 
@@ -12,23 +14,26 @@ var roleRank = map[tenancy.Role]int{
 	tenancy.RoleAdmin:    2,
 }
 
-// requireRole wraps h, rejecting requests whose principal's role ranks
-// below min. See the architecture doc for why this only gates the admin API.
-func requireRole(min tenancy.Role, h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if roleRank[principalFrom(r).Role] < roleRank[min] {
-			http.Error(w, "insufficient role", http.StatusForbidden)
+// requireRole returns middleware rejecting requests whose principal's role
+// ranks below min. See the architecture doc for why this only gates the
+// admin API.
+func requireRole(min tenancy.Role) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if roleRank[principalFrom(c).Role] < roleRank[min] {
+			c.String(http.StatusForbidden, "insufficient role")
+			c.Abort()
 			return
 		}
-		h(w, r)
+		c.Next()
 	}
 }
 
 // sameTenant reports whether the principal belongs to tenantID, writing a
 // 403 and returning false if not.
-func sameTenant(w http.ResponseWriter, r *http.Request, tenantID string) bool {
-	if principalFrom(r).TenantID != tenantID {
-		http.Error(w, "tenant mismatch", http.StatusForbidden)
+func sameTenant(c *gin.Context, tenantID string) bool {
+	if principalFrom(c).TenantID != tenantID {
+		c.String(http.StatusForbidden, "tenant mismatch")
+		c.Abort()
 		return false
 	}
 	return true
@@ -38,9 +43,10 @@ func sameTenant(w http.ResponseWriter, r *http.Request, tenantID string) bool {
 // organizationID, writing a 403 and returning false if not. There's no
 // separate org-level role system yet — any admin token for a tenant within
 // the organization can act on it, same posture as tenant-scoped RBAC today.
-func sameOrg(w http.ResponseWriter, r *http.Request, organizationID string) bool {
-	if principalFrom(r).OrganizationID != organizationID {
-		http.Error(w, "organization mismatch", http.StatusForbidden)
+func sameOrg(c *gin.Context, organizationID string) bool {
+	if principalFrom(c).OrganizationID != organizationID {
+		c.String(http.StatusForbidden, "organization mismatch")
+		c.Abort()
 		return false
 	}
 	return true

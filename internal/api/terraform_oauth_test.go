@@ -69,7 +69,7 @@ func TestTerraformAuthzHandler_RendersFormForValidRequest(t *testing.T) {
 	_, challenge := terraformOAuthPKCE()
 	req := httptest.NewRequest(http.MethodGet, "/oauth/terraform/authz?"+terraformOAuthAuthzQuery(challenge).Encode(), nil)
 	rec := httptest.NewRecorder()
-	terraformAuthzHandler(rec, req)
+	terraformAuthzHandler(newTestContext(rec, req))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
@@ -88,7 +88,7 @@ func TestTerraformAuthzHandler_RejectsMissingPKCE(t *testing.T) {
 	q.Del("code_challenge")
 	req := httptest.NewRequest(http.MethodGet, "/oauth/terraform/authz?"+q.Encode(), nil)
 	rec := httptest.NewRecorder()
-	terraformAuthzHandler(rec, req)
+	terraformAuthzHandler(newTestContext(rec, req))
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (PKCE is mandatory)", rec.Code)
@@ -101,7 +101,7 @@ func TestTerraformAuthzHandler_RejectsNonLoopbackRedirect(t *testing.T) {
 	q.Set("redirect_uri", "http://evil.example.com:10000/callback")
 	req := httptest.NewRequest(http.MethodGet, "/oauth/terraform/authz?"+q.Encode(), nil)
 	rec := httptest.NewRecorder()
-	terraformAuthzHandler(rec, req)
+	terraformAuthzHandler(newTestContext(rec, req))
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (redirect_uri must be loopback)", rec.Code)
@@ -114,7 +114,7 @@ func TestTerraformAuthzHandler_RejectsOutOfRangePort(t *testing.T) {
 	q.Set("redirect_uri", "http://localhost:9999/callback") // below terraformOAuthPortLow
 	req := httptest.NewRequest(http.MethodGet, "/oauth/terraform/authz?"+q.Encode(), nil)
 	rec := httptest.NewRecorder()
-	terraformAuthzHandler(rec, req)
+	terraformAuthzHandler(newTestContext(rec, req))
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (port outside advertised range)", rec.Code)
@@ -139,7 +139,7 @@ func terraformOAuthApprove(t *testing.T, tokens *fakeTokenStore, challenge strin
 	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/authz", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
-	terraformAuthzApproveHandler(Deps{Tokens: tokens})(rec, req)
+	callHandler(newTestContext(rec, req), terraformAuthzApproveHandler(Deps{Tokens: tokens}))
 
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("approve status = %d, body = %s", rec.Code, rec.Body.String())
@@ -163,7 +163,7 @@ func TestTerraformAuthzApproveHandler_RejectsUnknownToken(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/authz", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
-	terraformAuthzApproveHandler(Deps{Tokens: tokens})(rec, req)
+	callHandler(newTestContext(rec, req), terraformAuthzApproveHandler(Deps{Tokens: tokens}))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (re-render form with an error)", rec.Code)
@@ -190,7 +190,7 @@ func TestTerraformOAuthExchange_EndToEnd(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/token", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
-	terraformTokenHandler(Deps{Tokens: tokens})(rec, req)
+	terraformTokenHandler(Deps{Tokens: tokens})(newTestContext(rec, req))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("token status = %d, body = %s", rec.Code, rec.Body.String())
@@ -235,7 +235,7 @@ func TestTerraformTokenHandler_RejectsReplayedCode(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/token", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		rec := httptest.NewRecorder()
-		terraformTokenHandler(Deps{Tokens: tokens})(rec, req)
+		terraformTokenHandler(Deps{Tokens: tokens})(newTestContext(rec, req))
 		return rec.Code
 	}
 
@@ -264,7 +264,7 @@ func TestTerraformTokenHandler_RejectsWrongVerifier(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/token", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
-	terraformTokenHandler(Deps{Tokens: tokens})(rec, req)
+	terraformTokenHandler(Deps{Tokens: tokens})(newTestContext(rec, req))
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (PKCE verifier mismatch)", rec.Code)
@@ -288,7 +288,7 @@ func TestTerraformTokenHandler_RejectsRedirectURIMismatch(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/token", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
-	terraformTokenHandler(Deps{Tokens: tokens})(rec, req)
+	terraformTokenHandler(Deps{Tokens: tokens})(newTestContext(rec, req))
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (redirect_uri mismatch)", rec.Code)
@@ -309,7 +309,7 @@ func TestTerraformTokenHandler_RejectsTamperedCode(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/token", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
-	terraformTokenHandler(Deps{Tokens: tokens})(rec, req)
+	terraformTokenHandler(Deps{Tokens: tokens})(newTestContext(rec, req))
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (forged code)", rec.Code)
@@ -322,7 +322,7 @@ func TestTerraformTokenHandler_RejectsUnsupportedGrantType(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/token", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
-	terraformTokenHandler(Deps{Tokens: tokens})(rec, req)
+	terraformTokenHandler(Deps{Tokens: tokens})(newTestContext(rec, req))
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)

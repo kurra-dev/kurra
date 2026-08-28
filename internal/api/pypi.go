@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/registry"
 )
@@ -17,61 +19,60 @@ const (
 
 // withPypiAuth requires a token as the HTTP Basic password — pip's
 // user:token@host index-url syntax; pip has no native bearer support.
-func withPypiAuth(tokens auth.TokenStore, h http.HandlerFunc) http.HandlerFunc {
-	return withToken(tokens, basicPasswordToken, h)
+func withPypiAuth(tokens auth.TokenStore) gin.HandlerFunc {
+	return withToken(tokens, basicPasswordToken)
 }
 
 // pypiSimpleHandler proxies PyPI's PEP 691 JSON simple-index protocol.
 // HTML-only clients (pip before 21.2) aren't supported.
-func pypiSimpleHandler(deps Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		name := r.PathValue("name")
+func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		name := c.Param("name")
 
-		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, pypiIndexUpstream+"/simple/"+name+"/", nil)
+		req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, pypiIndexUpstream+"/simple/"+name+"/", nil)
 		if err != nil {
-			http.Error(w, "bad upstream request", http.StatusInternalServerError)
+			c.String(http.StatusInternalServerError, "bad upstream request")
 			return
 		}
 		req.Header.Set("Accept", "application/vnd.pypi.simple.v1+json")
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			http.Error(w, "upstream unavailable", http.StatusBadGateway)
+			c.String(http.StatusBadGateway, "upstream unavailable")
 			return
 		}
 		defer resp.Body.Close()
 
 		if resp.StatusCode != http.StatusOK {
-			w.WriteHeader(resp.StatusCode)
-			io.Copy(w, resp.Body)
+			c.AbortWithStatus(resp.StatusCode)
+			io.Copy(c.Writer, resp.Body)
 			return
 		}
 
 		body, err := io.ReadAll(resp.Body)
 		if err != nil {
-			http.Error(w, "upstream read failed", http.StatusBadGateway)
+			c.String(http.StatusBadGateway, "upstream read failed")
 			return
 		}
 
-		rewritten, err := rewritePypiFileURLs(body, r, name)
+		rewritten, err := rewritePypiFileURLs(body, c, name)
 		if err != nil {
 			rewritten = body
 		}
 
-		w.Header().Set("Content-Type", "application/vnd.pypi.simple.v1+json")
-		w.Write(rewritten)
+		c.Data(http.StatusOK, "application/vnd.pypi.simple.v1+json", rewritten)
 	}
 }
 
 // rewritePypiFileURLs points every file's url at cachegate, carrying name
 // as its own path segment — see the architecture doc.
-func rewritePypiFileURLs(body []byte, r *http.Request, name string) ([]byte, error) {
+func rewritePypiFileURLs(body []byte, c *gin.Context, name string) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, err
 	}
 
-	base := selfBaseURL(r) + "/pypi/files/" + name + "/"
+	base := selfBaseURL(c) + "/pypi/files/" + name + "/"
 
 	if files, ok := doc["files"].([]any); ok {
 		for _, f := range files {
@@ -93,12 +94,12 @@ func rewritePypiFileURLs(body []byte, r *http.Request, name string) ([]byte, err
 }
 
 // pypiFileHandler serves a package file through the cache.
-func pypiFileHandler(deps Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		serveArtifact(w, r, deps, registry.Artifact{
+func pypiFileHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		serveArtifact(c, deps, registry.Artifact{
 			Ecosystem: "pypi",
-			Name:      r.PathValue("name"),
-			Path:      r.PathValue("path"),
+			Name:      c.Param("name"),
+			Path:      strings.TrimPrefix(c.Param("path"), "/"),
 		})
 	}
 }

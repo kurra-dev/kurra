@@ -7,19 +7,22 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/therealgambo/cachegate/internal/cache"
 	"github.com/therealgambo/cachegate/internal/registry"
 	tfregistry "github.com/therealgambo/cachegate/internal/registry/terraform"
 	"github.com/therealgambo/cachegate/internal/storage/localfs"
 )
 
-// fakeUsageStore and withTestPrincipal are defined in maven_test.go and
-// shared across this package's test files.
+// fakeUsageStore, withTestPrincipal, and newTestContext are defined in
+// maven_test.go and shared across this package's test files.
 
 func TestTerraformDiscoveryHandler(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/.well-known/terraform.json", nil)
 	rec := httptest.NewRecorder()
-	terraformDiscoveryHandler(rec, req)
+	c := newTestContext(rec, req)
+	terraformDiscoveryHandler(c)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -74,10 +77,10 @@ func TestTerraformProviderVersionsHandler_LiveProxied(t *testing.T) {
 
 	for i := 0; i < 2; i++ {
 		req := httptest.NewRequest(http.MethodGet, "/terraform/providers/v1/hashicorp/random/versions", nil)
-		req.SetPathValue("namespace", "hashicorp")
-		req.SetPathValue("type", "random")
 		rec := httptest.NewRecorder()
-		terraformProviderVersionsHandler(rec, req)
+		c := newTestContext(rec, req)
+		c.Params = gin.Params{{Key: "namespace", Value: "hashicorp"}, {Key: "type", Value: "random"}}
+		terraformProviderVersionsHandler(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("request %d: status = %d", i, rec.Code)
@@ -107,14 +110,17 @@ func TestTerraformProviderDownloadMetaHandler_RewritesDownloadURL(t *testing.T) 
 	defer func() { terraformProvidersUpstream = orig }()
 
 	req := httptest.NewRequest(http.MethodGet, "/terraform/providers/v1/hashicorp/random/3.7.2/download/linux/amd64", nil)
-	req.SetPathValue("namespace", "hashicorp")
-	req.SetPathValue("type", "random")
-	req.SetPathValue("version", "3.7.2")
-	req.SetPathValue("os", "linux")
-	req.SetPathValue("arch", "amd64")
-	req = withTestPrincipal(req)
 	rec := httptest.NewRecorder()
-	terraformProviderDownloadMetaHandler(rec, req)
+	c := newTestContext(rec, req)
+	c.Params = gin.Params{
+		{Key: "namespace", Value: "hashicorp"},
+		{Key: "type", Value: "random"},
+		{Key: "version", Value: "3.7.2"},
+		{Key: "os", Value: "linux"},
+		{Key: "arch", Value: "amd64"},
+	}
+	withTestPrincipal(c)
+	terraformProviderDownloadMetaHandler(c)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
@@ -179,12 +185,15 @@ func TestTerraformProviderArchiveHandler_CachedThroughGateway(t *testing.T) {
 		// terraformProviderArchiveHandler's doc — matching what a real
 		// `terraform init` actually sends here.
 		req := httptest.NewRequest(http.MethodGet, "/terraform/providers/v1/archive/hashicorp/random/3.7.2/linux/amd64/"+encoded, nil)
-		req.SetPathValue("namespace", "hashicorp")
-		req.SetPathValue("type", "random")
-		req.SetPathValue("version", "3.7.2")
-		req.SetPathValue("enc", encoded)
 		rec := httptest.NewRecorder()
-		handler(rec, req)
+		c := newTestContext(rec, req)
+		c.Params = gin.Params{
+			{Key: "namespace", Value: "hashicorp"},
+			{Key: "type", Value: "random"},
+			{Key: "version", Value: "3.7.2"},
+			{Key: "enc", Value: encoded},
+		}
+		handler(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
@@ -238,12 +247,15 @@ func TestTerraformProviderArchiveHandler_IndependentTokensShareCache(t *testing.
 		// different tokens (different expiry), same underlying artifact.
 		encoded := tfregistry.EncodeUpstreamURL(url, "t1", "p1")
 		req := httptest.NewRequest(http.MethodGet, "/terraform/providers/v1/archive/hashicorp/random/3.7.2/linux/amd64/"+encoded, nil)
-		req.SetPathValue("namespace", "hashicorp")
-		req.SetPathValue("type", "random")
-		req.SetPathValue("version", "3.7.2")
-		req.SetPathValue("enc", encoded)
 		rec := httptest.NewRecorder()
-		handler(rec, req)
+		c := newTestContext(rec, req)
+		c.Params = gin.Params{
+			{Key: "namespace", Value: "hashicorp"},
+			{Key: "type", Value: "random"},
+			{Key: "version", Value: "3.7.2"},
+			{Key: "enc", Value: encoded},
+		}
+		handler(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
@@ -266,9 +278,10 @@ func TestTerraformProviderArchiveHandler_RejectsTamperedToken(t *testing.T) {
 	encoded := tfregistry.EncodeUpstreamURL("https://releases.hashicorp.com/real.zip", "t1", "p1") + "-tampered"
 
 	req := httptest.NewRequest(http.MethodGet, "/terraform/providers/v1/archive/hashicorp/random/3.7.2/linux/amd64/"+encoded, nil)
-	req.SetPathValue("enc", encoded)
 	rec := httptest.NewRecorder()
-	handler(rec, req)
+	c := newTestContext(rec, req)
+	c.Params = gin.Params{{Key: "enc", Value: encoded}}
+	handler(c)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
@@ -306,13 +319,16 @@ func TestTerraformModuleDownloadMetaHandler_RewritesCacheableSource(t *testing.T
 	defer func() { terraformModulesUpstream = orig }()
 
 	req := httptest.NewRequest(http.MethodGet, "/terraform/modules/v1/terraform-aws-modules/vpc/aws/5.19.0/download", nil)
-	req.SetPathValue("namespace", "terraform-aws-modules")
-	req.SetPathValue("name", "vpc")
-	req.SetPathValue("system", "aws")
-	req.SetPathValue("version", "5.19.0")
-	req = withTestPrincipal(req)
 	rec := httptest.NewRecorder()
-	terraformModuleDownloadMetaHandler(rec, req)
+	c := newTestContext(rec, req)
+	c.Params = gin.Params{
+		{Key: "namespace", Value: "terraform-aws-modules"},
+		{Key: "name", Value: "vpc"},
+		{Key: "system", Value: "aws"},
+		{Key: "version", Value: "5.19.0"},
+	}
+	withTestPrincipal(c)
+	terraformModuleDownloadMetaHandler(c)
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rec.Code)
@@ -348,13 +364,16 @@ func TestTerraformModuleDownloadMetaHandler_PassesThroughNonCacheableSource(t *t
 	defer func() { terraformModulesUpstream = orig }()
 
 	req := httptest.NewRequest(http.MethodGet, "/terraform/modules/v1/terraform-aws-modules/vpc/aws/5.19.0/download", nil)
-	req.SetPathValue("namespace", "terraform-aws-modules")
-	req.SetPathValue("name", "vpc")
-	req.SetPathValue("system", "aws")
-	req.SetPathValue("version", "5.19.0")
-	req = withTestPrincipal(req)
 	rec := httptest.NewRecorder()
-	terraformModuleDownloadMetaHandler(rec, req)
+	c := newTestContext(rec, req)
+	c.Params = gin.Params{
+		{Key: "namespace", Value: "terraform-aws-modules"},
+		{Key: "name", Value: "vpc"},
+		{Key: "system", Value: "aws"},
+		{Key: "version", Value: "5.19.0"},
+	}
+	withTestPrincipal(c)
+	terraformModuleDownloadMetaHandler(c)
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rec.Code)
@@ -391,13 +410,16 @@ func TestTerraformModuleArchiveHandler_CachedThroughGateway(t *testing.T) {
 		// No withTestPrincipal: this route self-authenticates off {enc}'s
 		// signed tenant/project, same as the provider archive route.
 		req := httptest.NewRequest(http.MethodGet, "/terraform/modules/v1/archive/terraform-aws-modules/vpc/aws/5.19.0/"+encoded, nil)
-		req.SetPathValue("namespace", "terraform-aws-modules")
-		req.SetPathValue("name", "vpc")
-		req.SetPathValue("system", "aws")
-		req.SetPathValue("version", "5.19.0")
-		req.SetPathValue("enc", encoded)
 		rec := httptest.NewRecorder()
-		handler(rec, req)
+		c := newTestContext(rec, req)
+		c.Params = gin.Params{
+			{Key: "namespace", Value: "terraform-aws-modules"},
+			{Key: "name", Value: "vpc"},
+			{Key: "system", Value: "aws"},
+			{Key: "version", Value: "5.19.0"},
+			{Key: "enc", Value: encoded},
+		}
+		handler(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())

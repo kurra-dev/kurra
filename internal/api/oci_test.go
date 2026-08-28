@@ -95,8 +95,9 @@ func TestOCIProxyGet_CopiesStatusHeadersAndBody(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/tags/list", nil)
 	rec := httptest.NewRecorder()
+	c := newTestContext(rec, req)
 
-	ociProxyGet(rec, req, srv.URL, "library/alpine/tags/list", "")
+	ociProxyGet(c, srv.URL, "library/alpine/tags/list", "")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -118,8 +119,9 @@ func TestOCIProxyGet_PassesThroughUpstreamStatus(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
 	rec := httptest.NewRecorder()
+	c := newTestContext(rec, req)
 
-	ociProxyGet(rec, req, srv.URL, "library/alpine/manifests/latest", ociAcceptManifests)
+	ociProxyGet(c, srv.URL, "library/alpine/manifests/latest", ociAcceptManifests)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", rec.Code)

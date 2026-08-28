@@ -1,14 +1,17 @@
 package api
 
 import (
-	"context"
 	"net/http"
 	"strings"
+
+	"github.com/gin-gonic/gin"
 
 	"github.com/therealgambo/cachegate/internal/auth"
 )
 
-type principalKey struct{}
+// principalContextKey is the gin.Context key withToken stores the
+// authenticated auth.Principal under.
+const principalContextKey = "principal"
 
 // tokenExtractor pulls a bearer token's plaintext out of a request. Each
 // ecosystem file (npm.go, pypi.go, nuget.go) picks the scheme its own real
@@ -18,24 +21,26 @@ type principalKey struct{}
 // the architecture doc.
 type tokenExtractor func(r *http.Request) (string, bool)
 
-// withToken wraps h, requiring a token extract can find and verify, and
-// attaching the resulting auth.Principal to the request context.
-func withToken(tokens auth.TokenStore, extract tokenExtractor, h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		token, ok := extract(r)
+// withToken returns middleware that requires a token extract can find and
+// verify, attaching the resulting auth.Principal to the gin context.
+func withToken(tokens auth.TokenStore, extract tokenExtractor) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		token, ok := extract(c.Request)
 		if !ok || token == "" {
-			http.Error(w, "missing or malformed Authorization header", http.StatusUnauthorized)
+			c.String(http.StatusUnauthorized, "missing or malformed Authorization header")
+			c.Abort()
 			return
 		}
 
-		principal, err := tokens.VerifyToken(r.Context(), token)
+		principal, err := tokens.VerifyToken(c.Request.Context(), token)
 		if err != nil {
-			http.Error(w, "invalid or revoked token", http.StatusUnauthorized)
+			c.String(http.StatusUnauthorized, "invalid or revoked token")
+			c.Abort()
 			return
 		}
 
-		ctx := context.WithValue(r.Context(), principalKey{}, principal)
-		h(w, r.WithContext(ctx))
+		c.Set(principalContextKey, principal)
+		c.Next()
 	}
 }
 
@@ -55,12 +60,12 @@ func basicPasswordToken(r *http.Request) (string, bool) {
 
 // withAdminAuth requires a bearer token for cachegate's own admin API —
 // not an ecosystem convention, so it's not any ecosystem's concern.
-func withAdminAuth(tokens auth.TokenStore, h http.HandlerFunc) http.HandlerFunc {
-	return withToken(tokens, bearerToken, h)
+func withAdminAuth(tokens auth.TokenStore) gin.HandlerFunc {
+	return withToken(tokens, bearerToken)
 }
 
 // principalFrom returns the auth.Principal attached by a with*Auth
-// wrapper. Panics if called outside one.
-func principalFrom(r *http.Request) auth.Principal {
-	return r.Context().Value(principalKey{}).(auth.Principal)
+// middleware. Panics if called outside one.
+func principalFrom(c *gin.Context) auth.Principal {
+	return c.MustGet(principalContextKey).(auth.Principal)
 }

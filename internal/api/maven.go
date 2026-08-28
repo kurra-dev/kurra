@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/registry"
 )
@@ -19,8 +21,8 @@ var mavenUpstream = "https://repo1.maven.org/maven2"
 // nuget.go's bearer choice (see tests/nuget/README.md's caveat), this one
 // is a well-established convention; still unverified against a real `mvn`
 // in this environment (see tests/maven/README.md).
-func withMavenAuth(tokens auth.TokenStore, h http.HandlerFunc) http.HandlerFunc {
-	return withToken(tokens, basicPasswordToken, h)
+func withMavenAuth(tokens auth.TokenStore) gin.HandlerFunc {
+	return withToken(tokens, basicPasswordToken)
 }
 
 // mavenIsMetadataPath reports whether path's filename is maven-metadata.xml
@@ -55,26 +57,26 @@ func mavenParsePath(path string) (name, version string, ok bool) {
 // mavenHandler serves the Maven 2 repository layout: maven-metadata.xml
 // (and its checksums) live-proxied, everything else — a specific version's
 // jar/pom/checksum, immutable once published — cache-through.
-func mavenHandler(deps Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		path := strings.Trim(r.PathValue("path"), "/")
+func mavenHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		path := strings.Trim(c.Param("path"), "/")
 		if path == "" || strings.Contains(path, "..") {
-			http.Error(w, "invalid maven path", http.StatusBadRequest)
+			c.String(http.StatusBadRequest, "invalid maven path")
 			return
 		}
 
 		if mavenIsMetadataPath(path) {
-			mavenProxyMetadata(w, r, path)
+			mavenProxyMetadata(c, path)
 			return
 		}
 
 		name, version, ok := mavenParsePath(path)
 		if !ok {
-			http.Error(w, "invalid maven artifact path", http.StatusBadRequest)
+			c.String(http.StatusBadRequest, "invalid maven artifact path")
 			return
 		}
 
-		serveArtifact(w, r, deps, registry.Artifact{
+		serveArtifact(c, deps, registry.Artifact{
 			Ecosystem: "maven",
 			Name:      name,
 			Version:   version,
@@ -85,23 +87,23 @@ func mavenHandler(deps Deps) http.HandlerFunc {
 
 // mavenProxyMetadata live-proxies maven-metadata.xml (and its checksums)
 // with no caching — see mavenIsMetadataPath.
-func mavenProxyMetadata(w http.ResponseWriter, r *http.Request, path string) {
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, mavenUpstream+"/"+path, nil)
+func mavenProxyMetadata(c *gin.Context, path string) {
+	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, mavenUpstream+"/"+path, nil)
 	if err != nil {
-		http.Error(w, "bad upstream request", http.StatusInternalServerError)
+		c.String(http.StatusInternalServerError, "bad upstream request")
 		return
 	}
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		http.Error(w, "upstream unavailable", http.StatusBadGateway)
+		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
 	defer resp.Body.Close()
 
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
-		w.Header().Set("Content-Type", ct)
+		c.Header("Content-Type", ct)
 	}
-	w.WriteHeader(resp.StatusCode)
-	io.Copy(w, resp.Body)
+	c.AbortWithStatus(resp.StatusCode)
+	io.Copy(c.Writer, resp.Body)
 }

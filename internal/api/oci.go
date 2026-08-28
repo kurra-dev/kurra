@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/registry"
 	ociregistry "github.com/therealgambo/cachegate/internal/registry/oci"
@@ -29,8 +31,8 @@ import (
 // scope for this pass — see tests/docker/README.md and tests/helm/README.md
 // for what this gap means in practice, and internal/registry/oci's Fetch
 // doc comment for the upstream side of the same limitation.
-func withOCIAuth(tokens auth.TokenStore, h http.HandlerFunc) http.HandlerFunc {
-	return withToken(tokens, bearerToken, h)
+func withOCIAuth(tokens auth.TokenStore) gin.HandlerFunc {
+	return withToken(tokens, bearerToken)
 }
 
 // ociAcceptManifests mirrors internal/registry/oci's manifest Accept list,
@@ -93,8 +95,8 @@ func (c *upstreamCache) get(ctx context.Context, hostname string) (upstream.Upst
 // real docker/helm clients only ever address "<host>/v2/..." literally,
 // with no concept of a path prefix before "/v2/", so each tenant's
 // configured upstream needs its own hostname rather than a route on the
-// shared mux. See the architecture doc for why this replaced the earlier
-// port-per-mirror design.
+// shared engine. See the architecture doc for why this replaced the
+// earlier port-per-mirror design.
 func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 	cache := newUpstreamCache(deps.Upstreams)
 
@@ -110,8 +112,22 @@ func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 			return
 		}
 
-		withOCIAuth(deps.Tokens, ociMirrorHandler(up.ID, up.Ecosystem, up.UpstreamHost, deps))(w, r)
+		ociEngine(deps, up).ServeHTTP(w, r)
 	})
+}
+
+// ociEngine builds a throwaway gin engine serving exactly one resolved
+// upstream's OCI mirror route. Built fresh per request because the
+// resolved upstream (and therefore the handler closure) varies by Host,
+// unlike every route on the main engine, which is fixed at startup — gin
+// has no public API for handing an already-built *gin.Context a handler
+// chain directly, so routing it through a real (if disposable) engine is
+// the straightforward way to get gin's normal request lifecycle, header
+// flush included, without duplicating that plumbing here.
+func ociEngine(deps Deps, up upstream.Upstream) *gin.Engine {
+	engine := gin.New()
+	engine.Any("/*rest", withOCIAuth(deps.Tokens), ociMirrorHandler(up.ID, up.Ecosystem, up.UpstreamHost, deps))
+	return engine
 }
 
 // ociAdapterFactory constructs the registry.Adapter used for the cached
@@ -121,31 +137,31 @@ var ociAdapterFactory = func(ecosystem, upstreamHost string) registry.Adapter {
 	return ociregistry.New(ecosystem, upstreamHost)
 }
 
-func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) http.HandlerFunc {
+func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin.HandlerFunc {
 	base := "https://" + upstreamHost
 	adapter := ociAdapterFactory(ecosystem, upstreamHost)
 
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || !strings.HasPrefix(r.URL.Path, "/v2/") {
-			http.NotFound(w, r)
+	return func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet || !strings.HasPrefix(c.Request.URL.Path, "/v2/") {
+			c.AbortWithStatus(http.StatusNotFound)
 			return
 		}
-		path := strings.TrimPrefix(r.URL.Path, "/v2/")
+		path := strings.TrimPrefix(c.Request.URL.Path, "/v2/")
 
 		parsed, ok := ociParsePath(path)
 		if !ok {
-			http.Error(w, "unrecognized OCI distribution path", http.StatusNotFound)
+			c.String(http.StatusNotFound, "unrecognized OCI distribution path")
 			return
 		}
 
 		switch parsed.kind {
 		case ociKindProbe:
 			// Live, uncached — just a reachability/version check.
-			ociProxyGet(w, r, base, "", "")
+			ociProxyGet(c, base, "", "")
 
 		case ociKindTags:
 			// Mutable — the tag set changes over time, so never cached.
-			ociProxyGet(w, r, base, parsed.repo+"/tags/list", "")
+			ociProxyGet(c, base, parsed.repo+"/tags/list", "")
 
 		case ociKindManifests:
 			if ociIsDigest(parsed.ref) {
@@ -155,7 +171,7 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) htt
 				// bare digest, not by absolute URL, so nothing in the body
 				// needs rewriting to route back through cachegate the way
 				// npm's tarball URLs do.
-				serveArtifactWithAdapter(w, r, deps, registry.Artifact{
+				serveArtifactWithAdapter(c, deps, registry.Artifact{
 					Ecosystem:  ecosystem,
 					Name:       parsed.repo,
 					Path:       "manifests/" + parsed.ref,
@@ -165,11 +181,11 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) htt
 			}
 			// Tag-addressed manifests are mutable (a tag can be
 			// repointed), so live-proxy uncached rather than cache.
-			ociProxyGet(w, r, base, parsed.repo+"/manifests/"+parsed.ref, ociAcceptManifests)
+			ociProxyGet(c, base, parsed.repo+"/manifests/"+parsed.ref, ociAcceptManifests)
 
 		case ociKindBlobs:
 			// Blobs are always digest-addressed and therefore immutable.
-			serveArtifactWithAdapter(w, r, deps, registry.Artifact{
+			serveArtifactWithAdapter(c, deps, registry.Artifact{
 				Ecosystem:  ecosystem,
 				Name:       parsed.repo,
 				Path:       "blobs/" + parsed.ref,
@@ -237,12 +253,12 @@ func ociIsDigest(ref string) bool {
 // uncached. path is the portion after "/v2/" (empty for the version
 // probe). accept, if non-empty, sets the Accept header — used for
 // manifest requests.
-func ociProxyGet(w http.ResponseWriter, r *http.Request, base, path, accept string) {
+func ociProxyGet(c *gin.Context, base, path, accept string) {
 	url := fmt.Sprintf("%s/v2/%s", base, path)
 
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, url, nil)
 	if err != nil {
-		http.Error(w, "bad upstream request", http.StatusInternalServerError)
+		c.String(http.StatusInternalServerError, "bad upstream request")
 		return
 	}
 	if accept != "" {
@@ -251,21 +267,21 @@ func ociProxyGet(w http.ResponseWriter, r *http.Request, base, path, accept stri
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		http.Error(w, "upstream unavailable", http.StatusBadGateway)
+		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
 	defer resp.Body.Close()
 
 	// No body rewriting needed here — see the manifests case above.
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
-		w.Header().Set("Content-Type", ct)
+		c.Header("Content-Type", ct)
 	}
 	if digest := resp.Header.Get("Docker-Content-Digest"); digest != "" {
-		w.Header().Set("Docker-Content-Digest", digest)
+		c.Header("Docker-Content-Digest", digest)
 	}
 	if wa := resp.Header.Get("WWW-Authenticate"); wa != "" {
-		w.Header().Set("WWW-Authenticate", wa)
+		c.Header("WWW-Authenticate", wa)
 	}
-	w.WriteHeader(resp.StatusCode)
-	io.Copy(w, resp.Body)
+	c.AbortWithStatus(resp.StatusCode)
+	io.Copy(c.Writer, resp.Body)
 }

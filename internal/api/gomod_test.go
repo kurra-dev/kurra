@@ -6,7 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/therealgambo/cachegate/internal/auth"
+	"github.com/gin-gonic/gin"
+
 	"github.com/therealgambo/cachegate/internal/cache"
 	"github.com/therealgambo/cachegate/internal/registry"
 	gomodreg "github.com/therealgambo/cachegate/internal/registry/gomod"
@@ -25,11 +26,6 @@ func (gomodFakeUsageStore) RecordRequest(ctx context.Context, tenantID, projectI
 }
 func (gomodFakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage.Counters, error) {
 	return nil, nil
-}
-
-func goModWithTestPrincipal(r *http.Request) *http.Request {
-	p := auth.Principal{TenantID: "t1", ProjectID: "p1"}
-	return r.WithContext(context.WithValue(r.Context(), principalKey{}, p))
 }
 
 func TestSplitGoModFile(t *testing.T) {
@@ -80,10 +76,11 @@ func TestGoModHandler_LatestAndListLiveProxied(t *testing.T) {
 
 	for i := 0; i < 2; i++ {
 		req := httptest.NewRequest(http.MethodGet, "/go/github.com/pkg/errors/@latest", nil)
-		req.SetPathValue("module", "github.com/pkg/errors/@latest")
-		req = goModWithTestPrincipal(req)
 		rec := httptest.NewRecorder()
-		handler(rec, req)
+		c := newTestContext(rec, req)
+		c.Params = gin.Params{{Key: "module", Value: "/github.com/pkg/errors/@latest"}}
+		withTestPrincipal(c)
+		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("@latest request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
@@ -94,10 +91,11 @@ func TestGoModHandler_LatestAndListLiveProxied(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/go/github.com/pkg/errors/@v/list", nil)
-	req.SetPathValue("module", "github.com/pkg/errors/@v/list")
-	req = goModWithTestPrincipal(req)
 	rec := httptest.NewRecorder()
-	handler(rec, req)
+	c := newTestContext(rec, req)
+	c.Params = gin.Params{{Key: "module", Value: "/github.com/pkg/errors/@v/list"}}
+	withTestPrincipal(c)
+	callHandler(c, handler)
 	if rec.Code != http.StatusOK || rec.Body.String() != "v0.8.0\nv0.9.0\nv0.9.1\n" {
 		t.Fatalf("@v/list: status = %d, body = %q", rec.Code, rec.Body.String())
 	}
@@ -134,10 +132,11 @@ func TestGoModHandler_VersionContentCachedThroughGateway(t *testing.T) {
 	var lastBody string
 	for i := 0; i < 2; i++ {
 		req := httptest.NewRequest(http.MethodGet, "/go/"+modPath, nil)
-		req.SetPathValue("module", modPath)
-		req = goModWithTestPrincipal(req)
 		rec := httptest.NewRecorder()
-		handler(rec, req)
+		c := newTestContext(rec, req)
+		c.Params = gin.Params{{Key: "module", Value: "/" + modPath}}
+		withTestPrincipal(c)
+		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
@@ -158,10 +157,11 @@ func TestGoModHandler_UnrecognizedSuffix404s(t *testing.T) {
 	handler := goModHandler(deps)
 
 	req := httptest.NewRequest(http.MethodGet, "/go/github.com/pkg/errors", nil)
-	req.SetPathValue("module", "github.com/pkg/errors")
-	req = goModWithTestPrincipal(req)
 	rec := httptest.NewRecorder()
-	handler(rec, req)
+	c := newTestContext(rec, req)
+	c.Params = gin.Params{{Key: "module", Value: "/github.com/pkg/errors"}}
+	withTestPrincipal(c)
+	callHandler(c, handler)
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)

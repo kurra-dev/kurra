@@ -1,13 +1,14 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/gin-gonic/gin"
 
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/registry"
@@ -50,8 +51,8 @@ var (
 // static `credentials` blocks in .terraformrc send. Confirmed live against
 // a real `terraform init` for the routes it guards; the two archive routes
 // deliberately don't use it — see terraformProviderArchiveHandler's doc.
-func withTerraformAuth(tokens auth.TokenStore, h http.HandlerFunc) http.HandlerFunc {
-	return withToken(tokens, bearerToken, h)
+func withTerraformAuth(tokens auth.TokenStore) gin.HandlerFunc {
+	return withToken(tokens, bearerToken)
 }
 
 // terraformDiscoveryHandler serves /.well-known/terraform.json, pointing
@@ -63,12 +64,12 @@ func withTerraformAuth(tokens auth.TokenStore, h http.HandlerFunc) http.HandlerF
 // (selfBaseURL), not hardcoded, so this works behind whatever host/port
 // it's actually reached on — see terraform_oauth.go for the login flow
 // these point at. No logout.v1: see terraform_oauth.go's doc for why.
-func terraformDiscoveryHandler(w http.ResponseWriter, r *http.Request) {
-	base := selfBaseURL(r)
-	writeJSON(w, http.StatusOK, map[string]any{
+func terraformDiscoveryHandler(c *gin.Context) {
+	base := selfBaseURL(c)
+	c.JSON(http.StatusOK, gin.H{
 		"providers.v1": "/terraform/providers/v1/",
 		"modules.v1":   "/terraform/modules/v1/",
-		"login.v1": map[string]any{
+		"login.v1": gin.H{
 			"client":      terraformOAuthClientID,
 			"grant_types": []string{"authz_code"},
 			"authz":       base + "/oauth/terraform/authz",
@@ -81,9 +82,9 @@ func terraformDiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 // terraformProviderVersionsHandler live-proxies the provider version list —
 // mutable as new versions publish, same reasoning as npm's package doc.
 // The response body carries no download URLs, so nothing needs rewriting.
-func terraformProviderVersionsHandler(w http.ResponseWriter, r *http.Request) {
-	upstreamURL := fmt.Sprintf("%s/%s/%s/versions", terraformProvidersUpstream, r.PathValue("namespace"), r.PathValue("type"))
-	terraformProxyJSON(w, r, upstreamURL, nil)
+func terraformProviderVersionsHandler(c *gin.Context) {
+	upstreamURL := fmt.Sprintf("%s/%s/%s/versions", terraformProvidersUpstream, c.Param("namespace"), c.Param("type"))
+	terraformProxyJSON(c, upstreamURL, nil)
 }
 
 // terraformProviderDownloadMetaHandler live-proxies a provider's
@@ -92,14 +93,14 @@ func terraformProviderVersionsHandler(w http.ResponseWriter, r *http.Request) {
 // upstream unrewritten — signature/checksum verification isn't cached, a
 // deliberate scope cut (see tests/terraform/README.md); `terraform init`
 // still works, those files just aren't served from cachegate.
-func terraformProviderDownloadMetaHandler(w http.ResponseWriter, r *http.Request) {
-	namespace, typ := r.PathValue("namespace"), r.PathValue("type")
-	version, os_, arch := r.PathValue("version"), r.PathValue("os"), r.PathValue("arch")
-	principal := principalFrom(r)
+func terraformProviderDownloadMetaHandler(c *gin.Context) {
+	namespace, typ := c.Param("namespace"), c.Param("type")
+	version, os_, arch := c.Param("version"), c.Param("os"), c.Param("arch")
+	principal := principalFrom(c)
 
 	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/download/%s/%s", terraformProvidersUpstream, namespace, typ, version, os_, arch)
 
-	terraformProxyJSON(w, r, upstreamURL, func(doc map[string]any) {
+	terraformProxyJSON(c, upstreamURL, func(doc map[string]any) {
 		downloadURL, ok := doc["download_url"].(string)
 		if !ok {
 			return
@@ -107,7 +108,7 @@ func terraformProviderDownloadMetaHandler(w http.ResponseWriter, r *http.Request
 		enc := tfregistry.EncodeUpstreamURL(downloadURL, principal.TenantID, principal.ProjectID)
 		archivePath := fmt.Sprintf("/terraform/providers/v1/archive/%s/%s/%s/%s/%s/%s",
 			namespace, typ, version, os_, arch, enc)
-		doc["download_url"] = selfBaseURL(r) + archivePath
+		doc["download_url"] = selfBaseURL(c) + archivePath
 	})
 }
 
@@ -118,16 +119,16 @@ func terraformProviderDownloadMetaHandler(w http.ResponseWriter, r *http.Request
 // `terraform init` never resends the registry's credentials to this URL
 // (see tfregistry.EncodeUpstreamURL's doc), so the route authenticates off
 // the signed token itself instead of a fresh Authorization header.
-func terraformProviderArchiveHandler(deps Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		r, upstreamURL, ok := withTerraformArchivePrincipal(w, r)
+func terraformProviderArchiveHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		upstreamURL, ok := withTerraformArchivePrincipal(c)
 		if !ok {
 			return
 		}
-		serveArtifact(w, r, deps, registry.Artifact{
+		serveArtifact(c, deps, registry.Artifact{
 			Ecosystem: "terraform",
-			Name:      fmt.Sprintf("providers/%s/%s", r.PathValue("namespace"), r.PathValue("type")),
-			Version:   r.PathValue("version"),
+			Name:      fmt.Sprintf("providers/%s/%s", c.Param("namespace"), c.Param("type")),
+			Version:   c.Param("version"),
 			Path:      upstreamURL,
 		})
 	}
@@ -135,10 +136,10 @@ func terraformProviderArchiveHandler(deps Deps) http.HandlerFunc {
 
 // terraformModuleVersionsHandler live-proxies the module version list —
 // same mutability reasoning as the provider equivalent.
-func terraformModuleVersionsHandler(w http.ResponseWriter, r *http.Request) {
+func terraformModuleVersionsHandler(c *gin.Context) {
 	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/versions", terraformModulesUpstream,
-		r.PathValue("namespace"), r.PathValue("name"), r.PathValue("system"))
-	terraformProxyJSON(w, r, upstreamURL, nil)
+		c.Param("namespace"), c.Param("name"), c.Param("system"))
+	terraformProxyJSON(c, upstreamURL, nil)
 }
 
 // terraformModuleDownloadMetaHandler live-proxies the module download
@@ -153,26 +154,26 @@ func terraformModuleVersionsHandler(w http.ResponseWriter, r *http.Request) {
 // is a known gap: cachegate doesn't implement a go-getter-compatible
 // fetcher (stdlib only, no new deps), so git/hg/S3/GCS-sourced modules and
 // subdir-qualified archives are never cached.
-func terraformModuleDownloadMetaHandler(w http.ResponseWriter, r *http.Request) {
-	namespace, name, system, version := r.PathValue("namespace"), r.PathValue("name"), r.PathValue("system"), r.PathValue("version")
-	principal := principalFrom(r)
+func terraformModuleDownloadMetaHandler(c *gin.Context) {
+	namespace, name, system, version := c.Param("namespace"), c.Param("name"), c.Param("system"), c.Param("version")
+	principal := principalFrom(c)
 	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/%s/download", terraformModulesUpstream, namespace, name, system, version)
 
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, upstreamURL, nil)
+	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, upstreamURL, nil)
 	if err != nil {
-		http.Error(w, "bad upstream request", http.StatusInternalServerError)
+		c.String(http.StatusInternalServerError, "bad upstream request")
 		return
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		http.Error(w, "upstream unavailable", http.StatusBadGateway)
+		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusNoContent {
-		w.WriteHeader(resp.StatusCode)
-		io.Copy(w, resp.Body)
+		c.AbortWithStatus(resp.StatusCode)
+		io.Copy(c.Writer, resp.Body)
 		return
 	}
 
@@ -181,10 +182,10 @@ func terraformModuleDownloadMetaHandler(w http.ResponseWriter, r *http.Request) 
 		enc := tfregistry.EncodeUpstreamURL(source, principal.TenantID, principal.ProjectID)
 		archivePath := fmt.Sprintf("/terraform/modules/v1/archive/%s/%s/%s/%s/%s",
 			namespace, name, system, version, enc)
-		source = selfBaseURL(r) + archivePath
+		source = selfBaseURL(c) + archivePath
 	}
-	w.Header().Set("X-Terraform-Get", source)
-	w.WriteHeader(http.StatusNoContent)
+	c.Header("X-Terraform-Get", source)
+	c.AbortWithStatus(http.StatusNoContent)
 }
 
 // terraformIsCacheableModuleSource reports whether source is a plain
@@ -210,16 +211,16 @@ func terraformIsCacheableModuleSource(source string) bool {
 // terraformIsCacheableModuleSource already confirmed it's a plain URL. Not
 // behind withTerraformAuth — see terraformProviderArchiveHandler's doc for
 // why.
-func terraformModuleArchiveHandler(deps Deps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		r, upstreamURL, ok := withTerraformArchivePrincipal(w, r)
+func terraformModuleArchiveHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		upstreamURL, ok := withTerraformArchivePrincipal(c)
 		if !ok {
 			return
 		}
-		serveArtifact(w, r, deps, registry.Artifact{
+		serveArtifact(c, deps, registry.Artifact{
 			Ecosystem: "terraform",
-			Name:      fmt.Sprintf("modules/%s/%s/%s", r.PathValue("namespace"), r.PathValue("name"), r.PathValue("system")),
-			Version:   r.PathValue("version"),
+			Name:      fmt.Sprintf("modules/%s/%s/%s", c.Param("namespace"), c.Param("name"), c.Param("system")),
+			Version:   c.Param("version"),
 			Path:      upstreamURL,
 		})
 	}
@@ -230,47 +231,45 @@ func terraformModuleArchiveHandler(deps Deps) http.HandlerFunc {
 // terraformProviderArchiveHandler's doc for why. Decodes {enc} (rejecting
 // a missing, tampered, or expired token the same way withTerraformAuth
 // rejects a bad bearer token), attaches the embedded tenant/project as an
-// auth.Principal, and returns the request carrying it, plus the plain
-// upstream URL — the caller uses that, not {enc} itself, as the
-// registry.Artifact's Path; see tfregistry.Adapter.Fetch's doc for why
-// the raw signed token can't double as the cache key. ok is false if a
-// response was already written and the caller should stop.
-func withTerraformArchivePrincipal(w http.ResponseWriter, r *http.Request) (req *http.Request, upstreamURL string, ok bool) {
-	upstreamURL, tenantID, projectID, err := tfregistry.DecodeUpstreamURL(r.PathValue("enc"))
+// auth.Principal — the caller uses the returned upstream URL, not {enc}
+// itself, as the registry.Artifact's Path; see tfregistry.Adapter.Fetch's
+// doc for why the raw signed token can't double as the cache key. ok is
+// false if a response was already written and the caller should stop.
+func withTerraformArchivePrincipal(c *gin.Context) (upstreamURL string, ok bool) {
+	upstreamURL, tenantID, projectID, err := tfregistry.DecodeUpstreamURL(c.Param("enc"))
 	if err != nil {
-		http.Error(w, "invalid or expired archive token", http.StatusUnauthorized)
-		return r, "", false
+		c.String(http.StatusUnauthorized, "invalid or expired archive token")
+		return "", false
 	}
-	principal := auth.Principal{TenantID: tenantID, ProjectID: projectID}
-	return r.WithContext(context.WithValue(r.Context(), principalKey{}, principal)), upstreamURL, true
+	c.Set(principalContextKey, auth.Principal{TenantID: tenantID, ProjectID: projectID})
+	return upstreamURL, true
 }
 
 // terraformProxyJSON fetches upstreamURL, optionally rewrites the decoded
-// JSON document via rewrite, and writes it to w. A nil rewrite (or a
+// JSON document via rewrite, and writes it to c. A nil rewrite (or a
 // rewrite/decode failure) falls back to the unmodified upstream body,
 // matching npm.go/pypi.go's rewrite-failure fallback.
-func terraformProxyJSON(w http.ResponseWriter, r *http.Request, upstreamURL string, rewrite func(doc map[string]any)) {
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, upstreamURL, nil)
+func terraformProxyJSON(c *gin.Context, upstreamURL string, rewrite func(doc map[string]any)) {
+	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, upstreamURL, nil)
 	if err != nil {
-		http.Error(w, "bad upstream request", http.StatusInternalServerError)
+		c.String(http.StatusInternalServerError, "bad upstream request")
 		return
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		http.Error(w, "upstream unavailable", http.StatusBadGateway)
+		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		http.Error(w, "upstream read failed", http.StatusBadGateway)
+		c.String(http.StatusBadGateway, "upstream read failed")
 		return
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		w.WriteHeader(resp.StatusCode)
-		w.Write(body)
+		c.Data(resp.StatusCode, "", body)
 		return
 	}
 
@@ -280,8 +279,7 @@ func terraformProxyJSON(w http.ResponseWriter, r *http.Request, upstreamURL stri
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.Write(body)
+	c.Data(http.StatusOK, "application/json", body)
 }
 
 func terraformRewriteJSON(body []byte, rewrite func(doc map[string]any)) ([]byte, bool) {

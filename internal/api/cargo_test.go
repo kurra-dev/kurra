@@ -47,10 +47,11 @@ func TestCargoAuthToken(t *testing.T) {
 func TestRewriteCargoConfig(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/cargo/config.json", nil)
 	req.Host = "cachegate.example"
+	c := newTestContext(httptest.NewRecorder(), req)
 
 	body := []byte(`{"dl":"https://static.crates.io/crates","api":"https://crates.io"}`)
 
-	rewritten, err := rewriteCargoConfig(body, req)
+	rewritten, err := rewriteCargoConfig(body, c)
 	if err != nil {
 		t.Fatalf("rewriteCargoConfig: %v", err)
 	}
@@ -69,7 +70,8 @@ func TestRewriteCargoConfig(t *testing.T) {
 
 func TestRewriteCargoConfig_InvalidJSON(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/cargo/config.json", nil)
-	if _, err := rewriteCargoConfig([]byte("not json"), req); err == nil {
+	c := newTestContext(httptest.NewRecorder(), req)
+	if _, err := rewriteCargoConfig([]byte("not json"), c); err == nil {
 		t.Fatal("expected an error for invalid upstream JSON")
 	}
 }
