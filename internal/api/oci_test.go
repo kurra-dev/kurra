@@ -3,15 +3,21 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/cache"
 	"github.com/therealgambo/cachegate/internal/ratelimit"
 	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/cachegate/internal/storage"
 	"github.com/therealgambo/cachegate/internal/storage/localfs"
 	"github.com/therealgambo/cachegate/internal/tenancy"
 	"github.com/therealgambo/cachegate/internal/upstream"
@@ -407,4 +413,285 @@ func TestWithOCIAuth_RejectsWrongScheme(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", rec.Code)
 	}
+}
+
+// --- presigning (blob GET redirect, blob push) -----------------------------
+
+// presigningMemStore is a minimal in-memory storage.Store + storage.Presigner
+// for tests, standing in for a tenant's own S3-backed bucket without a real
+// AWS dependency.
+type presigningMemStore struct {
+	data map[string][]byte
+}
+
+func newPresigningMemStore() *presigningMemStore {
+	return &presigningMemStore{data: make(map[string][]byte)}
+}
+
+func (m *presigningMemStore) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return 0, err
+	}
+	m.data[key] = b
+	return int64(len(b)), nil
+}
+
+func (m *presigningMemStore) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	b, ok := m.data[key]
+	if !ok {
+		return nil, storage.ErrNotFound
+	}
+	return io.NopCloser(bytes.NewReader(b)), nil
+}
+
+func (m *presigningMemStore) Exists(ctx context.Context, key string) (bool, error) {
+	_, ok := m.data[key]
+	return ok, nil
+}
+
+func (m *presigningMemStore) Delete(ctx context.Context, key string) error {
+	delete(m.data, key)
+	return nil
+}
+
+func (m *presigningMemStore) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	return "https://tenant-bucket.test/get/" + key, nil
+}
+
+func (m *presigningMemStore) PresignPut(ctx context.Context, key string, ttl time.Duration, sha256Hex string) (string, error) {
+	return "https://tenant-bucket.test/put/" + key, nil
+}
+
+var (
+	_ storage.Store     = (*presigningMemStore)(nil)
+	_ storage.Presigner = (*presigningMemStore)(nil)
+)
+
+// fakeOCIBucketResolver always resolves to the same store for every
+// tenant — enough to exercise Gateway.PresignGet/PresignPut's plumbing
+// through the OCI handlers without a real internal/bucket dependency.
+type fakeOCIBucketResolver struct{ store storage.Store }
+
+func (f fakeOCIBucketResolver) ResolveStore(ctx context.Context, tenantID string) (storage.Store, bool, error) {
+	return f.store, true, nil
+}
+
+// pushPrincipalDeps builds newOCITestDeps but with a token that resolves
+// to a tenancy.RoleMember principal, so push-gated requests succeed.
+func pushOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore) {
+	t.Helper()
+	deps, upstreams, _ := newOCITestDeps(t)
+	deps.Tokens = &fakeOCITokenStore{
+		validToken: "cg_test",
+		principal:  auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleMember},
+	}
+	deps.PresignTTL = time.Minute
+	return deps, upstreams
+}
+
+func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
+	deps, upstreams := pushOCITestDeps(t)
+	store := newPresigningMemStore()
+	deps.Gateway.Buckets = fakeOCIBucketResolver{store: store}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+
+	// Pre-populate the tenant's bucket directly, bypassing a real upstream
+	// fetch — what matters here is the redirect decision, not populate.
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaa"}
+	if _, err := deps.Gateway.PutDirect(context.Background(), auth.Principal{TenantID: "t1", ProjectID: "p1"}, art, bytes.NewBufferString("blob-bytes")); err != nil {
+		t.Fatalf("PutDirect: %v", err)
+	}
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusTemporaryRedirect {
+		t.Fatalf("status = %d, want 307", rec.Code)
+	}
+	loc := rec.Header().Get("Location")
+	if !strings.HasPrefix(loc, "https://tenant-bucket.test/get/") {
+		t.Fatalf("unexpected Location: %q", loc)
+	}
+}
+
+func TestOCI_BlobUploadInit_ReturnsLocationAndUuid(t *testing.T) {
+	deps, upstreams := pushOCITestDeps(t)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	req := httptest.NewRequest(http.MethodPost, "/v2/library/alpine/blobs/uploads/", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202, body = %s", rec.Code, rec.Body.String())
+	}
+	loc := rec.Header().Get("Location")
+	if !strings.HasPrefix(loc, "/v2/library/alpine/blobs/uploads/") {
+		t.Fatalf("unexpected Location: %q", loc)
+	}
+	if rec.Header().Get("Docker-Upload-Uuid") == "" {
+		t.Fatal("expected a Docker-Upload-Uuid header")
+	}
+}
+
+func TestOCI_BlobUploadFinalize_RedirectsToPresignedURLWhenSupported(t *testing.T) {
+	deps, upstreams := pushOCITestDeps(t)
+	deps.Gateway.Buckets = fakeOCIBucketResolver{store: newPresigningMemStore()}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	digest := "sha256:" + strings.Repeat("a", 64)
+	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/v2/library/alpine/blobs/uploads/upload-1?digest=%s", digest), nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusTemporaryRedirect {
+		t.Fatalf("status = %d, want 307, body = %s", rec.Code, rec.Body.String())
+	}
+	loc := rec.Header().Get("Location")
+	if !strings.HasPrefix(loc, "https://tenant-bucket.test/put/") {
+		t.Fatalf("unexpected Location: %q", loc)
+	}
+}
+
+func TestOCI_BlobUploadFinalize_AcceptsBodyDirectlyWhenNoPresigningStore(t *testing.T) {
+	deps, upstreams := pushOCITestDeps(t)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	body := "blob-bytes"
+	sum := sha256Hex(body)
+	digest := "sha256:" + sum
+	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/v2/library/alpine/blobs/uploads/upload-1?digest=%s", digest), bytes.NewBufferString(body))
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201, body = %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Docker-Content-Digest"); got != digest {
+		t.Fatalf("Docker-Content-Digest = %q, want %q", got, digest)
+	}
+
+	// Verify the bytes actually landed in storage under the digest.
+	exists, err := deps.Gateway.ExistsDirect(context.Background(), auth.Principal{TenantID: "t1", ProjectID: "p1"}, registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/" + digest})
+	if err != nil || !exists {
+		t.Fatalf("expected the uploaded blob to exist in storage: exists=%v err=%v", exists, err)
+	}
+}
+
+func TestOCI_BlobUploadFinalize_RejectsMissingOrMalformedDigest(t *testing.T) {
+	deps, upstreams := pushOCITestDeps(t)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	for _, digest := range []string{"", "not-a-digest", "sha256:tooshort"} {
+		req := httptest.NewRequest(http.MethodPut, "/v2/library/alpine/blobs/uploads/upload-1?digest="+digest, bytes.NewBufferString("x"))
+		req.Host = "mirror.test"
+		req.Header.Set("Authorization", "Bearer cg_test")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("digest=%q: status = %d, want 400", digest, rec.Code)
+		}
+	}
+}
+
+func TestOCI_ManifestPut_AcceptsDigestAddressedWhenBlobsExist(t *testing.T) {
+	deps, upstreams := pushOCITestDeps(t)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+
+	principal := auth.Principal{TenantID: "t1", ProjectID: "p1"}
+	blobDigest := "sha256:" + strings.Repeat("b", 64)
+	blobArt := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/" + blobDigest}
+	if _, err := deps.Gateway.PutDirect(context.Background(), principal, blobArt, bytes.NewBufferString("layer-bytes")); err != nil {
+		t.Fatalf("PutDirect: %v", err)
+	}
+
+	manifest := fmt.Sprintf(`{"schemaVersion":2,"config":{"digest":%q},"layers":[]}`, blobDigest)
+	manifestDigest := "sha256:" + sha256Hex(manifest)
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+	req := httptest.NewRequest(http.MethodPut, "/v2/library/alpine/manifests/"+manifestDigest, bytes.NewBufferString(manifest))
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201, body = %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Docker-Content-Digest"); got != manifestDigest {
+		t.Fatalf("Docker-Content-Digest = %q, want %q", got, manifestDigest)
+	}
+}
+
+func TestOCI_ManifestPut_RejectsWhenReferencedBlobMissing(t *testing.T) {
+	deps, upstreams := pushOCITestDeps(t)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+
+	missingDigest := "sha256:" + strings.Repeat("c", 64)
+	manifest := fmt.Sprintf(`{"schemaVersion":2,"config":{"digest":%q},"layers":[]}`, missingDigest)
+	manifestDigest := "sha256:" + sha256Hex(manifest)
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+	req := httptest.NewRequest(http.MethodPut, "/v2/library/alpine/manifests/"+manifestDigest, bytes.NewBufferString(manifest))
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400, body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestOCI_ManifestPut_RejectsTagAddressed(t *testing.T) {
+	deps, upstreams := pushOCITestDeps(t)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+	req := httptest.NewRequest(http.MethodPut, "/v2/library/alpine/manifests/latest", bytes.NewBufferString(`{}`))
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (tag-addressed manifest push isn't supported)", rec.Code)
+	}
+}
+
+func TestOCI_Push_ReadOnlyTokenForbidden(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t) // default fakeOCITokenStore principal has no Role set (ranks as read-only)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	req := httptest.NewRequest(http.MethodPost, "/v2/library/alpine/blobs/uploads/", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
 }

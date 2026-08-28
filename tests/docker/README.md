@@ -134,3 +134,36 @@ above for the equivalent real-client-shaped proof); blocked past routing
 on upstream auth (Docker Hub requires the challenge flow) and on
 cachegate's own auth scheme (bearer-only, `helm registry login` sends
 Basic).
+
+## Push (tenant-owned bucket, monolithic blob upload)
+
+A blob GET redirects (307) to a presigned URL when the resolved
+`storage.Store` supports it (a tenant's own bucket via `PUT
+/tenants/{id}/bucket`, or an operator-configured default S3/minio
+backend) — otherwise falls back to the existing fully-proxied path
+unchanged. `POST .../blobs/uploads/` + `PUT
+.../blobs/uploads/<uuid>?digest=...` (monolithic push only — no chunked
+upload) and digest-addressed `PUT .../manifests/sha256:<hex>` (no
+tag-addressed push) are net new; see `internal/api/oci.go`'s
+`ociUploadInitHandler`/`ociUploadFinalizeHandler`/`ociManifestPutHandler`
+doc comments and the architecture doc for the scope boundaries. Push
+requires `tenancy.RoleMember` or higher — the first place RBAC gates the
+ecosystem fetch path rather than only the admin API.
+
+Covered by `internal/api/oci_test.go`'s `TestOCI_BlobGet_Redirects*`,
+`TestOCI_BlobUpload*`, `TestOCI_ManifestPut_*`, and
+`TestOCI_Push_ReadOnlyTokenForbidden`, and by
+`internal/storage/s3/s3_test.go` against a real local minio (`make
+dev-minio && make test-s3`), including the checksum-binding a presigned
+PUT relies on. **Not yet verified**, and needed before shipping this to
+real traffic:
+
+- Whether a real `docker push`/`oras push`/`crane push`/`helm push`
+  client's HTTP stack actually replays the finalize `PUT`'s body across
+  the 307 redirect (not every client library does this for a non-GET
+  method) — and whether each tolerates S3's bare `200 OK` in place of the
+  spec's `201` + `Docker-Content-Digest`.
+- STS `AssumeRole` against a real cross-account AWS setup (two real IAM
+  roles per the trust-policy/bucket-policy templates `PUT
+  .../tenants/{id}/bucket` returns) — minio doesn't meaningfully exercise
+  this, only the S3 API surface.

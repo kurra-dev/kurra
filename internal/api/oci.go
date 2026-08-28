@@ -1,13 +1,18 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +22,7 @@ import (
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/registry"
 	ociregistry "github.com/therealgambo/cachegate/internal/registry/oci"
+	"github.com/therealgambo/cachegate/internal/tenancy"
 	"github.com/therealgambo/cachegate/internal/upstream"
 )
 
@@ -143,7 +149,7 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 	adapter := ociAdapterFactory(ecosystem, upstreamHost)
 
 	return func(c *gin.Context) {
-		if c.Request.Method != http.MethodGet || !strings.HasPrefix(c.Request.URL.Path, "/v2/") {
+		if !strings.HasPrefix(c.Request.URL.Path, "/v2/") {
 			c.AbortWithStatus(http.StatusNotFound)
 			return
 		}
@@ -158,20 +164,43 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 		switch parsed.kind {
 		case ociKindProbe:
 			// Live, uncached — just a reachability/version check.
+			if c.Request.Method != http.MethodGet {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
 			ociProxyGet(c, base, "", "")
 
 		case ociKindTags:
 			// Mutable — the tag set changes over time, so never cached.
+			if c.Request.Method != http.MethodGet {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
 			ociProxyGet(c, base, parsed.repo+"/tags/list", "")
 
 		case ociKindManifests:
+			if c.Request.Method == http.MethodPut {
+				// Push — see ociManifestPutHandler's doc for the
+				// digest-addressed-only scope boundary.
+				if !ociRequirePush(c) {
+					return
+				}
+				ociManifestPutHandler(c, deps, ecosystem, upstreamID, parsed)
+				return
+			}
+			if c.Request.Method != http.MethodGet {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
 			if ociIsDigest(parsed.ref) {
 				// Digest-addressed manifests are immutable by construction
 				// (the digest is a hash of the content), so they're safe to
 				// cache like any blob. Manifests reference their blobs by
 				// bare digest, not by absolute URL, so nothing in the body
 				// needs rewriting to route back through cachegate the way
-				// npm's tarball URLs do.
+				// npm's tarball URLs do. Never presigned — see
+				// ociBlobGetHandler's doc for why blobs are, manifests
+				// aren't.
 				serveArtifactWithAdapter(c, deps, registry.Artifact{
 					Ecosystem:  ecosystem,
 					Name:       parsed.repo,
@@ -186,14 +215,213 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 
 		case ociKindBlobs:
 			// Blobs are always digest-addressed and therefore immutable.
-			serveArtifactWithAdapter(c, deps, registry.Artifact{
-				Ecosystem:  ecosystem,
-				Name:       parsed.repo,
-				Path:       "blobs/" + parsed.ref,
-				UpstreamID: upstreamID,
-			}, adapter)
+			if c.Request.Method != http.MethodGet {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
+			ociBlobGetHandler(c, deps, ecosystem, upstreamID, parsed, adapter)
+
+		case ociKindUploadInit:
+			// POST /v2/<repo>/blobs/uploads/ — push, see
+			// ociUploadInitHandler's doc.
+			if c.Request.Method != http.MethodPost {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
+			if !ociRequirePush(c) {
+				return
+			}
+			ociUploadInitHandler(c, parsed.repo)
+
+		case ociKindUploadFinalize:
+			// PUT /v2/<repo>/blobs/uploads/<uuid>?digest=... — push, see
+			// ociUploadFinalizeHandler's doc.
+			if c.Request.Method != http.MethodPut {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
+			if !ociRequirePush(c) {
+				return
+			}
+			ociUploadFinalizeHandler(c, deps, ecosystem, upstreamID, parsed)
 		}
 	}
+}
+
+// ociRequirePush reports whether c's principal may push (POST/PUT against
+// the upload/manifest routes), writing a 403 and returning false
+// otherwise. The first (and, deliberately, only) place RBAC gates the
+// ecosystem fetch path — see the architecture doc's note on
+// requireRole's usual admin-API-only scope. Reuses roleRank/
+// principalFrom directly (internal/api/rbac.go) rather than
+// requireRole's middleware form, since this file's single wildcard route
+// can't apply different middleware per HTTP method the way router.go's
+// per-route registrations can.
+func ociRequirePush(c *gin.Context) bool {
+	if roleRank[principalFrom(c).Role] < roleRank[tenancy.RoleMember] {
+		c.String(http.StatusForbidden, "read-only token cannot push")
+		return false
+	}
+	return true
+}
+
+// ociBlobGetHandler serves a blob GET: redirected (307) to a presigned URL
+// when the resolved store supports presigning (a tenant's own bucket, or
+// an operator-configured default S3/minio backend), proxied fully through
+// cachegate otherwise (localfs, or a tenant with no bucket configured) —
+// this is the actual mechanism behind cachegate not wanting to be
+// financially responsible for a customer's blob egress. See
+// the architecture doc. Manifests are deliberately never presigned — see
+// the ociKindManifests case's comment.
+func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed ociParsedPath, adapter registry.Adapter) {
+	art := registry.Artifact{
+		Ecosystem:  ecosystem,
+		Name:       parsed.repo,
+		Path:       "blobs/" + parsed.ref,
+		UpstreamID: upstreamID,
+	}
+	if url, ok, err := deps.Gateway.PresignGet(c.Request.Context(), principalFrom(c), art, deps.PresignTTL); err == nil && ok {
+		c.Header("Location", url)
+		c.AbortWithStatus(http.StatusTemporaryRedirect)
+		return
+	}
+	serveArtifactWithAdapter(c, deps, art, adapter)
+}
+
+// ociUploadInitHandler handles POST /v2/<repo>/blobs/uploads/ — the first
+// step of a monolithic blob push (see ociUploadFinalizeHandler for the
+// second). Stateless: no upload session is persisted anywhere. The
+// returned id only needs to round-trip through the client's follow-up PUT
+// — cachegate never looks it back up — so a random opaque value is
+// sufficient; there's no session state it could fail to find. Chunked
+// upload (PATCH against this Location) isn't supported — see
+// the architecture doc's scope-boundary note.
+func ociUploadInitHandler(c *gin.Context, repo string) {
+	id := randomUploadID()
+	c.Header("Location", fmt.Sprintf("/v2/%s/blobs/uploads/%s", repo, id))
+	c.Header("Docker-Upload-Uuid", id)
+	c.Header("Range", "0-0")
+	c.AbortWithStatus(http.StatusAccepted)
+}
+
+func randomUploadID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+// ociDigestPattern matches a "sha256:<hex>" digest.
+var ociDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// ociUploadFinalizeHandler handles the monolithic push's completion:
+// PUT /v2/<repo>/blobs/uploads/<uuid>?digest=sha256:<hex>. Bytes go
+// straight to the tenant's bucket via a 307 redirect on this very PUT when
+// the resolved store can presign — the client's HTTP stack has to replay
+// the request (method + body) against the redirect target, which not
+// every client library does automatically for a non-GET method (needs
+// something like Go's Request.GetBody); this needs empirical verification
+// against real docker/oras/crane/helm clients — see
+// the architecture doc. Falls back to reading the body into cachegate
+// itself (verifying the digest as it goes) when no presigning store is
+// available. See the architecture doc for why chunked upload isn't
+// supported.
+func ociUploadFinalizeHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed ociParsedPath) {
+	digest := c.Query("digest")
+	if !ociDigestPattern.MatchString(digest) {
+		c.String(http.StatusBadRequest, "digest query parameter (sha256:<hex>) is required")
+		return
+	}
+	principal := principalFrom(c)
+	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.repo, Path: "blobs/" + digest, UpstreamID: upstreamID}
+	sha256Hex := strings.TrimPrefix(digest, "sha256:")
+
+	if url, ok, err := deps.Gateway.PresignPut(c.Request.Context(), principal, art, deps.PresignTTL, sha256Hex); err == nil && ok {
+		c.Header("Location", url)
+		c.AbortWithStatus(http.StatusTemporaryRedirect)
+		return
+	}
+
+	// Fallback: no presigning store (localfs, or a tenant with no
+	// bucket) — cachegate reads the body itself, verifying the digest as
+	// it goes (free: these bytes are already being read fully into the
+	// process), same posture as cache.Gateway.populate.
+	h := sha256.New()
+	if _, err := deps.Gateway.PutDirect(c.Request.Context(), principal, art, io.TeeReader(c.Request.Body, h)); err != nil {
+		c.String(http.StatusInternalServerError, "upload failed")
+		return
+	}
+	if hex.EncodeToString(h.Sum(nil)) != sha256Hex {
+		_ = deps.Gateway.DeleteDirect(c.Request.Context(), principal, art)
+		c.String(http.StatusBadRequest, "uploaded bytes do not match digest")
+		return
+	}
+
+	c.Header("Docker-Content-Digest", digest)
+	c.Header("Location", fmt.Sprintf("/v2/%s/blobs/%s", parsed.repo, digest))
+	c.AbortWithStatus(http.StatusCreated)
+}
+
+// ociMaxManifestBytes bounds a pushed manifest's body — real manifests are
+// KB-sized; this is generous headroom, not a real limit.
+const ociMaxManifestBytes = 4 << 20
+
+// ociManifestDigestPattern extracts every blob digest a manifest/index
+// references, by scanning for the "digest":"sha256:<hex>" pairs OCI/Docker
+// manifest and index JSON schemas both use for layer/config references —
+// deliberately not a full typed model of every schema variant (manifest
+// v2, OCI manifest, OCI/Docker index, ...), which would need updating
+// every time a new one appears. Pragmatic and schema-drift-resistant.
+var ociManifestDigestPattern = regexp.MustCompile(`"digest"\s*:\s*"(sha256:[0-9a-f]{64})"`)
+
+// ociManifestPutHandler handles a manifest push: PUT
+// /v2/<repo>/manifests/sha256:<hex>. Digest-addressed only — tag-addressed
+// push (what `docker push repo:tag` actually names) isn't supported yet,
+// since it would need cachegate to become the origin of truth for a
+// tag->digest mapping it has no equivalent of today (a pulled tag defers
+// resolution to the real upstream; a pushed tag has no upstream to defer
+// to) — see the architecture doc. Always proxied through cachegate, never
+// presigned: manifests are small, and this is the point where cachegate
+// wants to actually read them (referenced-blob verification here; the
+// scan/policy seam in a later phase).
+func ociManifestPutHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed ociParsedPath) {
+	if !ociIsDigest(parsed.ref) {
+		c.String(http.StatusBadRequest, "manifest push must be digest-addressed (PUT .../manifests/sha256:<hex>) — tag-addressed push isn't supported")
+		return
+	}
+
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, ociMaxManifestBytes))
+	if err != nil {
+		c.String(http.StatusBadRequest, "manifest body too large or unreadable")
+		return
+	}
+
+	principal := principalFrom(c)
+	ctx := c.Request.Context()
+	for _, match := range ociManifestDigestPattern.FindAllStringSubmatch(string(body), -1) {
+		digest := match[1]
+		blobArt := registry.Artifact{Ecosystem: ecosystem, Name: parsed.repo, Path: "blobs/" + digest, UpstreamID: upstreamID}
+		exists, err := deps.Gateway.ExistsDirect(ctx, principal, blobArt)
+		if err != nil {
+			c.String(http.StatusInternalServerError, "blob existence check failed")
+			return
+		}
+		if !exists {
+			c.String(http.StatusBadRequest, "referenced blob %s does not exist", digest)
+			return
+		}
+	}
+
+	sum := sha256.Sum256(body)
+	digest := "sha256:" + hex.EncodeToString(sum[:])
+	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.repo, Path: "manifests/" + digest, UpstreamID: upstreamID}
+	if _, err := deps.Gateway.PutDirect(ctx, principal, art, bytes.NewReader(body)); err != nil {
+		c.String(http.StatusInternalServerError, "manifest write failed")
+		return
+	}
+
+	c.Header("Docker-Content-Digest", digest)
+	c.Header("Location", fmt.Sprintf("/v2/%s/manifests/%s", parsed.repo, digest))
+	c.AbortWithStatus(http.StatusCreated)
 }
 
 // ociKind is which distribution-spec endpoint a parsed request path hit.
@@ -204,6 +432,11 @@ const (
 	ociKindManifests
 	ociKindBlobs
 	ociKindTags
+	// ociKindUploadInit and ociKindUploadFinalize are the two requests a
+	// monolithic blob push makes — see ociUploadInitHandler/
+	// ociUploadFinalizeHandler.
+	ociKindUploadInit
+	ociKindUploadFinalize
 )
 
 // ociParsedPath is a request path split into its distribution-spec parts.
@@ -220,6 +453,15 @@ type ociParsedPath struct {
 func ociParsePath(path string) (ociParsedPath, bool) {
 	if path == "" {
 		return ociParsedPath{kind: ociKindProbe}, true
+	}
+	// Checked before the "/blobs/" cut below, since "/blobs/uploads/..."
+	// is a substring match for "/blobs/" too. ref holds the (opaque)
+	// upload id for a finalize request, empty for an init request.
+	if repo, ref, ok := ociCutLastSegment(path, "/blobs/uploads/"); ok && repo != "" {
+		if ref == "" {
+			return ociParsedPath{kind: ociKindUploadInit, repo: repo}, true
+		}
+		return ociParsedPath{kind: ociKindUploadFinalize, repo: repo, ref: ref}, true
 	}
 	if repo, ref, ok := ociCutLastSegment(path, "/manifests/"); ok && repo != "" && ref != "" {
 		return ociParsedPath{kind: ociKindManifests, repo: repo, ref: ref}, true
