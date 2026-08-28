@@ -80,6 +80,16 @@ type Gateway struct {
 	// every existing caller/test is unaffected.
 	Credentials credential.Store
 
+	// Buckets resolves a tenant's own configured storage bucket (see
+	// internal/bucket), in preference to Storage, so a SaaS customer's
+	// cached artifacts land in their own S3 bucket instead of
+	// cachegate's. Nil (the default) means every tenant uses the shared
+	// Storage, unchanged from before this existed — every existing
+	// caller/test is unaffected. A resolve miss or error falls back to
+	// Storage, same posture as Credentials in fetchUpstream. See
+	// storageFor.
+	Buckets BucketResolver
+
 	// Settings resolves a tenant's effective settings, used to pick
 	// FetchMode (see ResolveFetchMode) — only consulted by
 	// FetchWithMode/FetchWithAdapterAndMode; Fetch/FetchWithAdapter
@@ -217,29 +227,30 @@ func (g *Gateway) fetchWithMode(ctx context.Context, principal auth.Principal, a
 // there like any other hit. FetchModeDirect deliberately does not
 // coalesce — see fetchDirect. See the architecture doc.
 func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode) (io.ReadCloser, bool, error) {
+	store := g.storageFor(ctx, principal.TenantID)
 	key := storageKey(principal, art)
 
-	exists, err := g.Storage.Exists(ctx, key)
+	exists, err := store.Exists(ctx, key)
 	if err != nil {
 		return nil, false, fmt.Errorf("cache: check storage: %w", err)
 	}
 	if exists {
-		rc, err := g.Storage.Get(ctx, key)
+		rc, err := store.Get(ctx, key)
 		return rc, true, err
 	}
 
 	if mode == FetchModeDirect {
-		rc, err := g.fetchDirect(ctx, principal, key, art, adapter)
+		rc, err := g.fetchDirect(ctx, principal, store, key, art, adapter)
 		return rc, false, err
 	}
 
 	if err := g.inflight.Do(key, func() error {
-		return g.populate(key, principal, art, adapter)
+		return g.populate(store, key, principal, art, adapter)
 	}); err != nil {
 		return nil, false, err
 	}
 
-	rc, err := g.Storage.Get(ctx, key)
+	rc, err := store.Get(ctx, key)
 	return rc, false, err
 }
 
@@ -249,13 +260,13 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 // (see fetchMode), and one of them disconnecting shouldn't abort the fetch
 // out from under the others — nor discard work that's about to warm the
 // cache for the next request anyway.
-func (g *Gateway) populate(key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) error {
+func (g *Gateway) populate(store storage.Store, key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) error {
 	ctx := context.Background()
 
 	// Re-check: a prior populate for this exact key may have completed
 	// (and been evicted from inflight) between fetch's own Exists check
 	// and this goroutine winning the singleflight race.
-	exists, err := g.Storage.Exists(ctx, key)
+	exists, err := store.Exists(ctx, key)
 	if err != nil {
 		return fmt.Errorf("cache: check storage: %w", err)
 	}
@@ -273,13 +284,13 @@ func (g *Gateway) populate(key string, principal auth.Principal, art registry.Ar
 	}
 	defer upstream.Close()
 
-	if _, err := g.Storage.Put(ctx, key, upstream); err != nil {
-		_ = g.Storage.Delete(ctx, key) // best-effort: don't leave a truncated entry behind, masquerading as a valid hit
+	if _, err := store.Put(ctx, key, upstream); err != nil {
+		_ = store.Delete(ctx, key) // best-effort: don't leave a truncated entry behind, masquerading as a valid hit
 		return fmt.Errorf("cache: write storage: %w", err)
 	}
 
 	if g.Scanner != nil && g.Policy != nil {
-		if err := g.gate(ctx, key, art); err != nil {
+		if err := g.gate(ctx, store, key, art); err != nil {
 			return err
 		}
 	}
@@ -292,8 +303,8 @@ func (g *Gateway) populate(key string, principal auth.Principal, art registry.Ar
 // — Quarantine is treated the same as Block for now: no manual-review
 // workflow exists yet to make the two behave differently, so neither
 // decision serves the artifact. See the architecture doc.
-func (g *Gateway) gate(ctx context.Context, key string, art registry.Artifact) error {
-	rc, err := g.Storage.Get(ctx, key)
+func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art registry.Artifact) error {
+	rc, err := store.Get(ctx, key)
 	if err != nil {
 		return fmt.Errorf("cache: read back for scan: %w", err)
 	}
@@ -308,7 +319,7 @@ func (g *Gateway) gate(ctx context.Context, key string, art registry.Artifact) e
 		return fmt.Errorf("cache: policy evaluate: %w", err)
 	}
 	if verdict.Decision != policy.Allow {
-		_ = g.Storage.Delete(ctx, key)
+		_ = store.Delete(ctx, key)
 		return &ErrArtifactBlocked{Artifact: art, Verdict: verdict}
 	}
 	return nil
@@ -323,7 +334,7 @@ func (g *Gateway) gate(ctx context.Context, key string, art registry.Artifact) e
 // (see the architecture doc). Still rate-limited and credentialed exactly
 // like populate. Never gated by Scanner/Policy — see FetchMode's doc
 // comment.
-func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, key string, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, error) {
+func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, store storage.Store, key string, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, error) {
 	if err := g.limiter.Wait(ctx, g.upstreamRateKey(art, adapter)); err != nil {
 		return nil, fmt.Errorf("cache: rate limit: %w", err)
 	}
@@ -335,9 +346,9 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, key
 
 	pr, pw := io.Pipe()
 	go func() {
-		_, putErr := g.Storage.Put(ctx, key, pr)
+		_, putErr := store.Put(ctx, key, pr)
 		if putErr != nil {
-			_ = g.Storage.Delete(ctx, key) // best-effort: don't leave a truncated background write behind
+			_ = store.Delete(ctx, key) // best-effort: don't leave a truncated background write behind
 		}
 		_ = pr.CloseWithError(putErr) // unblock a writer stuck on a Put that returned early
 	}()

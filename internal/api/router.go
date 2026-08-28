@@ -4,10 +4,12 @@ package api
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/therealgambo/cachegate/internal/auth"
+	"github.com/therealgambo/cachegate/internal/bucket"
 	"github.com/therealgambo/cachegate/internal/cache"
 	"github.com/therealgambo/cachegate/internal/credential"
 	"github.com/therealgambo/cachegate/internal/org"
@@ -28,6 +30,17 @@ type Deps struct {
 	Upstreams   upstream.Store
 	Credentials credential.Store
 	Usage       usage.Store
+
+	// Buckets is the admin-CRUD store for tenant-owned S3 buckets —
+	// distinct from cache.Gateway.Buckets, the request-path resolver
+	// built on top of it. See internal/bucket.
+	Buckets bucket.Store
+	// AWSAssumerRoleARN is cachegate's own IAM role ARN, templated into
+	// PUT .../bucket's trust-policy response — see internal/api/bucket.go.
+	AWSAssumerRoleARN string
+	// PresignTTL bounds an OCI blob GET/PUT presigned URL's lifetime —
+	// see internal/api/oci.go.
+	PresignTTL time.Duration
 
 	// RateLimitTokens/RateLimitConcurrency back tenantRateLimit — shared
 	// across every request, not per-route state, so they're built once in
@@ -162,6 +175,14 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.POST("/credentials", requireRole(tenancy.RoleAdmin), createCredentialHandler(deps))
 	tenants.GET("/credentials", requireRole(tenancy.RoleReadOnly), listCredentialsHandler(deps))
 	tenants.DELETE("/credentials/:credentialID", requireRole(tenancy.RoleAdmin), deleteCredentialHandler(deps))
+
+	// Tenant-owned S3 bucket — cross-account, presigned. Singular
+	// resource (PUT, like .../settings), not a POST-collection like
+	// upstreams/credentials, since it's "the" bucket. See internal/bucket
+	// and the architecture doc.
+	tenants.PUT("/bucket", requireRole(tenancy.RoleAdmin), putBucketHandler(deps))
+	tenants.GET("/bucket", requireRole(tenancy.RoleReadOnly), getBucketHandler(deps))
+	tenants.DELETE("/bucket", requireRole(tenancy.RoleAdmin), deleteBucketHandler(deps))
 
 	// Organization/tenant hierarchy — see internal/org and
 	// the architecture doc. Organization creation itself stays

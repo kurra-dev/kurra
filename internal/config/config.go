@@ -88,6 +88,47 @@ type Config struct {
 	ValkeyPassword    string
 	ValkeyDB          int
 	ValkeyDialTimeout time.Duration
+
+	// S3* configure the deployment-default blob store as S3-compatible
+	// (internal/storage/s3) instead of localfs — local minio, or a
+	// single self-hosted bucket. S3Bucket empty (the default) keeps
+	// using localfs at StorageRoot, unchanged from before this existed.
+	// S3AccessKeyID/S3SecretAccessKey empty means the AWS SDK's own
+	// default credential chain rather than static credentials — leave
+	// them unset for anything but minio or a static-credential
+	// deployment. S3ForcePathStyle is required for minio.
+	S3Endpoint        string
+	S3Bucket          string
+	S3Region          string
+	S3AccessKeyID     string
+	S3SecretAccessKey string
+	S3ForcePathStyle  bool
+	S3PresignTTL      time.Duration
+
+	// AWSRegion is the region internal/bucket's shared STS client is
+	// built against — independent of each tenant's own bucket region
+	// (from their bucket config row) and of S3Region (the operator
+	// default backend's own region).
+	AWSRegion string
+
+	// AWSAssumerRoleARN is cachegate's own IAM role ARN — the Principal a
+	// tenant's bucket-owning IAM role's trust policy must allow to
+	// sts:AssumeRole (with that tenant's own ExternalID) into it.
+	// Templated into PUT /tenants/{id}/bucket's response (see
+	// internal/api/bucket.go). Empty (the default) disables tenant
+	// bucket resolution entirely — internal/bucket's STS client and
+	// ClientCache are only constructed when this is set. STS calls
+	// themselves use the AWS SDK's default credential chain (cachegate's
+	// own compute identity, e.g. an EKS IRSA role) — there's no separate
+	// static credential to configure for this.
+	AWSAssumerRoleARN string
+
+	// TenantBucketPresignTTL bounds how long a presigned OCI blob GET/PUT
+	// URL (internal/api/oci.go) stays valid — long enough for a real
+	// client to complete the transfer, short enough to bound a leaked
+	// URL's blast radius. Independent of S3PresignTTL (operator-default
+	// backend only).
+	TenantBucketPresignTTL time.Duration
 }
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -127,6 +168,18 @@ func Load() Config {
 		ValkeyPassword:    getEnv("CACHEGATE_VALKEY_PASSWORD", ""),
 		ValkeyDB:          getEnvInt("CACHEGATE_VALKEY_DB", 0),
 		ValkeyDialTimeout: getEnvDuration("CACHEGATE_VALKEY_DIAL_TIMEOUT", 50*time.Millisecond),
+
+		S3Endpoint:        getEnv("CACHEGATE_S3_ENDPOINT", ""),
+		S3Bucket:          getEnv("CACHEGATE_S3_BUCKET", ""),
+		S3Region:          getEnv("CACHEGATE_S3_REGION", "us-east-1"),
+		S3AccessKeyID:     getEnv("CACHEGATE_S3_ACCESS_KEY_ID", ""),
+		S3SecretAccessKey: getEnv("CACHEGATE_S3_SECRET_ACCESS_KEY", ""),
+		S3ForcePathStyle:  getEnvBool("CACHEGATE_S3_FORCE_PATH_STYLE", false),
+		S3PresignTTL:      getEnvDuration("CACHEGATE_S3_PRESIGN_TTL", 15*time.Minute),
+
+		AWSRegion:              getEnv("CACHEGATE_AWS_REGION", "us-east-1"),
+		AWSAssumerRoleARN:      getEnv("CACHEGATE_AWS_ASSUMER_ROLE_ARN", ""),
+		TenantBucketPresignTTL: getEnvDuration("CACHEGATE_TENANT_BUCKET_PRESIGN_TTL", 15*time.Minute),
 	}
 }
 
@@ -159,6 +212,18 @@ func getEnvInt(key string, fallback int) int {
 		return fallback
 	}
 	return i
+}
+
+func getEnvBool(key string, fallback bool) bool {
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return fallback
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return fallback
+	}
+	return b
 }
 
 func getEnvDuration(key string, fallback time.Duration) time.Duration {

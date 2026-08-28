@@ -13,9 +13,14 @@ import (
 	"syscall"
 	"time"
 
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
+
 	"github.com/therealgambo/cachegate/internal/api"
 	"github.com/therealgambo/cachegate/internal/auth"
 	authpg "github.com/therealgambo/cachegate/internal/auth/postgres"
+	"github.com/therealgambo/cachegate/internal/bucket"
+	bucketpg "github.com/therealgambo/cachegate/internal/bucket/postgres"
 	"github.com/therealgambo/cachegate/internal/cache"
 	"github.com/therealgambo/cachegate/internal/config"
 	"github.com/therealgambo/cachegate/internal/credential"
@@ -34,7 +39,9 @@ import (
 	"github.com/therealgambo/cachegate/internal/registry/nuget"
 	"github.com/therealgambo/cachegate/internal/registry/pypi"
 	"github.com/therealgambo/cachegate/internal/registry/terraform"
+	"github.com/therealgambo/cachegate/internal/storage"
 	"github.com/therealgambo/cachegate/internal/storage/localfs"
+	storages3 "github.com/therealgambo/cachegate/internal/storage/s3"
 	"github.com/therealgambo/cachegate/internal/tenancy"
 	tenancypg "github.com/therealgambo/cachegate/internal/tenancy/postgres"
 	upstreampg "github.com/therealgambo/cachegate/internal/upstream/postgres"
@@ -72,9 +79,36 @@ func main() {
 		log.Fatalf("migrate database: %v", err)
 	}
 
-	store, err := localfs.New(cfg.StorageRoot)
-	if err != nil {
-		log.Fatalf("init storage: %v", err)
+	// The deployment-default blob store: S3-compatible (local minio, or a
+	// single self-hosted bucket) if CACHEGATE_S3_BUCKET is set, localfs
+	// otherwise — unchanged from before storage/s3 existed. A tenant with
+	// their own bucket configured (see internal/bucket) uses that
+	// instead, resolved per request; this is only what's used when a
+	// tenant hasn't configured one, or as the whole deployment's blob
+	// store when no tenant buckets exist at all (the self-hosted/VPC
+	// case — see the product scope doc's portability commitment).
+	var store storage.Store
+	if cfg.S3Bucket != "" {
+		s3Store, err := storages3.New(ctx, storages3.Config{
+			Bucket:          cfg.S3Bucket,
+			Region:          cfg.S3Region,
+			Endpoint:        cfg.S3Endpoint,
+			ForcePathStyle:  cfg.S3ForcePathStyle,
+			AccessKeyID:     cfg.S3AccessKeyID,
+			SecretAccessKey: cfg.S3SecretAccessKey,
+			PresignTTL:      cfg.S3PresignTTL,
+		})
+		if err != nil {
+			log.Fatalf("init S3 storage: %v", err)
+		}
+		store = s3Store
+		slog.Info("blob storage is S3-compatible", "bucket", cfg.S3Bucket, "endpoint", cfg.S3Endpoint)
+	} else {
+		localStore, err := localfs.New(cfg.StorageRoot)
+		if err != nil {
+			log.Fatalf("init storage: %v", err)
+		}
+		store = localStore
 	}
 
 	reg := registry.NewManager()
@@ -124,6 +158,7 @@ func main() {
 	usageStore := usagepg.New(database)
 	upstreamStore := upstreampg.New(database)
 	credentialStore := credentialpg.New(database)
+	bucketStore := bucketpg.New(database)
 
 	// Rate limiting: in-process by default, or Valkey-shared across every
 	// HA replica if CACHEGATE_VALKEY_ADDR is set — see
@@ -181,6 +216,23 @@ func main() {
 	// this is the seam only — the gate is a no-op until one is wired in.
 	gateway.Settings = tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
 
+	// A tenant's own S3 bucket (internal/bucket), reached via STS
+	// AssumeRole, is only resolved when CACHEGATE_AWS_ASSUMER_ROLE_ARN is
+	// set — this is cachegate's own AWS identity, needed before it can
+	// assume anything into a tenant's account. Unset (the default) means
+	// every tenant uses the shared store constructed above, unchanged
+	// from before internal/bucket existed.
+	if cfg.AWSAssumerRoleARN != "" {
+		awsCfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.AWSRegion))
+		if err != nil {
+			log.Fatalf("load default AWS config for STS: %v", err)
+		}
+		stsClient := sts.NewFromConfig(awsCfg)
+		clients := bucket.NewClientCache(stsClient, cfg.TenantBucketPresignTTL)
+		gateway.Buckets = bucket.NewResolver(bucketStore, clients)
+		slog.Info("tenant-owned S3 buckets enabled", "assumer_role_arn", cfg.AWSAssumerRoleARN)
+	}
+
 	if err := bootstrap(ctx, orgStore, tenancyStore, tokenStore); err != nil {
 		log.Fatalf("bootstrap: %v", err)
 	}
@@ -194,6 +246,10 @@ func main() {
 		Upstreams:   upstreamStore,
 		Credentials: credentialStore,
 		Usage:       usageStore,
+
+		Buckets:           bucketStore,
+		AWSAssumerRoleARN: cfg.AWSAssumerRoleARN,
+		PresignTTL:        cfg.TenantBucketPresignTTL,
 
 		// Per-tenant inbound limiting — see internal/api's tenantRateLimit
 		// and the architecture doc. Per-tenant policy comes from
