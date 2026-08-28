@@ -56,6 +56,7 @@ func TestOCIParsePath(t *testing.T) {
 		},
 		{"malformed", "library/alpine", ociParsedPath{}, false},
 		{"empty ref", "library/alpine/manifests/", ociParsedPath{}, false},
+		{"token", "token", ociParsedPath{kind: ociKindToken}, true},
 	}
 
 	for _, c := range cases {
@@ -487,8 +488,141 @@ func TestWithOCIAuth_RejectsInvalidBasicPassword(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", rec.Code)
 	}
-	if wa := rec.Header().Get("WWW-Authenticate"); wa != `Basic realm="cachegate"` {
-		t.Fatalf("WWW-Authenticate = %q, want a Basic challenge", wa)
+	wa := rec.Header().Get("WWW-Authenticate")
+	if !strings.Contains(wa, `realm="http://mirror.test/v2/token"`) || !strings.Contains(wa, `service="mirror.test"`) {
+		t.Fatalf("WWW-Authenticate = %q, want a distribution-spec Bearer challenge", wa)
+	}
+	if !strings.Contains(wa, `scope="repository:library/alpine:pull"`) {
+		t.Fatalf("WWW-Authenticate = %q, want a repository scope for a blob GET", wa)
+	}
+}
+
+// --- ociChallenge -----------------------------------------------------------
+
+func TestOCIChallenge_ProbeAndTokenHaveNoScope(t *testing.T) {
+	for _, path := range []string{"/v2/", "/v2/token"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = "mirror.test"
+		c := newTestContext(httptest.NewRecorder(), req)
+
+		got := ociChallenge(c)
+		want := `Bearer realm="http://mirror.test/v2/token",service="mirror.test"`
+		if got != want {
+			t.Fatalf("ociChallenge(%q) = %q, want %q", path, got, want)
+		}
+	}
+}
+
+func TestOCIChallenge_RepoRequestIncludesScope(t *testing.T) {
+	cases := []struct {
+		method string
+		path   string
+		scope  string
+	}{
+		{http.MethodGet, "/v2/library/alpine/manifests/latest", "repository:library/alpine:pull"},
+		{http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", "repository:library/alpine:pull"},
+		{http.MethodGet, "/v2/library/alpine/tags/list", "repository:library/alpine:pull"},
+		{http.MethodPut, "/v2/library/alpine/manifests/sha256:aaaa", "repository:library/alpine:pull,push"},
+		{http.MethodPost, "/v2/library/alpine/blobs/uploads/", "repository:library/alpine:pull,push"},
+		{http.MethodPut, "/v2/library/alpine/blobs/uploads/abc", "repository:library/alpine:pull,push"},
+	}
+	for _, c := range cases {
+		req := httptest.NewRequest(c.method, c.path, nil)
+		req.Host = "mirror.test"
+		gc := newTestContext(httptest.NewRecorder(), req)
+
+		got := ociChallenge(gc)
+		want := fmt.Sprintf(`Bearer realm="http://mirror.test/v2/token",service="mirror.test",scope=%q`, c.scope)
+		if got != want {
+			t.Fatalf("ociChallenge(%s %q) = %q, want %q", c.method, c.path, got, want)
+		}
+	}
+}
+
+// --- ociTokenHandler / the distribution-spec login dance --------------------
+
+func TestOCITokenHandler_EchoesVerifiedTokenAsBearer(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	req := httptest.NewRequest(http.MethodGet, "/v2/token", nil)
+	req.Host = "mirror.test"
+	req.SetBasicAuth("any-username", "cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200, body: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"token":"cg_test"`) || !strings.Contains(rec.Body.String(), `"access_token":"cg_test"`) {
+		t.Fatalf("body = %s, want token/access_token echoing the verified credential", rec.Body.String())
+	}
+}
+
+func TestOCITokenHandler_RejectsMissingCredential(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	req := httptest.NewRequest(http.MethodGet, "/v2/token", nil)
+	req.Host = "mirror.test"
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", rec.Code)
+	}
+	if wa := rec.Header().Get("WWW-Authenticate"); strings.Contains(wa, "scope=") {
+		t.Fatalf("WWW-Authenticate = %q, want no scope on /v2/token itself", wa)
+	}
+}
+
+// TestOCIDockerLoginFlow_EndToEnd chains the three requests a real
+// distribution-spec client makes: an unauthenticated probe to discover
+// the challenge, a token-endpoint exchange using the realm/service it
+// found, then a real pull using the returned bearer token — proving the
+// whole dance works, not just its pieces in isolation.
+func TestOCIDockerLoginFlow_EndToEnd(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t)
+	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"})
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	// 1. Unauthenticated probe — expect a distribution-spec challenge.
+	probeReq := httptest.NewRequest(http.MethodGet, "/v2/", nil)
+	probeReq.Host = "mirror.test"
+	probeRec := httptest.NewRecorder()
+	router.ServeHTTP(probeRec, probeReq)
+	if probeRec.Code != http.StatusUnauthorized {
+		t.Fatalf("probe status = %d, want 401", probeRec.Code)
+	}
+	wa := probeRec.Header().Get("WWW-Authenticate")
+	if !strings.Contains(wa, `realm="http://mirror.test/v2/token"`) || !strings.Contains(wa, `service="mirror.test"`) {
+		t.Fatalf("probe WWW-Authenticate = %q, want realm+service pointing at /v2/token", wa)
+	}
+
+	// 2. Token exchange, using real username + cachegate token as Basic.
+	tokenReq := httptest.NewRequest(http.MethodGet, "/v2/token", nil)
+	tokenReq.Host = "mirror.test"
+	tokenReq.SetBasicAuth("cachegate", "cg_test")
+	tokenRec := httptest.NewRecorder()
+	router.ServeHTTP(tokenRec, tokenReq)
+	if tokenRec.Code != http.StatusOK {
+		t.Fatalf("token status = %d, want 200, body: %s", tokenRec.Code, tokenRec.Body.String())
+	}
+	if !strings.Contains(tokenRec.Body.String(), `"access_token":"cg_test"`) {
+		t.Fatalf("token body = %s, want access_token cg_test", tokenRec.Body.String())
+	}
+
+	// 3. Real pull, replaying the returned bearer token.
+	pullReq := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+	pullReq.Host = "mirror.test"
+	pullReq.Header.Set("Authorization", "Bearer cg_test")
+	pullRec := httptest.NewRecorder()
+	router.ServeHTTP(pullRec, pullReq)
+	if pullRec.Code != http.StatusOK || pullRec.Body.String() != "blob-bytes" {
+		t.Fatalf("pull status=%d body=%q, want 200 blob-bytes", pullRec.Code, pullRec.Body.String())
 	}
 }
 

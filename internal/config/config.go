@@ -31,6 +31,21 @@ type Config struct {
 	TLSCertFile string
 	TLSKeyFile  string
 
+	// OCIAddr, if set, starts a second, TLS-independent listener serving
+	// only the OCI distribution-spec API (api.NewHostRouter with no
+	// non-OCI fallback) — always plain HTTP, regardless of
+	// TLSCertFile/TLSKeyFile. Local-dev-only scaffolding: it exists
+	// because NewHostRouter dispatches purely on the Host header with the
+	// port stripped, so a tenant's OCI upstream and cachegate's own
+	// general API can never share one hostname on one listener — in a
+	// real deployment a tenant's OCI upstream already has its own real
+	// DNS hostname, so this never applies. Local dev has only "localhost"
+	// to work with, so `docker login`/`helm registry login` need this
+	// second port instead. See the architecture doc and `make dev-up`.
+	// Empty (the default) disables it entirely — every existing
+	// deployment is unaffected.
+	OCIAddr string
+
 	// URLSigningKey authenticates upstream URLs cachegate embeds into its
 	// own rewritten routes (currently just Terraform's archive routes) as
 	// its own, so a client can't substitute an arbitrary URL — see
@@ -147,6 +162,7 @@ func Load() Config {
 		DatabaseURL:   getEnv("CACHEGATE_DATABASE_URL", "postgres://cachegate:cachegate@localhost:5432/cachegate?sslmode=disable"),
 		TLSCertFile:   getEnv("CACHEGATE_TLS_CERT_FILE", ""),
 		TLSKeyFile:    getEnv("CACHEGATE_TLS_KEY_FILE", ""),
+		OCIAddr:       getEnv("CACHEGATE_OCI_ADDR", ""),
 		URLSigningKey: getEnv("CACHEGATE_URL_SIGNING_KEY", ""),
 		// Defaults mirror internal/cache's own
 		// defaultUpstreamRate/defaultUpstreamBurst — kept as separate

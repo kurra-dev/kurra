@@ -29,9 +29,65 @@ dev-minio-down: ## Stop local minio
 	docker compose -f deploy/docker-compose.dev.yml stop minio
 
 .PHONY: dev-tls-cert
-dev-tls-cert: ## Generate a self-signed cert for local TLS testing (deploy/dev-tls/)
-	@mkdir -p deploy/dev-tls
-	openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
-		-keyout deploy/dev-tls/key.pem -out deploy/dev-tls/cert.pem \
-		-subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+dev-tls-cert: ## Generate a self-signed cert for local TLS testing (deploy/dev-tls/) — no-op if one already exists
+	@if [ -f deploy/dev-tls/cert.pem ]; then \
+		echo "deploy/dev-tls/cert.pem already exists — remove deploy/dev-tls/ first to regenerate"; \
+	else \
+		mkdir -p deploy/dev-tls; \
+		openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+			-keyout deploy/dev-tls/key.pem -out deploy/dev-tls/cert.pem \
+			-subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"; \
+	fi
 	@echo "Run with: CACHEGATE_TLS_CERT_FILE=deploy/dev-tls/cert.pem CACHEGATE_TLS_KEY_FILE=deploy/dev-tls/key.pem make run"
+
+# cachegateDevToken is devseed's fixed dev-only admin token plaintext
+# (cmd/devseed/main.go's DevToken) — duplicated here as a literal rather
+# than parsed out of the Go source, since it's a stable, committed
+# constant either way.
+cachegateDevToken := cg_dev_local_only_never_use_in_prod
+
+.PHONY: setup-dev
+setup-dev: dev-tls-cert ## One-time local dev setup: generate + trust the TLS cert `make dev-up` serves cachegate with
+	@case "$$(uname -s)" in \
+		Darwin) \
+			echo "==> Trusting deploy/dev-tls/cert.pem in your login keychain (macOS 'security', SSL policy only, this one cert)"; \
+			security add-trusted-cert -d -r trustRoot -p ssl -k "$${HOME}/Library/Keychains/login.keychain-db" deploy/dev-tls/cert.pem; \
+			echo "==> Done. Run 'make dev-up' next."; \
+			echo "    Undo the trust later with: security remove-trusted-cert -d deploy/dev-tls/cert.pem"; \
+			;; \
+		*) \
+			echo "==> Non-macOS: trust deploy/dev-tls/cert.pem in your OS/browser trust store"; \
+			echo "    manually before 'terraform login' will work — see tests/terraform/README.md."; \
+			;; \
+	esac
+
+.PHONY: dev-up
+dev-up: ## Start the full local dev stack (docker compose up) and seed known fixtures — run `make setup-dev` first
+	docker compose -f deploy/docker-compose.dev.yml up -d --build
+	@echo "==> Waiting for cachegate's general (:8080, TLS) and OCI (:8081) listeners"
+	@for i in $$(seq 1 30); do \
+		curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 && curl -sf http://localhost:8081/v2/ >/dev/null 2>&1 && break; \
+		sleep 1; \
+	done
+	@curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 || { \
+		echo "cachegate's :8080 listener never became healthy — check: docker compose -f deploy/docker-compose.dev.yml logs cachegate" >&2; exit 1; }
+	@echo "==> Seeding a test image into the local registry (hello-world, needs internet access once)"
+	@if curl -sf http://localhost:5001/v2/library/hello-world/tags/list 2>/dev/null | grep -q latest; then \
+		echo "    already seeded"; \
+	else \
+		docker pull hello-world:latest >/dev/null && \
+		docker tag hello-world:latest localhost:5001/library/hello-world:latest && \
+		docker push localhost:5001/library/hello-world:latest >/dev/null; \
+	fi
+	@echo ""
+	@echo "==> Ready. Dev admin token (fixed, local-only): $(cachegateDevToken)"
+	@echo ""
+	@echo "  cd tests/terraform && terraform login localhost:8080"
+	@echo "  (paste the token above into the browser form)"
+	@echo ""
+	@echo "  cd tests/docker && echo '$(cachegateDevToken)' | docker login localhost:8081 -u cachegate --password-stdin"
+	@echo "  docker pull localhost:8081/library/hello-world:latest"
+
+.PHONY: dev-down
+dev-down: ## Stop the full local dev stack (docker compose down — keeps volumes, so fixtures/data persist)
+	docker compose -f deploy/docker-compose.dev.yml down

@@ -33,18 +33,15 @@ import (
 // <host>` (any non-empty username) makes a real client authenticate
 // successfully.
 //
-// This is NOT the full OCI distribution-spec auth flow. Real registries
-// mostly challenge with `WWW-Authenticate: Bearer realm="...",
-// service="...",scope="..."`, sending clients off to fetch a short-lived
-// token from a separate token-issuing endpoint — cachegate doesn't run
-// one of those (a real feature, still out of scope for this pass). The
-// plain HTTP Basic challenge below is standard HTTP (RFC 7617), needs no
-// separate endpoint, and every registry client speaks it — good enough to
-// make a real `docker pull`/`helm pull` authenticate against cachegate
-// itself; see tests/docker/README.md for a working end-to-end example.
-// cachegate's own *upstream* fetch is still always anonymous regardless —
-// see internal/registry/oci's Fetch doc comment for that separate, still
-// real limitation.
+// On failure this runs the real OCI distribution-spec challenge —
+// `WWW-Authenticate: Bearer realm="…/v2/token",service="…"[,scope="…"]`
+// (see ociChallenge) — pointing clients at ociTokenHandler, dispatched
+// from ociMirrorHandler as ociKindToken. That endpoint re-verifies
+// whatever credential it's given through this same middleware and echoes
+// it back rather than minting a new persisted token — see its doc for
+// why. cachegate's own *upstream* fetch is still always anonymous
+// regardless — see internal/registry/oci's Fetch doc comment for that
+// separate, still real limitation.
 func withOCIAuth(tokens auth.TokenStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, ok := bearerToken(c.Request)
@@ -52,7 +49,7 @@ func withOCIAuth(tokens auth.TokenStore) gin.HandlerFunc {
 			token, ok = basicPasswordToken(c.Request)
 		}
 		if !ok || token == "" {
-			c.Header("WWW-Authenticate", `Basic realm="cachegate"`)
+			c.Header("WWW-Authenticate", ociChallenge(c))
 			c.String(http.StatusUnauthorized, "missing or malformed Authorization header")
 			c.Abort()
 			return
@@ -60,13 +57,52 @@ func withOCIAuth(tokens auth.TokenStore) gin.HandlerFunc {
 
 		principal, err := tokens.VerifyToken(c.Request.Context(), token)
 		if err != nil {
-			c.Header("WWW-Authenticate", `Basic realm="cachegate"`)
+			c.Header("WWW-Authenticate", ociChallenge(c))
 			c.String(http.StatusUnauthorized, "invalid or revoked token")
 			c.Abort()
 			return
 		}
 		c.Set(principalContextKey, principal)
 		c.Next()
+	}
+}
+
+// ociChallengeActions maps an OCI request method to the distribution-spec
+// scope actions a client needs for it — "pull,push" (not bare "push") for
+// a write, since Docker Hub's own convention lets a client that can push
+// also check for existing blobs/manifests first.
+func ociChallengeActions(method string) string {
+	switch method {
+	case http.MethodPost, http.MethodPut:
+		return "pull,push"
+	default:
+		return "pull"
+	}
+}
+
+// ociChallenge builds the WWW-Authenticate header value withOCIAuth
+// challenges an unauthenticated/invalid request with:
+// `Bearer realm="…/v2/token",service="…"[,scope="repository:<repo>:<actions>"]`
+// per the OCI distribution-spec token-auth spec
+// (distribution.github.io/distribution/spec/auth/token). scope is
+// included only when the request names a repository — never on the bare
+// /v2/ probe or /v2/token itself — matching real registries.
+func ociChallenge(c *gin.Context) string {
+	realm := selfBaseURL(c) + "/v2/token"
+	service := c.Request.Host
+	challenge := fmt.Sprintf(`Bearer realm=%q,service=%q`, realm, service)
+
+	path := strings.TrimPrefix(c.Request.URL.Path, "/v2/")
+	parsed, ok := ociParsePath(path)
+	if !ok || parsed.repo == "" {
+		return challenge
+	}
+	switch parsed.kind {
+	case ociKindManifests, ociKindBlobs, ociKindTags, ociKindUploadInit, ociKindUploadFinalize:
+		scope := fmt.Sprintf("repository:%s:%s", parsed.repo, ociChallengeActions(c.Request.Method))
+		return challenge + fmt.Sprintf(`,scope=%q`, scope)
+	default:
+		return challenge
 	}
 }
 
@@ -296,6 +332,15 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 				return
 			}
 			ociUploadFinalizeHandler(c, deps, ecosystem, upstreamID, parsed)
+
+		case ociKindToken:
+			// GET /v2/token — the distribution-spec token endpoint
+			// ociChallenge points clients at. See ociTokenHandler.
+			if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodPost {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
+			ociTokenHandler(c)
 		}
 	}
 }
@@ -543,6 +588,9 @@ const (
 	// ociUploadFinalizeHandler.
 	ociKindUploadInit
 	ociKindUploadFinalize
+	// ociKindToken is the distribution-spec token endpoint ociChallenge
+	// points clients at — see ociTokenHandler.
+	ociKindToken
 )
 
 // ociParsedPath is a request path split into its distribution-spec parts.
@@ -559,6 +607,12 @@ type ociParsedPath struct {
 func ociParsePath(path string) (ociParsedPath, bool) {
 	if path == "" {
 		return ociParsedPath{kind: ociKindProbe}, true
+	}
+	if path == "token" {
+		// No real distribution-spec path is ever a bare "/v2/<name>"
+		// with no "/manifests/", "/blobs/", or "/tags/list" suffix, so
+		// this can't collide with a repo actually named "token".
+		return ociParsedPath{kind: ociKindToken}, true
 	}
 	// Checked before the "/blobs/" cut below, since "/blobs/uploads/..."
 	// is a substring match for "/blobs/" too. ref holds the (opaque)

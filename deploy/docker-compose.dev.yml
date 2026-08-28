@@ -1,6 +1,9 @@
 # Local PostgreSQL + Valkey + minio for development and internal/db,
-# internal/ratelimit/valkey, and internal/storage/s3's integration tests.
-# Not for production use.
+# internal/ratelimit/valkey, and internal/storage/s3's integration tests,
+# plus (further down) cachegate itself + a throwaway OCI registry + a
+# fixture-seeding job — `make dev-up`/`dev-down` brings the whole thing
+# up/down as one unit; `make setup-dev` (once) generates and trusts the
+# TLS cert `cachegate` mounts below. Not for production use.
 services:
   postgres:
     image: postgres:16
@@ -57,6 +60,80 @@ services:
              mc mb -p local/cachegate-dev"
     restart: "no"
 
+  # cachegate itself. One process, two ports: :8080 is the normal API —
+  # terraform/npm/admin/etc — over TLS using the cert `make setup-dev`
+  # generates and trusts; :8081 is OCI-only, always plain HTTP (Docker
+  # Desktop's own loopback exemption covers that). Two ports because
+  # NewHostRouter dispatches purely on Host header with the port
+  # stripped, so the "localhost" hostname the docker upstream below is
+  # registered under can't share a listener with cachegate's own general
+  # API — see internal/config's Config.OCIAddr doc comment and
+  # the architecture doc.
+  cachegate:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: cachegate:dev
+    ports:
+      - "8080:8080"
+      - "8081:8081"
+    environment:
+      CACHEGATE_ADDR: ":8080"
+      CACHEGATE_OCI_ADDR: ":8081"
+      CACHEGATE_DATABASE_URL: "postgres://cachegate:cachegate@postgres:5432/cachegate?sslmode=disable"
+      CACHEGATE_VALKEY_ADDR: "valkey:6379"
+      CACHEGATE_TLS_CERT_FILE: "/certs/cert.pem"
+      CACHEGATE_TLS_KEY_FILE: "/certs/key.pem"
+    volumes:
+      - ./dev-tls:/certs:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      devseed:
+        condition: service_completed_successfully
+
+  # Anonymous OCI registry standing in for a real one (Docker Hub/ghcr.io),
+  # same role as tests/docker/example/run.sh's own throwaway registry —
+  # the "docker" upstream devseed registers for cachegate's :8081
+  # listener to mirror. Published to the host (not just the compose
+  # network) because cachegate reaches it via host.docker.internal, not
+  # the compose service name — see cmd/devseed's devUpstreamHost doc
+  # comment for why.
+  registry:
+    image: registry:2
+    ports:
+      - "5001:5000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:5000/v2/"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: seeds a fixed, known org/tenant/project/admin token and the
+  # "docker" upstream row (cmd/devseed) before cachegate starts, so
+  # `terraform login`/`docker login` work immediately with no
+  # copy-pasted token — see tests/docker/README.md and
+  # tests/terraform/README.md's "Local dev stack" sections. Runs `go run`
+  # directly against the checked-out source rather than building its own
+  # image: this is dev-only tooling, never shipped in deploy/Dockerfile's
+  # production image.
+  devseed:
+    image: golang:1.25
+    working_dir: /src
+    volumes:
+      - ..:/src
+      - cachegate-gomod-cache:/go/pkg/mod
+    environment:
+      CACHEGATE_DATABASE_URL: "postgres://cachegate:cachegate@postgres:5432/cachegate?sslmode=disable"
+    command: ["go", "run", "./cmd/devseed"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
 volumes:
   cachegate-postgres-dev:
   cachegate-minio-dev:
+  cachegate-gomod-cache:

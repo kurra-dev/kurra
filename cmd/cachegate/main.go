@@ -57,6 +57,11 @@ import (
 // own drain.
 const shutdownTimeout = 20 * time.Second
 
+// readHeaderTimeout bounds how long a connection can take sending request
+// headers before the server drops it — the standard Slowloris mitigation
+// for a bare http.Server.
+const readHeaderTimeout = 10 * time.Second
+
 func main() {
 	cfg := config.Load()
 
@@ -265,34 +270,43 @@ func main() {
 	// NewHostRouter dispatches by Host header ahead of the main mux: a
 	// request whose Host matches a tenant-configured OCI upstream is
 	// served the distribution-spec API directly; everything else falls
-	// through to api.NewRouter. One listener, one TLS cert.
-	router := api.NewHostRouter(deps, api.NewRouter(deps))
+	// through to api.NewRouter. One listener, one TLS cert — except when
+	// CACHEGATE_OCI_ADDR is set (see Config.OCIAddr's doc comment): then
+	// OCI dispatch belongs solely to the dedicated ociServer built below,
+	// and this listener must skip it entirely. NewHostRouter matches on
+	// Host header alone, port stripped — if this listener kept applying
+	// it too, a Host that happens to match a registered OCI upstream
+	// (e.g. "localhost", exactly what local dev registers) would get
+	// diverted away from the general API on *this* port as well,
+	// defeating the whole reason for a second port.
+	router := api.NewRouter(deps)
+	if cfg.OCIAddr == "" {
+		router = api.NewHostRouter(deps, api.NewRouter(deps))
+	}
 
 	tlsEnabled := cfg.TLSCertFile != "" && cfg.TLSKeyFile != ""
-	server := &http.Server{Addr: cfg.Addr, Handler: router}
+	server := &http.Server{Addr: cfg.Addr, Handler: router, ReadHeaderTimeout: readHeaderTimeout}
+	serveErr := startServer(server, "cachegate", cfg.Environment, tlsEnabled, cfg.TLSCertFile, cfg.TLSKeyFile)
 
-	serveErr := make(chan error, 1)
-	go func() {
-		slog.Info("starting cachegate", "addr", cfg.Addr, "env", cfg.Environment, "tls", tlsEnabled)
-		var err error
-		if tlsEnabled {
-			err = server.ListenAndServeTLS(cfg.TLSCertFile, cfg.TLSKeyFile)
-		} else {
-			err = server.ListenAndServe()
-		}
-		// ErrServerClosed is Shutdown's/Close's normal signal that the
-		// listener is done, not a real failure — see below.
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serveErr <- err
-			return
-		}
-		serveErr <- nil
-	}()
+	// ociServer/ociServeErr stay nil unless CACHEGATE_OCI_ADDR is set — see
+	// Config.OCIAddr's doc comment. No non-OCI fallback: this listener's
+	// only job is the distribution-spec API, always plain HTTP.
+	var ociServer *http.Server
+	var ociServeErr chan error
+	if cfg.OCIAddr != "" {
+		ociRouter := api.NewHostRouter(deps, http.NotFoundHandler())
+		ociServer = &http.Server{Addr: cfg.OCIAddr, Handler: ociRouter, ReadHeaderTimeout: readHeaderTimeout}
+		ociServeErr = startServer(ociServer, "cachegate-oci", cfg.Environment, false, "", "")
+	}
 
 	select {
 	case err := <-serveErr:
 		if err != nil {
 			log.Fatalf("serve: %v", err)
+		}
+	case err := <-ociServeErr: // nil channel when ociServer isn't running — this case never fires
+		if err != nil {
+			log.Fatalf("serve (oci): %v", err)
 		}
 	case <-ctx.Done():
 		stop() // restore default signal handling — a second SIGINT/SIGTERM forces an immediate exit rather than waiting out the drain below.
@@ -307,7 +321,40 @@ func main() {
 			slog.Info("cachegate stopped cleanly")
 		}
 		<-serveErr // wait for the ListenAndServe(TLS) goroutine to actually return
+
+		if ociServer != nil {
+			if err := ociServer.Shutdown(shutdownCtx); err != nil {
+				slog.Error("oci listener shutdown timed out, forcing remaining connections closed", "err", err)
+				ociServer.Close()
+			}
+			<-ociServeErr
+		}
 	}
+}
+
+// startServer runs server in a background goroutine — TLS if certFile/
+// keyFile are both non-empty — and returns a channel that receives exactly
+// once: nil after a clean Shutdown/Close, or the real listen error
+// otherwise. name is only for the startup log line.
+func startServer(server *http.Server, name, env string, tls bool, certFile, keyFile string) chan error {
+	errCh := make(chan error, 1)
+	go func() {
+		slog.Info("starting "+name, "addr", server.Addr, "env", env, "tls", tls)
+		var err error
+		if tls {
+			err = server.ListenAndServeTLS(certFile, keyFile)
+		} else {
+			err = server.ListenAndServe()
+		}
+		// ErrServerClosed is Shutdown's/Close's normal signal that the
+		// listener is done, not a real failure.
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+			return
+		}
+		errCh <- nil
+	}()
+	return errCh
 }
 
 // bootstrap creates a default organization/tenant/project/admin token on

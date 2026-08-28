@@ -1,5 +1,37 @@
 # Docker/OCI cache test
 
+## Local dev stack (recommended)
+
+`make setup-dev` (once) then `make dev-up` from the repo root brings up
+the whole stack — postgres, valkey, a throwaway registry, and cachegate
+itself as one container with a dedicated OCI-only port (`:8081` — see
+`internal/config`'s `Config.OCIAddr` doc comment for why `docker login`
+needs a separate port from `terraform login`'s `:8080`, both on
+`localhost`) — and seeds a fixed, known admin token
+(`cg_dev_local_only_never_use_in_prod`, `cmd/devseed`) plus a `docker`
+upstream pointing at that registry. No copy-pasted token, no manual
+`upstreams` admin-API call:
+
+```sh
+echo "$CACHEGATE_TOKEN" | docker login localhost:8081 -u cachegate --password-stdin  # $CACHEGATE_TOKEN = the dev-up token above
+docker pull localhost:8081/library/hello-world:latest
+docker push localhost:8081/library/hello-world:latest
+```
+
+Confirmed working live: `docker login`/`docker pull`/`docker push` all
+succeed. The push exercises the same Bearer flow as pull on the
+blob-upload routes; the final tag-addressed manifest `PUT` still 400s
+("manifest push must be digest-addressed") — a pre-existing, unrelated
+scope boundary, see this file's "Push" section below, not a `dev-up`
+regression. `make dev-down` tears the stack down (keeps volumes — data
+persists across a down/up cycle, same as `make dev-db`).
+
+The rest of this file — the standalone `./example/run.sh` walkthrough and
+the `curl` walkthroughs below — still work independently of `dev-up`, and
+remain useful for CI or testing without the full compose stack.
+
+## What this validates
+
 Validates cachegate's OCI Distribution Spec implementation
 (`internal/registry/oci`, `internal/api/oci.go`), shared with `tests/helm`
 since Docker images and OCI-based Helm charts speak the exact same wire
@@ -147,6 +179,32 @@ docker pull localhost:8081/library/hello-world:latest
 docker run --rm localhost:8081/library/hello-world:latest   # confirms the pulled image actually runs
 ```
 
+`docker login`'s first move is an unauthenticated `GET /v2/`, so it's
+docker itself — not a flag — that decides to drive the new
+challenge-then-token-endpoint dance below rather than sending Basic
+straight away. Confirm that's really what happened independently of
+docker's opaque internals:
+
+```sh
+curl -sD - http://localhost:8081/v2/ | grep -i www-authenticate
+# WWW-Authenticate: Bearer realm="http://localhost:8081/v2/token",service="localhost:8081"
+
+curl -s -u cachegate:$CACHEGATE_TOKEN http://localhost:8081/v2/token
+# {"token":"cg_...","access_token":"cg_...","token_type":"bearer","expires_in":3600,...}
+```
+
+The script also pushes the pulled image straight back, to exercise the
+same Bearer flow on the blob-upload routes:
+
+```sh
+docker push localhost:8081/library/hello-world:latest
+```
+
+Blob uploads succeed; the final tag-addressed manifest `PUT` 400s with
+"manifest push must be digest-addressed" — expected, not a regression.
+See `ociManifestPutHandler`'s doc comment and the "Push" section below
+for that pre-existing, unrelated scope boundary.
+
 Tear down with `docker rm -f cachegate-example cachegate-example-registry`.
 
 **Why cachegate runs as a container here, not `make run`'s bare host
@@ -175,14 +233,16 @@ gaps beyond routing, all now fixed (see `internal/api/oci.go`):
   self-signed cert from cachegate's own process isn't practical without
   altering the host's system trust store.
 - **`withOCIAuth` only accepted a bearer token.** It now also accepts
-  HTTP Basic with the token as the password (any username) and challenges
-  with `WWW-Authenticate: Basic realm="cachegate"` on a 401 — standard
-  HTTP (RFC 7617), no token-issuing endpoint needed — so
-  `docker login localhost:8081 -u cachegate --password-stdin` (and `helm
-  registry login`, which sends the same thing) now authenticates a real
-  client. The heavier Bearer-challenge-plus-token-service flow most real
-  registries use is still not implemented — a real feature, still out of
-  scope for this pass.
+  HTTP Basic with the token as the password (any username), and
+  challenges a 401 with the real OCI distribution-spec header —
+  `WWW-Authenticate: Bearer realm="…/v2/token",service="…"[,scope="…"]` —
+  pointing clients at a `/v2/token` endpoint (`ociTokenHandler`) that
+  re-verifies whatever credential it's given and echoes it back as a
+  bearer token, so `docker login localhost:8081 -u cachegate
+  --password-stdin` (and `helm registry login`, which sends the same
+  thing) authenticates a real client the same way GHCR/ECR/etc. do — see
+  the architecture doc's OCI design-decision bullets for why the
+  endpoint echoes rather than mints a new token.
 - **The cached (digest-addressed) manifest path never set
   `Content-Type`.** `serveArtifactWithAdapter`'s unbuffered `io.Copy` had
   no chance to — headers must be set before the first write. A real

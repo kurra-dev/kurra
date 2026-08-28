@@ -12,6 +12,32 @@ below is the real-client path.
 
 See `../README.md` first for how to start the server and get a token.
 
+## Local dev stack (recommended)
+
+`make setup-dev` (once, from the repo root) generates the self-signed
+cert `dev-tls-cert` always did and additionally trusts it in your login
+keychain — the exact manual `security add-trusted-cert` dance under "Run
+(terraform init)" below, automated. `make dev-up` then brings up the
+whole stack (postgres, valkey, cachegate with TLS on `:8080`) and seeds a
+fixed, known admin token (`cg_dev_local_only_never_use_in_prod`,
+`cmd/devseed`) — no copy-pasted `$CACHEGATE_TOKEN` needed:
+
+```sh
+sed "s/CACHEGATE_TOKEN_PLACEHOLDER/cg_dev_local_only_never_use_in_prod/" \
+  credentials.tfrc.json.tmpl > credentials.tfrc.json
+export TF_CLI_CONFIG_FILE="$PWD/credentials.tfrc.json"
+terraform init
+```
+
+Confirmed working live against a real v1.15.8 binary — the same
+discovery→version-list→archive-cache path "Run (terraform init)" below
+walks through in detail.
+
+`terraform login localhost:8080` (see "Run (terraform login)" below)
+works the same way once `setup-dev`'s cert is trusted — paste the token
+above into the browser form. `make dev-down` tears the stack down (keeps
+volumes — data persists across a down/up cycle).
+
 ## Run (terraform init)
 
 **Status: works — confirmed against a real `terraform init` (v1.15.8).**
@@ -91,13 +117,17 @@ fix above).
 
 ## Run (terraform login)
 
-**Status: implemented, not yet verified against a real `terraform login`/
-`tofu login` in this environment** (both CLIs require the loopback
-redirect listener + opening a real browser, which this sandbox can't
-drive end-to-end — the flow below is covered instead by
-`internal/api/terraform_oauth_test.go`, which exercises the full
-authz→approve→token exchange, PKCE, redirect_uri/port validation, and
-code replay rejection without a browser).
+**Status: the underlying HTTP mechanism is confirmed working live**
+against a real running cachegate (`make dev-up`) — `curl` driving the
+same three requests a real CLI's loopback listener would (GET the authz
+form, POST it with a token, POST the returned code + PKCE verifier to
+`/oauth/terraform/token`) successfully minted a fresh, independently
+verifiable bearer token. **The literal `terraform login`/`tofu login`
+command itself is still not verified in this environment** — both CLIs
+require opening a real browser and driving their own loopback redirect
+listener, which a non-interactive sandbox can't do. `internal/api/terraform_oauth_test.go`
+covers the same mechanism unit-test-style: the full authz→approve→token
+exchange, PKCE, redirect_uri/port validation, and code replay rejection.
 
 ```sh
 terraform login localhost:8080

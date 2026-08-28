@@ -58,18 +58,32 @@ curl -sf "http://${ADMIN_HOST}/healthz" >/dev/null || {
 echo "==> Registering the local registry as this tenant's OCI upstream"
 # Idempotent: drop any prior "localhost" upstream this script's own past
 # runs left behind (the hostname is globally unique) before recreating it.
-existing="$(curl -sf -H "Authorization: Bearer ${CACHEGATE_TOKEN}" \
+existing="$(curl -f -H "Authorization: Bearer ${CACHEGATE_TOKEN}" \
   "http://${ADMIN_HOST}/api/v1/tenants/${CACHEGATE_TENANT_ID}/upstreams" |
   grep -o '"ID":"[^"]*","TenantID":"[^"]*","Name":"[^"]*","Hostname":"localhost"' |
   grep -o '"ID":"[^"]*"' | head -1 | cut -d'"' -f4 || true)"
 if [ -n "${existing:-}" ]; then
-  curl -sf -H "Authorization: Bearer ${CACHEGATE_TOKEN}" -X DELETE \
+  curl -f -H "Authorization: Bearer ${CACHEGATE_TOKEN}" -X DELETE \
     "http://${ADMIN_HOST}/api/v1/tenants/${CACHEGATE_TENANT_ID}/upstreams/${existing}" >/dev/null
 fi
-curl -sf -H "Authorization: Bearer ${CACHEGATE_TOKEN}" -H "Content-Type: application/json" \
+curl -f -H "Authorization: Bearer ${CACHEGATE_TOKEN}" -H "Content-Type: application/json" \
   -X POST "http://${ADMIN_HOST}/api/v1/tenants/${CACHEGATE_TENANT_ID}/upstreams" \
   -d "{\"name\":\"local-example-registry\",\"hostname\":\"localhost\",\"upstream_host\":\"host.docker.internal:${REGISTRY_PORT}\",\"ecosystem\":\"docker\"}"
-echo
+
+echo "==> Confirming the distribution-spec Bearer challenge + token endpoint"
+challenge="$(curl -s -D - -o /dev/null "http://${PULL_HOST}/v2/" | grep -i '^www-authenticate:')"
+echo "${challenge}"
+case "${challenge}" in
+  *"Bearer realm="*"/v2/token"*"service=\"${PULL_HOST}\""*) ;;
+  *)
+    echo "unexpected challenge shape — want a Bearer realm=.../v2/token,service=\"${PULL_HOST}\" challenge" >&2
+    exit 1
+    ;;
+esac
+curl -sf -u "cachegate:${CACHEGATE_TOKEN}" "http://${PULL_HOST}/v2/token" >/dev/null || {
+  echo "token endpoint did not accept the tenant token" >&2
+  exit 1
+}
 
 cat <<EOF
 
@@ -77,6 +91,13 @@ cat <<EOF
 
   echo "\$CACHEGATE_TOKEN" | docker login ${PULL_HOST} -u cachegate --password-stdin
   docker pull ${PULL_HOST}/library/hello-world:latest
+  docker push ${PULL_HOST}/library/hello-world:latest
+
+The push exercises the same Bearer flow on the blob-upload routes — blob
+uploads succeed, but the final tag-addressed manifest PUT 400s ("manifest
+push must be digest-addressed"). That's an existing, unrelated scope
+boundary (see ../README.md's "Push" section), not a regression from this
+example.
 
 Tear down afterwards with:
 
