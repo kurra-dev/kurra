@@ -10,6 +10,8 @@ import (
 
 	"github.com/therealgambo/cachegate/internal/auth"
 	authpg "github.com/therealgambo/cachegate/internal/auth/postgres"
+	"github.com/therealgambo/cachegate/internal/bucket"
+	bucketpg "github.com/therealgambo/cachegate/internal/bucket/postgres"
 	"github.com/therealgambo/cachegate/internal/credential"
 	credentialpg "github.com/therealgambo/cachegate/internal/credential/postgres"
 	"github.com/therealgambo/cachegate/internal/db"
@@ -47,6 +49,7 @@ func TestPlatformIntegration(t *testing.T) {
 	usageStore := usagepg.New(database)
 	upstreamStore := upstreampg.New(database)
 	credentialStore := credentialpg.New(database)
+	bucketStore := bucketpg.New(database)
 
 	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug())
 	if err != nil {
@@ -183,6 +186,40 @@ func TestPlatformIntegration(t *testing.T) {
 		t.Fatalf("DeleteCredential: %v", err)
 	}
 	if _, err := credentialStore.GetCredential(ctx, tenant.ID, "npm", ""); !errors.Is(err, credential.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound after delete, got %v", err)
+	}
+
+	// A tenant's bucket round-trips through the store, and external_id
+	// survives an update — see bucket.Store.SetBucket's doc on why it's
+	// deliberately excluded from the upsert's Set(...) chain.
+	if _, err := bucketStore.GetBucket(ctx, tenant.ID); !errors.Is(err, bucket.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound before any bucket is configured, got %v", err)
+	}
+	b1, err := bucketStore.SetBucket(ctx, tenant.ID, "acme-cache", "us-east-1", "arn:aws:iam::123456789012:role/acme-cachegate")
+	if err != nil {
+		t.Fatalf("SetBucket: %v", err)
+	}
+	if b1.ExternalID == "" {
+		t.Fatal("expected SetBucket to generate an external_id")
+	}
+	b2, err := bucketStore.SetBucket(ctx, tenant.ID, "acme-cache-renamed", "us-west-2", "arn:aws:iam::123456789012:role/acme-cachegate")
+	if err != nil {
+		t.Fatalf("SetBucket (update): %v", err)
+	}
+	if b2.ExternalID != b1.ExternalID {
+		t.Fatalf("expected external_id to survive an update, got %q, want %q", b2.ExternalID, b1.ExternalID)
+	}
+	if b2.Bucket != "acme-cache-renamed" || b2.Region != "us-west-2" {
+		t.Fatalf("expected bucket/region to update, got %+v", b2)
+	}
+	got2, err := bucketStore.GetBucket(ctx, tenant.ID)
+	if err != nil || got2 != b2 {
+		t.Fatalf("GetBucket: %v, %+v", err, got2)
+	}
+	if err := bucketStore.DeleteBucket(ctx, tenant.ID); err != nil {
+		t.Fatalf("DeleteBucket: %v", err)
+	}
+	if _, err := bucketStore.GetBucket(ctx, tenant.ID); !errors.Is(err, bucket.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound after delete, got %v", err)
 	}
 }
