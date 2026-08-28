@@ -12,10 +12,10 @@ make run
 ```
 
 On first run against an empty database, the server logs a one-time admin
-token and the tenant it belongs to:
+token and the organization/tenant it belongs to:
 
 ```json
-{"msg":"bootstrapped default tenant ...", "tenant_id":"...", "admin_token":"cg_..."}
+{"msg":"bootstrapped default organization/tenant ...", "organization_id":"...", "tenant_id":"...", "admin_token":"cg_..."}
 ```
 
 Export the token for the ecosystem folders to use:

@@ -1,13 +1,21 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/registry"
+	ociregistry "github.com/therealgambo/cachegate/internal/registry/oci"
+	"github.com/therealgambo/cachegate/internal/upstream"
 )
 
 // withOCIAuth requires a bearer token — the only scheme cachegate's own
@@ -32,33 +40,97 @@ const ociAcceptManifests = "application/vnd.oci.image.manifest.v1+json, " +
 	"application/vnd.docker.distribution.manifest.v2+json, " +
 	"application/vnd.docker.distribution.manifest.list.v2+json, */*"
 
-// NewOCIMirrorRouter builds the HTTP handler for one configured OCI
-// mirror (config.OCIMirror), serving the distribution-spec API at its own
-// root — "/v2/...", with no path prefix. This is not a stylistic choice:
-// real docker/helm clients only ever address "<host>/v2/..." literally,
-// with no concept of a path prefix before "/v2/", so a mirror's routes
-// have to live at that mirror's own dedicated address (cmd/cachegate
-// gives each configured mirror its own listening port) rather than
-// sharing the main router the way every other ecosystem does. See
-// the architecture doc's design decisions for what the previous
-// path-prefixed design got wrong (both unreachable by real clients, and
-// an SSRF hole — the registry host came from the request path itself).
-//
-// ecosystem is both the registry.Adapter name this mirror's cache-through
-// fetches route to and the label usage is recorded under (an operator's
-// own choice — see config.OCIMirror.Name). upstream is the fixed registry
-// host live-proxied (tag-addressed manifest, tags/list) requests go to.
-func NewOCIMirrorRouter(ecosystem, upstream string, deps Deps) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v2/{path...}", withOCIAuth(deps.Tokens, ociMirrorHandler(ecosystem, upstream, deps)))
-	return mux
+// upstreamCacheTTL bounds how stale a hostname→upstream lookup can be —
+// short enough that a newly created/deleted upstream (internal/api's admin
+// endpoints) takes effect quickly, long enough to spare a DB round trip on
+// every OCI request. Not a full invalidation design; that isn't needed yet.
+const upstreamCacheTTL = 30 * time.Second
+
+// upstreamCache is a short-TTL read-through cache over upstream.Store.
+type upstreamCache struct {
+	store upstream.Store
+
+	mu      sync.Mutex
+	entries map[string]cachedUpstream
 }
 
-func ociMirrorHandler(ecosystem, upstream string, deps Deps) http.HandlerFunc {
-	base := "https://" + upstream
+type cachedUpstream struct {
+	upstream  upstream.Upstream
+	found     bool
+	expiresAt time.Time
+}
+
+func newUpstreamCache(store upstream.Store) *upstreamCache {
+	return &upstreamCache{store: store, entries: make(map[string]cachedUpstream)}
+}
+
+func (c *upstreamCache) get(ctx context.Context, hostname string) (upstream.Upstream, bool) {
+	c.mu.Lock()
+	entry, ok := c.entries[hostname]
+	c.mu.Unlock()
+	if ok && time.Now().Before(entry.expiresAt) {
+		return entry.upstream, entry.found
+	}
+
+	up, err := c.store.GetUpstreamByHostname(ctx, hostname)
+	found := err == nil
+	if err != nil && !errors.Is(err, upstream.ErrNotFound) {
+		slog.ErrorContext(ctx, "upstream lookup failed", "hostname", hostname, "err", err)
+	}
+
+	c.mu.Lock()
+	c.entries[hostname] = cachedUpstream{upstream: up, found: found, expiresAt: time.Now().Add(upstreamCacheTTL)}
+	c.mu.Unlock()
+
+	return up, found
+}
+
+// NewHostRouter wraps fallback with hostname-dispatched OCI mirror
+// routing: a request whose Host header matches a tenant-configured
+// upstream.Store hostname is served the OCI distribution-spec API for
+// that tenant's upstream directly; anything else falls through to
+// fallback untouched. One listener, same TLS cert as everything else —
+// real docker/helm clients only ever address "<host>/v2/..." literally,
+// with no concept of a path prefix before "/v2/", so each tenant's
+// configured upstream needs its own hostname rather than a route on the
+// shared mux. See the architecture doc for why this replaced the earlier
+// port-per-mirror design.
+func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
+	cache := newUpstreamCache(deps.Upstreams)
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+
+		up, ok := cache.get(r.Context(), host)
+		if !ok {
+			fallback.ServeHTTP(w, r)
+			return
+		}
+
+		withOCIAuth(deps.Tokens, ociMirrorHandler(up.Ecosystem, up.UpstreamHost, deps))(w, r)
+	})
+}
+
+// ociAdapterFactory constructs the registry.Adapter used for the cached
+// (digest-addressed) path. A package-level var so tests can substitute a
+// fake without a network dependency — see oci_test.go.
+var ociAdapterFactory = func(ecosystem, upstreamHost string) registry.Adapter {
+	return ociregistry.New(ecosystem, upstreamHost)
+}
+
+func ociMirrorHandler(ecosystem, upstreamHost string, deps Deps) http.HandlerFunc {
+	base := "https://" + upstreamHost
+	adapter := ociAdapterFactory(ecosystem, upstreamHost)
 
 	return func(w http.ResponseWriter, r *http.Request) {
-		path := r.PathValue("path")
+		if r.Method != http.MethodGet || !strings.HasPrefix(r.URL.Path, "/v2/") {
+			http.NotFound(w, r)
+			return
+		}
+		path := strings.TrimPrefix(r.URL.Path, "/v2/")
 
 		parsed, ok := ociParsePath(path)
 		if !ok {
@@ -83,11 +155,11 @@ func ociMirrorHandler(ecosystem, upstream string, deps Deps) http.HandlerFunc {
 				// bare digest, not by absolute URL, so nothing in the body
 				// needs rewriting to route back through cachegate the way
 				// npm's tarball URLs do.
-				serveArtifact(w, r, deps, registry.Artifact{
+				serveArtifactWithAdapter(w, r, deps, registry.Artifact{
 					Ecosystem: ecosystem,
 					Name:      parsed.repo,
 					Path:      "manifests/" + parsed.ref,
-				})
+				}, adapter)
 				return
 			}
 			// Tag-addressed manifests are mutable (a tag can be
@@ -96,11 +168,11 @@ func ociMirrorHandler(ecosystem, upstream string, deps Deps) http.HandlerFunc {
 
 		case ociKindBlobs:
 			// Blobs are always digest-addressed and therefore immutable.
-			serveArtifact(w, r, deps, registry.Artifact{
+			serveArtifactWithAdapter(w, r, deps, registry.Artifact{
 				Ecosystem: ecosystem,
 				Name:      parsed.repo,
 				Path:      "blobs/" + parsed.ref,
-			})
+			}, adapter)
 		}
 	}
 }
@@ -123,10 +195,9 @@ type ociParsedPath struct {
 }
 
 // ociParsePath parses the portion of an OCI request path after "/v2/".
-// path never has a leading slash (it comes from an {...} wildcard
-// PathValue). Repo names can contain slashes, so this looks for the
-// rightmost "/manifests/" or "/blobs/" separator rather than splitting on
-// the first slash.
+// path never has a leading slash. Repo names can contain slashes, so this
+// looks for the rightmost "/manifests/" or "/blobs/" separator rather than
+// splitting on the first slash.
 func ociParsePath(path string) (ociParsedPath, bool) {
 	if path == "" {
 		return ociParsedPath{kind: ociKindProbe}, true

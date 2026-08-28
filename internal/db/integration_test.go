@@ -11,8 +11,10 @@ import (
 	"github.com/therealgambo/cachegate/internal/auth"
 	authpg "github.com/therealgambo/cachegate/internal/auth/postgres"
 	"github.com/therealgambo/cachegate/internal/db"
+	orgpg "github.com/therealgambo/cachegate/internal/org/postgres"
 	"github.com/therealgambo/cachegate/internal/tenancy"
 	tenancypg "github.com/therealgambo/cachegate/internal/tenancy/postgres"
+	upstreampg "github.com/therealgambo/cachegate/internal/upstream/postgres"
 	usagepg "github.com/therealgambo/cachegate/internal/usage/postgres"
 )
 
@@ -37,11 +39,17 @@ func TestPlatformIntegration(t *testing.T) {
 		t.Fatalf("migrate: %v", err)
 	}
 
+	orgStore := orgpg.New(database)
 	tenancyStore := tenancypg.New(database)
 	tokenStore := authpg.New(database)
 	usageStore := usagepg.New(database)
+	upstreamStore := upstreampg.New(database)
 
-	tenant, err := tenancyStore.CreateTenant(ctx, "Acme", uniqueSlug())
+	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug())
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Acme", uniqueSlug())
 	if err != nil {
 		t.Fatalf("CreateTenant: %v", err)
 	}
@@ -75,6 +83,9 @@ func TestPlatformIntegration(t *testing.T) {
 	if principal.TenantID != tenant.ID || principal.ProjectID != project.ID || principal.Role != tenancy.RoleAdmin {
 		t.Fatalf("unexpected principal: %+v", principal)
 	}
+	if principal.OrganizationID != organization.ID {
+		t.Fatalf("expected VerifyToken to resolve OrganizationID via the tenants join, got %q, want %q", principal.OrganizationID, organization.ID)
+	}
 
 	if err := tokenStore.RevokeToken(ctx, tenant.ID, token.ID); err != nil {
 		t.Fatalf("RevokeToken: %v", err)
@@ -100,6 +111,34 @@ func TestPlatformIntegration(t *testing.T) {
 	c := counters[0]
 	if c.Ecosystem != "npm" || c.RequestCount != 2 || c.CacheHitCount != 1 || c.BytesServed != 1536 {
 		t.Fatalf("unexpected counters: %+v", c)
+	}
+
+	// Organization settings override the tenant's own on conflict.
+	if err := tenancyStore.SetTenantSettings(ctx, tenant.ID, map[string]any{"max_blob_mb": float64(500)}); err != nil {
+		t.Fatalf("SetTenantSettings: %v", err)
+	}
+	if err := orgStore.SetSettings(ctx, organization.ID, map[string]any{"max_blob_mb": float64(100)}); err != nil {
+		t.Fatalf("SetSettings: %v", err)
+	}
+	effective, err := tenancy.EffectiveSettings(ctx, tenancyStore, orgStore, tenant.ID)
+	if err != nil {
+		t.Fatalf("EffectiveSettings: %v", err)
+	}
+	if effective["max_blob_mb"] != float64(100) {
+		t.Fatalf("expected the organization's setting to win, got %+v", effective)
+	}
+
+	// A tenant-configured OCI upstream round-trips through the store.
+	up, err := upstreamStore.CreateUpstream(ctx, tenant.ID, "docker-hub", "acme-docker."+uniqueSlug()+".test", "registry-1.docker.io", "docker")
+	if err != nil {
+		t.Fatalf("CreateUpstream: %v", err)
+	}
+	got, err := upstreamStore.GetUpstreamByHostname(ctx, up.Hostname)
+	if err != nil || got.ID != up.ID {
+		t.Fatalf("GetUpstreamByHostname: %v, %+v", err, got)
+	}
+	if err := upstreamStore.DeleteUpstream(ctx, tenant.ID, up.ID); err != nil {
+		t.Fatalf("DeleteUpstream: %v", err)
 	}
 }
 

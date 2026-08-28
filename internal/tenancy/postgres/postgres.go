@@ -23,8 +23,8 @@ func New(database *bun.DB) *Store {
 	return &Store{db: database}
 }
 
-func (s *Store) CreateTenant(ctx context.Context, name, slug string) (tenancy.Tenant, error) {
-	row := &dbTenant{Name: name, Slug: slug}
+func (s *Store) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
+	row := &dbTenant{OrganizationID: organizationID, Name: name, Slug: slug}
 	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 		return tenancy.Tenant{}, err
 	}
@@ -45,6 +45,14 @@ func (s *Store) GetTenant(ctx context.Context, id string) (tenancy.Tenant, error
 
 func (s *Store) CountTenants(ctx context.Context) (int, error) {
 	return s.db.NewSelect().Model((*dbTenant)(nil)).Count(ctx)
+}
+
+func (s *Store) SetTenantSettings(ctx context.Context, id string, settings map[string]any) error {
+	_, err := s.db.NewUpdate().Model((*dbTenant)(nil)).
+		Set("settings = ?", settings).
+		Where("id = ?", id).
+		Exec(ctx)
+	return err
 }
 
 func (s *Store) CreateProject(ctx context.Context, tenantID, name, slug string) (tenancy.Project, error) {

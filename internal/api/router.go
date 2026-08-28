@@ -7,18 +7,22 @@ import (
 
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/cache"
+	"github.com/therealgambo/cachegate/internal/org"
 	"github.com/therealgambo/cachegate/internal/registry"
 	"github.com/therealgambo/cachegate/internal/tenancy"
+	"github.com/therealgambo/cachegate/internal/upstream"
 	"github.com/therealgambo/cachegate/internal/usage"
 )
 
 // Deps holds every dependency the API layer routes requests to.
 type Deps struct {
-	Registry *registry.Manager
-	Gateway  *cache.Gateway
-	Tokens   auth.TokenStore
-	Tenancy  tenancy.Store
-	Usage    usage.Store
+	Registry  *registry.Manager
+	Gateway   *cache.Gateway
+	Tokens    auth.TokenStore
+	Tenancy   tenancy.Store
+	Org       org.Store
+	Upstreams upstream.Store
+	Usage     usage.Store
 }
 
 // NewRouter builds the top-level HTTP handler for the cachegate API.
@@ -46,11 +50,11 @@ func NewRouter(deps Deps) http.Handler {
 	// Maven — see maven.go.
 	mux.HandleFunc("GET /maven/{path...}", withMavenAuth(deps.Tokens, mavenHandler(deps)))
 
-	// Docker/OCI + Helm are NOT here — see oci.go's NewOCIMirrorRouter doc
+	// Docker/OCI + Helm are NOT here — see oci.go's NewHostRouter doc
 	// comment. Real OCI clients only ever address "<host>/v2/..." with no
-	// path prefix, so each configured mirror gets its own router on its
-	// own dedicated port instead (wired up in cmd/cachegate/main.go), not
-	// a route on this shared mux.
+	// path prefix, so tenant-configured upstreams are dispatched by Host
+	// header ahead of this mux (wired up in cmd/cachegate/main.go), not a
+	// route on it.
 
 	// Terraform (providers + modules) — see terraform.go's doc comment.
 	mux.HandleFunc("GET /.well-known/terraform.json", terraformDiscoveryHandler)
@@ -66,6 +70,22 @@ func NewRouter(deps Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/tenants/{tenantID}/tokens", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, createTokenHandler(deps))))
 	mux.HandleFunc("DELETE /api/v1/tenants/{tenantID}/tokens/{tokenID}", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, revokeTokenHandler(deps))))
 	mux.HandleFunc("GET /api/v1/tenants/{tenantID}/usage", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleReadOnly, tenantUsageHandler(deps))))
+
+	// Organization/tenant hierarchy + settings overrides — see
+	// internal/org, tenancy.EffectiveSettings and the architecture doc.
+	// Organization creation itself stays bootstrap-only, same as tenant
+	// creation was before this — see cmd/cachegate/main.go's bootstrap.
+	mux.HandleFunc("POST /api/v1/organizations/{orgID}/tenants", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, createOrgTenantHandler(deps))))
+	mux.HandleFunc("GET /api/v1/organizations/{orgID}/settings", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleReadOnly, getOrgSettingsHandler(deps))))
+	mux.HandleFunc("PUT /api/v1/organizations/{orgID}/settings", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, putOrgSettingsHandler(deps))))
+	mux.HandleFunc("GET /api/v1/tenants/{tenantID}/settings", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleReadOnly, getTenantSettingsHandler(deps))))
+	mux.HandleFunc("PUT /api/v1/tenants/{tenantID}/settings", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, putTenantSettingsHandler(deps))))
+
+	// Tenant-configured OCI upstreams — CRUD only; dispatch is
+	// hostname-based via NewHostRouter, not a route on this mux.
+	mux.HandleFunc("POST /api/v1/tenants/{tenantID}/upstreams", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, createUpstreamHandler(deps))))
+	mux.HandleFunc("GET /api/v1/tenants/{tenantID}/upstreams", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleReadOnly, listUpstreamsHandler(deps))))
+	mux.HandleFunc("DELETE /api/v1/tenants/{tenantID}/upstreams/{upstreamID}", withAdminAuth(deps.Tokens, requireRole(tenancy.RoleAdmin, deleteUpstreamHandler(deps))))
 
 	return mux
 }

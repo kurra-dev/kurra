@@ -38,6 +38,30 @@ func serveArtifact(w http.ResponseWriter, r *http.Request, deps Deps, art regist
 	}
 }
 
+// serveArtifactWithAdapter is like serveArtifact, but fetches through a
+// specific adapter rather than Registry's static ecosystem lookup — see
+// cache.Gateway.FetchWithAdapter.
+func serveArtifactWithAdapter(w http.ResponseWriter, r *http.Request, deps Deps, art registry.Artifact, adapter registry.Adapter) {
+	principal := principalFrom(r)
+
+	rc, hit, err := deps.Gateway.FetchWithAdapter(r.Context(), principal, art, adapter)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "artifact fetch failed", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)
+		http.Error(w, "fetch failed", http.StatusBadGateway)
+		return
+	}
+	defer rc.Close()
+
+	n, copyErr := io.Copy(w, rc)
+	if copyErr != nil {
+		slog.WarnContext(r.Context(), "artifact copy interrupted", "ecosystem", art.Ecosystem, "name", art.Name, "err", copyErr)
+	}
+
+	if err := deps.Usage.RecordRequest(r.Context(), principal.TenantID, principal.ProjectID, art.Ecosystem, n, hit); err != nil {
+		slog.WarnContext(r.Context(), "usage record failed", "err", err)
+	}
+}
+
 // selfBaseURL reconstructs this server's own base URL, for rewriting
 // upstream metadata to point back at cachegate.
 func selfBaseURL(r *http.Request) string {

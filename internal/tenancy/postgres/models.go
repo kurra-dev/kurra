@@ -14,14 +14,25 @@ import (
 type dbTenant struct {
 	bun.BaseModel `bun:"table:tenants,alias:t"`
 
-	ID        string    `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
-	Name      string    `bun:"name,notnull"`
-	Slug      string    `bun:"slug,notnull"`
-	CreatedAt time.Time `bun:"created_at,notnull,default:now()"`
+	ID             string         `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	OrganizationID string         `bun:"organization_id,notnull"`
+	Name           string         `bun:"name,notnull"`
+	Slug           string         `bun:"slug,notnull"`
+	MaxUpstreams   int            `bun:"max_upstreams,notnull"`
+	Settings       map[string]any `bun:"settings,type:jsonb"`
+	CreatedAt      time.Time      `bun:"created_at,notnull,default:now()"`
 }
 
 func (t dbTenant) toDomain() tenancy.Tenant {
-	return tenancy.Tenant{ID: t.ID, Name: t.Name, Slug: t.Slug, CreatedAt: t.CreatedAt}
+	return tenancy.Tenant{
+		ID:             t.ID,
+		OrganizationID: t.OrganizationID,
+		Name:           t.Name,
+		Slug:           t.Slug,
+		MaxUpstreams:   t.MaxUpstreams,
+		Settings:       t.Settings,
+		CreatedAt:      t.CreatedAt,
+	}
 }
 
 type dbProject struct {

@@ -68,6 +68,16 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 		return auth.Principal{}, err
 	}
 
+	// Resolved via a join against tenants rather than duplicated onto
+	// api_tokens itself — avoids drift if a tenant's org ever changed.
+	var organizationID string
+	if err := s.db.NewSelect().Table("tenants").
+		Column("organization_id").
+		Where("id = ?", row.TenantID).
+		Scan(ctx, &organizationID); err != nil {
+		return auth.Principal{}, err
+	}
+
 	// Best-effort; a failure here shouldn't fail a request that already
 	// authenticated successfully.
 	_, _ = s.db.NewUpdate().Model((*apiToken)(nil)).
@@ -76,10 +86,11 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 		Exec(ctx)
 
 	return auth.Principal{
-		TenantID:  row.TenantID,
-		ProjectID: strVal(row.ProjectID),
-		UserID:    strVal(row.CreatedBy),
-		Role:      row.Role,
+		TenantID:       row.TenantID,
+		OrganizationID: organizationID,
+		ProjectID:      strVal(row.ProjectID),
+		UserID:         strVal(row.CreatedBy),
+		Role:           row.Role,
 	}, nil
 }
 

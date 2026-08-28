@@ -15,18 +15,20 @@ import (
 	"github.com/therealgambo/cachegate/internal/cache"
 	"github.com/therealgambo/cachegate/internal/config"
 	"github.com/therealgambo/cachegate/internal/db"
+	"github.com/therealgambo/cachegate/internal/org"
+	orgpg "github.com/therealgambo/cachegate/internal/org/postgres"
 	"github.com/therealgambo/cachegate/internal/registry"
 	"github.com/therealgambo/cachegate/internal/registry/cargo"
 	"github.com/therealgambo/cachegate/internal/registry/gomod"
 	"github.com/therealgambo/cachegate/internal/registry/maven"
 	"github.com/therealgambo/cachegate/internal/registry/npm"
 	"github.com/therealgambo/cachegate/internal/registry/nuget"
-	"github.com/therealgambo/cachegate/internal/registry/oci"
 	"github.com/therealgambo/cachegate/internal/registry/pypi"
 	"github.com/therealgambo/cachegate/internal/registry/terraform"
 	"github.com/therealgambo/cachegate/internal/storage/localfs"
 	"github.com/therealgambo/cachegate/internal/tenancy"
 	tenancypg "github.com/therealgambo/cachegate/internal/tenancy/postgres"
+	upstreampg "github.com/therealgambo/cachegate/internal/upstream/postgres"
 	usagepg "github.com/therealgambo/cachegate/internal/usage/postgres"
 )
 
@@ -53,11 +55,6 @@ func main() {
 		log.Fatalf("init storage: %v", err)
 	}
 
-	ociMirrors, err := config.ParseOCIMirrors(cfg.OCIMirrors)
-	if err != nil {
-		log.Fatalf("parse CACHEGATE_OCI_MIRRORS: %v", err)
-	}
-
 	reg := registry.NewManager()
 	reg.Register(npm.New())
 	reg.Register(pypi.New())
@@ -66,9 +63,10 @@ func main() {
 	reg.Register(cargo.New())
 	reg.Register(maven.New())
 	reg.Register(terraform.New())
-	for _, m := range ociMirrors {
-		reg.Register(oci.New(m.Name, m.Upstream))
-	}
+	// Docker/OCI + Helm are NOT registered here — each tenant defines its
+	// own upstream via the admin API, dispatched by hostname at request
+	// time (internal/api's NewHostRouter), not a fixed set an operator
+	// configures at startup. See internal/upstream and the architecture doc.
 
 	if cfg.URLSigningKey != "" {
 		// Normalize to a fixed-length key regardless of what the operator
@@ -81,28 +79,32 @@ func main() {
 			"won't be able to verify URLs issued by each other")
 	}
 
+	orgStore := orgpg.New(database)
 	tenancyStore := tenancypg.New(database)
 	tokenStore := authpg.New(database)
 	usageStore := usagepg.New(database)
+	upstreamStore := upstreampg.New(database)
 	gateway := cache.New(reg, store)
 
-	if err := bootstrap(ctx, tenancyStore, tokenStore); err != nil {
+	if err := bootstrap(ctx, orgStore, tenancyStore, tokenStore); err != nil {
 		log.Fatalf("bootstrap: %v", err)
 	}
 
 	deps := api.Deps{
-		Registry: reg,
-		Gateway:  gateway,
-		Tokens:   tokenStore,
-		Tenancy:  tenancyStore,
-		Usage:    usageStore,
+		Registry:  reg,
+		Gateway:   gateway,
+		Tokens:    tokenStore,
+		Tenancy:   tenancyStore,
+		Org:       orgStore,
+		Upstreams: upstreamStore,
+		Usage:     usageStore,
 	}
 
-	for _, m := range ociMirrors {
-		go serveOCIMirror(m, cfg, deps)
-	}
-
-	router := api.NewRouter(deps)
+	// NewHostRouter dispatches by Host header ahead of the main mux: a
+	// request whose Host matches a tenant-configured OCI upstream is
+	// served the distribution-spec API directly; everything else falls
+	// through to api.NewRouter. One listener, one TLS cert.
+	router := api.NewHostRouter(deps, api.NewRouter(deps))
 
 	if cfg.TLSCertFile != "" && cfg.TLSKeyFile != "" {
 		slog.Info("starting cachegate", "addr", cfg.Addr, "env", cfg.Environment, "tls", true)
@@ -118,26 +120,9 @@ func main() {
 	}
 }
 
-// serveOCIMirror runs one configured OCI mirror's dedicated listener —
-// see api.NewOCIMirrorRouter's doc comment for why each mirror needs its
-// own address rather than a route on the shared router. Uses the same
-// TLS config as the main listener, if any. Runs until the process exits;
-// a bind failure here is as fatal as one on the main listener.
-func serveOCIMirror(m config.OCIMirror, cfg config.Config, deps api.Deps) {
-	router := api.NewOCIMirrorRouter(m.Name, m.Upstream, deps)
-
-	if cfg.TLSCertFile != "" && cfg.TLSKeyFile != "" {
-		slog.Info("starting oci mirror", "name", m.Name, "addr", m.Addr, "upstream", m.Upstream, "tls", true)
-		log.Fatal(http.ListenAndServeTLS(m.Addr, cfg.TLSCertFile, cfg.TLSKeyFile, router))
-	}
-
-	slog.Info("starting oci mirror", "name", m.Name, "addr", m.Addr, "upstream", m.Upstream, "tls", false)
-	log.Fatal(http.ListenAndServe(m.Addr, router))
-}
-
-// bootstrap creates a default tenant/project/admin token on first run
-// against an empty database. See the architecture doc.
-func bootstrap(ctx context.Context, tenancyStore tenancy.Store, tokenStore auth.TokenStore) error {
+// bootstrap creates a default organization/tenant/project/admin token on
+// first run against an empty database. See the architecture doc.
+func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Store, tokenStore auth.TokenStore) error {
 	count, err := tenancyStore.CountTenants(ctx)
 	if err != nil {
 		return err
@@ -146,7 +131,11 @@ func bootstrap(ctx context.Context, tenancyStore tenancy.Store, tokenStore auth.
 		return nil
 	}
 
-	tenant, err := tenancyStore.CreateTenant(ctx, "Default", "default")
+	organization, err := orgStore.CreateOrganization(ctx, "Default", "default")
+	if err != nil {
+		return err
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Default", "default")
 	if err != nil {
 		return err
 	}
@@ -159,7 +148,8 @@ func bootstrap(ctx context.Context, tenancyStore tenancy.Store, tokenStore auth.
 		return err
 	}
 
-	slog.Info("bootstrapped default tenant — save this token, it will not be shown again",
+	slog.Info("bootstrapped default organization/tenant — save this token, it will not be shown again",
+		"organization_id", organization.ID,
 		"tenant_id", tenant.ID,
 		"project_id", project.ID,
 		"admin_token", token.Plaintext,

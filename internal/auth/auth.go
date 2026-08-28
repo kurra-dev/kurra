@@ -24,10 +24,11 @@ var ErrInvalidToken = errors.New("auth: invalid or revoked token")
 // Principal is the authenticated identity attached to a request's context
 // after a successful token verification.
 type Principal struct {
-	TenantID  string
-	ProjectID string // empty means the token is tenant-wide
-	UserID    string // empty for tokens not attributed to a user (e.g. the bootstrap token)
-	Role      tenancy.Role
+	TenantID       string
+	OrganizationID string // resolved via a join at VerifyToken time, not stored on the token itself
+	ProjectID      string // empty means the token is tenant-wide
+	UserID         string // empty for tokens not attributed to a user (e.g. the bootstrap token)
+	Role           tenancy.Role
 }
 
 // Token is an issued API token. Plaintext is only ever populated by

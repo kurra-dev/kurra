@@ -33,3 +33,15 @@ func sameTenant(w http.ResponseWriter, r *http.Request, tenantID string) bool {
 	}
 	return true
 }
+
+// sameOrg reports whether the principal's tenant belongs to
+// organizationID, writing a 403 and returning false if not. There's no
+// separate org-level role system yet — any admin token for a tenant within
+// the organization can act on it, same posture as tenant-scoped RBAC today.
+func sameOrg(w http.ResponseWriter, r *http.Request, organizationID string) bool {
+	if principalFrom(r).OrganizationID != organizationID {
+		http.Error(w, "organization mismatch", http.StatusForbidden)
+		return false
+	}
+	return true
+}

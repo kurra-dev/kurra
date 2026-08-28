@@ -1,0 +1,41 @@
+// Package upstream is a tenant's configured OCI upstream registry mirror —
+// what replaced the operator-set CACHEGATE_OCI_MIRRORS env var: a
+// customer defines their own upstreams, each on its own hostname (real
+// docker/helm clients require literal "<host>/v2/..." addressing, so
+// there's no other way to make many tenants' mirrors independently
+// reachable). See the architecture doc.
+//
+// Deliberately OCI-specific for now — no other ecosystem has OCI's
+// per-request-addressing constraint that forces this shape, so there's no
+// need yet to generalize this into a cross-ecosystem "tenant upstream"
+// concept.
+package upstream
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// ErrNotFound is returned by Store lookups when the requested row doesn't
+// exist.
+var ErrNotFound = errors.New("upstream: not found")
+
+// Upstream is one tenant-configured OCI mirror.
+type Upstream struct {
+	ID           string
+	TenantID     string
+	Name         string
+	Hostname     string // the full hostname clients connect to; unique
+	UpstreamHost string // the real registry, e.g. "registry-1.docker.io"
+	Ecosystem    string // "docker" or "helm" — registry.Adapter name / usage label
+	CreatedAt    time.Time
+}
+
+// Store persists tenant-configured upstreams.
+type Store interface {
+	CreateUpstream(ctx context.Context, tenantID, name, hostname, upstreamHost, ecosystem string) (Upstream, error)
+	GetUpstreamByHostname(ctx context.Context, hostname string) (Upstream, error)
+	ListUpstreams(ctx context.Context, tenantID string) ([]Upstream, error)
+	DeleteUpstream(ctx context.Context, tenantID, id string) error
+}
