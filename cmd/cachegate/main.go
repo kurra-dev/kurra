@@ -4,10 +4,14 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"log"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/therealgambo/cachegate/internal/api"
 	"github.com/therealgambo/cachegate/internal/auth"
@@ -34,13 +38,26 @@ import (
 	usagepg "github.com/therealgambo/cachegate/internal/usage/postgres"
 )
 
+// shutdownTimeout bounds how long a SIGINT/SIGTERM waits for in-flight
+// requests to drain before the listener is forced closed. Comfortably
+// above any single upstream fetch cachegate itself is likely to be
+// mid-way through (see internal/cache's rate limiter/timeouts), short
+// enough that an orchestrator's own termination grace period (Kubernetes'
+// default is 30s) doesn't get eaten entirely by cachegate waiting on its
+// own drain.
+const shutdownTimeout = 20 * time.Second
+
 func main() {
 	cfg := config.Load()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
-	ctx := context.Background()
+	// ctx is canceled on SIGINT/SIGTERM — covers startup (a slow migration
+	// can be interrupted too, not just the server loop below) through to
+	// the graceful-shutdown trigger.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	database, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -134,17 +151,45 @@ func main() {
 	// through to api.NewRouter. One listener, one TLS cert.
 	router := api.NewHostRouter(deps, api.NewRouter(deps))
 
-	if cfg.TLSCertFile != "" && cfg.TLSKeyFile != "" {
-		slog.Info("starting cachegate", "addr", cfg.Addr, "env", cfg.Environment, "tls", true)
-		if err := http.ListenAndServeTLS(cfg.Addr, cfg.TLSCertFile, cfg.TLSKeyFile, router); err != nil {
-			log.Fatal(err)
-		}
-		return
-	}
+	tlsEnabled := cfg.TLSCertFile != "" && cfg.TLSKeyFile != ""
+	server := &http.Server{Addr: cfg.Addr, Handler: router}
 
-	slog.Info("starting cachegate", "addr", cfg.Addr, "env", cfg.Environment, "tls", false)
-	if err := http.ListenAndServe(cfg.Addr, router); err != nil {
-		log.Fatal(err)
+	serveErr := make(chan error, 1)
+	go func() {
+		slog.Info("starting cachegate", "addr", cfg.Addr, "env", cfg.Environment, "tls", tlsEnabled)
+		var err error
+		if tlsEnabled {
+			err = server.ListenAndServeTLS(cfg.TLSCertFile, cfg.TLSKeyFile)
+		} else {
+			err = server.ListenAndServe()
+		}
+		// ErrServerClosed is Shutdown's/Close's normal signal that the
+		// listener is done, not a real failure — see below.
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serveErr <- err
+			return
+		}
+		serveErr <- nil
+	}()
+
+	select {
+	case err := <-serveErr:
+		if err != nil {
+			log.Fatalf("serve: %v", err)
+		}
+	case <-ctx.Done():
+		stop() // restore default signal handling — a second SIGINT/SIGTERM forces an immediate exit rather than waiting out the drain below.
+		slog.Info("shutdown signal received, draining in-flight requests", "timeout", shutdownTimeout)
+
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			slog.Error("graceful shutdown timed out, forcing remaining connections closed", "err", err)
+			server.Close()
+		} else {
+			slog.Info("cachegate stopped cleanly")
+		}
+		<-serveErr // wait for the ListenAndServe(TLS) goroutine to actually return
 	}
 }
 

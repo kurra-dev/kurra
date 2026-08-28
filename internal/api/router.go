@@ -43,22 +43,31 @@ func init() {
 func NewRouter(deps Deps) http.Handler {
 	engine := gin.New()
 	engine.HandleMethodNotAllowed = true
-	engine.Use(gin.Recovery())
+	// requestLogger outermost so it still logs the final status of a
+	// request gin.Recovery() had to step in for.
+	engine.Use(requestLogger(), gin.Recovery())
 
 	engine.GET("/healthz", handleHealth)
 
 	// Ecosystem routes — each ecosystem owns its own auth wrapper (see
 	// auth_middleware.go), scoped to the scheme its real tooling sends.
+	// Grouped by path prefix where an ecosystem has more than one route;
+	// a single-route ecosystem (npm, go, cargo, maven) stays a direct
+	// registration — a group of one buys nothing.
 	engine.GET("/npm/*pkg", withNpmAuth(deps.Tokens), npmHandler(deps))
-	engine.GET("/pypi/simple/:name/", withPypiAuth(deps.Tokens), pypiSimpleHandler(deps))
-	engine.GET("/pypi/files/:name/*path", withPypiAuth(deps.Tokens), pypiFileHandler(deps))
-	engine.GET("/nuget/v3/index.json", withNugetAuth(deps.Tokens), nugetIndexHandler)
+
+	pypiGroup := engine.Group("/pypi")
+	pypiGroup.GET("/simple/:name/", withPypiAuth(deps.Tokens), pypiSimpleHandler(deps))
+	pypiGroup.GET("/files/:name/*path", withPypiAuth(deps.Tokens), pypiFileHandler(deps))
+
+	nugetGroup := engine.Group("/nuget")
+	nugetGroup.GET("/v3/index.json", withNugetAuth(deps.Tokens), nugetIndexHandler)
 	// :version/:filename registered before the static index.json sibling
 	// below — gin's route tree only resolves a static-vs-param conflict
 	// under the same parent correctly when the param route is inserted
 	// first (verified empirically; reversed order 404s the param route).
-	engine.GET("/nuget/v3-flatcontainer/:id/:version/:filename", withNugetAuth(deps.Tokens), nugetPackageHandler(deps))
-	engine.GET("/nuget/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens), nugetVersionsHandler)
+	nugetGroup.GET("/v3-flatcontainer/:id/:version/:filename", withNugetAuth(deps.Tokens), nugetPackageHandler(deps))
+	nugetGroup.GET("/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens), nugetVersionsHandler)
 
 	// Go modules — see gomod.go's doc comment.
 	engine.GET("/go/*module", withGoAuth(deps.Tokens), goModHandler(deps))
@@ -77,55 +86,73 @@ func NewRouter(deps Deps) http.Handler {
 	// a route on it.
 
 	// Terraform (providers + modules) — see terraform.go's doc comment.
-	// The three /oauth/terraform/... routes implement `terraform
-	// login`/`tofu login` — see terraform_oauth.go's package doc. No
-	// revoke/logout route: the token this flow issues is an ordinary
-	// auth.Token, revoked the same way any other token is (DELETE
+	engine.GET("/.well-known/terraform.json", terraformDiscoveryHandler)
+
+	// The three routes below implement `terraform login`/`tofu login` —
+	// see terraform_oauth.go's package doc. No revoke/logout route: the
+	// token this flow issues is an ordinary auth.Token, revoked the same
+	// way any other token is (DELETE
 	// /api/v1/tenants/{tenantID}/tokens/{tokenID}), and cachegate has no
 	// server-side session for a logout.v1 URL to end.
-	engine.GET("/.well-known/terraform.json", terraformDiscoveryHandler)
-	engine.GET("/oauth/terraform/authz", terraformAuthzHandler)
-	engine.POST("/oauth/terraform/authz", terraformAuthzApproveHandler(deps))
-	engine.POST("/oauth/terraform/token", terraformTokenHandler(deps))
+	oauthGroup := engine.Group("/oauth/terraform")
+	oauthGroup.GET("/authz", terraformAuthzHandler)
+	oauthGroup.POST("/authz", terraformAuthzApproveHandler(deps))
+	oauthGroup.POST("/token", terraformTokenHandler(deps))
 
-	engine.GET("/terraform/providers/v1/:namespace/:type/versions", withTerraformAuth(deps.Tokens), terraformProviderVersionsHandler)
-	engine.GET("/terraform/providers/v1/:namespace/:type/:version/download/:os/:arch", withTerraformAuth(deps.Tokens), terraformProviderDownloadMetaHandler)
-	// The archive route below is deliberately NOT withTerraformAuth: it
-	// self-authenticates off {enc}'s signed tenant/project — see
+	providersGroup := engine.Group("/terraform/providers/v1")
+	providersGroup.GET("/:namespace/:type/versions", withTerraformAuth(deps.Tokens), terraformProviderVersionsHandler)
+	providersGroup.GET("/:namespace/:type/:version/download/:os/:arch", withTerraformAuth(deps.Tokens), terraformProviderDownloadMetaHandler)
+	// The archive route below is deliberately NOT withTerraformAuth, and
+	// registered after the :namespace-based routes above for the same
+	// route-tree-ordering reason as nuget's group: it self-authenticates
+	// off {enc}'s signed tenant/project — see
 	// terraformProviderArchiveHandler's doc in terraform.go for why.
-	engine.GET("/terraform/providers/v1/archive/:namespace/:type/:version/:os/:arch/:enc", terraformProviderArchiveHandler(deps))
-	engine.GET("/terraform/modules/v1/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens), terraformModuleVersionsHandler)
-	engine.GET("/terraform/modules/v1/:namespace/:name/:system/:version/download", withTerraformAuth(deps.Tokens), terraformModuleDownloadMetaHandler)
-	engine.GET("/terraform/modules/v1/archive/:namespace/:name/:system/:version/:enc", terraformModuleArchiveHandler(deps))
+	providersGroup.GET("/archive/:namespace/:type/:version/:os/:arch/:enc", terraformProviderArchiveHandler(deps))
+
+	modulesGroup := engine.Group("/terraform/modules/v1")
+	modulesGroup.GET("/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens), terraformModuleVersionsHandler)
+	modulesGroup.GET("/:namespace/:name/:system/:version/download", withTerraformAuth(deps.Tokens), terraformModuleDownloadMetaHandler)
+	modulesGroup.GET("/archive/:namespace/:name/:system/:version/:enc", terraformModuleArchiveHandler(deps))
 
 	// Admin API — RBAC-checked, bearer-only (not an ecosystem convention).
-	engine.POST("/api/v1/tenants/:tenantID/projects", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleAdmin), createProjectHandler(deps))
-	engine.POST("/api/v1/tenants/:tenantID/tokens", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleAdmin), createTokenHandler(deps))
-	engine.DELETE("/api/v1/tenants/:tenantID/tokens/:tokenID", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleAdmin), revokeTokenHandler(deps))
-	engine.GET("/api/v1/tenants/:tenantID/usage", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleReadOnly), tenantUsageHandler(deps))
+	// withAdminAuth is shared at the group level since every admin route
+	// uses it; requireRole still varies per route (GET vs. mutating verbs
+	// need a different minimum role on the same resource), so it stays a
+	// per-route middleware rather than also moving to the group.
+	admin := engine.Group("/api/v1", withAdminAuth(deps.Tokens))
 
-	// Organization/tenant hierarchy + settings overrides — see
-	// internal/org, tenancy.EffectiveSettings and the architecture doc.
-	// Organization creation itself stays bootstrap-only, same as tenant
-	// creation was before this — see cmd/cachegate/main.go's bootstrap.
-	engine.POST("/api/v1/organizations/:orgID/tenants", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleAdmin), createOrgTenantHandler(deps))
-	engine.GET("/api/v1/organizations/:orgID/settings", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleReadOnly), getOrgSettingsHandler(deps))
-	engine.PUT("/api/v1/organizations/:orgID/settings", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleAdmin), putOrgSettingsHandler(deps))
-	engine.GET("/api/v1/tenants/:tenantID/settings", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleReadOnly), getTenantSettingsHandler(deps))
-	engine.PUT("/api/v1/tenants/:tenantID/settings", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleAdmin), putTenantSettingsHandler(deps))
+	tenants := admin.Group("/tenants/:tenantID")
+	tenants.POST("/projects", requireRole(tenancy.RoleAdmin), createProjectHandler(deps))
+	tenants.POST("/tokens", requireRole(tenancy.RoleAdmin), createTokenHandler(deps))
+	tenants.DELETE("/tokens/:tokenID", requireRole(tenancy.RoleAdmin), revokeTokenHandler(deps))
+	tenants.GET("/usage", requireRole(tenancy.RoleReadOnly), tenantUsageHandler(deps))
+
+	// Settings overrides — see tenancy.EffectiveSettings and
+	// the architecture doc.
+	tenants.GET("/settings", requireRole(tenancy.RoleReadOnly), getTenantSettingsHandler(deps))
+	tenants.PUT("/settings", requireRole(tenancy.RoleAdmin), putTenantSettingsHandler(deps))
 
 	// Tenant-configured OCI upstreams — CRUD only; dispatch is
 	// hostname-based via NewHostRouter, not a route on this engine.
-	engine.POST("/api/v1/tenants/:tenantID/upstreams", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleAdmin), createUpstreamHandler(deps))
-	engine.GET("/api/v1/tenants/:tenantID/upstreams", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleReadOnly), listUpstreamsHandler(deps))
-	engine.DELETE("/api/v1/tenants/:tenantID/upstreams/:upstreamID", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleAdmin), deleteUpstreamHandler(deps))
+	tenants.POST("/upstreams", requireRole(tenancy.RoleAdmin), createUpstreamHandler(deps))
+	tenants.GET("/upstreams", requireRole(tenancy.RoleReadOnly), listUpstreamsHandler(deps))
+	tenants.DELETE("/upstreams/:upstreamID", requireRole(tenancy.RoleAdmin), deleteUpstreamHandler(deps))
 
 	// Tenant-configured upstream credentials — outbound auth cachegate
 	// attaches to a fetch instead of always going anonymous. See
 	// internal/credential and the architecture doc.
-	engine.POST("/api/v1/tenants/:tenantID/credentials", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleAdmin), createCredentialHandler(deps))
-	engine.GET("/api/v1/tenants/:tenantID/credentials", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleReadOnly), listCredentialsHandler(deps))
-	engine.DELETE("/api/v1/tenants/:tenantID/credentials/:credentialID", withAdminAuth(deps.Tokens), requireRole(tenancy.RoleAdmin), deleteCredentialHandler(deps))
+	tenants.POST("/credentials", requireRole(tenancy.RoleAdmin), createCredentialHandler(deps))
+	tenants.GET("/credentials", requireRole(tenancy.RoleReadOnly), listCredentialsHandler(deps))
+	tenants.DELETE("/credentials/:credentialID", requireRole(tenancy.RoleAdmin), deleteCredentialHandler(deps))
+
+	// Organization/tenant hierarchy — see internal/org and
+	// the architecture doc. Organization creation itself stays
+	// bootstrap-only, same as tenant creation was before organizations
+	// existed — see cmd/cachegate/main.go's bootstrap.
+	orgs := admin.Group("/organizations/:orgID")
+	orgs.POST("/tenants", requireRole(tenancy.RoleAdmin), createOrgTenantHandler(deps))
+	orgs.GET("/settings", requireRole(tenancy.RoleReadOnly), getOrgSettingsHandler(deps))
+	orgs.PUT("/settings", requireRole(tenancy.RoleAdmin), putOrgSettingsHandler(deps))
 
 	return engine
 }
