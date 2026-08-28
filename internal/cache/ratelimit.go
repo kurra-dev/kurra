@@ -2,8 +2,8 @@ package cache
 
 import (
 	"context"
-	"sync"
-	"time"
+
+	"github.com/therealgambo/cachegate/internal/ratelimit"
 )
 
 // defaultUpstreamRate and defaultUpstreamBurst are the token-bucket
@@ -19,70 +19,20 @@ const (
 	defaultUpstreamBurst = 10.0
 )
 
-// rateLimiter is a token bucket per key, created lazily and kept for the
-// process lifetime. One instance is shared by a Gateway across all
-// upstreams; each upstream gets its own bucket (see
-// Gateway.upstreamRateKey) so a slow or throttled registry doesn't starve
-// requests to others.
-type rateLimiter struct {
-	rate  float64 // tokens added per second
-	burst float64 // bucket capacity
-
-	mu      sync.Mutex
-	buckets map[string]*tokenBucket
+// upstreamLimiter adapts internal/ratelimit.TokenBucket's per-call
+// rate/burst API to Gateway's needs: every upstream shares one fixed
+// policy (only bucket state differs per key), so this just closes over
+// that policy and always passes it through.
+type upstreamLimiter struct {
+	tb          *ratelimit.TokenBucket
+	rate, burst float64
 }
 
-type tokenBucket struct {
-	mu     sync.Mutex
-	tokens float64
-	last   time.Time
-}
-
-func newRateLimiter(rate, burst float64) *rateLimiter {
-	return &rateLimiter{rate: rate, burst: burst, buckets: make(map[string]*tokenBucket)}
-}
-
-func (l *rateLimiter) bucket(key string) *tokenBucket {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	b, ok := l.buckets[key]
-	if !ok {
-		b = &tokenBucket{tokens: l.burst, last: time.Now()}
-		l.buckets[key] = b
-	}
-	return b
+func newUpstreamLimiter(rate, burst float64) *upstreamLimiter {
+	return &upstreamLimiter{tb: ratelimit.NewTokenBucket(), rate: rate, burst: burst}
 }
 
 // Wait blocks until a token for key is available, or ctx is done first.
-func (l *rateLimiter) Wait(ctx context.Context, key string) error {
-	if l.rate <= 0 {
-		return nil // rate limiting disabled
-	}
-	b := l.bucket(key)
-
-	for {
-		b.mu.Lock()
-		now := time.Now()
-		b.tokens += now.Sub(b.last).Seconds() * l.rate
-		if b.tokens > l.burst {
-			b.tokens = l.burst
-		}
-		b.last = now
-
-		if b.tokens >= 1 {
-			b.tokens--
-			b.mu.Unlock()
-			return nil
-		}
-		wait := time.Duration((1 - b.tokens) / l.rate * float64(time.Second))
-		b.mu.Unlock()
-
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
-		}
-	}
+func (l *upstreamLimiter) Wait(ctx context.Context, key string) error {
+	return l.tb.Wait(ctx, key, l.rate, l.burst)
 }

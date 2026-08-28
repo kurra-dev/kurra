@@ -56,6 +56,22 @@ type Config struct {
 	// URLSigningKey's doc comment for the same "random-per-process if
 	// unset, every HA instance needs the same value" posture.
 	CredentialEncryptionKey string
+
+	// TenantRateLimit, TenantRateBurst, and TenantConcurrencyLimit are the
+	// fallback per-tenant inbound limits internal/api.tenantRateLimit
+	// applies when a tenant has no rate_limit_rps/rate_limit_burst/
+	// rate_limit_concurrency override in its (or its organization's)
+	// EffectiveSettings — see tenancy.EffectiveSettings and
+	// the architecture doc. The org/tenant Settings value, set through the
+	// existing PUT /api/v1/tenants/{tenantID}/settings endpoint, is the
+	// source of truth for a tenant's real tier; these are only the default
+	// for one that hasn't been configured. TenantRateLimit is in
+	// requests/second; 0 disables the RPS dimension.
+	// TenantConcurrencyLimit is a count of simultaneous in-flight requests;
+	// 0 disables the concurrency dimension.
+	TenantRateLimit        float64
+	TenantRateBurst        int
+	TenantConcurrencyLimit int
 }
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -83,6 +99,13 @@ func Load() Config {
 		UpstreamRateBurst: getEnvInt("CACHEGATE_UPSTREAM_RATE_BURST", 10),
 
 		CredentialEncryptionKey: getEnv("CACHEGATE_CREDENTIAL_ENCRYPTION_KEY", ""),
+
+		// Fallback-only defaults — see TenantRateLimit's doc comment.
+		// Moderate: roomy enough not to surprise a tenant under normal
+		// usage; revisit once real traffic data exists.
+		TenantRateLimit:        getEnvFloat("CACHEGATE_TENANT_RATE_LIMIT", 20.0),
+		TenantRateBurst:        getEnvInt("CACHEGATE_TENANT_RATE_BURST", 40),
+		TenantConcurrencyLimit: getEnvInt("CACHEGATE_TENANT_CONCURRENCY_LIMIT", 20),
 	}
 }
 

@@ -127,7 +127,7 @@ func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 func ociEngine(deps Deps, up upstream.Upstream) *gin.Engine {
 	engine := gin.New()
 	engine.Use(requestLogger(), gin.Recovery())
-	engine.Any("/*rest", withOCIAuth(deps.Tokens), ociMirrorHandler(up.ID, up.Ecosystem, up.UpstreamHost, deps))
+	engine.Any("/*rest", withOCIAuth(deps.Tokens), tenantRateLimit(deps), ociMirrorHandler(up.ID, up.Ecosystem, up.UpstreamHost, deps))
 	return engine
 }
 

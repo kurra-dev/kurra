@@ -118,13 +118,21 @@ func terraformProviderDownloadMetaHandler(c *gin.Context) {
 // behind withTerraformAuth, unlike every other route here: a real
 // `terraform init` never resends the registry's credentials to this URL
 // (see tfregistry.EncodeUpstreamURL's doc), so the route authenticates off
-// the signed token itself instead of a fresh Authorization header.
+// the signed token itself instead of a fresh Authorization header. Rate
+// limiting still applies — it just can't be tenantRateLimit middleware in
+// front of the route (no principal exists until {enc} is decoded below), so
+// the handler calls checkTenantRateLimit itself once it has one.
 func terraformProviderArchiveHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		upstreamURL, ok := withTerraformArchivePrincipal(c)
 		if !ok {
 			return
 		}
+		allowed, release := checkTenantRateLimit(c, deps, principalFrom(c).TenantID)
+		if !allowed {
+			return
+		}
+		defer release()
 		serveArtifact(c, deps, registry.Artifact{
 			Ecosystem: "terraform",
 			Name:      fmt.Sprintf("providers/%s/%s", c.Param("namespace"), c.Param("type")),
@@ -217,6 +225,11 @@ func terraformModuleArchiveHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
+		allowed, release := checkTenantRateLimit(c, deps, principalFrom(c).TenantID)
+		if !allowed {
+			return
+		}
+		defer release()
 		serveArtifact(c, deps, registry.Artifact{
 			Ecosystem: "terraform",
 			Name:      fmt.Sprintf("modules/%s/%s/%s", c.Param("namespace"), c.Param("name"), c.Param("system")),

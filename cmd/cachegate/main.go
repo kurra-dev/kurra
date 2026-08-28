@@ -23,6 +23,7 @@ import (
 	"github.com/therealgambo/cachegate/internal/db"
 	"github.com/therealgambo/cachegate/internal/org"
 	orgpg "github.com/therealgambo/cachegate/internal/org/postgres"
+	"github.com/therealgambo/cachegate/internal/ratelimit"
 	"github.com/therealgambo/cachegate/internal/registry"
 	"github.com/therealgambo/cachegate/internal/registry/cargo"
 	"github.com/therealgambo/cachegate/internal/registry/gomod"
@@ -143,6 +144,16 @@ func main() {
 		Upstreams:   upstreamStore,
 		Credentials: credentialStore,
 		Usage:       usageStore,
+
+		// Per-tenant inbound limiting — see internal/api's tenantRateLimit
+		// and the architecture doc. Per-tenant policy comes from
+		// gateway.Settings (set above); these are only the fallback for a
+		// tenant with no override.
+		RateLimitTokens:             ratelimit.NewTokenBucket(),
+		RateLimitConcurrency:        ratelimit.NewConcurrencyLimiter(),
+		RateLimitDefaultRPS:         cfg.TenantRateLimit,
+		RateLimitDefaultBurst:       cfg.TenantRateBurst,
+		RateLimitDefaultConcurrency: cfg.TenantConcurrencyLimit,
 	}
 
 	// NewHostRouter dispatches by Host header ahead of the main mux: a

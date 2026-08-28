@@ -52,7 +52,7 @@ type Gateway struct {
 	inflight *singleflightGroup
 	// limiter caps how often each upstream is hit, regardless of how many
 	// distinct cold artifacts are being requested from it at once.
-	limiter *rateLimiter
+	limiter *upstreamLimiter
 
 	// Credentials resolves a tenant's own upstream credential, if they've
 	// configured one, so populate can fetch authenticated instead of
@@ -85,7 +85,7 @@ type Option func(*Gateway)
 // rate limiting entirely (e.g. in tests).
 func WithUpstreamRateLimit(rps float64, burst int) Option {
 	return func(g *Gateway) {
-		g.limiter = newRateLimiter(rps, float64(burst))
+		g.limiter = newUpstreamLimiter(rps, float64(burst))
 	}
 }
 
@@ -97,7 +97,7 @@ func New(reg *registry.Manager, store storage.Store, opts ...Option) *Gateway {
 		Registry: reg,
 		Storage:  store,
 		inflight: newSingleflightGroup(),
-		limiter:  newRateLimiter(defaultUpstreamRate, defaultUpstreamBurst),
+		limiter:  newUpstreamLimiter(defaultUpstreamRate, defaultUpstreamBurst),
 	}
 	for _, opt := range opts {
 		opt(g)

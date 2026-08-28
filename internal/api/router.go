@@ -11,6 +11,7 @@ import (
 	"github.com/therealgambo/cachegate/internal/cache"
 	"github.com/therealgambo/cachegate/internal/credential"
 	"github.com/therealgambo/cachegate/internal/org"
+	"github.com/therealgambo/cachegate/internal/ratelimit"
 	"github.com/therealgambo/cachegate/internal/registry"
 	"github.com/therealgambo/cachegate/internal/tenancy"
 	"github.com/therealgambo/cachegate/internal/upstream"
@@ -27,6 +28,18 @@ type Deps struct {
 	Upstreams   upstream.Store
 	Credentials credential.Store
 	Usage       usage.Store
+
+	// RateLimitTokens/RateLimitConcurrency back tenantRateLimit — shared
+	// across every request, not per-route state, so they're built once in
+	// main.go like every other store here. Per-tenant policy (rps/burst/
+	// concurrency) comes from Gateway.Settings (tenancy.EffectiveSettings);
+	// RateLimitDefault* are only the fallback for a tenant with no
+	// override configured — see the architecture doc.
+	RateLimitTokens             *ratelimit.TokenBucket
+	RateLimitConcurrency        *ratelimit.ConcurrencyLimiter
+	RateLimitDefaultRPS         float64
+	RateLimitDefaultBurst       int
+	RateLimitDefaultConcurrency int
 }
 
 // init sets gin's release mode as soon as this package loads, not just
@@ -54,30 +67,30 @@ func NewRouter(deps Deps) http.Handler {
 	// Grouped by path prefix where an ecosystem has more than one route;
 	// a single-route ecosystem (npm, go, cargo, maven) stays a direct
 	// registration — a group of one buys nothing.
-	engine.GET("/npm/*pkg", withNpmAuth(deps.Tokens), npmHandler(deps))
+	engine.GET("/npm/*pkg", withNpmAuth(deps.Tokens), tenantRateLimit(deps), npmHandler(deps))
 
 	pypiGroup := engine.Group("/pypi")
-	pypiGroup.GET("/simple/:name/", withPypiAuth(deps.Tokens), pypiSimpleHandler(deps))
-	pypiGroup.GET("/files/:name/*path", withPypiAuth(deps.Tokens), pypiFileHandler(deps))
+	pypiGroup.GET("/simple/:name/", withPypiAuth(deps.Tokens), tenantRateLimit(deps), pypiSimpleHandler(deps))
+	pypiGroup.GET("/files/:name/*path", withPypiAuth(deps.Tokens), tenantRateLimit(deps), pypiFileHandler(deps))
 
 	nugetGroup := engine.Group("/nuget")
-	nugetGroup.GET("/v3/index.json", withNugetAuth(deps.Tokens), nugetIndexHandler)
+	nugetGroup.GET("/v3/index.json", withNugetAuth(deps.Tokens), tenantRateLimit(deps), nugetIndexHandler)
 	// :version/:filename registered before the static index.json sibling
 	// below — gin's route tree only resolves a static-vs-param conflict
 	// under the same parent correctly when the param route is inserted
 	// first (verified empirically; reversed order 404s the param route).
-	nugetGroup.GET("/v3-flatcontainer/:id/:version/:filename", withNugetAuth(deps.Tokens), nugetPackageHandler(deps))
-	nugetGroup.GET("/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens), nugetVersionsHandler)
+	nugetGroup.GET("/v3-flatcontainer/:id/:version/:filename", withNugetAuth(deps.Tokens), tenantRateLimit(deps), nugetPackageHandler(deps))
+	nugetGroup.GET("/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens), tenantRateLimit(deps), nugetVersionsHandler)
 
 	// Go modules — see gomod.go's doc comment.
-	engine.GET("/go/*module", withGoAuth(deps.Tokens), goModHandler(deps))
+	engine.GET("/go/*module", withGoAuth(deps.Tokens), tenantRateLimit(deps), goModHandler(deps))
 
 	// Cargo (Rust) — see cargo.go's cargoHandler doc for why this is one
 	// route rather than three.
-	engine.GET("/cargo/*path", withCargoAuth(deps.Tokens), cargoHandler(deps))
+	engine.GET("/cargo/*path", withCargoAuth(deps.Tokens), tenantRateLimit(deps), cargoHandler(deps))
 
 	// Maven — see maven.go.
-	engine.GET("/maven/*path", withMavenAuth(deps.Tokens), mavenHandler(deps))
+	engine.GET("/maven/*path", withMavenAuth(deps.Tokens), tenantRateLimit(deps), mavenHandler(deps))
 
 	// Docker/OCI + Helm are NOT here — see oci.go's NewHostRouter doc
 	// comment. Real OCI clients only ever address "<host>/v2/..." with no
@@ -100,18 +113,23 @@ func NewRouter(deps Deps) http.Handler {
 	oauthGroup.POST("/token", terraformTokenHandler(deps))
 
 	providersGroup := engine.Group("/terraform/providers/v1")
-	providersGroup.GET("/:namespace/:type/versions", withTerraformAuth(deps.Tokens), terraformProviderVersionsHandler)
-	providersGroup.GET("/:namespace/:type/:version/download/:os/:arch", withTerraformAuth(deps.Tokens), terraformProviderDownloadMetaHandler)
+	providersGroup.GET("/:namespace/:type/versions", withTerraformAuth(deps.Tokens), tenantRateLimit(deps), terraformProviderVersionsHandler)
+	providersGroup.GET("/:namespace/:type/:version/download/:os/:arch", withTerraformAuth(deps.Tokens), tenantRateLimit(deps), terraformProviderDownloadMetaHandler)
 	// The archive route below is deliberately NOT withTerraformAuth, and
 	// registered after the :namespace-based routes above for the same
 	// route-tree-ordering reason as nuget's group: it self-authenticates
 	// off {enc}'s signed tenant/project — see
-	// terraformProviderArchiveHandler's doc in terraform.go for why.
+	// terraformProviderArchiveHandler's doc in terraform.go for why. For
+	// the same reason tenantRateLimit(deps) can't sit in front of it as
+	// ordinary middleware (no principal exists until the handler decodes
+	// {enc}); the handler calls checkTenantRateLimit itself instead.
 	providersGroup.GET("/archive/:namespace/:type/:version/:os/:arch/:enc", terraformProviderArchiveHandler(deps))
 
 	modulesGroup := engine.Group("/terraform/modules/v1")
-	modulesGroup.GET("/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens), terraformModuleVersionsHandler)
-	modulesGroup.GET("/:namespace/:name/:system/:version/download", withTerraformAuth(deps.Tokens), terraformModuleDownloadMetaHandler)
+	modulesGroup.GET("/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens), tenantRateLimit(deps), terraformModuleVersionsHandler)
+	modulesGroup.GET("/:namespace/:name/:system/:version/download", withTerraformAuth(deps.Tokens), tenantRateLimit(deps), terraformModuleDownloadMetaHandler)
+	// Not withTerraformAuth / tenantRateLimit — see the provider archive
+	// route's comment above; same self-authenticating shape.
 	modulesGroup.GET("/archive/:namespace/:name/:system/:version/:enc", terraformModuleArchiveHandler(deps))
 
 	// Admin API — RBAC-checked, bearer-only (not an ecosystem convention).
@@ -119,7 +137,7 @@ func NewRouter(deps Deps) http.Handler {
 	// uses it; requireRole still varies per route (GET vs. mutating verbs
 	// need a different minimum role on the same resource), so it stays a
 	// per-route middleware rather than also moving to the group.
-	admin := engine.Group("/api/v1", withAdminAuth(deps.Tokens))
+	admin := engine.Group("/api/v1", withAdminAuth(deps.Tokens), tenantRateLimit(deps))
 
 	tenants := admin.Group("/tenants/:tenantID")
 	tenants.POST("/projects", requireRole(tenancy.RoleAdmin), createProjectHandler(deps))

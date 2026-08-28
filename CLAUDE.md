@@ -25,10 +25,6 @@ in the repo.
 - **Tenant-scope from the start.** Any new tenant-scoped table or type
   carries a tenant id immediately; this repo doesn't retrofit
   multi-tenancy later.
-- **Stay dependency-light.** `internal/db`/the `postgres` store packages
-  (bun, its Postgres driver) and `internal/api` (gin) are the deliberate
-  exceptions so far (see `docs/ARCHITECTURE.md`). Don't reach for a
-  dependency where the standard library gets there in a few more lines.
 - When adding an ecosystem adapter or another extension point, follow the
   pattern in `docs/ARCHITECTURE.md`'s "Extending cachegate" section rather
   than inventing a new shape.
