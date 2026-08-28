@@ -20,6 +20,14 @@ dev-valkey: ## Start local Valkey (docker compose) — internal/ratelimit/valkey
 dev-valkey-down: ## Stop local Valkey
 	docker compose -f deploy/docker-compose.dev.yml stop valkey
 
+.PHONY: dev-minio
+dev-minio: ## Start local minio (docker compose) — internal/storage/s3's local S3-compatible backend
+	docker compose -f deploy/docker-compose.dev.yml up -d minio minio-init
+
+.PHONY: dev-minio-down
+dev-minio-down: ## Stop local minio
+	docker compose -f deploy/docker-compose.dev.yml stop minio
+
 .PHONY: dev-tls-cert
 dev-tls-cert: ## Generate a self-signed cert for local TLS testing (deploy/dev-tls/)
 	@mkdir -p deploy/dev-tls

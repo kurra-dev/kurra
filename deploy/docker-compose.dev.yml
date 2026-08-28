@@ -1,5 +1,6 @@
-# Local PostgreSQL + Valkey for development and internal/db and
-# internal/ratelimit/valkey's integration tests. Not for production use.
+# Local PostgreSQL + Valkey + minio for development and internal/db,
+# internal/ratelimit/valkey, and internal/storage/s3's integration tests.
+# Not for production use.
 services:
   postgres:
     image: postgres:16
@@ -27,5 +28,35 @@ services:
       timeout: 5s
       retries: 10
 
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: cachegate
+      MINIO_ROOT_PASSWORD: cachegate123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - cachegate-minio-dev:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: creates the dev bucket internal/storage/s3's tests and
+  # local CACHEGATE_S3_* config point at, then exits.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      sh -c "mc alias set local http://minio:9000 cachegate cachegate123 &&
+             mc mb -p local/cachegate-dev"
+    restart: "no"
+
 volumes:
   cachegate-postgres-dev:
+  cachegate-minio-dev:

@@ -13,6 +13,10 @@ BIN_DIR          := bin
 IMAGE            := $(APP_NAME):dev
 DEV_DATABASE_URL := postgres://cachegate:cachegate@localhost:5432/cachegate?sslmode=disable
 DEV_VALKEY_ADDR  := localhost:6379
+DEV_S3_ENDPOINT  := http://localhost:9000
+DEV_S3_BUCKET    := cachegate-dev
+DEV_S3_ACCESS_KEY_ID     := cachegate
+DEV_S3_SECRET_ACCESS_KEY := cachegate123
 
 include $(wildcard make/*.mk)
 
