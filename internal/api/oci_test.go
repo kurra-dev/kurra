@@ -86,6 +86,29 @@ func TestOCIIsDigest(t *testing.T) {
 	}
 }
 
+func TestOCIUpstreamScheme(t *testing.T) {
+	cases := []struct {
+		host string
+		want string
+	}{
+		{"localhost", "http"},
+		{"localhost:5443", "http"},
+		{"127.0.0.1", "http"},
+		{"127.0.0.1:5443", "http"},
+		{"::1", "http"},
+		{"host.docker.internal", "http"},
+		{"host.docker.internal:5001", "http"},
+		{"registry-1.docker.io", "https"},
+		{"ghcr.io", "https"},
+		{"acme-docker.cachegate.test:8080", "https"},
+	}
+	for _, c := range cases {
+		if got := ociUpstreamScheme(c.host); got != c.want {
+			t.Errorf("ociUpstreamScheme(%q) = %q, want %q", c.host, got, c.want)
+		}
+	}
+}
+
 // --- ociProxyGet (live-proxy path: probe / tags / tag-manifest) -----------
 
 func TestOCIProxyGet_CopiesStatusHeadersAndBody(t *testing.T) {
@@ -338,6 +361,37 @@ func TestNewHostRouter_ManifestByDigestCached(t *testing.T) {
 	}
 }
 
+// TestNewHostRouter_ManifestByDigestSetsContentTypeFromBody is the fix
+// this test guards: serveArtifactWithAdapter's unbuffered io.Copy never
+// set Content-Type at all for the cached manifest path, which a real
+// docker/OCI client rejects the pull over ("unsupported manifest media
+// type"). ociManifestGetHandler now sniffs the manifest's own declared
+// mediaType and serves that instead.
+func TestNewHostRouter_ManifestByDigestSetsContentTypeFromBody(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t)
+	body := `{"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.v2+json","config":{"mediaType":"application/vnd.docker.container.image.v1+json"}}`
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: body}
+	stubOCIAdapterFactory(t, adapter)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/sha256:bbbb", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/vnd.docker.distribution.manifest.v2+json" {
+		t.Fatalf("Content-Type = %q, want the manifest's own top-level mediaType (not its nested config's)", ct)
+	}
+	if digest := rec.Header().Get("Docker-Content-Digest"); digest != "sha256:bbbb" {
+		t.Fatalf("Docker-Content-Digest = %q, want %q", digest, "sha256:bbbb")
+	}
+}
+
 func TestNewHostRouter_ProbeReachableAtRoot(t *testing.T) {
 	// The whole point of NewHostRouter: a real client addresses
 	// "<host>/v2/" directly, with no path prefix.
@@ -399,19 +453,42 @@ func TestWithOCIAuth_RejectsMissingToken(t *testing.T) {
 	}
 }
 
-func TestWithOCIAuth_RejectsWrongScheme(t *testing.T) {
+// TestWithOCIAuth_AcceptsBasicWithTokenAsPassword covers docker
+// login/helm registry login's actual wire behavior: any username, the
+// cachegate token as the password — see withOCIAuth's doc comment.
+func TestWithOCIAuth_AcceptsBasicWithTokenAsPassword(t *testing.T) {
+	deps, upstreams := pushOCITestDeps(t)
+	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"})
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+	req.Host = "mirror.test"
+	req.SetBasicAuth("any-username", "cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK || rec.Body.String() != "blob-bytes" {
+		t.Fatalf("status=%d body=%q, want 200 blob-bytes", rec.Code, rec.Body.String())
+	}
+}
+
+func TestWithOCIAuth_RejectsInvalidBasicPassword(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
 	req.Host = "mirror.test"
-	req.SetBasicAuth("x", "cg_test") // OCI wants Bearer, not Basic
+	req.SetBasicAuth("x", "not-a-real-token")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", rec.Code)
+	}
+	if wa := rec.Header().Get("WWW-Authenticate"); wa != `Basic realm="cachegate"` {
+		t.Fatalf("WWW-Authenticate = %q, want a Basic challenge", wa)
 	}
 }
 

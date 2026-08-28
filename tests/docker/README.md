@@ -122,18 +122,80 @@ Confirm with `../README.md`'s usage check — `Ecosystem` will be `"docker"`
 upstream — none does against Docker Hub in this environment (see above); a
 registry allowing anonymous public reads would complete this end-to-end.
 
-## Run (`helm`/`docker` CLI)
+## Working example (real `docker pull`)
 
-Point the tenant's upstream hostname at wherever cachegate actually
-listens — via real DNS in a deployed environment, or a local
-`/etc/hosts`/`--add-host` entry pointing it at `127.0.0.1` here — then
-`helm pull oci://<hostname>/library/alpine --plain-http --version latest`
-sends exactly the request curl --resolve constructed above. Not run with
-an actual `helm`/`docker` binary in this pass (see "What's been verified"
-above for the equivalent real-client-shaped proof); blocked past routing
-on upstream auth (Docker Hub requires the challenge flow) and on
-cachegate's own auth scheme (bearer-only, `helm registry login` sends
-Basic).
+`./example/run.sh` stands up a local, anonymous OCI registry (standing in
+for Docker Hub/ghcr.io/a private ECR, so the example doesn't depend on
+real upstream auth — see "What's been verified" above for that separate,
+still-real limitation) and a *containerized* cachegate instance in front
+of it, seeds a test image, and registers the registry as a tenant
+upstream. Requires `CACHEGATE_TOKEN`/`CACHEGATE_TENANT_ID` exported per
+`../README.md`'s prerequisites:
+
+```sh
+export CACHEGATE_TOKEN=cg_...
+export CACHEGATE_TENANT_ID=...
+./example/run.sh
+```
+
+It prints the exact commands to run — a real `docker login` followed by a
+real `docker pull`:
+
+```sh
+echo "$CACHEGATE_TOKEN" | docker login localhost:8081 -u cachegate --password-stdin
+docker pull localhost:8081/library/hello-world:latest
+docker run --rm localhost:8081/library/hello-world:latest   # confirms the pulled image actually runs
+```
+
+Tear down with `docker rm -f cachegate-example cachegate-example-registry`.
+
+**Why cachegate runs as a container here, not `make run`'s bare host
+process**: Docker Desktop treats a registry on `localhost`/`127.0.0.1` as
+insecure automatically (plain HTTP or an unverified cert, no
+`insecure-registries` config needed) — but only for a *published container
+port*. Docker's own daemon runs inside Desktop's Linux VM; a bare process
+listening on the Mac host's `localhost` (what `make run` starts) is
+reachable from the Mac's own shell but not from that VM, so `docker pull`
+against it just hangs. A container published with `-p` gets a listener
+Docker Desktop forwards from *both* the VM's and the Mac's `localhost`, so
+`docker pull localhost:8081/...` reaches it. `make container-build`
+already exists for this; `run.sh` just uses it. Any real deployment
+addresses cachegate by its real DNS hostname over real TLS, where none of
+this loopback-specific plumbing applies.
+
+Getting this working end-to-end surfaced three small, genuinely-useful
+gaps beyond routing, all now fixed (see `internal/api/oci.go`):
+
+- **`ociMirrorHandler` hardcoded `https://` for every upstream fetch.**
+  `ociUpstreamScheme` now uses `http://` for a loopback (or Docker's own
+  `host.docker.internal`) upstream host — a real tenant's upstream is
+  never one of those, so this never affects production traffic. It exists
+  because Go's certificate verification on Darwin doesn't honor
+  `SSL_CERT_FILE` the way Linux does, so trusting a local registry's
+  self-signed cert from cachegate's own process isn't practical without
+  altering the host's system trust store.
+- **`withOCIAuth` only accepted a bearer token.** It now also accepts
+  HTTP Basic with the token as the password (any username) and challenges
+  with `WWW-Authenticate: Basic realm="cachegate"` on a 401 — standard
+  HTTP (RFC 7617), no token-issuing endpoint needed — so
+  `docker login localhost:8081 -u cachegate --password-stdin` (and `helm
+  registry login`, which sends the same thing) now authenticates a real
+  client. The heavier Bearer-challenge-plus-token-service flow most real
+  registries use is still not implemented — a real feature, still out of
+  scope for this pass.
+- **The cached (digest-addressed) manifest path never set
+  `Content-Type`.** `serveArtifactWithAdapter`'s unbuffered `io.Copy` had
+  no chance to — headers must be set before the first write. A real
+  `docker pull` rejects a manifest served that way ("unsupported manifest
+  media type"). `ociManifestGetHandler` now reads the (always small)
+  manifest into memory first, sniffs its own declared `mediaType`, and
+  serves that.
+
+**Still a real, separate gap, not fixed here**: a `HEAD` request against a
+tag-addressed manifest 404s (only `GET`/`PUT` are handled) — harmless in
+practice, since real clients fall back to `GET` on a failed `HEAD`, and
+that's exactly what happens during the pull above, but worth fixing
+alongside real upstream auth if this path gets built out further.
 
 ## Push (tenant-owned bucket, monolithic blob upload)
 

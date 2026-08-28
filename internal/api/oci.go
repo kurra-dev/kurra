@@ -26,19 +26,48 @@ import (
 	"github.com/therealgambo/cachegate/internal/upstream"
 )
 
-// withOCIAuth requires a bearer token — the only scheme cachegate's own
-// clients (whatever verifies against auth.TokenStore) are asked to send.
+// withOCIAuth accepts either a bearer token (cachegate's own clients) or
+// HTTP Basic with the token as the password — `docker login`/`helm
+// registry login` both store credentials and send them as Basic once a
+// 401 challenges them to, so `docker login -u x -p <cachegate-token>
+// <host>` (any non-empty username) makes a real client authenticate
+// successfully.
 //
-// This is NOT the OCI distribution-spec auth flow. Real docker/helm CLIs
-// expect a 401 challenge (WWW-Authenticate: Bearer realm="...",
-// service="...",scope="...") on an unauthenticated request, then fetch a
-// short-lived token from realm and retry with it. Implementing that would
-// mean cachegate running its own token-issuing endpoint, which is out of
-// scope for this pass — see tests/docker/README.md and tests/helm/README.md
-// for what this gap means in practice, and internal/registry/oci's Fetch
-// doc comment for the upstream side of the same limitation.
+// This is NOT the full OCI distribution-spec auth flow. Real registries
+// mostly challenge with `WWW-Authenticate: Bearer realm="...",
+// service="...",scope="..."`, sending clients off to fetch a short-lived
+// token from a separate token-issuing endpoint — cachegate doesn't run
+// one of those (a real feature, still out of scope for this pass). The
+// plain HTTP Basic challenge below is standard HTTP (RFC 7617), needs no
+// separate endpoint, and every registry client speaks it — good enough to
+// make a real `docker pull`/`helm pull` authenticate against cachegate
+// itself; see tests/docker/README.md for a working end-to-end example.
+// cachegate's own *upstream* fetch is still always anonymous regardless —
+// see internal/registry/oci's Fetch doc comment for that separate, still
+// real limitation.
 func withOCIAuth(tokens auth.TokenStore) gin.HandlerFunc {
-	return withToken(tokens, bearerToken)
+	return func(c *gin.Context) {
+		token, ok := bearerToken(c.Request)
+		if !ok || token == "" {
+			token, ok = basicPasswordToken(c.Request)
+		}
+		if !ok || token == "" {
+			c.Header("WWW-Authenticate", `Basic realm="cachegate"`)
+			c.String(http.StatusUnauthorized, "missing or malformed Authorization header")
+			c.Abort()
+			return
+		}
+
+		principal, err := tokens.VerifyToken(c.Request.Context(), token)
+		if err != nil {
+			c.Header("WWW-Authenticate", `Basic realm="cachegate"`)
+			c.String(http.StatusUnauthorized, "invalid or revoked token")
+			c.Abort()
+			return
+		}
+		c.Set(principalContextKey, principal)
+		c.Next()
+	}
 }
 
 // ociAcceptManifests mirrors internal/registry/oci's manifest Accept list,
@@ -141,11 +170,38 @@ func ociEngine(deps Deps, up upstream.Upstream) *gin.Engine {
 // (digest-addressed) path. A package-level var so tests can substitute a
 // fake without a network dependency — see oci_test.go.
 var ociAdapterFactory = func(ecosystem, upstreamHost string) registry.Adapter {
-	return ociregistry.New(ecosystem, upstreamHost)
+	adapter := ociregistry.New(ecosystem, upstreamHost)
+	adapter.Scheme = ociUpstreamScheme(upstreamHost)
+	return adapter
+}
+
+// ociUpstreamScheme returns "http" for a loopback upstream host — or
+// Docker Desktop's own conventional host-alias, "host.docker.internal",
+// used the exact same way when cachegate itself runs as a container (see
+// tests/docker/README.md) — "https" otherwise. A real tenant's upstream
+// is never one of these, so this never affects production traffic — it
+// exists purely so a local test registry doesn't need a TLS certificate
+// cachegate's own process trusts: Go's certificate verification on Darwin
+// doesn't honor SSL_CERT_FILE the way Linux does, so a self-signed cert
+// isn't practical to trust from cachegate itself without altering the
+// host's system trust store. Mirrors Docker's own CLI, which applies the
+// exact same loopback-is-insecure exemption for the exact same
+// local-registry testing reason.
+func ociUpstreamScheme(upstreamHost string) string {
+	host := upstreamHost
+	if h, _, err := net.SplitHostPort(upstreamHost); err == nil {
+		host = h
+	}
+	switch host {
+	case "localhost", "127.0.0.1", "::1", "host.docker.internal":
+		return "http"
+	default:
+		return "https"
+	}
 }
 
 func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin.HandlerFunc {
-	base := "https://" + upstreamHost
+	base := ociUpstreamScheme(upstreamHost) + "://" + upstreamHost
 	adapter := ociAdapterFactory(ecosystem, upstreamHost)
 
 	return func(c *gin.Context) {
@@ -200,13 +256,9 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 				// needs rewriting to route back through cachegate the way
 				// npm's tarball URLs do. Never presigned — see
 				// ociBlobGetHandler's doc for why blobs are, manifests
-				// aren't.
-				serveArtifactWithAdapter(c, deps, registry.Artifact{
-					Ecosystem:  ecosystem,
-					Name:       parsed.repo,
-					Path:       "manifests/" + parsed.ref,
-					UpstreamID: upstreamID,
-				}, adapter)
+				// aren't. Uses ociManifestGetHandler, not the generic
+				// serveArtifactWithAdapter — see its doc.
+				ociManifestGetHandler(c, deps, ecosystem, upstreamID, parsed, adapter)
 				return
 			}
 			// Tag-addressed manifests are mutable (a tag can be
@@ -372,6 +424,60 @@ const ociMaxManifestBytes = 4 << 20
 // v2, OCI manifest, OCI/Docker index, ...), which would need updating
 // every time a new one appears. Pragmatic and schema-drift-resistant.
 var ociManifestDigestPattern = regexp.MustCompile(`"digest"\s*:\s*"(sha256:[0-9a-f]{64})"`)
+
+// ociManifestMediaTypePattern extracts a manifest/index's own declared
+// top-level "mediaType" field. Every real Docker/OCI manifest or index
+// serializes this as one of the first fields (before "config"/"layers"/
+// "manifests", whose own nested mediaType values would otherwise be
+// ambiguous with it) — matching the first occurrence relies on that
+// real-world convention rather than a full typed parse of every schema
+// variant, same pragmatic tradeoff as ociManifestDigestPattern.
+var ociManifestMediaTypePattern = regexp.MustCompile(`"mediaType"\s*:\s*"([^"]+)"`)
+
+func ociManifestMediaType(body []byte) string {
+	m := ociManifestMediaTypePattern.FindSubmatch(body)
+	if m == nil {
+		return ""
+	}
+	return string(m[1])
+}
+
+// ociManifestGetHandler serves a digest-addressed manifest GET. Doesn't
+// use the generic serveArtifactWithAdapter (io.Copy straight to the
+// response, unbuffered) because a real docker/OCI client strictly
+// validates the manifest's Content-Type against its own declared
+// mediaType — a generic or missing Content-Type gets the pull rejected
+// ("unsupported manifest media type"). Headers have to be set before the
+// first write, so this reads the (always small — see
+// ociMaxManifestBytes) manifest into memory first, sniffs its mediaType,
+// then serves it with the right header plus Docker-Content-Digest.
+func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed ociParsedPath, adapter registry.Adapter) {
+	principal := principalFrom(c)
+	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.repo, Path: "manifests/" + parsed.ref, UpstreamID: upstreamID}
+
+	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
+	if !handleFetchError(c, art, err) {
+		return
+	}
+	defer rc.Close()
+
+	body, err := io.ReadAll(rc)
+	if err != nil {
+		slog.WarnContext(c.Request.Context(), "manifest read failed", "ecosystem", ecosystem, "name", parsed.repo, "err", err)
+		c.String(http.StatusBadGateway, "manifest read failed")
+		return
+	}
+
+	if mt := ociManifestMediaType(body); mt != "" {
+		c.Header("Content-Type", mt)
+	}
+	c.Header("Docker-Content-Digest", parsed.ref)
+	c.Data(http.StatusOK, "", body)
+
+	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, principal.ProjectID, ecosystem, int64(len(body)), hit); err != nil {
+		slog.WarnContext(c.Request.Context(), "usage record failed", "err", err)
+	}
+}
 
 // ociManifestPutHandler handles a manifest push: PUT
 // /v2/<repo>/manifests/sha256:<hex>. Digest-addressed only — tag-addressed
