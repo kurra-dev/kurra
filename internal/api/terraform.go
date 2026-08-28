@@ -26,6 +26,9 @@ var (
 // this adapter — not this file, see the task's hard constraints):
 //
 //	GET /.well-known/terraform.json                                                     -> terraformDiscoveryHandler                       (no auth: discovery precedes credential selection)
+//	GET /oauth/terraform/authz                                                          -> terraformAuthzHandler                            (no auth: this *is* the login step — see terraform_oauth.go)
+//	POST /oauth/terraform/authz                                                         -> terraformAuthzApproveHandler(deps)               (see terraform_oauth.go)
+//	POST /oauth/terraform/token                                                         -> terraformTokenHandler(deps)                      (see terraform_oauth.go)
 //	GET /terraform/providers/v1/{namespace}/{type}/versions                             -> withTerraformAuth(terraformProviderVersionsHandler)
 //	GET /terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}       -> withTerraformAuth(terraformProviderDownloadMetaHandler)
 //	GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}  -> terraformProviderArchiveHandler(deps)  (self-authenticates off {enc} — see its doc)
@@ -38,6 +41,10 @@ var (
 // package doc for why a plain name/version path can't carry this the way
 // npm/PyPI/NuGet do, and why the archive routes authenticate off {enc}
 // itself rather than withTerraformAuth like every route above them.
+//
+// The `terraform login`/`tofu login` OAuth2 dance (login.v1 below) is
+// implemented in terraform_oauth.go, not this file — see its package-level
+// doc for the design.
 
 // withTerraformAuth requires a bearer token — what `terraform login` and
 // static `credentials` blocks in .terraformrc send. Confirmed live against
@@ -48,14 +55,26 @@ func withTerraformAuth(tokens auth.TokenStore, h http.HandlerFunc) http.HandlerF
 }
 
 // terraformDiscoveryHandler serves /.well-known/terraform.json, pointing
-// the providers.v1/modules.v1 service identifiers at cachegate's own
-// routes. Deliberately not behind withTerraformAuth: real registries serve
-// discovery unauthenticated, since it's how the CLI learns where to send
-// credentials in the first place.
+// the providers.v1/modules.v1 service identifiers — and, for `terraform
+// login`/`tofu login`, login.v1 — at cachegate's own routes. Deliberately
+// not behind withTerraformAuth: real registries serve discovery
+// unauthenticated, since it's how the CLI learns where to send credentials
+// in the first place. login.v1's URLs are built from the request itself
+// (selfBaseURL), not hardcoded, so this works behind whatever host/port
+// it's actually reached on — see terraform_oauth.go for the login flow
+// these point at. No logout.v1: see terraform_oauth.go's doc for why.
 func terraformDiscoveryHandler(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{
+	base := selfBaseURL(r)
+	writeJSON(w, http.StatusOK, map[string]any{
 		"providers.v1": "/terraform/providers/v1/",
 		"modules.v1":   "/terraform/modules/v1/",
+		"login.v1": map[string]any{
+			"client":      terraformOAuthClientID,
+			"grant_types": []string{"authz_code"},
+			"authz":       base + "/oauth/terraform/authz",
+			"token":       base + "/oauth/terraform/token",
+			"ports":       []int{terraformOAuthPortLow, terraformOAuthPortHigh},
+		},
 	})
 }
 

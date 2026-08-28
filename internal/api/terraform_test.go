@@ -25,7 +25,7 @@ func TestTerraformDiscoveryHandler(t *testing.T) {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
 
-	var doc map[string]string
+	var doc map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
@@ -34,6 +34,25 @@ func TestTerraformDiscoveryHandler(t *testing.T) {
 	}
 	if doc["modules.v1"] != "/terraform/modules/v1/" {
 		t.Errorf("modules.v1 = %q", doc["modules.v1"])
+	}
+	if _, ok := doc["logout.v1"]; ok {
+		t.Errorf("logout.v1 should be absent — no server-side session to revoke, see terraform_oauth.go")
+	}
+
+	login, ok := doc["login.v1"].(map[string]any)
+	if !ok {
+		t.Fatalf("login.v1 = %v, want an object", doc["login.v1"])
+	}
+	if login["client"] != terraformOAuthClientID {
+		t.Errorf("login.v1.client = %v, want %q", login["client"], terraformOAuthClientID)
+	}
+	wantAuthz := "http://" + req.Host + "/oauth/terraform/authz"
+	if login["authz"] != wantAuthz {
+		t.Errorf("login.v1.authz = %v, want %q", login["authz"], wantAuthz)
+	}
+	wantToken := "http://" + req.Host + "/oauth/terraform/token"
+	if login["token"] != wantToken {
+		t.Errorf("login.v1.token = %v, want %q", login["token"], wantToken)
 	}
 }
 

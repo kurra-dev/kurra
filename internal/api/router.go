@@ -59,7 +59,17 @@ func NewRouter(deps Deps) http.Handler {
 	// route on it.
 
 	// Terraform (providers + modules) — see terraform.go's doc comment.
+	// The three /oauth/terraform/... routes implement `terraform
+	// login`/`tofu login` — see terraform_oauth.go's package doc. No
+	// revoke/logout route: the token this flow issues is an ordinary
+	// auth.Token, revoked the same way any other token is (DELETE
+	// /api/v1/tenants/{tenantID}/tokens/{tokenID}), and cachegate has no
+	// server-side session for a logout.v1 URL to end.
 	mux.HandleFunc("GET /.well-known/terraform.json", terraformDiscoveryHandler)
+	mux.HandleFunc("GET /oauth/terraform/authz", terraformAuthzHandler)
+	mux.HandleFunc("POST /oauth/terraform/authz", terraformAuthzApproveHandler(deps))
+	mux.HandleFunc("POST /oauth/terraform/token", terraformTokenHandler(deps))
+
 	mux.HandleFunc("GET /terraform/providers/v1/{namespace}/{type}/versions", withTerraformAuth(deps.Tokens, terraformProviderVersionsHandler))
 	mux.HandleFunc("GET /terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}", withTerraformAuth(deps.Tokens, terraformProviderDownloadMetaHandler))
 	// The two archive routes below are deliberately NOT withTerraformAuth:

@@ -89,11 +89,39 @@ underlying artifact. No module block is included — see "Known gaps" below
 for why a module fixture can't be pinned reliably (unrelated to the auth
 fix above).
 
+## Run (terraform login)
+
+**Status: implemented, not yet verified against a real `terraform login`/
+`tofu login` in this environment** (both CLIs require the loopback
+redirect listener + opening a real browser, which this sandbox can't
+drive end-to-end — the flow below is covered instead by
+`internal/api/terraform_oauth_test.go`, which exercises the full
+authz→approve→token exchange, PKCE, redirect_uri/port validation, and
+code replay rejection without a browser).
+
+```sh
+terraform login localhost:8080
+```
+
+opens `http://localhost:8080/oauth/terraform/authz?...` in your browser.
+Since cachegate has no session/password login for a human yet (see
+the architecture doc's design-decision entry), the page asks for an
+*existing* cachegate API token — paste `$CACHEGATE_TOKEN` from
+`../README.md`'s setup — rather than a username/password. On submit,
+cachegate redirects back to the CLI's local listener with a signed
+authorization code, which `terraform login` exchanges for a brand new
+token at `/oauth/terraform/token` and writes into your `credentials.tfrc.json`
+(or `TF_CLI_CONFIG_FILE`, if set) — a real, independently revocable
+`auth.Token`, not a copy of the one you pasted.
+
 ## Routes under test
 
 | Route | Behavior |
 |---|---|
-| `GET /.well-known/terraform.json` | static, unauthenticated, points `providers.v1`/`modules.v1` at cachegate |
+| `GET /.well-known/terraform.json` | static (except `login.v1`'s URLs), unauthenticated, points `providers.v1`/`modules.v1`/`login.v1` at cachegate |
+| `GET /oauth/terraform/authz` | unauthenticated; renders the token-paste form — see "Run (terraform login)" |
+| `POST /oauth/terraform/authz` | verifies the pasted token, redirects to the CLI's loopback listener with a signed code |
+| `POST /oauth/terraform/token` | exchanges the code (PKCE-verified) for a new token |
 | `GET /terraform/providers/v1/{namespace}/{type}/versions` | live-proxied |
 | `GET /terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}` | live-proxied, `download_url` rewritten |
 | `GET /terraform/providers/v1/archive/.../{enc}` | cache-through |

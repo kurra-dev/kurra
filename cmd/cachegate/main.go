@@ -75,6 +75,14 @@ func main() {
 		// configured; also lets multiple instances share one value.
 		key := sha256.Sum256([]byte(cfg.URLSigningKey))
 		terraform.SetSigningKey(key[:])
+
+		// Domain-separated from the archive-URL key above (different
+		// sha256 input) so `terraform login`'s authorization codes and
+		// archive URLs never share key material, even though both trace
+		// back to the same operator-configured secret. See
+		// api.SetTerraformOAuthSigningKey's doc.
+		oauthKey := sha256.Sum256([]byte(cfg.URLSigningKey + ":terraform-oauth"))
+		api.SetTerraformOAuthSigningKey(oauthKey[:])
 	} else {
 		slog.Warn("CACHEGATE_URL_SIGNING_KEY not set — using a random per-process key; " +
 			"fine for a single instance, but multiple instances behind a load balancer " +

@@ -1,0 +1,503 @@
+// terraform_oauth.go implements the OAuth2-shaped login protocol
+// `terraform login` and `tofu login` use to obtain a token interactively —
+// https://developer.hashicorp.com/terraform/internals/login-protocol and
+// https://opentofu.org/docs/internals/login-protocol/ (OpenTofu forked
+// Terraform's protocol verbatim; one implementation serves both).
+//
+// The real protocol assumes a login server that already knows how to
+// authenticate a human in a browser (a session cookie, an SSO redirect,
+// ...). cachegate has no such thing yet — tenancy.User's doc says so
+// plainly: "no login flow yet". Building one (password storage, sessions,
+// account recovery) is a materially larger feature than "add the login.v1
+// dance", and out of scope here. So terraformAuthzApproveHandler bridges
+// the human-auth step the same way `gh auth login --with-token` or a CI
+// system's "paste your token" bootstrap does: the browser form asks for an
+// *existing* cachegate API token rather than a username/password, and
+// verifies it with the exact same auth.TokenStore every other route
+// trusts. The credential this flow ultimately hands back to the CLI is a
+// completely ordinary auth.Token, minted via the same TokenStore.
+// CreateToken the admin API uses — listable/revocable through
+// `DELETE /api/v1/tenants/{tenantID}/tokens/{tokenID}`, nothing
+// login-specific about it, and scoped to the same tenant/project/role as
+// whatever token the user pasted to authorize it.
+//
+// The three-step exchange itself follows the spec: an authorization code
+// (terraformOAuthCode) signed the same way registry/terraform's
+// EncodeUpstreamURL signs archive URLs — HMAC'd, expiring, and rejected if
+// tampered — carrying the verified principal plus the PKCE code_challenge
+// and redirect_uri so the token endpoint can check both without any extra
+// server-side state. PKCE (RFC 7636, S256 only) and a loopback-only,
+// port-range-checked redirect_uri are both enforced server-side rather
+// than trusted from the client, since both are exactly what stops a
+// malicious page from harvesting an issued code: PKCE means a stolen code
+// is useless without the verifier that only the CLI's own process holds,
+// and the redirect_uri check means the code can only ever be delivered to
+// a process listening on localhost, never an attacker's own host. See
+// the architecture doc for the full design writeup.
+package api
+
+import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"html/template"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/therealgambo/cachegate/internal/tenancy"
+)
+
+const (
+	// terraformOAuthClientID is the client_id cachegate's discovery
+	// document advertises under login.v1.client. Terraform/OpenTofu are
+	// public clients (no client secret), so this isn't a security
+	// boundary — it's just checked for an exact match between the
+	// discovery doc, the authz request, and the token request, the same
+	// consistency check a real client performs on itself.
+	terraformOAuthClientID = "cachegate-terraform-cli"
+
+	// terraformOAuthCodeTTL bounds how long an issued authorization code
+	// stays exchangeable. Generous relative to a real IdP's redirect
+	// (which happens in milliseconds) because this flow has a manual step
+	// in between — the human has to read the form and paste a token —
+	// unlike a real login.v1 implementation backed by an existing browser
+	// session.
+	terraformOAuthCodeTTL = 5 * time.Minute
+
+	// terraformOAuthPortLow/High mirror the discovery document's
+	// advertised "ports" range (see the login protocol's spec, which
+	// recommends >=10000 with at least 10 distinct values) and are
+	// enforced server-side against every redirect_uri this flow accepts —
+	// not just advertised. A crafted authz link can't redirect an issued
+	// code anywhere outside this loopback port range.
+	terraformOAuthPortLow  = 10000
+	terraformOAuthPortHigh = 10010
+)
+
+// terraformAuthzRequest is the login protocol's authorization request,
+// parsed from either the GET query string (terraformAuthzHandler) or the
+// approval form's POST body (terraformAuthzApproveHandler) — the same
+// fields travel through both, echoed back as hidden form fields in
+// between. Exported fields: also used directly as html/template data.
+type terraformAuthzRequest struct {
+	RedirectURI         string
+	State               string
+	ClientID            string
+	CodeChallenge       string
+	CodeChallengeMethod string
+}
+
+// terraformAuthzRequestFromValues validates v against the login protocol's
+// requirements — PKCE (S256) mandatory, redirect_uri restricted to a
+// loopback host on the advertised port range, client_id matching the
+// discovery document — returning a description of the first violation
+// found.
+func terraformAuthzRequestFromValues(v url.Values) (terraformAuthzRequest, error) {
+	req := terraformAuthzRequest{
+		RedirectURI:         v.Get("redirect_uri"),
+		State:               v.Get("state"),
+		ClientID:            v.Get("client_id"),
+		CodeChallenge:       v.Get("code_challenge"),
+		CodeChallengeMethod: v.Get("code_challenge_method"),
+	}
+	if rt := v.Get("response_type"); rt != "" && rt != "code" {
+		return req, fmt.Errorf("unsupported response_type %q", rt)
+	}
+	if req.State == "" {
+		return req, errors.New("missing state")
+	}
+	if req.ClientID != terraformOAuthClientID {
+		return req, fmt.Errorf("unknown client_id %q", req.ClientID)
+	}
+	// PKCE is mandatory in both Terraform's and OpenTofu's documented
+	// protocol — a bare S256 digest is 43 base64url characters, so this
+	// also rejects an obviously-truncated challenge without needing to
+	// decode it.
+	if req.CodeChallengeMethod != "S256" || len(req.CodeChallenge) < 43 {
+		return req, errors.New("PKCE (code_challenge_method=S256) is required")
+	}
+	if !terraformValidRedirectURI(req.RedirectURI) {
+		return req, fmt.Errorf("redirect_uri must be http://127.0.0.1 or http://localhost on a port between %d and %d", terraformOAuthPortLow, terraformOAuthPortHigh)
+	}
+	return req, nil
+}
+
+// terraformValidRedirectURI reports whether raw is a plain-HTTP loopback
+// URL on cachegate's advertised port range — what the CLI's own temporary
+// redirect listener actually binds to. Enforced server-side, not just
+// advertised in discovery: without this check, a page could send a user to
+// cachegate's authz endpoint with an attacker-controlled redirect_uri and
+// walk off with the authorization code once the human authorizes it.
+func terraformValidRedirectURI(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" {
+		return false
+	}
+	switch u.Hostname() {
+	case "127.0.0.1", "localhost", "::1":
+	default:
+		return false
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		return false
+	}
+	return port >= terraformOAuthPortLow && port <= terraformOAuthPortHigh
+}
+
+// terraformAuthzHandler serves GET /oauth/terraform/authz — what
+// `terraform login`/`tofu login` opens in the user's browser. Not behind
+// withTerraformAuth: this endpoint *is* the login step, so there's no
+// token yet to require.
+func terraformAuthzHandler(w http.ResponseWriter, r *http.Request) {
+	req, err := terraformAuthzRequestFromValues(r.URL.Query())
+	if err != nil {
+		http.Error(w, "invalid login request: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	renderTerraformAuthzForm(w, req, "")
+}
+
+// terraformAuthzApproveHandler serves POST /oauth/terraform/authz — the
+// form terraformAuthzHandler rendered posts back here. Verifies the pasted
+// cachegate token identifies the human (see this file's package doc for
+// why that's the bridge cachegate uses in place of a real session login),
+// then redirects back to the CLI's loopback listener with a freshly signed
+// authorization code.
+func terraformAuthzApproveHandler(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "malformed form", http.StatusBadRequest)
+			return
+		}
+		req, err := terraformAuthzRequestFromValues(r.PostForm)
+		if err != nil {
+			http.Error(w, "invalid login request: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		token := r.PostFormValue("token")
+		principal, err := deps.Tokens.VerifyToken(r.Context(), token)
+		if err != nil {
+			renderTerraformAuthzForm(w, req, "That token wasn't recognized — paste a valid cachegate API token.")
+			return
+		}
+
+		code := signTerraformOAuthCode(terraformOAuthCode{
+			TenantID:      principal.TenantID,
+			ProjectID:     principal.ProjectID,
+			Role:          string(principal.Role),
+			UserID:        principal.UserID,
+			RedirectURI:   req.RedirectURI,
+			ClientID:      req.ClientID,
+			CodeChallenge: req.CodeChallenge,
+			ExpiresAt:     time.Now().Add(terraformOAuthCodeTTL),
+		})
+
+		target, err := url.Parse(req.RedirectURI)
+		if err != nil {
+			http.Error(w, "invalid redirect_uri", http.StatusBadRequest)
+			return
+		}
+		q := target.Query()
+		q.Set("code", code)
+		q.Set("state", req.State)
+		target.RawQuery = q.Encode()
+
+		http.Redirect(w, r, target.String(), http.StatusSeeOther)
+	}
+}
+
+// terraformAuthzTemplate renders the human-facing side of the bridge this
+// file's package doc describes. html/template (not text/template or raw
+// fmt.Sprintf) matters here specifically: RedirectURI/State/ClientID/
+// CodeChallenge all come straight from the query string of a link cachegate
+// doesn't control, so they're attacker-influenceable — html/template's
+// contextual escaping is what keeps a crafted state or redirect_uri from
+// breaking out of its attribute and injecting script.
+var terraformAuthzTemplate = template.Must(template.New("terraform-authz").Parse(`<!doctype html>
+<html>
+<head>
+<title>cachegate — CLI login</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:28rem;margin:4rem auto;padding:0 1.25rem;color:#1a1a1a}
+h1{font-size:1.4rem}
+p.hint{color:#555;font-size:.85rem;line-height:1.4}
+p.error{color:#b00020;font-weight:600}
+input[type=password]{width:100%;padding:.6rem;font-size:1rem;box-sizing:border-box;margin:.5rem 0 1rem}
+button{padding:.6rem 1.75rem;font-size:1rem;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>Sign in to cachegate</h1>
+<p>A CLI on this machine (client "{{.ClientID}}") is requesting a cachegate
+access token.</p>
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+<form method="POST" action="/oauth/terraform/authz">
+<input type="hidden" name="redirect_uri" value="{{.RedirectURI}}">
+<input type="hidden" name="state" value="{{.State}}">
+<input type="hidden" name="client_id" value="{{.ClientID}}">
+<input type="hidden" name="code_challenge" value="{{.CodeChallenge}}">
+<input type="hidden" name="code_challenge_method" value="{{.CodeChallengeMethod}}">
+<label for="token">cachegate API token</label>
+<input type="password" id="token" name="token" placeholder="cg_..." autofocus required>
+<p class="hint">The token issued to the CLI will carry the same
+tenant/project/role as whatever token you paste here — it's a new,
+separately revocable credential, not this one reused.</p>
+<button type="submit">Authorize</button>
+</form>
+</body>
+</html>
+`))
+
+type terraformAuthzFormData struct {
+	terraformAuthzRequest
+	Error string
+}
+
+func renderTerraformAuthzForm(w http.ResponseWriter, req terraformAuthzRequest, errMsg string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := terraformAuthzTemplate.Execute(w, terraformAuthzFormData{terraformAuthzRequest: req, Error: errMsg}); err != nil {
+		slog.Error("terraform oauth: render authz form", "err", err)
+	}
+}
+
+// terraformTokenHandler serves POST /oauth/terraform/token: exchanges a
+// code minted a moment earlier by terraformAuthzApproveHandler for a brand
+// new cachegate token, which the CLI stores in credentials.tfrc.json and
+// sends as `Authorization: Bearer` on every subsequent request
+// (withTerraformAuth). Errors follow RFC 6749 §5.2's {"error": "..."}
+// shape, since that's the form a real OAuth client's error reporting
+// expects.
+func terraformTokenHandler(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			writeTerraformOAuthError(w, http.StatusBadRequest, "invalid_request", "malformed form body")
+			return
+		}
+		if grantType := r.PostFormValue("grant_type"); grantType != "authorization_code" {
+			writeTerraformOAuthError(w, http.StatusBadRequest, "unsupported_grant_type", "only authorization_code is supported")
+			return
+		}
+
+		code, err := parseTerraformOAuthCode(r.PostFormValue("code"))
+		if err != nil {
+			writeTerraformOAuthError(w, http.StatusBadRequest, "invalid_grant", "invalid or expired code")
+			return
+		}
+		if terraformOAuthCodeConsumed(code.Nonce, code.ExpiresAt) {
+			writeTerraformOAuthError(w, http.StatusBadRequest, "invalid_grant", "code has already been used")
+			return
+		}
+		if r.PostFormValue("redirect_uri") != code.RedirectURI {
+			writeTerraformOAuthError(w, http.StatusBadRequest, "invalid_grant", "redirect_uri does not match the authorization request")
+			return
+		}
+		if r.PostFormValue("client_id") != code.ClientID {
+			writeTerraformOAuthError(w, http.StatusBadRequest, "invalid_client", "client_id does not match the authorization request")
+			return
+		}
+		if !terraformVerifyPKCE(code.CodeChallenge, r.PostFormValue("code_verifier")) {
+			writeTerraformOAuthError(w, http.StatusBadRequest, "invalid_grant", "code_verifier does not match code_challenge")
+			return
+		}
+
+		issued, err := deps.Tokens.CreateToken(r.Context(), code.TenantID, code.ProjectID, "terraform login", tenancy.Role(code.Role), code.UserID)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "terraform oauth: mint token failed", "err", err)
+			writeTerraformOAuthError(w, http.StatusInternalServerError, "server_error", "failed to issue token")
+			return
+		}
+
+		writeJSON(w, http.StatusOK, map[string]string{
+			"access_token": issued.Plaintext,
+			"token_type":   "bearer",
+		})
+	}
+}
+
+func writeTerraformOAuthError(w http.ResponseWriter, status int, code, description string) {
+	writeJSON(w, status, map[string]string{"error": code, "error_description": description})
+}
+
+// terraformVerifyPKCE reports whether verifier's S256 challenge (RFC 7636
+// §4.2) matches challenge.
+func terraformVerifyPKCE(challenge, verifier string) bool {
+	if verifier == "" {
+		return false
+	}
+	sum := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(sum[:]) == challenge
+}
+
+// terraformOAuthCode is the authorization code's decoded payload — see
+// signTerraformOAuthCode.
+type terraformOAuthCode struct {
+	TenantID      string
+	ProjectID     string
+	Role          string
+	UserID        string
+	RedirectURI   string
+	ClientID      string
+	CodeChallenge string
+	ExpiresAt     time.Time
+	Nonce         string
+}
+
+// signTerraformOAuthCode encodes c as an HMAC-signed, expiring, opaque
+// string — the same convention registry/terraform's EncodeUpstreamURL uses
+// for archive URLs (see that function's doc for the full rationale), keyed
+// by its own signing key rather than sharing that package's. c.Nonce is
+// overwritten with a fresh random value here; whatever the caller passed is
+// ignored, since a code has to carry a nonce this package itself generated
+// to make single-use tracking (terraformOAuthCodeConsumed) meaningful.
+func signTerraformOAuthCode(c terraformOAuthCode) string {
+	nonce := make([]byte, 16)
+	if _, err := rand.Read(nonce); err != nil {
+		panic("api: generate oauth code nonce: " + err.Error())
+	}
+	c.Nonce = hex.EncodeToString(nonce)
+
+	payload := url.Values{
+		"t":  {c.TenantID},
+		"p":  {c.ProjectID},
+		"r":  {c.Role},
+		"u":  {c.UserID},
+		"ru": {c.RedirectURI},
+		"ci": {c.ClientID},
+		"cc": {c.CodeChallenge},
+		"x":  {strconv.FormatInt(c.ExpiresAt.Unix(), 10)},
+		"n":  {c.Nonce},
+	}.Encode()
+	encoded := base64.RawURLEncoding.EncodeToString([]byte(payload))
+	return encoded + "." + base64.RawURLEncoding.EncodeToString(signTerraformOAuth(payload))
+}
+
+// parseTerraformOAuthCode reverses signTerraformOAuthCode, rejecting a
+// missing, malformed, tampered, or expired code.
+func parseTerraformOAuthCode(s string) (terraformOAuthCode, error) {
+	encoded, sigPart, ok := strings.Cut(s, ".")
+	if !ok {
+		return terraformOAuthCode{}, errors.New("api: malformed oauth code")
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		return terraformOAuthCode{}, fmt.Errorf("api: decode oauth code: %w", err)
+	}
+	gotSig, err := base64.RawURLEncoding.DecodeString(sigPart)
+	if err != nil {
+		return terraformOAuthCode{}, errors.New("api: malformed oauth code signature")
+	}
+
+	payload := string(raw)
+	if !hmac.Equal(gotSig, signTerraformOAuth(payload)) {
+		return terraformOAuthCode{}, errors.New("api: invalid oauth code signature")
+	}
+
+	vals, err := url.ParseQuery(payload)
+	if err != nil {
+		return terraformOAuthCode{}, errors.New("api: malformed oauth code payload")
+	}
+	expiresAt, err := strconv.ParseInt(vals.Get("x"), 10, 64)
+	if err != nil {
+		return terraformOAuthCode{}, errors.New("api: malformed oauth code expiry")
+	}
+	if time.Now().Unix() > expiresAt {
+		return terraformOAuthCode{}, errors.New("api: expired oauth code")
+	}
+
+	return terraformOAuthCode{
+		TenantID:      vals.Get("t"),
+		ProjectID:     vals.Get("p"),
+		Role:          vals.Get("r"),
+		UserID:        vals.Get("u"),
+		RedirectURI:   vals.Get("ru"),
+		ClientID:      vals.Get("ci"),
+		CodeChallenge: vals.Get("cc"),
+		ExpiresAt:     time.Unix(expiresAt, 0),
+		Nonce:         vals.Get("n"),
+	}, nil
+}
+
+var (
+	terraformOAuthSigningKeyMu sync.Mutex
+	terraformOAuthSigningKey   []byte
+)
+
+// SetTerraformOAuthSigningKey sets the key that signs/verifies the login
+// flow's authorization codes. Call once at startup — cmd/cachegate derives
+// it from config.URLSigningKey, domain-separated from
+// registry/terraform.SetSigningKey's archive-URL key (different sha256
+// input) so the two purposes never share key material even though both
+// trace back to the same operator-configured secret. Same
+// random-per-process-if-unset posture as every other signing/encryption
+// key in this codebase (see the architecture doc): fine for a single
+// instance, but a highly-available deployment must set
+// CACHEGATE_URL_SIGNING_KEY so every instance derives the same key, or a
+// token exchange landing on a different instance than the one that issued
+// the code fails signature verification.
+func SetTerraformOAuthSigningKey(key []byte) {
+	terraformOAuthSigningKeyMu.Lock()
+	defer terraformOAuthSigningKeyMu.Unlock()
+	terraformOAuthSigningKey = key
+}
+
+func getTerraformOAuthSigningKey() []byte {
+	terraformOAuthSigningKeyMu.Lock()
+	defer terraformOAuthSigningKeyMu.Unlock()
+	if terraformOAuthSigningKey == nil {
+		terraformOAuthSigningKey = make([]byte, 32)
+		if _, err := rand.Read(terraformOAuthSigningKey); err != nil {
+			panic("api: generate terraform oauth signing key: " + err.Error())
+		}
+	}
+	return terraformOAuthSigningKey
+}
+
+func signTerraformOAuth(payload string) []byte {
+	mac := hmac.New(sha256.New, getTerraformOAuthSigningKey())
+	mac.Write([]byte(payload))
+	return mac.Sum(nil)
+}
+
+// terraformOAuthConsumed tracks which authorization codes' nonces have
+// already been exchanged, so a code can't be redeemed for more than one
+// token. In-memory only, hand-rolled — same dependency-light posture and
+// the same category of HA gap as cache.Gateway's inflight/rateLimiter (see
+// the architecture doc): a second instance behind a load balancer doesn't
+// see another instance's consumed set, so a code could in principle be
+// replayed once per instance within its short TTL. Low severity even
+// then — replay only mints another token scoped to the same
+// already-verified principal, never a privilege escalation.
+var (
+	terraformOAuthConsumedMu sync.Mutex
+	terraformOAuthConsumed   = map[string]time.Time{}
+)
+
+func terraformOAuthCodeConsumed(nonce string, expiresAt time.Time) bool {
+	terraformOAuthConsumedMu.Lock()
+	defer terraformOAuthConsumedMu.Unlock()
+
+	now := time.Now()
+	for n, exp := range terraformOAuthConsumed {
+		if now.After(exp) {
+			delete(terraformOAuthConsumed, n)
+		}
+	}
+
+	if _, seen := terraformOAuthConsumed[nonce]; seen {
+		return true
+	}
+	terraformOAuthConsumed[nonce] = expiresAt
+	return false
+}
