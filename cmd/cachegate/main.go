@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"log"
 	"log/slog"
 	"net/http"
@@ -52,6 +53,11 @@ func main() {
 		log.Fatalf("init storage: %v", err)
 	}
 
+	ociMirrors, err := config.ParseOCIMirrors(cfg.OCIMirrors)
+	if err != nil {
+		log.Fatalf("parse CACHEGATE_OCI_MIRRORS: %v", err)
+	}
+
 	reg := registry.NewManager()
 	reg.Register(npm.New())
 	reg.Register(pypi.New())
@@ -59,9 +65,21 @@ func main() {
 	reg.Register(gomod.New())
 	reg.Register(cargo.New())
 	reg.Register(maven.New())
-	reg.Register(oci.NewDocker())
-	reg.Register(oci.NewHelm())
 	reg.Register(terraform.New())
+	for _, m := range ociMirrors {
+		reg.Register(oci.New(m.Name, m.Upstream))
+	}
+
+	if cfg.URLSigningKey != "" {
+		// Normalize to a fixed-length key regardless of what the operator
+		// configured; also lets multiple instances share one value.
+		key := sha256.Sum256([]byte(cfg.URLSigningKey))
+		terraform.SetSigningKey(key[:])
+	} else {
+		slog.Warn("CACHEGATE_URL_SIGNING_KEY not set — using a random per-process key; " +
+			"fine for a single instance, but multiple instances behind a load balancer " +
+			"won't be able to verify URLs issued by each other")
+	}
 
 	tenancyStore := tenancypg.New(database)
 	tokenStore := authpg.New(database)
@@ -72,18 +90,49 @@ func main() {
 		log.Fatalf("bootstrap: %v", err)
 	}
 
-	router := api.NewRouter(api.Deps{
+	deps := api.Deps{
 		Registry: reg,
 		Gateway:  gateway,
 		Tokens:   tokenStore,
 		Tenancy:  tenancyStore,
 		Usage:    usageStore,
-	})
+	}
 
-	slog.Info("starting cachegate", "addr", cfg.Addr, "env", cfg.Environment)
+	for _, m := range ociMirrors {
+		go serveOCIMirror(m, cfg, deps)
+	}
+
+	router := api.NewRouter(deps)
+
+	if cfg.TLSCertFile != "" && cfg.TLSKeyFile != "" {
+		slog.Info("starting cachegate", "addr", cfg.Addr, "env", cfg.Environment, "tls", true)
+		if err := http.ListenAndServeTLS(cfg.Addr, cfg.TLSCertFile, cfg.TLSKeyFile, router); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
+	slog.Info("starting cachegate", "addr", cfg.Addr, "env", cfg.Environment, "tls", false)
 	if err := http.ListenAndServe(cfg.Addr, router); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// serveOCIMirror runs one configured OCI mirror's dedicated listener —
+// see api.NewOCIMirrorRouter's doc comment for why each mirror needs its
+// own address rather than a route on the shared router. Uses the same
+// TLS config as the main listener, if any. Runs until the process exits;
+// a bind failure here is as fatal as one on the main listener.
+func serveOCIMirror(m config.OCIMirror, cfg config.Config, deps api.Deps) {
+	router := api.NewOCIMirrorRouter(m.Name, m.Upstream, deps)
+
+	if cfg.TLSCertFile != "" && cfg.TLSKeyFile != "" {
+		slog.Info("starting oci mirror", "name", m.Name, "addr", m.Addr, "upstream", m.Upstream, "tls", true)
+		log.Fatal(http.ListenAndServeTLS(m.Addr, cfg.TLSCertFile, cfg.TLSKeyFile, router))
+	}
+
+	slog.Info("starting oci mirror", "name", m.Name, "addr", m.Addr, "upstream", m.Upstream, "tls", false)
+	log.Fatal(http.ListenAndServe(m.Addr, router))
 }
 
 // bootstrap creates a default tenant/project/admin token on first run

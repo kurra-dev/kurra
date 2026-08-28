@@ -9,11 +9,12 @@ companies detect and mitigate software supply-chain attacks.
 
 ## Status
 
-**Milestone 1A of Phase 1** ("core platform + npm/PyPI/NuGet end-to-end")
-is working: multi-tenant auth, RBAC, usage metering, and a real
-pull-through cache for npm, PyPI, and NuGet. Security scanning, compliance
-policy enforcement, SSO, self-hosted packaging, and the remaining six
-ecosystems aren't built yet.
+Phase 1's core platform (multi-tenant auth, RBAC, usage metering) and all
+nine originally-scoped ecosystems are working: npm, PyPI, NuGet, Go
+modules, Cargo, Maven, Docker/OCI, Helm, Terraform. Several have real,
+documented gaps — see the architecture doc's design decisions before
+treating any of them as production-ready. Security scanning, compliance
+policy enforcement, SSO, and self-hosted packaging aren't built yet.
 
 Product scope and phased roadmap: the product scope doc.
 Architecture — what's actually wired up vs. still just an interface:
@@ -44,9 +45,9 @@ make build   # bin/cachegate
 Run `make help` for the full list — targets are grouped by domain under
 [`make/`](make) (build, test, ci, container, development, database).
 
-To manually validate the cache with real package-manager clients (npm,
-pip, and curl for NuGet) against the running server, see
-[`tests/`](tests) — one folder per ecosystem.
+To manually validate the cache against the running server, see
+[`tests/`](tests) — one folder per ecosystem, using each one's real
+client where available and curl otherwise.
 
 ## Architecture
 

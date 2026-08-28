@@ -8,7 +8,6 @@ import (
 
 	"github.com/therealgambo/cachegate/internal/auth"
 	"github.com/therealgambo/cachegate/internal/registry"
-	"github.com/therealgambo/cachegate/internal/registry/oci"
 )
 
 // withOCIAuth requires a bearer token — the only scheme cachegate's own
@@ -33,36 +32,32 @@ const ociAcceptManifests = "application/vnd.oci.image.manifest.v1+json, " +
 	"application/vnd.docker.distribution.manifest.v2+json, " +
 	"application/vnd.docker.distribution.manifest.list.v2+json, */*"
 
-// ociDockerHandler and ociHelmHandler serve the OCI Distribution Spec
-// (https://github.com/opencontainers/distribution-spec) for container
-// images and OCI-based Helm chart repos respectively. Both are the exact
-// same wire protocol — see internal/registry/oci's package doc — so they
-// share every byte of this handler and differ only in the Ecosystem value
-// used for caching/metering.
+// NewOCIMirrorRouter builds the HTTP handler for one configured OCI
+// mirror (config.OCIMirror), serving the distribution-spec API at its own
+// root — "/v2/...", with no path prefix. This is not a stylistic choice:
+// real docker/helm clients only ever address "<host>/v2/..." literally,
+// with no concept of a path prefix before "/v2/", so a mirror's routes
+// have to live at that mirror's own dedicated address (cmd/cachegate
+// gives each configured mirror its own listening port) rather than
+// sharing the main router the way every other ecosystem does. See
+// the architecture doc's design decisions for what the previous
+// path-prefixed design got wrong (both unreachable by real clients, and
+// an SSRF hole — the registry host came from the request path itself).
 //
-// Expected routes (wired centrally in router.go, not here):
-//
-//	GET /oci/docker/{registry}/v2/{path...}
-//	GET /oci/helm/{registry}/v2/{path...}
-//
-// {registry} is the upstream registry host, e.g. "registry-1.docker.io"
-// (Docker Hub's actual API host — not "docker.io") or "ghcr.io". {path...}
-// is everything after "/v2/", exactly mirroring the distribution-spec
-// path shape:
-//
-//	""                          -> version probe
-//	{name}/manifests/{ref}      -> manifest; ref is a tag or a digest
-//	{name}/blobs/{digest}       -> blob content
-//	{name}/tags/list            -> tag listing
-//
-// {name} may itself contain slashes (e.g. "library/alpine",
-// "homebrew/core/curl"), matching the spec's own repository-name grammar.
-func ociDockerHandler(deps Deps) http.HandlerFunc { return ociHandler("docker", deps) }
-func ociHelmHandler(deps Deps) http.HandlerFunc   { return ociHandler("helm", deps) }
+// ecosystem is both the registry.Adapter name this mirror's cache-through
+// fetches route to and the label usage is recorded under (an operator's
+// own choice — see config.OCIMirror.Name). upstream is the fixed registry
+// host live-proxied (tag-addressed manifest, tags/list) requests go to.
+func NewOCIMirrorRouter(ecosystem, upstream string, deps Deps) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v2/{path...}", withOCIAuth(deps.Tokens, ociMirrorHandler(ecosystem, upstream, deps)))
+	return mux
+}
 
-func ociHandler(ecosystem string, deps Deps) http.HandlerFunc {
+func ociMirrorHandler(ecosystem, upstream string, deps Deps) http.HandlerFunc {
+	base := "https://" + upstream
+
 	return func(w http.ResponseWriter, r *http.Request) {
-		registryHost := r.PathValue("registry")
 		path := r.PathValue("path")
 
 		parsed, ok := ociParsePath(path)
@@ -70,8 +65,6 @@ func ociHandler(ecosystem string, deps Deps) http.HandlerFunc {
 			http.Error(w, "unrecognized OCI distribution path", http.StatusNotFound)
 			return
 		}
-
-		base := ociUpstreamBase(registryHost)
 
 		switch parsed.kind {
 		case ociKindProbe:
@@ -92,7 +85,7 @@ func ociHandler(ecosystem string, deps Deps) http.HandlerFunc {
 				// npm's tarball URLs do.
 				serveArtifact(w, r, deps, registry.Artifact{
 					Ecosystem: ecosystem,
-					Name:      oci.JoinName(registryHost, parsed.repo),
+					Name:      parsed.repo,
 					Path:      "manifests/" + parsed.ref,
 				})
 				return
@@ -105,7 +98,7 @@ func ociHandler(ecosystem string, deps Deps) http.HandlerFunc {
 			// Blobs are always digest-addressed and therefore immutable.
 			serveArtifact(w, r, deps, registry.Artifact{
 				Ecosystem: ecosystem,
-				Name:      oci.JoinName(registryHost, parsed.repo),
+				Name:      parsed.repo,
 				Path:      "blobs/" + parsed.ref,
 			})
 		}
@@ -165,13 +158,6 @@ func ociCutLastSegment(path, sep string) (before, after string, ok bool) {
 // algorithm is written "<algorithm>:<hex>", so this is unambiguous.
 func ociIsDigest(ref string) bool {
 	return strings.Contains(ref, ":")
-}
-
-// ociUpstreamBase returns the scheme+host a registryHost is fetched over.
-// Split out from ociProxyGet so tests can point it at an httptest.Server
-// (plain HTTP) without touching the real (always-HTTPS) request path.
-func ociUpstreamBase(registryHost string) string {
-	return "https://" + registryHost
 }
 
 // ociProxyGet live-proxies a single GET to base ("<scheme>://<host>"),

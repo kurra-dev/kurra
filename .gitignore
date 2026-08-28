@@ -2,6 +2,7 @@
 /data/
 *.test
 .DS_Store
+/deploy/dev-tls/
 
 # tests/ fixture artifacts — installed by hand while manually validating
 # the cache, not part of the repo.

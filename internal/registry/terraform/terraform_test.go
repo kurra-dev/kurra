@@ -2,9 +2,11 @@ package terraform
 
 import (
 	"context"
+	"encoding/base64"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/therealgambo/cachegate/internal/registry"
@@ -31,6 +33,35 @@ func TestEncodeDecodeUpstreamURL_RoundTrip(t *testing.T) {
 func TestDecodeUpstreamURL_InvalidEncoding(t *testing.T) {
 	if _, err := DecodeUpstreamURL("not valid base64url!!"); err == nil {
 		t.Fatal("expected an error for invalid base64url input")
+	}
+}
+
+// TestDecodeUpstreamURL_RejectsClientCraftedURL is the actual SSRF
+// regression test: a URL a client base64-encoded itself, with no valid
+// signature attached, must never be accepted — otherwise any holder of a
+// valid API token could make cachegate fetch (and cache) an arbitrary
+// URL, including an internal address, by hitting the archive route
+// directly instead of going through the versions/download-metadata flow
+// that's supposed to be the only source of a real encoded value.
+func TestDecodeUpstreamURL_RejectsClientCraftedURL(t *testing.T) {
+	clientCrafted := base64.RawURLEncoding.EncodeToString([]byte("http://169.254.169.254/latest/meta-data/"))
+	if _, err := DecodeUpstreamURL(clientCrafted); err == nil {
+		t.Fatal("expected an unsigned, client-crafted value to be rejected")
+	}
+
+	// Also reject a value with a signature attached, but not the right one.
+	tampered := clientCrafted + ".AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	if _, err := DecodeUpstreamURL(tampered); err == nil {
+		t.Fatal("expected a bogus signature to be rejected")
+	}
+
+	// And a genuinely issued URL for one target can't be replayed with a
+	// different target spliced in.
+	real := EncodeUpstreamURL("https://releases.hashicorp.com/real.zip")
+	_, realSig, _ := strings.Cut(real, ".")
+	spliced := clientCrafted + "." + realSig
+	if _, err := DecodeUpstreamURL(spliced); err == nil {
+		t.Fatal("expected a signature from a different URL to be rejected")
 	}
 }
 

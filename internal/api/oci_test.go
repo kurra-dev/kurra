@@ -128,12 +128,6 @@ func TestOCIProxyGet_PassesThroughUpstreamStatus(t *testing.T) {
 	}
 }
 
-func TestOCIUpstreamBase(t *testing.T) {
-	if got, want := ociUpstreamBase("ghcr.io"), "https://ghcr.io"; got != want {
-		t.Fatalf("ociUpstreamBase = %q, want %q", got, want)
-	}
-}
-
 // --- withOCIAuth + full handler (cached path: blob / manifest-by-digest) --
 
 // fakeOCITokenStore accepts exactly one plaintext token and resolves it to
@@ -206,18 +200,15 @@ func newOCITestDeps(t *testing.T, ecosystem, body string) (Deps, *fakeOCIAdapter
 	return deps, adapter, usageStore
 }
 
-func TestOCIDockerHandler_BlobCachedOnSecondRequest(t *testing.T) {
-	deps, adapter, usageStore := newOCITestDeps(t, "docker", "blob-bytes")
-	handler := withOCIAuth(deps.Tokens, ociDockerHandler(deps))
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /oci/docker/{registry}/v2/{path...}", handler)
+func TestOCIMirrorRouter_BlobCachedOnSecondRequest(t *testing.T) {
+	deps, adapter, usageStore := newOCITestDeps(t, "dockerhub-mirror", "blob-bytes")
+	router := NewOCIMirrorRouter("dockerhub-mirror", "registry-1.docker.io", deps)
 
 	do := func() *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, "/oci/docker/registry-1.docker.io/v2/library/alpine/blobs/sha256:aaaa", nil)
+		req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
 		req.Header.Set("Authorization", "Bearer cg_test")
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, req)
+		router.ServeHTTP(rec, req)
 		return rec
 	}
 
@@ -232,22 +223,19 @@ func TestOCIDockerHandler_BlobCachedOnSecondRequest(t *testing.T) {
 	if adapter.calls != 1 {
 		t.Fatalf("expected exactly 1 upstream fetch (second should be a cache hit), got %d", adapter.calls)
 	}
-	if len(usageStore.calls) != 2 || usageStore.calls[0] != "docker" || usageStore.calls[1] != "docker" {
+	if len(usageStore.calls) != 2 || usageStore.calls[0] != "dockerhub-mirror" || usageStore.calls[1] != "dockerhub-mirror" {
 		t.Fatalf("unexpected usage calls: %v", usageStore.calls)
 	}
 }
 
-func TestOCIHelmHandler_ManifestByDigestCached(t *testing.T) {
-	deps, adapter, _ := newOCITestDeps(t, "helm", `{"schemaVersion":2}`)
-	handler := withOCIAuth(deps.Tokens, ociHelmHandler(deps))
+func TestOCIMirrorRouter_ManifestByDigestCached(t *testing.T) {
+	deps, adapter, _ := newOCITestDeps(t, "helm-mirror", `{"schemaVersion":2}`)
+	router := NewOCIMirrorRouter("helm-mirror", "ghcr.io", deps)
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /oci/helm/{registry}/v2/{path...}", handler)
-
-	req := httptest.NewRequest(http.MethodGet, "/oci/helm/ghcr.io/v2/myorg/mychart/manifests/sha256:bbbb", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/myorg/mychart/manifests/sha256:bbbb", nil)
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
+	router.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
@@ -260,13 +248,32 @@ func TestOCIHelmHandler_ManifestByDigestCached(t *testing.T) {
 	}
 }
 
-func TestWithOCIAuth_RejectsMissingToken(t *testing.T) {
-	deps, _, _ := newOCITestDeps(t, "docker", "unused")
-	handler := withOCIAuth(deps.Tokens, ociDockerHandler(deps))
+func TestOCIMirrorRouter_ProbeReachableAtRoot(t *testing.T) {
+	// The whole point of NewOCIMirrorRouter: a real client addresses
+	// "<host>/v2/" directly, with no path prefix.
+	deps, _, _ := newOCITestDeps(t, "dockerhub-mirror", "unused")
+	router := NewOCIMirrorRouter("dockerhub-mirror", "127.0.0.1:0", deps)
 
-	req := httptest.NewRequest(http.MethodGet, "/oci/docker/registry-1.docker.io/v2/library/alpine/blobs/sha256:aaaa", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/", nil)
+	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
-	handler(rec, req)
+	router.ServeHTTP(rec, req)
+
+	// Expected to fail to actually reach 127.0.0.1:0 (not a real
+	// listener) — what matters is it's routed and attempted (502), not
+	// 404 (unrouted) or 401 (auth rejected before routing).
+	if rec.Code == http.StatusNotFound || rec.Code == http.StatusUnauthorized {
+		t.Fatalf("probe at /v2/ wasn't routed: status = %d", rec.Code)
+	}
+}
+
+func TestWithOCIAuth_RejectsMissingToken(t *testing.T) {
+	deps, _, _ := newOCITestDeps(t, "dockerhub-mirror", "unused")
+	router := NewOCIMirrorRouter("dockerhub-mirror", "registry-1.docker.io", deps)
+
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", rec.Code)
@@ -274,13 +281,13 @@ func TestWithOCIAuth_RejectsMissingToken(t *testing.T) {
 }
 
 func TestWithOCIAuth_RejectsWrongScheme(t *testing.T) {
-	deps, _, _ := newOCITestDeps(t, "docker", "unused")
-	handler := withOCIAuth(deps.Tokens, ociDockerHandler(deps))
+	deps, _, _ := newOCITestDeps(t, "dockerhub-mirror", "unused")
+	router := NewOCIMirrorRouter("dockerhub-mirror", "registry-1.docker.io", deps)
 
-	req := httptest.NewRequest(http.MethodGet, "/oci/docker/registry-1.docker.io/v2/library/alpine/blobs/sha256:aaaa", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
 	req.SetBasicAuth("x", "cg_test") // OCI wants Bearer, not Basic
 	rec := httptest.NewRecorder()
-	handler(rec, req)
+	router.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", rec.Code)

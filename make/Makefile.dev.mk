@@ -11,3 +11,11 @@ dev-db: ## Start local PostgreSQL (docker compose)
 .PHONY: dev-db-down
 dev-db-down: ## Stop local PostgreSQL
 	docker compose -f deploy/docker-compose.dev.yml down
+
+.PHONY: dev-tls-cert
+dev-tls-cert: ## Generate a self-signed cert for local TLS testing (deploy/dev-tls/)
+	@mkdir -p deploy/dev-tls
+	openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+		-keyout deploy/dev-tls/key.pem -out deploy/dev-tls/cert.pem \
+		-subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+	@echo "Run with: CACHEGATE_TLS_CERT_FILE=deploy/dev-tls/cert.pem CACHEGATE_TLS_KEY_FILE=deploy/dev-tls/key.pem make run"

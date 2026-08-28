@@ -1,14 +1,19 @@
 // Package oci is a registry.Adapter for the OCI Distribution Spec
-// (https://github.com/opencontainers/distribution-spec), shared by the
-// "docker" and "helm" ecosystems since a Helm OCI repo and a container
-// registry speak the exact same pull API — only the client differs. See
-// the product scope doc's ecosystem-grouping table.
+// (https://github.com/opencontainers/distribution-spec), used for both
+// Docker/container-image and Helm OCI-chart mirrors — a Helm OCI repo and
+// a container registry speak the exact same pull API, only the client
+// differs. See the product scope doc's ecosystem-grouping table.
 //
-// Unlike npm/PyPI/NuGet there is no single upstream host: callers embed
-// the target registry (e.g. "registry-1.docker.io", "ghcr.io") into
-// Artifact.Name themselves, using JoinName. internal/api's oci.go is the
-// one that parses a registry host out of the request path and builds
-// Artifact values this adapter understands.
+// Unlike npm/PyPI/NuGet's one fixed public upstream, OCI has no single
+// canonical registry — Docker Hub, ghcr.io, a private ECR, etc. are all
+// equally valid. cachegate doesn't proxy an arbitrary, client-chosen
+// upstream, though: each Adapter has one fixed Upstream, configured by an
+// operator as a named mirror (config.OCIMirror) with its own dedicated
+// listening port — see internal/api/oci.go and cmd/cachegate/main.go. The
+// configured set of mirrors is the allowlist of hosts cachegate will ever
+// fetch from; earlier versions took the registry host from the request
+// path itself, which let any holder of a valid token make the server fetch
+// an arbitrary URL (an SSRF primitive) — see the architecture doc.
 package oci
 
 import (
@@ -21,62 +26,43 @@ import (
 	"github.com/therealgambo/cachegate/internal/registry"
 )
 
-// Adapter fetches blobs and digest-addressed manifests from an OCI
-// distribution-spec registry named per-request via Artifact.Name (see
-// JoinName). One Adapter value is registered per ecosystem name ("docker",
-// "helm") since Manager keys adapters by Name(); both behave identically —
-// the OCI wire protocol doesn't distinguish container images from Helm
-// charts, only the client requesting them does.
+// Adapter fetches blobs and digest-addressed manifests from one fixed OCI
+// distribution-spec registry.
 type Adapter struct {
-	// ecosystem is the value Name() returns — "docker" or "helm".
+	// ecosystem is the value Name() returns — an operator-chosen mirror
+	// name (config.OCIMirror.Name), not necessarily "docker" or "helm".
 	ecosystem string
+	// Upstream is the registry host, e.g. "registry-1.docker.io" (Docker
+	// Hub's actual API host — not "docker.io") or "ghcr.io".
+	Upstream string
 	// Scheme defaults to "https"; override to "http" only for tests
 	// against an httptest.Server standing in for a registry.
 	Scheme string
 	Client *http.Client
 }
 
-// NewDocker returns an Adapter registered as the "docker" ecosystem.
-func NewDocker() *Adapter { return &Adapter{ecosystem: "docker", Client: http.DefaultClient} }
-
-// NewHelm returns an Adapter registered as the "helm" ecosystem, for
-// Helm's OCI-based chart repositories.
-func NewHelm() *Adapter { return &Adapter{ecosystem: "helm", Client: http.DefaultClient} }
-
-// JoinName builds the Artifact.Name convention this adapter expects:
-// the target registry host followed by the repository path, e.g.
-// JoinName("ghcr.io", "homebrew/core/curl") -> "ghcr.io/homebrew/core/curl".
-func JoinName(registryHost, repo string) string {
-	return registryHost + "/" + repo
-}
-
-// SplitName reverses JoinName. ok is false if name has no "/", i.e. it
-// wasn't built by JoinName.
-func SplitName(name string) (registryHost, repo string, ok bool) {
-	return strings.Cut(name, "/")
+// New returns an Adapter for one configured mirror.
+func New(ecosystem, upstream string) *Adapter {
+	return &Adapter{ecosystem: ecosystem, Upstream: upstream, Client: http.DefaultClient}
 }
 
 // Name implements registry.Adapter.
 func (a *Adapter) Name() string { return a.ecosystem }
 
-// Fetch implements registry.Adapter. art.Path is the distribution-spec
-// suffix after the repo name, e.g. "blobs/sha256:<hex>" or
-// "manifests/sha256:<hex>" — see internal/api/oci.go for how it's built.
-// Fetch is always anonymous: it does not attempt the WWW-Authenticate
-// challenge-response flow real private (or Docker Hub-hosted) registries
-// require, so upstream fetches against those will 401. See
-// internal/api/oci.go's withOCIAuth doc comment and tests/docker/README.md.
+// Fetch implements registry.Adapter. art.Name is the repository path
+// (e.g. "library/alpine"); art.Path is the distribution-spec suffix after
+// it, e.g. "blobs/sha256:<hex>" or "manifests/sha256:<hex>" — see
+// internal/api/oci.go for how both are built. Fetch is always anonymous:
+// it does not attempt the WWW-Authenticate challenge-response flow real
+// private (or Docker Hub-hosted) registries require, so upstream fetches
+// against those will 401. See internal/api/oci.go's withOCIAuth doc
+// comment and tests/docker/README.md.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
-	registryHost, repo, ok := SplitName(art.Name)
-	if !ok {
-		return nil, fmt.Errorf("oci: artifact name %q missing a registry host (want JoinName output)", art.Name)
-	}
-
 	scheme := a.Scheme
 	if scheme == "" {
 		scheme = "https"
 	}
-	url := fmt.Sprintf("%s://%s/v2/%s/%s", scheme, registryHost, repo, art.Path)
+	url := fmt.Sprintf("%s://%s/v2/%s/%s", scheme, a.Upstream, art.Name, art.Path)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

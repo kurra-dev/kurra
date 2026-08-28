@@ -12,7 +12,7 @@ import (
 )
 
 // testHost strips the scheme off an httptest.Server URL so it can stand
-// in for a JoinName registry host.
+// in for a configured mirror's Upstream host.
 func testHost(t *testing.T, srv *httptest.Server) string {
 	t.Helper()
 	host, ok := strings.CutPrefix(srv.URL, "http://")
@@ -31,10 +31,10 @@ func TestAdapterFetch_Blob(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	a := &Adapter{ecosystem: "docker", Scheme: "http", Client: upstream.Client()}
+	a := &Adapter{ecosystem: "docker", Upstream: testHost(t, upstream), Scheme: "http", Client: upstream.Client()}
 	art := registry.Artifact{
 		Ecosystem: "docker",
-		Name:      JoinName(testHost(t, upstream), "library/alpine"),
+		Name:      "library/alpine",
 		Path:      "blobs/sha256:aaaa",
 	}
 
@@ -66,10 +66,10 @@ func TestAdapterFetch_ManifestByDigest(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	a := &Adapter{ecosystem: "helm", Scheme: "http", Client: upstream.Client()}
+	a := &Adapter{ecosystem: "helm", Upstream: testHost(t, upstream), Scheme: "http", Client: upstream.Client()}
 	art := registry.Artifact{
 		Ecosystem: "helm",
-		Name:      JoinName(testHost(t, upstream), "myorg/mychart"),
+		Name:      "myorg/mychart",
 		Path:      "manifests/sha256:bbbb",
 	}
 
@@ -98,10 +98,10 @@ func TestAdapterFetch_UpstreamUnauthorized(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	a := &Adapter{ecosystem: "docker", Scheme: "http", Client: upstream.Client()}
+	a := &Adapter{ecosystem: "docker", Upstream: testHost(t, upstream), Scheme: "http", Client: upstream.Client()}
 	art := registry.Artifact{
 		Ecosystem: "docker",
-		Name:      JoinName(testHost(t, upstream), "library/alpine"),
+		Name:      "library/alpine",
 		Path:      "manifests/latest",
 	}
 
@@ -113,31 +113,12 @@ func TestAdapterFetch_UpstreamUnauthorized(t *testing.T) {
 	}
 }
 
-func TestAdapterFetch_BadName(t *testing.T) {
-	a := &Adapter{ecosystem: "docker", Client: http.DefaultClient}
-	art := registry.Artifact{Ecosystem: "docker", Name: "no-slash-here", Path: "blobs/sha256:aaaa"}
-
-	if _, err := a.Fetch(context.Background(), art); err == nil {
-		t.Fatal("expected an error for a name with no registry host prefix")
+func TestNew_Name(t *testing.T) {
+	a := New("dockerhub-mirror", "registry-1.docker.io")
+	if got := a.Name(); got != "dockerhub-mirror" {
+		t.Fatalf("Name() = %q, want dockerhub-mirror", got)
 	}
-}
-
-func TestJoinNameSplitName_RoundTrip(t *testing.T) {
-	name := JoinName("ghcr.io", "homebrew/core/curl")
-	if name != "ghcr.io/homebrew/core/curl" {
-		t.Fatalf("JoinName = %q", name)
-	}
-	host, repo, ok := SplitName(name)
-	if !ok || host != "ghcr.io" || repo != "homebrew/core/curl" {
-		t.Fatalf("SplitName = (%q, %q, %v)", host, repo, ok)
-	}
-}
-
-func TestNewDockerNewHelm_Names(t *testing.T) {
-	if got := NewDocker().Name(); got != "docker" {
-		t.Fatalf("NewDocker().Name() = %q, want docker", got)
-	}
-	if got := NewHelm().Name(); got != "helm" {
-		t.Fatalf("NewHelm().Name() = %q, want helm", got)
+	if a.Upstream != "registry-1.docker.io" {
+		t.Fatalf("Upstream = %q", a.Upstream)
 	}
 }

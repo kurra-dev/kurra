@@ -5,113 +5,103 @@ Validates cachegate's OCI Distribution Spec implementation
 since Docker images and OCI-based Helm charts speak the exact same wire
 protocol — see the product scope doc's ecosystem-grouping table.
 
-**Two caveats, bigger than the usual "unverified auth scheme" gap** — read
-both before expecting a real `docker pull` to work here:
+OCI has no single canonical upstream (unlike npm/PyPI/etc.), so an
+operator explicitly configures each mirror cachegate is willing to proxy —
+`CACHEGATE_OCI_MIRRORS`, a comma-separated `name:port:upstream-host` list.
+That configured set is also cachegate's allowlist: it will never fetch
+from any host that isn't one of these (an earlier version took the
+registry host from the request path itself — an SSRF hole, see
+the architecture doc). Each mirror gets its **own dedicated listening
+port** at its own literal `/v2/...` root, because real `docker`/`helm`
+clients only ever address `<host>/v2/...` — there's no such thing as a
+path prefix before `/v2/` in the distribution spec, so a shared route on
+the main port could never be reached by a real client regardless of auth
+(confirmed empirically below).
 
-1. **No WWW-Authenticate challenge-response flow.** Real registries
-   (Docker Hub, ghcr.io, quay.io, ...) 401 an unauthenticated request with
-   `WWW-Authenticate: Bearer realm="...",service="...",scope="..."`; the
-   client fetches a token from `realm` and retries. cachegate's
-   `withOCIAuth` only accepts a bearer token handed to it directly — it
-   does not run this dance, and `internal/registry/oci`'s own upstream
-   fetch is always anonymous. Confirmed for real against both Docker Hub
-   and ghcr.io (see "What's been verified" below): both 401 every
-   unauthenticated request, including for public images, so cachegate
-   cannot fetch from either upstream as implemented. This mirrors
-   `tests/nuget/README.md`'s auth-scheme caveat, but is a bigger gap —
-   NuGet's is "probably the wrong header shape", this is "the flow isn't
-   implemented at all".
-2. **The route shape itself isn't reachable by a real client, independent
-   of auth.** Every OCI client (`docker`, `helm`, `oras`, `containerd`)
-   hardcodes requests as `<host>[:port]/v2/<repo>/...` — nothing can ever
-   precede `/v2/` in the path (it's the literal API root per the spec).
-   Because cachegate is one proxy in front of *many* possible upstream
-   registries, its routes are `/oci/docker/{registry}/v2/{path...}` —
-   `{registry}` sits *before* `/v2/`, which no real client can be
-   configured to send. Reaching cachegate's actual routes below is only
-   possible with `curl`, not `docker pull`/`helm pull` pointed at
-   cachegate directly. Making real CLIs work would need cachegate to run
-   one listener per upstream registry (host- or port-keyed, not
-   path-keyed) rather than the shared multi-registry path scheme used
-   here.
+See `../README.md` first for how to start the server and get a token, then
+also set (before starting the server):
 
-Point 1 alone would block real Docker Hub/ghcr.io traffic; point 2 means
-that's moot anyway for this pass. Both are pre-existing, known gaps to
-close before real `docker`/`helm` CLI support is in scope — not bugs.
-
-**Also note**: these routes are not yet wired into `internal/api/router.go`
-(a separate integration pass wires in all five new ecosystems' routes at
-once — see the top-level task this shipped under). The commands below
-assume routes have been added matching the shape documented in
-`internal/api/oci.go`'s doc comment:
-
-```
-GET /oci/docker/{registry}/v2/{path...}
-GET /oci/helm/{registry}/v2/{path...}
+```sh
+export CACHEGATE_OCI_MIRRORS=docker:5401:registry-1.docker.io
 ```
 
-See `../README.md` first for how to start the server and get a token.
+## What's been verified with a real client (`helm`, `--plain-http`)
 
-## What's been verified
+```sh
+helm pull oci://localhost:5401/library/alpine --plain-http --version latest
+```
+
+```
+Error: GET "http://localhost:5401/v2/library/alpine/tags/list": response status code 401: Unauthorized
+```
+
+This is the actual proof the routing fix works: `helm` — real, unmodified
+OCI client code — constructed `GET http://localhost:5401/v2/library/alpine/tags/list`
+on its own and the request reached cachegate, which routed and processed
+it (rejecting it for having no `Authorization` header at all — this
+`helm pull` sent no credentials). Under the old design this request could
+never have been *constructed* by a real client in the first place.
+
+Tried `helm registry login localhost:5401 --plain-http -u x
+--password-stdin` with a cachegate token as the password next: also 401,
+but a **different, precise finding** — `helm registry login` authenticates
+by sending the credentials as HTTP Basic on a probe request
+(`GET /v2/`), not bearer. `withOCIAuth` only accepts bearer. This is a
+real, separate gap from the routing problem (now fixed) — the next step
+for real `docker`/`helm` CLI support is either accepting Basic here too
+(mirroring `withPypiAuth`/`withMavenAuth`) or implementing the full
+`WWW-Authenticate` challenge-response flow real registries use, neither of
+which is done yet.
+
+## What else has been verified
 
 - The exact JSON/header shapes of a real OCI manifest index, a child
   manifest, and `tags/list`, fetched from Docker Hub
   (`registry-1.docker.io/v2/library/alpine`) — manually completing the
-  challenge-response flow with `curl` to get there. Confirms manifests
-  reference their blobs by bare digest only (`"digest":"sha256:..."`),
-  never an absolute URL — which is why `internal/api/oci.go` doesn't
-  rewrite manifest bodies the way `npm.go` rewrites tarball URLs.
-- `internal/registry/oci`'s `Adapter.Fetch` (blob and digest-addressed
-  manifest) and `internal/api/oci.go`'s handlers (routing, caching,
-  auth), via this package's own Go tests
-  (`internal/registry/oci/oci_test.go`, `internal/api/oci_test.go`) —
-  including one run through a real `httptest.Server` TCP listener hit by
-  an actual `curl` subprocess, not just Go's in-process request/recorder.
-- `docker pull` against a plain-HTTP local listener, to confirm the
-  Docker Desktop behavior the task flagged as likely: it timed out
-  attempting a TLS handshake rather than falling back to HTTP, consistent
-  with Docker Desktop requiring an `insecure-registries` daemon-level
-  config entry before it will speak plain HTTP to any host. That daemon
-  config was deliberately **not** changed — it's a system-wide Docker
-  Desktop setting, out of scope for a code change, and per point 2 above
-  wouldn't produce a request cachegate's routes could serve regardless.
+  challenge-response flow with `curl`. Confirms manifests reference their
+  blobs by bare digest only (`"digest":"sha256:..."`), never an absolute
+  URL — why `internal/api/oci.go` doesn't rewrite manifest bodies the way
+  `npm.go` rewrites tarball URLs.
+- Auth layering and upstream relay, live: without a cachegate token, the
+  mirror port 401s directly (cachegate's own check). With one, the request
+  reaches Docker Hub and Docker Hub's own `401` +
+  `WWW-Authenticate: Bearer realm="https://auth.docker.io/token",...` is
+  relayed back — real registries do require the challenge flow even for
+  public images, confirmed live, so cachegate can't complete a real fetch
+  against Docker Hub yet regardless of the routing fix.
+- `internal/registry/oci`'s `Adapter.Fetch` and `internal/api/oci.go`'s
+  handlers (routing, caching, auth), via this package's own Go tests
+  (`internal/registry/oci/oci_test.go`, `internal/api/oci_test.go`).
+- The old path-prefixed routes (`/oci/docker/{registry}/v2/...`) are
+  confirmed gone from the main router (404) — not just deprecated, removed
+  — so the SSRF vector they had is closed structurally, not filtered.
 
-## Run (curl, once routes are wired)
+## Run (curl)
 
 ```sh
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $CACHEGATE_TOKEN" \
-  http://localhost:8080/oci/docker/registry-1.docker.io/v2/
-# version probe, live-proxied — still needs a cachegate token even though
-# the spec's own version-check endpoint is unauthenticated: withOCIAuth
-# wraps the whole route (probe included), not just the artifact paths.
-# Expect 401 from Docker Hub itself next (no challenge flow) once past
-# cachegate's own auth.
+  http://localhost:5401/v2/
+# version probe, live-proxied. cachegate's own auth passes; expect 401
+# from Docker Hub next (no challenge flow implemented yet — see above).
 
 curl -s -H "Authorization: Bearer $CACHEGATE_TOKEN" \
-  http://localhost:8080/oci/docker/registry-1.docker.io/v2/library/alpine/tags/list
-# live-proxied, uncached — will also 401 from upstream, per the auth gap above
+  http://localhost:5401/v2/library/alpine/tags/list
+# live-proxied, uncached — same upstream-auth limitation
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $CACHEGATE_TOKEN" \
-  http://localhost:8080/oci/docker/registry-1.docker.io/v2/library/alpine/manifests/sha256:<digest>
-# cache miss — 502, since upstream 401s (see caveats)
-
-curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $CACHEGATE_TOKEN" \
-  http://localhost:8080/oci/docker/registry-1.docker.io/v2/library/alpine/blobs/sha256:<digest>
-# same, repeated once cached, would confirm hit/miss via usage — but only
-# reachable at all against a registry that allows anonymous pulls, which
-# neither Docker Hub nor ghcr.io do (confirmed above)
+  http://localhost:5401/v2/library/alpine/manifests/sha256:<digest>
+# cache-through path — 502, since upstream 401s (see above)
 ```
 
-Confirm with `../README.md`'s usage check — `Ecosystem` will be
-`"docker"` with `CacheHitCount` incrementing, for any request that
-actually reaches a 200 from upstream (see caveats — none did in this
-environment).
+Confirm with `../README.md`'s usage check — `Ecosystem` will be `"docker"`
+(or whatever name you configured the mirror under) with `CacheHitCount`
+incrementing, for any request that reaches a real 200 from upstream —
+none does against Docker Hub in this environment (see above); a registry
+allowing anonymous public reads would complete this end-to-end.
 
-## Run (docker CLI — not achievable in this environment)
+## Run (`helm` CLI)
 
-Not attempted beyond the plain-HTTP timeout check above, for the reasons
-in both caveats: even past the Docker Desktop TLS restriction, `docker
-pull` cannot address `/oci/docker/{registry}/...` — it can only ever
-request `<cachegate-host>/v2/...`, which would require cachegate to
-front exactly one upstream registry per listener rather than the
-path-based multi-registry scheme implemented here.
+See "What's been verified with a real client" above — reachable and
+routed correctly; blocked on upstream auth (Docker Hub requires the
+challenge flow) and on cachegate's own auth scheme (bearer-only, `helm`
+sends Basic via `registry login`).

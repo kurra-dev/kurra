@@ -46,11 +46,11 @@ func NewRouter(deps Deps) http.Handler {
 	// Maven — see maven.go.
 	mux.HandleFunc("GET /maven/{path...}", withMavenAuth(deps.Tokens, mavenHandler(deps)))
 
-	// Docker/OCI + Helm (shared OCI distribution-spec implementation) — see
-	// oci.go's doc comment, including its auth-scope and real-client-
-	// reachability caveats.
-	mux.HandleFunc("GET /oci/docker/{registry}/v2/{path...}", withOCIAuth(deps.Tokens, ociDockerHandler(deps)))
-	mux.HandleFunc("GET /oci/helm/{registry}/v2/{path...}", withOCIAuth(deps.Tokens, ociHelmHandler(deps)))
+	// Docker/OCI + Helm are NOT here — see oci.go's NewOCIMirrorRouter doc
+	// comment. Real OCI clients only ever address "<host>/v2/..." with no
+	// path prefix, so each configured mirror gets its own router on its
+	// own dedicated port instead (wired up in cmd/cachegate/main.go), not
+	// a route on this shared mux.
 
 	// Terraform (providers + modules) — see terraform.go's doc comment.
 	mux.HandleFunc("GET /.well-known/terraform.json", terraformDiscoveryHandler)
