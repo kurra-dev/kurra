@@ -160,8 +160,11 @@ curl -s -X POST http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registries
   -H "Authorization: Bearer $CACHEGATE_TOKEN" \
   -F chart=@mychart-0.1.0.tgz
 # 201 — parses Chart.yaml out of the archive, stores the blob, upserts
-# internal/helmchart's classic catalog (independent of the OCI tag index
-# above — see the architecture doc for why the two aren't unified yet).
+# internal/helmchart's classic catalog, and (best-effort, async) also
+# synthesizes an OCI manifest so `helm pull oci://.../mychart --version
+# 0.1.0` works immediately too — see helmregistry_catalog_sync.go. The
+# OCI push above did the same in reverse: it's already listed in
+# `GET .../charts` without this upload step.
 
 helm repo add acme-charts https://$TENANT_HOST/ --username x --password "$CACHEGATE_TOKEN"
 # classic Helm repos have no bearer-challenge flow — plain HTTP Basic,
