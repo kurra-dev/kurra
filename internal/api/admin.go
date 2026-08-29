@@ -7,9 +7,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	_ "github.com/therealgambo/cachegate/internal/auth" // for swag's @Success auth.Token annotation only
 	"github.com/therealgambo/cachegate/internal/credential"
 	"github.com/therealgambo/cachegate/internal/tenancy"
 	"github.com/therealgambo/cachegate/internal/upstream"
+	_ "github.com/therealgambo/cachegate/internal/usage" // for swag's @Success usage.Counters annotation only
 )
 
 type createTenantRequest struct {
@@ -62,6 +64,17 @@ type createTokenRequest struct {
 
 // createProjectHandler creates a project under an existing tenant. Tenant
 // creation itself isn't exposed over HTTP — see the architecture doc.
+//
+// @Summary		Create a project
+// @Description	Requires RoleAdmin on tenantID.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string				true	"Tenant ID"
+// @Param			body		body	createProjectRequest	true	"Project name/slug"
+// @Success		201	{object}	tenancy.Project
+// @Failure		400	{string}	string	"invalid request body"
+// @Failure		500	{string}	string	"create project failed"
+// @Router			/api/v1/tenants/{tenantID}/projects [post]
 func createProjectHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
@@ -85,6 +98,19 @@ func createProjectHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// createTokenHandler mints a new API token for a tenant/project.
+//
+// @Summary		Create an API token
+// @Description	Requires RoleAdmin on tenantID. The plaintext token is returned exactly
+// @Description	once, in this response — it is never retrievable again afterward.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string				true	"Tenant ID"
+// @Param			body		body	createTokenRequest	true	"Token name/project/role"
+// @Success		201	{object}	auth.Token
+// @Failure		400	{string}	string	"invalid request body, or role not one of admin/member/read_only"
+// @Failure		500	{string}	string	"create token failed"
+// @Router			/api/v1/tenants/{tenantID}/tokens [post]
 func createTokenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
@@ -115,6 +141,17 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// revokeTokenHandler revokes an existing API token.
+//
+// @Summary		Revoke an API token
+// @Description	Requires RoleAdmin on tenantID.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string	true	"Tenant ID"
+// @Param			tokenID		path	string	true	"Token ID"
+// @Success		204	"no body"
+// @Failure		500	{string}	string	"revoke failed"
+// @Router			/api/v1/tenants/{tenantID}/tokens/{tokenID} [delete]
 func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
@@ -130,6 +167,16 @@ func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// tenantUsageHandler returns the tenant's usage counters.
+//
+// @Summary		Get tenant usage
+// @Description	Requires RoleReadOnly on tenantID.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string	true	"Tenant ID"
+// @Success		200	{object}	usage.Counters
+// @Failure		500	{string}	string	"usage lookup failed"
+// @Router			/api/v1/tenants/{tenantID}/usage [get]
 func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
@@ -150,6 +197,18 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 // self-serve, unlike creating an organization itself, which stays
 // bootstrap-only (see cmd/cachegate/main.go's bootstrap), same reasoning
 // as tenant creation not being self-serve before organizations existed.
+//
+// @Summary		Create a tenant
+// @Description	Requires RoleAdmin on orgID. Creating an organization itself isn't
+// @Description	self-serve — see the architecture doc's bootstrap section.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			orgID	path	string					true	"Organization ID"
+// @Param			body	body	createTenantRequest	true	"Tenant name/slug"
+// @Success		201	{object}	tenancy.Tenant
+// @Failure		400	{string}	string	"invalid request body"
+// @Failure		500	{string}	string	"create tenant failed"
+// @Router			/api/v1/organizations/{orgID}/tenants [post]
 func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("orgID")
@@ -172,6 +231,16 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// getOrgSettingsHandler returns the organization's own settings.
+//
+// @Summary		Get organization settings
+// @Description	Requires RoleReadOnly on orgID.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			orgID	path	string	true	"Organization ID"
+// @Success		200	{object}	map[string]interface{}
+// @Failure		500	{string}	string	"organization lookup failed"
+// @Router			/api/v1/organizations/{orgID}/settings [get]
 func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("orgID")
@@ -188,6 +257,18 @@ func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// putOrgSettingsHandler sets the organization's own settings.
+//
+// @Summary		Set organization settings
+// @Description	Requires RoleAdmin on orgID.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			orgID	path	string				true	"Organization ID"
+// @Param			body	body	settingsRequest	true	"Settings map"
+// @Success		204	"no body"
+// @Failure		400	{string}	string	"invalid request body"
+// @Failure		500	{string}	string	"set organization settings failed"
+// @Router			/api/v1/organizations/{orgID}/settings [put]
 func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("orgID")
@@ -208,9 +289,18 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// getTenantSettingsHandler returns the tenant's *effective* settings — its
-// own settings with the organization's value winning per key on conflict.
-// See tenancy.EffectiveSettings.
+// getTenantSettingsHandler returns the tenant's effective settings.
+//
+// @Summary		Get tenant settings
+// @Description	Requires RoleReadOnly on tenantID. Returns the *effective* settings —
+// @Description	the tenant's own settings with the organization's value winning per key
+// @Description	on conflict; see tenancy.EffectiveSettings.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string	true	"Tenant ID"
+// @Success		200	{object}	map[string]interface{}
+// @Failure		500	{string}	string	"settings lookup failed"
+// @Router			/api/v1/tenants/{tenantID}/settings [get]
 func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
@@ -227,8 +317,19 @@ func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// putTenantSettingsHandler sets the tenant's own settings — not what
-// GET returns, which is the effective (organization-overridden) view.
+// putTenantSettingsHandler sets the tenant's own settings.
+//
+// @Summary		Set tenant settings
+// @Description	Requires RoleAdmin on tenantID. Sets the tenant's own settings, not the
+// @Description	organization-merged view GET returns.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string				true	"Tenant ID"
+// @Param			body		body	settingsRequest	true	"Settings map"
+// @Success		204	"no body"
+// @Failure		400	{string}	string	"invalid request body"
+// @Failure		500	{string}	string	"set tenant settings failed"
+// @Router			/api/v1/tenants/{tenantID}/settings [put]
 func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
@@ -249,6 +350,24 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// createUpstreamHandler configures a tenant's OCI (Docker/Helm) mirror upstream.
+//
+// @Summary		Create an upstream mirror
+// @Description	Requires RoleAdmin on tenantID. ecosystem must be "docker" or "helm" — the
+// @Description	only ecosystems dispatched by hostname (see internal/api/oci.go); every
+// @Description	other ecosystem has one fixed upstream per tenant, configured only via
+// @Description	credentials, not this endpoint. Counts against the tenant's shared
+// @Description	upstream/helm-registry hostname quota (tenant.MaxUpstreams).
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string					true	"Tenant ID"
+// @Param			body		body	createUpstreamRequest	true	"Upstream config"
+// @Success		201	{object}	upstream.Upstream
+// @Failure		400	{string}	string	"invalid request body, bad ecosystem, or bad hostname"
+// @Failure		403	{string}	string	"tenant has reached its upstream/helm-registry limit"
+// @Failure		409	{string}	string	"hostname already in use"
+// @Failure		500	{string}	string	"create upstream failed"
+// @Router			/api/v1/tenants/{tenantID}/upstreams [post]
 func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
@@ -286,6 +405,16 @@ func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// listUpstreamsHandler lists a tenant's configured OCI mirror upstreams.
+//
+// @Summary		List upstream mirrors
+// @Description	Requires RoleReadOnly on tenantID.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string	true	"Tenant ID"
+// @Success		200	{array}		upstream.Upstream
+// @Failure		500	{string}	string	"list upstreams failed"
+// @Router			/api/v1/tenants/{tenantID}/upstreams [get]
 func listUpstreamsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
@@ -302,6 +431,17 @@ func listUpstreamsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// deleteUpstreamHandler removes a tenant's configured OCI mirror upstream.
+//
+// @Summary		Delete an upstream mirror
+// @Description	Requires RoleAdmin on tenantID.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string	true	"Tenant ID"
+// @Param			upstreamID	path	string	true	"Upstream ID"
+// @Success		204	"no body"
+// @Failure		500	{string}	string	"delete upstream failed"
+// @Router			/api/v1/tenants/{tenantID}/upstreams/{upstreamID} [delete]
 func deleteUpstreamHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
@@ -380,9 +520,19 @@ func hostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 
 // createCredentialHandler upserts the tenant's credential for one
 // ecosystem (or, for docker/helm, one specific tenant-configured
-// upstream) — see internal/credential and the architecture doc. The
-// secret is never echoed back; the response is the same metadata-only
-// shape ListCredentials returns.
+// upstream) — see internal/credential and the architecture doc.
+//
+// @Summary		Set an upstream credential
+// @Description	Requires RoleAdmin on tenantID. The secret is write-only — never echoed
+// @Description	back, here or by GET; the response is metadata only.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string						true	"Tenant ID"
+// @Param			body		body	createCredentialRequest	true	"Credential"
+// @Success		201	{object}	credential.Credential
+// @Failure		400	{string}	string	"invalid request body, bad ecosystem/scheme, or missing secret/upstream_id"
+// @Failure		500	{string}	string	"set credential failed"
+// @Router			/api/v1/tenants/{tenantID}/credentials [post]
 func createCredentialHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
@@ -421,6 +571,16 @@ func createCredentialHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// listCredentialsHandler lists a tenant's configured upstream credentials.
+//
+// @Summary		List upstream credentials
+// @Description	Requires RoleReadOnly on tenantID. Secrets are never included.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string	true	"Tenant ID"
+// @Success		200	{array}		credential.Credential
+// @Failure		500	{string}	string	"list credentials failed"
+// @Router			/api/v1/tenants/{tenantID}/credentials [get]
 func listCredentialsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
@@ -437,6 +597,18 @@ func listCredentialsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// deleteCredentialHandler removes a tenant's upstream credential.
+//
+// @Summary		Delete an upstream credential
+// @Description	Requires RoleAdmin on tenantID.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID		path	string	true	"Tenant ID"
+// @Param			credentialID	path	string	true	"Credential ID"
+// @Success		204	"no body"
+// @Failure		404	{string}	string	"credential not found"
+// @Failure		500	{string}	string	"delete credential failed"
+// @Router			/api/v1/tenants/{tenantID}/credentials/{credentialID} [delete]
 func deleteCredentialHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")

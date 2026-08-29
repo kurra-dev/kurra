@@ -28,10 +28,21 @@ type bucketResponse struct {
 	BucketPolicy string `json:"bucket_policy"` // paste as the bucket's own bucket policy
 }
 
-// putBucketHandler upserts the tenant's own cross-account S3 bucket — see
-// internal/bucket and the architecture doc. Idempotent-upsert (PUT), not a
-// POST-collection like upstreams/credentials, since it's "the" bucket, not
-// one of many.
+// putBucketHandler upserts the tenant's own cross-account S3 bucket.
+// Idempotent-upsert (PUT), not a POST-collection like upstreams/
+// credentials, since it's "the" bucket, not one of many.
+//
+// @Summary		Set the tenant's S3 bucket
+// @Description	Requires RoleAdmin on tenantID. Returns the IAM trust policy and bucket
+// @Description	policy documents the tenant pastes into their own AWS account.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string				true	"Tenant ID"
+// @Param			body		body	putBucketRequest	true	"Bucket config"
+// @Success		200	{object}	bucketResponse
+// @Failure		400	{string}	string	"invalid request body"
+// @Failure		500	{string}	string	"set bucket failed"
+// @Router			/api/v1/tenants/{tenantID}/bucket [put]
 func putBucketHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
@@ -62,6 +73,17 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// getBucketHandler returns the tenant's configured S3 bucket.
+//
+// @Summary		Get the tenant's S3 bucket
+// @Description	Requires RoleReadOnly on tenantID.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string	true	"Tenant ID"
+// @Success		200	{object}	bucketResponse
+// @Failure		404	{string}	string	"bucket not configured"
+// @Failure		500	{string}	string	"bucket lookup failed"
+// @Router			/api/v1/tenants/{tenantID}/bucket [get]
 func getBucketHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
@@ -86,6 +108,17 @@ func getBucketHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// deleteBucketHandler removes the tenant's configured S3 bucket.
+//
+// @Summary		Delete the tenant's S3 bucket
+// @Description	Requires RoleAdmin on tenantID.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string	true	"Tenant ID"
+// @Success		204	"no body"
+// @Failure		404	{string}	string	"bucket not configured"
+// @Failure		500	{string}	string	"delete bucket failed"
+// @Router			/api/v1/tenants/{tenantID}/bucket [delete]
 func deleteBucketHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")

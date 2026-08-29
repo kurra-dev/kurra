@@ -25,6 +25,16 @@ func withNugetAuth(tokens auth.TokenStore) gin.HandlerFunc {
 
 // nugetIndexHandler proxies NuGet's v3 service index, rewriting only the
 // PackageBaseAddress resource to point at cachegate.
+//
+// @Summary		NuGet v3 service index
+// @Description	Live-proxies api.nuget.org's v3 service index, with the
+// @Description	PackageBaseAddress resource's @id rewritten to cachegate's own
+// @Description	flat-container route.
+// @Tags			nuget
+// @Security		BearerAuth
+// @Success		200	{object}	object	"NuGet v3 service index JSON document"
+// @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/nuget/v3/index.json [get]
 func nugetIndexHandler(c *gin.Context) {
 	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, nugetIndexUpstream, nil)
 	if err != nil {
@@ -68,6 +78,15 @@ func nugetIndexHandler(c *gin.Context) {
 
 // nugetVersionsHandler proxies the flat-container version list, which
 // contains no URLs to rewrite.
+//
+// @Summary		NuGet package version list
+// @Description	Live-proxies the flat-container version list for id (lowercased).
+// @Tags			nuget
+// @Security		BearerAuth
+// @Param			id	path	string	true	"Package ID"
+// @Success		200	{object}	object	"NuGet flat-container version list JSON document"
+// @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/nuget/v3-flatcontainer/{id}/index.json [get]
 func nugetVersionsHandler(c *gin.Context) {
 	id := strings.ToLower(c.Param("id"))
 
@@ -90,6 +109,17 @@ func nugetVersionsHandler(c *gin.Context) {
 
 // nugetPackageHandler serves a .nupkg file through the cache. NuGet
 // requires flat-container ids to be lowercase.
+//
+// @Summary		Fetch a NuGet package
+// @Description	Cache-through fetch of an immutable .nupkg (or its .nuspec/checksum
+// @Description	sibling) file.
+// @Tags			nuget
+// @Security		BearerAuth
+// @Param			id			path	string	true	"Package ID"
+// @Param			version		path	string	true	"Package version"
+// @Param			filename	path	string	true	"File name"
+// @Success		200	{file}		binary
+// @Router			/nuget/v3-flatcontainer/{id}/{version}/{filename} [get]
 func nugetPackageHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := strings.ToLower(c.Param("id"))

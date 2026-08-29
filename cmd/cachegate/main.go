@@ -1,4 +1,21 @@
 // Command cachegate runs the cachegate API server. See the architecture doc.
+//
+// @title						cachegate API
+// @version					1.0
+// @description				Caching gateway for package registries. This spec covers cachegate's own
+// @description				admin API (/api/v1/...) plus the ecosystem pull-through routes it exposes
+// @description				for npm/PyPI/NuGet/Go/Cargo/Maven/Terraform — see the architecture doc for
+// @description				what's deliberately left out (OCI/Docker and Helm registry protocol
+// @description				traffic, dispatched by Host header to a per-tenant-hostname engine rather
+// @description				than a route on this one).
+// @BasePath					/
+// @securityDefinitions.apikey	BearerAuth
+// @in							header
+// @name						Authorization
+// @description				`Bearer <token>` — cachegate's own API token, minted via the admin API.
+// @securityDefinitions.basic	BasicAuth
+// @description				HTTP Basic; the token goes in the password field, no username required.
+// @description				What pip/Maven send — see internal/api/auth_middleware.go.
 package main
 
 import (
@@ -16,6 +33,7 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
+	_ "github.com/therealgambo/cachegate/docs/openapi" // registers the spec /docs serves — see make openapi-gen
 	"github.com/therealgambo/cachegate/internal/api"
 	"github.com/therealgambo/cachegate/internal/auth"
 	authpg "github.com/therealgambo/cachegate/internal/auth/postgres"

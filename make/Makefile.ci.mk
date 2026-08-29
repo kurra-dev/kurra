@@ -46,4 +46,4 @@ check-migration-isolation: ## Fail if a migration and application code changed i
 	fi
 
 .PHONY: ci
-ci: fmt-check vet lint test check-migration-isolation ## Run the full suite CI runs
+ci: fmt-check vet lint test check-migration-isolation openapi-check ## Run the full suite CI runs

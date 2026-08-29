@@ -160,6 +160,22 @@ func terraformValidRedirectURI(raw string) bool {
 // `terraform login`/`tofu login` opens in the user's browser. Not behind
 // withTerraformAuth: this endpoint *is* the login step, so there's no
 // token yet to require.
+//
+// @Summary		Terraform CLI login form
+// @Description	https://developer.hashicorp.com/terraform/internals/login-protocol.
+// @Description	Renders an HTML form asking for an existing cachegate API token — see
+// @Description	this file's package doc for why (no session-based human login exists).
+// @Description	Not behind auth: this endpoint *is* the login step.
+// @Tags			terraform
+// @Produce		html
+// @Param			redirect_uri			query	string	true	"CLI loopback redirect (127.0.0.1/localhost, advertised port range)"
+// @Param			state					query	string	true	"Opaque CSRF state, echoed back"
+// @Param			client_id				query	string	true	"Must match the discovery document's login.v1.client"
+// @Param			code_challenge			query	string	true	"PKCE S256 challenge"
+// @Param			code_challenge_method	query	string	true	"Must be S256"
+// @Success		200	{string}	string	"login form HTML"
+// @Failure		400	{string}	string	"invalid login request"
+// @Router			/oauth/terraform/authz [get]
 func terraformAuthzHandler(c *gin.Context) {
 	req, err := terraformAuthzRequestFromValues(c.Request.URL.Query())
 	if err != nil {
@@ -175,6 +191,21 @@ func terraformAuthzHandler(c *gin.Context) {
 // why that's the bridge cachegate uses in place of a real session login),
 // then redirects back to the CLI's loopback listener with a freshly signed
 // authorization code.
+//
+// @Summary		Terraform CLI login approval
+// @Description	Verifies the pasted cachegate token, then redirects to the CLI's loopback
+// @Description	listener with a freshly signed authorization code.
+// @Tags			terraform
+// @Accept			application/x-www-form-urlencoded
+// @Param			redirect_uri			formData	string	true	"CLI loopback redirect"
+// @Param			state					formData	string	true	"Opaque CSRF state, echoed back"
+// @Param			client_id				formData	string	true	"Must match the discovery document's login.v1.client"
+// @Param			code_challenge			formData	string	true	"PKCE S256 challenge"
+// @Param			code_challenge_method	formData	string	true	"Must be S256"
+// @Param			token					formData	string	true	"An existing cachegate API token"
+// @Success		303	"redirects to redirect_uri with ?code=...&state=..."
+// @Failure		400	{string}	string	"invalid login request or malformed form"
+// @Router			/oauth/terraform/authz [post]
 func terraformAuthzApproveHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if err := c.Request.ParseForm(); err != nil {
@@ -282,6 +313,21 @@ func renderTerraformAuthzForm(c *gin.Context, req terraformAuthzRequest, errMsg 
 // (withTerraformAuth). Errors follow RFC 6749 §5.2's {"error": "..."}
 // shape, since that's the form a real OAuth client's error reporting
 // expects.
+//
+// @Summary		Terraform CLI token exchange
+// @Description	RFC 6749 §4.1.3 token exchange: consumes the single-use code minted by
+// @Description	the approval step above and mints a brand new, ordinary cachegate token
+// @Description	(listable/revocable through the admin API like any other).
+// @Tags			terraform
+// @Accept			application/x-www-form-urlencoded
+// @Param			grant_type		formData	string	true	"Must be authorization_code"
+// @Param			code			formData	string	true	"Authorization code from the approval step"
+// @Param			redirect_uri	formData	string	true	"Must match the authorization request"
+// @Param			client_id		formData	string	true	"Must match the authorization request"
+// @Param			code_verifier	formData	string	true	"PKCE verifier matching the original code_challenge"
+// @Success		200	{object}	object	"{access_token, token_type} per RFC 6749 §5.1"
+// @Failure		400	{object}	object	"{error, error_description} per RFC 6749 §5.2"
+// @Router			/oauth/terraform/token [post]
 func terraformTokenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if err := c.Request.ParseForm(); err != nil {

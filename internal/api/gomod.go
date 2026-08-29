@@ -26,8 +26,7 @@ func withGoAuth(tokens auth.TokenStore) gin.HandlerFunc {
 	return withToken(tokens, bearerToken)
 }
 
-// goModHandler serves the GOPROXY protocol
-// (https://go.dev/ref/mod#goproxy-protocol) under one catch-all route —
+// goModHandler serves the GOPROXY protocol under one catch-all route —
 // gin's *wildcard, like stdlib's {wildcard...}, can't be followed by a
 // literal segment, so the @v/list, @latest, and @v/{version}.{info,mod,zip}
 // suffixes are parsed here instead of in the route pattern. Wire as:
@@ -38,6 +37,19 @@ func withGoAuth(tokens auth.TokenStore) gin.HandlerFunc {
 // they're proxied live, uncached, like npm's package doc. A specific
 // version's .info/.mod/.zip is immutable once published (the protocol
 // guarantees this), so it goes through the cache.
+//
+// @Summary		Go module proxy (GOPROXY protocol)
+// @Description	https://go.dev/ref/mod#goproxy-protocol. module captures the whole
+// @Description	remaining path, one of: {module}/@latest, {module}/@v/list (both
+// @Description	live-proxied, mutable), or {module}/@v/{version}.{info,mod,zip}
+// @Description	(cache-through, immutable once published).
+// @Tags			go
+// @Security		BearerAuth
+// @Param			module	path	string	true	"Module path + @latest, @v/list, or @v/{version}.{info,mod,zip}"
+// @Success		200	{object}	object	"module .info JSON, a newline-separated version list, .mod text, or .zip bytes"
+// @Failure		404	{string}	string	"malformed @v path"
+// @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/go/{module} [get]
 func goModHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		modPath := strings.TrimPrefix(c.Param("module"), "/")

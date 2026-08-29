@@ -64,6 +64,14 @@ func withTerraformAuth(tokens auth.TokenStore) gin.HandlerFunc {
 // (selfBaseURL), not hardcoded, so this works behind whatever host/port
 // it's actually reached on — see terraform_oauth.go for the login flow
 // these point at. No logout.v1: see terraform_oauth.go's doc for why.
+//
+// @Summary		Terraform service discovery
+// @Description	https://developer.hashicorp.com/terraform/internals/remote-service-discovery.
+// @Description	Unauthenticated by design — it's how the CLI learns where to send
+// @Description	credentials in the first place.
+// @Tags			terraform
+// @Success		200	{object}	object	"providers.v1/modules.v1/login.v1 service discovery document"
+// @Router			/.well-known/terraform.json [get]
 func terraformDiscoveryHandler(c *gin.Context) {
 	base := selfBaseURL(c)
 	c.JSON(http.StatusOK, gin.H{
@@ -82,6 +90,17 @@ func terraformDiscoveryHandler(c *gin.Context) {
 // terraformProviderVersionsHandler live-proxies the provider version list —
 // mutable as new versions publish, same reasoning as npm's package doc.
 // The response body carries no download URLs, so nothing needs rewriting.
+//
+// @Summary		Terraform provider versions
+// @Description	Live-proxies registry.terraform.io's provider version list — mutable
+// @Description	as new versions publish.
+// @Tags			terraform
+// @Security		BearerAuth
+// @Param			namespace	path	string	true	"Provider namespace"
+// @Param			type		path	string	true	"Provider type"
+// @Success		200	{object}	object	"Terraform provider versions JSON document"
+// @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/terraform/providers/v1/{namespace}/{type}/versions [get]
 func terraformProviderVersionsHandler(c *gin.Context) {
 	upstreamURL := fmt.Sprintf("%s/%s/%s/versions", terraformProvidersUpstream, c.Param("namespace"), c.Param("type"))
 	terraformProxyJSON(c, upstreamURL, nil)
@@ -93,6 +112,20 @@ func terraformProviderVersionsHandler(c *gin.Context) {
 // upstream unrewritten — signature/checksum verification isn't cached, a
 // deliberate scope cut (see tests/terraform/README.md); `terraform init`
 // still works, those files just aren't served from cachegate.
+//
+// @Summary		Terraform provider download metadata
+// @Description	Live-proxies registry.terraform.io's download-metadata document, with
+// @Description	download_url rewritten to cachegate's own archive route.
+// @Tags			terraform
+// @Security		BearerAuth
+// @Param			namespace	path	string	true	"Provider namespace"
+// @Param			type		path	string	true	"Provider type"
+// @Param			version		path	string	true	"Provider version"
+// @Param			os			path	string	true	"Target OS"
+// @Param			arch		path	string	true	"Target architecture"
+// @Success		200	{object}	object	"Terraform provider download-metadata JSON document"
+// @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch} [get]
 func terraformProviderDownloadMetaHandler(c *gin.Context) {
 	namespace, typ := c.Param("namespace"), c.Param("type")
 	version, os_, arch := c.Param("version"), c.Param("os"), c.Param("arch")
@@ -122,6 +155,21 @@ func terraformProviderDownloadMetaHandler(c *gin.Context) {
 // limiting still applies — it just can't be tenantRateLimit middleware in
 // front of the route (no principal exists until {enc} is decoded below), so
 // the handler calls checkTenantRateLimit itself once it has one.
+//
+// @Summary		Fetch a Terraform provider archive
+// @Description	enc is a signed, expiring capability minted by the download-metadata
+// @Description	route above — not a bearer-token route like its siblings; {enc} itself
+// @Description	carries the requesting tenant/project. See withTerraformArchivePrincipal.
+// @Tags			terraform
+// @Param			namespace	path	string	true	"Provider namespace"
+// @Param			type		path	string	true	"Provider type"
+// @Param			version		path	string	true	"Provider version"
+// @Param			os			path	string	true	"Target OS"
+// @Param			arch		path	string	true	"Target architecture"
+// @Param			enc			path	string	true	"Signed upstream archive URL"
+// @Success		200	{file}		binary
+// @Failure		401	{string}	string	"invalid or expired archive token"
+// @Router			/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc} [get]
 func terraformProviderArchiveHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		upstreamURL, ok := withTerraformArchivePrincipal(c)
@@ -144,6 +192,18 @@ func terraformProviderArchiveHandler(deps Deps) gin.HandlerFunc {
 
 // terraformModuleVersionsHandler live-proxies the module version list —
 // same mutability reasoning as the provider equivalent.
+//
+// @Summary		Terraform module versions
+// @Description	Live-proxies registry.terraform.io's module version list — mutable as
+// @Description	new versions publish.
+// @Tags			terraform
+// @Security		BearerAuth
+// @Param			namespace	path	string	true	"Module namespace"
+// @Param			name		path	string	true	"Module name"
+// @Param			system		path	string	true	"Target system (provider)"
+// @Success		200	{object}	object	"Terraform module versions JSON document"
+// @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/terraform/modules/v1/{namespace}/{name}/{system}/versions [get]
 func terraformModuleVersionsHandler(c *gin.Context) {
 	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/versions", terraformModulesUpstream,
 		c.Param("namespace"), c.Param("name"), c.Param("system"))
@@ -162,6 +222,22 @@ func terraformModuleVersionsHandler(c *gin.Context) {
 // is a known gap: cachegate doesn't implement a go-getter-compatible
 // fetcher (stdlib only, no new deps), so git/hg/S3/GCS-sourced modules and
 // subdir-qualified archives are never cached.
+//
+// @Summary		Terraform module download metadata
+// @Description	Live-proxies registry.terraform.io's download endpoint: a 204 with the
+// @Description	source in X-Terraform-Get, rewritten to cachegate's own archive route
+// @Description	when it's a single cacheable http(s) URL (see
+// @Description	terraformIsCacheableModuleSource — git/hg/S3/GCS sources and
+// @Description	go-getter subdir suffixes are passed through unrewritten, a known gap).
+// @Tags			terraform
+// @Security		BearerAuth
+// @Param			namespace	path	string	true	"Module namespace"
+// @Param			name		path	string	true	"Module name"
+// @Param			system		path	string	true	"Target system (provider)"
+// @Param			version		path	string	true	"Module version"
+// @Success		204	"source in the X-Terraform-Get response header"
+// @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/terraform/modules/v1/{namespace}/{name}/{system}/{version}/download [get]
 func terraformModuleDownloadMetaHandler(c *gin.Context) {
 	namespace, name, system, version := c.Param("namespace"), c.Param("name"), c.Param("system"), c.Param("version")
 	principal := principalFrom(c)
@@ -219,6 +295,20 @@ func terraformIsCacheableModuleSource(source string) bool {
 // terraformIsCacheableModuleSource already confirmed it's a plain URL. Not
 // behind withTerraformAuth — see terraformProviderArchiveHandler's doc for
 // why.
+//
+// @Summary		Fetch a Terraform module source archive
+// @Description	enc is a signed, expiring capability minted by the download-metadata
+// @Description	route above — not a bearer-token route like its siblings; {enc} itself
+// @Description	carries the requesting tenant/project. See withTerraformArchivePrincipal.
+// @Tags			terraform
+// @Param			namespace	path	string	true	"Module namespace"
+// @Param			name		path	string	true	"Module name"
+// @Param			system		path	string	true	"Target system (provider)"
+// @Param			version		path	string	true	"Module version"
+// @Param			enc			path	string	true	"Signed upstream source URL"
+// @Success		200	{file}		binary
+// @Failure		401	{string}	string	"invalid or expired archive token"
+// @Router			/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc} [get]
 func terraformModuleArchiveHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		upstreamURL, ok := withTerraformArchivePrincipal(c)

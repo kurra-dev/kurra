@@ -22,6 +22,19 @@ func withNpmAuth(tokens auth.TokenStore) gin.HandlerFunc {
 
 // npmHandler serves the npm registry protocol. See the architecture doc
 // for why metadata is proxied+rewritten rather than cached.
+//
+// @Summary		npm registry protocol
+// @Description	Package metadata (live-proxied from registry.npmjs.org, dist.tarball
+// @Description	URLs rewritten to point back here) when pkg has no "/-/" tarball segment;
+// @Description	a tarball fetch (cached) when it does. pkg captures the whole remaining
+// @Description	path — it's not a single path segment.
+// @Tags			npm
+// @Security		BearerAuth
+// @Param			pkg	path	string	true	"Package name, or name/-/tarball for a tarball fetch"
+// @Success		200	{object}	object	"npm package metadata document, or tarball bytes"
+// @Failure		401	{string}	string	"missing/invalid token"
+// @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/npm/{pkg} [get]
 func npmHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		pkgPath := strings.TrimPrefix(c.Param("pkg"), "/")

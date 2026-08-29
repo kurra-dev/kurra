@@ -57,6 +57,19 @@ func mavenParsePath(path string) (name, version string, ok bool) {
 // mavenHandler serves the Maven 2 repository layout: maven-metadata.xml
 // (and its checksums) live-proxied, everything else — a specific version's
 // jar/pom/checksum, immutable once published — cache-through.
+//
+// @Summary		Maven 2 repository protocol
+// @Description	path captures the whole remaining Maven 2 layout path
+// @Description	(groupPath/artifactId/version/filename). maven-metadata.xml (and its
+// @Description	checksums) are live-proxied, mutable; everything else — a specific
+// @Description	version's jar/pom/checksum — is cache-through, immutable once published.
+// @Tags			maven
+// @Security		BasicAuth
+// @Param			path	path	string	true	"Maven 2 repository layout path"
+// @Success		200	{object}	object	"maven-metadata.xml, or the requested jar/pom/checksum bytes"
+// @Failure		400	{string}	string	"invalid maven path"
+// @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/maven/{path} [get]
 func mavenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := strings.Trim(c.Param("path"), "/")

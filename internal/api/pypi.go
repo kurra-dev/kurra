@@ -25,6 +25,17 @@ func withPypiAuth(tokens auth.TokenStore) gin.HandlerFunc {
 
 // pypiSimpleHandler proxies PyPI's PEP 691 JSON simple-index protocol.
 // HTML-only clients (pip before 21.2) aren't supported.
+//
+// @Summary		PyPI simple index
+// @Description	Live-proxies PyPI's PEP 691 JSON simple-index document for name, with
+// @Description	every file's url rewritten to cachegate's own /pypi/files/ route.
+// @Tags			pypi
+// @Security		BasicAuth
+// @Param			name	path	string	true	"Package name"
+// @Success		200	{object}	object	"PEP 691 simple-index JSON document"
+// @Failure		401	{string}	string	"missing/invalid token"
+// @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/pypi/simple/{name}/ [get]
 func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		name := c.Param("name")
@@ -94,6 +105,18 @@ func rewritePypiFileURLs(body []byte, c *gin.Context, name string) ([]byte, erro
 }
 
 // pypiFileHandler serves a package file through the cache.
+//
+// @Summary		Fetch a PyPI package file
+// @Description	Cache-through fetch of an immutable package file from
+// @Description	files.pythonhosted.org. path captures the whole remaining path segment.
+// @Tags			pypi
+// @Security		BasicAuth
+// @Param			name	path	string	true	"Package name"
+// @Param			path	path	string	true	"File path"
+// @Success		200	{file}		binary
+// @Failure		401	{string}	string	"missing/invalid token"
+// @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/pypi/files/{name}/{path} [get]
 func pypiFileHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		serveArtifact(c, deps, registry.Artifact{

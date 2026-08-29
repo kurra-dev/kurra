@@ -44,6 +44,19 @@ func cargoAuthToken(r *http.Request) (string, bool) {
 // separate registrations. Wire as:
 //
 //	engine.GET("/cargo/*path", withCargoAuth(deps.Tokens), cargoHandler(deps))
+//
+// @Summary		Cargo sparse registry protocol
+// @Description	https://doc.rust-lang.org/cargo/reference/registry-index.html. path
+// @Description	captures the whole remaining path: "config.json" (live-proxied root
+// @Description	config), "api/v1/crates/{crate}/{version}/download" (cache-through
+// @Description	.crate download), or a sparse-index file path (live-proxied, mutable).
+// @Tags			cargo
+// @Security		BearerAuth
+// @Param			path	path	string	true	"config.json, a download path, or a sparse-index path"
+// @Success		200	{object}	object	"config.json document, .crate bytes, or an index file"
+// @Failure		404	{string}	string	"unknown index path"
+// @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/cargo/{path} [get]
 func cargoHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := strings.TrimPrefix(c.Param("path"), "/")
