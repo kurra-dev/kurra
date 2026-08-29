@@ -51,3 +51,28 @@ func sameOrg(c *gin.Context, organizationID string) bool {
 	}
 	return true
 }
+
+// requireHostTenant is sameTenant in middleware form, for the
+// hostname-routed OCI mirror and virtual Helm registry engines
+// (ociEngine/helmRegistryEngine, built per-request in NewHostRouter once
+// Host lookup resolves which tenant's upstream/registry a request landed
+// on). Those routes have no tenantID path param the way the admin API
+// does — the resolved resource's own TenantID is the only thing to check
+// against — so this can't just be a sameTenant(c, ...) call inside the
+// handler like every other admin route: it has to run as a middleware
+// step, right after the with*Auth call that populates the principal and
+// before any handler touches the resource. Without it, any valid token
+// from any tenant authenticates successfully against another tenant's
+// hostname-routed upstream/registry purely because Host-header routing
+// resolved to it — token validity was the only check, matching
+// the architecture doc's "gated purely by token validity" posture for the
+// ecosystem fetch path in general, which was never meant to extend to a
+// resource that itself belongs to one specific tenant.
+func requireHostTenant(resourceTenantID string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !sameTenant(c, resourceTenantID) {
+			return
+		}
+		c.Next()
+	}
+}

@@ -331,7 +331,7 @@ func TestNewHostRouter_BlobCachedOnSecondRequest(t *testing.T) {
 	deps, upstreams, usageStore := newOCITestDeps(t)
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"}
 	stubOCIAdapterFactory(t, adapter)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
@@ -368,7 +368,7 @@ func TestNewHostRouter_ArtifactCarriesUpstreamID(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"}
 	stubOCIAdapterFactory(t, adapter)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "up-123", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "up-123", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
@@ -389,7 +389,7 @@ func TestNewHostRouter_ManifestByDigestCached(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	adapter := &fakeOCIAdapter{ecosystem: "helm", body: `{"schemaVersion":2}`}
 	stubOCIAdapterFactory(t, adapter)
-	upstreams.byHostname["helm-mirror.test"] = upstream.Upstream{Ecosystem: "helm", UpstreamHost: "ghcr.io"}
+	upstreams.byHostname["helm-mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "helm", UpstreamHost: "ghcr.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
@@ -421,7 +421,7 @@ func TestNewHostRouter_ManifestByDigestSetsContentTypeFromBody(t *testing.T) {
 	body := `{"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.v2+json","config":{"mediaType":"application/vnd.docker.container.image.v1+json"}}`
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: body}
 	stubOCIAdapterFactory(t, adapter)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/sha256:bbbb", nil)
@@ -445,7 +445,7 @@ func TestNewHostRouter_ProbeReachableAtRoot(t *testing.T) {
 	// The whole point of NewHostRouter: a real client addresses
 	// "<host>/v2/" directly, with no path prefix.
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "127.0.0.1:0"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "127.0.0.1:0"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
@@ -465,7 +465,7 @@ func TestNewHostRouter_ProbeReachableAtRoot(t *testing.T) {
 
 func TestNewHostRouter_UnmatchedHostFallsThrough(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	fallbackHit := false
 	fallback := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -489,7 +489,7 @@ func TestNewHostRouter_UnmatchedHostFallsThrough(t *testing.T) {
 
 func TestWithOCIAuth_RejectsMissingToken(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
@@ -508,7 +508,7 @@ func TestWithOCIAuth_RejectsMissingToken(t *testing.T) {
 func TestWithOCIAuth_AcceptsBasicWithTokenAsPassword(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
 	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"})
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
@@ -524,7 +524,7 @@ func TestWithOCIAuth_AcceptsBasicWithTokenAsPassword(t *testing.T) {
 
 func TestWithOCIAuth_RejectsInvalidBasicPassword(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
@@ -542,6 +542,26 @@ func TestWithOCIAuth_RejectsInvalidBasicPassword(t *testing.T) {
 	}
 	if !strings.Contains(wa, `scope="repository:library/alpine:pull"`) {
 		t.Fatalf("WWW-Authenticate = %q, want a repository scope for a blob GET", wa)
+	}
+}
+
+// TestWithOCIAuth_RejectsCrossTenantToken guards the gap the architecture doc
+// documents fixing: a valid token for tenant t1 must not authenticate
+// against an OCI mirror owned by a different tenant (t2) purely because
+// Host-header routing resolved to it.
+func TestWithOCIAuth_RejectsCrossTenantToken(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t2", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403, body = %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -591,7 +611,7 @@ func TestOCIChallenge_RepoRequestIncludesScope(t *testing.T) {
 
 func TestOCITokenHandler_EchoesVerifiedTokenAsBearer(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/token", nil)
@@ -610,7 +630,7 @@ func TestOCITokenHandler_EchoesVerifiedTokenAsBearer(t *testing.T) {
 
 func TestOCITokenHandler_RejectsMissingCredential(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/token", nil)
@@ -634,7 +654,7 @@ func TestOCITokenHandler_RejectsMissingCredential(t *testing.T) {
 func TestOCIDockerLoginFlow_EndToEnd(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"})
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	// 1. Unauthenticated probe — expect a distribution-spec challenge.
@@ -753,7 +773,7 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
 	store := newPresigningMemStore()
 	deps.Gateway.Buckets = fakeOCIBucketResolver{store: store}
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	// Pre-populate the tenant's bucket directly, bypassing a real upstream
 	// fetch — what matters here is the redirect decision, not populate.
@@ -780,7 +800,7 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 
 func TestOCI_BlobUploadInit_ReturnsLocationAndUuid(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	req := httptest.NewRequest(http.MethodPost, "/v2/library/alpine/blobs/uploads/", nil)
@@ -804,7 +824,7 @@ func TestOCI_BlobUploadInit_ReturnsLocationAndUuid(t *testing.T) {
 func TestOCI_BlobUploadFinalize_RedirectsToPresignedURLWhenSupported(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
 	deps.Gateway.Buckets = fakeOCIBucketResolver{store: newPresigningMemStore()}
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	digest := "sha256:" + strings.Repeat("a", 64)
@@ -825,7 +845,7 @@ func TestOCI_BlobUploadFinalize_RedirectsToPresignedURLWhenSupported(t *testing.
 
 func TestOCI_BlobUploadFinalize_AcceptsBodyDirectlyWhenNoPresigningStore(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	body := "blob-bytes"
@@ -853,7 +873,7 @@ func TestOCI_BlobUploadFinalize_AcceptsBodyDirectlyWhenNoPresigningStore(t *test
 
 func TestOCI_BlobUploadFinalize_RejectsMissingOrMalformedDigest(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	for _, digest := range []string{"", "not-a-digest", "sha256:tooshort"} {
@@ -871,7 +891,7 @@ func TestOCI_BlobUploadFinalize_RejectsMissingOrMalformedDigest(t *testing.T) {
 
 func TestOCI_ManifestPut_AcceptsDigestAddressedWhenBlobsExist(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	principal := auth.Principal{TenantID: "t1", ProjectID: "p1"}
 	blobDigest := "sha256:" + strings.Repeat("b", 64)
@@ -900,7 +920,7 @@ func TestOCI_ManifestPut_AcceptsDigestAddressedWhenBlobsExist(t *testing.T) {
 
 func TestOCI_ManifestPut_RejectsWhenReferencedBlobMissing(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	missingDigest := "sha256:" + strings.Repeat("c", 64)
 	manifest := fmt.Sprintf(`{"schemaVersion":2,"config":{"digest":%q},"layers":[]}`, missingDigest)
@@ -920,7 +940,7 @@ func TestOCI_ManifestPut_RejectsWhenReferencedBlobMissing(t *testing.T) {
 
 func TestOCI_ManifestPut_RejectsTagAddressed(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
 	req := httptest.NewRequest(http.MethodPut, "/v2/library/alpine/manifests/latest", bytes.NewBufferString(`{}`))
@@ -936,7 +956,7 @@ func TestOCI_ManifestPut_RejectsTagAddressed(t *testing.T) {
 
 func TestOCI_Push_ReadOnlyTokenForbidden(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t) // default fakeOCITokenStore principal has no Role set (ranks as read-only)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	req := httptest.NewRequest(http.MethodPost, "/v2/library/alpine/blobs/uploads/", nil)
