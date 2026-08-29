@@ -191,7 +191,7 @@ curl -s -X DELETE http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registri
   -H "Authorization: Bearer $CACHEGATE_TOKEN"
 # 204 — cascades the hostname claim, the OCI tag index, and the classic
 # catalog. A subsequent `helm pull`/`helm repo update` against the same
-# hostname fails cleanly (no upstream to fall back to). Chart blob bytes
-# already written to storage are NOT cleaned up — see
-# the architecture doc's known-gaps note.
+# hostname fails cleanly (no upstream to fall back to). Every blob and
+# manifest the registry's charts referenced is deleted synchronously
+# before the rows themselves are — see internal/api/helmregistry_gc.go.
 ```
