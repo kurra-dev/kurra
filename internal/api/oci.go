@@ -158,18 +158,36 @@ func (c *upstreamCache) get(ctx context.Context, hostname string) (upstream.Upst
 	return up, found
 }
 
-// NewHostRouter wraps fallback with hostname-dispatched OCI mirror
-// routing: a request whose Host header matches a tenant-configured
-// upstream.Store hostname is served the OCI distribution-spec API for
-// that tenant's upstream directly; anything else falls through to
-// fallback untouched. One listener, same TLS cert as everything else —
-// real docker/helm clients only ever address "<host>/v2/..." literally,
-// with no concept of a path prefix before "/v2/", so each tenant's
-// configured upstream needs its own hostname rather than a route on the
-// shared engine. See the architecture doc for why this replaced the
-// earlier port-per-mirror design.
+// NewHostRouter wraps fallback with hostname-dispatched OCI mirror and
+// virtual-Helm-registry routing: a request whose Host header matches a
+// tenant-configured upstream.Store hostname is served the OCI
+// distribution-spec API for that tenant's upstream directly; failing
+// that, a Host matching a tenant-hosted helmregistry.Store registry is
+// served that registry's OCI + classic protocols (see
+// helmregistry_oci.go/helmregistry_classic.go); anything else falls
+// through to fallback untouched. These two lookups can never both hit —
+// registry_hostname_claims enforces that hostname belongs to exactly one
+// of the two tables — so there's no ordering/precedence concern beyond
+// try-then-try. One listener, same TLS cert as everything else — real
+// docker/helm clients only ever address "<host>/v2/..." literally, with
+// no concept of a path prefix before "/v2/", so each hostname needs its
+// own dispatch rather than a route on the shared engine. See
+// the architecture doc for why this replaced the earlier port-per-mirror
+// design.
 func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
-	cache := newUpstreamCache(deps.Upstreams)
+	// Both caches are nil in a caller/test that doesn't populate the
+	// corresponding store — matching cache.Gateway.Buckets' own "nil
+	// means this feature isn't wired up" convention (see
+	// storageresolver.go) rather than requiring every caller to populate
+	// a store it doesn't use.
+	var upstreams *upstreamCache
+	if deps.Upstreams != nil {
+		upstreams = newUpstreamCache(deps.Upstreams)
+	}
+	var helmRegistries *helmRegistryCache
+	if deps.HelmRegistries != nil {
+		helmRegistries = newHelmRegistryCache(deps.HelmRegistries)
+	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := r.Host
@@ -177,13 +195,19 @@ func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 			host = h
 		}
 
-		up, ok := cache.get(r.Context(), host)
-		if !ok {
-			fallback.ServeHTTP(w, r)
-			return
+		if upstreams != nil {
+			if up, ok := upstreams.get(r.Context(), host); ok {
+				ociEngine(deps, up).ServeHTTP(w, r)
+				return
+			}
 		}
-
-		ociEngine(deps, up).ServeHTTP(w, r)
+		if helmRegistries != nil {
+			if reg, ok := helmRegistries.get(r.Context(), host); ok {
+				helmRegistryEngine(deps, reg).ServeHTTP(w, r)
+				return
+			}
+		}
+		fallback.ServeHTTP(w, r)
 	})
 }
 

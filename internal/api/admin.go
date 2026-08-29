@@ -8,6 +8,7 @@ import (
 
 	"github.com/therealgambo/cachegate/internal/credential"
 	"github.com/therealgambo/cachegate/internal/tenancy"
+	"github.com/therealgambo/cachegate/internal/upstream"
 )
 
 type createTenantRequest struct {
@@ -265,6 +266,10 @@ func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		up, err := deps.Upstreams.CreateUpstream(c.Request.Context(), tenantID, req.Name, req.Hostname, req.UpstreamHost, req.Ecosystem)
+		if errors.Is(err, upstream.ErrHostnameTaken) {
+			c.String(http.StatusConflict, "hostname already in use")
+			return
+		}
 		if err != nil {
 			c.String(http.StatusInternalServerError, "create upstream failed")
 			return

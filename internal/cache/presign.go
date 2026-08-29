@@ -64,6 +64,18 @@ func (g *Gateway) PutDirect(ctx context.Context, principal auth.Principal, art r
 	return n, err
 }
 
+// GetDirect opens art for reading from principal's tenant's storage,
+// bypassing the upstream-fetch path — used by a virtual Helm registry
+// (internal/api/helmregistry_oci.go, helmregistry_classic.go), which has
+// no real upstream to fall back to on a miss. Returns storage.ErrNotFound
+// on a miss, unlike FetchWithAdapterAndMode, which has no "not found"
+// mapping (see internal/api/gateway.go's handleFetchError) since a
+// mirror's adapter always assumes a real upstream to fall back to.
+func (g *Gateway) GetDirect(ctx context.Context, principal auth.Principal, art registry.Artifact) (io.ReadCloser, error) {
+	store := g.storageFor(ctx, principal.TenantID)
+	return store.Get(ctx, storageKey(principal, art))
+}
+
 // ExistsDirect reports whether art is already in principal's tenant's
 // storage — used by the manifest-PUT handler to verify referenced blobs
 // exist before accepting a manifest.

@@ -12,6 +12,9 @@ import (
 	"github.com/therealgambo/cachegate/internal/bucket"
 	"github.com/therealgambo/cachegate/internal/cache"
 	"github.com/therealgambo/cachegate/internal/credential"
+	"github.com/therealgambo/cachegate/internal/helmchart"
+	"github.com/therealgambo/cachegate/internal/helmregistry"
+	"github.com/therealgambo/cachegate/internal/manifesttag"
 	"github.com/therealgambo/cachegate/internal/org"
 	"github.com/therealgambo/cachegate/internal/ratelimit"
 	"github.com/therealgambo/cachegate/internal/registry"
@@ -30,6 +33,15 @@ type Deps struct {
 	Upstreams   upstream.Store
 	Credentials credential.Store
 	Usage       usage.Store
+
+	// HelmRegistries/ManifestTags/HelmCharts back tenant-hosted virtual
+	// Helm registries — distinct from Upstreams' pull-through mirrors, no
+	// upstream_host involved. See internal/helmregistry,
+	// internal/manifesttag, internal/helmchart, and
+	// internal/api/helmregistry_oci.go/helmregistry_classic.go.
+	HelmRegistries helmregistry.Store
+	ManifestTags   manifesttag.Store
+	HelmCharts     helmchart.Store
 
 	// Buckets is the admin-CRUD store for tenant-owned S3 buckets —
 	// distinct from cache.Gateway.Buckets, the request-path resolver
@@ -175,6 +187,19 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.POST("/credentials", requireRole(tenancy.RoleAdmin), createCredentialHandler(deps))
 	tenants.GET("/credentials", requireRole(tenancy.RoleReadOnly), listCredentialsHandler(deps))
 	tenants.DELETE("/credentials/:credentialID", requireRole(tenancy.RoleAdmin), deleteCredentialHandler(deps))
+
+	// Tenant-hosted virtual Helm registries — CRUD + classic chart
+	// catalog listing/upload; the OCI (/v2/...) and classic
+	// (/index.yaml, /charts/...) protocols themselves are hostname-
+	// dispatched via NewHostRouter, same as mirror upstreams, not routes
+	// on this engine. See internal/api/helmregistry_oci.go and
+	// helmregistry_classic.go.
+	tenants.POST("/helm-registries", requireRole(tenancy.RoleAdmin), createHelmRegistryHandler(deps))
+	tenants.GET("/helm-registries", requireRole(tenancy.RoleReadOnly), listHelmRegistriesHandler(deps))
+	tenants.GET("/helm-registries/:registryID", requireRole(tenancy.RoleReadOnly), getHelmRegistryHandler(deps))
+	tenants.DELETE("/helm-registries/:registryID", requireRole(tenancy.RoleAdmin), deleteHelmRegistryHandler(deps))
+	tenants.GET("/helm-registries/:registryID/charts", requireRole(tenancy.RoleReadOnly), listHelmChartsHandler(deps))
+	tenants.POST("/helm-registries/:registryID/charts", requireRole(tenancy.RoleMember), uploadHelmChartHandler(deps))
 
 	// Tenant-owned S3 bucket — cross-account, presigned. Singular
 	// resource (PUT, like .../settings), not a POST-collection like
