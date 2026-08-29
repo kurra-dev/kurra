@@ -87,6 +87,48 @@ func TestOCIIsDigest(t *testing.T) {
 	}
 }
 
+// TestOCIManifestMediaType_PrefersTopLevelOverNestedConfig guards a real
+// bug found via live-client verification: a naive "first occurrence of
+// mediaType in the body" scan finds the nested config's mediaType instead
+// of the envelope's own whenever the top-level one comes after it — and
+// a real `helm push`'s generated manifest omits the top-level "mediaType"
+// entirely (schemaVersion + config + layers only), so a scan finds
+// config's "application/vnd.cncf.helm.config.v1+json" and wrongly serves
+// that as the manifest's own Content-Type, which a real OCI client
+// (helm/oras) rejects with a mismatch error on the very next pull.
+func TestOCIManifestMediaType_PrefersTopLevelOverNestedConfig(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "explicit top-level mediaType wins over nested config's",
+			body: `{"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.v2+json","config":{"mediaType":"application/vnd.docker.container.image.v1+json"}}`,
+			want: "application/vnd.docker.distribution.manifest.v2+json",
+		},
+		{
+			// The actual shape a real `helm push` (Helm v4.2.3, oras-go)
+			// generates — confirmed empirically, not hypothetical.
+			name: "real helm push manifest with no top-level mediaType defaults to the OCI manifest type",
+			body: `{"schemaVersion":2,"config":{"mediaType":"application/vnd.cncf.helm.config.v1+json","digest":"sha256:aaaa","size":1},"layers":[{"mediaType":"application/vnd.cncf.helm.chart.content.v1.tar+gzip","digest":"sha256:bbbb","size":2}]}`,
+			want: "application/vnd.oci.image.manifest.v1+json",
+		},
+		{
+			name: "malformed JSON yields no guess at all",
+			body: `not json`,
+			want: "",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ociManifestMediaType([]byte(tc.body)); got != tc.want {
+				t.Fatalf("ociManifestMediaType(%s) = %q, want %q", tc.body, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestOCIUpstreamScheme(t *testing.T) {
 	cases := []struct {
 		host string
@@ -250,7 +292,13 @@ func (f *fakeUpstreamStore) GetUpstreamByHostname(ctx context.Context, hostname 
 }
 
 func (f *fakeUpstreamStore) ListUpstreams(ctx context.Context, tenantID string) ([]upstream.Upstream, error) {
-	return nil, nil
+	var out []upstream.Upstream
+	for _, u := range f.byHostname {
+		if u.TenantID == tenantID {
+			out = append(out, u)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeUpstreamStore) DeleteUpstream(ctx context.Context, tenantID, id string) error {

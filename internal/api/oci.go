@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -188,6 +189,9 @@ func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 	if deps.HelmRegistries != nil {
 		helmRegistries = newHelmRegistryCache(deps.HelmRegistries)
 	}
+	// One indexCache shared by every virtual registry this router serves
+	// — see helmregistry_oci.go's indexCache doc.
+	idx := newIndexCache()
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := r.Host
@@ -203,7 +207,7 @@ func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 		}
 		if helmRegistries != nil {
 			if reg, ok := helmRegistries.get(r.Context(), host); ok {
-				helmRegistryEngine(deps, reg).ServeHTTP(w, r)
+				helmRegistryEngine(deps, reg, idx).ServeHTTP(w, r)
 				return
 			}
 		}
@@ -494,21 +498,40 @@ const ociMaxManifestBytes = 4 << 20
 // every time a new one appears. Pragmatic and schema-drift-resistant.
 var ociManifestDigestPattern = regexp.MustCompile(`"digest"\s*:\s*"(sha256:[0-9a-f]{64})"`)
 
-// ociManifestMediaTypePattern extracts a manifest/index's own declared
-// top-level "mediaType" field. Every real Docker/OCI manifest or index
-// serializes this as one of the first fields (before "config"/"layers"/
-// "manifests", whose own nested mediaType values would otherwise be
-// ambiguous with it) — matching the first occurrence relies on that
-// real-world convention rather than a full typed parse of every schema
-// variant, same pragmatic tradeoff as ociManifestDigestPattern.
-var ociManifestMediaTypePattern = regexp.MustCompile(`"mediaType"\s*:\s*"([^"]+)"`)
+// ociManifestEnvelope decodes only a manifest/index body's own top-level
+// fields — never a regex-style "first occurrence" scan of "mediaType"
+// the way ociManifestDigestPattern scans for "digest": a manifest's
+// "config" and each "layers"/"manifests" entry has its own nested
+// mediaType, and a real client (confirmed empirically against `helm
+// push`'s actual wire output — see the architecture doc) can omit the
+// top-level "mediaType" entirely, in which case the first (and only)
+// "mediaType" a naive scan finds is the nested config's, not the
+// envelope's — silently wrong, not just imprecise. encoding/json's
+// partial-struct decode ignores every field it doesn't name, so this
+// stays schema-drift-resistant (new manifest/index variants need no
+// changes here) without that ambiguity.
+type ociManifestEnvelope struct {
+	SchemaVersion int    `json:"schemaVersion"`
+	MediaType     string `json:"mediaType"`
+}
 
+// ociManifestMediaType returns body's own declared Content-Type: its
+// top-level "mediaType" field if present, else the distribution-spec
+// default for a schemaVersion-2 manifest with none (what a real `helm
+// push`-generated manifest actually looks like) — "" only for a
+// genuinely malformed/unparseable body.
 func ociManifestMediaType(body []byte) string {
-	m := ociManifestMediaTypePattern.FindSubmatch(body)
-	if m == nil {
+	var env ociManifestEnvelope
+	if err := json.Unmarshal(body, &env); err != nil {
 		return ""
 	}
-	return string(m[1])
+	if env.MediaType != "" {
+		return env.MediaType
+	}
+	if env.SchemaVersion == 2 {
+		return "application/vnd.oci.image.manifest.v1+json"
+	}
+	return ""
 }
 
 // ociManifestGetHandler serves a digest-addressed manifest GET. Doesn't

@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -264,6 +265,13 @@ func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 			c.String(http.StatusBadRequest, "ecosystem must be docker or helm")
 			return
 		}
+		if !isValidHostname(req.Hostname) {
+			c.String(http.StatusBadRequest, "hostname is required and must not contain whitespace or a scheme/path")
+			return
+		}
+		if !hostnameQuotaOK(c, deps, tenantID) {
+			return
+		}
 
 		up, err := deps.Upstreams.CreateUpstream(c.Request.Context(), tenantID, req.Name, req.Hostname, req.UpstreamHost, req.Ecosystem)
 		if errors.Is(err, upstream.ErrHostnameTaken) {
@@ -307,6 +315,67 @@ func deleteUpstreamHandler(deps Deps) gin.HandlerFunc {
 		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}
+}
+
+// isValidHostname does a coarse "looks like a hostname" check — not full
+// RFC 1035 validation, just enough to catch an obviously wrong value
+// early (empty, a full URL, whitespace), same posture as bucket.go's
+// isValidRoleARN.
+func isValidHostname(host string) bool {
+	if host == "" || len(host) > 253 {
+		return false
+	}
+	return !strings.ContainsAny(host, " \t\n/:@")
+}
+
+// hostnameQuotaOK reports whether tenantID may claim one more hostname —
+// an oci_upstreams mirror or a helm_registries virtual registry — without
+// exceeding tenant.MaxUpstreams. The two share one quota because they
+// share one hostname-claim ledger (registry_hostname_claims): a tenant
+// with a cap of 3 shouldn't be able to get 3 mirrors *and* 3 virtual
+// registries by exploiting the fact that they're different tables.
+// Writes a 403 and returns false if the tenant is already at its limit.
+// deps.Upstreams/deps.HelmRegistries being nil (a caller that hasn't
+// wired one in) counts as zero rows from that store rather than erroring
+// — see NewHostRouter's own "nil store means unused" convention.
+func hostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
+	ctx := c.Request.Context()
+	tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)
+	if err != nil {
+		c.String(http.StatusInternalServerError, "tenant lookup failed")
+		return false
+	}
+	// A zero MaxUpstreams reads as "no cap configured" rather than "may
+	// create none" — every real tenant row has a real, positive default
+	// (see the organizations migration), so 0 only ever comes from a
+	// fake/test Tenant that doesn't care about quotas.
+	if tenant.MaxUpstreams <= 0 {
+		return true
+	}
+
+	count := 0
+	if deps.Upstreams != nil {
+		ups, err := deps.Upstreams.ListUpstreams(ctx, tenantID)
+		if err != nil {
+			c.String(http.StatusInternalServerError, "upstream list failed")
+			return false
+		}
+		count += len(ups)
+	}
+	if deps.HelmRegistries != nil {
+		regs, err := deps.HelmRegistries.ListRegistries(ctx, tenantID)
+		if err != nil {
+			c.String(http.StatusInternalServerError, "helm registry list failed")
+			return false
+		}
+		count += len(regs)
+	}
+
+	if count >= tenant.MaxUpstreams {
+		c.String(http.StatusForbidden, "tenant has reached its upstream/helm-registry limit (%d)", tenant.MaxUpstreams)
+		return false
+	}
+	return true
 }
 
 // createCredentialHandler upserts the tenant's credential for one
