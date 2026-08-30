@@ -1382,7 +1382,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Package metadata (live-proxied from registry.npmjs.org, dist.tarball\nURLs rewritten to point back here) when pkg has no \"/-/\" tarball segment;\na tarball fetch (cached) when it does. pkg captures the whole remaining\npath — it's not a single path segment.",
+                "description": "A tenant's own published package (see PUT), if one exists by this\nname; otherwise package metadata (live-proxied from registry.npmjs.org\nor a tenant's configured private upstream, dist.tarball URLs rewritten\nto point back here) when pkg has no \"/-/\" tarball segment, or a tarball\nfetch (cached, for the mirror; direct, for a published package) when it\ndoes. pkg captures the whole remaining path — it's not a single path\nsegment.",
                 "tags": [
                     "npm"
                 ],
@@ -1411,6 +1411,87 @@ const docTemplate = `{
                     },
                     "502": {
                         "description": "upstream unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "PUT /{pkg}: npm publish (a payload with a new tarball attachment) or\nnpm deprecate (a payload with no new attachment, modifying an existing\nversion's \"deprecated\" field). PUT /-/package/{pkg}/dist-tags/{tag}: npm\ndist-tag add, body is the target version as a bare JSON string.",
+                "tags": [
+                    "npm"
+                ],
+                "summary": "npm publish / deprecate / dist-tag add",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Package name (percent-encoded if scoped), or -/package/name/dist-tags/tag",
+                        "name": "pkg",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "{ok, id, rev}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "read-only token",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "409": {
+                        "description": "version already published",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "npm"
+                ],
+                "summary": "npm unpublish / dist-tag rm",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "name/-rev/rev, name/version/-rev/rev, or -/package/name/dist-tags/tag",
+                        "name": "pkg",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{ok}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "read-only token",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "not found",
                         "schema": {
                             "type": "string"
                         }

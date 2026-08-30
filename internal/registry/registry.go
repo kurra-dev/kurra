@@ -114,6 +114,42 @@ type CredentialedAdapter interface {
 	FetchWithCredential(ctx context.Context, a Artifact, cred Credential) (io.ReadCloser, error)
 }
 
+// MetadataResult is MetadataAdapter.FetchMetadata's return value: either
+// upstream's fresh response (StatusCode/Body/ETag) or confirmation that
+// nothing changed since the ETag the caller sent (NotModified), in which
+// case Body is empty and the caller is expected to reuse whatever body it
+// already had cached under that ETag.
+type MetadataResult struct {
+	// StatusCode is upstream's own response status. Non-200s (a 404 for
+	// an unknown package, say) are returned here rather than as an error
+	// — cachegate has no opinion on what they should look like beyond
+	// relaying them, matching how the metadata proxy handled them before
+	// this existed.
+	StatusCode int
+	Body       []byte
+	// ETag is upstream's response ETag, when it sent one. Only
+	// meaningful when NotModified is false.
+	ETag string
+	// NotModified reports a 304: upstream confirmed the document hasn't
+	// changed since the etag FetchMetadata was called with. Only ever
+	// true when that etag was non-empty.
+	NotModified bool
+}
+
+// MetadataAdapter is implemented by adapters whose ecosystem also exposes
+// a live, mutable metadata document that's proxied rather than cached
+// (see the architecture doc's "Metadata is proxied live" decision) — e.g.
+// npm's package doc. Unlike Fetch/FetchWithCredential, which back the
+// cache-through binary-content path and always return a fresh
+// io.ReadCloser, FetchMetadata supports conditional (If-None-Match)
+// requests: passing etag lets upstream reply 304 instead of resending a
+// body the caller already has. cred is nil for an anonymous fetch, mirroring
+// Credential's use elsewhere.
+type MetadataAdapter interface {
+	Adapter
+	FetchMetadata(ctx context.Context, a Artifact, cred *Credential, etag string) (MetadataResult, error)
+}
+
 // Manager routes requests to the adapter registered for an ecosystem.
 type Manager struct {
 	adapters map[string]Adapter

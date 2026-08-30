@@ -1,0 +1,125 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/therealgambo/cachegate/internal/auth"
+	"github.com/therealgambo/cachegate/internal/cache"
+	"github.com/therealgambo/cachegate/internal/ratelimit"
+	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/cachegate/internal/registry/npm"
+	"github.com/therealgambo/cachegate/internal/storage/localfs"
+)
+
+// TestResolveNpmAdapter_DefaultsToRegisteredPublicAdapter checks that a
+// tenant with no npm_upstream_url configured (or Gateway.Settings unset
+// entirely) gets the shared registry.npmjs.org adapter — unchanged
+// behavior for every tenant that never touches this setting.
+func TestResolveNpmAdapter_DefaultsToRegisteredPublicAdapter(t *testing.T) {
+	reg := registry.NewManager()
+	def := npm.New()
+	reg.Register(def)
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, mustLocalfsForTest(t))}
+
+	adapter, base := resolveNpmAdapter(context.Background(), deps, "t1")
+	if adapter != def {
+		t.Fatalf("expected the registered default adapter, got a different instance")
+	}
+	if base != npmUpstream {
+		t.Fatalf("base = %q, want %q", base, npmUpstream)
+	}
+}
+
+// TestResolveNpmAdapter_UsesTenantConfiguredUpstream checks that a
+// tenant's npm_upstream_url setting produces a distinct *npm.Adapter
+// pointed at that URL instead of the shared default.
+func TestResolveNpmAdapter_UsesTenantConfiguredUpstream(t *testing.T) {
+	reg := registry.NewManager()
+	reg.Register(npm.New())
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, mustLocalfsForTest(t))}
+	deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{
+		npmUpstreamSettingsKey: "https://npm.mycompany.com/",
+	}}
+
+	adapter, base := resolveNpmAdapter(context.Background(), deps, "t1")
+	if adapter == nil {
+		t.Fatal("expected a non-nil adapter")
+	}
+	// Trailing slash is trimmed — see resolveNpmAdapter.
+	if adapter.Upstream != "https://npm.mycompany.com" {
+		t.Fatalf("Upstream = %q, want the tenant's configured URL", adapter.Upstream)
+	}
+	if base != "https://npm.mycompany.com" {
+		t.Fatalf("base = %q, want the tenant's configured URL", base)
+	}
+	if adapter.UpstreamHost() == (npm.New()).UpstreamHost() {
+		t.Fatal("expected a distinct UpstreamHost from the public default, for separate rate-limit budgets")
+	}
+}
+
+// TestNpmMetadataGET_UsesTenantConfiguredUpstream is an end-to-end check
+// that a GET for a tenant with npm_upstream_url configured is actually
+// fetched from that upstream, with dist.tarball rewritten relative to it
+// — not the hardcoded registry.npmjs.org default.
+func TestNpmMetadataGET_UsesTenantConfiguredUpstream(t *testing.T) {
+	private := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/left-pad" {
+			http.NotFound(w, r)
+			return
+		}
+		doc := map[string]any{
+			"name": "left-pad",
+			"versions": map[string]any{
+				"1.0.0": map[string]any{
+					// r.Host, not private.URL: httptest.NewServer's own
+					// URL isn't known until after this handler is built.
+					"dist": map[string]any{"tarball": "http://" + r.Host + "/left-pad/-/left-pad-1.0.0.tgz"},
+				},
+			},
+		}
+		_ = json.NewEncoder(w).Encode(doc)
+	}))
+	defer private.Close()
+
+	reg := registry.NewManager()
+	reg.Register(npm.New())
+	deps := Deps{
+		Registry: reg,
+		Gateway:  cache.New(reg, mustLocalfsForTest(t)),
+		Tokens: &fakeOCITokenStore{
+			validToken: "cg_test",
+			principal:  auth.Principal{TenantID: "t1", ProjectID: "p1"},
+		},
+		Usage:                &fakeOCIUsageStore{},
+		RateLimitTokens:      ratelimit.NewTokenBucket(),
+		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
+	}
+	deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{npmUpstreamSettingsKey: private.URL}}
+
+	router := NewRouter(deps)
+	rec := doNpmRequest(router, http.MethodGet, "/npm/left-pad", "cg_test", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	tarball := doc["versions"].(map[string]any)["1.0.0"].(map[string]any)["dist"].(map[string]any)["tarball"].(string)
+	if want := "http://example.com/npm/left-pad/-/left-pad-1.0.0.tgz"; tarball != want {
+		t.Fatalf("tarball = %q, want %q (rewritten relative to the tenant's own upstream, not registry.npmjs.org)", tarball, want)
+	}
+}
+
+func mustLocalfsForTest(t *testing.T) *localfs.Store {
+	t.Helper()
+	store, err := localfs.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("localfs.New: %v", err)
+	}
+	return store
+}

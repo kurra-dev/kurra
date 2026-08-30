@@ -1,56 +1,141 @@
 # npm
 
-A pull-through cache in front of `registry.npmjs.org`: one fixed public
-upstream, no tenant configuration beyond an optional outbound credential.
-`internal/registry/npm` fetches tarballs; `internal/api/npm.go` owns the
-protocol — parsing the request, live-proxying and rewriting the package
-metadata document, and handing tarball requests to the shared cache-through
-path (`serveArtifact`).
+Two things live on the same `/npm/` route: a pull-through cache in front
+of `registry.npmjs.org` (or a tenant's own configured private registry),
+and a tenant's own published packages, which cachegate hosts outright.
+Every request checks the tenant-published side first
+(`internal/npmpackage`) and falls through to the mirror only if no
+package by that name has been published — the two never collide by
+design (see `npmPublishedEcosystem`'s storage-key scoping in
+`internal/api/npm.go`), but a tenant's own name always wins if it
+somehow does.
 
-A package's metadata document (`GET /npm/{pkg}`) is mutable — npm can
-publish a new version to it at any time — so it's fetched from
-`registry.npmjs.org` fresh on every request, with each version's
-`dist.tarball` URL rewritten to point back at cachegate instead of the
-real registry (otherwise a client would fetch the tarball directly and
-bypass the cache entirely). A tarball itself (`GET /npm/{pkg}/-/{file}`)
-is immutable once published, so it's cached — `internal/cache.Gateway`
-checks storage first, fetches from `registry.npmjs.org` through
-`registry/npm.Adapter` on a miss, then serves from storage from then on.
+`internal/registry/npm` fetches tarballs and (as a
+`registry.MetadataAdapter`) metadata from whichever upstream applies;
+`internal/api/npm.go`/`npm_publish.go` own the protocol — parsing the
+request, dispatching published-vs-mirror, live-proxying and rewriting the
+mirror's metadata document, and handling `npm publish`/`deprecate`/
+`unpublish`/`dist-tag`.
+
+A package's mirror metadata document (`GET /npm/{pkg}`) is mutable — npm
+can publish a new version to it at any time — so it's fetched from
+upstream fresh on every request (conditionally, via `ETag`), with each
+version's `dist.tarball` URL rewritten to point back at cachegate instead
+of the real registry (otherwise a client would fetch the tarball directly
+and bypass the cache entirely). A mirrored tarball itself (`GET
+/npm/{pkg}/-/{file}`) is immutable once published, so it's cached —
+`internal/cache.Gateway` checks storage first, fetches from upstream
+through `registry/npm.Adapter` on a miss, then serves from storage from
+then on. A tenant-published package's packument and tarball are built
+straight from `internal/npmpackage`/`storage.Store` instead — there's no
+upstream to fetch from or cache against.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
 
 ## Current features
 
-- Metadata live-proxy with tarball-URL rewriting.
-- Cache-through tarball fetch, with single-flight coalescing of
-  simultaneous cold requests for the same tarball, tenant fetch-mode
-  choice (cache-first/direct), and an optional tenant-supplied outbound
-  credential (a paid npm account, to dodge the public registry's
-  anonymous rate limit or reach a restricted package) — see
-  the architecture doc's design decisions for all three; they're
-  generic to every fixed-upstream ecosystem, not npm-specific.
+### Mirror (registry.npmjs.org, or a tenant's private upstream)
+
+- Metadata live-proxy with tarball-URL rewriting, via
+  `cache.Gateway.FetchMetadataLive` (`registry.MetadataAdapter`) — rate-limited
+  against the same per-upstream budget as the tarball path
+  (`cache.upstreamLimiter`), with a tenant's configured outbound credential
+  attached the same way `fetchUpstream` attaches one for tarballs (see
+  the architecture doc's design decisions). Concurrent identical metadata
+  requests are coalesced (`singleflightDoValue`, not `cache.Gateway`'s
+  storage-miss `inflight` group — the whole response is read into memory
+  here, so there's no streaming-to-disk hazard to avoid). Conditional
+  requests (`ETag`/`If-None-Match`) against a small in-process, size-bounded
+  LRU (`cache.metadataCache`) mean an unchanged document is served from a
+  cached 304 instead of paying for a full fetch + body read + JSON rewrite
+  every time — see `FetchMetadataLive`'s doc comment for why this cache is
+  deliberately in-memory-only (a miss just costs one extra fetch, never
+  staleness, since every request still revalidates live with upstream).
+- Cache-through tarball fetch, with the same single-flight coalescing,
+  fetch-mode choice (cache-first/direct), and outbound-credential support.
+- **A tenant can configure their own private npm upstream**
+  (`npm_upstream_url`, a `tenancy.EffectiveSettings` key — see
+  `cache.ResolveFetchMode`'s "New settings key" pattern in
+  the architecture doc), read by `resolveNpmAdapter`
+  (`internal/api/npm.go`). Unset (the default) means every tenant mirrors
+  `registry.npmjs.org`, unchanged from before this existed. Deliberately
+  **one upstream per tenant**, resolved from the authenticated principal
+  on the existing `/npm/` route — not hostname-routed the way OCI/Helm
+  mirrors are: npm clients have no per-request hostname-addressing
+  constraint (a `docker pull myregistry.com/image` bakes the registry
+  host into the pull itself; an npm client just has one `registry=` URL
+  in `.npmrc`), so hostname routing would be solving a problem npm's
+  protocol doesn't actually have. A configured upstream gets its own
+  `*npm.Adapter` built per request (`registry/oci.Adapter`'s same
+  per-request-construction reason — `cache.Gateway.FetchWithAdapter`'s
+  doc comment) and its own rate-limit bucket (`npm.Adapter.UpstreamHost`,
+  mirroring OCI's `upstreamHoster`). The outbound credential
+  (`internal/credential`) stays keyed the same way regardless — a tenant
+  has exactly one upstream at a time, so there's no ambiguity to
+  disambiguate the way OCI's per-upstream-row credential scoping exists
+  for.
 - Bearer-token inbound auth, verified live against a real `npm install`.
+
+### Publish (a tenant's own hosted packages)
+
+- `npm publish`, `npm unpublish` (one version or the whole package),
+  `npm deprecate`, and `npm dist-tag add/rm/ls` — all backed by
+  `internal/npmpackage` (a package/version's own tables, no separate
+  hostname-addressed "registry" resource the way `internal/helmregistry`
+  needs — see that package's doc comment). A tarball's `dist` object
+  (`shasum`/`integrity`) is always computed server-side from the bytes
+  actually stored, never trusted from the publish payload's own claims —
+  same "verify, don't trust" posture as OCI manifest push's
+  referenced-blob check.
+- Gated by `requireRole(tenancy.RoleMember)` on the PUT/DELETE routes —
+  npm's read path stays gated purely by token validity like every other
+  ecosystem, but writing a tenant's own package namespace is a write
+  action like OCI push, not a read.
+- **Verified live against a real `npm` CLI**, not just curl —
+  `internal/api/npm_publish_livecli_test.go` shells out to a real `npm`
+  binary (self-skips if one isn't on `PATH`) for publish, view, install,
+  `dist-tag add/ls/rm`, deprecate, and unpublish (both shapes — see
+  below). This is what surfaced npm's actual (undocumented,
+  non-RESTful) unpublish wire protocol.
+
+## npm's own unpublish wire protocol (as verified live)
+
+`npm unpublish <pkg>@<version>` does **not** send a single predictable
+request shape — verified against real npm 11:
+
+- If it's the package's **last remaining version**: `DELETE
+  {pkg}/-rev/{rev}` (the whole-package form, path has no version segment
+  even though only one version existed).
+- If **other versions remain**: `PUT {pkg}/-rev/{rev}` with the full
+  packument minus the removed version(s) — the same shape
+  `npmPublishHandler` also uses for `npm deprecate`, disambiguated by
+  path (a `/-rev/` suffix means unpublish; a bare package name with no
+  new `_attachments` means deprecate). npm CLI has already repointed
+  dist-tags like `latest` away from the removed version client-side by
+  the time this arrives — `unpublishViaPublishPayload` reapplies whatever
+  `dist-tags` the payload carries.
+- Either way, npm CLI **also** sends `DELETE
+  {pkg}/-/{tarball-filename}/-rev/{rev}` against the removed version's
+  own tarball attachment path, as a follow-up. The version (and its
+  tarball) are already gone by the time this arrives — cachegate just
+  acknowledges it (`isNpmUnpublishAttachmentPath`).
+
+None of this is documented anywhere in npm's own registry API docs; it
+was reverse-engineered by observing a real client (see
+`npm_publish_livecli_test.go`'s debug-capture history in the PR that
+added this).
 
 ## Missing features / known gaps
 
-- The metadata proxy (`proxyNpmMetadata`) is a plain `http.DefaultClient`
-  call — it never attaches a tenant's outbound credential, and it
-  bypasses `cache.Gateway` entirely, so it's also outside the
-  per-upstream rate limiter (`cache.upstreamLimiter`) that protects
-  cachegate's own standing with `registry.npmjs.org`. Only the cached
-  tarball path gets a credential attached or a rate-limit budget applied.
-- No request coalescing on the metadata path — N simultaneous requests
-  for the same package's metadata each independently hit
-  `registry.npmjs.org`; coalescing only exists for the cached (tarball)
-  path.
-- No conditional requests (`ETag`/`If-None-Match`) on the metadata
-  fetch — every request pays a full fetch + full body read + JSON
-  rewrite, even if npm's own document hasn't changed since the last
-  request.
-- Single fixed upstream (`registry.npmjs.org`) — unlike Docker/Helm,
-  there's no way for a tenant to point npm traffic at a private registry
-  by hostname; an outbound credential is the only per-tenant knob.
-- `npm publish`/`npm deprecate`/scoped-package `access` controls and
-  every other write operation aren't implemented — cachegate is a
-  read-through cache, not an npm registry.
+- Scoped-package `access` controls (`npm access`) aren't implemented —
+  every published package is visible to any token for its tenant, there's
+  no separate private/public/team-restricted state.
+- `npmpackage.Store.PublishVersion`/dist-tag writes aren't wrapped in any
+  additional integrity check beyond the DB's own unique constraints — a
+  concurrent `npm dist-tag add` for two different tags on the same
+  package is safe (`SetDistTag`'s transaction), but there's no
+  equivalent of npm's real `_rev` optimistic-concurrency check (see
+  `npmFakeRev`'s doc comment) — a lost-update race between two
+  simultaneous `npm deprecate` calls on the same version is possible,
+  just not something real npm tooling normally triggers.

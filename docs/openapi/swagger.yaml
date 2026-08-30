@@ -1189,12 +1189,40 @@ paths:
       tags:
       - maven
   /npm/{pkg}:
+    delete:
+      parameters:
+      - description: name/-rev/rev, name/version/-rev/rev, or -/package/name/dist-tags/tag
+        in: path
+        name: pkg
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{ok}'
+          schema:
+            type: object
+        "403":
+          description: read-only token
+          schema:
+            type: string
+        "404":
+          description: not found
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: npm unpublish / dist-tag rm
+      tags:
+      - npm
     get:
       description: |-
-        Package metadata (live-proxied from registry.npmjs.org, dist.tarball
-        URLs rewritten to point back here) when pkg has no "/-/" tarball segment;
-        a tarball fetch (cached) when it does. pkg captures the whole remaining
-        path — it's not a single path segment.
+        A tenant's own published package (see PUT), if one exists by this
+        name; otherwise package metadata (live-proxied from registry.npmjs.org
+        or a tenant's configured private upstream, dist.tarball URLs rewritten
+        to point back here) when pkg has no "/-/" tarball segment, or a tarball
+        fetch (cached, for the mirror; direct, for a published package) when it
+        does. pkg captures the whole remaining path — it's not a single path
+        segment.
       parameters:
       - description: Package name, or name/-/tarball for a tarball fetch
         in: path
@@ -1217,6 +1245,36 @@ paths:
       security:
       - BearerAuth: []
       summary: npm registry protocol
+      tags:
+      - npm
+    put:
+      description: |-
+        PUT /{pkg}: npm publish (a payload with a new tarball attachment) or
+        npm deprecate (a payload with no new attachment, modifying an existing
+        version's "deprecated" field). PUT /-/package/{pkg}/dist-tags/{tag}: npm
+        dist-tag add, body is the target version as a bare JSON string.
+      parameters:
+      - description: Package name (percent-encoded if scoped), or -/package/name/dist-tags/tag
+        in: path
+        name: pkg
+        required: true
+        type: string
+      responses:
+        "201":
+          description: '{ok, id, rev}'
+          schema:
+            type: object
+        "403":
+          description: read-only token
+          schema:
+            type: string
+        "409":
+          description: version already published
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: npm publish / deprecate / dist-tag add
       tags:
       - npm
   /nuget/v3-flatcontainer/{id}/{version}/{filename}:

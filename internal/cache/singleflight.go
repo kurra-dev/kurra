@@ -14,8 +14,9 @@ type singleflightGroup struct {
 }
 
 type sfCall struct {
-	wg  sync.WaitGroup
-	err error
+	wg     sync.WaitGroup
+	result any
+	err    error
 }
 
 func newSingleflightGroup() *singleflightGroup {
@@ -25,11 +26,19 @@ func newSingleflightGroup() *singleflightGroup {
 // Do runs fn for key, or waits for and returns the error of an in-flight
 // call already running for the same key.
 func (g *singleflightGroup) Do(key string, fn func() error) error {
+	_, err := g.doValue(key, func() (any, error) { return nil, fn() })
+	return err
+}
+
+// doValue is Do, but for callers that need fn's produced value back too,
+// not just success/failure — see singleflightDoValue, the typed wrapper
+// callers actually use.
+func (g *singleflightGroup) doValue(key string, fn func() (any, error)) (any, error) {
 	g.mu.Lock()
 	if c, ok := g.calls[key]; ok {
 		g.mu.Unlock()
 		c.wg.Wait()
-		return c.err
+		return c.result, c.err
 	}
 
 	c := &sfCall{}
@@ -37,12 +46,25 @@ func (g *singleflightGroup) Do(key string, fn func() error) error {
 	g.calls[key] = c
 	g.mu.Unlock()
 
-	c.err = fn()
+	c.result, c.err = fn()
 	c.wg.Done()
 
 	g.mu.Lock()
 	delete(g.calls, key)
 	g.mu.Unlock()
 
-	return c.err
+	return c.result, c.err
+}
+
+// singleflightDoValue is doValue with a concrete return type, for callers
+// that need the value a coalesced call produced — e.g.
+// Gateway.FetchMetadataLive, where every coalesced caller needs the same
+// fetched body back, not just to know the fetch succeeded.
+func singleflightDoValue[T any](g *singleflightGroup, key string, fn func() (T, error)) (T, error) {
+	v, err := g.doValue(key, func() (any, error) { return fn() })
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return v.(T), nil
 }

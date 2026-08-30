@@ -74,6 +74,16 @@ type Gateway struct {
 	// distinct cold artifacts are being requested from it at once.
 	limiter *upstreamLimiter
 
+	// metaGroup coalesces concurrent FetchMetadataLive calls for the same
+	// tenant+artifact into one upstream fetch — see that method. A
+	// separate group from inflight: it coalesces around a produced value
+	// (the fetched body), not just success/failure.
+	metaGroup *singleflightGroup
+	// metaCache remembers the last ETag+body FetchMetadataLive saw per
+	// tenant+artifact, so a later call can send If-None-Match — see
+	// metadataCache's doc comment.
+	metaCache *metadataCache
+
 	// Credentials resolves a tenant's own upstream credential, if they've
 	// configured one, so populate can fetch authenticated instead of
 	// always anonymously. Nil (the default) means always anonymous —
@@ -143,15 +153,26 @@ func WithUpstreamRateLimitBackend(backend ratelimit.Limiter, rps float64, burst 
 	}
 }
 
+// WithMetadataCacheSize bounds how many distinct tenant+artifact ETag+body
+// entries FetchMetadataLive remembers at once — see metadataCache. Overrides
+// defaultMetadataCacheSize.
+func WithMetadataCacheSize(capacity int) Option {
+	return func(g *Gateway) {
+		g.metaCache = newMetadataCache(capacity)
+	}
+}
+
 // New returns a Gateway over the given registry and storage, applying any
 // options. With no WithUpstreamRateLimit option, upstream requests are
 // still rate-limited, using package defaults — see defaultUpstreamRate.
 func New(reg *registry.Manager, store storage.Store, opts ...Option) *Gateway {
 	g := &Gateway{
-		Registry: reg,
-		Storage:  store,
-		inflight: newSingleflightGroup(),
-		limiter:  newUpstreamLimiter(defaultUpstreamRate, defaultUpstreamBurst),
+		Registry:  reg,
+		Storage:   store,
+		inflight:  newSingleflightGroup(),
+		limiter:   newUpstreamLimiter(defaultUpstreamRate, defaultUpstreamBurst),
+		metaGroup: newSingleflightGroup(),
+		metaCache: newMetadataCache(defaultMetadataCacheSize),
 	}
 	for _, opt := range opts {
 		opt(g)
@@ -417,20 +438,111 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 	}
 
 	credAdapter, ok := adapter.(registry.CredentialedAdapter)
-	if !ok || g.Credentials == nil {
+	if !ok {
 		return adapter.Fetch(ctx, art)
 	}
+	cred := g.resolveCredential(ctx, principal, art)
+	if cred == nil {
+		return adapter.Fetch(ctx, art)
+	}
+	return credAdapter.FetchWithCredential(ctx, art, *cred)
+}
 
+// resolveCredential looks up principal's tenant credential for art's
+// upstream, if Gateway.Credentials is configured and one exists — nil (an
+// anonymous fetch) on any lookup error or if none is configured, same
+// fallback posture as fetchUpstream always had. Shared by fetchUpstream
+// and FetchMetadataLive so the two credential-attachment paths (binary
+// content vs. live-proxied metadata) resolve a tenant's credential
+// identically.
+func (g *Gateway) resolveCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) *registry.Credential {
+	if g.Credentials == nil {
+		return nil
+	}
 	resolved, err := g.Credentials.GetCredential(ctx, principal.TenantID, art.Ecosystem, art.UpstreamID)
 	if err != nil {
-		return adapter.Fetch(ctx, art)
+		return nil
 	}
-	return credAdapter.FetchWithCredential(ctx, art, registry.Credential{
+	return &registry.Credential{
 		Scheme:   resolved.Scheme,
 		Token:    resolved.Secret,
 		Username: resolved.Username,
 		Password: resolved.Secret,
+	}
+}
+
+// FetchMetadataLive fetches art's metadata document straight from adapter
+// — rate-limited against the same per-upstream budget as a cache miss and
+// credentialed the same way (see resolveCredential) — but never touches
+// storage: for ecosystems whose metadata document is a live proxy rather
+// than a cached artifact because it's mutable upstream state (npm's
+// package doc — see the architecture doc's "Metadata is proxied live"
+// decision and docs/npm/README.md). Returns the same status code and body
+// the caller should relay: upstream's own on a fresh 200 (or a non-200,
+// relayed as-is), or a synthesized 200 with the last body FetchMetadataLive
+// cached for this key when upstream confirms a 304.
+//
+// Concurrent identical requests (same principal+art) are coalesced via
+// metaGroup: the whole response is read into memory here anyway, so unlike
+// the storage-miss path's inflight group, there's no streaming-to-disk
+// hazard to avoid, and every coalesced caller needs the same fetched body
+// back, not just to know the fetch succeeded — see singleflightDoValue.
+// Runs on context.Background() once past this point, same reasoning as
+// populate: it may be serving several coalesced callers at once, so one
+// of them disconnecting shouldn't abort it for the rest.
+func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (statusCode int, body []byte, err error) {
+	metaAdapter, ok := adapter.(registry.MetadataAdapter)
+	if !ok {
+		return 0, nil, fmt.Errorf("cache: adapter %s does not support live metadata fetch", adapter.Name())
+	}
+
+	key := principal.TenantID + ":" + art.CacheKey()
+
+	res, err := singleflightDoValue(g.metaGroup, key, func() (metaFetchResult, error) {
+		ctx := context.Background()
+
+		if err := g.limiter.Wait(ctx, g.upstreamRateKey(art, adapter)); err != nil {
+			return metaFetchResult{}, fmt.Errorf("cache: rate limit: %w", err)
+		}
+
+		cached, hasCached := g.metaCache.get(key)
+		etag := ""
+		if hasCached {
+			etag = cached.etag
+		}
+
+		cred := g.resolveCredential(ctx, principal, art)
+		result, err := metaAdapter.FetchMetadata(ctx, art, cred, etag)
+		if err != nil {
+			return metaFetchResult{}, fmt.Errorf("cache: fetch metadata: %w", err)
+		}
+
+		if result.NotModified {
+			if hasCached {
+				return metaFetchResult{statusCode: http.StatusOK, body: cached.body}, nil
+			}
+			// Upstream shouldn't 304 an unconditional request, but if it
+			// does and there's nothing cached to fall back to, treat it
+			// as an empty 200 rather than losing the response entirely.
+			return metaFetchResult{statusCode: http.StatusOK}, nil
+		}
+
+		if result.StatusCode == http.StatusOK && result.ETag != "" {
+			g.metaCache.set(key, cachedMetadata{etag: result.ETag, body: result.Body})
+		}
+		return metaFetchResult{statusCode: result.StatusCode, body: result.Body}, nil
 	})
+	if err != nil {
+		return 0, nil, err
+	}
+	return res.statusCode, res.body, nil
+}
+
+// metaFetchResult is FetchMetadataLive's singleflight-coalesced value —
+// see its doc comment.
+type metaFetchResult struct {
+	statusCode int
+	body       []byte
 }
 
 // quotaKey scopes a Docker Hub quota observation to one tenant+upstream —

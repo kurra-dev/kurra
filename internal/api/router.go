@@ -17,6 +17,7 @@ import (
 	"github.com/therealgambo/cachegate/internal/helmchart"
 	"github.com/therealgambo/cachegate/internal/helmregistry"
 	"github.com/therealgambo/cachegate/internal/manifesttag"
+	"github.com/therealgambo/cachegate/internal/npmpackage"
 	"github.com/therealgambo/cachegate/internal/org"
 	"github.com/therealgambo/cachegate/internal/ratelimit"
 	"github.com/therealgambo/cachegate/internal/registry"
@@ -44,6 +45,15 @@ type Deps struct {
 	HelmRegistries helmregistry.Store
 	ManifestTags   manifesttag.Store
 	HelmCharts     helmchart.Store
+
+	// NpmPackages backs a tenant's own published npm packages — npm's
+	// analog of HelmCharts, but with no separate "registry" resource:
+	// npm's protocol has no hostname-per-upstream addressing constraint,
+	// so a tenant's packages live under their tenant ID directly on the
+	// existing /npm/ route. Nil (the default) means every /npm/ request
+	// is the registry.npmjs.org mirror, unchanged from before this
+	// existed. See internal/npmpackage.
+	NpmPackages npmpackage.Store
 
 	// Buckets is the admin-CRUD store for tenant-owned S3 buckets —
 	// distinct from cache.Gateway.Buckets, the request-path resolver
@@ -100,6 +110,14 @@ func NewRouter(deps Deps) http.Handler {
 	// a single-route ecosystem (npm, go, cargo, maven) stays a direct
 	// registration — a group of one buys nothing.
 	engine.GET("/npm/*pkg", withNpmAuth(deps.Tokens), tenantRateLimit(deps), npmHandler(deps))
+	// PUT/DELETE back a tenant's own published packages (publish,
+	// deprecate, dist-tags, unpublish) — see internal/api/npm_publish.go.
+	// requireRole mirrors OCI push's RoleMember+ gate: npm's fetch path
+	// (GET, above) stays gated purely by token validity, matching every
+	// other ecosystem, but writing a tenant's own package namespace is a
+	// write action like OCI push, not a read.
+	engine.PUT("/npm/*pkg", withNpmAuth(deps.Tokens), tenantRateLimit(deps), requireRole(tenancy.RoleMember), npmPublishHandler(deps))
+	engine.DELETE("/npm/*pkg", withNpmAuth(deps.Tokens), tenantRateLimit(deps), requireRole(tenancy.RoleMember), npmDeleteHandler(deps))
 
 	pypiGroup := engine.Group("/pypi")
 	pypiGroup.GET("/simple/:name/", withPypiAuth(deps.Tokens), tenantRateLimit(deps), pypiSimpleHandler(deps))

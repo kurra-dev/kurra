@@ -1,5 +1,7 @@
-// Package npm is a registry.Adapter for npm tarballs (registry.npmjs.org).
-// Metadata is handled in internal/api's npm.go instead.
+// Package npm is a registry.Adapter for npm tarballs (registry.npmjs.org),
+// plus a registry.MetadataAdapter for the live-proxied package metadata
+// document. Request parsing, tarball-URL rewriting, and the live-proxy
+// orchestration itself live in internal/api's npm.go instead.
 package npm
 
 import (
@@ -7,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 
 	"github.com/therealgambo/cachegate/internal/registry"
 )
@@ -27,6 +30,22 @@ func New() *Adapter {
 // Name implements registry.Adapter.
 func (a *Adapter) Name() string { return "npm" }
 
+// UpstreamHost implements cache.upstreamHoster: the real upstream host,
+// parsed out of Upstream, so a tenant's configured private registry (see
+// resolveNpmAdapter, internal/api/npm.go) gets its own per-upstream
+// rate-limit bucket distinct from the shared registry.npmjs.org one —
+// same reason registry/oci.Adapter implements this. Falls back to the
+// raw Upstream string if it doesn't parse as a URL — defensive only:
+// Upstream is always cachegate's own config or a tenant's own settings
+// value, never attacker-controlled input.
+func (a *Adapter) UpstreamHost() string {
+	u, err := url.Parse(a.Upstream)
+	if err != nil || u.Host == "" {
+		return a.Upstream
+	}
+	return u.Host
+}
+
 // Fetch implements registry.Adapter.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
 	return a.fetch(ctx, art, nil)
@@ -38,6 +57,44 @@ func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadClos
 // package) instead of fetching anonymously.
 func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact, cred registry.Credential) (io.ReadCloser, error) {
 	return a.fetch(ctx, art, &cred)
+}
+
+// FetchMetadata implements registry.MetadataAdapter, fetching the package
+// metadata document for art.Name. If etag is non-empty it's sent as
+// If-None-Match; a 304 comes back as registry.MetadataResult.NotModified
+// rather than an error. Any other status code (including error statuses
+// like 404) is returned as-is in the result, not treated as a Go error —
+// cachegate relays upstream's response rather than interpreting it, same
+// as the metadata proxy this replaces.
+func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
+	url := fmt.Sprintf("%s/%s", a.Upstream, art.Name)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	if cred != nil {
+		registry.ApplyCredential(req, *cred)
+	}
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+
+	resp, err := a.Client.Do(req)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotModified {
+		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ETag: resp.Header.Get("ETag")}, nil
 }
 
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
@@ -65,4 +122,5 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 var (
 	_ registry.Adapter             = (*Adapter)(nil)
 	_ registry.CredentialedAdapter = (*Adapter)(nil)
+	_ registry.MetadataAdapter     = (*Adapter)(nil)
 )

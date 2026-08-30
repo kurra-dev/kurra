@@ -47,6 +47,7 @@ import (
 	helmchartpg "github.com/therealgambo/cachegate/internal/helmchart/postgres"
 	helmregistrypg "github.com/therealgambo/cachegate/internal/helmregistry/postgres"
 	manifesttagpg "github.com/therealgambo/cachegate/internal/manifesttag/postgres"
+	npmpackagepg "github.com/therealgambo/cachegate/internal/npmpackage/postgres"
 	"github.com/therealgambo/cachegate/internal/org"
 	orgpg "github.com/therealgambo/cachegate/internal/org/postgres"
 	"github.com/therealgambo/cachegate/internal/quota"
@@ -188,6 +189,7 @@ func main() {
 	helmRegistryStore := helmregistrypg.New(database)
 	manifestTagStore := manifesttagpg.New(database)
 	helmChartStore := helmchartpg.New(database)
+	npmPackageStore := npmpackagepg.New(database)
 
 	// Rate limiting: in-process by default, or Valkey-shared across every
 	// HA replica if CACHEGATE_VALKEY_ADDR is set — see
@@ -279,6 +281,7 @@ func main() {
 		HelmRegistries: helmRegistryStore,
 		ManifestTags:   manifestTagStore,
 		HelmCharts:     helmChartStore,
+		NpmPackages:    npmPackageStore,
 
 		Buckets:           bucketStore,
 		AWSAssumerRoleARN: cfg.AWSAssumerRoleARN,
