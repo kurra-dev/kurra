@@ -18,9 +18,12 @@ package oci
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/therealgambo/cachegate/internal/registry"
@@ -57,51 +60,74 @@ func (a *Adapter) UpstreamHost() string { return a.Upstream }
 // Fetch implements registry.Adapter. art.Name is the repository path
 // (e.g. "library/alpine"); art.Path is the distribution-spec suffix after
 // it, e.g. "blobs/sha256:<hex>" or "manifests/sha256:<hex>" — see
-// internal/api/oci.go for how both are built. Fetch is always anonymous:
-// it does not attempt the WWW-Authenticate challenge-response flow real
-// private (or Docker Hub-hosted) registries require, so upstream fetches
-// against those will 401. See internal/api/oci.go's withOCIAuth doc
-// comment and tests/docker/README.md.
+// internal/api/oci.go for how both are built. The initial request is
+// anonymous, but a 401 challenge is followed per the distribution-spec
+// token-auth flow (see fetch) — this is what lets a public Docker Hub
+// image resolve at all, since Docker Hub 401s an anonymous request even
+// for public repos and only hands out a token in response to the
+// challenge. cache.Gateway always prefers FetchWithCredential when a
+// tenant credential is configured for the upstream — cachegate's stated
+// target is authenticated-only upstream fetches, see the architecture doc
+// — so this path stays for adapters/tests that call it directly and for
+// the anonymous-token case above.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
 	return a.fetch(ctx, art, nil)
 }
 
-// FetchWithCredential implements registry.CredentialedAdapter. Real
-// private registries (and Docker Hub) require the WWW-Authenticate
-// challenge-response flow this adapter doesn't implement (see the package
-// doc) — a statically-attached credential is a partial improvement over
-// always-anonymous, not a substitute for that flow, so this still won't
-// complete a real docker-login-gated pull end to end.
+// FetchWithCredential implements registry.CredentialedAdapter, attaching
+// cred (per the distribution-spec token-auth flow — see fetch) rather
+// than sending it straight on the resource request the way a plain
+// reverse proxy would: real registries, Docker Hub included even for
+// public images, 401 the resource request regardless and expect the
+// credential presented to the challenge's token endpoint instead.
 func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact, cred registry.Credential) (io.ReadCloser, error) {
 	return a.fetch(ctx, art, &cred)
 }
 
+// fetch implements the OCI distribution-spec pull flow: request the
+// resource; if that 401s with a Bearer WWW-Authenticate challenge,
+// exchange it for a token at the challenge's realm (attaching cred there,
+// not on the resource request — see FetchWithCredential) and retry once
+// with that token. cred is nil for Fetch's anonymous path, which still
+// runs the same exchange with no credential attached to the token
+// request — Docker Hub (and other public registries) hand back an
+// anonymous pull-scoped token for that case, which is what makes a public
+// image resolve at all. A registry that accepts cred directly on the
+// resource request without ever challenging (some private registries
+// gated by plain HTTP Basic) still works too, since cred is attached to
+// that first request as well — the retry only fires on an actual 401.
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
 	scheme := a.Scheme
 	if scheme == "" {
 		scheme = "https"
 	}
 	url := fmt.Sprintf("%s://%s/v2/%s/%s", scheme, a.Upstream, art.Name, art.Path)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	if strings.HasPrefix(art.Path, "manifests/") {
-		req.Header.Set("Accept", acceptManifests)
-	}
-	if cred != nil {
-		registry.ApplyCredential(req, *cred)
-	}
-
 	client := a.Client
 	if client == nil {
 		client = http.DefaultClient
 	}
-	resp, err := client.Do(req)
+
+	resp, err := a.doResourceRequest(ctx, client, url, art, cred)
 	if err != nil {
 		return nil, err
 	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		if challenge, ok := parseBearerChallenge(resp.Header.Get("WWW-Authenticate")); ok {
+			resp.Body.Close()
+			if token, tokErr := a.exchangeBearerToken(ctx, client, challenge, art, cred); tokErr == nil && token != "" {
+				bearerCred := registry.Credential{Scheme: "bearer", Token: token}
+				resp, err = a.doResourceRequest(ctx, client, url, art, &bearerCred)
+				if err != nil {
+					return nil, err
+				}
+			}
+			// A failed/empty token exchange falls through with the
+			// original 401 response still in resp — reported to the
+			// quota observer and returned as an error below, same as
+			// any other non-200.
+		}
+	}
+
 	// Reported regardless of status — a 429's headers (Retry-After plus,
 	// on Docker Hub, RateLimit-Remaining: 0) are exactly the signal
 	// registry.QuotaObserver exists to capture. See internal/quota and
@@ -114,6 +140,131 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 		return nil, fmt.Errorf("oci: upstream fetch %s: status %d", url, resp.StatusCode)
 	}
 	return resp.Body, nil
+}
+
+// doResourceRequest issues one GET against a manifest/blob URL, attaching
+// cred directly (see fetch's doc for why this is still tried before any
+// challenge).
+func (a *Adapter) doResourceRequest(ctx context.Context, client *http.Client, url string, art registry.Artifact, cred *registry.Credential) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	if strings.HasPrefix(art.Path, "manifests/") {
+		req.Header.Set("Accept", acceptManifests)
+	}
+	if cred != nil {
+		registry.ApplyCredential(req, *cred)
+	}
+	return client.Do(req)
+}
+
+// bearerChallenge is a parsed `WWW-Authenticate: Bearer ...` header, per
+// the distribution-spec token-auth spec
+// (distribution.github.io/distribution/spec/auth/token) — the same shape
+// internal/api/oci.go's ociChallenge builds for cachegate's own inbound
+// side of this handshake.
+type bearerChallenge struct {
+	realm   string
+	service string
+	scope   string
+}
+
+// challengeParamRe pulls out key="value" pairs from a WWW-Authenticate
+// header value regardless of comma placement — real challenges quote a
+// scope like `scope="repository:foo/bar:pull,push"`, so a naive split on
+// top-level commas would cut that value in half.
+var challengeParamRe = regexp.MustCompile(`(\w+)="([^"]*)"`)
+
+// parseBearerChallenge parses a WWW-Authenticate header value. Only the
+// Bearer scheme is understood — a Basic challenge isn't retried here,
+// since cred (if any) is already attached to the resource request that
+// triggered it (see fetch). ok is false for anything else, including an
+// empty header or a Bearer challenge with no realm (nothing to exchange
+// a token at).
+func parseBearerChallenge(header string) (bearerChallenge, bool) {
+	scheme, params, ok := strings.Cut(strings.TrimSpace(header), " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return bearerChallenge{}, false
+	}
+	var c bearerChallenge
+	for _, m := range challengeParamRe.FindAllStringSubmatch(params, -1) {
+		switch m[1] {
+		case "realm":
+			c.realm = m[2]
+		case "service":
+			c.service = m[2]
+		case "scope":
+			c.scope = m[2]
+		}
+	}
+	if c.realm == "" {
+		return bearerChallenge{}, false
+	}
+	return c, true
+}
+
+// tokenResponse is the token endpoint's JSON body. "token" is the
+// distribution-spec field; "access_token" is an OAuth2-style alias some
+// registries (Docker Hub included) send instead — the exact two fields
+// internal/api/oci_token.go's own handler populates for the same reason,
+// on cachegate's inbound side of this handshake.
+type tokenResponse struct {
+	Token       string `json:"token"`
+	AccessToken string `json:"access_token"`
+}
+
+// exchangeBearerToken hits challenge's realm for a bearer token, per the
+// distribution-spec token-auth flow. cred (if non-nil) authenticates to
+// the token endpoint itself, not to the resource being fetched — that's
+// the whole point of the challenge dance. A nil cred still makes the
+// request, unauthenticated, which is exactly what earns a public Docker
+// Hub image its anonymous pull-scoped token.
+func (a *Adapter) exchangeBearerToken(ctx context.Context, client *http.Client, c bearerChallenge, art registry.Artifact, cred *registry.Credential) (string, error) {
+	scope := c.scope
+	if scope == "" {
+		// Not every registry echoes scope back on the challenge; when it
+		// doesn't, build the one this fetch actually needs — Fetch/
+		// FetchWithCredential are read-only, so "pull" always suffices.
+		scope = fmt.Sprintf("repository:%s:pull", art.Name)
+	}
+
+	reqURL, err := url.Parse(c.realm)
+	if err != nil {
+		return "", fmt.Errorf("oci: parsing token realm %q: %w", c.realm, err)
+	}
+	q := reqURL.Query()
+	if c.service != "" {
+		q.Set("service", c.service)
+	}
+	q.Set("scope", scope)
+	reqURL.RawQuery = q.Encode()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL.String(), nil)
+	if err != nil {
+		return "", err
+	}
+	if cred != nil {
+		registry.ApplyCredential(req, *cred)
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("oci: token request to %s: %w", c.realm, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("oci: token request to %s: status %d", c.realm, resp.StatusCode)
+	}
+
+	var tr tokenResponse
+	if err := json.NewDecoder(resp.Body).Decode(&tr); err != nil {
+		return "", fmt.Errorf("oci: decoding token response from %s: %w", c.realm, err)
+	}
+	if tr.Token != "" {
+		return tr.Token, nil
+	}
+	return tr.AccessToken, nil
 }
 
 // acceptManifests lists both OCI and legacy Docker manifest media types,

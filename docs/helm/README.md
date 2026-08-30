@@ -82,11 +82,14 @@ pushed it — see [flows.md](flows.md) for exactly how.
   GitHub-Pages-hosted repo). A tenant wanting that content cached has to
   stand up a virtual registry and push/upload into it themselves; nothing
   proxies a third-party classic repo live.
-- cachegate's own outbound fetch to a mirror's real upstream is always
-  anonymous (`internal/registry/oci`'s `Fetch` doc comment) — an upstream
-  credential can't yet be attached to a Helm mirror the way `internal/
-  credential` supports for other ecosystems, so a private or
-  rate-limited real registry can't be mirrored authenticated.
+- ~~cachegate's own outbound fetch to a mirror's real upstream is always
+  anonymous~~ — fixed: `registry/oci.Adapter.fetch` (shared with Docker,
+  see `docs/docker/auth.md`) now runs the real distribution-spec
+  challenge-response flow, attaching a tenant's `internal/credential`
+  entry at the challenge's token endpoint when one is configured for the
+  mirror. Unit-tested; not yet separately live-verified against a real
+  private Helm OCI registry (only against Docker Hub directly), but it's
+  the exact same adapter code path.
 - OCI push against a **mirror** is monolithic-only and digest-addressed-
   manifest-only (`ociManifestPutHandler`'s scope boundary) — no chunked
   upload, no tag-addressed push. A virtual registry lifts the

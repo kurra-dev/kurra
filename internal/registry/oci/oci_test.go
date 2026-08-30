@@ -2,6 +2,8 @@ package oci
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -113,9 +115,13 @@ func TestAdapterFetchWithCredential_AttachesBasicAuth(t *testing.T) {
 	}
 }
 
-func TestAdapterFetch_UpstreamUnauthorized(t *testing.T) {
+// TestAdapterFetch_UpstreamUnauthorized_NoRealmUnreachable models a
+// registry whose 401 challenge names a realm cachegate can't reach —
+// exchangeBearerToken fails, and fetch must surface the original 401
+// rather than hang or panic.
+func TestAdapterFetch_UpstreamUnauthorized_TokenEndpointUnreachable(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="https://auth.example/token",service="example"`)
+		w.Header().Set("WWW-Authenticate", `Bearer realm="http://127.0.0.1:1",service="example"`)
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer upstream.Close()
@@ -127,11 +133,159 @@ func TestAdapterFetch_UpstreamUnauthorized(t *testing.T) {
 		Path:      "manifests/latest",
 	}
 
-	// This is the expected, documented gap: Fetch is anonymous-only, so a
-	// registry that requires the challenge-response flow (Docker Hub,
-	// private repos) surfaces as an error here rather than being handled.
 	if _, err := a.Fetch(context.Background(), art); err == nil {
-		t.Fatal("expected an error for a 401 upstream response")
+		t.Fatal("expected an error when the token realm can't be reached")
+	}
+}
+
+// ociTokenTestServer stands in for a registry's whole distribution-spec
+// pull path: the resource endpoint 401s with a Bearer challenge pointing
+// at its own /token endpoint, which mints a fixed token; the resource
+// endpoint then accepts only that exact bearer token. Mirrors the real
+// Docker Hub shape (registry host serves the challenge, a *different*
+// path — realistically a different host, auth.docker.io — serves the
+// token) closely enough to exercise the full round trip.
+func ociTokenTestServer(t *testing.T, wantToken string, checkAuth func(r *http.Request) bool) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	var srv *httptest.Server
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		if checkAuth != nil && !checkAuth(r) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if got := r.URL.Query().Get("scope"); got == "" {
+			t.Errorf("token request missing scope query param")
+		}
+		if got := r.URL.Query().Get("service"); got != "example" {
+			t.Errorf("token request service = %q, want %q", got, "example")
+		}
+		json.NewEncoder(w).Encode(map[string]string{"token": wantToken})
+	})
+	mux.HandleFunc("/v2/", func(w http.ResponseWriter, r *http.Request) {
+		if auth := r.Header.Get("Authorization"); auth == "Bearer "+wantToken {
+			w.Write([]byte("blob-bytes"))
+			return
+		}
+		w.Header().Set("WWW-Authenticate", fmt.Sprintf(
+			`Bearer realm=%q,service="example",scope="repository:library/alpine:pull"`,
+			srv.URL+"/token"))
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	srv = httptest.NewServer(mux)
+	return srv
+}
+
+// TestAdapterFetch_ChallengeResponse_Anonymous covers Fetch's (nil-cred)
+// path: an anonymous resource request 401s, cachegate exchanges an
+// anonymous token at the challenge's realm, and retries — the flow that
+// makes a public Docker Hub image resolve at all.
+func TestAdapterFetch_ChallengeResponse_Anonymous(t *testing.T) {
+	upstream := ociTokenTestServer(t, "anon-token-123", func(r *http.Request) bool {
+		if _, _, ok := r.BasicAuth(); ok {
+			t.Errorf("anonymous token request unexpectedly carried credentials")
+			return false
+		}
+		return true
+	})
+	defer upstream.Close()
+
+	a := &Adapter{ecosystem: "docker", Upstream: testHost(t, upstream), Scheme: "http", Client: upstream.Client()}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaa"}
+
+	rc, err := a.Fetch(context.Background(), art)
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	body, _ := io.ReadAll(rc)
+	rc.Close()
+	if string(body) != "blob-bytes" {
+		t.Fatalf("unexpected body: %q", body)
+	}
+}
+
+// TestAdapterFetch_ChallengeResponse_WithCredential covers
+// FetchWithCredential: the credential is presented to the challenge's
+// token endpoint, not the resource request itself — matching how Docker
+// Hub and other real registries expect the token-auth dance to run.
+func TestAdapterFetch_ChallengeResponse_WithCredential(t *testing.T) {
+	var gotUser, gotPass string
+	upstream := ociTokenTestServer(t, "cred-token-456", func(r *http.Request) bool {
+		var ok bool
+		gotUser, gotPass, ok = r.BasicAuth()
+		return ok
+	})
+	defer upstream.Close()
+
+	a := &Adapter{ecosystem: "docker", Upstream: testHost(t, upstream), Scheme: "http", Client: upstream.Client()}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaa"}
+
+	rc, err := a.FetchWithCredential(context.Background(), art, registry.Credential{Scheme: "basic", Username: "robot", Password: "docker-pat"})
+	if err != nil {
+		t.Fatalf("FetchWithCredential: %v", err)
+	}
+	body, _ := io.ReadAll(rc)
+	rc.Close()
+	if string(body) != "blob-bytes" {
+		t.Fatalf("unexpected body: %q", body)
+	}
+	if gotUser != "robot" || gotPass != "docker-pat" {
+		t.Fatalf("credential presented to token endpoint = %q/%q, want robot/docker-pat", gotUser, gotPass)
+	}
+}
+
+// TestAdapterFetch_ChallengeResponse_ScopeFallback covers a registry that
+// challenges without echoing a scope back — fetch has to build one itself
+// from the artifact, or the token request would be missing a required
+// query param.
+func TestAdapterFetch_ChallengeResponse_ScopeFallback(t *testing.T) {
+	var gotScope string
+	mux := http.NewServeMux()
+	var srv *httptest.Server
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		gotScope = r.URL.Query().Get("scope")
+		json.NewEncoder(w).Encode(map[string]string{"token": "tok"})
+	})
+	mux.HandleFunc("/v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer tok" {
+			w.Write([]byte("blob-bytes"))
+			return
+		}
+		// Deliberately no scope param in the challenge itself.
+		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm=%q,service="example"`, srv.URL+"/token"))
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	srv = httptest.NewServer(mux)
+	defer srv.Close()
+
+	a := &Adapter{ecosystem: "docker", Upstream: testHost(t, srv), Scheme: "http", Client: srv.Client()}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaa"}
+
+	if _, err := a.Fetch(context.Background(), art); err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	if want := "repository:library/alpine:pull"; gotScope != want {
+		t.Fatalf("fallback scope = %q, want %q", gotScope, want)
+	}
+}
+
+func TestParseBearerChallenge(t *testing.T) {
+	// A scope with a comma-separated action list inside the quotes is the
+	// case a naive top-level comma split would mishandle.
+	header := `Bearer realm="https://auth.docker.io/token",service="registry.docker.io",scope="repository:library/alpine:pull,push"`
+	c, ok := parseBearerChallenge(header)
+	if !ok {
+		t.Fatal("parseBearerChallenge returned ok=false for a valid challenge")
+	}
+	if c.realm != "https://auth.docker.io/token" || c.service != "registry.docker.io" || c.scope != "repository:library/alpine:pull,push" {
+		t.Fatalf("parsed challenge = %+v", c)
+	}
+
+	if _, ok := parseBearerChallenge(`Basic realm="example"`); ok {
+		t.Fatal("expected ok=false for a non-Bearer challenge")
+	}
+	if _, ok := parseBearerChallenge(""); ok {
+		t.Fatal("expected ok=false for an empty header")
 	}
 }
 

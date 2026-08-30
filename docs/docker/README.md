@@ -31,7 +31,18 @@ itself, an SSRF hole; see the architecture doc).
 - Real distribution-spec `WWW-Authenticate: Bearer` challenge + `/v2/
   token` exchange — verified live against a real `docker login`/`docker
   pull`/`docker push` (`make dev-up`'s local stack, and the standalone
-  `tests/docker/example/run.sh`).
+  `tests/docker/example/run.sh`). That's cachegate's *inbound* side, as a
+  registry to `docker`/`helm` clients.
+- **cachegate's own *outbound* fetch now runs the same challenge-response
+  flow against the real upstream** (`registry/oci.Adapter.fetch`): a 401
+  with a `WWW-Authenticate: Bearer` challenge is followed to the
+  challenge's realm for a token — anonymous when no tenant credential is
+  configured (this is what lets a public Docker Hub image resolve at all,
+  since Docker Hub 401s an anonymous request even for public repos),
+  credentialed against the realm otherwise — and the original request is
+  retried with the resulting bearer token. Unit-tested
+  (`internal/registry/oci/oci_test.go`) and verified live against
+  `registry-1.docker.io` for an anonymous public-image manifest fetch.
 - Monolithic blob push + digest-addressed manifest push, gated
   `RoleMember`+, with a 307 redirect straight to a tenant's own bucket
   when one is configured (cachegate's own process never streams that
@@ -55,16 +66,6 @@ itself, an SSRF hole; see the architecture doc).
 
 ## Missing features / known gaps
 
-- **cachegate's own upstream fetch has no challenge-response flow.**
-  `registry/oci.Adapter.Fetch` is always anonymous — it doesn't attempt
-  the `WWW-Authenticate` challenge real registries (including Docker Hub,
-  even for public images) require, so a fetch against Docker Hub 401s
-  today regardless of routing. A statically-attached outbound credential
-  (`FetchWithCredential`) is a partial improvement, not a substitute for
-  the real flow — confirmed live: Docker Hub's own 401 + challenge is
-  relayed straight back through cachegate. A registry that allows a bare
-  anonymous `GET` (a local dev registry, some private ECRs) completes
-  end-to-end today; Docker Hub itself does not.
 - **Push is monolithic-only and digest-addressed-manifest-only.**
   Chunked upload's `PATCH` byte-range semantics don't map onto S3
   multipart; tag-addressed manifest push would need cachegate to become
