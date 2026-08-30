@@ -1,0 +1,89 @@
+# Docker / OCI
+
+A pull-through cache for the [OCI Distribution
+Spec](https://github.com/opencontainers/distribution-spec) — what
+`docker`/`oras`/`crane` (and, on the OCI side, `helm`) all speak.
+`internal/registry/oci` + `internal/api/oci.go` implement it; the exact
+same code serves Helm's OCI-based chart traffic too, just labelled
+`"helm"` instead of `"docker"` — see [docs/helm](../helm/README.md),
+which documents the shared mechanics (auth handshake, hostname dispatch,
+presigning, tenant-ownership enforcement) in more depth than repeated
+here. This folder covers what's genuinely Docker-specific: image pulls/
+pushes, and Docker Hub's own rate-limit quota signal.
+
+Unlike npm/PyPI/etc., OCI has no single canonical upstream — Docker Hub,
+`ghcr.io`, a private ECR are all equally valid. So a *tenant* configures
+each upstream explicitly (`internal/upstream`, `POST .../upstreams` with
+`"ecosystem":"docker"`), each on its own hostname, matched exactly against
+the request's `Host` header on cachegate's one shared listener
+(`internal/api.NewHostRouter`). That configured set is also the
+allowlist — cachegate will never fetch from a host that isn't one of
+them (an earlier revision took the registry host from the request path
+itself, an SSRF hole; see the architecture doc).
+
+**In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
+· [api.md](api.md) · [auth.md](auth.md).
+
+## Current features
+
+- Digest-addressed manifest and blob GET cached through `cache.Gateway`;
+  tag-addressed manifest GET and `tags/list` live-proxied (mutable).
+- Real distribution-spec `WWW-Authenticate: Bearer` challenge + `/v2/
+  token` exchange — verified live against a real `docker login`/`docker
+  pull`/`docker push` (`make dev-up`'s local stack, and the standalone
+  `tests/docker/example/run.sh`).
+- Monolithic blob push + digest-addressed manifest push, gated
+  `RoleMember`+, with a 307 redirect straight to a tenant's own bucket
+  when one is configured (cachegate's own process never streams that
+  blob's bytes).
+- **Docker Hub rate-limit awareness**: `RateLimit-Limit`/
+  `RateLimit-Remaining`/`Retry-After` headers on every Docker Hub
+  response are parsed and stored per tenant+upstream
+  (`internal/quota`); once a tenant is known to be exhausted, cachegate
+  fails fast *before* calling upstream again, instead of finding out via
+  another 429. Ground truth from Docker Hub itself, a supplement to (not
+  a replacement for) the predictive per-upstream token bucket. See
+  the Docker Hub rate-limit design.
+- **HA-safe rate limiting**: both the per-upstream token bucket and the
+  quota store above can run backed by Valkey (`internal/ratelimit`,
+  `internal/quota.ValkeyStore`) instead of per-process memory, so N
+  replicas behind a load balancer share one real view of "how much is
+  left" rather than each independently believing it has its own budget.
+- Tenant ownership enforced on every hostname-routed request
+  (`requireHostTenant`) — a token only authenticates against its own
+  tenant's upstream.
+
+## Missing features / known gaps
+
+- **cachegate's own upstream fetch has no challenge-response flow.**
+  `registry/oci.Adapter.Fetch` is always anonymous — it doesn't attempt
+  the `WWW-Authenticate` challenge real registries (including Docker Hub,
+  even for public images) require, so a fetch against Docker Hub 401s
+  today regardless of routing. A statically-attached outbound credential
+  (`FetchWithCredential`) is a partial improvement, not a substitute for
+  the real flow — confirmed live: Docker Hub's own 401 + challenge is
+  relayed straight back through cachegate. A registry that allows a bare
+  anonymous `GET` (a local dev registry, some private ECRs) completes
+  end-to-end today; Docker Hub itself does not.
+- **Push is monolithic-only and digest-addressed-manifest-only.**
+  Chunked upload's `PATCH` byte-range semantics don't map onto S3
+  multipart; tag-addressed manifest push would need cachegate to become
+  the origin of truth for a tag→digest mapping it has no equivalent of
+  for a mirror (a pulled tag defers resolution live to the real
+  upstream — a pushed tag has no upstream to defer to). Confirmed live:
+  a real `docker push`'s blob upload succeeds, the final tag-addressed
+  manifest `PUT` 400s as expected.
+- **`HEAD` against a manifest 404s** — only `GET`/`PUT` are handled.
+  Harmless in practice (real clients fall back to `GET` on a failed
+  `HEAD`, confirmed during a real pull), but a real gap, not yet fixed.
+- The presigned-PUT-via-307-on-push path hasn't been verified against a
+  real client's HTTP stack replaying a non-`GET` request body across a
+  redirect, or STS `AssumeRole` against a real cross-account AWS setup
+  (only exercised against local minio, which doesn't meaningfully test
+  cross-account STS).
+- Docker Hub quota tracking is Docker-Hub-shaped-header-specific by
+  design — a registry that doesn't send `RateLimit-*`/`Retry-After` in
+  that exact format is silently unaffected (not a bug, just out of
+  scope; no other OCI registry uses this header convention).
+- No per-repository RBAC — push is gated by tenant-token role only
+  (`RoleMember`+), not by which repository the token may touch.

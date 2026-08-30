@@ -62,37 +62,42 @@ shows the real `GET /v2/` → `401` → `GET /v2/token` (Basic) → `200` →
 
 ### RBAC on the OCI routes
 
-The one place RBAC gates an ecosystem's *fetch* path directly, rather
-than only the admin API (`ociRequirePush`, reused unchanged by the
-virtual-registry dispatcher): any manifest/blob `PUT` or upload-init
-`POST` requires `member` or above. Pull (every `GET`) is ungated beyond
-token validity — matching every other ecosystem's fetch path.
+Right after `withOCIAuth` (and before `tenantRateLimit`/the handler),
+both `ociEngine` and `helmRegistryEngine` insert `requireHostTenant
+(resourceTenantID)` — a 403 if the authenticated principal's own
+`tenant_id` doesn't match the `TenantID` on the `upstream.Upstream` or
+`helmregistry.Registry` that `Host` resolved to. `Host`-header routing
+picks the resource purely off the hostname, with no tenant in the path
+the way admin routes have `{tenantID}`, so this is what stops a valid
+token from tenant A authenticating successfully against tenant B's
+mirror or virtual registry just because it resolved by hostname. A
+mismatch is a 403, not a 401 challenge — a 401 would just send a real
+client back through `/v2/token`, which echoes the same (valid, just
+wrong-tenant) token back, looping forever.
+
+On top of that tenant check, RBAC gates the *fetch* path directly for
+writes (`ociRequirePush`, reused unchanged by the virtual-registry
+dispatcher): any manifest/blob `PUT` or upload-init `POST` requires
+`member` or above. Pull (every `GET`) only needs a valid, same-tenant
+token — matching every other ecosystem's fetch path.
 
 ## Classic wire protocol — `withHelmClassicAuth`
 
 `GET /index.yaml` and `GET /charts/{name}/{version}.tgz` require plain
-HTTP Basic (password = cachegate token, username ignored) and nothing
-else — classic Helm repos have no bearer-challenge flow the way OCI does;
-`helm repo add ... --username x --password <token>` just sends Basic on
-every request. There's no RBAC gate here beyond token validity: these are
-both read paths (the write path is the admin API's multipart upload,
-gated `member`+ there instead).
+HTTP Basic (password = cachegate token, username ignored), then the same
+`requireHostTenant` check as the OCI routes — classic Helm repos have no
+bearer-challenge flow the way OCI does; `helm repo add ... --username x
+--password <token>` just sends Basic on every request. There's no RBAC
+gate here beyond token validity + tenant match: these are both read
+paths (the write path is the admin API's multipart upload, gated
+`member`+ there instead).
 
 ## What's *not* enforced
 
-Two things worth being explicit about, since they're easy to assume
-otherwise:
-
-- **A token isn't scoped to "its" registry.** Any valid cachegate token
-  from *any* tenant can authenticate against any hostname-routed mirror
-  or virtual registry — `withOCIAuth`/`withHelmClassicAuth` only check
-  token validity and (for push) role rank, never that the token's
-  `tenant_id` matches the registry/upstream's owning tenant. This matches
-  the architecture doc's platform-wide posture ("RBAC only gates the
-  admin API, not the ecosystem fetch path... gated purely by token
-  validity"), not a Helm-specific gap. Usage is metered under the calling
-  token's own tenant/project, regardless of which tenant owns the
-  registry being called.
 - **`scope` in the OCI challenge/token exchange is cosmetic.** It's
   echoed for client interop (some clients log or display it) but nothing
-  server-side restricts a token to the repository it names.
+  server-side restricts a token to the repository it names — only to the
+  registry's owning tenant, via `requireHostTenant` above.
+- **No per-repository RBAC.** A `member`-role token valid for the
+  resolved registry's tenant can push to *any* repository path on it —
+  scoping is tenant-wide, not repository-wide.

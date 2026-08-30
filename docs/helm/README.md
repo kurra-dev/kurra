@@ -69,8 +69,11 @@ pushed it — see [flows.md](flows.md) for exactly how.
   in the background, orphan-checked against every other live reference
   first (`internal/api/helmregistry_gc.go`).
 - **Shared with Docker/OCI**: hostname-based dispatch on one listener,
-  tenant-owned-bucket presigning, per-upstream and per-tenant rate
-  limiting, RBAC-gated push (`RoleMember`+).
+  tenant ownership enforced on every hostname-routed request
+  (`requireHostTenant` — a token only works against its own tenant's
+  mirror/registry, not any hostname it resolves to), tenant-owned-bucket
+  presigning, per-upstream and per-tenant rate limiting, RBAC-gated push
+  (`RoleMember`+).
 
 ## Missing features / known gaps
 
