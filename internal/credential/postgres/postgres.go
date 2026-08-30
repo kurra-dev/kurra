@@ -9,7 +9,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/therealgambo/cachegate/internal/credential"
+	"github.com/therealgambo/kurra/internal/credential"
 )
 
 // Store implements credential.Store against a *bun.DB opened with

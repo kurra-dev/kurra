@@ -4,7 +4,7 @@
 
 | Method | Path | Cached? | Notes |
 |---|---|---|---|
-| `GET` | `/nuget/v3/index.json` | no | v3 service index, `PackageBaseAddress/*` resource's `@id` rewritten to cachegate. |
+| `GET` | `/nuget/v3/index.json` | no | v3 service index, `PackageBaseAddress/*` resource's `@id` rewritten to kurra. |
 | `GET` | `/nuget/v3-flatcontainer/{id}/index.json` | no | Version list; `id` lowercased. |
 | `GET` | `/nuget/v3-flatcontainer/{id}/{version}/{filename}` | yes | Cache-through package content; `id` lowercased. |
 

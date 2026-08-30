@@ -11,7 +11,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 const defaultUpstream = "https://repo1.maven.org/maven2"

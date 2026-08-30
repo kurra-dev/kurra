@@ -5,7 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/tenancy"
+	"github.com/therealgambo/kurra/internal/tenancy"
 )
 
 var roleRank = map[tenancy.Role]int{

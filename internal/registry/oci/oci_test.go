@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 // testHost strips the scheme off an httptest.Server URL so it can stand
@@ -116,7 +116,7 @@ func TestAdapterFetchWithCredential_AttachesBasicAuth(t *testing.T) {
 }
 
 // TestAdapterFetch_UpstreamUnauthorized_NoRealmUnreachable models a
-// registry whose 401 challenge names a realm cachegate can't reach —
+// registry whose 401 challenge names a realm kurra can't reach —
 // exchangeBearerToken fails, and fetch must surface the original 401
 // rather than hang or panic.
 func TestAdapterFetch_UpstreamUnauthorized_TokenEndpointUnreachable(t *testing.T) {
@@ -177,7 +177,7 @@ func ociTokenTestServer(t *testing.T, wantToken string, checkAuth func(r *http.R
 }
 
 // TestAdapterFetch_ChallengeResponse_Anonymous covers Fetch's (nil-cred)
-// path: an anonymous resource request 401s, cachegate exchanges an
+// path: an anonymous resource request 401s, kurra exchanges an
 // anonymous token at the challenge's realm, and retries — the flow that
 // makes a public Docker Hub image resolve at all.
 func TestAdapterFetch_ChallengeResponse_Anonymous(t *testing.T) {

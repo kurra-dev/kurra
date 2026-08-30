@@ -10,7 +10,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/therealgambo/cachegate/internal/bucket"
+	"github.com/therealgambo/kurra/internal/bucket"
 )
 
 type dbBucket struct {

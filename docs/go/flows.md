@@ -3,7 +3,7 @@
 ```mermaid
 sequenceDiagram
     participant Go as go CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant TS as auth.TokenStore
     participant GW as cache.Gateway
     participant Up as proxy.golang.org
@@ -33,4 +33,4 @@ sequenceDiagram
 
 `module` in the route already arrives case-escaped by the `go` tool
 itself (an uppercase letter becomes `!`+lowercase) — passed through
-verbatim to upstream and as the cache key, never re-escaped by cachegate.
+verbatim to upstream and as the cache key, never re-escaped by kurra.

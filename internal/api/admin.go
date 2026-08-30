@@ -7,11 +7,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	_ "github.com/therealgambo/cachegate/internal/auth" // for swag's @Success auth.Token annotation only
-	"github.com/therealgambo/cachegate/internal/credential"
-	"github.com/therealgambo/cachegate/internal/tenancy"
-	"github.com/therealgambo/cachegate/internal/upstream"
-	_ "github.com/therealgambo/cachegate/internal/usage" // for swag's @Success usage.Counters annotation only
+	_ "github.com/therealgambo/kurra/internal/auth" // for swag's @Success auth.Token annotation only
+	"github.com/therealgambo/kurra/internal/credential"
+	"github.com/therealgambo/kurra/internal/tenancy"
+	"github.com/therealgambo/kurra/internal/upstream"
+	_ "github.com/therealgambo/kurra/internal/usage" // for swag's @Success usage.Counters annotation only
 )
 
 type createTenantRequest struct {
@@ -195,7 +195,7 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 
 // createOrgTenantHandler creates a tenant within an existing organization —
 // self-serve, unlike creating an organization itself, which stays
-// bootstrap-only (see cmd/cachegate/main.go's bootstrap), same reasoning
+// bootstrap-only (see cmd/kurra/main.go's bootstrap), same reasoning
 // as tenant creation not being self-serve before organizations existed.
 //
 // @Summary		Create a tenant

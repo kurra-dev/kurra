@@ -46,7 +46,7 @@ func TestCargoAuthToken(t *testing.T) {
 
 func TestRewriteCargoConfig(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/cargo/config.json", nil)
-	req.Host = "cachegate.example"
+	req.Host = "kurra.example"
 	c := newTestContext(httptest.NewRecorder(), req)
 
 	body := []byte(`{"dl":"https://static.crates.io/crates","api":"https://crates.io"}`)
@@ -57,7 +57,7 @@ func TestRewriteCargoConfig(t *testing.T) {
 	}
 	got := string(rewritten)
 
-	if !strings.Contains(got, `"dl":"http://cachegate.example/cargo/api/v1/crates"`) {
+	if !strings.Contains(got, `"dl":"http://kurra.example/cargo/api/v1/crates"`) {
 		t.Fatalf("dl not rewritten as expected: %s", got)
 	}
 	if !strings.Contains(got, `"api":"https://crates.io"`) {

@@ -19,8 +19,8 @@ fixed-upstream ecosystem can reconstruct a cacheable download URL from
 back an **opaque** `download_url` (typically `releases.hashicorp.com`,
 but not required to be), and the module protocol hands back an opaque
 go-getter source string in a response header — neither is naturally an
-address on cachegate's own host. So `internal/registry/terraform`
-base64url-encodes the real upstream URL, **HMAC-signed**, into cachegate's
+address on kurra's own host. So `internal/registry/terraform`
+base64url-encodes the real upstream URL, **HMAC-signed**, into kurra's
 own download route (`EncodeUpstreamURL`/`DecodeUpstreamURL`) — see
 [flows.md](flows.md) and [auth.md](auth.md) for why that signature is
 load-bearing, not cosmetic.
@@ -31,16 +31,16 @@ load-bearing, not cosmetic.
 ## Current features
 
 - Discovery (`/.well-known/terraform.json`), unauthenticated, pointing
-  `providers.v1`/`modules.v1`/`login.v1` at cachegate's own routes.
+  `providers.v1`/`modules.v1`/`login.v1` at kurra's own routes.
 - Provider version-list and download-metadata live-proxy, `download_url`
-  rewritten to a signed cachegate archive URL; cache-through provider
+  rewritten to a signed kurra archive URL; cache-through provider
   archive fetch. Verified live against a real `terraform init` (v1.15.8).
 - Module version-list live-proxy; module download-metadata live-proxy
   (a 204 + `X-Terraform-Get` header, not a JSON body), rewritten to a
-  signed cachegate URL **only** when the source is a plain `http(s)` URL
-  cachegate can satisfy with one GET.
+  signed kurra URL **only** when the source is a plain `http(s)` URL
+  kurra can satisfy with one GET.
 - A real `terraform login`/`tofu login` OAuth2-shaped exchange, bridged
-  through an *existing* cachegate token (no session/password login
+  through an *existing* kurra token (no session/password login
   exists) — full PKCE (S256), a server-enforced loopback-only
   `redirect_uri`, and a signed, expiring, single-use authorization code.
   The underlying three-request HTTP mechanism is confirmed working live;
@@ -52,7 +52,7 @@ load-bearing, not cosmetic.
 - **Only plain `http(s)` module sources are cached** — the module
   protocol's `X-Terraform-Get` follows go-getter syntax, which also
   allows forced getters (`git::`, `hg::`, `s3::`, ...) and a `//subdir`
-  suffix; cachegate is stdlib-only (no go-getter dependency), so anything
+  suffix; kurra is stdlib-only (no go-getter dependency), so anything
   but a bare URL passes through unrewritten and bypasses the cache
   entirely. In practice this includes many real modules —
   `terraform-aws-modules/vpc/aws`'s real source is a `git::https://...`
@@ -60,7 +60,7 @@ load-bearing, not cosmetic.
 - **Signature/checksum verification isn't cached.** A provider's
   `shasums_url`/`shasums_signature_url` are left pointing straight at
   `releases.hashicorp.com` — `terraform init`'s verification still works
-  against a real client, just not through cachegate.
+  against a real client, just not through kurra.
 - **No outbound credential support at all** — `registry/terraform.Adapter`
   deliberately doesn't implement `registry.CredentialedAdapter`: the URL
   it fetches is opaque and can legitimately point at a third-party host
@@ -81,7 +81,7 @@ load-bearing, not cosmetic.
   in the OS keychain directly, not just pointed to via env var.
 - **In-memory, single-instance state for two things**: the terraform-login
   authorization-code replay guard (`terraformOAuthConsumed`) and the
-  signing keys' random-per-process default if `CACHEGATE_URL_SIGNING_KEY`
+  signing keys' random-per-process default if `KURRA_URL_SIGNING_KEY`
   is unset — both need the same value shared across every HA replica, or
   a request landing on a different instance than the one that issued a
   token/code fails.

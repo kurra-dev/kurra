@@ -14,27 +14,27 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	ststypes "github.com/aws/aws-sdk-go-v2/service/sts/types"
 
-	"github.com/therealgambo/cachegate/internal/storage"
+	"github.com/therealgambo/kurra/internal/storage"
 )
 
 // liveConfig returns a Config pointed at a real (local minio, in dev/CI)
-// S3-compatible endpoint from CACHEGATE_TEST_S3_*, skipping the test if
-// CACHEGATE_TEST_S3_ENDPOINT is unset — mirrors
-// internal/ratelimit/valkey/valkey_test.go's CACHEGATE_TEST_VALKEY_ADDR
+// S3-compatible endpoint from KURRA_TEST_S3_*, skipping the test if
+// KURRA_TEST_S3_ENDPOINT is unset — mirrors
+// internal/ratelimit/valkey/valkey_test.go's KURRA_TEST_VALKEY_ADDR
 // pattern. See deploy/docker-compose.dev.yml (make dev-minio).
 func liveConfig(t *testing.T) Config {
 	t.Helper()
-	endpoint := os.Getenv("CACHEGATE_TEST_S3_ENDPOINT")
+	endpoint := os.Getenv("KURRA_TEST_S3_ENDPOINT")
 	if endpoint == "" {
-		t.Skip("CACHEGATE_TEST_S3_ENDPOINT not set")
+		t.Skip("KURRA_TEST_S3_ENDPOINT not set")
 	}
 	return Config{
-		Bucket:          os.Getenv("CACHEGATE_TEST_S3_BUCKET"),
-		Region:          os.Getenv("CACHEGATE_TEST_S3_REGION"),
+		Bucket:          os.Getenv("KURRA_TEST_S3_BUCKET"),
+		Region:          os.Getenv("KURRA_TEST_S3_REGION"),
 		Endpoint:        endpoint,
 		ForcePathStyle:  true,
-		AccessKeyID:     os.Getenv("CACHEGATE_TEST_S3_ACCESS_KEY_ID"),
-		SecretAccessKey: os.Getenv("CACHEGATE_TEST_S3_SECRET_ACCESS_KEY"),
+		AccessKeyID:     os.Getenv("KURRA_TEST_S3_ACCESS_KEY_ID"),
+		SecretAccessKey: os.Getenv("KURRA_TEST_S3_SECRET_ACCESS_KEY"),
 	}
 }
 

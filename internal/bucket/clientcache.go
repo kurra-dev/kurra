@@ -7,8 +7,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
-	"github.com/therealgambo/cachegate/internal/storage"
-	s3store "github.com/therealgambo/cachegate/internal/storage/s3"
+	"github.com/therealgambo/kurra/internal/storage"
+	s3store "github.com/therealgambo/kurra/internal/storage/s3"
 )
 
 // newAssumeRoleStore is a package-level var so tests can substitute a fake
@@ -47,7 +47,7 @@ type cachedClient struct {
 	fingerprint string
 }
 
-// NewClientCache returns a ClientCache using stsClient (cachegate's own
+// NewClientCache returns a ClientCache using stsClient (kurra's own
 // shared AWS identity) to assume each tenant's configured role.
 func NewClientCache(stsClient *sts.Client, presignTTL time.Duration) *ClientCache {
 	return &ClientCache{sts: stsClient, presignTTL: presignTTL, entries: make(map[string]cachedClient)}

@@ -12,10 +12,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/npmpackage"
-	"github.com/therealgambo/cachegate/internal/registry"
-	"github.com/therealgambo/cachegate/internal/registry/npm"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/npmpackage"
+	"github.com/therealgambo/kurra/internal/registry"
+	"github.com/therealgambo/kurra/internal/registry/npm"
 )
 
 const npmUpstream = "https://registry.npmjs.org"
@@ -30,7 +30,7 @@ const npmPublishedEcosystem = "npm-published"
 // npmUpstreamSettingsKey is the tenancy.EffectiveSettings key a tenant's
 // own private npm upstream URL lives under — see resolveNpmAdapter and
 // cache.ResolveFetchMode's "New settings key" pattern
-// (the architecture doc's "Extending cachegate" section).
+// (the architecture doc's "Extending kurra" section).
 const npmUpstreamSettingsKey = "npm_upstream_url"
 
 // withNpmAuth requires a bearer token — npm's own _authToken convention.
@@ -206,7 +206,7 @@ func resolveNpmAdapter(ctx context.Context, deps Deps, tenantID string) (*npm.Ad
 	return &npm.Adapter{Upstream: upstreamURL, Client: http.DefaultClient}, upstreamURL
 }
 
-// rewriteNpmTarballURLs points every version's dist.tarball at cachegate's
+// rewriteNpmTarballURLs points every version's dist.tarball at kurra's
 // own npm route instead of upstreamBase (registry.npmjs.org, or a
 // tenant's configured private upstream — see resolveNpmAdapter).
 func rewriteNpmTarballURLs(body []byte, c *gin.Context, upstreamBase string) ([]byte, error) {

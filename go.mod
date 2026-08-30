@@ -1,4 +1,4 @@
-module github.com/therealgambo/cachegate
+module github.com/therealgambo/kurra
 
 go 1.25.5
 

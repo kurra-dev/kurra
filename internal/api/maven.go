@@ -7,8 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 // mavenUpstream is Maven Central's repository root. Var, not const, so

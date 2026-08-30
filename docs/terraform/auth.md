@@ -12,7 +12,7 @@ step itself (see below).
 
 ## Version-list and download-metadata routes — `withTerraformAuth`
 
-`Authorization: Bearer <cachegate-token>` — what `terraform login` and a
+`Authorization: Bearer <kurra-token>` — what `terraform login` and a
 static `credentials` block in `.terraformrc`/`credentials.tfrc.json`
 both send. Confirmed live against a real `terraform init` (v1.15.8). No
 RBAC beyond token validity — every route here is read-only.
@@ -22,7 +22,7 @@ RBAC beyond token validity — every route here is read-only.
 This is Terraform's one real departure from every other ecosystem's auth
 wrapper. A real `terraform init` **never resends the registry's stored
 credentials** to `download_url`/`X-Terraform-Get` — even rewritten to
-point back at cachegate's own host, Terraform treats that URL as opaque
+point back at kurra's own host, Terraform treats that URL as opaque
 and possibly third-party, confirmed against a real client (this is what
 first shipped bearer-gated, and a real `terraform init` immediately
 401'd on the archive fetch). So instead of `withTerraformAuth`,
@@ -37,7 +37,7 @@ would need to run.
 
 **This is why the URL has to be HMAC-signed, not just base64-encoded.**
 Without a signature, a client holding nothing more than a valid API token
-could hand cachegate an arbitrary URL — including an internal address —
+could hand kurra an arbitrary URL — including an internal address —
 and get the server to fetch (and cache) it: an SSRF primitive.
 `DecodeUpstreamURL` only accepts a value `EncodeUpstreamURL` produced a
 moment earlier; a client-crafted or tampered one is rejected as invalid,
@@ -61,14 +61,14 @@ server-side, not just advertised in discovery:
 
 The authorization code itself is HMAC-signed (a distinct key from the
 archive-URL signer — domain-separated, though both derive from the same
-operator-configured `CACHEGATE_URL_SIGNING_KEY`), expiring (5 minutes),
+operator-configured `KURRA_URL_SIGNING_KEY`), expiring (5 minutes),
 and single-use (`terraformOAuthConsumed`, an in-memory nonce set — see
 [data-model.md](data-model.md) for its HA caveat).
 
-## What cachegate does *not* have: real human login
+## What kurra does *not* have: real human login
 
-`terraformAuthzApproveHandler`'s form asks for an **existing** cachegate
-API token, not a username/password — cachegate has no session-based
+`terraformAuthzApproveHandler`'s form asks for an **existing** kurra
+API token, not a username/password — kurra has no session-based
 human login at all (`tenancy.User`'s own doc: "no login flow yet").
 Building one (password storage, sessions, account recovery) is
 materially larger than the login.v1 dance itself, and out of scope here.

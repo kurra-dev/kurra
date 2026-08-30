@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/auth"
+	"github.com/therealgambo/kurra/internal/auth"
 )
 
 // principalContextKey is the gin.Context key withToken stores the
@@ -58,7 +58,7 @@ func basicPasswordToken(r *http.Request) (string, bool) {
 	return password, ok
 }
 
-// withAdminAuth requires a bearer token for cachegate's own admin API —
+// withAdminAuth requires a bearer token for kurra's own admin API —
 // not an ecosystem convention, so it's not any ecosystem's concern.
 func withAdminAuth(tokens auth.TokenStore) gin.HandlerFunc {
 	return withToken(tokens, bearerToken)

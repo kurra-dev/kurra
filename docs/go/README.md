@@ -37,13 +37,13 @@ while `@latest`/`@v/list` are still live-proxied. Ecosystem label is
   panics if the scheme isn't `https`) and reproducing the error live.
   This isn't a wrong scheme — `withGoAuth`'s Bearer choice is right — it's
   a structural gap: auth against `/go/*` is unverifiable with a real `go`
-  binary until cachegate sits behind TLS. `CACHEGATE_TLS_CERT_FILE`/
+  binary until kurra sits behind TLS. `KURRA_TLS_CERT_FILE`/
   `_KEY_FILE` (the architecture doc) is the fix; full loop-closure still
   needs a CA-trusted cert, not just any TLS termination.
 - Same as npm/PyPI/NuGet: the `@latest`/`@v/list` live-proxy bypasses
   `cache.Gateway` — no credential, no per-upstream rate limit, no
   coalescing, no conditional requests.
 - No `GONOSUMCHECK`/`GOSUMDB` mirroring (`sum.golang.org`) — a client has
-  to set `GOSUMDB=off` or otherwise route around cachegate for checksum
+  to set `GOSUMDB=off` or otherwise route around kurra for checksum
   verification; only the module proxy protocol itself is implemented.
 - Single fixed upstream — no per-tenant private-module-host hostname.

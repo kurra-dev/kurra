@@ -1,4 +1,4 @@
-// Package config loads cachegate's runtime configuration from environment
+// Package config loads kurra's runtime configuration from environment
 // variables.
 package config
 
@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Config holds all runtime configuration for a cachegate instance.
+// Config holds all runtime configuration for a kurra instance.
 type Config struct {
 	// Addr is the host:port the HTTP API listens on.
 	Addr string
@@ -36,7 +36,7 @@ type Config struct {
 	// non-OCI fallback) — always plain HTTP, regardless of
 	// TLSCertFile/TLSKeyFile. Local-dev-only scaffolding: it exists
 	// because NewHostRouter dispatches purely on the Host header with the
-	// port stripped, so a tenant's OCI upstream and cachegate's own
+	// port stripped, so a tenant's OCI upstream and kurra's own
 	// general API can never share one hostname on one listener — in a
 	// real deployment a tenant's OCI upstream already has its own real
 	// DNS hostname, so this never applies. Local dev has only "localhost"
@@ -46,7 +46,7 @@ type Config struct {
 	// deployment is unaffected.
 	OCIAddr string
 
-	// URLSigningKey authenticates upstream URLs cachegate embeds into its
+	// URLSigningKey authenticates upstream URLs kurra embeds into its
 	// own rewritten routes (currently just Terraform's archive routes) as
 	// its own, so a client can't substitute an arbitrary URL — see
 	// internal/registry/terraform's EncodeUpstreamURL. Optional for a
@@ -59,7 +59,7 @@ type Config struct {
 
 	// UpstreamRateLimit and UpstreamRateBurst configure the token bucket
 	// internal/cache.Gateway applies per upstream registry — the fix for
-	// cachegate having no limit on how hard it hammers npm/crates.io/Maven
+	// kurra having no limit on how hard it hammers npm/crates.io/Maven
 	// Central/etc. UpstreamRateLimit is in requests/second; 0 disables
 	// rate limiting. See cache.WithUpstreamRateLimit,
 	// cache.defaultUpstreamRate/defaultUpstreamBurst for the defaults
@@ -126,14 +126,14 @@ type Config struct {
 	// default backend's own region).
 	AWSRegion string
 
-	// AWSAssumerRoleARN is cachegate's own IAM role ARN — the Principal a
+	// AWSAssumerRoleARN is kurra's own IAM role ARN — the Principal a
 	// tenant's bucket-owning IAM role's trust policy must allow to
 	// sts:AssumeRole (with that tenant's own ExternalID) into it.
 	// Templated into PUT /tenants/{id}/bucket's response (see
 	// internal/api/bucket.go). Empty (the default) disables tenant
 	// bucket resolution entirely — internal/bucket's STS client and
 	// ClientCache are only constructed when this is set. STS calls
-	// themselves use the AWS SDK's default credential chain (cachegate's
+	// themselves use the AWS SDK's default credential chain (kurra's
 	// own compute identity, e.g. an EKS IRSA role) — there's no separate
 	// static credential to configure for this.
 	AWSAssumerRoleARN string
@@ -149,53 +149,53 @@ type Config struct {
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
 // SaaS customer defines their own, per-tenant, via the admin API and
 // internal/upstream's database-backed store, dispatched by hostname (see
-// internal/api's NewHostRouter). What used to be CACHEGATE_OCI_MIRRORS is
+// internal/api's NewHostRouter). What used to be KURRA_OCI_MIRRORS is
 // superseded by that; see the architecture doc.
 
 // Load reads configuration from environment variables, applying defaults
 // suitable for local development.
 func Load() Config {
 	return Config{
-		Addr:          getEnv("CACHEGATE_ADDR", ":8080"),
-		StorageRoot:   getEnv("CACHEGATE_STORAGE_ROOT", "./data"),
-		Environment:   getEnv("CACHEGATE_ENV", "dev"),
-		DatabaseURL:   getEnv("CACHEGATE_DATABASE_URL", "postgres://cachegate:cachegate@localhost:5432/cachegate?sslmode=disable"),
-		TLSCertFile:   getEnv("CACHEGATE_TLS_CERT_FILE", ""),
-		TLSKeyFile:    getEnv("CACHEGATE_TLS_KEY_FILE", ""),
-		OCIAddr:       getEnv("CACHEGATE_OCI_ADDR", ""),
-		URLSigningKey: getEnv("CACHEGATE_URL_SIGNING_KEY", ""),
+		Addr:          getEnv("KURRA_ADDR", ":8080"),
+		StorageRoot:   getEnv("KURRA_STORAGE_ROOT", "./data"),
+		Environment:   getEnv("KURRA_ENV", "dev"),
+		DatabaseURL:   getEnv("KURRA_DATABASE_URL", "postgres://kurra:kurra@localhost:5432/kurra?sslmode=disable"),
+		TLSCertFile:   getEnv("KURRA_TLS_CERT_FILE", ""),
+		TLSKeyFile:    getEnv("KURRA_TLS_KEY_FILE", ""),
+		OCIAddr:       getEnv("KURRA_OCI_ADDR", ""),
+		URLSigningKey: getEnv("KURRA_URL_SIGNING_KEY", ""),
 		// Defaults mirror internal/cache's own
 		// defaultUpstreamRate/defaultUpstreamBurst — kept as separate
 		// literals here rather than imported, since config is otherwise a
 		// leaf package with no internal dependencies.
-		UpstreamRateLimit: getEnvFloat("CACHEGATE_UPSTREAM_RATE_LIMIT", 5.0),
-		UpstreamRateBurst: getEnvInt("CACHEGATE_UPSTREAM_RATE_BURST", 10),
+		UpstreamRateLimit: getEnvFloat("KURRA_UPSTREAM_RATE_LIMIT", 5.0),
+		UpstreamRateBurst: getEnvInt("KURRA_UPSTREAM_RATE_BURST", 10),
 
-		CredentialEncryptionKey: getEnv("CACHEGATE_CREDENTIAL_ENCRYPTION_KEY", ""),
+		CredentialEncryptionKey: getEnv("KURRA_CREDENTIAL_ENCRYPTION_KEY", ""),
 
 		// Fallback-only defaults — see TenantRateLimit's doc comment.
 		// Moderate: roomy enough not to surprise a tenant under normal
 		// usage; revisit once real traffic data exists.
-		TenantRateLimit:        getEnvFloat("CACHEGATE_TENANT_RATE_LIMIT", 20.0),
-		TenantRateBurst:        getEnvInt("CACHEGATE_TENANT_RATE_BURST", 40),
-		TenantConcurrencyLimit: getEnvInt("CACHEGATE_TENANT_CONCURRENCY_LIMIT", 20),
+		TenantRateLimit:        getEnvFloat("KURRA_TENANT_RATE_LIMIT", 20.0),
+		TenantRateBurst:        getEnvInt("KURRA_TENANT_RATE_BURST", 40),
+		TenantConcurrencyLimit: getEnvInt("KURRA_TENANT_CONCURRENCY_LIMIT", 20),
 
-		ValkeyAddr:        getEnv("CACHEGATE_VALKEY_ADDR", ""),
-		ValkeyPassword:    getEnv("CACHEGATE_VALKEY_PASSWORD", ""),
-		ValkeyDB:          getEnvInt("CACHEGATE_VALKEY_DB", 0),
-		ValkeyDialTimeout: getEnvDuration("CACHEGATE_VALKEY_DIAL_TIMEOUT", 50*time.Millisecond),
+		ValkeyAddr:        getEnv("KURRA_VALKEY_ADDR", ""),
+		ValkeyPassword:    getEnv("KURRA_VALKEY_PASSWORD", ""),
+		ValkeyDB:          getEnvInt("KURRA_VALKEY_DB", 0),
+		ValkeyDialTimeout: getEnvDuration("KURRA_VALKEY_DIAL_TIMEOUT", 50*time.Millisecond),
 
-		S3Endpoint:        getEnv("CACHEGATE_S3_ENDPOINT", ""),
-		S3Bucket:          getEnv("CACHEGATE_S3_BUCKET", ""),
-		S3Region:          getEnv("CACHEGATE_S3_REGION", "us-east-1"),
-		S3AccessKeyID:     getEnv("CACHEGATE_S3_ACCESS_KEY_ID", ""),
-		S3SecretAccessKey: getEnv("CACHEGATE_S3_SECRET_ACCESS_KEY", ""),
-		S3ForcePathStyle:  getEnvBool("CACHEGATE_S3_FORCE_PATH_STYLE", false),
-		S3PresignTTL:      getEnvDuration("CACHEGATE_S3_PRESIGN_TTL", 15*time.Minute),
+		S3Endpoint:        getEnv("KURRA_S3_ENDPOINT", ""),
+		S3Bucket:          getEnv("KURRA_S3_BUCKET", ""),
+		S3Region:          getEnv("KURRA_S3_REGION", "us-east-1"),
+		S3AccessKeyID:     getEnv("KURRA_S3_ACCESS_KEY_ID", ""),
+		S3SecretAccessKey: getEnv("KURRA_S3_SECRET_ACCESS_KEY", ""),
+		S3ForcePathStyle:  getEnvBool("KURRA_S3_FORCE_PATH_STYLE", false),
+		S3PresignTTL:      getEnvDuration("KURRA_S3_PRESIGN_TTL", 15*time.Minute),
 
-		AWSRegion:              getEnv("CACHEGATE_AWS_REGION", "us-east-1"),
-		AWSAssumerRoleARN:      getEnv("CACHEGATE_AWS_ASSUMER_ROLE_ARN", ""),
-		TenantBucketPresignTTL: getEnvDuration("CACHEGATE_TENANT_BUCKET_PRESIGN_TTL", 15*time.Minute),
+		AWSRegion:              getEnv("KURRA_AWS_REGION", "us-east-1"),
+		AWSAssumerRoleARN:      getEnv("KURRA_AWS_ASSUMER_ROLE_ARN", ""),
+		TenantBucketPresignTTL: getEnvDuration("KURRA_TENANT_BUCKET_PRESIGN_TTL", 15*time.Minute),
 	}
 }
 

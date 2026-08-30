@@ -1,6 +1,6 @@
 # Terraform cache test
 
-Validates cachegate's Terraform provider/module registry protocol
+Validates kurra's Terraform provider/module registry protocol
 implementation and pull-through cache.
 
 **Caveat (historical)**: earlier versions of this file said the
@@ -18,12 +18,12 @@ See `../README.md` first for how to start the server and get a token.
 cert `dev-tls-cert` always did and additionally trusts it in your login
 keychain — the exact manual `security add-trusted-cert` dance under "Run
 (terraform init)" below, automated. `make dev-up` then brings up the
-whole stack (postgres, valkey, cachegate with TLS on `:8080`) and seeds a
+whole stack (postgres, valkey, kurra with TLS on `:8080`) and seeds a
 fixed, known admin token (`cg_dev_local_only_never_use_in_prod`,
-`cmd/devseed`) — no copy-pasted `$CACHEGATE_TOKEN` needed:
+`cmd/devseed`) — no copy-pasted `$KURRA_TOKEN` needed:
 
 ```sh
-sed "s/CACHEGATE_TOKEN_PLACEHOLDER/cg_dev_local_only_never_use_in_prod/" \
+sed "s/KURRA_TOKEN_PLACEHOLDER/cg_dev_local_only_never_use_in_prod/" \
   credentials.tfrc.json.tmpl > credentials.tfrc.json
 export TF_CLI_CONFIG_FILE="$PWD/credentials.tfrc.json"
 terraform init
@@ -43,7 +43,7 @@ volumes — data persists across a down/up cycle).
 **Status: works — confirmed against a real `terraform init` (v1.15.8).**
 This didn't work the first time: Terraform's provider installer never
 forwards the registry's stored credentials to `download_url`, even when
-cachegate rewrites it to point back at cachegate's own host — Terraform
+kurra rewrites it to point back at kurra's own host — Terraform
 treats that URL as opaque/third-party (reasonably: it's usually a
 different host, e.g. releases.hashicorp.com). The archive routes used to
 require a bearer token like every other route here, so a real client's
@@ -63,12 +63,12 @@ notice.)
 
 Terraform's provider service discovery (`svchost/disco`) always dials
 `.well-known/terraform.json` over **HTTPS** — there's no plain-HTTP
-fallback — so this needs cachegate running with TLS:
+fallback — so this needs kurra running with TLS:
 
 ```sh
 make dev-tls-cert
-CACHEGATE_TLS_CERT_FILE=deploy/dev-tls/cert.pem \
-CACHEGATE_TLS_KEY_FILE=deploy/dev-tls/key.pem \
+KURRA_TLS_CERT_FILE=deploy/dev-tls/cert.pem \
+KURRA_TLS_KEY_FILE=deploy/dev-tls/key.pem \
 make run
 ```
 
@@ -95,7 +95,7 @@ generate one from the checked-in template instead of committing a token:
 
 ```sh
 cd tests/terraform
-sed "s/CACHEGATE_TOKEN_PLACEHOLDER/$CACHEGATE_TOKEN/" \
+sed "s/KURRA_TOKEN_PLACEHOLDER/$KURRA_TOKEN/" \
   credentials.tfrc.json.tmpl > credentials.tfrc.json
 export TF_CLI_CONFIG_FILE="$PWD/credentials.tfrc.json"
 
@@ -118,7 +118,7 @@ fix above).
 ## Run (terraform login)
 
 **Status: the underlying HTTP mechanism is confirmed working live**
-against a real running cachegate (`make dev-up`) — `curl` driving the
+against a real running kurra (`make dev-up`) — `curl` driving the
 same three requests a real CLI's loopback listener would (GET the authz
 form, POST it with a token, POST the returned code + PKCE verifier to
 `/oauth/terraform/token`) successfully minted a fresh, independently
@@ -134,11 +134,11 @@ terraform login localhost:8080
 ```
 
 opens `http://localhost:8080/oauth/terraform/authz?...` in your browser.
-Since cachegate has no session/password login for a human yet (see
+Since kurra has no session/password login for a human yet (see
 the architecture doc's design-decision entry), the page asks for an
-*existing* cachegate API token — paste `$CACHEGATE_TOKEN` from
+*existing* kurra API token — paste `$KURRA_TOKEN` from
 `../README.md`'s setup — rather than a username/password. On submit,
-cachegate redirects back to the CLI's local listener with a signed
+kurra redirects back to the CLI's local listener with a signed
 authorization code, which `terraform login` exchanges for a brand new
 token at `/oauth/terraform/token` and writes into your `credentials.tfrc.json`
 (or `TF_CLI_CONFIG_FILE`, if set) — a real, independently revocable
@@ -148,7 +148,7 @@ token at `/oauth/terraform/token` and writes into your `credentials.tfrc.json`
 
 | Route | Behavior |
 |---|---|
-| `GET /.well-known/terraform.json` | static (except `login.v1`'s URLs), unauthenticated, points `providers.v1`/`modules.v1`/`login.v1` at cachegate |
+| `GET /.well-known/terraform.json` | static (except `login.v1`'s URLs), unauthenticated, points `providers.v1`/`modules.v1`/`login.v1` at kurra |
 | `GET /oauth/terraform/authz` | unauthenticated; renders the token-paste form — see "Run (terraform login)" |
 | `POST /oauth/terraform/authz` | verifies the pasted token, redirects to the CLI's loopback listener with a signed code |
 | `POST /oauth/terraform/token` | exchanges the code (PKCE-verified) for a new token |
@@ -167,7 +167,7 @@ other route here.
 
 ## Run (curl)
 
-Service discovery — should return cachegate's own base paths, not
+Service discovery — should return kurra's own base paths, not
 `registry.terraform.io`'s:
 
 ```sh
@@ -178,34 +178,34 @@ curl -s http://localhost:8080/.well-known/terraform.json
 ### Providers
 
 ```sh
-curl -s -H "Authorization: Bearer $CACHEGATE_TOKEN" \
+curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
   http://localhost:8080/terraform/providers/v1/hashicorp/random/versions | head -c 300
 # -> upstream's version list, live-proxied unmodified
 
-curl -s -H "Authorization: Bearer $CACHEGATE_TOKEN" \
+curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
   http://localhost:8080/terraform/providers/v1/hashicorp/random/3.7.2/download/linux/amd64 \
   | grep -o '"download_url":"[^"]*"'
 # -> rewritten to http://localhost:8080/terraform/providers/v1/archive/hashicorp/random/3.7.2/linux/amd64/<enc>
 # note shasums_url/shasums_signature_url are left pointing at releases.hashicorp.com — see terraform.go's doc
 
 # follow that download_url twice — second call should be a cache hit:
-DL_URL=$(curl -s -H "Authorization: Bearer $CACHEGATE_TOKEN" \
+DL_URL=$(curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
   http://localhost:8080/terraform/providers/v1/hashicorp/random/3.7.2/download/linux/amd64 \
   | sed -n 's/.*"download_url":"\([^"]*\)".*/\1/p')
-curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $CACHEGATE_TOKEN" "$DL_URL"
-curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $CACHEGATE_TOKEN" "$DL_URL"
+curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" "$DL_URL"
+curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" "$DL_URL"
 ```
 
 ### Modules
 
 ```sh
-curl -s -H "Authorization: Bearer $CACHEGATE_TOKEN" \
+curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
   http://localhost:8080/terraform/modules/v1/terraform-aws-modules/vpc/aws/versions | head -c 300
 # -> upstream's version list, live-proxied unmodified
 
-curl -sD - -o /dev/null -H "Authorization: Bearer $CACHEGATE_TOKEN" \
+curl -sD - -o /dev/null -H "Authorization: Bearer $KURRA_TOKEN" \
   http://localhost:8080/terraform/modules/v1/terraform-aws-modules/vpc/aws/5.19.0/download
-# -> 204, X-Terraform-Get rewritten to cachegate's own module archive route,
+# -> 204, X-Terraform-Get rewritten to kurra's own module archive route,
 #    IF upstream's source is a plain http(s) URL. As of this writing,
 #    terraform-aws-modules/vpc/aws's real source is a `git::https://...`
 #    reference, which is NOT rewritten (see the gap below) — expect
@@ -227,11 +227,11 @@ archive request above actually hit `archive/{enc}`.
   response point straight at upstream (`releases.hashicorp.com` for
   HashiCorp-published providers). `terraform init`'s checksum/signature
   verification would still work against a real client, just not through
-  cachegate's cache.
+  kurra's cache.
 - **Only plain http(s) module sources are cached.** The module registry
   protocol's `X-Terraform-Get` header follows go-getter's module-source
   syntax, which also allows forced getters (`git::`, `hg::`, `s3::`, ...)
-  and a `//subdir` suffix for archive subdirectories. cachegate is stdlib
+  and a `//subdir` suffix for archive subdirectories. kurra is stdlib
   Go only (no go-getter dependency), so it can only safely reduce a plain
   `http://`/`https://` URL with no `//subdir` suffix to a single cached
   GET. Anything else — which in practice includes many real modules, like
@@ -249,7 +249,7 @@ archive request above actually hit `archive/{enc}`.
 - **Private provider/module namespaces are unimplemented.** Both live-proxy
   paths always issue unauthenticated requests to the public
   `registry.terraform.io`, the same pattern npm.go/pypi.go/nuget.go use —
-  the client's cachegate token is never forwarded upstream.
+  the client's kurra token is never forwarded upstream.
 - **Auth scheme**: `withTerraformAuth` requires `Authorization: Bearer
   <token>` on the versions/download-metadata routes, matching `terraform
   login`'s documented OAuth2-style token exchange and static `credentials`

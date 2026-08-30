@@ -1,4 +1,4 @@
-// Command migrate is cachegate's migration CLI: generate new migration
+// Command migrate is kurra's migration CLI: generate new migration
 // files, and inspect/apply/roll back migrations against a database. See
 // the architecture doc.
 package main
@@ -12,8 +12,8 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/migrate"
 
-	"github.com/therealgambo/cachegate/internal/config"
-	"github.com/therealgambo/cachegate/internal/db"
+	"github.com/therealgambo/kurra/internal/config"
+	"github.com/therealgambo/kurra/internal/db"
 )
 
 const migrationsDir = "internal/db/migrations"

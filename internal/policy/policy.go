@@ -4,7 +4,7 @@ package policy
 import (
 	"context"
 
-	"github.com/therealgambo/cachegate/internal/scan"
+	"github.com/therealgambo/kurra/internal/scan"
 )
 
 // Decision is the outcome of evaluating a scan.Report against a policy.

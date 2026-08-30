@@ -9,9 +9,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/cache"
-	"github.com/therealgambo/cachegate/internal/ratelimit"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/cache"
+	"github.com/therealgambo/kurra/internal/ratelimit"
 )
 
 // newRateLimitTestRouter builds a minimal engine mirroring the real

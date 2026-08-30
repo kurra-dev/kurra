@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/therealgambo/cachegate/internal/scan"
+	"github.com/therealgambo/kurra/internal/scan"
 )
 
 func TestSeverityThreshold(t *testing.T) {

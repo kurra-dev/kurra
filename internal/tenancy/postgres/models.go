@@ -5,7 +5,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/therealgambo/cachegate/internal/tenancy"
+	"github.com/therealgambo/kurra/internal/tenancy"
 )
 
 // Bun-tagged row models. Kept private to this package rather than tagged

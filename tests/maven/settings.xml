@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   Reference settings.xml for a real `mvn` client, matching the
-  <repository id="cachegate"> in pom.xml. Maven expands ${env.VAR} in
+  <repository id="kurra"> in pom.xml. Maven expands ${env.VAR} in
   settings.xml natively, so nothing token-shaped is checked in here — see
   README.md for why this file is unverified against a real `mvn`.
 -->
 <settings>
   <servers>
     <server>
-      <id>cachegate</id>
+      <id>kurra</id>
       <username>x</username>
-      <password>${env.CACHEGATE_TOKEN}</password>
+      <password>${env.KURRA_TOKEN}</password>
     </server>
   </servers>
 </settings>

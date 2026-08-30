@@ -1,22 +1,22 @@
 # Local PostgreSQL + Valkey + minio for development and internal/db,
 # internal/ratelimit/valkey, and internal/storage/s3's integration tests,
-# plus (further down) cachegate itself + a throwaway OCI registry + a
+# plus (further down) kurra itself + a throwaway OCI registry + a
 # fixture-seeding job — `make dev-up`/`dev-down` brings the whole thing
 # up/down as one unit; `make setup-dev` (once) generates and trusts the
-# TLS cert `cachegate` mounts below. Not for production use.
+# TLS cert `kurra` mounts below. Not for production use.
 services:
   postgres:
     image: postgres:16
     environment:
-      POSTGRES_USER: cachegate
-      POSTGRES_PASSWORD: cachegate
-      POSTGRES_DB: cachegate
+      POSTGRES_USER: kurra
+      POSTGRES_PASSWORD: kurra
+      POSTGRES_DB: kurra
     ports:
       - "5432:5432"
     volumes:
-      - cachegate-postgres-dev:/var/lib/postgresql/data
+      - kurra-postgres-dev:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U cachegate"]
+      test: ["CMD-SHELL", "pg_isready -U kurra"]
       interval: 2s
       timeout: 5s
       retries: 10
@@ -35,13 +35,13 @@ services:
     image: minio/minio:latest
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: cachegate
-      MINIO_ROOT_PASSWORD: cachegate123
+      MINIO_ROOT_USER: kurra
+      MINIO_ROOT_PASSWORD: kurra123
     ports:
       - "9000:9000"
       - "9001:9001"
     volumes:
-      - cachegate-minio-dev:/data
+      - kurra-minio-dev:/data
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 2s
@@ -49,41 +49,41 @@ services:
       retries: 10
 
   # One-shot: creates the dev bucket internal/storage/s3's tests and
-  # local CACHEGATE_S3_* config point at, then exits.
+  # local KURRA_S3_* config point at, then exits.
   minio-init:
     image: minio/mc:latest
     depends_on:
       minio:
         condition: service_healthy
     entrypoint: >
-      sh -c "mc alias set local http://minio:9000 cachegate cachegate123 &&
-             mc mb -p local/cachegate-dev"
+      sh -c "mc alias set local http://minio:9000 kurra kurra123 &&
+             mc mb -p local/kurra-dev"
     restart: "no"
 
-  # cachegate itself. One process, two ports: :8080 is the normal API —
+  # kurra itself. One process, two ports: :8080 is the normal API —
   # terraform/npm/admin/etc — over TLS using the cert `make setup-dev`
   # generates and trusts; :8081 is OCI-only, always plain HTTP (Docker
   # Desktop's own loopback exemption covers that). Two ports because
   # NewHostRouter dispatches purely on Host header with the port
   # stripped, so the "localhost" hostname the docker upstream below is
-  # registered under can't share a listener with cachegate's own general
+  # registered under can't share a listener with kurra's own general
   # API — see internal/config's Config.OCIAddr doc comment and
   # the architecture doc.
-  cachegate:
+  kurra:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    image: cachegate:dev
+    image: kurra:dev
     ports:
       - "8080:8080"
       - "8081:8081"
     environment:
-      CACHEGATE_ADDR: ":8080"
-      CACHEGATE_OCI_ADDR: ":8081"
-      CACHEGATE_DATABASE_URL: "postgres://cachegate:cachegate@postgres:5432/cachegate?sslmode=disable"
-      CACHEGATE_VALKEY_ADDR: "valkey:6379"
-      CACHEGATE_TLS_CERT_FILE: "/certs/cert.pem"
-      CACHEGATE_TLS_KEY_FILE: "/certs/key.pem"
+      KURRA_ADDR: ":8080"
+      KURRA_OCI_ADDR: ":8081"
+      KURRA_DATABASE_URL: "postgres://kurra:kurra@postgres:5432/kurra?sslmode=disable"
+      KURRA_VALKEY_ADDR: "valkey:6379"
+      KURRA_TLS_CERT_FILE: "/certs/cert.pem"
+      KURRA_TLS_KEY_FILE: "/certs/key.pem"
     volumes:
       - ./dev-tls:/certs:ro
     depends_on:
@@ -96,9 +96,9 @@ services:
 
   # Anonymous OCI registry standing in for a real one (Docker Hub/ghcr.io),
   # same role as tests/docker/example/run.sh's own throwaway registry —
-  # the "docker" upstream devseed registers for cachegate's :8081
+  # the "docker" upstream devseed registers for kurra's :8081
   # listener to mirror. Published to the host (not just the compose
-  # network) because cachegate reaches it via host.docker.internal, not
+  # network) because kurra reaches it via host.docker.internal, not
   # the compose service name — see cmd/devseed's devUpstreamHost doc
   # comment for why.
   registry:
@@ -112,7 +112,7 @@ services:
       retries: 10
 
   # One-shot: seeds a fixed, known org/tenant/project/admin token and the
-  # "docker" upstream row (cmd/devseed) before cachegate starts, so
+  # "docker" upstream row (cmd/devseed) before kurra starts, so
   # `terraform login`/`docker login` work immediately with no
   # copy-pasted token — see tests/docker/README.md and
   # tests/terraform/README.md's "Local dev stack" sections. Runs `go run`
@@ -124,9 +124,9 @@ services:
     working_dir: /src
     volumes:
       - ..:/src
-      - cachegate-gomod-cache:/go/pkg/mod
+      - kurra-gomod-cache:/go/pkg/mod
     environment:
-      CACHEGATE_DATABASE_URL: "postgres://cachegate:cachegate@postgres:5432/cachegate?sslmode=disable"
+      KURRA_DATABASE_URL: "postgres://kurra:kurra@postgres:5432/kurra?sslmode=disable"
     command: ["go", "run", "./cmd/devseed"]
     depends_on:
       postgres:
@@ -134,6 +134,6 @@ services:
     restart: "no"
 
 volumes:
-  cachegate-postgres-dev:
-  cachegate-minio-dev:
-  cachegate-gomod-cache:
+  kurra-postgres-dev:
+  kurra-minio-dev:
+  kurra-gomod-cache:

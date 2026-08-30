@@ -1,11 +1,11 @@
 # Helm
 
-Helm traffic reaches cachegate two structurally different ways, both under
+Helm traffic reaches kurra two structurally different ways, both under
 the `"helm"` ecosystem label. A **mirror** is a pull-through cache in front
 of a real, OCI-based Helm chart registry — the same code as Docker/OCI
 (`internal/registry/oci`, `internal/api/oci.go`), just labelled `"helm"`
 instead of `"docker"`. A **virtual registry** has no upstream at all:
-cachegate is the origin for whatever a tenant pushes or uploads to it
+kurra is the origin for whatever a tenant pushes or uploads to it
 (`internal/helmregistry`, `internal/helmchart`, `internal/manifesttag`,
 `internal/api/helmregistry_*.go`). A tenant can have any number of both,
 each on its own hostname, dispatched by `internal/api.NewHostRouter`
@@ -37,7 +37,7 @@ the Helm-specific shape and doesn't repeat that material.
 
 A virtual registry serves both `helm push/pull oci://...` and classic
 `helm repo add` + `index.yaml` on the *same* hostname, because real-world
-Helm usage is split between the two and cachegate doesn't want to force a
+Helm usage is split between the two and kurra doesn't want to force a
 tenant to pick one. Each protocol has its own catalog — `internal/
 manifesttag`'s tag→digest index for OCI, `internal/helmchart`'s
 name/version catalog for classic — because they address content
@@ -82,7 +82,7 @@ pushed it — see [flows.md](flows.md) for exactly how.
   GitHub-Pages-hosted repo). A tenant wanting that content cached has to
   stand up a virtual registry and push/upload into it themselves; nothing
   proxies a third-party classic repo live.
-- ~~cachegate's own outbound fetch to a mirror's real upstream is always
+- ~~kurra's own outbound fetch to a mirror's real upstream is always
   anonymous~~ — fixed: `registry/oci.Adapter.fetch` (shared with Docker,
   see `docs/docker/auth.md`) now runs the real distribution-spec
   challenge-response flow, attaching a tenant's `internal/credential`

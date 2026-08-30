@@ -1,5 +1,5 @@
 // Package credential is a tenant's own credential for an upstream package
-// registry — what cachegate attaches to an outbound fetch instead of
+// registry — what kurra attaches to an outbound fetch instead of
 // always fetching anonymously, so a tenant can use their own upstream
 // account (higher rate limits, access to restricted content). See
 // the architecture doc.
@@ -52,10 +52,10 @@ type Resolved struct {
 }
 
 // Store persists tenant-configured upstream credentials. Secrets are
-// encrypted at rest (see Seal/Open) — cachegate's first *reversible*
+// encrypted at rest (see Seal/Open) — kurra's first *reversible*
 // secret; auth.Token, by contrast, is one-way hashed, since verifying a
 // token never needs to recover its plaintext. An outbound credential does:
-// cachegate has to be able to present it to the upstream again.
+// kurra has to be able to present it to the upstream again.
 type Store interface {
 	// SetCredential upserts the credential for (tenantID, ecosystem,
 	// upstreamID) — upstreamID empty for the 8 fixed-upstream ecosystems.

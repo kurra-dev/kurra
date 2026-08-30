@@ -10,9 +10,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/registry"
-	tfregistry "github.com/therealgambo/cachegate/internal/registry/terraform"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/registry"
+	tfregistry "github.com/therealgambo/kurra/internal/registry/terraform"
 )
 
 // terraformProvidersUpstream and terraformModulesUpstream point at the
@@ -57,7 +57,7 @@ func withTerraformAuth(tokens auth.TokenStore) gin.HandlerFunc {
 
 // terraformDiscoveryHandler serves /.well-known/terraform.json, pointing
 // the providers.v1/modules.v1 service identifiers — and, for `terraform
-// login`/`tofu login`, login.v1 — at cachegate's own routes. Deliberately
+// login`/`tofu login`, login.v1 — at kurra's own routes. Deliberately
 // not behind withTerraformAuth: real registries serve discovery
 // unauthenticated, since it's how the CLI learns where to send credentials
 // in the first place. login.v1's URLs are built from the request itself
@@ -107,15 +107,15 @@ func terraformProviderVersionsHandler(c *gin.Context) {
 }
 
 // terraformProviderDownloadMetaHandler live-proxies a provider's
-// download-metadata document, rewriting download_url to cachegate's own
+// download-metadata document, rewriting download_url to kurra's own
 // archive route. shasums_url/shasums_signature_url are left pointing at
 // upstream unrewritten — signature/checksum verification isn't cached, a
 // deliberate scope cut (see tests/terraform/README.md); `terraform init`
-// still works, those files just aren't served from cachegate.
+// still works, those files just aren't served from kurra.
 //
 // @Summary		Terraform provider download metadata
 // @Description	Live-proxies registry.terraform.io's download-metadata document, with
-// @Description	download_url rewritten to cachegate's own archive route.
+// @Description	download_url rewritten to kurra's own archive route.
 // @Tags			terraform
 // @Security		BearerAuth
 // @Param			namespace	path	string	true	"Provider namespace"
@@ -219,13 +219,13 @@ func terraformModuleVersionsHandler(c *gin.Context) {
 // suffix (url//subdir). Only the plain-URL case can be reduced to a single
 // cacheable GET; the rest are passed through unrewritten so the client
 // fetches them directly from their real source, bypassing the cache. This
-// is a known gap: cachegate doesn't implement a go-getter-compatible
+// is a known gap: kurra doesn't implement a go-getter-compatible
 // fetcher (stdlib only, no new deps), so git/hg/S3/GCS-sourced modules and
 // subdir-qualified archives are never cached.
 //
 // @Summary		Terraform module download metadata
 // @Description	Live-proxies registry.terraform.io's download endpoint: a 204 with the
-// @Description	source in X-Terraform-Get, rewritten to cachegate's own archive route
+// @Description	source in X-Terraform-Get, rewritten to kurra's own archive route
 // @Description	when it's a single cacheable http(s) URL (see
 // @Description	terraformIsCacheableModuleSource — git/hg/S3/GCS sources and
 // @Description	go-getter subdir suffixes are passed through unrewritten, a known gap).
@@ -273,7 +273,7 @@ func terraformModuleDownloadMetaHandler(c *gin.Context) {
 }
 
 // terraformIsCacheableModuleSource reports whether source is a plain
-// http(s) URL cachegate can satisfy with a single GET — no forced getter
+// http(s) URL kurra can satisfy with a single GET — no forced getter
 // prefix (git::, hg::, s3::, ...) and no go-getter "//subdir" suffix, both
 // of which need a real go-getter implementation to resolve. See
 // terraformModuleDownloadMetaHandler's doc for the gap this leaves.

@@ -2,7 +2,7 @@
 
 .PHONY: run
 run: ## Run the API server locally (prints a one-time admin token on first run)
-	go run ./cmd/cachegate
+	go run ./cmd/kurra
 
 .PHONY: dev-db
 dev-db: ## Start local PostgreSQL (docker compose)
@@ -38,16 +38,16 @@ dev-tls-cert: ## Generate a self-signed cert for local TLS testing (deploy/dev-t
 			-keyout deploy/dev-tls/key.pem -out deploy/dev-tls/cert.pem \
 			-subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"; \
 	fi
-	@echo "Run with: CACHEGATE_TLS_CERT_FILE=deploy/dev-tls/cert.pem CACHEGATE_TLS_KEY_FILE=deploy/dev-tls/key.pem make run"
+	@echo "Run with: KURRA_TLS_CERT_FILE=deploy/dev-tls/cert.pem KURRA_TLS_KEY_FILE=deploy/dev-tls/key.pem make run"
 
-# cachegateDevToken is devseed's fixed dev-only admin token plaintext
+# kurraDevToken is devseed's fixed dev-only admin token plaintext
 # (cmd/devseed/main.go's DevToken) — duplicated here as a literal rather
 # than parsed out of the Go source, since it's a stable, committed
 # constant either way.
-cachegateDevToken := cg_dev_local_only_never_use_in_prod
+kurraDevToken := cg_dev_local_only_never_use_in_prod
 
 .PHONY: setup-dev
-setup-dev: dev-tls-cert ## One-time local dev setup: generate + trust the TLS cert `make dev-up` serves cachegate with
+setup-dev: dev-tls-cert ## One-time local dev setup: generate + trust the TLS cert `make dev-up` serves kurra with
 	@case "$$(uname -s)" in \
 		Darwin) \
 			echo "==> Trusting deploy/dev-tls/cert.pem in your login keychain (macOS 'security', SSL policy only, this one cert)"; \
@@ -64,13 +64,13 @@ setup-dev: dev-tls-cert ## One-time local dev setup: generate + trust the TLS ce
 .PHONY: dev-up
 dev-up: ## Start the full local dev stack (docker compose up) and seed known fixtures — run `make setup-dev` first
 	docker compose -f deploy/docker-compose.dev.yml up -d --build
-	@echo "==> Waiting for cachegate's general (:8080, TLS) and OCI (:8081) listeners"
+	@echo "==> Waiting for kurra's general (:8080, TLS) and OCI (:8081) listeners"
 	@for i in $$(seq 1 30); do \
 		curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 && curl -sf http://localhost:8081/v2/ >/dev/null 2>&1 && break; \
 		sleep 1; \
 	done
 	@curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 || { \
-		echo "cachegate's :8080 listener never became healthy — check: docker compose -f deploy/docker-compose.dev.yml logs cachegate" >&2; exit 1; }
+		echo "kurra's :8080 listener never became healthy — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2; exit 1; }
 	@echo "==> Seeding a test image into the local registry (hello-world, needs internet access once)"
 	@if curl -sf http://localhost:5001/v2/library/hello-world/tags/list 2>/dev/null | grep -q latest; then \
 		echo "    already seeded"; \
@@ -80,12 +80,12 @@ dev-up: ## Start the full local dev stack (docker compose up) and seed known fix
 		docker push localhost:5001/library/hello-world:latest >/dev/null; \
 	fi
 	@echo ""
-	@echo "==> Ready. Dev admin token (fixed, local-only): $(cachegateDevToken)"
+	@echo "==> Ready. Dev admin token (fixed, local-only): $(kurraDevToken)"
 	@echo ""
 	@echo "  cd tests/terraform && terraform login localhost:8080"
 	@echo "  (paste the token above into the browser form)"
 	@echo ""
-	@echo "  cd tests/docker && echo '$(cachegateDevToken)' | docker login localhost:8081 -u cachegate --password-stdin"
+	@echo "  cd tests/docker && echo '$(kurraDevToken)' | docker login localhost:8081 -u kurra --password-stdin"
 	@echo "  docker pull localhost:8081/library/hello-world:latest"
 
 .PHONY: dev-down

@@ -4,7 +4,7 @@
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/npm/{pkg}` | `pkg` with no `/-/` segment: a tenant's own published packument if one exists by this name, else the mirror's metadata document (live-proxied, `dist.tarball` rewritten to cachegate). |
+| `GET` | `/npm/{pkg}` | `pkg` with no `/-/` segment: a tenant's own published packument if one exists by this name, else the mirror's metadata document (live-proxied, `dist.tarball` rewritten to kurra). |
 | `GET` | `/npm/{pkg}/-/{file}` | `pkg` containing `/-/`: the tarball — from a tenant's own published package if one exists, else cache-through via `cache.Gateway`. |
 | `GET` | `/npm/-/package/{pkg}/dist-tags` | `npm dist-tag ls` — the package's dist-tags map. Published packages only. |
 | `PUT` | `/npm/{pkg}` | `npm publish` (payload has a new `_attachments` tarball) or `npm deprecate` (it doesn't — see README.md's unpublish-protocol section). |

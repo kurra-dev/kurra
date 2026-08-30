@@ -7,13 +7,13 @@ package content. `internal/registry/nuget` fetches `.nupkg` content;
 one/two, because NuGet's v3 protocol itself is three documents.
 
 `GET /nuget/v3/index.json` live-proxies the service index, rewriting only
-the `PackageBaseAddress/*` resource's `@id` to cachegate's own
+the `PackageBaseAddress/*` resource's `@id` to kurra's own
 flat-container route (every other resource — search, autocomplete,
-publish — is left pointing at the real service; cachegate doesn't
+publish — is left pointing at the real service; kurra doesn't
 implement them). `GET /nuget/v3-flatcontainer/{id}/index.json`
 live-proxies the version list (mutable). `GET /nuget/v3-flatcontainer/
 {id}/{version}/{filename}` is cache-through — NuGet requires the `id`
-segment lowercase, so cachegate lowercases it the same way real
+segment lowercase, so kurra lowercases it the same way real
 flat-container URLs do before using it as both the upstream path and the
 cache key.
 
@@ -44,6 +44,6 @@ cache key.
   autocomplete, and every other v3 resource still point at the real
   `api.nuget.org`, so a client using them for anything beyond install/
   restore talks to the real service directly, unauthenticated by
-  cachegate.
+  kurra.
 - Single fixed upstream — no per-tenant private-feed hostname.
 - No `nuget push`/package-publish support — read-only cache.

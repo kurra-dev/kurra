@@ -1,5 +1,5 @@
 // Package bucket is a tenant's own S3 bucket — cross-account, reached via
-// STS AssumeRole + a cachegate-generated External ID, so cachegate never
+// STS AssumeRole + a kurra-generated External ID, so kurra never
 // stores a long-lived secret for it and never pays the egress cost of a
 // customer's blob traffic. One bucket per tenant, matching "customers own
 // THE s3 bucket" — not a collection like internal/upstream. See
@@ -32,7 +32,7 @@ type Bucket struct {
 	Bucket     string
 	Region     string
 	RoleARN    string
-	ExternalID string // cachegate-generated; never customer-supplied — see GenerateExternalID
+	ExternalID string // kurra-generated; never customer-supplied — see GenerateExternalID
 	CreatedAt  time.Time
 }
 
@@ -55,7 +55,7 @@ type Store interface {
 // GenerateExternalID returns a fresh random External ID. Never
 // customer-supplied: AWS's own guidance on the confused-deputy problem an
 // External ID exists to solve is that it must be a value only the SaaS
-// provider (cachegate) and AWS know ahead of time — a customer-chosen
+// provider (kurra) and AWS know ahead of time — a customer-chosen
 // value could be guessed, reused across a customer's other AWS
 // integrations, or set to something predictable, all of which weaken the
 // exact protection ExternalID exists to provide.

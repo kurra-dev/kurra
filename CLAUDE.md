@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-cachegate — a caching gateway for package registries with security and
+kurra — a caching gateway for package registries with security and
 compliance built in. Product scope and roadmap: `docs/PRODUCT.md`. How the
 system is built: `docs/ARCHITECTURE.md`. Read those, not this file, for
 context on the product or the code — this file is only about how to work
@@ -26,7 +26,7 @@ in the repo.
   carries a tenant id immediately; this repo doesn't retrofit
   multi-tenancy later.
 - When adding an ecosystem adapter or another extension point, follow the
-  pattern in `docs/ARCHITECTURE.md`'s "Extending cachegate" section rather
+  pattern in `docs/ARCHITECTURE.md`'s "Extending kurra" section rather
   than inventing a new shape.
 - **Never put a migration and application code in the same commit/PR.**
   `make check-migration-isolation` (part of `make ci`) enforces this — a

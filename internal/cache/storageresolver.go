@@ -3,7 +3,7 @@ package cache
 import (
 	"context"
 
-	"github.com/therealgambo/cachegate/internal/storage"
+	"github.com/therealgambo/kurra/internal/storage"
 )
 
 // BucketResolver resolves the storage.Store a tenant should use instead of

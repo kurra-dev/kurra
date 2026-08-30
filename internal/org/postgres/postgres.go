@@ -10,7 +10,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/therealgambo/cachegate/internal/org"
+	"github.com/therealgambo/kurra/internal/org"
 )
 
 type dbOrganization struct {

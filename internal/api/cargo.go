@@ -8,8 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 const cargoIndexUpstream = "https://index.crates.io"
@@ -98,11 +98,11 @@ func cargoParseDownloadPath(path string) (crate, version string, ok bool) {
 
 // cargoConfigHandler proxies the sparse index's root config.json, live —
 // same reasoning as every other ecosystem's metadata. "dl" is rewritten to
-// cachegate's own download route; "auth-required" is forced to true so
+// kurra's own download route; "auth-required" is forced to true so
 // cargo keeps sending its token on every later index/download request to
-// this registry (every cachegate route requires one regardless of what
+// this registry (every kurra route requires one regardless of what
 // upstream crates.io itself demands). "api" is left pointing at the real
-// crates.io: cachegate is a pull-through read cache, it doesn't implement
+// crates.io: kurra is a pull-through read cache, it doesn't implement
 // the publish/yank/owners web API.
 func cargoConfigHandler(c *gin.Context) {
 	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, cargoIndexUpstream+"/config.json", nil)
@@ -139,7 +139,7 @@ func cargoConfigHandler(c *gin.Context) {
 	c.Data(http.StatusOK, "application/json", rewritten)
 }
 
-// rewriteCargoConfig points "dl" at cachegate's own download route and
+// rewriteCargoConfig points "dl" at kurra's own download route and
 // forces "auth-required" — see cargoConfigHandler.
 func rewriteCargoConfig(body []byte, c *gin.Context) ([]byte, error) {
 	var doc map[string]any

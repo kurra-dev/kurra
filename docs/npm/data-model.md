@@ -67,7 +67,7 @@ publishing over an existing version is rejected
 immutable-per-version behavior. `dist_tags` is a plain jsonb map, updated
 in place via `jsonb_set`/the jsonb `-` (remove-key) operator inside a
 transaction (`SetDistTag`/`DeleteDistTag`,
-`internal/npmpackage/postgres`) rather than a separate table — cachegate
+`internal/npmpackage/postgres`) rather than a separate table — kurra
 never needs to query "which packages have tag X", only "what does this
 package's tag X point to".
 

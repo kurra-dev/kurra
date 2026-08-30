@@ -7,8 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 // gomodUpstream is a var, not a const, so tests can point it at a stub
@@ -21,7 +21,7 @@ var gomodUpstream = "https://proxy.golang.org"
 // netrc/GOAUTH — to a plain-http GOPROXY (cmd/go/internal/web/http.go
 // rejects a URL-embedded user:pass outright, and cmd/go/internal/auth.
 // AddCredentials panics if the scheme isn't https). Bearer only actually
-// reaches `go` once cachegate sits behind TLS.
+// reaches `go` once kurra sits behind TLS.
 func withGoAuth(tokens auth.TokenStore) gin.HandlerFunc {
 	return withToken(tokens, bearerToken)
 }

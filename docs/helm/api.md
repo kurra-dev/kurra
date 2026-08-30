@@ -1,6 +1,6 @@
 # Helm — API reference
 
-Two API surfaces: cachegate's own admin (JSON) API for managing mirrors
+Two API surfaces: kurra's own admin (JSON) API for managing mirrors
 and virtual registries, and the wire protocols real Helm tooling speaks
 against a resolved hostname. See [auth.md](auth.md) for what each column
 in the "Auth" tables means and what role each route requires.

@@ -3,13 +3,13 @@ package cache
 import (
 	"context"
 
-	"github.com/therealgambo/cachegate/internal/ratelimit"
+	"github.com/therealgambo/kurra/internal/ratelimit"
 )
 
 // defaultUpstreamRate and defaultUpstreamBurst are the token-bucket
 // parameters applied per upstream when a Gateway isn't given explicit
 // limits — see WithUpstreamRateLimit. Conservative enough that a single
-// tenant's misbehaving client can't alone get cachegate IP-blocked by an
+// tenant's misbehaving client can't alone get kurra IP-blocked by an
 // upstream registry, loose enough not to be noticeable under normal load
 // (request coalescing already collapses the worst case — many callers
 // racing for the same cold artifact — to one upstream call; this limiter

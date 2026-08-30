@@ -8,8 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 const (
@@ -24,11 +24,11 @@ func withNugetAuth(tokens auth.TokenStore) gin.HandlerFunc {
 }
 
 // nugetIndexHandler proxies NuGet's v3 service index, rewriting only the
-// PackageBaseAddress resource to point at cachegate.
+// PackageBaseAddress resource to point at kurra.
 //
 // @Summary		NuGet v3 service index
 // @Description	Live-proxies api.nuget.org's v3 service index, with the
-// @Description	PackageBaseAddress resource's @id rewritten to cachegate's own
+// @Description	PackageBaseAddress resource's @id rewritten to kurra's own
 // @Description	flat-container route.
 // @Tags			nuget
 // @Security		BearerAuth

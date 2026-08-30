@@ -1,5 +1,5 @@
 {
-  "name": "cachegate-npm-test",
+  "name": "kurra-npm-test",
   "private": true,
   "description": "Manual cache-validation fixture — not a real package.",
   "dependencies": {

@@ -17,13 +17,13 @@ kind of registry they're pointed at.
 ```mermaid
 sequenceDiagram
     participant Helm as helm CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant TS as auth.TokenStore
 
     Helm->>CG: GET /v2/ (no Authorization)
     CG-->>Helm: 401 WWW-Authenticate: Bearer realm=".../v2/token", service="<host>"
 
-    Helm->>CG: GET /v2/token (Basic user:<cachegate-token>)
+    Helm->>CG: GET /v2/token (Basic user:<kurra-token>)
     CG->>TS: VerifyToken(password)
     TS-->>CG: Principal
     CG-->>Helm: 200 {token, access_token, token_type:"bearer", expires_in}
@@ -45,7 +45,7 @@ identical to a Docker pull, see `tests/docker/README.md`.
 ```mermaid
 sequenceDiagram
     participant Helm as helm CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant GW as cache.Gateway
     participant Up as Real upstream registry
 
@@ -70,7 +70,7 @@ sequenceDiagram
     Helm->>CG: GET /v2/repo/blobs/sha256:<layer-digest>
     alt tenant bucket configured (presigning store)
         CG-->>Helm: 307 Location: <presigned bucket URL>
-        Helm->>Up: (not fetched from upstream again — served from cachegate's storage/bucket)
+        Helm->>Up: (not fetched from upstream again — served from kurra's storage/bucket)
     else no presigning store
         CG->>GW: fetch/serve digest-addressed blob (cache-first)
         GW-->>CG: bytes
@@ -80,13 +80,13 @@ sequenceDiagram
 
 ## Virtual registry: `helm push oci://vhost/charts` (OCI, with classic sync)
 
-No upstream involved anywhere — every write lands directly in cachegate's
+No upstream involved anywhere — every write lands directly in kurra's
 own storage and catalogs.
 
 ```mermaid
 sequenceDiagram
     participant Helm as helm CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant MT as manifesttag.Store
     participant HC as helmchart.Store
     participant St as storage / tenant bucket
@@ -120,13 +120,13 @@ sequenceDiagram
 ## Virtual registry: classic upload + `helm repo add`/`update`/`install` (with OCI sync)
 
 Classic repos have no client-native push protocol, so upload goes through
-cachegate's own admin API instead of a `helm` subcommand.
+kurra's own admin API instead of a `helm` subcommand.
 
 ```mermaid
 sequenceDiagram
     participant Op as Operator/CI (curl)
     participant Helm as helm CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant HC as helmchart.Store
     participant MT as manifesttag.Store
     participant St as storage / tenant bucket
@@ -175,7 +175,7 @@ gone.
 ```mermaid
 sequenceDiagram
     participant Op as Operator (curl, Bearer)
-    participant CG as cachegate
+    participant CG as kurra
     participant MT as manifesttag.Store
     participant HC as helmchart.Store
     participant St as storage / tenant bucket

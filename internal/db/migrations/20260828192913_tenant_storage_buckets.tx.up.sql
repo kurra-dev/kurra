@@ -1,4 +1,4 @@
--- A tenant's own cross-account S3 bucket — cachegate presigns GET/PUT
+-- A tenant's own cross-account S3 bucket — kurra presigns GET/PUT
 -- requests against it instead of proxying bytes itself, and never stores
 -- a long-lived secret for it (STS AssumeRole + external_id only). One row
 -- per tenant: tenant_id is the primary key, not a separate uuid —

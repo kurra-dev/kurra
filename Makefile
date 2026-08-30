@@ -1,4 +1,4 @@
-# cachegate — run `make help` (or just `make`) to list available targets.
+# kurra — run `make help` (or just `make`) to list available targets.
 #
 # Targets live in domain-specific files under make/ (make/Makefile.*.mk),
 # included below. Structure and the self-documenting `help` target are
@@ -8,15 +8,15 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-APP_NAME         := cachegate
+APP_NAME         := kurra
 BIN_DIR          := bin
 IMAGE            := $(APP_NAME):dev
-DEV_DATABASE_URL := postgres://cachegate:cachegate@localhost:5432/cachegate?sslmode=disable
+DEV_DATABASE_URL := postgres://kurra:kurra@localhost:5432/kurra?sslmode=disable
 DEV_VALKEY_ADDR  := localhost:6379
 DEV_S3_ENDPOINT  := http://localhost:9000
-DEV_S3_BUCKET    := cachegate-dev
-DEV_S3_ACCESS_KEY_ID     := cachegate
-DEV_S3_SECRET_ACCESS_KEY := cachegate123
+DEV_S3_BUCKET    := kurra-dev
+DEV_S3_ACCESS_KEY_ID     := kurra
+DEV_S3_SECRET_ACCESS_KEY := kurra123
 
 include $(wildcard make/*.mk)
 

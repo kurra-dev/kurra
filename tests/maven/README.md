@@ -1,9 +1,9 @@
 # Maven cache test
 
-Validates cachegate's Maven pull-through cache. Maven has no registry API
+Validates kurra's Maven pull-through cache. Maven has no registry API
 to mimic — the Maven 2 repository layout (`groupPath/artifactId/version/
 artifactId-version.ext`) *is* the protocol, served over plain HTTP,
-mirrored under cachegate at `/maven/`.
+mirrored under kurra at `/maven/`.
 
 **Caveat**: neither `mvn` nor any other real Maven client is installed in
 this environment (only a bare `java` runtime) — this fixture has *never*
@@ -14,7 +14,7 @@ transport sends for a private repository — high-confidence, but, same as
 `tests/nuget/README.md`'s caveat about NuGet, genuinely unverified here.
 If the `mvn` steps below 401 with a real client, that's the first thing
 to check. The `curl` steps are what's actually been verified — both
-against the running cachegate server and directly against
+against the running kurra server and directly against
 `repo1.maven.org` to confirm the URL layout matches.
 
 See `../README.md` first for how to start the server and get a token.
@@ -25,7 +25,7 @@ Maven metadata (list of available versions) is live-proxied, never cached
 — it changes as new versions publish:
 
 ```sh
-curl -s -H "Authorization: Basic $(printf 'x:%s' "$CACHEGATE_TOKEN" | base64)" \
+curl -s -H "Authorization: Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)" \
   http://localhost:8080/maven/com/google/code/gson/gson/maven-metadata.xml
 # -> proxied straight from repo1.maven.org, unmodified (no URLs inside it to rewrite)
 ```
@@ -35,12 +35,12 @@ published, so they go through the cache:
 
 ```sh
 curl -s -o /dev/null -w "%{http_code}\n" \
-  -H "Authorization: Basic $(printf 'x:%s' "$CACHEGATE_TOKEN" | base64)" \
+  -H "Authorization: Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)" \
   http://localhost:8080/maven/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom
-# cache miss — fetched from repo1.maven.org through cachegate
+# cache miss — fetched from repo1.maven.org through kurra
 
 curl -s -o /dev/null -w "%{http_code}\n" \
-  -H "Authorization: Basic $(printf 'x:%s' "$CACHEGATE_TOKEN" | base64)" \
+  -H "Authorization: Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)" \
   http://localhost:8080/maven/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom
 # cache hit
 ```
@@ -50,13 +50,13 @@ Confirm with `../README.md`'s usage check — `Ecosystem` will be
 
 ## Run (mvn CLI, if installed — unverified)
 
-`settings.xml` and `pom.xml` here already point Maven at cachegate's
-`cachegate` repository, with credentials read from `$CACHEGATE_TOKEN` via
-`${env.CACHEGATE_TOKEN}`:
+`settings.xml` and `pom.xml` here already point Maven at kurra's
+`kurra` repository, with credentials read from `$KURRA_TOKEN` via
+`${env.KURRA_TOKEN}`:
 
 ```sh
 cd tests/maven
-mvn -s settings.xml dependency:copy-dependencies -DoutputDirectory=/tmp/cachegate-maven-test
+mvn -s settings.xml dependency:copy-dependencies -DoutputDirectory=/tmp/kurra-maven-test
 ```
 
 ## Known simplifications

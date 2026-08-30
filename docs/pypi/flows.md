@@ -3,7 +3,7 @@
 ```mermaid
 sequenceDiagram
     participant Pip as pip
-    participant CG as cachegate
+    participant CG as kurra
     participant TS as auth.TokenStore
     participant GW as cache.Gateway
     participant Idx as pypi.org

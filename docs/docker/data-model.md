@@ -42,9 +42,9 @@ relationships without implying a hostname claims both simultaneously.
 `ResetAt`, `ObservedAt`) lives in **Valkey** (`quota.ValkeyStore`) or an
 in-memory map (`quota.MemStore`, single-replica/test posture), never in
 Postgres — it's a short-lived, best-effort cache of Docker Hub's own
-signal, not durable state cachegate is the source of truth for. Keyed by
+signal, not durable state kurra is the source of truth for. Keyed by
 `"dockerhub-quota:" + tenantID + ":" + upstreamHost`
-(`cache.quotaKey`) — unambiguous per tenant+upstream since cachegate's
+(`cache.quotaKey`) — unambiguous per tenant+upstream since kurra's
 outbound fetch is scoped that way already (see
 [auth.md](auth.md)). A lookup failure fails open (treated as "nothing
 observed yet"), since this is a proactive optimization, not a hard

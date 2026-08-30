@@ -25,7 +25,7 @@ type quotaObserverKey struct{}
 // signature changing for every adapter that doesn't. A context value
 // rather than another optional interface alongside CredentialedAdapter,
 // because a quota-observing fetch also needs credential support in the
-// same call — cachegate only ever fetches upstream authenticated with a
+// same call — kurra only ever fetches upstream authenticated with a
 // tenant's own credential — and a
 // FetchWithCredentialAndQuotaObserver-shaped interface just for one
 // adapter isn't worth the combinatorial mess.

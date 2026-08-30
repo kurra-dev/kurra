@@ -1,6 +1,6 @@
 # NuGet — authentication and authorization
 
-`withNugetAuth` requires `Authorization: Bearer <cachegate-token>` — how
+`withNugetAuth` requires `Authorization: Bearer <kurra-token>` — how
 `dotnet`/`nuget` send an API key, per the code's own convention. **This is
 the one ecosystem where confidence in the scheme is genuinely low** — no
 real `dotnet`/`nuget` CLI was available to verify against, and the
@@ -14,7 +14,7 @@ beyond token validity — NuGet's fetch path is read-only.
 ## Outbound credential
 
 A tenant can configure an outbound credential for the `nuget` ecosystem
-so cachegate's fetch to `api.nuget.org` is authenticated. Attached only
+so kurra's fetch to `api.nuget.org` is authenticated. Attached only
 on the cached package-content path — both live-proxied routes (service
 index, version list) are always anonymous, same gap as
 [npm](../npm/auth.md)/[PyPI](../pypi/auth.md).

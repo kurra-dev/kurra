@@ -22,5 +22,5 @@ db-reset: ## Wipe dev-db back to an empty database (drops the data volume, re-mi
 	docker compose -f deploy/docker-compose.dev.yml down -v
 	docker compose -f deploy/docker-compose.dev.yml up -d
 	@echo "waiting for postgres..."
-	@until docker compose -f deploy/docker-compose.dev.yml exec -T postgres pg_isready -U cachegate >/dev/null 2>&1; do sleep 1; done
+	@until docker compose -f deploy/docker-compose.dev.yml exec -T postgres pg_isready -U kurra >/dev/null 2>&1; do sleep 1; done
 	go run ./cmd/migrate up

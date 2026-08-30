@@ -3,7 +3,7 @@
 ## Local dev stack (recommended)
 
 `make setup-dev` (once) then `make dev-up` from the repo root brings up
-the whole stack — postgres, valkey, a throwaway registry, and cachegate
+the whole stack — postgres, valkey, a throwaway registry, and kurra
 itself as one container with a dedicated OCI-only port (`:8081` — see
 `internal/config`'s `Config.OCIAddr` doc comment for why `docker login`
 needs a separate port from `terraform login`'s `:8080`, both on
@@ -13,7 +13,7 @@ upstream pointing at that registry. No copy-pasted token, no manual
 `upstreams` admin-API call:
 
 ```sh
-echo "$CACHEGATE_TOKEN" | docker login localhost:8081 -u cachegate --password-stdin  # $CACHEGATE_TOKEN = the dev-up token above
+echo "$KURRA_TOKEN" | docker login localhost:8081 -u kurra --password-stdin  # $KURRA_TOKEN = the dev-up token above
 docker pull localhost:8081/library/hello-world:latest
 docker push localhost:8081/library/hello-world:latest
 ```
@@ -32,15 +32,15 @@ remain useful for CI or testing without the full compose stack.
 
 ## What this validates
 
-Validates cachegate's OCI Distribution Spec implementation
+Validates kurra's OCI Distribution Spec implementation
 (`internal/registry/oci`, `internal/api/oci.go`), shared with `tests/helm`
 since Docker images and OCI-based Helm charts speak the exact same wire
 protocol — see the product scope doc's ecosystem-grouping table.
 
 OCI has no single canonical upstream (unlike npm/PyPI/etc.), so a *tenant*
-explicitly configures each upstream cachegate is willing to proxy on their
+explicitly configures each upstream kurra is willing to proxy on their
 behalf — a row in `internal/upstream`, created via the admin API, not an
-operator env var. That configured set is also cachegate's allowlist: it
+operator env var. That configured set is also kurra's allowlist: it
 will never fetch from any host that isn't one of these (an earlier version
 took the registry host from the request path itself — an SSRF hole, see
 the architecture doc). Each upstream gets its own **hostname**, matched
@@ -50,7 +50,7 @@ exactly against the request's `Host` header, at its own literal
 the distribution spec, so a shared route keyed any other way could never
 be reached by a real client regardless of auth. Unlike the one-port-per-
 mirror design this replaced, every tenant's upstream shares the *same*
-port as the rest of cachegate — only the hostname differs — so no per-
+port as the rest of kurra — only the hostname differs — so no per-
 upstream listener or extra TLS cert is needed.
 
 See `../README.md` first for how to start the server and get a token, then
@@ -58,12 +58,12 @@ create an upstream under your tenant:
 
 ```sh
 curl -s -X POST http://localhost:8080/api/v1/tenants/<tenant-id>/upstreams \
-  -H "Authorization: Bearer $CACHEGATE_TOKEN" -H "Content-Type: application/json" \
-  -d '{"name":"docker-hub","hostname":"acme-docker.cachegate.test","upstream_host":"registry-1.docker.io","ecosystem":"docker"}'
+  -H "Authorization: Bearer $KURRA_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"docker-hub","hostname":"acme-docker.kurra.test","upstream_host":"registry-1.docker.io","ecosystem":"docker"}'
 ```
 
-There's no real DNS for `acme-docker.cachegate.test` in this environment —
-every command below reaches the same `localhost:8080` cachegate is
+There's no real DNS for `acme-docker.kurra.test` in this environment —
+every command below reaches the same `localhost:8080` kurra is
 actually listening on, spoofing the `Host` header (`curl --resolve` or an
 explicit `Host:` header) the way a real deployment's wildcard DNS/cert
 would resolve it for a real client. See the architecture doc's design
@@ -78,13 +78,13 @@ proof: it forces exactly the DNS resolution a real deployment's wildcard
 record would do, then lets the OS-level HTTP client (not a hand-rolled
 request) construct and send the request over it — the same code path
 `helm`/`docker` would take once real DNS resolves the tenant's hostname to
-cachegate:
+kurra:
 
 ```sh
-curl -s --resolve acme-docker.cachegate.test:8080:127.0.0.1 \
+curl -s --resolve acme-docker.kurra.test:8080:127.0.0.1 \
   -o /dev/null -w "%{http_code}\n" \
-  -H "Authorization: Bearer $CACHEGATE_TOKEN" \
-  http://acme-docker.cachegate.test:8080/v2/library/alpine/tags/list
+  -H "Authorization: Bearer $KURRA_TOKEN" \
+  http://acme-docker.kurra.test:8080/v2/library/alpine/tags/list
 ```
 
 ```
@@ -92,12 +92,12 @@ curl -s --resolve acme-docker.cachegate.test:8080:127.0.0.1 \
 ```
 
 This is the actual proof hostname dispatch works: the request landed on
-cachegate's one shared listener, `NewHostRouter` matched `Host:
-acme-docker.cachegate.test` against the tenant's configured upstream row,
+kurra's one shared listener, `NewHostRouter` matched `Host:
+acme-docker.kurra.test` against the tenant's configured upstream row,
 and routed it to the OCI distribution-spec handler for `registry-1.docker.io`
 — confirmed by the response being Docker Hub's own `401` +
 `WWW-Authenticate` challenge (see below), not a 404 (unmatched host) or a
-cachegate-level auth rejection (missing/invalid token).
+kurra-level auth rejection (missing/invalid token).
 
 ## What else has been verified
 
@@ -108,13 +108,13 @@ cachegate-level auth rejection (missing/invalid token).
   blobs by bare digest only (`"digest":"sha256:..."`), never an absolute
   URL — why `internal/api/oci.go` doesn't rewrite manifest bodies the way
   `npm.go` rewrites tarball URLs.
-- Auth layering and upstream relay, live: without a cachegate token, a
-  matched-hostname request 401s directly (cachegate's own check). With
+- Auth layering and upstream relay, live: without a kurra token, a
+  matched-hostname request 401s directly (kurra's own check). With
   one, the request reaches Docker Hub and Docker Hub's own `401` +
   `WWW-Authenticate: Bearer realm="https://auth.docker.io/token",
   service="registry.docker.io",scope="repository:library/alpine:pull"` is
   relayed back — real registries do require the challenge flow even for
-  public images, confirmed live, so cachegate can't complete a real fetch
+  public images, confirmed live, so kurra can't complete a real fetch
   against Docker Hub yet regardless of the routing.
 - An unrelated `Host` (no configured upstream) falls through to the normal
   router untouched — confirmed both for a route that exists there
@@ -129,21 +129,21 @@ cachegate-level auth rejection (missing/invalid token).
 ## Run (curl)
 
 ```sh
-TENANT_HOST=acme-docker.cachegate.test
+TENANT_HOST=acme-docker.kurra.test
 
 curl -s --resolve $TENANT_HOST:8080:127.0.0.1 -o /dev/null -w "%{http_code}\n" \
-  -H "Authorization: Bearer $CACHEGATE_TOKEN" \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
   http://$TENANT_HOST:8080/v2/
-# version probe, live-proxied. cachegate's own auth passes; expect 401
+# version probe, live-proxied. kurra's own auth passes; expect 401
 # from Docker Hub next (no challenge flow implemented yet — see above).
 
 curl -s --resolve $TENANT_HOST:8080:127.0.0.1 \
-  -H "Authorization: Bearer $CACHEGATE_TOKEN" \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
   http://$TENANT_HOST:8080/v2/library/alpine/tags/list
 # live-proxied, uncached — same upstream-auth limitation
 
 curl -s --resolve $TENANT_HOST:8080:127.0.0.1 -o /dev/null -w "%{http_code}\n" \
-  -H "Authorization: Bearer $CACHEGATE_TOKEN" \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
   http://$TENANT_HOST:8080/v2/library/alpine/manifests/sha256:<digest>
 # cache-through path — 502, since upstream 401s (see above)
 ```
@@ -159,14 +159,14 @@ registry allowing anonymous public reads would complete this end-to-end.
 `./example/run.sh` stands up a local, anonymous OCI registry (standing in
 for Docker Hub/ghcr.io/a private ECR, so the example doesn't depend on
 real upstream auth — see "What's been verified" above for that separate,
-still-real limitation) and a *containerized* cachegate instance in front
+still-real limitation) and a *containerized* kurra instance in front
 of it, seeds a test image, and registers the registry as a tenant
-upstream. Requires `CACHEGATE_TOKEN`/`CACHEGATE_TENANT_ID` exported per
+upstream. Requires `KURRA_TOKEN`/`KURRA_TENANT_ID` exported per
 `../README.md`'s prerequisites:
 
 ```sh
-export CACHEGATE_TOKEN=cg_...
-export CACHEGATE_TENANT_ID=...
+export KURRA_TOKEN=cg_...
+export KURRA_TENANT_ID=...
 ./example/run.sh
 ```
 
@@ -174,7 +174,7 @@ It prints the exact commands to run — a real `docker login` followed by a
 real `docker pull`:
 
 ```sh
-echo "$CACHEGATE_TOKEN" | docker login localhost:8081 -u cachegate --password-stdin
+echo "$KURRA_TOKEN" | docker login localhost:8081 -u kurra --password-stdin
 docker pull localhost:8081/library/hello-world:latest
 docker run --rm localhost:8081/library/hello-world:latest   # confirms the pulled image actually runs
 ```
@@ -189,7 +189,7 @@ docker's opaque internals:
 curl -sD - http://localhost:8081/v2/ | grep -i www-authenticate
 # WWW-Authenticate: Bearer realm="http://localhost:8081/v2/token",service="localhost:8081"
 
-curl -s -u cachegate:$CACHEGATE_TOKEN http://localhost:8081/v2/token
+curl -s -u kurra:$KURRA_TOKEN http://localhost:8081/v2/token
 # {"token":"cg_...","access_token":"cg_...","token_type":"bearer","expires_in":3600,...}
 ```
 
@@ -205,9 +205,9 @@ Blob uploads succeed; the final tag-addressed manifest `PUT` 400s with
 See `ociManifestPutHandler`'s doc comment and the "Push" section below
 for that pre-existing, unrelated scope boundary.
 
-Tear down with `docker rm -f cachegate-example cachegate-example-registry`.
+Tear down with `docker rm -f kurra-example kurra-example-registry`.
 
-**Why cachegate runs as a container here, not `make run`'s bare host
+**Why kurra runs as a container here, not `make run`'s bare host
 process**: Docker Desktop treats a registry on `localhost`/`127.0.0.1` as
 insecure automatically (plain HTTP or an unverified cert, no
 `insecure-registries` config needed) — but only for a *published container
@@ -218,7 +218,7 @@ against it just hangs. A container published with `-p` gets a listener
 Docker Desktop forwards from *both* the VM's and the Mac's `localhost`, so
 `docker pull localhost:8081/...` reaches it. `make container-build`
 already exists for this; `run.sh` just uses it. Any real deployment
-addresses cachegate by its real DNS hostname over real TLS, where none of
+addresses kurra by its real DNS hostname over real TLS, where none of
 this loopback-specific plumbing applies.
 
 Getting this working end-to-end surfaced three small, genuinely-useful
@@ -230,7 +230,7 @@ gaps beyond routing, all now fixed (see `internal/api/oci.go`):
   never one of those, so this never affects production traffic. It exists
   because Go's certificate verification on Darwin doesn't honor
   `SSL_CERT_FILE` the way Linux does, so trusting a local registry's
-  self-signed cert from cachegate's own process isn't practical without
+  self-signed cert from kurra's own process isn't practical without
   altering the host's system trust store.
 - **`withOCIAuth` only accepted a bearer token.** It now also accepts
   HTTP Basic with the token as the password (any username), and
@@ -238,7 +238,7 @@ gaps beyond routing, all now fixed (see `internal/api/oci.go`):
   `WWW-Authenticate: Bearer realm="…/v2/token",service="…"[,scope="…"]` —
   pointing clients at a `/v2/token` endpoint (`ociTokenHandler`) that
   re-verifies whatever credential it's given and echoes it back as a
-  bearer token, so `docker login localhost:8081 -u cachegate
+  bearer token, so `docker login localhost:8081 -u kurra
   --password-stdin` (and `helm registry login`, which sends the same
   thing) authenticates a real client the same way GHCR/ECR/etc. do — see
   the architecture doc's OCI design-decision bullets for why the

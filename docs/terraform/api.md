@@ -4,7 +4,7 @@
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| `GET` | `/.well-known/terraform.json` | none | [Remote service discovery](https://developer.hashicorp.com/terraform/internals/remote-service-discovery). Points `providers.v1`/`modules.v1`/`login.v1` at cachegate's own routes, built from the request itself so it works behind whatever host/port it's actually reached on. |
+| `GET` | `/.well-known/terraform.json` | none | [Remote service discovery](https://developer.hashicorp.com/terraform/internals/remote-service-discovery). Points `providers.v1`/`modules.v1`/`login.v1` at kurra's own routes, built from the request itself so it works behind whatever host/port it's actually reached on. |
 
 ## Provider registry protocol
 
@@ -26,14 +26,14 @@
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| `GET` | `/oauth/terraform/authz` | none | Renders the "paste a cachegate token" form. This endpoint *is* the login step. |
+| `GET` | `/oauth/terraform/authz` | none | Renders the "paste a kurra token" form. This endpoint *is* the login step. |
 | `POST` | `/oauth/terraform/authz` | pasted token, verified inline | Redirects to the CLI's loopback `redirect_uri` with a signed authorization code. |
 | `POST` | `/oauth/terraform/token` | authorization code, PKCE-verified | RFC 6749 §4.1.3 exchange; mints a brand-new `auth.Token`. Errors follow RFC 6749 §5.2's `{"error","error_description"}` shape. |
 
 No `logout.v1` in discovery, and no dedicated revoke route — the token
 this flow issues is an ordinary `auth.Token`, revoked the same way any
 other token is: `DELETE /api/v1/tenants/{tenantID}/tokens/{tokenID}`.
-cachegate has no server-side session for a logout endpoint to end.
+kurra has no server-side session for a logout endpoint to end.
 
 ## Admin API
 

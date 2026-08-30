@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/therealgambo/cachegate/internal/storage"
+	"github.com/therealgambo/kurra/internal/storage"
 )
 
 // Store persists blobs as files under Root, mirroring the given key as a

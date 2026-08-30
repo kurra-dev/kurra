@@ -10,20 +10,20 @@ import (
 	swaggerfiles "github.com/swaggo/files"
 	ginswagger "github.com/swaggo/gin-swagger"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/bucket"
-	"github.com/therealgambo/cachegate/internal/cache"
-	"github.com/therealgambo/cachegate/internal/credential"
-	"github.com/therealgambo/cachegate/internal/helmchart"
-	"github.com/therealgambo/cachegate/internal/helmregistry"
-	"github.com/therealgambo/cachegate/internal/manifesttag"
-	"github.com/therealgambo/cachegate/internal/npmpackage"
-	"github.com/therealgambo/cachegate/internal/org"
-	"github.com/therealgambo/cachegate/internal/ratelimit"
-	"github.com/therealgambo/cachegate/internal/registry"
-	"github.com/therealgambo/cachegate/internal/tenancy"
-	"github.com/therealgambo/cachegate/internal/upstream"
-	"github.com/therealgambo/cachegate/internal/usage"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/bucket"
+	"github.com/therealgambo/kurra/internal/cache"
+	"github.com/therealgambo/kurra/internal/credential"
+	"github.com/therealgambo/kurra/internal/helmchart"
+	"github.com/therealgambo/kurra/internal/helmregistry"
+	"github.com/therealgambo/kurra/internal/manifesttag"
+	"github.com/therealgambo/kurra/internal/npmpackage"
+	"github.com/therealgambo/kurra/internal/org"
+	"github.com/therealgambo/kurra/internal/ratelimit"
+	"github.com/therealgambo/kurra/internal/registry"
+	"github.com/therealgambo/kurra/internal/tenancy"
+	"github.com/therealgambo/kurra/internal/upstream"
+	"github.com/therealgambo/kurra/internal/usage"
 )
 
 // Deps holds every dependency the API layer routes requests to.
@@ -59,7 +59,7 @@ type Deps struct {
 	// distinct from cache.Gateway.Buckets, the request-path resolver
 	// built on top of it. See internal/bucket.
 	Buckets bucket.Store
-	// AWSAssumerRoleARN is cachegate's own IAM role ARN, templated into
+	// AWSAssumerRoleARN is kurra's own IAM role ARN, templated into
 	// PUT .../bucket's trust-policy response — see internal/api/bucket.go.
 	AWSAssumerRoleARN string
 	// PresignTTL bounds an OCI blob GET/PUT presigned URL's lifetime —
@@ -89,7 +89,7 @@ func init() {
 	gin.SetMode(gin.ReleaseMode)
 }
 
-// NewRouter builds the top-level HTTP handler for the cachegate API.
+// NewRouter builds the top-level HTTP handler for the kurra API.
 func NewRouter(deps Deps) http.Handler {
 	engine := gin.New()
 	engine.HandleMethodNotAllowed = true
@@ -145,7 +145,7 @@ func NewRouter(deps Deps) http.Handler {
 	// Docker/OCI + Helm are NOT here — see oci.go's NewHostRouter doc
 	// comment. Real OCI clients only ever address "<host>/v2/..." with no
 	// path prefix, so tenant-configured upstreams are dispatched by Host
-	// header ahead of this engine (wired up in cmd/cachegate/main.go), not
+	// header ahead of this engine (wired up in cmd/kurra/main.go), not
 	// a route on it.
 
 	// Terraform (providers + modules) — see terraform.go's doc comment.
@@ -155,7 +155,7 @@ func NewRouter(deps Deps) http.Handler {
 	// see terraform_oauth.go's package doc. No revoke/logout route: the
 	// token this flow issues is an ordinary auth.Token, revoked the same
 	// way any other token is (DELETE
-	// /api/v1/tenants/{tenantID}/tokens/{tokenID}), and cachegate has no
+	// /api/v1/tenants/{tenantID}/tokens/{tokenID}), and kurra has no
 	// server-side session for a logout.v1 URL to end.
 	oauthGroup := engine.Group("/oauth/terraform")
 	oauthGroup.GET("/authz", terraformAuthzHandler)
@@ -206,7 +206,7 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/upstreams", requireRole(tenancy.RoleReadOnly), listUpstreamsHandler(deps))
 	tenants.DELETE("/upstreams/:upstreamID", requireRole(tenancy.RoleAdmin), deleteUpstreamHandler(deps))
 
-	// Tenant-configured upstream credentials — outbound auth cachegate
+	// Tenant-configured upstream credentials — outbound auth kurra
 	// attaches to a fetch instead of always going anonymous. See
 	// internal/credential and the architecture doc.
 	tenants.POST("/credentials", requireRole(tenancy.RoleAdmin), createCredentialHandler(deps))
@@ -237,7 +237,7 @@ func NewRouter(deps Deps) http.Handler {
 	// Organization/tenant hierarchy — see internal/org and
 	// the architecture doc. Organization creation itself stays
 	// bootstrap-only, same as tenant creation was before organizations
-	// existed — see cmd/cachegate/main.go's bootstrap.
+	// existed — see cmd/kurra/main.go's bootstrap.
 	orgs := admin.Group("/organizations/:orgID")
 	orgs.POST("/tenants", requireRole(tenancy.RoleAdmin), createOrgTenantHandler(deps))
 	orgs.GET("/settings", requireRole(tenancy.RoleReadOnly), getOrgSettingsHandler(deps))

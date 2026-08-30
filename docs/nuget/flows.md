@@ -3,7 +3,7 @@
 ```mermaid
 sequenceDiagram
     participant Dn as dotnet/nuget CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant TS as auth.TokenStore
     participant GW as cache.Gateway
     participant Up as api.nuget.org
@@ -13,7 +13,7 @@ sequenceDiagram
     TS-->>CG: Principal
     CG->>Up: GET /v3/index.json (always anonymous)
     Up-->>CG: service index JSON
-    CG->>CG: rewrite PackageBaseAddress/* @id -> cachegate flat-container route
+    CG->>CG: rewrite PackageBaseAddress/* @id -> kurra flat-container route
     CG-->>Dn: 200 rewritten index
 
     Dn->>CG: GET /nuget/v3-flatcontainer/newtonsoft.json/index.json

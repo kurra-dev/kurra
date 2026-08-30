@@ -9,35 +9,35 @@ import (
 	"testing"
 	"time"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	authpg "github.com/therealgambo/cachegate/internal/auth/postgres"
-	"github.com/therealgambo/cachegate/internal/bucket"
-	bucketpg "github.com/therealgambo/cachegate/internal/bucket/postgres"
-	"github.com/therealgambo/cachegate/internal/credential"
-	credentialpg "github.com/therealgambo/cachegate/internal/credential/postgres"
-	"github.com/therealgambo/cachegate/internal/db"
-	"github.com/therealgambo/cachegate/internal/helmchart"
-	helmchartpg "github.com/therealgambo/cachegate/internal/helmchart/postgres"
-	"github.com/therealgambo/cachegate/internal/helmregistry"
-	helmregistrypg "github.com/therealgambo/cachegate/internal/helmregistry/postgres"
-	"github.com/therealgambo/cachegate/internal/manifesttag"
-	manifesttagpg "github.com/therealgambo/cachegate/internal/manifesttag/postgres"
-	orgpg "github.com/therealgambo/cachegate/internal/org/postgres"
-	"github.com/therealgambo/cachegate/internal/tenancy"
-	tenancypg "github.com/therealgambo/cachegate/internal/tenancy/postgres"
-	"github.com/therealgambo/cachegate/internal/upstream"
-	upstreampg "github.com/therealgambo/cachegate/internal/upstream/postgres"
-	usagepg "github.com/therealgambo/cachegate/internal/usage/postgres"
+	"github.com/therealgambo/kurra/internal/auth"
+	authpg "github.com/therealgambo/kurra/internal/auth/postgres"
+	"github.com/therealgambo/kurra/internal/bucket"
+	bucketpg "github.com/therealgambo/kurra/internal/bucket/postgres"
+	"github.com/therealgambo/kurra/internal/credential"
+	credentialpg "github.com/therealgambo/kurra/internal/credential/postgres"
+	"github.com/therealgambo/kurra/internal/db"
+	"github.com/therealgambo/kurra/internal/helmchart"
+	helmchartpg "github.com/therealgambo/kurra/internal/helmchart/postgres"
+	"github.com/therealgambo/kurra/internal/helmregistry"
+	helmregistrypg "github.com/therealgambo/kurra/internal/helmregistry/postgres"
+	"github.com/therealgambo/kurra/internal/manifesttag"
+	manifesttagpg "github.com/therealgambo/kurra/internal/manifesttag/postgres"
+	orgpg "github.com/therealgambo/kurra/internal/org/postgres"
+	"github.com/therealgambo/kurra/internal/tenancy"
+	tenancypg "github.com/therealgambo/kurra/internal/tenancy/postgres"
+	"github.com/therealgambo/kurra/internal/upstream"
+	upstreampg "github.com/therealgambo/kurra/internal/upstream/postgres"
+	usagepg "github.com/therealgambo/kurra/internal/usage/postgres"
 )
 
 // TestPlatformIntegration exercises the migrated schema plus the
 // tenancy/auth/usage stores together against a real PostgreSQL database.
-// Skipped unless CACHEGATE_TEST_DATABASE_URL is set — see
+// Skipped unless KURRA_TEST_DATABASE_URL is set — see
 // deploy/docker-compose.dev.yml for a local instance to point it at.
 func TestPlatformIntegration(t *testing.T) {
-	dsn := os.Getenv("CACHEGATE_TEST_DATABASE_URL")
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("CACHEGATE_TEST_DATABASE_URL not set")
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
 	}
 
 	ctx := context.Background()
@@ -206,14 +206,14 @@ func TestPlatformIntegration(t *testing.T) {
 	if _, err := bucketStore.GetBucket(ctx, tenant.ID); !errors.Is(err, bucket.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound before any bucket is configured, got %v", err)
 	}
-	b1, err := bucketStore.SetBucket(ctx, tenant.ID, "acme-cache", "us-east-1", "arn:aws:iam::123456789012:role/acme-cachegate")
+	b1, err := bucketStore.SetBucket(ctx, tenant.ID, "acme-cache", "us-east-1", "arn:aws:iam::123456789012:role/acme-kurra")
 	if err != nil {
 		t.Fatalf("SetBucket: %v", err)
 	}
 	if b1.ExternalID == "" {
 		t.Fatal("expected SetBucket to generate an external_id")
 	}
-	b2, err := bucketStore.SetBucket(ctx, tenant.ID, "acme-cache-renamed", "us-west-2", "arn:aws:iam::123456789012:role/acme-cachegate")
+	b2, err := bucketStore.SetBucket(ctx, tenant.ID, "acme-cache-renamed", "us-west-2", "arn:aws:iam::123456789012:role/acme-kurra")
 	if err != nil {
 		t.Fatalf("SetBucket (update): %v", err)
 	}

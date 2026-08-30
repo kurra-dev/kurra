@@ -14,7 +14,7 @@ import (
 //go:embed migrations/*.sql
 var migrationFS embed.FS
 
-// Migrations is cachegate's full migration set, discovered from the SQL
+// Migrations is kurra's full migration set, discovered from the SQL
 // files embedded above. Shared by Migrate (server startup) and cmd/migrate
 // (the CLI), so both always see the exact same set.
 var Migrations = migrate.NewMigrations()

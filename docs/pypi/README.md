@@ -10,7 +10,7 @@ protocol.
 (mutable — a new release can appear at any time), asking upstream for the
 JSON variant explicitly (`Accept: application/vnd.pypi.simple.v1+json` —
 HTML-only clients, `pip` before 21.2, aren't supported) and rewriting
-every file's `url` to cachegate's own `/pypi/files/` route. `GET
+every file's `url` to kurra's own `/pypi/files/` route. `GET
 /pypi/files/{name}/{path}` is cache-through — a specific file is
 immutable once published.
 
@@ -38,7 +38,7 @@ instead.
 ## Missing features / known gaps
 
 - HTML-only simple-index clients (`pip` before 21.2, or any tool that
-  doesn't send the PEP 691 `Accept` header) aren't supported — cachegate
+  doesn't send the PEP 691 `Accept` header) aren't supported — kurra
   always requests and returns the JSON variant.
 - Same as npm: the simple-index proxy is a plain `http.DefaultClient`
   call, outside `cache.Gateway` entirely — no outbound credential, no

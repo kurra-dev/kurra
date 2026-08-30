@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/tenancy"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/tenancy"
 )
 
 // fakeTokenStore is a minimal in-memory auth.TokenStore for exercising the
@@ -121,7 +121,7 @@ func TestTerraformAuthzHandler_RejectsOutOfRangePort(t *testing.T) {
 	}
 }
 
-// terraformOAuthFixtureToken is the existing cachegate token every test
+// terraformOAuthFixtureToken is the existing kurra token every test
 // below pastes into the authz form to stand in for the human-auth step —
 // see terraformOAuthApprove.
 const terraformOAuthFixtureToken = "cg_existing_admin_token" //nolint:gosec // test fixture, not a real credential

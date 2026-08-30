@@ -8,9 +8,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/cache"
-	"github.com/therealgambo/cachegate/internal/quota"
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/cache"
+	"github.com/therealgambo/kurra/internal/quota"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 // TestHandleFetchError_QuotaExhausted checks that

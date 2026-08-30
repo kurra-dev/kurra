@@ -5,7 +5,7 @@
 ```mermaid
 sequenceDiagram
     participant TF as terraform CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant GW as cache.Gateway
     participant Up as registry.terraform.io
 
@@ -53,7 +53,7 @@ real regression this project hit once — see
 ```mermaid
 sequenceDiagram
     participant TF as terraform CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant Up as registry.terraform.io
 
     TF->>CG: GET /terraform/modules/v1/{ns}/{name}/{system}/{version}/download
@@ -61,11 +61,11 @@ sequenceDiagram
     Up-->>CG: 204, X-Terraform-Get: <go-getter source string>
     alt plain http(s) URL, no "::" getter prefix, no "//subdir" suffix
         CG->>CG: EncodeUpstreamURL(source, tenantID, projectID) -> {enc}
-        CG-->>TF: 204, X-Terraform-Get rewritten to cachegate's archive route
+        CG-->>TF: 204, X-Terraform-Get rewritten to kurra's archive route
         Note over TF,CG: next request follows the same cache-through path as the provider archive above
     else git::/hg::/s3:: forced getter, or a //subdir suffix
         CG-->>TF: 204, X-Terraform-Get unmodified
-        Note over TF: fetches directly from the real source — bypasses cachegate entirely
+        Note over TF: fetches directly from the real source — bypasses kurra entirely
     end
 ```
 
@@ -75,12 +75,12 @@ sequenceDiagram
 sequenceDiagram
     participant CLI as terraform login (loopback listener)
     participant Browser as user's browser
-    participant CG as cachegate
+    participant CG as kurra
 
-    CLI->>Browser: opens GET /oauth/terraform/authz?redirect_uri=http://127.0.0.1:1000x/...&code_challenge=...&client_id=cachegate-terraform-cli
+    CLI->>Browser: opens GET /oauth/terraform/authz?redirect_uri=http://127.0.0.1:1000x/...&code_challenge=...&client_id=kurra-terraform-cli
     Browser->>CG: GET /oauth/terraform/authz (no auth — this *is* the login step)
     CG->>CG: validate: state present, client_id matches, PKCE S256, redirect_uri is loopback + advertised port range
-    CG-->>Browser: 200 HTML form: "paste an existing cachegate API token"
+    CG-->>Browser: 200 HTML form: "paste an existing kurra API token"
 
     Browser->>CG: POST /oauth/terraform/authz (form: same params + pasted token)
     CG->>CG: TokenStore.VerifyToken(pasted token) -> Principal

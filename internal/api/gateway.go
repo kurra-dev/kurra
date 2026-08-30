@@ -9,8 +9,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/cache"
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/cache"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 // serveArtifact resolves art through deps.Gateway, streams it to c, and
@@ -89,7 +89,7 @@ func handleFetchError(c *gin.Context, art registry.Artifact, err error) bool {
 }
 
 // selfBaseURL reconstructs this server's own base URL, for rewriting
-// upstream metadata to point back at cachegate.
+// upstream metadata to point back at kurra.
 func selfBaseURL(c *gin.Context) string {
 	scheme := "http"
 	if c.Request.TLS != nil {

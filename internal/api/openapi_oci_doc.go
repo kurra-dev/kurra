@@ -12,13 +12,13 @@ package api
 // stubs are never called; see the architecture doc for why.
 //
 // The spec at https://github.com/opencontainers/distribution-spec is the
-// source of truth for exact semantics; what's below is cachegate's own
+// source of truth for exact semantics; what's below is kurra's own
 // subset (a pull-through cache plus `helm push`, not a full registry).
 
 // @Summary		OCI distribution API version check
 // @Description	Served on any tenant-configured docker/helm mirror hostname, or any
 // @Description	tenant-hosted virtual Helm-OCI registry hostname (Host-header
-// @Description	dispatched — see NewHostRouter) — never on cachegate's own host.
+// @Description	dispatched — see NewHostRouter) — never on kurra's own host.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Success		200	"API version 2 supported"
@@ -30,7 +30,7 @@ func ociDocProbe() {}
 // @Summary		Pull a manifest or image index
 // @Description	Served on any tenant-configured docker/helm mirror hostname, or any
 // @Description	tenant-hosted virtual Helm-OCI registry hostname (Host-header
-// @Description	dispatched — see NewHostRouter) — never on cachegate's own host.
+// @Description	dispatched — see NewHostRouter) — never on kurra's own host.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name		path	string	true	"Repository name (may contain slashes)"
@@ -45,7 +45,7 @@ func ociDocManifestGet() {}
 // @Summary		Push a manifest or image index
 // @Description	Served on any tenant-configured docker/helm mirror hostname, or any
 // @Description	tenant-hosted virtual Helm-OCI registry hostname (Host-header
-// @Description	dispatched — see NewHostRouter) — never on cachegate's own host. Only
+// @Description	dispatched — see NewHostRouter) — never on kurra's own host. Only
 // @Description	the tenant-hosted virtual case actually accepts a push; a mirror
 // @Description	upstream is pull-through only.
 // @Tags			oci-distribution-spec
@@ -62,7 +62,7 @@ func ociDocManifestPut() {}
 // @Summary		Pull a blob
 // @Description	Served on any tenant-configured docker/helm mirror hostname, or any
 // @Description	tenant-hosted virtual Helm-OCI registry hostname (Host-header
-// @Description	dispatched — see NewHostRouter) — never on cachegate's own host. May
+// @Description	dispatched — see NewHostRouter) — never on kurra's own host. May
 // @Description	307-redirect to a presigned storage URL instead of streaming.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
@@ -78,7 +78,7 @@ func ociDocBlobGet() {}
 
 // @Summary		Start a blob upload
 // @Description	Served on any tenant-hosted virtual Helm-OCI registry hostname
-// @Description	(Host-header dispatched — see NewHostRouter) — never on cachegate's own
+// @Description	(Host-header dispatched — see NewHostRouter) — never on kurra's own
 // @Description	host. Mirror upstreams don't accept pushes.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
@@ -91,7 +91,7 @@ func ociDocUploadInit() {}
 
 // @Summary		Complete a blob upload
 // @Description	Served on any tenant-hosted virtual Helm-OCI registry hostname
-// @Description	(Host-header dispatched — see NewHostRouter) — never on cachegate's own
+// @Description	(Host-header dispatched — see NewHostRouter) — never on kurra's own
 // @Description	host. Mirror upstreams don't accept pushes.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
@@ -107,7 +107,7 @@ func ociDocUploadFinalize() {}
 // @Summary		List tags
 // @Description	Served on any tenant-configured docker/helm mirror hostname, or any
 // @Description	tenant-hosted virtual Helm-OCI registry hostname (Host-header
-// @Description	dispatched — see NewHostRouter) — never on cachegate's own host.
+// @Description	dispatched — see NewHostRouter) — never on kurra's own host.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name	path	string	true	"Repository name (may contain slashes)"

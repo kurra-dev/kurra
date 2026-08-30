@@ -1,5 +1,5 @@
 // Package upstream is a tenant's configured OCI upstream registry mirror —
-// what replaced the operator-set CACHEGATE_OCI_MIRRORS env var: a
+// what replaced the operator-set KURRA_OCI_MIRRORS env var: a
 // customer defines their own upstreams, each on its own hostname (real
 // docker/helm clients require literal "<host>/v2/..." addressing, so
 // there's no other way to make many tenants' mirrors independently

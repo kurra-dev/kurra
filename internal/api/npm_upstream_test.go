@@ -7,12 +7,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/cache"
-	"github.com/therealgambo/cachegate/internal/ratelimit"
-	"github.com/therealgambo/cachegate/internal/registry"
-	"github.com/therealgambo/cachegate/internal/registry/npm"
-	"github.com/therealgambo/cachegate/internal/storage/localfs"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/cache"
+	"github.com/therealgambo/kurra/internal/ratelimit"
+	"github.com/therealgambo/kurra/internal/registry"
+	"github.com/therealgambo/kurra/internal/registry/npm"
+	"github.com/therealgambo/kurra/internal/storage/localfs"
 )
 
 // TestResolveNpmAdapter_DefaultsToRegisteredPublicAdapter checks that a

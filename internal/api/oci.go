@@ -20,17 +20,17 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/registry"
-	ociregistry "github.com/therealgambo/cachegate/internal/registry/oci"
-	"github.com/therealgambo/cachegate/internal/tenancy"
-	"github.com/therealgambo/cachegate/internal/upstream"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/registry"
+	ociregistry "github.com/therealgambo/kurra/internal/registry/oci"
+	"github.com/therealgambo/kurra/internal/tenancy"
+	"github.com/therealgambo/kurra/internal/upstream"
 )
 
-// withOCIAuth accepts either a bearer token (cachegate's own clients) or
+// withOCIAuth accepts either a bearer token (kurra's own clients) or
 // HTTP Basic with the token as the password — `docker login`/`helm
 // registry login` both store credentials and send them as Basic once a
-// 401 challenges them to, so `docker login -u x -p <cachegate-token>
+// 401 challenges them to, so `docker login -u x -p <kurra-token>
 // <host>` (any non-empty username) makes a real client authenticate
 // successfully.
 //
@@ -40,7 +40,7 @@ import (
 // from ociMirrorHandler as ociKindToken. That endpoint re-verifies
 // whatever credential it's given through this same middleware and echoes
 // it back rather than minting a new persisted token — see its doc for
-// why. cachegate's own *upstream* fetch is still always anonymous
+// why. kurra's own *upstream* fetch is still always anonymous
 // regardless — see internal/registry/oci's Fetch doc comment for that
 // separate, still real limitation.
 func withOCIAuth(tokens auth.TokenStore) gin.HandlerFunc {
@@ -241,13 +241,13 @@ var ociAdapterFactory = func(ecosystem, upstreamHost string) registry.Adapter {
 
 // ociUpstreamScheme returns "http" for a loopback upstream host — or
 // Docker Desktop's own conventional host-alias, "host.docker.internal",
-// used the exact same way when cachegate itself runs as a container (see
+// used the exact same way when kurra itself runs as a container (see
 // tests/docker/README.md) — "https" otherwise. A real tenant's upstream
 // is never one of these, so this never affects production traffic — it
 // exists purely so a local test registry doesn't need a TLS certificate
-// cachegate's own process trusts: Go's certificate verification on Darwin
+// kurra's own process trusts: Go's certificate verification on Darwin
 // doesn't honor SSL_CERT_FILE the way Linux does, so a self-signed cert
-// isn't practical to trust from cachegate itself without altering the
+// isn't practical to trust from kurra itself without altering the
 // host's system trust store. Mirrors Docker's own CLI, which applies the
 // exact same loopback-is-insecure exemption for the exact same
 // local-registry testing reason.
@@ -317,7 +317,7 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 				// (the digest is a hash of the content), so they're safe to
 				// cache like any blob. Manifests reference their blobs by
 				// bare digest, not by absolute URL, so nothing in the body
-				// needs rewriting to route back through cachegate the way
+				// needs rewriting to route back through kurra the way
 				// npm's tarball URLs do. Never presigned — see
 				// ociBlobGetHandler's doc for why blobs are, manifests
 				// aren't. Uses ociManifestGetHandler, not the generic
@@ -393,8 +393,8 @@ func ociRequirePush(c *gin.Context) bool {
 // ociBlobGetHandler serves a blob GET: redirected (307) to a presigned URL
 // when the resolved store supports presigning (a tenant's own bucket, or
 // an operator-configured default S3/minio backend), proxied fully through
-// cachegate otherwise (localfs, or a tenant with no bucket configured) —
-// this is the actual mechanism behind cachegate not wanting to be
+// kurra otherwise (localfs, or a tenant with no bucket configured) —
+// this is the actual mechanism behind kurra not wanting to be
 // financially responsible for a customer's blob egress. See
 // the architecture doc. Manifests are deliberately never presigned — see
 // the ociKindManifests case's comment.
@@ -417,7 +417,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 // step of a monolithic blob push (see ociUploadFinalizeHandler for the
 // second). Stateless: no upload session is persisted anywhere. The
 // returned id only needs to round-trip through the client's follow-up PUT
-// — cachegate never looks it back up — so a random opaque value is
+// — kurra never looks it back up — so a random opaque value is
 // sufficient; there's no session state it could fail to find. Chunked
 // upload (PATCH against this Location) isn't supported — see
 // the architecture doc's scope-boundary note.
@@ -446,7 +446,7 @@ var ociDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 // every client library does automatically for a non-GET method (needs
 // something like Go's Request.GetBody); this needs empirical verification
 // against real docker/oras/crane/helm clients — see
-// the architecture doc. Falls back to reading the body into cachegate
+// the architecture doc. Falls back to reading the body into kurra
 // itself (verifying the digest as it goes) when no presigning store is
 // available. See the architecture doc for why chunked upload isn't
 // supported.
@@ -467,7 +467,7 @@ func ociUploadFinalizeHandler(c *gin.Context, deps Deps, ecosystem, upstreamID s
 	}
 
 	// Fallback: no presigning store (localfs, or a tenant with no
-	// bucket) — cachegate reads the body itself, verifying the digest as
+	// bucket) — kurra reads the body itself, verifying the digest as
 	// it goes (free: these bytes are already being read fully into the
 	// process), same posture as cache.Gateway.populate.
 	h := sha256.New()
@@ -574,11 +574,11 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 // ociManifestPutHandler handles a manifest push: PUT
 // /v2/<repo>/manifests/sha256:<hex>. Digest-addressed only — tag-addressed
 // push (what `docker push repo:tag` actually names) isn't supported yet,
-// since it would need cachegate to become the origin of truth for a
+// since it would need kurra to become the origin of truth for a
 // tag->digest mapping it has no equivalent of today (a pulled tag defers
 // resolution to the real upstream; a pushed tag has no upstream to defer
-// to) — see the architecture doc. Always proxied through cachegate, never
-// presigned: manifests are small, and this is the point where cachegate
+// to) — see the architecture doc. Always proxied through kurra, never
+// presigned: manifests are small, and this is the point where kurra
 // wants to actually read them (referenced-blob verification here; the
 // scan/policy seam in a later phase).
 func ociManifestPutHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed ociParsedPath) {

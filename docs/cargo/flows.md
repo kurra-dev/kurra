@@ -8,17 +8,17 @@ very first request is unauthenticated.
 ```mermaid
 sequenceDiagram
     participant Cargo as cargo CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant Up as index.crates.io
 
     Cargo->>CG: GET /cargo/config.json (no Authorization)
-    CG-->>Cargo: 401 (every cachegate route requires a token, unconditionally)
+    CG-->>Cargo: 401 (every kurra route requires a token, unconditionally)
     Note over Cargo: RFC 3139 — retries once, now with Authorization
 
     Cargo->>CG: GET /cargo/config.json (Authorization: <token>)
     CG->>Up: GET /config.json (always anonymous)
     Up-->>CG: {"dl": "...", "api": "...", ...}
-    CG->>CG: rewrite dl -> cachegate; force auth-required: true
+    CG->>CG: rewrite dl -> kurra; force auth-required: true
     CG-->>Cargo: 200 rewritten config
     Note over Cargo: caches auth-required — sends the header on every later request, no more retries
 ```
@@ -28,7 +28,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant Cargo as cargo CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant GW as cache.Gateway
     participant Idx as index.crates.io
     participant Cdn as static.crates.io

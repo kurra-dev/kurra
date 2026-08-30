@@ -28,7 +28,7 @@ type Store interface {
 
 // Presigner is implemented by storage.Store backends that can mint a
 // time-limited, pre-authenticated URL for a key instead of streaming
-// bytes through cachegate itself — e.g. S3's presigned GET/PUT. Optional:
+// bytes through kurra itself — e.g. S3's presigned GET/PUT. Optional:
 // callers feature-detect it via a type assertion (see
 // cache.Gateway.PresignGet/PresignPut and internal/api/oci.go) rather
 // than it being part of Store itself, so storage/localfs — which has no
@@ -36,19 +36,19 @@ type Store interface {
 // Store. See the architecture doc.
 type Presigner interface {
 	// PresignGet returns a URL a client can GET key from directly within
-	// ttl, bypassing cachegate for the transfer. Does not check whether
+	// ttl, bypassing kurra for the transfer. Does not check whether
 	// key exists — callers that need that guarantee (see
 	// cache.Gateway.PresignGet) check separately.
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
 
 	// PresignPut returns a URL a client can PUT key's bytes to directly
-	// within ttl, bypassing cachegate for the upload. If sha256Hex is
+	// within ttl, bypassing kurra for the upload. If sha256Hex is
 	// non-empty, the backend binds the presigned request to that exact
 	// content checksum where it can — storage/s3 passes it through as
 	// the request's checksum, which S3 enforces server-side and rejects
 	// the upload if the actual bytes don't match. This is the only way
 	// to get real upload-integrity verification on a direct-to-bucket
-	// upload without cachegate reading the bytes back, which would erase
+	// upload without kurra reading the bytes back, which would erase
 	// the whole point of presigning (avoiding that egress). Pass "" when
 	// the digest isn't known ahead of time.
 	PresignPut(ctx context.Context, key string, ttl time.Duration, sha256Hex string) (string, error)

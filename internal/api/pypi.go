@@ -8,8 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 const (
@@ -28,7 +28,7 @@ func withPypiAuth(tokens auth.TokenStore) gin.HandlerFunc {
 //
 // @Summary		PyPI simple index
 // @Description	Live-proxies PyPI's PEP 691 JSON simple-index document for name, with
-// @Description	every file's url rewritten to cachegate's own /pypi/files/ route.
+// @Description	every file's url rewritten to kurra's own /pypi/files/ route.
 // @Tags			pypi
 // @Security		BasicAuth
 // @Param			name	path	string	true	"Package name"
@@ -75,7 +75,7 @@ func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// rewritePypiFileURLs points every file's url at cachegate, carrying name
+// rewritePypiFileURLs points every file's url at kurra, carrying name
 // as its own path segment — see the architecture doc.
 func rewritePypiFileURLs(body []byte, c *gin.Context, name string) ([]byte, error) {
 	var doc map[string]any

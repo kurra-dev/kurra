@@ -8,7 +8,7 @@ import (
 )
 
 // ociTokenExpiresIn is informational only, per the distribution-spec
-// response shape — the token doesn't actually expire on cachegate's
+// response shape — the token doesn't actually expire on kurra's
 // side (see ociTokenHandler's doc); this just bounds how long a real
 // client caches it before re-requesting.
 const ociTokenExpiresIn = 3600
@@ -23,7 +23,7 @@ const ociTokenExpiresIn = 3600
 // re-hits this endpoint roughly once per repo scope, which would leave
 // an unbounded, unrevoked trail in api_tokens for ordinary pull/push
 // traffic — this echoes the same already-verified plaintext back. A
-// client that only ever talks to cachegate can't tell the difference
+// client that only ever talks to kurra can't tell the difference
 // from a real short-lived bearer token: it caches it for expires_in
 // seconds and replays it as `Authorization: Bearer <token>`, which
 // withOCIAuth already accepts. See the architecture doc.

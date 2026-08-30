@@ -11,9 +11,9 @@ sibling at all, and cargo genuinely needs three shapes directly under
 sparse-index path).
 
 `GET /cargo/config.json` live-proxies the registry's root config, with
-`dl` rewritten to cachegate's own download route and `auth-required`
+`dl` rewritten to kurra's own download route and `auth-required`
 forced to `true` (see the auth bootstrap note below); `api` is left
-pointing at the real `crates.io` — cachegate doesn't implement the
+pointing at the real `crates.io` — kurra doesn't implement the
 publish/yank/owners web API. A per-crate sparse-index file (e.g.
 `GET /cargo/li/bc/libc`) is live-proxied, treated as mutable the same way
 npm's package doc is. `GET /cargo/api/v1/crates/{crate}/{version}/
@@ -40,7 +40,7 @@ download` is cache-through.
   verified: the real upstream shapes (`index.crates.io/config.json`, real
   per-crate index files) fetched directly with `curl`, the adapter's
   `.crate` download against real `static.crates.io`, and `curl` against a
-  running cachegate server. The raw-`Authorization`-header auth scheme in
+  running kurra server. The raw-`Authorization`-header auth scheme in
   particular is the least-confidence part of this implementation — if a
   real `cargo` 401s, that's the first thing to check.
 - Same as npm/PyPI/NuGet/Go: both live-proxied routes (`config.json`, the

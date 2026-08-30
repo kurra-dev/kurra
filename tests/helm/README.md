@@ -10,7 +10,7 @@ for why these two ecosystems share one implementation.
 
 **Read `../docker/README.md` first** — it covers the shared design
 (tenant-configured upstreams as the allowlist, hostname-exact dispatch on
-cachegate's one shared listener, why that's necessary) and has the real
+kurra's one shared listener, why that's necessary) and has the real
 live verification. Nothing here duplicates that; this file is just the
 Helm-specific upstream config and route paths.
 
@@ -19,8 +19,8 @@ create an upstream under your tenant:
 
 ```sh
 curl -s -X POST http://localhost:8080/api/v1/tenants/<tenant-id>/upstreams \
-  -H "Authorization: Bearer $CACHEGATE_TOKEN" -H "Content-Type: application/json" \
-  -d '{"name":"helm-charts","hostname":"acme-helm.cachegate.test","upstream_host":"registry-1.docker.io","ecosystem":"helm"}'
+  -H "Authorization: Bearer $KURRA_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"helm-charts","hostname":"acme-helm.kurra.test","upstream_host":"registry-1.docker.io","ecosystem":"helm"}'
 ```
 
 (Or create both a `docker` and a `helm` upstream on different hostnames —
@@ -35,24 +35,24 @@ are shared verbatim between the two ecosystems, differing only in the
 metering). Nothing Helm-chart-specific (a chart's manifest config media
 type, `application/vnd.cncf.helm.config.v1+json`, vs. an image's
 `application/vnd.oci.image.config.v1+json`) needed separate verification —
-cachegate never inspects manifest content, only its digest/tag addressing,
+kurra never inspects manifest content, only its digest/tag addressing,
 so the media type inside is opaque to it either way.
 
 ## Run (curl)
 
 ```sh
-TENANT_HOST=acme-helm.cachegate.test
+TENANT_HOST=acme-helm.kurra.test
 
 curl -s --resolve $TENANT_HOST:8080:127.0.0.1 \
-  -H "Authorization: Bearer $CACHEGATE_TOKEN" \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
   http://$TENANT_HOST:8080/v2/someorg/somechart/tags/list
 # live-proxied, uncached
 
 curl -s --resolve $TENANT_HOST:8080:127.0.0.1 -o /dev/null -w "%{http_code}\n" \
-  -H "Authorization: Bearer $CACHEGATE_TOKEN" \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
   http://$TENANT_HOST:8080/v2/someorg/somechart/manifests/sha256:<digest>
 # cache-through path — expect 502 against Docker Hub specifically, since
-# it requires the WWW-Authenticate challenge flow cachegate doesn't
+# it requires the WWW-Authenticate challenge flow kurra doesn't
 # implement yet; see ../docker/README.md
 ```
 
@@ -68,7 +68,7 @@ Against `make dev-up`'s stack (the seeded `docker` upstream on
 routing key, so it authenticates a helm client identically):
 
 ```sh
-helm registry login localhost:8081 -u cachegate --password-stdin --plain-http <<< "$CACHEGATE_TOKEN"
+helm registry login localhost:8081 -u kurra --password-stdin --plain-http <<< "$KURRA_TOKEN"
 helm registry logout localhost:8081
 ```
 
@@ -76,7 +76,7 @@ Both succeed (`Login Succeeded` / `Removing login credentials for
 localhost:8081`). `--plain-http` is required — unlike `docker`, `helm`
 doesn't treat `localhost` as insecure automatically, and without it login
 fails with `server gave HTTP response to HTTPS client` before ever
-reaching cachegate. `--debug` on the login shows the real distribution-spec
+reaching kurra. `--debug` on the login shows the real distribution-spec
 challenge round trip (`GET /v2/` → `401` +
 `WWW-Authenticate: Bearer realm=".../v2/token"` → `GET /v2/token` with
 Basic → `200` → `GET /v2/` with the Bearer token → `200`) — the same path
@@ -85,11 +85,11 @@ Basic → `200` → `GET /v2/` with the Bearer token → `200`) — the same pat
 
 ## Run (`helm` CLI)
 
-Point `acme-helm.cachegate.test` at wherever cachegate actually listens
+Point `acme-helm.kurra.test` at wherever kurra actually listens
 (real DNS in a deployed environment; a local hosts-file entry here), then:
 
 ```sh
-helm pull oci://acme-helm.cachegate.test/someorg/somechart --plain-http --version 1.0.0
+helm pull oci://acme-helm.kurra.test/someorg/somechart --plain-http --version 1.0.0
 ```
 
 sends exactly the request the `curl --resolve` commands above construct —
@@ -100,8 +100,8 @@ port) makes this reachable at all.
 ## Virtual (tenant-hosted) Helm registries
 
 Everything above is pull-through *mirroring* — a hostname backed by one
-real `upstream_host` cachegate proxies/caches. A **virtual registry** is
-the opposite: no upstream at all, cachegate is the origin for whatever a
+real `upstream_host` kurra proxies/caches. A **virtual registry** is
+the opposite: no upstream at all, kurra is the origin for whatever a
 tenant pushes to it. See `internal/helmregistry`, `internal/manifesttag`,
 `internal/helmchart`, and `internal/api/helmregistry_oci.go`/
 `helmregistry_classic.go`. Distinct resource from `/upstreams` — its own
@@ -113,17 +113,17 @@ and classic (`helm repo add` + `index.yaml`).
 
 ```sh
 curl -s -X POST http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registries \
-  -H "Authorization: Bearer $CACHEGATE_TOKEN" -H "Content-Type: application/json" \
-  -d '{"name":"internal-charts","hostname":"acme-charts.cachegate.test"}'
+  -H "Authorization: Bearer $KURRA_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"internal-charts","hostname":"acme-charts.kurra.test"}'
 # 201 — no upstream_host: this is the whole point. Response includes
-# oci_url ("oci://acme-charts.cachegate.test") and classic_url
-# ("https://acme-charts.cachegate.test/") as copy-paste hints.
+# oci_url ("oci://acme-charts.kurra.test") and classic_url
+# ("https://acme-charts.kurra.test/") as copy-paste hints.
 ```
 
 ### OCI: push, pull, list, repoint
 
 ```sh
-TENANT_HOST=acme-charts.cachegate.test
+TENANT_HOST=acme-charts.kurra.test
 
 helm push mychart-0.1.0.tgz oci://$TENANT_HOST/charts --plain-http
 # POST blobs/uploads/ -> PUT blobs/uploads/<id>?digest=... (the chart
@@ -137,7 +137,7 @@ helm pull oci://$TENANT_HOST/charts --version 0.1.0 --plain-http
 # storage (Gateway.GetDirect/PresignGet) — no upstream fetch, ever.
 
 curl -s --resolve $TENANT_HOST:8080:127.0.0.1 \
-  -H "Authorization: Bearer $CACHEGATE_TOKEN" \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
   http://$TENANT_HOST:8080/v2/charts/tags/list
 # served from the tag index directly, not live-proxied (there's nothing to
 # proxy to).
@@ -152,12 +152,12 @@ helm push mychart-0.1.0.tgz oci://$TENANT_HOST/charts --plain-http
 
 Chart upload has no client-native protocol for a plain index.yaml repo
 (that's what ChartMuseum's `helm cm-push` plugin exists to work around) —
-cachegate takes uploads through its own admin API instead, multipart, a
+kurra takes uploads through its own admin API instead, multipart, a
 `chart` field with the raw `.tgz`:
 
 ```sh
 curl -s -X POST http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registries/<registry-id>/charts \
-  -H "Authorization: Bearer $CACHEGATE_TOKEN" \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
   -F chart=@mychart-0.1.0.tgz
 # 201 — parses Chart.yaml out of the archive, stores the blob, upserts
 # internal/helmchart's classic catalog, and (best-effort, async) also
@@ -166,9 +166,9 @@ curl -s -X POST http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registries
 # OCI push above did the same in reverse: it's already listed in
 # `GET .../charts` without this upload step.
 
-helm repo add acme-charts https://$TENANT_HOST/ --username x --password "$CACHEGATE_TOKEN"
+helm repo add acme-charts https://$TENANT_HOST/ --username x --password "$KURRA_TOKEN"
 # classic Helm repos have no bearer-challenge flow — plain HTTP Basic,
-# verified the same way any cachegate token is (withHelmClassicAuth).
+# verified the same way any kurra token is (withHelmClassicAuth).
 helm repo update
 helm search repo acme-charts/
 helm install myrelease acme-charts/mychart --version 0.1.0
@@ -177,13 +177,13 @@ helm install myrelease acme-charts/mychart --version 0.1.0
 `GET /index.yaml` is generated on the fly from the classic catalog on
 every request (no caching layer of its own); `GET
 /charts/<name>/<version>.tgz` — not the traditional single-segment
-`<name>-<version>.tgz` filename some repos use, since cachegate controls
+`<name>-<version>.tgz` filename some repos use, since kurra controls
 both ends and a chart name may itself contain hyphens — is what each
 `index.yaml` entry's `urls` field points at.
 
 ```sh
 curl -s -X GET http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registries/<registry-id>/charts \
-  -H "Authorization: Bearer $CACHEGATE_TOKEN"
+  -H "Authorization: Bearer $KURRA_TOKEN"
 # confirms the upload landed in the classic catalog
 ```
 
@@ -191,7 +191,7 @@ curl -s -X GET http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registries/
 
 ```sh
 curl -s -X DELETE http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registries/<registry-id> \
-  -H "Authorization: Bearer $CACHEGATE_TOKEN"
+  -H "Authorization: Bearer $KURRA_TOKEN"
 # 204 — cascades the hostname claim, the OCI tag index, and the classic
 # catalog. A subsequent `helm pull`/`helm repo update` against the same
 # hostname fails cleanly (no upstream to fall back to). Every blob and

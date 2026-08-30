@@ -5,17 +5,17 @@ Identical mechanism to Helm's mirror side — see
 `withOCIAuth`, the `/v2/token` echo-back design, `requireHostTenant`
 (tenant-ownership enforcement on every hostname-routed request), and
 `ociRequirePush`'s `RoleMember`+ gate on writes. Verified live for Docker
-specifically: `docker login localhost:8081 -u cachegate --password-stdin`
+specifically: `docker login localhost:8081 -u kurra --password-stdin`
 followed by a real `docker pull`/`docker push`, both against `make
 dev-up`'s local stack and the standalone `tests/docker/example/run.sh`.
 
-## cachegate's own outbound fetch: now the same challenge-response dance
+## kurra's own outbound fetch: now the same challenge-response dance
 
 Helm's mirror and Docker's mirror share the exact same code here — see
 the architecture doc's OCI design decisions — but it bit harder for
 Docker in practice, since Docker Hub enforces the challenge flow even for
 public images (confirmed live: Docker Hub's own `401` +
-`WWW-Authenticate` used to relay straight back through cachegate
+`WWW-Authenticate` used to relay straight back through kurra
 untouched) where plenty of real-world Helm OCI registries don't.
 `registry/oci.Adapter.fetch` now runs that challenge-response dance
 client-side: the resource request 401s, the `WWW-Authenticate: Bearer`
@@ -34,7 +34,7 @@ satisfied) still works too — the retry only fires on an actual 401.
 ## Docker Hub quota is separate from auth
 
 The `RateLimit-*`/`Retry-After` signal `internal/quota` tracks (see
-[data-model.md](data-model.md)) is Docker Hub telling cachegate "you've
+[data-model.md](data-model.md)) is Docker Hub telling kurra "you've
 used up your *pull* budget," not an authentication or authorization
 concern — it short-circuits a request before it's sent, but a request
 that does reach Docker Hub still goes through the exact same fetch path

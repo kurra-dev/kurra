@@ -6,7 +6,7 @@
 // protocol's download endpoint returns an opaque go-getter source string in
 // a response header. internal/api/terraform.go base64url-encodes that
 // upstream URL — plus the requesting tenant/project and a short expiry —
-// into cachegate's own download route. See EncodeUpstreamURL's doc for the
+// into kurra's own download route. See EncodeUpstreamURL's doc for the
 // full convention, including why the encoded value is HMAC-signed and
 // carries tenant identity at all.
 //
@@ -42,7 +42,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 // archiveTokenTTL bounds how long an issued archive URL stays fetchable.
@@ -74,8 +74,8 @@ var (
 )
 
 // SetSigningKey sets the key EncodeUpstreamURL/DecodeUpstreamURL use to
-// authenticate an issued archive URL as cachegate's own. Call once at
-// startup, before serving requests — cmd/cachegate does this from
+// authenticate an issued archive URL as kurra's own. Call once at
+// startup, before serving requests — cmd/kurra does this from
 // config.URLSigningKey. In a highly-available deployment (multiple
 // instances behind a load balancer), every instance must be given the
 // *same* key, or a download request that lands on a different instance
@@ -105,12 +105,12 @@ func getSigningKey() []byte {
 // URL handed back by upstream (not something reconstructable from
 // name/version), internal/api/terraform.go base64url-encodes that URL,
 // alongside the requesting tenant/project and an expiry, into the path
-// segment of cachegate's own download route.
+// segment of kurra's own download route.
 //
-// The encoded value is HMAC-signed, not just encoded: cachegate's route
+// The encoded value is HMAC-signed, not just encoded: kurra's route
 // only knows to fetch whatever URL is embedded in the request path, so
 // without a signature, a client holding nothing more than a valid API
-// token could hand cachegate an arbitrary URL directly — including an
+// token could hand kurra an arbitrary URL directly — including an
 // internal address — and get the server to fetch (and cache) it, an SSRF
 // primitive. Signing means DecodeUpstreamURL only accepts a value this
 // package itself produced a moment earlier in a rewritten response, never
@@ -120,7 +120,7 @@ func getSigningKey() []byte {
 // archive route can't require a fresh Authorization header the way every
 // other ecosystem's cached-binary route does: real `terraform` never
 // forwards the registry's stored credentials to download_url/
-// X-Terraform-Get, even when cachegate rewrites it to point back at its
+// X-Terraform-Get, even when kurra rewrites it to point back at its
 // own host — it treats that URL as opaque and possibly third-party
 // (confirmed against a real `terraform init`, see
 // tests/terraform/README.md). So this token doubles as the archive

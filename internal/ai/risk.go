@@ -5,7 +5,7 @@ package ai
 import (
 	"context"
 
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 // RiskScore is an AI-derived risk assessment for a single artifact, in the

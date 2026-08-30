@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/therealgambo/cachegate/internal/org"
+	"github.com/therealgambo/kurra/internal/org"
 )
 
 // settingsCacheTTL bounds how stale a tenant's effective-settings lookup

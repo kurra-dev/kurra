@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/bucket"
+	"github.com/therealgambo/kurra/internal/bucket"
 )
 
 type putBucketRequest struct {
@@ -147,8 +147,8 @@ func isValidRoleARN(arn string) bool {
 }
 
 // trustPolicyJSON is the IAM trust policy the tenant pastes onto their own
-// RoleARN, allowing cachegate's AWS identity (assumerRoleARN) to assume it
-// — and only when the request carries the sts:ExternalId cachegate
+// RoleARN, allowing kurra's AWS identity (assumerRoleARN) to assume it
+// — and only when the request carries the sts:ExternalId kurra
 // generated for this tenant, per AWS's confused-deputy guidance (see
 // bucket.GenerateExternalID).
 func trustPolicyJSON(assumerRoleARN, externalID string) string {
@@ -169,7 +169,7 @@ func trustPolicyJSON(assumerRoleARN, externalID string) string {
 
 // bucketPolicyJSON is the bucket policy the tenant pastes onto their own
 // bucket, granting roleARN (the same role their trust policy above lets
-// cachegate assume) access to objects in it.
+// kurra assume) access to objects in it.
 func bucketPolicyJSON(roleARN, bucketName string) string {
 	doc := map[string]any{
 		"Version": "2012-10-17",

@@ -13,14 +13,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/credential"
-	"github.com/therealgambo/cachegate/internal/policy"
-	"github.com/therealgambo/cachegate/internal/quota"
-	"github.com/therealgambo/cachegate/internal/ratelimit"
-	"github.com/therealgambo/cachegate/internal/registry"
-	"github.com/therealgambo/cachegate/internal/scan"
-	"github.com/therealgambo/cachegate/internal/storage"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/credential"
+	"github.com/therealgambo/kurra/internal/policy"
+	"github.com/therealgambo/kurra/internal/quota"
+	"github.com/therealgambo/kurra/internal/ratelimit"
+	"github.com/therealgambo/kurra/internal/registry"
+	"github.com/therealgambo/kurra/internal/scan"
+	"github.com/therealgambo/kurra/internal/storage"
 )
 
 // ErrUnknownEcosystem is returned when no adapter is registered for the
@@ -93,7 +93,7 @@ type Gateway struct {
 	// Buckets resolves a tenant's own configured storage bucket (see
 	// internal/bucket), in preference to Storage, so a SaaS customer's
 	// cached artifacts land in their own S3 bucket instead of
-	// cachegate's. Nil (the default) means every tenant uses the shared
+	// kurra's. Nil (the default) means every tenant uses the shared
 	// Storage, unchanged from before this existed — every existing
 	// caller/test is unaffected. A resolve miss or error falls back to
 	// Storage, same posture as Credentials in fetchUpstream. See
@@ -120,7 +120,7 @@ type Gateway struct {
 
 	// Scanner and Policy gate a cache_first-mode miss before it's ever
 	// served — see populate. Both nil by default (no real scan.Scanner
-	// ships with cachegate yet; this is the seam Phase 2 plugs into, per
+	// ships with kurra yet; this is the seam Phase 2 plugs into, per
 	// the product scope doc). Either being nil disables the gate entirely.
 	// Never applied to FetchModeDirect — see FetchMode's doc comment.
 	Scanner scan.Scanner
@@ -546,7 +546,7 @@ type metaFetchResult struct {
 }
 
 // quotaKey scopes a Docker Hub quota observation to one tenant+upstream —
-// unambiguous since cachegate only ever fetches upstream authenticated
+// unambiguous since kurra only ever fetches upstream authenticated
 // with a tenant's own credential (no shared-egress-IP anonymous case to
 // worry about) — see D6's key-choice rationale.
 func quotaKey(tenantID, upstream string) string {

@@ -1,6 +1,6 @@
 # tests/
 
-Manual, per-ecosystem smoke tests for cachegate's caching proxy, run with
+Manual, per-ecosystem smoke tests for kurra's caching proxy, run with
 real package-manager clients against a locally running server. One folder
 per supported ecosystem — see its own README for exact steps.
 
@@ -29,7 +29,7 @@ token and the organization/tenant it belongs to:
 Export the token for the ecosystem folders to use:
 
 ```sh
-export CACHEGATE_TOKEN=cg_...
+export KURRA_TOKEN=cg_...
 ```
 
 ## Confirming a cache hit
@@ -39,6 +39,6 @@ the repeated request and watch `CacheHitCount` increase for that
 ecosystem. `<tenant-id>` is the one printed at bootstrap.
 
 ```sh
-curl -s -H "Authorization: Bearer $CACHEGATE_TOKEN" \
+curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
   http://localhost:8080/api/v1/tenants/<tenant-id>/usage
 ```

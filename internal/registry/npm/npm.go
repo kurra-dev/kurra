@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 const defaultUpstream = "https://registry.npmjs.org"
@@ -36,7 +36,7 @@ func (a *Adapter) Name() string { return "npm" }
 // rate-limit bucket distinct from the shared registry.npmjs.org one —
 // same reason registry/oci.Adapter implements this. Falls back to the
 // raw Upstream string if it doesn't parse as a URL — defensive only:
-// Upstream is always cachegate's own config or a tenant's own settings
+// Upstream is always kurra's own config or a tenant's own settings
 // value, never attacker-controlled input.
 func (a *Adapter) UpstreamHost() string {
 	u, err := url.Parse(a.Upstream)
@@ -64,7 +64,7 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 // If-None-Match; a 304 comes back as registry.MetadataResult.NotModified
 // rather than an error. Any other status code (including error statuses
 // like 404) is returned as-is in the result, not treated as a Go error —
-// cachegate relays upstream's response rather than interpreting it, same
+// kurra relays upstream's response rather than interpreting it, same
 // as the metadata proxy this replaces.
 func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
 	url := fmt.Sprintf("%s/%s", a.Upstream, art.Name)

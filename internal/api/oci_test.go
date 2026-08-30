@@ -13,15 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/cache"
-	"github.com/therealgambo/cachegate/internal/ratelimit"
-	"github.com/therealgambo/cachegate/internal/registry"
-	"github.com/therealgambo/cachegate/internal/storage"
-	"github.com/therealgambo/cachegate/internal/storage/localfs"
-	"github.com/therealgambo/cachegate/internal/tenancy"
-	"github.com/therealgambo/cachegate/internal/upstream"
-	"github.com/therealgambo/cachegate/internal/usage"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/cache"
+	"github.com/therealgambo/kurra/internal/ratelimit"
+	"github.com/therealgambo/kurra/internal/registry"
+	"github.com/therealgambo/kurra/internal/storage"
+	"github.com/therealgambo/kurra/internal/storage/localfs"
+	"github.com/therealgambo/kurra/internal/tenancy"
+	"github.com/therealgambo/kurra/internal/upstream"
+	"github.com/therealgambo/kurra/internal/usage"
 )
 
 // --- ociParsePath / ociIsDigest -------------------------------------------
@@ -143,7 +143,7 @@ func TestOCIUpstreamScheme(t *testing.T) {
 		{"host.docker.internal:5001", "http"},
 		{"registry-1.docker.io", "https"},
 		{"ghcr.io", "https"},
-		{"acme-docker.cachegate.test:8080", "https"},
+		{"acme-docker.kurra.test:8080", "https"},
 	}
 	for _, c := range cases {
 		if got := ociUpstreamScheme(c.host); got != c.want {
@@ -504,7 +504,7 @@ func TestWithOCIAuth_RejectsMissingToken(t *testing.T) {
 
 // TestWithOCIAuth_AcceptsBasicWithTokenAsPassword covers docker
 // login/helm registry login's actual wire behavior: any username, the
-// cachegate token as the password — see withOCIAuth's doc comment.
+// kurra token as the password — see withOCIAuth's doc comment.
 func TestWithOCIAuth_AcceptsBasicWithTokenAsPassword(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
 	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"})
@@ -670,10 +670,10 @@ func TestOCIDockerLoginFlow_EndToEnd(t *testing.T) {
 		t.Fatalf("probe WWW-Authenticate = %q, want realm+service pointing at /v2/token", wa)
 	}
 
-	// 2. Token exchange, using real username + cachegate token as Basic.
+	// 2. Token exchange, using real username + kurra token as Basic.
 	tokenReq := httptest.NewRequest(http.MethodGet, "/v2/token", nil)
 	tokenReq.Host = "mirror.test"
-	tokenReq.SetBasicAuth("cachegate", "cg_test")
+	tokenReq.SetBasicAuth("kurra", "cg_test")
 	tokenRec := httptest.NewRecorder()
 	router.ServeHTTP(tokenRec, tokenReq)
 	if tokenRec.Code != http.StatusOK {

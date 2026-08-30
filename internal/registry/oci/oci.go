@@ -6,11 +6,11 @@
 //
 // Unlike npm/PyPI/NuGet's one fixed public upstream, OCI has no single
 // canonical registry — Docker Hub, ghcr.io, a private ECR, etc. are all
-// equally valid. cachegate doesn't proxy an arbitrary, client-chosen
+// equally valid. kurra doesn't proxy an arbitrary, client-chosen
 // upstream, though: each Adapter has one fixed Upstream, configured by an
 // operator as a named mirror (config.OCIMirror) with its own dedicated
-// listening port — see internal/api/oci.go and cmd/cachegate/main.go. The
-// configured set of mirrors is the allowlist of hosts cachegate will ever
+// listening port — see internal/api/oci.go and cmd/kurra/main.go. The
+// configured set of mirrors is the allowlist of hosts kurra will ever
 // fetch from; earlier versions took the registry host from the request
 // path itself, which let any holder of a valid token make the server fetch
 // an arbitrary URL (an SSRF primitive) — see the architecture doc.
@@ -26,7 +26,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 // Adapter fetches blobs and digest-addressed manifests from one fixed OCI
@@ -66,7 +66,7 @@ func (a *Adapter) UpstreamHost() string { return a.Upstream }
 // image resolve at all, since Docker Hub 401s an anonymous request even
 // for public repos and only hands out a token in response to the
 // challenge. cache.Gateway always prefers FetchWithCredential when a
-// tenant credential is configured for the upstream — cachegate's stated
+// tenant credential is configured for the upstream — kurra's stated
 // target is authenticated-only upstream fetches, see the architecture doc
 // — so this path stays for adapters/tests that call it directly and for
 // the anonymous-token case above.
@@ -162,7 +162,7 @@ func (a *Adapter) doResourceRequest(ctx context.Context, client *http.Client, ur
 // bearerChallenge is a parsed `WWW-Authenticate: Bearer ...` header, per
 // the distribution-spec token-auth spec
 // (distribution.github.io/distribution/spec/auth/token) — the same shape
-// internal/api/oci.go's ociChallenge builds for cachegate's own inbound
+// internal/api/oci.go's ociChallenge builds for kurra's own inbound
 // side of this handshake.
 type bearerChallenge struct {
 	realm   string
@@ -208,7 +208,7 @@ func parseBearerChallenge(header string) (bearerChallenge, bool) {
 // distribution-spec field; "access_token" is an OAuth2-style alias some
 // registries (Docker Hub included) send instead — the exact two fields
 // internal/api/oci_token.go's own handler populates for the same reason,
-// on cachegate's inbound side of this handshake.
+// on kurra's inbound side of this handshake.
 type tokenResponse struct {
 	Token       string `json:"token"`
 	AccessToken string `json:"access_token"`

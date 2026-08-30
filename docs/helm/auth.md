@@ -26,7 +26,7 @@ middleware — same code, so authenticating against a mirror and a virtual
 registry looks identical to a client. It accepts either a bearer token
 (`Authorization: Bearer <token>`) or an HTTP Basic password
 (`docker`/`helm login` sends the password as the credential, username
-ignored) and verifies it as a cachegate token either way.
+ignored) and verifies it as a kurra token either way.
 
 An unauthenticated or invalid request gets a real distribution-spec
 challenge, not a generic 401:
@@ -52,11 +52,11 @@ server-side, it's just what a client caches it for before re-requesting.
 RBAC and revocation are therefore identical regardless of which path
 (direct Basic-as-token, or challenge-then-token-exchange) a client took to
 get there — it's the same token either way. `scope` in the
-challenge/response is for client interop only, not enforced: cachegate's
+challenge/response is for client interop only, not enforced: kurra's
 own tokens stay tenant/project/role-scoped, not repository-scoped.
 
 This is verified live for Helm specifically: `helm registry login
-<mirror-host> -u cachegate --password-stdin --plain-http`, with `--debug`,
+<mirror-host> -u kurra --password-stdin --plain-http`, with `--debug`,
 shows the real `GET /v2/` → `401` → `GET /v2/token` (Basic) → `200` →
 `GET /v2/` (Bearer) → `200` round trip — see `tests/helm/README.md`.
 
@@ -84,7 +84,7 @@ token — matching every other ecosystem's fetch path.
 ## Classic wire protocol — `withHelmClassicAuth`
 
 `GET /index.yaml` and `GET /charts/{name}/{version}.tgz` require plain
-HTTP Basic (password = cachegate token, username ignored), then the same
+HTTP Basic (password = kurra token, username ignored), then the same
 `requireHostTenant` check as the OCI routes — classic Helm repos have no
 bearer-challenge flow the way OCI does; `helm repo add ... --username x
 --password <token>` just sends Basic on every request. There's no RBAC

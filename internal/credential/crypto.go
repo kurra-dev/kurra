@@ -17,7 +17,7 @@ var (
 
 // SetEncryptionKey sets the AES-256-GCM key Seal/Open use to encrypt
 // credential secrets at rest. Call once at startup, before serving
-// requests — cmd/cachegate does this from
+// requests — cmd/kurra does this from
 // config.CredentialEncryptionKey, mirroring internal/registry/terraform's
 // SetSigningKey exactly. In a highly-available deployment (multiple
 // instances behind a load balancer), every instance must be given the

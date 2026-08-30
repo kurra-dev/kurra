@@ -6,13 +6,13 @@
 //
 // The real protocol assumes a login server that already knows how to
 // authenticate a human in a browser (a session cookie, an SSO redirect,
-// ...). cachegate has no such thing yet — tenancy.User's doc says so
+// ...). kurra has no such thing yet — tenancy.User's doc says so
 // plainly: "no login flow yet". Building one (password storage, sessions,
 // account recovery) is a materially larger feature than "add the login.v1
 // dance", and out of scope here. So terraformAuthzApproveHandler bridges
 // the human-auth step the same way `gh auth login --with-token` or a CI
 // system's "paste your token" bootstrap does: the browser form asks for an
-// *existing* cachegate API token rather than a username/password, and
+// *existing* kurra API token rather than a username/password, and
 // verifies it with the exact same auth.TokenStore every other route
 // trusts. The credential this flow ultimately hands back to the CLI is a
 // completely ordinary auth.Token, minted via the same TokenStore.
@@ -55,17 +55,17 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/tenancy"
+	"github.com/therealgambo/kurra/internal/tenancy"
 )
 
 const (
-	// terraformOAuthClientID is the client_id cachegate's discovery
+	// terraformOAuthClientID is the client_id kurra's discovery
 	// document advertises under login.v1.client. Terraform/OpenTofu are
 	// public clients (no client secret), so this isn't a security
 	// boundary — it's just checked for an exact match between the
 	// discovery doc, the authz request, and the token request, the same
 	// consistency check a real client performs on itself.
-	terraformOAuthClientID = "cachegate-terraform-cli"
+	terraformOAuthClientID = "kurra-terraform-cli"
 
 	// terraformOAuthCodeTTL bounds how long an issued authorization code
 	// stays exchangeable. Generous relative to a real IdP's redirect
@@ -134,10 +134,10 @@ func terraformAuthzRequestFromValues(v url.Values) (terraformAuthzRequest, error
 }
 
 // terraformValidRedirectURI reports whether raw is a plain-HTTP loopback
-// URL on cachegate's advertised port range — what the CLI's own temporary
+// URL on kurra's advertised port range — what the CLI's own temporary
 // redirect listener actually binds to. Enforced server-side, not just
 // advertised in discovery: without this check, a page could send a user to
-// cachegate's authz endpoint with an attacker-controlled redirect_uri and
+// kurra's authz endpoint with an attacker-controlled redirect_uri and
 // walk off with the authorization code once the human authorizes it.
 func terraformValidRedirectURI(raw string) bool {
 	u, err := url.Parse(raw)
@@ -163,7 +163,7 @@ func terraformValidRedirectURI(raw string) bool {
 //
 // @Summary		Terraform CLI login form
 // @Description	https://developer.hashicorp.com/terraform/internals/login-protocol.
-// @Description	Renders an HTML form asking for an existing cachegate API token — see
+// @Description	Renders an HTML form asking for an existing kurra API token — see
 // @Description	this file's package doc for why (no session-based human login exists).
 // @Description	Not behind auth: this endpoint *is* the login step.
 // @Tags			terraform
@@ -187,13 +187,13 @@ func terraformAuthzHandler(c *gin.Context) {
 
 // terraformAuthzApproveHandler serves POST /oauth/terraform/authz — the
 // form terraformAuthzHandler rendered posts back here. Verifies the pasted
-// cachegate token identifies the human (see this file's package doc for
-// why that's the bridge cachegate uses in place of a real session login),
+// kurra token identifies the human (see this file's package doc for
+// why that's the bridge kurra uses in place of a real session login),
 // then redirects back to the CLI's loopback listener with a freshly signed
 // authorization code.
 //
 // @Summary		Terraform CLI login approval
-// @Description	Verifies the pasted cachegate token, then redirects to the CLI's loopback
+// @Description	Verifies the pasted kurra token, then redirects to the CLI's loopback
 // @Description	listener with a freshly signed authorization code.
 // @Tags			terraform
 // @Accept			application/x-www-form-urlencoded
@@ -202,7 +202,7 @@ func terraformAuthzHandler(c *gin.Context) {
 // @Param			client_id				formData	string	true	"Must match the discovery document's login.v1.client"
 // @Param			code_challenge			formData	string	true	"PKCE S256 challenge"
 // @Param			code_challenge_method	formData	string	true	"Must be S256"
-// @Param			token					formData	string	true	"An existing cachegate API token"
+// @Param			token					formData	string	true	"An existing kurra API token"
 // @Success		303	"redirects to redirect_uri with ?code=...&state=..."
 // @Failure		400	{string}	string	"invalid login request or malformed form"
 // @Router			/oauth/terraform/authz [post]
@@ -221,7 +221,7 @@ func terraformAuthzApproveHandler(deps Deps) gin.HandlerFunc {
 		token := c.Request.PostFormValue("token")
 		principal, err := deps.Tokens.VerifyToken(c.Request.Context(), token)
 		if err != nil {
-			renderTerraformAuthzForm(c, req, "That token wasn't recognized — paste a valid cachegate API token.")
+			renderTerraformAuthzForm(c, req, "That token wasn't recognized — paste a valid kurra API token.")
 			return
 		}
 
@@ -253,14 +253,14 @@ func terraformAuthzApproveHandler(deps Deps) gin.HandlerFunc {
 // terraformAuthzTemplate renders the human-facing side of the bridge this
 // file's package doc describes. html/template (not text/template or raw
 // fmt.Sprintf) matters here specifically: RedirectURI/State/ClientID/
-// CodeChallenge all come straight from the query string of a link cachegate
+// CodeChallenge all come straight from the query string of a link kurra
 // doesn't control, so they're attacker-influenceable — html/template's
 // contextual escaping is what keeps a crafted state or redirect_uri from
 // breaking out of its attribute and injecting script.
 var terraformAuthzTemplate = template.Must(template.New("terraform-authz").Parse(`<!doctype html>
 <html>
 <head>
-<title>cachegate — CLI login</title>
+<title>kurra — CLI login</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:28rem;margin:4rem auto;padding:0 1.25rem;color:#1a1a1a}
@@ -272,8 +272,8 @@ button{padding:.6rem 1.75rem;font-size:1rem;cursor:pointer}
 </style>
 </head>
 <body>
-<h1>Sign in to cachegate</h1>
-<p>A CLI on this machine (client "{{.ClientID}}") is requesting a cachegate
+<h1>Sign in to kurra</h1>
+<p>A CLI on this machine (client "{{.ClientID}}") is requesting a kurra
 access token.</p>
 {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
 <form method="POST" action="/oauth/terraform/authz">
@@ -282,7 +282,7 @@ access token.</p>
 <input type="hidden" name="client_id" value="{{.ClientID}}">
 <input type="hidden" name="code_challenge" value="{{.CodeChallenge}}">
 <input type="hidden" name="code_challenge_method" value="{{.CodeChallengeMethod}}">
-<label for="token">cachegate API token</label>
+<label for="token">kurra API token</label>
 <input type="password" id="token" name="token" placeholder="cg_..." autofocus required>
 <p class="hint">The token issued to the CLI will carry the same
 tenant/project/role as whatever token you paste here — it's a new,
@@ -308,7 +308,7 @@ func renderTerraformAuthzForm(c *gin.Context, req terraformAuthzRequest, errMsg 
 
 // terraformTokenHandler serves POST /oauth/terraform/token: exchanges a
 // code minted a moment earlier by terraformAuthzApproveHandler for a brand
-// new cachegate token, which the CLI stores in credentials.tfrc.json and
+// new kurra token, which the CLI stores in credentials.tfrc.json and
 // sends as `Authorization: Bearer` on every subsequent request
 // (withTerraformAuth). Errors follow RFC 6749 §5.2's {"error": "..."}
 // shape, since that's the form a real OAuth client's error reporting
@@ -316,7 +316,7 @@ func renderTerraformAuthzForm(c *gin.Context, req terraformAuthzRequest, errMsg 
 //
 // @Summary		Terraform CLI token exchange
 // @Description	RFC 6749 §4.1.3 token exchange: consumes the single-use code minted by
-// @Description	the approval step above and mints a brand new, ordinary cachegate token
+// @Description	the approval step above and mints a brand new, ordinary kurra token
 // @Description	(listable/revocable through the admin API like any other).
 // @Tags			terraform
 // @Accept			application/x-www-form-urlencoded
@@ -484,7 +484,7 @@ var (
 )
 
 // SetTerraformOAuthSigningKey sets the key that signs/verifies the login
-// flow's authorization codes. Call once at startup — cmd/cachegate derives
+// flow's authorization codes. Call once at startup — cmd/kurra derives
 // it from config.URLSigningKey, domain-separated from
 // registry/terraform.SetSigningKey's archive-URL key (different sha256
 // input) so the two purposes never share key material even though both
@@ -492,7 +492,7 @@ var (
 // random-per-process-if-unset posture as every other signing/encryption
 // key in this codebase (see the architecture doc): fine for a single
 // instance, but a highly-available deployment must set
-// CACHEGATE_URL_SIGNING_KEY so every instance derives the same key, or a
+// KURRA_URL_SIGNING_KEY so every instance derives the same key, or a
 // token exchange landing on a different instance than the one that issued
 // the code fails signature verification.
 func SetTerraformOAuthSigningKey(key []byte) {

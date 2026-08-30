@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/therealgambo/cachegate/internal/org"
+	"github.com/therealgambo/kurra/internal/org"
 )
 
 // ErrNotFound is returned by Store lookups when the requested row doesn't

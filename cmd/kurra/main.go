@@ -1,8 +1,8 @@
-// Command cachegate runs the cachegate API server. See the architecture doc.
+// Command kurra runs the kurra API server. See the architecture doc.
 //
-// @title						cachegate API
+// @title						kurra API
 // @version					1.0
-// @description				Caching gateway for package registries. This spec covers cachegate's own
+// @description				Caching gateway for package registries. This spec covers kurra's own
 // @description				admin API (/api/v1/...) plus the ecosystem pull-through routes it exposes
 // @description				for npm/PyPI/NuGet/Go/Cargo/Maven/Terraform — see the architecture doc for
 // @description				what's deliberately left out (OCI/Docker and Helm registry protocol
@@ -12,7 +12,7 @@
 // @securityDefinitions.apikey	BearerAuth
 // @in							header
 // @name						Authorization
-// @description				`Bearer <token>` — cachegate's own API token, minted via the admin API.
+// @description				`Bearer <token>` — kurra's own API token, minted via the admin API.
 // @securityDefinitions.basic	BasicAuth
 // @description				HTTP Basic; the token goes in the password field, no username required.
 // @description				What pip/Maven send — see internal/api/auth_middleware.go.
@@ -33,49 +33,49 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
-	_ "github.com/therealgambo/cachegate/docs/openapi" // registers the spec /docs serves — see make openapi-gen
-	"github.com/therealgambo/cachegate/internal/api"
-	"github.com/therealgambo/cachegate/internal/auth"
-	authpg "github.com/therealgambo/cachegate/internal/auth/postgres"
-	"github.com/therealgambo/cachegate/internal/bucket"
-	bucketpg "github.com/therealgambo/cachegate/internal/bucket/postgres"
-	"github.com/therealgambo/cachegate/internal/cache"
-	"github.com/therealgambo/cachegate/internal/config"
-	"github.com/therealgambo/cachegate/internal/credential"
-	credentialpg "github.com/therealgambo/cachegate/internal/credential/postgres"
-	"github.com/therealgambo/cachegate/internal/db"
-	helmchartpg "github.com/therealgambo/cachegate/internal/helmchart/postgres"
-	helmregistrypg "github.com/therealgambo/cachegate/internal/helmregistry/postgres"
-	manifesttagpg "github.com/therealgambo/cachegate/internal/manifesttag/postgres"
-	npmpackagepg "github.com/therealgambo/cachegate/internal/npmpackage/postgres"
-	"github.com/therealgambo/cachegate/internal/org"
-	orgpg "github.com/therealgambo/cachegate/internal/org/postgres"
-	"github.com/therealgambo/cachegate/internal/quota"
-	"github.com/therealgambo/cachegate/internal/ratelimit"
-	valkeyrl "github.com/therealgambo/cachegate/internal/ratelimit/valkey"
-	"github.com/therealgambo/cachegate/internal/registry"
-	"github.com/therealgambo/cachegate/internal/registry/cargo"
-	"github.com/therealgambo/cachegate/internal/registry/gomod"
-	"github.com/therealgambo/cachegate/internal/registry/maven"
-	"github.com/therealgambo/cachegate/internal/registry/npm"
-	"github.com/therealgambo/cachegate/internal/registry/nuget"
-	"github.com/therealgambo/cachegate/internal/registry/pypi"
-	"github.com/therealgambo/cachegate/internal/registry/terraform"
-	"github.com/therealgambo/cachegate/internal/storage"
-	"github.com/therealgambo/cachegate/internal/storage/localfs"
-	storages3 "github.com/therealgambo/cachegate/internal/storage/s3"
-	"github.com/therealgambo/cachegate/internal/tenancy"
-	tenancypg "github.com/therealgambo/cachegate/internal/tenancy/postgres"
-	upstreampg "github.com/therealgambo/cachegate/internal/upstream/postgres"
-	usagepg "github.com/therealgambo/cachegate/internal/usage/postgres"
+	_ "github.com/therealgambo/kurra/docs/openapi" // registers the spec /docs serves — see make openapi-gen
+	"github.com/therealgambo/kurra/internal/api"
+	"github.com/therealgambo/kurra/internal/auth"
+	authpg "github.com/therealgambo/kurra/internal/auth/postgres"
+	"github.com/therealgambo/kurra/internal/bucket"
+	bucketpg "github.com/therealgambo/kurra/internal/bucket/postgres"
+	"github.com/therealgambo/kurra/internal/cache"
+	"github.com/therealgambo/kurra/internal/config"
+	"github.com/therealgambo/kurra/internal/credential"
+	credentialpg "github.com/therealgambo/kurra/internal/credential/postgres"
+	"github.com/therealgambo/kurra/internal/db"
+	helmchartpg "github.com/therealgambo/kurra/internal/helmchart/postgres"
+	helmregistrypg "github.com/therealgambo/kurra/internal/helmregistry/postgres"
+	manifesttagpg "github.com/therealgambo/kurra/internal/manifesttag/postgres"
+	npmpackagepg "github.com/therealgambo/kurra/internal/npmpackage/postgres"
+	"github.com/therealgambo/kurra/internal/org"
+	orgpg "github.com/therealgambo/kurra/internal/org/postgres"
+	"github.com/therealgambo/kurra/internal/quota"
+	"github.com/therealgambo/kurra/internal/ratelimit"
+	valkeyrl "github.com/therealgambo/kurra/internal/ratelimit/valkey"
+	"github.com/therealgambo/kurra/internal/registry"
+	"github.com/therealgambo/kurra/internal/registry/cargo"
+	"github.com/therealgambo/kurra/internal/registry/gomod"
+	"github.com/therealgambo/kurra/internal/registry/maven"
+	"github.com/therealgambo/kurra/internal/registry/npm"
+	"github.com/therealgambo/kurra/internal/registry/nuget"
+	"github.com/therealgambo/kurra/internal/registry/pypi"
+	"github.com/therealgambo/kurra/internal/registry/terraform"
+	"github.com/therealgambo/kurra/internal/storage"
+	"github.com/therealgambo/kurra/internal/storage/localfs"
+	storages3 "github.com/therealgambo/kurra/internal/storage/s3"
+	"github.com/therealgambo/kurra/internal/tenancy"
+	tenancypg "github.com/therealgambo/kurra/internal/tenancy/postgres"
+	upstreampg "github.com/therealgambo/kurra/internal/upstream/postgres"
+	usagepg "github.com/therealgambo/kurra/internal/usage/postgres"
 )
 
 // shutdownTimeout bounds how long a SIGINT/SIGTERM waits for in-flight
 // requests to drain before the listener is forced closed. Comfortably
-// above any single upstream fetch cachegate itself is likely to be
+// above any single upstream fetch kurra itself is likely to be
 // mid-way through (see internal/cache's rate limiter/timeouts), short
 // enough that an orchestrator's own termination grace period (Kubernetes'
-// default is 30s) doesn't get eaten entirely by cachegate waiting on its
+// default is 30s) doesn't get eaten entirely by kurra waiting on its
 // own drain.
 const shutdownTimeout = 20 * time.Second
 
@@ -107,7 +107,7 @@ func main() {
 	}
 
 	// The deployment-default blob store: S3-compatible (local minio, or a
-	// single self-hosted bucket) if CACHEGATE_S3_BUCKET is set, localfs
+	// single self-hosted bucket) if KURRA_S3_BUCKET is set, localfs
 	// otherwise — unchanged from before storage/s3 existed. A tenant with
 	// their own bucket configured (see internal/bucket) uses that
 	// instead, resolved per request; this is only what's used when a
@@ -165,7 +165,7 @@ func main() {
 		oauthKey := sha256.Sum256([]byte(cfg.URLSigningKey + ":terraform-oauth"))
 		api.SetTerraformOAuthSigningKey(oauthKey[:])
 	} else {
-		slog.Warn("CACHEGATE_URL_SIGNING_KEY not set — using a random per-process key; " +
+		slog.Warn("KURRA_URL_SIGNING_KEY not set — using a random per-process key; " +
 			"fine for a single instance, but multiple instances behind a load balancer " +
 			"won't be able to verify URLs issued by each other")
 	}
@@ -174,7 +174,7 @@ func main() {
 		key := sha256.Sum256([]byte(cfg.CredentialEncryptionKey))
 		credential.SetEncryptionKey(key[:])
 	} else {
-		slog.Warn("CACHEGATE_CREDENTIAL_ENCRYPTION_KEY not set — using a random per-process key; " +
+		slog.Warn("KURRA_CREDENTIAL_ENCRYPTION_KEY not set — using a random per-process key; " +
 			"fine for a single instance, but multiple instances behind a load balancer " +
 			"won't be able to decrypt each other's stored upstream credentials")
 	}
@@ -192,7 +192,7 @@ func main() {
 	npmPackageStore := npmpackagepg.New(database)
 
 	// Rate limiting: in-process by default, or Valkey-shared across every
-	// HA replica if CACHEGATE_VALKEY_ADDR is set — see
+	// HA replica if KURRA_VALKEY_ADDR is set — see
 	// the Docker Hub rate-limit design. One Valkey Limiter instance
 	// (one connection pool) backs both the upstream and tenant token
 	// buckets, kept out of each other's way by ratelimit.Prefixed rather
@@ -234,7 +234,7 @@ func main() {
 
 		slog.Info("rate limiting backed by Valkey — shared across HA replicas", "addr", cfg.ValkeyAddr)
 	} else {
-		slog.Info("rate limiting is in-process only (CACHEGATE_VALKEY_ADDR not set) — each replica enforces its own view")
+		slog.Info("rate limiting is in-process only (KURRA_VALKEY_ADDR not set) — each replica enforces its own view")
 	}
 
 	gateway := cache.New(reg, store, upstreamOpt)
@@ -248,8 +248,8 @@ func main() {
 	gateway.Settings = tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
 
 	// A tenant's own S3 bucket (internal/bucket), reached via STS
-	// AssumeRole, is only resolved when CACHEGATE_AWS_ASSUMER_ROLE_ARN is
-	// set — this is cachegate's own AWS identity, needed before it can
+	// AssumeRole, is only resolved when KURRA_AWS_ASSUMER_ROLE_ARN is
+	// set — this is kurra's own AWS identity, needed before it can
 	// assume anything into a tenant's account. Unset (the default) means
 	// every tenant uses the shared store constructed above, unchanged
 	// from before internal/bucket existed.
@@ -302,7 +302,7 @@ func main() {
 	// request whose Host matches a tenant-configured OCI upstream is
 	// served the distribution-spec API directly; everything else falls
 	// through to api.NewRouter. One listener, one TLS cert — except when
-	// CACHEGATE_OCI_ADDR is set (see Config.OCIAddr's doc comment): then
+	// KURRA_OCI_ADDR is set (see Config.OCIAddr's doc comment): then
 	// OCI dispatch belongs solely to the dedicated ociServer built below,
 	// and this listener must skip it entirely. NewHostRouter matches on
 	// Host header alone, port stripped — if this listener kept applying
@@ -317,9 +317,9 @@ func main() {
 
 	tlsEnabled := cfg.TLSCertFile != "" && cfg.TLSKeyFile != ""
 	server := &http.Server{Addr: cfg.Addr, Handler: router, ReadHeaderTimeout: readHeaderTimeout}
-	serveErr := startServer(server, "cachegate", cfg.Environment, tlsEnabled, cfg.TLSCertFile, cfg.TLSKeyFile)
+	serveErr := startServer(server, "kurra", cfg.Environment, tlsEnabled, cfg.TLSCertFile, cfg.TLSKeyFile)
 
-	// ociServer/ociServeErr stay nil unless CACHEGATE_OCI_ADDR is set — see
+	// ociServer/ociServeErr stay nil unless KURRA_OCI_ADDR is set — see
 	// Config.OCIAddr's doc comment. No non-OCI fallback: this listener's
 	// only job is the distribution-spec API, always plain HTTP.
 	var ociServer *http.Server
@@ -327,7 +327,7 @@ func main() {
 	if cfg.OCIAddr != "" {
 		ociRouter := api.NewHostRouter(deps, http.NotFoundHandler())
 		ociServer = &http.Server{Addr: cfg.OCIAddr, Handler: ociRouter, ReadHeaderTimeout: readHeaderTimeout}
-		ociServeErr = startServer(ociServer, "cachegate-oci", cfg.Environment, false, "", "")
+		ociServeErr = startServer(ociServer, "kurra-oci", cfg.Environment, false, "", "")
 	}
 
 	select {
@@ -349,7 +349,7 @@ func main() {
 			slog.Error("graceful shutdown timed out, forcing remaining connections closed", "err", err)
 			server.Close()
 		} else {
-			slog.Info("cachegate stopped cleanly")
+			slog.Info("kurra stopped cleanly")
 		}
 		<-serveErr // wait for the ListenAndServe(TLS) goroutine to actually return
 

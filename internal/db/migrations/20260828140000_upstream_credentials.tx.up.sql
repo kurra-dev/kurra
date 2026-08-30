@@ -1,10 +1,10 @@
--- Tenant-supplied credentials cachegate attaches to outbound upstream
+-- Tenant-supplied credentials kurra attaches to outbound upstream
 -- fetches, instead of always fetching anonymously. One row per
 -- (tenant, ecosystem) for the 8 fixed-upstream ecosystems (upstream_id
 -- NULL), or one row per tenant-configured OCI upstream (upstream_id set)
 -- since internal/upstream already models multiple registries per tenant
 -- there. secret_ciphertext is AES-256-GCM (internal/credential's
--- Seal/Open) — cachegate's first *reversible* secret; every other secret
+-- Seal/Open) — kurra's first *reversible* secret; every other secret
 -- (auth.Token) is one-way hashed, but an outbound credential has to be
 -- presentable to the upstream again. See the architecture doc.
 CREATE TABLE upstream_credentials (

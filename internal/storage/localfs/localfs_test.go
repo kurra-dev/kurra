@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/therealgambo/cachegate/internal/storage"
+	"github.com/therealgambo/kurra/internal/storage"
 )
 
 func TestStore_PutGetExists_RoundTrip(t *testing.T) {

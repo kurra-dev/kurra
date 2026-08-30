@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Throwaway pom.xml for a real `mvn` client, pointing the "cachegate"
+  Throwaway pom.xml for a real `mvn` client, pointing the "kurra"
   repository (credentials in settings.xml) at the mirrored layout. See
   README.md — this hasn't actually been run against `mvn`.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
-  <groupId>dev.cachegate</groupId>
+  <groupId>dev.kurra</groupId>
   <artifactId>maven-cache-test</artifactId>
   <version>1.0.0</version>
   <packaging>pom</packaging>
 
   <repositories>
     <repository>
-      <id>cachegate</id>
+      <id>kurra</id>
       <url>http://localhost:8080/maven/</url>
     </repository>
   </repositories>

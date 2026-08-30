@@ -25,7 +25,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 
-	"github.com/therealgambo/cachegate/internal/storage"
+	"github.com/therealgambo/kurra/internal/storage"
 )
 
 // defaultPresignTTL applies when a Config/AssumeRoleConfig leaves
@@ -73,7 +73,7 @@ func New(ctx context.Context, cfg Config) (*Store, error) {
 }
 
 // AssumeRoleConfig is one tenant's cross-account bucket, reached by
-// assuming RoleARN (from STSClient's own identity — cachegate's own AWS
+// assuming RoleARN (from STSClient's own identity — kurra's own AWS
 // compute identity) using ExternalID — see internal/bucket.
 type AssumeRoleConfig struct {
 	Bucket, Region, RoleARN, ExternalID string
@@ -95,7 +95,7 @@ type AssumeRoleConfig struct {
 func NewAssumeRole(cfg AssumeRoleConfig) *Store {
 	provider := aws.NewCredentialsCache(stscreds.NewAssumeRoleProvider(cfg.STSClient, cfg.RoleARN, func(o *stscreds.AssumeRoleOptions) {
 		o.ExternalID = aws.String(cfg.ExternalID)
-		o.RoleSessionName = "cachegate"
+		o.RoleSessionName = "kurra"
 	}))
 	return newStore(cfg.Bucket, cfg.Region, "", cfg.ForcePathStyle, provider, cfg.PresignTTL)
 }
@@ -251,7 +251,7 @@ func (s *Store) PresignGet(ctx context.Context, key string, ttl time.Duration) (
 // PresignPut implements storage.Presigner. When sha256Hex is non-empty,
 // the presigned request is bound to that checksum via S3's own
 // server-side checksum enforcement (SHA-256), so a mismatched upload is
-// rejected by the bucket itself — cachegate never reads the bytes back to
+// rejected by the bucket itself — kurra never reads the bytes back to
 // verify them, which would erase the egress savings presigning exists
 // for.
 func (s *Store) PresignPut(ctx context.Context, key string, ttl time.Duration, sha256Hex string) (string, error) {

@@ -15,9 +15,9 @@ Unlike npm/PyPI/etc., OCI has no single canonical upstream — Docker Hub,
 `ghcr.io`, a private ECR are all equally valid. So a *tenant* configures
 each upstream explicitly (`internal/upstream`, `POST .../upstreams` with
 `"ecosystem":"docker"`), each on its own hostname, matched exactly against
-the request's `Host` header on cachegate's one shared listener
+the request's `Host` header on kurra's one shared listener
 (`internal/api.NewHostRouter`). That configured set is also the
-allowlist — cachegate will never fetch from a host that isn't one of
+allowlist — kurra will never fetch from a host that isn't one of
 them (an earlier revision took the registry host from the request path
 itself, an SSRF hole; see the architecture doc).
 
@@ -31,9 +31,9 @@ itself, an SSRF hole; see the architecture doc).
 - Real distribution-spec `WWW-Authenticate: Bearer` challenge + `/v2/
   token` exchange — verified live against a real `docker login`/`docker
   pull`/`docker push` (`make dev-up`'s local stack, and the standalone
-  `tests/docker/example/run.sh`). That's cachegate's *inbound* side, as a
+  `tests/docker/example/run.sh`). That's kurra's *inbound* side, as a
   registry to `docker`/`helm` clients.
-- **cachegate's own *outbound* fetch now runs the same challenge-response
+- **kurra's own *outbound* fetch now runs the same challenge-response
   flow against the real upstream** (`registry/oci.Adapter.fetch`): a 401
   with a `WWW-Authenticate: Bearer` challenge is followed to the
   challenge's realm for a token — anonymous when no tenant credential is
@@ -45,12 +45,12 @@ itself, an SSRF hole; see the architecture doc).
   `registry-1.docker.io` for an anonymous public-image manifest fetch.
 - Monolithic blob push + digest-addressed manifest push, gated
   `RoleMember`+, with a 307 redirect straight to a tenant's own bucket
-  when one is configured (cachegate's own process never streams that
+  when one is configured (kurra's own process never streams that
   blob's bytes).
 - **Docker Hub rate-limit awareness**: `RateLimit-Limit`/
   `RateLimit-Remaining`/`Retry-After` headers on every Docker Hub
   response are parsed and stored per tenant+upstream
-  (`internal/quota`); once a tenant is known to be exhausted, cachegate
+  (`internal/quota`); once a tenant is known to be exhausted, kurra
   fails fast *before* calling upstream again, instead of finding out via
   another 429. Ground truth from Docker Hub itself, a supplement to (not
   a replacement for) the predictive per-upstream token bucket. See
@@ -68,7 +68,7 @@ itself, an SSRF hole; see the architecture doc).
 
 - **Push is monolithic-only and digest-addressed-manifest-only.**
   Chunked upload's `PATCH` byte-range semantics don't map onto S3
-  multipart; tag-addressed manifest push would need cachegate to become
+  multipart; tag-addressed manifest push would need kurra to become
   the origin of truth for a tag→digest mapping it has no equivalent of
   for a mirror (a pulled tag defers resolution live to the real
   upstream — a pushed tag has no upstream to defer to). Confirmed live:

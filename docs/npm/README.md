@@ -2,7 +2,7 @@
 
 Two things live on the same `/npm/` route: a pull-through cache in front
 of `registry.npmjs.org` (or a tenant's own configured private registry),
-and a tenant's own published packages, which cachegate hosts outright.
+and a tenant's own published packages, which kurra hosts outright.
 Every request checks the tenant-published side first
 (`internal/npmpackage`) and falls through to the mirror only if no
 package by that name has been published — the two never collide by
@@ -20,7 +20,7 @@ mirror's metadata document, and handling `npm publish`/`deprecate`/
 A package's mirror metadata document (`GET /npm/{pkg}`) is mutable — npm
 can publish a new version to it at any time — so it's fetched from
 upstream fresh on every request (conditionally, via `ETag`), with each
-version's `dist.tarball` URL rewritten to point back at cachegate instead
+version's `dist.tarball` URL rewritten to point back at kurra instead
 of the real registry (otherwise a client would fetch the tarball directly
 and bypass the cache entirely). A mirrored tarball itself (`GET
 /npm/{pkg}/-/{file}`) is immutable once published, so it's cached —
@@ -118,7 +118,7 @@ request shape — verified against real npm 11:
 - Either way, npm CLI **also** sends `DELETE
   {pkg}/-/{tarball-filename}/-rev/{rev}` against the removed version's
   own tarball attachment path, as a follow-up. The version (and its
-  tarball) are already gone by the time this arrives — cachegate just
+  tarball) are already gone by the time this arrives — kurra just
   acknowledges it (`isNpmUnpublishAttachmentPath`).
 
 None of this is documented anywhere in npm's own registry API docs; it

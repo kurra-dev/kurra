@@ -71,12 +71,12 @@ type Adapter interface {
 	Fetch(ctx context.Context, a Artifact) (io.ReadCloser, error)
 }
 
-// Credential is a tenant-supplied outbound auth cachegate attaches to an
+// Credential is a tenant-supplied outbound auth kurra attaches to an
 // upstream fetch instead of always fetching anonymously — see
 // internal/credential. Deliberately generic rather than one shape per
 // ecosystem: a tenant's own upstream (e.g. a private registry mirroring
 // npm) might expect a different scheme than the public one does, so the
-// tenant picks Scheme when configuring the credential rather than cachegate
+// tenant picks Scheme when configuring the credential rather than kurra
 // assuming "the" convention for that ecosystem.
 type Credential struct {
 	// Scheme is "bearer", "basic", or "raw" — see ApplyCredential.
@@ -122,7 +122,7 @@ type CredentialedAdapter interface {
 type MetadataResult struct {
 	// StatusCode is upstream's own response status. Non-200s (a 404 for
 	// an unknown package, say) are returned here rather than as an error
-	// — cachegate has no opinion on what they should look like beyond
+	// — kurra has no opinion on what they should look like beyond
 	// relaying them, matching how the metadata proxy handled them before
 	// this existed.
 	StatusCode int

@@ -11,7 +11,7 @@ a pull with the Docker Hub quota short-circuit, and a push.
 ```mermaid
 sequenceDiagram
     participant Docker as docker CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant GW as cache.Gateway
     participant Q as quota.Store (Valkey or in-memory)
     participant Up as Docker Hub
@@ -42,7 +42,7 @@ it, same as Helm's mirror blob path.
 ```mermaid
 sequenceDiagram
     participant Docker as docker CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant St as storage / tenant bucket
 
     Docker->>CG: POST /v2/library/alpine/blobs/uploads/
@@ -53,7 +53,7 @@ sequenceDiagram
         CG-->>Docker: 307 Location: <presigned bucket URL>
         Note over Docker,St: client replays the PUT body against the bucket directly — not yet verified against every real client's HTTP stack
     else
-        CG->>St: cachegate reads + verifies the digest itself, then writes
+        CG->>St: kurra reads + verifies the digest itself, then writes
     end
     CG-->>Docker: 201
 

@@ -96,7 +96,7 @@ func checkTenantRateLimit(c *gin.Context, deps Deps, tenantID string) (ok bool, 
 // X-RateLimit-Limit/-Remaining headers, then aborts the chain. No shared
 // JSON error-response helper exists anywhere in this package — this
 // follows the repo's existing plain-text-error convention (c.String).
-// No 429/Retry-After precedent existed in cachegate before this; this is
+// No 429/Retry-After precedent existed in kurra before this; this is
 // what sets it — X-RateLimit-* over the newer no-prefix RateLimit-* draft,
 // since it's the more widely recognized convention among client tooling.
 func writeRateLimited(c *gin.Context, retryAfter time.Duration, limit, remaining int) {

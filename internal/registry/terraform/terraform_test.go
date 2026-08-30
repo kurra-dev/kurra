@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/therealgambo/cachegate/internal/registry"
+	"github.com/therealgambo/kurra/internal/registry"
 )
 
 func TestEncodeDecodeUpstreamURL_RoundTrip(t *testing.T) {
@@ -45,7 +45,7 @@ func TestDecodeUpstreamURL_InvalidEncoding(t *testing.T) {
 // TestDecodeUpstreamURL_RejectsClientCraftedURL is the actual SSRF
 // regression test: a URL a client base64-encoded itself, with no valid
 // signature attached, must never be accepted — otherwise any holder of a
-// valid API token could make cachegate fetch (and cache) an arbitrary
+// valid API token could make kurra fetch (and cache) an arbitrary
 // URL, including an internal address, by hitting the archive route
 // directly instead of going through the versions/download-metadata flow
 // that's supposed to be the only source of a real encoded value.

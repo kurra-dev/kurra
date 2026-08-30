@@ -10,7 +10,7 @@ path contains a `/-/` tarball segment.
 ```mermaid
 sequenceDiagram
     participant Npm as npm CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant TS as auth.TokenStore
     participant GW as cache.Gateway
     participant Up as registry.npmjs.org
@@ -34,7 +34,7 @@ sequenceDiagram
         GW->>GW: cache the new ETag+body
         GW-->>CG: fresh body
     end
-    CG->>CG: rewrite every version's dist.tarball -> cachegate URL
+    CG->>CG: rewrite every version's dist.tarball -> kurra URL
     CG-->>Npm: 200 rewritten metadata
 
     Npm->>CG: GET /npm/left-pad/-/left-pad-1.3.0.tgz (Bearer <token>)
@@ -67,7 +67,7 @@ tenant's own configured `npm_upstream_url`. See [README.md](README.md).
 ```mermaid
 sequenceDiagram
     participant Npm as npm CLI
-    participant CG as cachegate
+    participant CG as kurra
     participant NP as npmpackage.Store
     participant ST as storage.Store
 

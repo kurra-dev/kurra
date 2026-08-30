@@ -3,7 +3,7 @@
 ```mermaid
 sequenceDiagram
     participant Mvn as mvn / wagon-http
-    participant CG as cachegate
+    participant CG as kurra
     participant TS as auth.TokenStore
     participant GW as cache.Gateway
     participant Up as repo1.maven.org

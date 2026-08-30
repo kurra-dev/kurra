@@ -5,9 +5,9 @@ import (
 	"io"
 	"time"
 
-	"github.com/therealgambo/cachegate/internal/auth"
-	"github.com/therealgambo/cachegate/internal/registry"
-	"github.com/therealgambo/cachegate/internal/storage"
+	"github.com/therealgambo/kurra/internal/auth"
+	"github.com/therealgambo/kurra/internal/registry"
+	"github.com/therealgambo/kurra/internal/storage"
 )
 
 // PresignGet returns a presigned GET URL for art if it is already cached
@@ -51,7 +51,7 @@ func (g *Gateway) PresignPut(ctx context.Context, principal auth.Principal, art 
 
 // PutDirect writes r to storage under art's key for principal's tenant,
 // bypassing the upstream-fetch path — used when the resolved store can't
-// presign (localfs, or a tenant with no bucket) and cachegate must accept
+// presign (localfs, or a tenant with no bucket) and kurra must accept
 // an upload body itself.
 func (g *Gateway) PutDirect(ctx context.Context, principal auth.Principal, art registry.Artifact, r io.Reader) (int64, error) {
 	store := g.storageFor(ctx, principal.TenantID)

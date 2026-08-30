@@ -8,11 +8,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/cachegate/internal/cache"
-	"github.com/therealgambo/cachegate/internal/registry"
-	gomodreg "github.com/therealgambo/cachegate/internal/registry/gomod"
-	"github.com/therealgambo/cachegate/internal/storage/localfs"
-	"github.com/therealgambo/cachegate/internal/usage"
+	"github.com/therealgambo/kurra/internal/cache"
+	"github.com/therealgambo/kurra/internal/registry"
+	gomodreg "github.com/therealgambo/kurra/internal/registry/gomod"
+	"github.com/therealgambo/kurra/internal/storage/localfs"
+	"github.com/therealgambo/kurra/internal/usage"
 )
 
 // gomodFakeUsageStore discards RecordRequest calls; only this is exercised

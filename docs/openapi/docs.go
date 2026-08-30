@@ -151,7 +151,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_cachegate_internal_tenancy.Tenant"
+                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_tenancy.Tenant"
                         }
                     },
                     "400": {
@@ -327,7 +327,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/github_com_therealgambo_cachegate_internal_credential.Credential"
+                                "$ref": "#/definitions/github_com_therealgambo_kurra_internal_credential.Credential"
                             }
                         }
                     },
@@ -372,7 +372,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_cachegate_internal_credential.Credential"
+                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_credential.Credential"
                         }
                     },
                     "400": {
@@ -668,7 +668,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/github_com_therealgambo_cachegate_internal_helmchart.Chart"
+                                "$ref": "#/definitions/github_com_therealgambo_kurra_internal_helmchart.Chart"
                             }
                         }
                     },
@@ -727,7 +727,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_cachegate_internal_helmchart.Chart"
+                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_helmchart.Chart"
                         }
                     },
                     "400": {
@@ -785,7 +785,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_cachegate_internal_tenancy.Project"
+                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_tenancy.Project"
                         }
                     },
                     "400": {
@@ -922,7 +922,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_cachegate_internal_auth.Token"
+                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_auth.Token"
                         }
                     },
                     "400": {
@@ -1008,7 +1008,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/github_com_therealgambo_cachegate_internal_upstream.Upstream"
+                                "$ref": "#/definitions/github_com_therealgambo_kurra_internal_upstream.Upstream"
                             }
                         }
                     },
@@ -1053,7 +1053,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_cachegate_internal_upstream.Upstream"
+                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_upstream.Upstream"
                         }
                     },
                     "400": {
@@ -1149,7 +1149,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_cachegate_internal_usage.Counters"
+                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_usage.Counters"
                         }
                     },
                     "500": {
@@ -1211,7 +1211,7 @@ const docTemplate = `{
                         "BasicAuth": []
                     }
                 ],
-                "description": "Served on the tenant-configured virtual Helm registry's own hostname\n(Host-header dispatched — see NewHostRouter), not on cachegate's own\nhost. May 307-redirect to a presigned storage URL instead of streaming.",
+                "description": "Served on the tenant-configured virtual Helm registry's own hostname\n(Host-header dispatched — see NewHostRouter), not on kurra's own\nhost. May 307-redirect to a presigned storage URL instead of streaming.",
                 "tags": [
                     "helm-classic"
                 ],
@@ -1317,7 +1317,7 @@ const docTemplate = `{
                         "BasicAuth": []
                     }
                 ],
-                "description": "Served on the tenant-configured virtual Helm registry's own hostname\n(Host-header dispatched — see NewHostRouter), not on cachegate's own\nhost. What ` + "`" + `helm repo add` + "`" + `/` + "`" + `helm repo update` + "`" + ` fetch.",
+                "description": "Served on the tenant-configured virtual Helm registry's own hostname\n(Host-header dispatched — see NewHostRouter), not on kurra's own\nhost. What ` + "`" + `helm repo add` + "`" + `/` + "`" + `helm repo update` + "`" + ` fetch.",
                 "tags": [
                     "helm-classic"
                 ],
@@ -1588,7 +1588,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies api.nuget.org's v3 service index, with the\nPackageBaseAddress resource's @id rewritten to cachegate's own\nflat-container route.",
+                "description": "Live-proxies api.nuget.org's v3 service index, with the\nPackageBaseAddress resource's @id rewritten to kurra's own\nflat-container route.",
                 "tags": [
                     "nuget"
                 ],
@@ -1611,7 +1611,7 @@ const docTemplate = `{
         },
         "/oauth/terraform/authz": {
             "get": {
-                "description": "https://developer.hashicorp.com/terraform/internals/login-protocol.\nRenders an HTML form asking for an existing cachegate API token — see\nthis file's package doc for why (no session-based human login exists).\nNot behind auth: this endpoint *is* the login step.",
+                "description": "https://developer.hashicorp.com/terraform/internals/login-protocol.\nRenders an HTML form asking for an existing kurra API token — see\nthis file's package doc for why (no session-based human login exists).\nNot behind auth: this endpoint *is* the login step.",
                 "produces": [
                     "text/html"
                 ],
@@ -1672,7 +1672,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Verifies the pasted cachegate token, then redirects to the CLI's loopback\nlistener with a freshly signed authorization code.",
+                "description": "Verifies the pasted kurra token, then redirects to the CLI's loopback\nlistener with a freshly signed authorization code.",
                 "consumes": [
                     "application/x-www-form-urlencoded"
                 ],
@@ -1718,7 +1718,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "An existing cachegate API token",
+                        "description": "An existing kurra API token",
                         "name": "token",
                         "in": "formData",
                         "required": true
@@ -1739,7 +1739,7 @@ const docTemplate = `{
         },
         "/oauth/terraform/token": {
             "post": {
-                "description": "RFC 6749 §4.1.3 token exchange: consumes the single-use code minted by\nthe approval step above and mints a brand new, ordinary cachegate token\n(listable/revocable through the admin API like any other).",
+                "description": "RFC 6749 §4.1.3 token exchange: consumes the single-use code minted by\nthe approval step above and mints a brand new, ordinary kurra token\n(listable/revocable through the admin API like any other).",
                 "consumes": [
                     "application/x-www-form-urlencoded"
                 ],
@@ -1857,7 +1857,7 @@ const docTemplate = `{
                         "BasicAuth": []
                     }
                 ],
-                "description": "Live-proxies PyPI's PEP 691 JSON simple-index document for name, with\nevery file's url rewritten to cachegate's own /pypi/files/ route.",
+                "description": "Live-proxies PyPI's PEP 691 JSON simple-index document for name, with\nevery file's url rewritten to kurra's own /pypi/files/ route.",
                 "tags": [
                     "pypi"
                 ],
@@ -2011,7 +2011,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies registry.terraform.io's download endpoint: a 204 with the\nsource in X-Terraform-Get, rewritten to cachegate's own archive route\nwhen it's a single cacheable http(s) URL (see\nterraformIsCacheableModuleSource — git/hg/S3/GCS sources and\ngo-getter subdir suffixes are passed through unrewritten, a known gap).",
+                "description": "Live-proxies registry.terraform.io's download endpoint: a 204 with the\nsource in X-Terraform-Get, rewritten to kurra's own archive route\nwhen it's a single cacheable http(s) URL (see\nterraformIsCacheableModuleSource — git/hg/S3/GCS sources and\ngo-getter subdir suffixes are passed through unrewritten, a known gap).",
                 "tags": [
                     "terraform"
                 ],
@@ -2177,7 +2177,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies registry.terraform.io's download-metadata document, with\ndownload_url rewritten to cachegate's own archive route.",
+                "description": "Live-proxies registry.terraform.io's download-metadata document, with\ndownload_url rewritten to kurra's own archive route.",
                 "tags": [
                     "terraform"
                 ],
@@ -2242,7 +2242,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on cachegate's own host.",
+                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on kurra's own host.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -2261,7 +2261,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-hosted virtual Helm-OCI registry hostname\n(Host-header dispatched — see NewHostRouter) — never on cachegate's own\nhost. Mirror upstreams don't accept pushes.",
+                "description": "Served on any tenant-hosted virtual Helm-OCI registry hostname\n(Host-header dispatched — see NewHostRouter) — never on kurra's own\nhost. Mirror upstreams don't accept pushes.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -2289,7 +2289,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-hosted virtual Helm-OCI registry hostname\n(Host-header dispatched — see NewHostRouter) — never on cachegate's own\nhost. Mirror upstreams don't accept pushes.",
+                "description": "Served on any tenant-hosted virtual Helm-OCI registry hostname\n(Host-header dispatched — see NewHostRouter) — never on kurra's own\nhost. Mirror upstreams don't accept pushes.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -2331,7 +2331,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on cachegate's own host. May\n307-redirect to a presigned storage URL instead of streaming.",
+                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on kurra's own host. May\n307-redirect to a presigned storage URL instead of streaming.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -2378,7 +2378,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on cachegate's own host.",
+                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on kurra's own host.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -2420,7 +2420,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on cachegate's own host. Only\nthe tenant-hosted virtual case actually accepts a push; a mirror\nupstream is pull-through only.",
+                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on kurra's own host. Only\nthe tenant-hosted virtual case actually accepts a push; a mirror\nupstream is pull-through only.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -2464,7 +2464,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on cachegate's own host.",
+                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on kurra's own host.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -2490,7 +2490,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "github_com_therealgambo_cachegate_internal_auth.Token": {
+        "github_com_therealgambo_kurra_internal_auth.Token": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -2509,14 +2509,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "role": {
-                    "$ref": "#/definitions/github_com_therealgambo_cachegate_internal_tenancy.Role"
+                    "$ref": "#/definitions/github_com_therealgambo_kurra_internal_tenancy.Role"
                 },
                 "tenantID": {
                     "type": "string"
                 }
             }
         },
-        "github_com_therealgambo_cachegate_internal_credential.Credential": {
+        "github_com_therealgambo_kurra_internal_credential.Credential": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -2546,7 +2546,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_therealgambo_cachegate_internal_helmchart.Chart": {
+        "github_com_therealgambo_kurra_internal_helmchart.Chart": {
             "type": "object",
             "properties": {
                 "appVersion": {
@@ -2587,7 +2587,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_therealgambo_cachegate_internal_tenancy.Project": {
+        "github_com_therealgambo_kurra_internal_tenancy.Project": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -2607,7 +2607,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_therealgambo_cachegate_internal_tenancy.Role": {
+        "github_com_therealgambo_kurra_internal_tenancy.Role": {
             "type": "string",
             "enum": [
                 "admin",
@@ -2620,7 +2620,7 @@ const docTemplate = `{
                 "RoleReadOnly"
             ]
         },
-        "github_com_therealgambo_cachegate_internal_tenancy.Tenant": {
+        "github_com_therealgambo_kurra_internal_tenancy.Tenant": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -2647,7 +2647,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_therealgambo_cachegate_internal_upstream.Upstream": {
+        "github_com_therealgambo_kurra_internal_upstream.Upstream": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -2676,7 +2676,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_therealgambo_cachegate_internal_usage.Counters": {
+        "github_com_therealgambo_kurra_internal_usage.Counters": {
             "type": "object",
             "properties": {
                 "bytesServed": {
@@ -2710,7 +2710,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "externalID": {
-                    "description": "cachegate-generated; never customer-supplied — see GenerateExternalID",
+                    "description": "kurra-generated; never customer-supplied — see GenerateExternalID",
                     "type": "string"
                 },
                 "region": {
@@ -2871,7 +2871,7 @@ const docTemplate = `{
             "type": "basic"
         },
         "BearerAuth": {
-            "description": "` + "`" + `Bearer \u003ctoken\u003e` + "`" + ` — cachegate's own API token, minted via the admin API.",
+            "description": "` + "`" + `Bearer \u003ctoken\u003e` + "`" + ` — kurra's own API token, minted via the admin API.",
             "type": "apiKey",
             "name": "Authorization",
             "in": "header"
@@ -2885,7 +2885,7 @@ var SwaggerInfo = &swag.Spec{
 	Host:             "",
 	BasePath:         "/",
 	Schemes:          []string{},
-	Title:            "cachegate API",
+	Title:            "kurra API",
 	Description:      "HTTP Basic; the token goes in the password field, no username required.\nWhat pip/Maven send — see internal/api/auth_middleware.go.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,

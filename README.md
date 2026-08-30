@@ -1,6 +1,6 @@
-# cachegate
+# kurra
 
-cachegate is a SaaS platform for artifact and package/dependency management
+kurra is a SaaS platform for artifact and package/dependency management
 across modern web and software supply chains. It acts as a caching
 pull-through gateway in front of upstream package registries (npm, PyPI,
 Maven, Docker/OCI, Go modules, and more), with integrated AI-assisted risk
@@ -39,7 +39,7 @@ curl -H "Authorization: Bearer <token>" localhost:8080/npm/left-pad
 ```sh
 make test    # go test ./...        (Postgres-backed tests self-skip without dev-db)
 make test-db # runs those tests against dev-db
-make build   # bin/cachegate
+make build   # bin/kurra
 ```
 
 Run `make help` for the full list — targets are grouped by domain under

@@ -11,10 +11,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/therealgambo/cachegate/internal/tenancy"
+	"github.com/therealgambo/kurra/internal/tenancy"
 )
 
-// tokenPrefix marks cachegate tokens recognizably, like GitHub's "ghp_".
+// tokenPrefix marks kurra tokens recognizably, like GitHub's "ghp_".
 const tokenPrefix = "cg_"
 
 // ErrInvalidToken is returned when a presented token doesn't match any

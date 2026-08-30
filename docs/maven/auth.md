@@ -1,6 +1,6 @@
 # Maven — authentication and authorization
 
-`withMavenAuth` requires HTTP Basic (password = cachegate token) — the
+`withMavenAuth` requires HTTP Basic (password = kurra token) — the
 long-established `~/.m2/settings.xml` `<server><username>/<password>`
 convention Maven's `wagon-http` transport sends for a private repository.
 High confidence (an established convention, unlike NuGet's genuinely
@@ -13,7 +13,7 @@ the fetch path is read-only.
 
 A tenant can configure an outbound credential for the `maven` ecosystem
 (`Scheme:"basic"`, matching Maven's own inbound convention) so
-cachegate's fetch to `repo1.maven.org` — or a private repository, if
+kurra's fetch to `repo1.maven.org` — or a private repository, if
 reconfigured — is authenticated. Attached only on the cache-through
 artifact path; the live-proxied `maven-metadata.xml` request is always
 anonymous, same gap as every other fixed-upstream ecosystem here.

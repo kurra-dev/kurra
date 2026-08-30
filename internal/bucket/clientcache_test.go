@@ -8,7 +8,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 
-	"github.com/therealgambo/cachegate/internal/storage"
+	"github.com/therealgambo/kurra/internal/storage"
 )
 
 // countingFakeStore is a no-op storage.Store, distinguishable by identity
