@@ -91,6 +91,7 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 		ProjectID:      strVal(row.ProjectID),
 		UserID:         strVal(row.CreatedBy),
 		Role:           row.Role,
+		TokenID:        row.ID,
 	}, nil
 }
 

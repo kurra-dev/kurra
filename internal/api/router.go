@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -49,6 +51,25 @@ type NpmPublishExtension interface {
 type HelmRegistryExtension interface {
 	CountRegistries(ctx context.Context, tenantID string) (int, error)
 	ServeHostname(w http.ResponseWriter, r *http.Request, host string) (served bool)
+}
+
+// OrgAccessChecker optionally replaces sameOrg's OSS default check with a
+// real org-level role — see Deps.OrgAccess's doc. min is the minimum
+// tenancy.OrgRole the action requires; implementations resolve the
+// calling principal's actual org role themselves (via their own
+// membership state — see enterprise/orgrbac), not from auth.Principal,
+// which carries no org-role field.
+type OrgAccessChecker interface {
+	CanActOnOrg(ctx context.Context, principal auth.Principal, organizationID string, min tenancy.OrgRole) (bool, error)
+}
+
+// UpstreamAccessChecker optionally restricts which principal/source IP
+// combinations may reach a tenant-configured upstream, beyond ordinary
+// tenant-role gating — see Deps.UpstreamAccess's doc. nil (the OSS
+// default) means every request that already passed RequireHostTenant is
+// allowed, unchanged from today.
+type UpstreamAccessChecker interface {
+	Allowed(ctx context.Context, upstreamID string, principal auth.Principal, remoteIP net.IP) (bool, error)
 }
 
 // Deps holds every dependency the API layer routes requests to.
@@ -106,6 +127,27 @@ type Deps struct {
 	RateLimitDefaultRPS         float64
 	RateLimitDefaultBurst       int
 	RateLimitDefaultConcurrency int
+
+	// UpstreamAccess optionally restricts which principal/source IP
+	// combinations may reach a tenant-configured upstream — see
+	// UpstreamAccessChecker's doc. nil (the OSS default) applies no
+	// restriction beyond ordinary tenant-role gating.
+	UpstreamAccess UpstreamAccessChecker
+
+	// Entitlement resolves what a deployment is actually licensed for —
+	// see internal/entitlement. Never nil: main.go always wires at least
+	// entitlement.Static{} (the OSS default, which never overrides
+	// anything). A real, license-key-checked Checker is an enterprise-only
+	// capability.
+	Entitlement entitlement.Checker
+
+	// OrgAccess optionally replaces sameOrg's default "any admin token
+	// for a tenant within the organization" check with a real org-level
+	// role (Owner/Auditor/Member) — see internal/api/rbac.go's sameOrg.
+	// nil (the OSS default) keeps today's behavior exactly. A real
+	// implementation is an enterprise-only capability — see
+	// OrgAccessChecker's doc.
+	OrgAccess OrgAccessChecker
 
 	// ExtendRoutes, if non-nil, lets a build register additional routes
 	// after core setup — e.g. the virtual-Helm-registry admin CRUD

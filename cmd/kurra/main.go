@@ -203,6 +203,25 @@ func main() {
 	// capability — nil in the OSS build. See newNpmPublishExtension's
 	// _oss.go/_enterprise.go twins and api.NpmPublishExtension's doc.
 	npmPublish := newNpmPublishExtension(database, gateway, usageStore)
+
+	// Entitlement resolves what this deployment is actually licensed for
+	// — entitlement.Static{} (never overrides anything) in the OSS
+	// build, a real license-key-checked Checker in the enterprise build.
+	// See newEntitlementChecker's _oss.go/_enterprise.go twins.
+	entitlementChecker := newEntitlementChecker(cfg)
+
+	// Org-level RBAC and per-upstream RBAC/IP allowlisting are both
+	// enterprise-only capabilities — nil in the OSS build. Each
+	// degrades gracefully to OSS-equivalent behavior on its own
+	// whenever entitlementChecker doesn't report the relevant feature,
+	// so both are wired in unconditionally rather than gated here. See
+	// their _oss.go/_enterprise.go twins.
+	orgAccessChecker, extendOrgAccessRoutes := newOrgAccessChecker(database, entitlementChecker)
+	upstreamAccessChecker, extendUpstreamAccessRoutes := newUpstreamAccessChecker(database, entitlementChecker)
+
+	// SSO (SAML/OIDC) is an enterprise-only capability — nil in the OSS
+	// build. See newSSOExtension's _oss.go/_enterprise.go twins.
+	extendSSORoutes := newSSOExtension(database, tokenStore, tenancyStore, entitlementChecker)
 	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
 	// from EffectiveSettings — see cache.ResolveFetchMode and
 	// the architecture doc. Gateway.Scanner/Gateway.Policy are left unset:
@@ -242,8 +261,13 @@ func main() {
 		Usage:       usageStore,
 
 		HelmRegistries: helmRegistryExt,
-		ExtendRoutes:   extendHelmRoutes,
 		NpmPublish:     npmPublish,
+		ExtendRoutes: composeExtendRoutes(
+			extendHelmRoutes,
+			extendOrgAccessRoutes,
+			extendUpstreamAccessRoutes,
+			extendSSORoutes,
+		),
 
 		Buckets:           bucketStore,
 		AWSAssumerRoleARN: cfg.AWSAssumerRoleARN,
@@ -258,6 +282,10 @@ func main() {
 		RateLimitDefaultRPS:         cfg.TenantRateLimit,
 		RateLimitDefaultBurst:       cfg.TenantRateBurst,
 		RateLimitDefaultConcurrency: cfg.TenantConcurrencyLimit,
+
+		Entitlement:    entitlementChecker,
+		OrgAccess:      orgAccessChecker,
+		UpstreamAccess: upstreamAccessChecker,
 	}
 
 	// NewHostRouter dispatches by Host header ahead of the main mux: a

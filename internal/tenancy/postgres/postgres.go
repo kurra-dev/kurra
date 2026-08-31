@@ -47,6 +47,10 @@ func (s *Store) CountTenants(ctx context.Context) (int, error) {
 	return s.db.NewSelect().Model((*dbTenant)(nil)).Count(ctx)
 }
 
+func (s *Store) CountTenantsForOrg(ctx context.Context, organizationID string) (int, error) {
+	return s.db.NewSelect().Model((*dbTenant)(nil)).Where("organization_id = ?", organizationID).Count(ctx)
+}
+
 func (s *Store) SetTenantSettings(ctx context.Context, id string, settings map[string]any) error {
 	_, err := s.db.NewUpdate().Model((*dbTenant)(nil)).
 		Set("settings = ?", settings).

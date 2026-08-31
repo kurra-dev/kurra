@@ -1,0 +1,64 @@
+// Package entitlement is the seam between what a deployment is configured
+// to allow (Organization.MaxTenants, Tenant.MaxUpstreams, and which
+// enterprise-only features are wired in) and what it's actually licensed
+// to use. OSS never has anything to check against — Static is the only
+// implementation here. A real, license-key-checked Checker is an
+// enterprise-only capability — see the architecture doc's "Extending
+// kurra" section.
+package entitlement
+
+import "context"
+
+// Feature names an enterprise-only capability that can be turned on or
+// off per license, independent of whether the code for it is compiled in
+// (an unlicensed enterprise binary still has the code — HasFeature is
+// what stops it acting on it).
+type Feature string
+
+const (
+	// FeatureSSO gates SAML/OIDC login (enterprise/sso). See
+	// the architecture doc.
+	FeatureSSO Feature = "sso"
+	// FeatureAdvancedRBAC gates org-level roles (enterprise/orgrbac) and
+	// per-upstream RBAC/IP allowlisting (enterprise/upstreamaccess).
+	FeatureAdvancedRBAC Feature = "advanced_rbac"
+)
+
+// Limits are ceilings a license offers, overriding the Organization/
+// Tenant row's own configured value. Zero means "no override — defer to
+// whatever's already configured on the row" — a Checker only overrides
+// when it has a licensed value to offer, so an unlicensed deployment
+// behaves exactly as if entitlement didn't exist.
+type Limits struct {
+	MaxTenants   int
+	MaxUpstreams int
+}
+
+// Checker resolves what a deployment is currently entitled to for a
+// given organization. Every method must be safe to call on every
+// request — implementations that parse/verify a license do so once and
+// cache the result, not per call.
+type Checker interface {
+	// LimitsFor returns the license's override for organizationID, if
+	// any. A zero field means "no override."
+	LimitsFor(ctx context.Context, organizationID string) (Limits, error)
+	// HasFeature reports whether organizationID's license includes
+	// feature. Always false under Static.
+	HasFeature(ctx context.Context, organizationID string, feature Feature) (bool, error)
+}
+
+// Static is the OSS default: there is no license to check, ever.
+// LimitsFor always defers (returns a zero Limits); HasFeature always
+// returns false. Callers can treat entitlement.Checker as never nil —
+// this exists so they never need to.
+type Static struct{}
+
+func (Static) LimitsFor(ctx context.Context, organizationID string) (Limits, error) {
+	return Limits{}, nil
+}
+
+func (Static) HasFeature(ctx context.Context, organizationID string, feature Feature) (bool, error) {
+	return false, nil
+}
+
+var _ Checker = Static{}

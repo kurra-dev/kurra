@@ -29,6 +29,13 @@ type Principal struct {
 	ProjectID      string // empty means the token is tenant-wide
 	UserID         string // empty for tokens not attributed to a user (e.g. the bootstrap token)
 	Role           tenancy.Role
+	// TokenID is the verified token's own ID — distinct from UserID
+	// (which identifies the person the token was issued to, and can be
+	// empty). Lets enterprise-only per-token scoping (e.g.
+	// enterprise/upstreamaccess's TokenScope) key off the token itself
+	// rather than the user, since a service-account token often has no
+	// UserID at all.
+	TokenID string
 }
 
 // Token is an issued API token. Plaintext is only ever populated by

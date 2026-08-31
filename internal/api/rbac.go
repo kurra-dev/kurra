@@ -1,6 +1,7 @@
 package api
 
 import (
+	"net"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -9,9 +10,10 @@ import (
 )
 
 var roleRank = map[tenancy.Role]int{
-	tenancy.RoleReadOnly: 0,
-	tenancy.RoleMember:   1,
-	tenancy.RoleAdmin:    2,
+	tenancy.RoleReadOnly:        0,
+	tenancy.RoleMember:          1,
+	tenancy.RoleSecurityManager: 2,
+	tenancy.RoleAdmin:           3,
 }
 
 // RequireRole returns middleware rejecting requests whose principal's role
@@ -39,13 +41,31 @@ func SameTenant(c *gin.Context, tenantID string) bool {
 	return true
 }
 
-// sameOrg reports whether the principal's tenant belongs to
-// organizationID, writing a 403 and returning false if not. There's no
-// separate org-level role system yet — any admin token for a tenant within
-// the organization can act on it, same posture as tenant-scoped RBAC today.
-func sameOrg(c *gin.Context, organizationID string) bool {
-	if PrincipalFrom(c).OrganizationID != organizationID {
+// sameOrg reports whether the principal may act on organizationID at
+// role min, writing a 403 and returning false if not. When deps.OrgAccess
+// is nil (the OSS default), this is exactly today's behavior: any admin
+// token for a tenant within the organization can act on it — min is
+// ignored, since there's no org-level role system to check it against.
+// A real OrgAccessChecker (see Deps.OrgAccess's doc) is an
+// enterprise-only capability.
+func sameOrg(c *gin.Context, deps Deps, organizationID string, min tenancy.OrgRole) bool {
+	principal := PrincipalFrom(c)
+	if principal.OrganizationID != organizationID {
 		c.String(http.StatusForbidden, "organization mismatch")
+		c.Abort()
+		return false
+	}
+	if deps.OrgAccess == nil {
+		return true
+	}
+	ok, err := deps.OrgAccess.CanActOnOrg(c.Request.Context(), principal, organizationID, min)
+	if err != nil {
+		c.String(http.StatusInternalServerError, "organization access check failed")
+		c.Abort()
+		return false
+	}
+	if !ok {
+		c.String(http.StatusForbidden, "insufficient organization role")
 		c.Abort()
 		return false
 	}
@@ -71,6 +91,44 @@ func sameOrg(c *gin.Context, organizationID string) bool {
 func RequireHostTenant(resourceTenantID string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !SameTenant(c, resourceTenantID) {
+			return
+		}
+		c.Next()
+	}
+}
+
+// RequireUpstreamAccess is a nil-checked middleware wrapping
+// deps.UpstreamAccess — see UpstreamAccessChecker's doc. nil (the OSS
+// default) is a no-op; a real implementation is an enterprise-only
+// capability. Reads the connecting client's address from
+// r.RemoteAddr, not any client-supplied header (X-Forwarded-For and
+// similar are trivially spoofable) — a deployment behind a reverse
+// proxy that needs the real origin IP must have that proxy overwrite
+// RemoteAddr itself (e.g. via PROXY protocol or an equivalent trusted
+// rewrite), which is outside kurra's own concern here. Run this after
+// RequireHostTenant in the chain, so a principal has already been
+// confirmed to belong to the resource's own tenant before this asks
+// whether they specifically may reach it.
+func RequireUpstreamAccess(deps Deps, upstreamID string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if deps.UpstreamAccess == nil {
+			c.Next()
+			return
+		}
+		host, _, err := net.SplitHostPort(c.Request.RemoteAddr)
+		if err != nil {
+			host = c.Request.RemoteAddr // no port present — use as-is
+		}
+		remoteIP := net.ParseIP(host)
+		ok, err := deps.UpstreamAccess.Allowed(c.Request.Context(), upstreamID, PrincipalFrom(c), remoteIP)
+		if err != nil {
+			c.String(http.StatusInternalServerError, "upstream access check failed")
+			c.Abort()
+			return
+		}
+		if !ok {
+			c.String(http.StatusForbidden, "not permitted to reach this upstream")
+			c.Abort()
 			return
 		}
 		c.Next()

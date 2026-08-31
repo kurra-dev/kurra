@@ -212,7 +212,7 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("orgID")
-		if !sameOrg(c, orgID) {
+		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
 			return
 		}
 
@@ -222,7 +222,36 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		tenant, err := deps.Tenancy.CreateTenant(c.Request.Context(), orgID, req.Name, req.Slug)
+		ctx := c.Request.Context()
+		organization, err := deps.Org.GetOrganization(ctx, orgID)
+		if err != nil {
+			c.String(http.StatusInternalServerError, "organization lookup failed")
+			return
+		}
+		limit := organization.MaxTenants
+		if deps.Entitlement != nil {
+			limits, err := deps.Entitlement.LimitsFor(ctx, orgID)
+			if err != nil {
+				c.String(http.StatusInternalServerError, "entitlement lookup failed")
+				return
+			}
+			if limits.MaxTenants > 0 {
+				limit = limits.MaxTenants
+			}
+		}
+		if limit > 0 {
+			count, err := deps.Tenancy.CountTenantsForOrg(ctx, orgID)
+			if err != nil {
+				c.String(http.StatusInternalServerError, "tenant count failed")
+				return
+			}
+			if count >= limit {
+				c.String(http.StatusForbidden, "organization has reached its tenant limit (%d)", limit)
+				return
+			}
+		}
+
+		tenant, err := deps.Tenancy.CreateTenant(ctx, orgID, req.Name, req.Slug)
 		if err != nil {
 			c.String(http.StatusInternalServerError, "create tenant failed")
 			return
@@ -244,7 +273,7 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("orgID")
-		if !sameOrg(c, orgID) {
+		if !sameOrg(c, deps, orgID, tenancy.OrgRoleMember) {
 			return
 		}
 
@@ -272,7 +301,7 @@ func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("orgID")
-		if !sameOrg(c, orgID) {
+		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
 			return
 		}
 
@@ -488,8 +517,22 @@ func HostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 	// A zero MaxUpstreams reads as "no cap configured" rather than "may
 	// create none" — every real tenant row has a real, positive default
 	// (see the organizations migration), so 0 only ever comes from a
-	// fake/test Tenant that doesn't care about quotas.
-	if tenant.MaxUpstreams <= 0 {
+	// fake/test Tenant that doesn't care about quotas. A license's own
+	// limit (see internal/entitlement), when offered, overrides the row's
+	// configured value the same way — this is what makes MaxUpstreams
+	// licensable rather than just a fixed per-tenant setting.
+	limit := tenant.MaxUpstreams
+	if deps.Entitlement != nil {
+		limits, err := deps.Entitlement.LimitsFor(ctx, tenant.OrganizationID)
+		if err != nil {
+			c.String(http.StatusInternalServerError, "entitlement lookup failed")
+			return false
+		}
+		if limits.MaxUpstreams > 0 {
+			limit = limits.MaxUpstreams
+		}
+	}
+	if limit <= 0 {
 		return true
 	}
 
@@ -511,8 +554,8 @@ func HostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 		count += n
 	}
 
-	if count >= tenant.MaxUpstreams {
-		c.String(http.StatusForbidden, "tenant has reached its upstream/helm-registry limit (%d)", tenant.MaxUpstreams)
+	if count >= limit {
+		c.String(http.StatusForbidden, "tenant has reached its upstream/helm-registry limit (%d)", limit)
 		return false
 	}
 	return true

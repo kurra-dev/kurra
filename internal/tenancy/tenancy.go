@@ -20,9 +20,44 @@ var ErrNotFound = errors.New("tenancy: not found")
 type Role string
 
 const (
-	RoleAdmin    Role = "admin"
-	RoleMember   Role = "member"
-	RoleReadOnly Role = "read_only"
+	RoleAdmin Role = "admin"
+	// RoleSecurityManager sits between RoleMember and RoleAdmin: it's for
+	// a tenant's risk-decision owner (policy configuration, quarantine
+	// review/approval — see the product scope doc's Phase 2/3 scanning work) as
+	// distinct from its infrastructure owner (upstreams, credentials,
+	// tokens — RoleAdmin). No route is gated on this yet — it's landed
+	// ahead of the Phase 2/3 policy/quarantine routes that will use it, so
+	// that work doesn't have to retrofit a role split onto an
+	// already-shipped RoleAdmin-gated surface later. See
+	// internal/api/rbac.go's roleRank for how it ranks relative to the
+	// other three.
+	RoleSecurityManager Role = "security_manager"
+	RoleMember          Role = "member"
+	RoleReadOnly        Role = "read_only"
+)
+
+// OrgRole is an organization-scoped role, distinct from Role — a tenant
+// admin token doesn't automatically hold one. See internal/api/rbac.go's
+// sameOrg and OrgAccessChecker for how this is checked; the memberships
+// themselves are enterprise-owned state (see enterprise/orgrbac), not
+// modeled anywhere in this package, since org-level RBAC as a whole is an
+// enterprise-only capability — this type exists in OSS purely so the
+// nil-default OrgAccessChecker interface has something to name.
+type OrgRole string
+
+const (
+	// OrgRoleOwner can perform mutating org-scoped actions: create a
+	// tenant, change org settings.
+	OrgRoleOwner OrgRole = "owner"
+	// OrgRoleAuditor is a read-only, cross-tenant compliance role — see
+	// the product scope doc. Today's org-scoped surface has no cross-tenant read
+	// endpoint yet for this to distinguish from OrgRoleMember beyond the
+	// existing read-only settings route; it's landed ahead of that surface
+	// existing, same posture as RoleSecurityManager below.
+	OrgRoleAuditor OrgRole = "auditor"
+	// OrgRoleMember is an ordinary tenant-admin token acting at org scope
+	// — read-only for org-scoped routes.
+	OrgRoleMember OrgRole = "member"
 )
 
 // Tenant is a business unit/function within an Organization (see
@@ -70,6 +105,10 @@ type Store interface {
 	CreateTenant(ctx context.Context, organizationID, name, slug string) (Tenant, error)
 	GetTenant(ctx context.Context, id string) (Tenant, error)
 	CountTenants(ctx context.Context) (int, error)
+	// CountTenantsForOrg counts tenants belonging to organizationID —
+	// distinct from CountTenants' deployment-wide count (used only for
+	// bootstrap idempotency) — backs Organization.MaxTenants enforcement.
+	CountTenantsForOrg(ctx context.Context, organizationID string) (int, error)
 	SetTenantSettings(ctx context.Context, id string, settings map[string]any) error
 
 	CreateProject(ctx context.Context, tenantID, name, slug string) (Project, error)
