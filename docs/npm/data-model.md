@@ -80,4 +80,4 @@ package can never collide with a mirrored one at the storage layer, even
 if they happened to share a name. Written directly via
 `cache.Gateway.PutDirect`/read via `GetDirect` — no upstream to defer to,
 so none of `cache.Gateway.Fetch`'s populate-on-miss machinery applies
-(same posture as `internal/helmregistry`'s virtual Helm registries).
+(same posture as `enterprise/helmregistry`'s virtual Helm registries).

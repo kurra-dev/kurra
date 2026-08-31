@@ -3,7 +3,7 @@ package api
 // This file exists only to give swag something to hang @Router annotations
 // on for the OCI Distribution Spec surface (docker/helm mirror upstreams —
 // oci.go's ociMirrorHandler — and tenant-hosted virtual Helm-OCI registries
-// — helmregistry_oci.go's helmRegistryOCIHandler). Both dispatch every verb
+// — enterprise/helmvirtual/oci.go's helmRegistryOCIHandler). Both dispatch every verb
 // on a repo through one internal handler (method + OCIParsePath switch, see
 // oci.go's ociKind), matched to a real gin route only as
 // `Any("/*rest", ...)` / `Any("/v2/*rest", ...)` on a per-Host-header engine

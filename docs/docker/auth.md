@@ -33,9 +33,10 @@ satisfied) still works too — the retry only fires on an actual 401.
 
 ## Docker Hub quota is separate from auth
 
-The `RateLimit-*`/`Retry-After` signal `internal/quota` tracks (see
-[data-model.md](data-model.md)) is Docker Hub telling kurra "you've
-used up your *pull* budget," not an authentication or authorization
-concern — it short-circuits a request before it's sent, but a request
+The `RateLimit-*`/`Retry-After` signal `cache.UpstreamQuota` tracks — an
+enterprise-only capability, see [data-model.md](data-model.md) — is
+Docker Hub telling kurra "you've used up your *pull* budget," not an
+authentication or authorization concern — it short-circuits a request
+before it's sent, but a request
 that does reach Docker Hub still goes through the exact same fetch path
 either way.

@@ -86,7 +86,7 @@ upstream to fetch from or cache against.
 - `npm publish`, `npm unpublish` (one version or the whole package),
   `npm deprecate`, and `npm dist-tag add/rm/ls` — all backed by
   `enterprise/npmpackage` (a package/version's own tables, no separate
-  hostname-addressed "registry" resource the way `internal/helmregistry`
+  hostname-addressed "registry" resource the way `enterprise/helmregistry`
   needs — see that package's doc comment). A tarball's `dist` object
   (`shasum`/`integrity`) is always computed server-side from the bytes
   actually stored, never trusted from the publish payload's own claims —

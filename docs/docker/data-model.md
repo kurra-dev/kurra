@@ -38,9 +38,10 @@ relationships without implying a hostname claims both simultaneously.
 
 ## Docker Hub quota — not a Postgres table
 
-`internal/quota.Store`'s `Quota` snapshot (`Limit`, `Remaining`,
-`ResetAt`, `ObservedAt`) lives in **Valkey** (`quota.ValkeyStore`) or an
-in-memory map (`quota.MemStore`, single-replica/test posture), never in
+`cache.UpstreamQuota`'s snapshot (`Limit`, `Remaining`, `ResetAt`,
+`ObservedAt`) — a real implementation is an enterprise-only capability —
+lives in **Valkey** (`quota.ValkeyStore`) or an in-memory map
+(`quota.MemStore`, single-replica/test posture), never in
 Postgres — it's a short-lived, best-effort cache of Docker Hub's own
 signal, not durable state kurra is the source of truth for. Keyed by
 `"dockerhub-quota:" + tenantID + ":" + upstreamHost`

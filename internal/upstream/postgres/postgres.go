@@ -27,7 +27,7 @@ type dbUpstream struct {
 }
 
 // dbHostnameClaim mirrors registry_hostname_claims — the cross-table
-// hostname-uniqueness ledger this package and internal/helmregistry's
+// hostname-uniqueness ledger this package and enterprise/helmregistry's
 // postgres impl both write to. See upstream.ErrHostnameTaken's doc.
 type dbHostnameClaim struct {
 	bun.BaseModel `bun:"table:registry_hostname_claims,alias:h"`
@@ -62,7 +62,7 @@ func New(database *bun.DB) *Store {
 
 // CreateUpstream claims hostname and inserts the upstream row in one
 // transaction — the same atomic-claim pattern
-// internal/helmregistry/postgres.Store.CreateRegistry uses, and for the
+// enterprise/helmregistry/postgres.Store.CreateRegistry uses, and for the
 // same reason: registry_hostname_claims is the only thing that actually
 // enforces "this hostname belongs to exactly one thing" once
 // helm_registries exists alongside oci_upstreams (Postgres can't express

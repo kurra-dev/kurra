@@ -163,10 +163,11 @@ func (c *upstreamCache) get(ctx context.Context, hostname string) (upstream.Upst
 // virtual-Helm-registry routing: a request whose Host header matches a
 // tenant-configured upstream.Store hostname is served the OCI
 // distribution-spec API for that tenant's upstream directly; failing
-// that, a Host matching a tenant-hosted helmregistry.Store registry is
-// served that registry's OCI + classic protocols (see
-// helmregistry_oci.go/helmregistry_classic.go); anything else falls
-// through to fallback untouched. These two lookups can never both hit —
+// that, deps.HelmRegistries.ServeHostname gets a try — a tenant-hosted
+// virtual Helm registry is an enterprise-only capability (see
+// HelmRegistryExtension's doc and enterprise/helmvirtual's OCI + classic
+// protocol implementations). Anything else falls through to fallback
+// untouched. These two lookups can never both hit —
 // registry_hostname_claims enforces that hostname belongs to exactly one
 // of the two tables — so there's no ordering/precedence concern beyond
 // try-then-try. One listener, same TLS cert as everything else — real

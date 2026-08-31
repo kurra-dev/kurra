@@ -23,7 +23,7 @@ var ErrNotFound = errors.New("upstream: not found")
 
 // ErrHostnameTaken is returned by CreateUpstream when hostname is already
 // claimed — by another upstream, or by a tenant-hosted virtual Helm
-// registry (internal/helmregistry) — see registry_hostname_claims in the
+// registry (enterprise/helmregistry) — see registry_hostname_claims in the
 // schema.
 var ErrHostnameTaken = errors.New("upstream: hostname already claimed")
 
