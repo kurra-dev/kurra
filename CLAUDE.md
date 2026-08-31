@@ -28,6 +28,11 @@ in the repo.
 - When adding an ecosystem adapter or another extension point, follow the
   pattern in `docs/ARCHITECTURE.md`'s "Extending kurra" section rather
   than inventing a new shape.
+- **`enterprise/` is a private git submodule**, uninitialized (empty) on a
+  plain clone. `make build`/`make test`/`make ci` never touch it — that's
+  intentional, not a bug. See `docs/ARCHITECTURE.md`'s "Extending kurra"
+  section for the build-tag mechanism, and `make submodule-init` /
+  `make build-enterprise` if you have access.
 - **Never put a migration and application code in the same commit/PR.**
   `make check-migration-isolation` (part of `make ci`) enforces this — a
   migration has to be able to ship, and roll back, independently.
