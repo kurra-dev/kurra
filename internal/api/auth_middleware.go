@@ -58,6 +58,18 @@ func basicPasswordToken(r *http.Request) (string, bool) {
 	return password, ok
 }
 
+// WithBasicAuth requires HTTP Basic auth, password verified as a kurra
+// token (username ignored) — pip's convention, and classic Helm repos'
+// (`helm repo add <name> <url> --username x --password <token>`; helm's
+// index.yaml client has no bearer-challenge flow the way OCI does, so it
+// just retries with Basic once configured). Exported so an
+// enterprise-only virtual Helm registry (enterprise/helmvirtual) can use
+// the same wrapper pypi.go does — see the architecture doc's "Extending
+// kurra" section.
+func WithBasicAuth(tokens auth.TokenStore) gin.HandlerFunc {
+	return withToken(tokens, basicPasswordToken)
+}
+
 // withAdminAuth requires a bearer token for kurra's own admin API —
 // not an ecosystem convention, so it's not any ecosystem's concern.
 func withAdminAuth(tokens auth.TokenStore) gin.HandlerFunc {

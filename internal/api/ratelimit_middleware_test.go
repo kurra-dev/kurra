@@ -15,14 +15,14 @@ import (
 )
 
 // newRateLimitTestRouter builds a minimal engine mirroring the real
-// with*Auth -> tenantRateLimit -> handler chain router.go wires up, so
-// tenantRateLimit is exercised through a real gin dispatch rather than
+// with*Auth -> TenantRateLimit -> handler chain router.go wires up, so
+// TenantRateLimit is exercised through a real gin dispatch rather than
 // called directly.
 func newRateLimitTestRouter(deps Deps, principal auth.Principal) *gin.Engine {
 	engine := gin.New()
 	engine.GET("/test",
 		func(c *gin.Context) { c.Set(principalContextKey, principal) }, // stand-in for a with*Auth middleware
-		tenantRateLimit(deps),
+		TenantRateLimit(deps),
 		func(c *gin.Context) { c.String(http.StatusOK, "ok") },
 	)
 	return engine

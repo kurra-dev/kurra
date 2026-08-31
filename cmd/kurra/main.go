@@ -44,9 +44,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/credential"
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
-	helmchartpg "github.com/kurra-dev/kurra/internal/helmchart/postgres"
-	helmregistrypg "github.com/kurra-dev/kurra/internal/helmregistry/postgres"
-	manifesttagpg "github.com/kurra-dev/kurra/internal/manifesttag/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -184,9 +181,6 @@ func main() {
 	upstreamStore := upstreampg.New(database)
 	credentialStore := credentialpg.New(database)
 	bucketStore := bucketpg.New(database)
-	helmRegistryStore := helmregistrypg.New(database)
-	manifestTagStore := manifesttagpg.New(database)
-	helmChartStore := helmchartpg.New(database)
 
 	// Rate limiting: in-process by default; HA/shared-state across
 	// replicas (Valkey-backed) is an enterprise capability — see
@@ -198,6 +192,12 @@ func main() {
 	gateway := cache.New(reg, store, rl.UpstreamOption)
 	gateway.Credentials = credentialStore
 	gateway.Quota = rl.Quota
+
+	// Tenant-hosted virtual Helm registries are an enterprise-only
+	// capability — nil/no-op in the OSS build. See
+	// newHelmRegistryExtension's _oss.go/_enterprise.go twins and
+	// api.HelmRegistryExtension's doc.
+	helmRegistryExt, extendHelmRoutes := newHelmRegistryExtension(database, gateway, tokenStore, usageStore, tenancyStore, upstreamStore, rl, cfg)
 
 	// Publishing a tenant's own npm packages is an enterprise-only
 	// capability — nil in the OSS build. See newNpmPublishExtension's
@@ -241,9 +241,8 @@ func main() {
 		Credentials: credentialStore,
 		Usage:       usageStore,
 
-		HelmRegistries: helmRegistryStore,
-		ManifestTags:   manifestTagStore,
-		HelmCharts:     helmChartStore,
+		HelmRegistries: helmRegistryExt,
+		ExtendRoutes:   extendHelmRoutes,
 		NpmPublish:     npmPublish,
 
 		Buckets:           bucketStore,

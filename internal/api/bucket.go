@@ -46,7 +46,7 @@ type bucketResponse struct {
 func putBucketHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 
@@ -87,7 +87,7 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 func getBucketHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 
@@ -122,7 +122,7 @@ func getBucketHandler(deps Deps) gin.HandlerFunc {
 func deleteBucketHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 

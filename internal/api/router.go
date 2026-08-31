@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -14,9 +15,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/credential"
-	"github.com/kurra-dev/kurra/internal/helmchart"
-	"github.com/kurra-dev/kurra/internal/helmregistry"
-	"github.com/kurra-dev/kurra/internal/manifesttag"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -41,6 +39,18 @@ type NpmPublishExtension interface {
 	HandleDelete(c *gin.Context)
 }
 
+// HelmRegistryExtension optionally backs tenant-hosted virtual Helm
+// registries — see Deps.HelmRegistries's doc. CountRegistries backs
+// HostnameQuotaOK's shared hostname-claim quota (an oci_upstreams mirror
+// and a virtual registry share one ledger, so both need to count toward
+// it); ServeHostname is NewHostRouter's hostname-dispatch hook, tried
+// after mirror upstreams fail to match — reporting false means host
+// matches no virtual registry, so the caller falls through to fallback.
+type HelmRegistryExtension interface {
+	CountRegistries(ctx context.Context, tenantID string) (int, error)
+	ServeHostname(w http.ResponseWriter, r *http.Request, host string) (served bool)
+}
+
 // Deps holds every dependency the API layer routes requests to.
 type Deps struct {
 	Registry    *registry.Manager
@@ -52,14 +62,15 @@ type Deps struct {
 	Credentials credential.Store
 	Usage       usage.Store
 
-	// HelmRegistries/ManifestTags/HelmCharts back tenant-hosted virtual
-	// Helm registries — distinct from Upstreams' pull-through mirrors, no
-	// upstream_host involved. See internal/helmregistry,
-	// internal/manifesttag, internal/helmchart, and
-	// internal/api/helmregistry_oci.go/helmregistry_classic.go.
-	HelmRegistries helmregistry.Store
-	ManifestTags   manifesttag.Store
-	HelmCharts     helmchart.Store
+	// HelmRegistries optionally serves tenant-hosted virtual Helm
+	// registries — distinct from Upstreams' pull-through mirrors, no
+	// upstream_host involved. nil (the default) means no virtual
+	// registries exist: HostnameQuotaOK counts zero, and NewHostRouter
+	// never matches a hostname to one. A real implementation (the full
+	// admin CRUD, OCI + classic protocols, GC, catalog sync) is an
+	// enterprise-only capability — see HelmRegistryExtension's doc and
+	// the architecture doc's "Extending kurra" section.
+	HelmRegistries HelmRegistryExtension
 
 	// NpmPublish optionally serves a tenant's own published npm packages
 	// — npm's analog of HelmCharts, but with no separate "registry"
@@ -84,7 +95,7 @@ type Deps struct {
 	// see internal/api/oci.go.
 	PresignTTL time.Duration
 
-	// RateLimitTokens/RateLimitConcurrency back tenantRateLimit — shared
+	// RateLimitTokens/RateLimitConcurrency back TenantRateLimit — shared
 	// across every request, not per-route state, so they're built once in
 	// main.go like every other store here. Per-tenant policy (rps/burst/
 	// concurrency) comes from Gateway.Settings (tenancy.EffectiveSettings);
@@ -95,6 +106,15 @@ type Deps struct {
 	RateLimitDefaultRPS         float64
 	RateLimitDefaultBurst       int
 	RateLimitDefaultConcurrency int
+
+	// ExtendRoutes, if non-nil, lets a build register additional routes
+	// after core setup — e.g. the virtual-Helm-registry admin CRUD
+	// endpoints, an enterprise-only capability whose handlers need a full
+	// gin.RouterGroup (shared middleware chain), not just a nil-checked
+	// Deps field the way NpmPublish's PUT/DELETE are. nil (the OSS
+	// default) registers nothing. See the architecture doc's "Extending
+	// kurra" section.
+	ExtendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps Deps)
 }
 
 // init sets gin's release mode as soon as this package loads, not just
@@ -111,9 +131,9 @@ func init() {
 func NewRouter(deps Deps) http.Handler {
 	engine := gin.New()
 	engine.HandleMethodNotAllowed = true
-	// requestLogger outermost so it still logs the final status of a
+	// RequestLogger outermost so it still logs the final status of a
 	// request gin.Recovery() had to step in for.
-	engine.Use(requestLogger(), gin.Recovery())
+	engine.Use(RequestLogger(), gin.Recovery())
 
 	engine.GET("/healthz", handleHealth)
 
@@ -127,42 +147,42 @@ func NewRouter(deps Deps) http.Handler {
 	// Grouped by path prefix where an ecosystem has more than one route;
 	// a single-route ecosystem (npm, go, cargo, maven) stays a direct
 	// registration — a group of one buys nothing.
-	engine.GET("/npm/*pkg", withNpmAuth(deps.Tokens), tenantRateLimit(deps), npmHandler(deps))
+	engine.GET("/npm/*pkg", withNpmAuth(deps.Tokens), TenantRateLimit(deps), npmHandler(deps))
 	// PUT/DELETE back a tenant's own published packages (publish,
 	// deprecate, dist-tags, unpublish) — an enterprise-only capability
 	// (see NpmPublishExtension), so only registered at all when
-	// deps.NpmPublish is non-nil. requireRole mirrors OCI push's
+	// deps.NpmPublish is non-nil. RequireRole mirrors OCI push's
 	// RoleMember+ gate: npm's fetch path (GET, above) stays gated purely
 	// by token validity, matching every other ecosystem, but writing a
 	// tenant's own package namespace is a write action like OCI push,
 	// not a read.
 	if deps.NpmPublish != nil {
-		engine.PUT("/npm/*pkg", withNpmAuth(deps.Tokens), tenantRateLimit(deps), requireRole(tenancy.RoleMember), deps.NpmPublish.HandlePublish)
-		engine.DELETE("/npm/*pkg", withNpmAuth(deps.Tokens), tenantRateLimit(deps), requireRole(tenancy.RoleMember), deps.NpmPublish.HandleDelete)
+		engine.PUT("/npm/*pkg", withNpmAuth(deps.Tokens), TenantRateLimit(deps), RequireRole(tenancy.RoleMember), deps.NpmPublish.HandlePublish)
+		engine.DELETE("/npm/*pkg", withNpmAuth(deps.Tokens), TenantRateLimit(deps), RequireRole(tenancy.RoleMember), deps.NpmPublish.HandleDelete)
 	}
 
 	pypiGroup := engine.Group("/pypi")
-	pypiGroup.GET("/simple/:name/", withPypiAuth(deps.Tokens), tenantRateLimit(deps), pypiSimpleHandler(deps))
-	pypiGroup.GET("/files/:name/*path", withPypiAuth(deps.Tokens), tenantRateLimit(deps), pypiFileHandler(deps))
+	pypiGroup.GET("/simple/:name/", withPypiAuth(deps.Tokens), TenantRateLimit(deps), pypiSimpleHandler(deps))
+	pypiGroup.GET("/files/:name/*path", withPypiAuth(deps.Tokens), TenantRateLimit(deps), pypiFileHandler(deps))
 
 	nugetGroup := engine.Group("/nuget")
-	nugetGroup.GET("/v3/index.json", withNugetAuth(deps.Tokens), tenantRateLimit(deps), nugetIndexHandler)
+	nugetGroup.GET("/v3/index.json", withNugetAuth(deps.Tokens), TenantRateLimit(deps), nugetIndexHandler)
 	// :version/:filename registered before the static index.json sibling
 	// below — gin's route tree only resolves a static-vs-param conflict
 	// under the same parent correctly when the param route is inserted
 	// first (verified empirically; reversed order 404s the param route).
-	nugetGroup.GET("/v3-flatcontainer/:id/:version/:filename", withNugetAuth(deps.Tokens), tenantRateLimit(deps), nugetPackageHandler(deps))
-	nugetGroup.GET("/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens), tenantRateLimit(deps), nugetVersionsHandler)
+	nugetGroup.GET("/v3-flatcontainer/:id/:version/:filename", withNugetAuth(deps.Tokens), TenantRateLimit(deps), nugetPackageHandler(deps))
+	nugetGroup.GET("/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens), TenantRateLimit(deps), nugetVersionsHandler)
 
 	// Go modules — see gomod.go's doc comment.
-	engine.GET("/go/*module", withGoAuth(deps.Tokens), tenantRateLimit(deps), goModHandler(deps))
+	engine.GET("/go/*module", withGoAuth(deps.Tokens), TenantRateLimit(deps), goModHandler(deps))
 
 	// Cargo (Rust) — see cargo.go's cargoHandler doc for why this is one
 	// route rather than three.
-	engine.GET("/cargo/*path", withCargoAuth(deps.Tokens), tenantRateLimit(deps), cargoHandler(deps))
+	engine.GET("/cargo/*path", withCargoAuth(deps.Tokens), TenantRateLimit(deps), cargoHandler(deps))
 
 	// Maven — see maven.go.
-	engine.GET("/maven/*path", withMavenAuth(deps.Tokens), tenantRateLimit(deps), mavenHandler(deps))
+	engine.GET("/maven/*path", withMavenAuth(deps.Tokens), TenantRateLimit(deps), mavenHandler(deps))
 
 	// Docker/OCI + Helm are NOT here — see oci.go's NewHostRouter doc
 	// comment. Real OCI clients only ever address "<host>/v2/..." with no
@@ -185,85 +205,84 @@ func NewRouter(deps Deps) http.Handler {
 	oauthGroup.POST("/token", terraformTokenHandler(deps))
 
 	providersGroup := engine.Group("/terraform/providers/v1")
-	providersGroup.GET("/:namespace/:type/versions", withTerraformAuth(deps.Tokens), tenantRateLimit(deps), terraformProviderVersionsHandler)
-	providersGroup.GET("/:namespace/:type/:version/download/:os/:arch", withTerraformAuth(deps.Tokens), tenantRateLimit(deps), terraformProviderDownloadMetaHandler)
+	providersGroup.GET("/:namespace/:type/versions", withTerraformAuth(deps.Tokens), TenantRateLimit(deps), terraformProviderVersionsHandler)
+	providersGroup.GET("/:namespace/:type/:version/download/:os/:arch", withTerraformAuth(deps.Tokens), TenantRateLimit(deps), terraformProviderDownloadMetaHandler)
 	// The archive route below is deliberately NOT withTerraformAuth, and
 	// registered after the :namespace-based routes above for the same
 	// route-tree-ordering reason as nuget's group: it self-authenticates
 	// off {enc}'s signed tenant/project — see
 	// terraformProviderArchiveHandler's doc in terraform.go for why. For
-	// the same reason tenantRateLimit(deps) can't sit in front of it as
+	// the same reason TenantRateLimit(deps) can't sit in front of it as
 	// ordinary middleware (no principal exists until the handler decodes
 	// {enc}); the handler calls checkTenantRateLimit itself instead.
 	providersGroup.GET("/archive/:namespace/:type/:version/:os/:arch/:enc", terraformProviderArchiveHandler(deps))
 
 	modulesGroup := engine.Group("/terraform/modules/v1")
-	modulesGroup.GET("/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens), tenantRateLimit(deps), terraformModuleVersionsHandler)
-	modulesGroup.GET("/:namespace/:name/:system/:version/download", withTerraformAuth(deps.Tokens), tenantRateLimit(deps), terraformModuleDownloadMetaHandler)
-	// Not withTerraformAuth / tenantRateLimit — see the provider archive
+	modulesGroup.GET("/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens), TenantRateLimit(deps), terraformModuleVersionsHandler)
+	modulesGroup.GET("/:namespace/:name/:system/:version/download", withTerraformAuth(deps.Tokens), TenantRateLimit(deps), terraformModuleDownloadMetaHandler)
+	// Not withTerraformAuth / TenantRateLimit — see the provider archive
 	// route's comment above; same self-authenticating shape.
 	modulesGroup.GET("/archive/:namespace/:name/:system/:version/:enc", terraformModuleArchiveHandler(deps))
 
 	// Admin API — RBAC-checked, bearer-only (not an ecosystem convention).
 	// withAdminAuth is shared at the group level since every admin route
-	// uses it; requireRole still varies per route (GET vs. mutating verbs
+	// uses it; RequireRole still varies per route (GET vs. mutating verbs
 	// need a different minimum role on the same resource), so it stays a
 	// per-route middleware rather than also moving to the group.
-	admin := engine.Group("/api/v1", withAdminAuth(deps.Tokens), tenantRateLimit(deps))
+	admin := engine.Group("/api/v1", withAdminAuth(deps.Tokens), TenantRateLimit(deps))
 
 	tenants := admin.Group("/tenants/:tenantID")
-	tenants.POST("/projects", requireRole(tenancy.RoleAdmin), createProjectHandler(deps))
-	tenants.POST("/tokens", requireRole(tenancy.RoleAdmin), createTokenHandler(deps))
-	tenants.DELETE("/tokens/:tokenID", requireRole(tenancy.RoleAdmin), revokeTokenHandler(deps))
-	tenants.GET("/usage", requireRole(tenancy.RoleReadOnly), tenantUsageHandler(deps))
+	tenants.POST("/projects", RequireRole(tenancy.RoleAdmin), createProjectHandler(deps))
+	tenants.POST("/tokens", RequireRole(tenancy.RoleAdmin), createTokenHandler(deps))
+	tenants.DELETE("/tokens/:tokenID", RequireRole(tenancy.RoleAdmin), revokeTokenHandler(deps))
+	tenants.GET("/usage", RequireRole(tenancy.RoleReadOnly), tenantUsageHandler(deps))
 
 	// Settings overrides — see tenancy.EffectiveSettings and
 	// the architecture doc.
-	tenants.GET("/settings", requireRole(tenancy.RoleReadOnly), getTenantSettingsHandler(deps))
-	tenants.PUT("/settings", requireRole(tenancy.RoleAdmin), putTenantSettingsHandler(deps))
+	tenants.GET("/settings", RequireRole(tenancy.RoleReadOnly), getTenantSettingsHandler(deps))
+	tenants.PUT("/settings", RequireRole(tenancy.RoleAdmin), putTenantSettingsHandler(deps))
 
 	// Tenant-configured OCI upstreams — CRUD only; dispatch is
 	// hostname-based via NewHostRouter, not a route on this engine.
-	tenants.POST("/upstreams", requireRole(tenancy.RoleAdmin), createUpstreamHandler(deps))
-	tenants.GET("/upstreams", requireRole(tenancy.RoleReadOnly), listUpstreamsHandler(deps))
-	tenants.DELETE("/upstreams/:upstreamID", requireRole(tenancy.RoleAdmin), deleteUpstreamHandler(deps))
+	tenants.POST("/upstreams", RequireRole(tenancy.RoleAdmin), createUpstreamHandler(deps))
+	tenants.GET("/upstreams", RequireRole(tenancy.RoleReadOnly), listUpstreamsHandler(deps))
+	tenants.DELETE("/upstreams/:upstreamID", RequireRole(tenancy.RoleAdmin), deleteUpstreamHandler(deps))
 
 	// Tenant-configured upstream credentials — outbound auth kurra
 	// attaches to a fetch instead of always going anonymous. See
 	// internal/credential and the architecture doc.
-	tenants.POST("/credentials", requireRole(tenancy.RoleAdmin), createCredentialHandler(deps))
-	tenants.GET("/credentials", requireRole(tenancy.RoleReadOnly), listCredentialsHandler(deps))
-	tenants.DELETE("/credentials/:credentialID", requireRole(tenancy.RoleAdmin), deleteCredentialHandler(deps))
+	tenants.POST("/credentials", RequireRole(tenancy.RoleAdmin), createCredentialHandler(deps))
+	tenants.GET("/credentials", RequireRole(tenancy.RoleReadOnly), listCredentialsHandler(deps))
+	tenants.DELETE("/credentials/:credentialID", RequireRole(tenancy.RoleAdmin), deleteCredentialHandler(deps))
 
 	// Tenant-hosted virtual Helm registries — CRUD + classic chart
-	// catalog listing/upload; the OCI (/v2/...) and classic
-	// (/index.yaml, /charts/...) protocols themselves are hostname-
-	// dispatched via NewHostRouter, same as mirror upstreams, not routes
-	// on this engine. See internal/api/helmregistry_oci.go and
-	// helmregistry_classic.go.
-	tenants.POST("/helm-registries", requireRole(tenancy.RoleAdmin), createHelmRegistryHandler(deps))
-	tenants.GET("/helm-registries", requireRole(tenancy.RoleReadOnly), listHelmRegistriesHandler(deps))
-	tenants.GET("/helm-registries/:registryID", requireRole(tenancy.RoleReadOnly), getHelmRegistryHandler(deps))
-	tenants.DELETE("/helm-registries/:registryID", requireRole(tenancy.RoleAdmin), deleteHelmRegistryHandler(deps))
-	tenants.GET("/helm-registries/:registryID/charts", requireRole(tenancy.RoleReadOnly), listHelmChartsHandler(deps))
-	tenants.POST("/helm-registries/:registryID/charts", requireRole(tenancy.RoleMember), uploadHelmChartHandler(deps))
+	// catalog listing/upload — are an enterprise-only capability,
+	// registered via ExtendRoutes below rather than inline here (see
+	// enterprise/helmvirtual.RegisterAdminRoutes). The OCI (/v2/...) and
+	// classic (/index.yaml, /charts/...) protocols themselves are
+	// hostname-dispatched via NewHostRouter, same as mirror upstreams,
+	// not routes on this engine either way.
 
 	// Tenant-owned S3 bucket — cross-account, presigned. Singular
 	// resource (PUT, like .../settings), not a POST-collection like
 	// upstreams/credentials, since it's "the" bucket. See internal/bucket
 	// and the architecture doc.
-	tenants.PUT("/bucket", requireRole(tenancy.RoleAdmin), putBucketHandler(deps))
-	tenants.GET("/bucket", requireRole(tenancy.RoleReadOnly), getBucketHandler(deps))
-	tenants.DELETE("/bucket", requireRole(tenancy.RoleAdmin), deleteBucketHandler(deps))
+	tenants.PUT("/bucket", RequireRole(tenancy.RoleAdmin), putBucketHandler(deps))
+	tenants.GET("/bucket", RequireRole(tenancy.RoleReadOnly), getBucketHandler(deps))
+	tenants.DELETE("/bucket", RequireRole(tenancy.RoleAdmin), deleteBucketHandler(deps))
 
 	// Organization/tenant hierarchy — see internal/org and
 	// the architecture doc. Organization creation itself stays
 	// bootstrap-only, same as tenant creation was before organizations
 	// existed — see cmd/kurra/main.go's bootstrap.
 	orgs := admin.Group("/organizations/:orgID")
-	orgs.POST("/tenants", requireRole(tenancy.RoleAdmin), createOrgTenantHandler(deps))
-	orgs.GET("/settings", requireRole(tenancy.RoleReadOnly), getOrgSettingsHandler(deps))
-	orgs.PUT("/settings", requireRole(tenancy.RoleAdmin), putOrgSettingsHandler(deps))
+	orgs.POST("/tenants", RequireRole(tenancy.RoleAdmin), createOrgTenantHandler(deps))
+	orgs.GET("/settings", RequireRole(tenancy.RoleReadOnly), getOrgSettingsHandler(deps))
+	orgs.PUT("/settings", RequireRole(tenancy.RoleAdmin), putOrgSettingsHandler(deps))
+
+	if deps.ExtendRoutes != nil {
+		deps.ExtendRoutes(engine, admin, deps)
+	}
 
 	return engine
 }

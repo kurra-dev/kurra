@@ -14,10 +14,10 @@ var roleRank = map[tenancy.Role]int{
 	tenancy.RoleAdmin:    2,
 }
 
-// requireRole returns middleware rejecting requests whose principal's role
+// RequireRole returns middleware rejecting requests whose principal's role
 // ranks below min. See the architecture doc for why this only gates the
 // admin API.
-func requireRole(min tenancy.Role) gin.HandlerFunc {
+func RequireRole(min tenancy.Role) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if roleRank[PrincipalFrom(c).Role] < roleRank[min] {
 			c.String(http.StatusForbidden, "insufficient role")
@@ -28,9 +28,9 @@ func requireRole(min tenancy.Role) gin.HandlerFunc {
 	}
 }
 
-// sameTenant reports whether the principal belongs to tenantID, writing a
+// SameTenant reports whether the principal belongs to tenantID, writing a
 // 403 and returning false if not.
-func sameTenant(c *gin.Context, tenantID string) bool {
+func SameTenant(c *gin.Context, tenantID string) bool {
 	if PrincipalFrom(c).TenantID != tenantID {
 		c.String(http.StatusForbidden, "tenant mismatch")
 		c.Abort()
@@ -52,13 +52,13 @@ func sameOrg(c *gin.Context, organizationID string) bool {
 	return true
 }
 
-// requireHostTenant is sameTenant in middleware form, for the
+// RequireHostTenant is SameTenant in middleware form, for the
 // hostname-routed OCI mirror and virtual Helm registry engines
 // (ociEngine/helmRegistryEngine, built per-request in NewHostRouter once
 // Host lookup resolves which tenant's upstream/registry a request landed
 // on). Those routes have no tenantID path param the way the admin API
 // does — the resolved resource's own TenantID is the only thing to check
-// against — so this can't just be a sameTenant(c, ...) call inside the
+// against — so this can't just be a SameTenant(c, ...) call inside the
 // handler like every other admin route: it has to run as a middleware
 // step, right after the with*Auth call that populates the principal and
 // before any handler touches the resource. Without it, any valid token
@@ -68,9 +68,9 @@ func sameOrg(c *gin.Context, organizationID string) bool {
 // the architecture doc's "gated purely by token validity" posture for the
 // ecosystem fetch path in general, which was never meant to extend to a
 // resource that itself belongs to one specific tenant.
-func requireHostTenant(resourceTenantID string) gin.HandlerFunc {
+func RequireHostTenant(resourceTenantID string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !sameTenant(c, resourceTenantID) {
+		if !SameTenant(c, resourceTenantID) {
 			return
 		}
 		c.Next()

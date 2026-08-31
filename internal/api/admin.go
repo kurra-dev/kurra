@@ -78,7 +78,7 @@ type createTokenRequest struct {
 func createProjectHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 
@@ -114,7 +114,7 @@ func createProjectHandler(deps Deps) gin.HandlerFunc {
 func createTokenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 
@@ -155,7 +155,7 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 
@@ -180,7 +180,7 @@ func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 
@@ -304,7 +304,7 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 
@@ -333,7 +333,7 @@ func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 
@@ -371,7 +371,7 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 
@@ -384,11 +384,11 @@ func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 			c.String(http.StatusBadRequest, "ecosystem must be docker or helm")
 			return
 		}
-		if !isValidHostname(req.Hostname) {
+		if !IsValidHostname(req.Hostname) {
 			c.String(http.StatusBadRequest, "hostname is required and must not contain whitespace or a scheme/path")
 			return
 		}
-		if !hostnameQuotaOK(c, deps, tenantID) {
+		if !HostnameQuotaOK(c, deps, tenantID) {
 			return
 		}
 
@@ -418,7 +418,7 @@ func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 func listUpstreamsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 
@@ -445,7 +445,7 @@ func listUpstreamsHandler(deps Deps) gin.HandlerFunc {
 func deleteUpstreamHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 
@@ -457,18 +457,18 @@ func deleteUpstreamHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// isValidHostname does a coarse "looks like a hostname" check — not full
+// IsValidHostname does a coarse "looks like a hostname" check — not full
 // RFC 1035 validation, just enough to catch an obviously wrong value
 // early (empty, a full URL, whitespace), same posture as bucket.go's
 // isValidRoleARN.
-func isValidHostname(host string) bool {
+func IsValidHostname(host string) bool {
 	if host == "" || len(host) > 253 {
 		return false
 	}
 	return !strings.ContainsAny(host, " \t\n/:@")
 }
 
-// hostnameQuotaOK reports whether tenantID may claim one more hostname —
+// HostnameQuotaOK reports whether tenantID may claim one more hostname —
 // an oci_upstreams mirror or a helm_registries virtual registry — without
 // exceeding tenant.MaxUpstreams. The two share one quota because they
 // share one hostname-claim ledger (registry_hostname_claims): a tenant
@@ -478,7 +478,7 @@ func isValidHostname(host string) bool {
 // deps.Upstreams/deps.HelmRegistries being nil (a caller that hasn't
 // wired one in) counts as zero rows from that store rather than erroring
 // — see NewHostRouter's own "nil store means unused" convention.
-func hostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
+func HostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 	ctx := c.Request.Context()
 	tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)
 	if err != nil {
@@ -503,12 +503,12 @@ func hostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 		count += len(ups)
 	}
 	if deps.HelmRegistries != nil {
-		regs, err := deps.HelmRegistries.ListRegistries(ctx, tenantID)
+		n, err := deps.HelmRegistries.CountRegistries(ctx, tenantID)
 		if err != nil {
-			c.String(http.StatusInternalServerError, "helm registry list failed")
+			c.String(http.StatusInternalServerError, "helm registry count failed")
 			return false
 		}
-		count += len(regs)
+		count += n
 	}
 
 	if count >= tenant.MaxUpstreams {
@@ -536,7 +536,7 @@ func hostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 func createCredentialHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 
@@ -584,7 +584,7 @@ func createCredentialHandler(deps Deps) gin.HandlerFunc {
 func listCredentialsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 
@@ -612,7 +612,7 @@ func listCredentialsHandler(deps Deps) gin.HandlerFunc {
 func deleteCredentialHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenantID")
-		if !sameTenant(c, tenantID) {
+		if !SameTenant(c, tenantID) {
 			return
 		}
 

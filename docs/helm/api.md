@@ -52,7 +52,7 @@ live-proxied):
 ## Wire protocol — virtual registry (`Host` = a tenant's configured registry hostname)
 
 Same route shapes as the mirror's OCI set, but there's no upstream to
-defer to — every response is served straight from `internal/manifesttag`
+defer to — every response is served straight from `enterprise/manifesttag`
 / storage, and tag-addressed push is accepted (a virtual registry *is*
 the tag index's origin). Classic routes are new, not shared with any
 other ecosystem.

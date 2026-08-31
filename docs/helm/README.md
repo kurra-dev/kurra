@@ -4,10 +4,12 @@ Helm traffic reaches kurra two structurally different ways, both under
 the `"helm"` ecosystem label. A **mirror** is a pull-through cache in front
 of a real, OCI-based Helm chart registry — the same code as Docker/OCI
 (`internal/registry/oci`, `internal/api/oci.go`), just labelled `"helm"`
-instead of `"docker"`. A **virtual registry** has no upstream at all:
-kurra is the origin for whatever a tenant pushes or uploads to it
-(`internal/helmregistry`, `internal/helmchart`, `internal/manifesttag`,
-`internal/api/helmregistry_*.go`). A tenant can have any number of both,
+instead of `"docker"`. A **virtual registry** — an enterprise-only
+capability, see `api.HelmRegistryExtension` and the architecture doc's
+"Extending kurra" section — has no upstream at all: kurra is the origin
+for whatever a tenant pushes or uploads to it (`enterprise/helmregistry`,
+`enterprise/helmchart`, `enterprise/manifesttag`, `enterprise/helmvirtual`).
+A tenant can have any number of both,
 each on its own hostname, dispatched by `internal/api.NewHostRouter`
 purely on the request's `Host` header.
 
@@ -39,11 +41,11 @@ A virtual registry serves both `helm push/pull oci://...` and classic
 `helm repo add` + `index.yaml` on the *same* hostname, because real-world
 Helm usage is split between the two and kurra doesn't want to force a
 tenant to pick one. Each protocol has its own catalog — `internal/
-manifesttag`'s tag→digest index for OCI, `internal/helmchart`'s
+manifesttag`'s tag→digest index for OCI, `enterprise/helmchart`'s
 name/version catalog for classic — because they address content
 differently (OCI repository+tag vs. chart name+version) and a chart's OCI
 repository path doesn't have to equal its declared name. A background,
-best-effort sync (`internal/api/helmregistry_catalog_sync.go`) populates
+best-effort sync (`enterprise/helmvirtual/sync.go`) populates
 each catalog from the other's writes, so a chart pushed via one protocol
 is pullable/discoverable via the other within the same request that
 pushed it — see [flows.md](flows.md) for exactly how.
@@ -67,7 +69,7 @@ pushed it — see [flows.md](flows.md) for exactly how.
   blob/manifest it referenced before dropping its rows; a tag repoint or a
   classic chart-version overwrite garbage-collects the superseded blob
   in the background, orphan-checked against every other live reference
-  first (`internal/api/helmregistry_gc.go`).
+  first (`enterprise/helmvirtual/gc.go`).
 - **Shared with Docker/OCI**: hostname-based dispatch on one listener,
   tenant ownership enforced on every hostname-routed request
   (`requireHostTenant` — a token only works against its own tenant's

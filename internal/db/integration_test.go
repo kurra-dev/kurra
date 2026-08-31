@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -16,16 +15,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/credential"
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
-	"github.com/kurra-dev/kurra/internal/helmchart"
-	helmchartpg "github.com/kurra-dev/kurra/internal/helmchart/postgres"
-	"github.com/kurra-dev/kurra/internal/helmregistry"
-	helmregistrypg "github.com/kurra-dev/kurra/internal/helmregistry/postgres"
-	"github.com/kurra-dev/kurra/internal/manifesttag"
-	manifesttagpg "github.com/kurra-dev/kurra/internal/manifesttag/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
-	"github.com/kurra-dev/kurra/internal/upstream"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
 )
@@ -58,9 +50,6 @@ func TestPlatformIntegration(t *testing.T) {
 	upstreamStore := upstreampg.New(database)
 	credentialStore := credentialpg.New(database)
 	bucketStore := bucketpg.New(database)
-	helmRegistryStore := helmregistrypg.New(database)
-	manifestTagStore := manifesttagpg.New(database)
-	helmChartStore := helmchartpg.New(database)
 
 	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug())
 	if err != nil {
@@ -234,108 +223,12 @@ func TestPlatformIntegration(t *testing.T) {
 		t.Fatalf("expected ErrNotFound after delete, got %v", err)
 	}
 
-	// A tenant-hosted virtual Helm registry round-trips through the
-	// store, and its hostname claim is enforced atomically across tenants
-	// — this is the one test that actually exercises
-	// registry_hostname_claims, since a bug there (e.g. the
-	// UpstreamHost/*string nullable-column mapping) would only surface
-	// against a real Postgres constraint, not a fake in-memory store.
-	reg, err := helmRegistryStore.CreateRegistry(ctx, tenant.ID, "internal-charts", "charts-"+uniqueSlug()+".test")
-	if err != nil {
-		t.Fatalf("CreateRegistry: %v", err)
-	}
-	gotReg, err := helmRegistryStore.GetRegistryByHostname(ctx, reg.Hostname)
-	if err != nil || gotReg.ID != reg.ID {
-		t.Fatalf("GetRegistryByHostname: %v, %+v", err, gotReg)
-	}
-	if _, err := helmRegistryStore.GetRegistry(ctx, tenant.ID, reg.ID); err != nil {
-		t.Fatalf("GetRegistry: %v", err)
-	}
-
-	organization2, err := orgStore.CreateOrganization(ctx, "Other Co", uniqueSlug())
-	if err != nil {
-		t.Fatalf("CreateOrganization (second tenant): %v", err)
-	}
-	tenant2, err := tenancyStore.CreateTenant(ctx, organization2.ID, "Other Co", uniqueSlug())
-	if err != nil {
-		t.Fatalf("CreateTenant (second tenant): %v", err)
-	}
-	if _, err := helmRegistryStore.CreateRegistry(ctx, tenant2.ID, "their-charts", reg.Hostname); !errors.Is(err, helmregistry.ErrHostnameTaken) {
-		t.Fatalf("expected ErrHostnameTaken for a hostname already claimed by another tenant's registry, got %v", err)
-	}
-	// A mirror upstream claims the same hostname ledger — confirms the
-	// claim is enforced across both tables, not just within
-	// helm_registries itself.
-	if _, err := upstreamStore.CreateUpstream(ctx, tenant2.ID, "collides", reg.Hostname, "registry-1.docker.io", "docker"); !errors.Is(err, upstream.ErrHostnameTaken) {
-		t.Fatalf("expected upstream.ErrHostnameTaken for a hostname already claimed by a helm registry, got %v", err)
-	}
-
-	// The OCI tag->digest index (internal/manifesttag) round-trips and
-	// repointing a tag is an upsert.
-	tag, err := manifestTagStore.UpsertTag(ctx, reg.ID, "charts/mychart", "0.1.0", "sha256:"+strings.Repeat("a", 64), "application/vnd.oci.image.manifest.v1+json", 1024)
-	if err != nil {
-		t.Fatalf("UpsertTag: %v", err)
-	}
-	resolvedTag, err := manifestTagStore.ResolveTag(ctx, reg.ID, "charts/mychart", "0.1.0")
-	if err != nil || resolvedTag.Digest != tag.Digest {
-		t.Fatalf("ResolveTag: %v, %+v", err, resolvedTag)
-	}
-	newDigest := "sha256:" + strings.Repeat("b", 64)
-	if _, err := manifestTagStore.UpsertTag(ctx, reg.ID, "charts/mychart", "0.1.0", newDigest, "application/vnd.oci.image.manifest.v1+json", 2048); err != nil {
-		t.Fatalf("UpsertTag (repoint): %v", err)
-	}
-	resolvedTag, err = manifestTagStore.ResolveTag(ctx, reg.ID, "charts/mychart", "0.1.0")
-	if err != nil || resolvedTag.Digest != newDigest {
-		t.Fatalf("expected the repointed digest, got %v, %+v", err, resolvedTag)
-	}
-	tags, err := manifestTagStore.ListTags(ctx, reg.ID)
-	if err != nil || len(tags) != 1 {
-		t.Fatalf("ListTags: %v, %+v", err, tags)
-	}
-	if _, err := manifestTagStore.ResolveTag(ctx, reg.ID, "charts/mychart", "missing"); !errors.Is(err, manifesttag.ErrNotFound) {
-		t.Fatalf("expected ErrNotFound for an unknown tag, got %v", err)
-	}
-
-	// The classic index.yaml catalog (internal/helmchart) round-trips,
-	// including the free-form Chart.yaml passthrough in Metadata.
-	md := helmchart.Metadata{
-		Name: "mychart", Version: "0.1.0", AppVersion: "1.2.3", Description: "a test chart",
-		Rest: map[string]any{"name": "mychart", "version": "0.1.0", "keywords": []any{"test"}},
-	}
-	chart, err := helmChartStore.UpsertChart(ctx, reg.ID, md, "sha256:"+strings.Repeat("c", 64), 4096)
-	if err != nil {
-		t.Fatalf("UpsertChart: %v", err)
-	}
-	gotChart, err := helmChartStore.GetChart(ctx, reg.ID, "mychart", "0.1.0")
-	if err != nil || gotChart.ContentDigest != chart.ContentDigest {
-		t.Fatalf("GetChart: %v, %+v", err, gotChart)
-	}
-	if _, err := helmChartStore.UpsertChart(ctx, reg.ID, md, "sha256:"+strings.Repeat("d", 64), 8192); err != nil {
-		t.Fatalf("UpsertChart (overwrite): %v", err)
-	}
-	gotChart, err = helmChartStore.GetChart(ctx, reg.ID, "mychart", "0.1.0")
-	if err != nil || gotChart.ContentDigest != "sha256:"+strings.Repeat("d", 64) {
-		t.Fatalf("expected the overwritten digest, got %v, %+v", err, gotChart)
-	}
-	charts, err := helmChartStore.ListCharts(ctx, reg.ID)
-	if err != nil || len(charts) != 1 {
-		t.Fatalf("ListCharts: %v, %+v", err, charts)
-	}
-	if err := helmChartStore.DeleteChart(ctx, reg.ID, "mychart", "0.1.0"); err != nil {
-		t.Fatalf("DeleteChart: %v", err)
-	}
-	if _, err := helmChartStore.GetChart(ctx, reg.ID, "mychart", "0.1.0"); !errors.Is(err, helmchart.ErrNotFound) {
-		t.Fatalf("expected ErrNotFound after delete, got %v", err)
-	}
-
-	// Deleting the registry cascades its hostname claim — a fresh
-	// registry can reclaim the same hostname afterward.
-	if err := helmRegistryStore.DeleteRegistry(ctx, tenant.ID, reg.ID); err != nil {
-		t.Fatalf("DeleteRegistry: %v", err)
-	}
-	if _, err := helmRegistryStore.CreateRegistry(ctx, tenant2.ID, "their-charts", reg.Hostname); err != nil {
-		t.Fatalf("expected the hostname to be reclaimable after DeleteRegistry, got %v", err)
-	}
+	// Virtual Helm registries (helm_registries/manifest_tags/helm_charts)
+	// are an enterprise-only capability — moved to
+	// enterprise/db/integration_test.go, including the
+	// registry_hostname_claims cross-table assertion (a mirror upstream
+	// can't claim a hostname a helm registry already holds), since that
+	// needs a real helm_registries row to exist first.
 }
 
 func uniqueSlug() string {

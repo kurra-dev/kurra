@@ -24,44 +24,44 @@ import (
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
-// --- ociParsePath / ociIsDigest -------------------------------------------
+// --- OCIParsePath / OCIIsDigest -------------------------------------------
 
 func TestOCIParsePath(t *testing.T) {
 	cases := []struct {
 		name string
 		path string
-		want ociParsedPath
+		want OCIParsedPath
 		ok   bool
 	}{
-		{"probe", "", ociParsedPath{kind: ociKindProbe}, true},
+		{"probe", "", OCIParsedPath{Kind: OCIKindProbe}, true},
 		{
 			"manifest by tag", "library/alpine/manifests/latest",
-			ociParsedPath{kind: ociKindManifests, repo: "library/alpine", ref: "latest"}, true,
+			OCIParsedPath{Kind: OCIKindManifests, Repo: "library/alpine", Ref: "latest"}, true,
 		},
 		{
 			"manifest by digest", "library/alpine/manifests/sha256:abcd",
-			ociParsedPath{kind: ociKindManifests, repo: "library/alpine", ref: "sha256:abcd"}, true,
+			OCIParsedPath{Kind: OCIKindManifests, Repo: "library/alpine", Ref: "sha256:abcd"}, true,
 		},
 		{
 			"nested repo name", "homebrew/core/curl/manifests/1.2.3",
-			ociParsedPath{kind: ociKindManifests, repo: "homebrew/core/curl", ref: "1.2.3"}, true,
+			OCIParsedPath{Kind: OCIKindManifests, Repo: "homebrew/core/curl", Ref: "1.2.3"}, true,
 		},
 		{
 			"blob", "library/alpine/blobs/sha256:ffff",
-			ociParsedPath{kind: ociKindBlobs, repo: "library/alpine", ref: "sha256:ffff"}, true,
+			OCIParsedPath{Kind: OCIKindBlobs, Repo: "library/alpine", Ref: "sha256:ffff"}, true,
 		},
 		{
 			"tags list", "library/alpine/tags/list",
-			ociParsedPath{kind: ociKindTags, repo: "library/alpine"}, true,
+			OCIParsedPath{Kind: OCIKindTags, Repo: "library/alpine"}, true,
 		},
-		{"malformed", "library/alpine", ociParsedPath{}, false},
-		{"empty ref", "library/alpine/manifests/", ociParsedPath{}, false},
-		{"token", "token", ociParsedPath{kind: ociKindToken}, true},
+		{"malformed", "library/alpine", OCIParsedPath{}, false},
+		{"empty ref", "library/alpine/manifests/", OCIParsedPath{}, false},
+		{"token", "token", OCIParsedPath{Kind: OCIKindToken}, true},
 	}
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, ok := ociParsePath(c.path)
+			got, ok := OCIParsePath(c.path)
 			if ok != c.ok {
 				t.Fatalf("ok = %v, want %v", ok, c.ok)
 			}
@@ -69,20 +69,20 @@ func TestOCIParsePath(t *testing.T) {
 				return
 			}
 			if got != c.want {
-				t.Fatalf("ociParsePath(%q) = %+v, want %+v", c.path, got, c.want)
+				t.Fatalf("OCIParsePath(%q) = %+v, want %+v", c.path, got, c.want)
 			}
 		})
 	}
 }
 
 func TestOCIIsDigest(t *testing.T) {
-	if !ociIsDigest("sha256:abcd") {
+	if !OCIIsDigest("sha256:abcd") {
 		t.Fatal("expected sha256:abcd to be recognized as a digest")
 	}
-	if ociIsDigest("latest") {
+	if OCIIsDigest("latest") {
 		t.Fatal("expected latest to be recognized as a tag, not a digest")
 	}
-	if ociIsDigest("1.2.3") {
+	if OCIIsDigest("1.2.3") {
 		t.Fatal("expected 1.2.3 to be recognized as a tag, not a digest")
 	}
 }
@@ -122,8 +122,8 @@ func TestOCIManifestMediaType_PrefersTopLevelOverNestedConfig(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ociManifestMediaType([]byte(tc.body)); got != tc.want {
-				t.Fatalf("ociManifestMediaType(%s) = %q, want %q", tc.body, got, tc.want)
+			if got := OCIManifestMediaType([]byte(tc.body)); got != tc.want {
+				t.Fatalf("OCIManifestMediaType(%s) = %q, want %q", tc.body, got, tc.want)
 			}
 		})
 	}
@@ -504,7 +504,7 @@ func TestWithOCIAuth_RejectsMissingToken(t *testing.T) {
 
 // TestWithOCIAuth_AcceptsBasicWithTokenAsPassword covers docker
 // login/helm registry login's actual wire behavior: any username, the
-// kurra token as the password — see withOCIAuth's doc comment.
+// kurra token as the password — see WithOCIAuth's doc comment.
 func TestWithOCIAuth_AcceptsBasicWithTokenAsPassword(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
 	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"})
@@ -607,7 +607,7 @@ func TestOCIChallenge_RepoRequestIncludesScope(t *testing.T) {
 	}
 }
 
-// --- ociTokenHandler / the distribution-spec login dance --------------------
+// --- OCITokenHandler / the distribution-spec login dance --------------------
 
 func TestOCITokenHandler_EchoesVerifiedTokenAsBearer(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)

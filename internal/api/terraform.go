@@ -152,7 +152,7 @@ func terraformProviderDownloadMetaHandler(c *gin.Context) {
 // `terraform init` never resends the registry's credentials to this URL
 // (see tfregistry.EncodeUpstreamURL's doc), so the route authenticates off
 // the signed token itself instead of a fresh Authorization header. Rate
-// limiting still applies — it just can't be tenantRateLimit middleware in
+// limiting still applies — it just can't be TenantRateLimit middleware in
 // front of the route (no principal exists until {enc} is decoded below), so
 // the handler calls checkTenantRateLimit itself once it has one.
 //

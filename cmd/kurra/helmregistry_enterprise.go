@@ -1,0 +1,64 @@
+//go:build enterprise
+
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+	"github.com/uptrace/bun"
+
+	helmchartpg "github.com/kurra-dev/kurra/enterprise/helmchart/postgres"
+	helmregistrypg "github.com/kurra-dev/kurra/enterprise/helmregistry/postgres"
+	"github.com/kurra-dev/kurra/enterprise/helmvirtual"
+	manifesttagpg "github.com/kurra-dev/kurra/enterprise/manifesttag/postgres"
+	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/upstream"
+	"github.com/kurra-dev/kurra/internal/usage"
+)
+
+// newHelmRegistryExtension wires up tenant-hosted virtual Helm registries
+// — see the OSS-tagged twin of this file and api.HelmRegistryExtension's
+// doc. The embedded api.Deps carries exactly what TenantRateLimit/
+// HostnameQuotaOK need — assembled from the same pieces main.go's own
+// api.Deps eventually gets, not that Deps itself (constructing this comes
+// first, since api.Deps.HelmRegistries needs the *helmvirtual.Extension
+// this returns).
+func newHelmRegistryExtension(
+	database *bun.DB, gateway *cache.Gateway, tokens auth.TokenStore, usageStore usage.Store,
+	tenancyStore tenancy.Store, upstreamStore upstream.Store, rl rateLimitBackends, cfg config.Config,
+) (api.HelmRegistryExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+	base := helmvirtual.Deps{
+		Deps: api.Deps{
+			Gateway:                     gateway,
+			Tokens:                      tokens,
+			Usage:                       usageStore,
+			Tenancy:                     tenancyStore,
+			Upstreams:                   upstreamStore,
+			PresignTTL:                  cfg.TenantBucketPresignTTL,
+			RateLimitTokens:             rl.TenantTokens,
+			RateLimitConcurrency:        rl.TenantConcurrency,
+			RateLimitDefaultRPS:         cfg.TenantRateLimit,
+			RateLimitDefaultBurst:       cfg.TenantRateBurst,
+			RateLimitDefaultConcurrency: cfg.TenantConcurrencyLimit,
+		},
+		HelmRegistries: helmregistrypg.New(database),
+		HelmCharts:     helmchartpg.New(database),
+		ManifestTags:   manifesttagpg.New(database),
+	}
+	ext := helmvirtual.NewExtension(base)
+
+	// A second copy whose embedded Deps.HelmRegistries is ext itself, so
+	// HostnameQuotaOK (called from inside the admin handlers via
+	// deps.Deps) counts this tenant's virtual registries correctly,
+	// including the one a concurrent request might be creating right now.
+	forRoutes := base
+	forRoutes.Deps.HelmRegistries = ext
+
+	extendRoutes := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+		helmvirtual.RegisterAdminRoutes(admin, forRoutes)
+	}
+	return ext, extendRoutes
+}

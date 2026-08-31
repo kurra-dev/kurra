@@ -9,14 +9,14 @@ import (
 
 // ociTokenExpiresIn is informational only, per the distribution-spec
 // response shape — the token doesn't actually expire on kurra's
-// side (see ociTokenHandler's doc); this just bounds how long a real
+// side (see OCITokenHandler's doc); this just bounds how long a real
 // client caches it before re-requesting.
 const ociTokenExpiresIn = 3600
 
-// ociTokenHandler serves the distribution-spec token endpoint
-// (dispatched from ociMirrorHandler's ociKindToken case — see its doc
+// OCITokenHandler serves the distribution-spec token endpoint
+// (dispatched from ociMirrorHandler's OCIKindToken case — see its doc
 // for why this isn't a separate gin route). Runs behind the same
-// withOCIAuth + tenantRateLimit chain as every other /v2/* route, so by
+// WithOCIAuth + TenantRateLimit chain as every other /v2/* route, so by
 // the time this handler runs, the caller's Bearer or Basic-password
 // credential is already verified. Rather than minting a new persisted
 // auth.Token per exchange — auth.Token has no expiry, and a real client
@@ -26,8 +26,8 @@ const ociTokenExpiresIn = 3600
 // client that only ever talks to kurra can't tell the difference
 // from a real short-lived bearer token: it caches it for expires_in
 // seconds and replays it as `Authorization: Bearer <token>`, which
-// withOCIAuth already accepts. See the architecture doc.
-func ociTokenHandler(c *gin.Context) {
+// WithOCIAuth already accepts. See the architecture doc.
+func OCITokenHandler(c *gin.Context) {
 	token, ok := bearerToken(c.Request)
 	if !ok || token == "" {
 		token, _ = basicPasswordToken(c.Request)

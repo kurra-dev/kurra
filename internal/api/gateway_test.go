@@ -15,7 +15,7 @@ import (
 
 // TestHandleFetchError_QuotaExhausted checks that
 // cache.ErrUpstreamQuotaExhausted (D6) maps to a 429 with Retry-After and
-// X-RateLimit-* headers, the same shape tenantRateLimit's own 429s use —
+// X-RateLimit-* headers, the same shape TenantRateLimit's own 429s use —
 // see writeRateLimited.
 func TestHandleFetchError_QuotaExhausted(t *testing.T) {
 	gin.SetMode(gin.TestMode)

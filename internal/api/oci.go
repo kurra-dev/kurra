@@ -27,7 +27,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/upstream"
 )
 
-// withOCIAuth accepts either a bearer token (kurra's own clients) or
+// WithOCIAuth accepts either a bearer token (kurra's own clients) or
 // HTTP Basic with the token as the password — `docker login`/`helm
 // registry login` both store credentials and send them as Basic once a
 // 401 challenges them to, so `docker login -u x -p <kurra-token>
@@ -36,14 +36,14 @@ import (
 //
 // On failure this runs the real OCI distribution-spec challenge —
 // `WWW-Authenticate: Bearer realm="…/v2/token",service="…"[,scope="…"]`
-// (see ociChallenge) — pointing clients at ociTokenHandler, dispatched
-// from ociMirrorHandler as ociKindToken. That endpoint re-verifies
+// (see ociChallenge) — pointing clients at OCITokenHandler, dispatched
+// from ociMirrorHandler as OCIKindToken. That endpoint re-verifies
 // whatever credential it's given through this same middleware and echoes
 // it back rather than minting a new persisted token — see its doc for
 // why. kurra's own *upstream* fetch is still always anonymous
 // regardless — see internal/registry/oci's Fetch doc comment for that
 // separate, still real limitation.
-func withOCIAuth(tokens auth.TokenStore) gin.HandlerFunc {
+func WithOCIAuth(tokens auth.TokenStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, ok := bearerToken(c.Request)
 		if !ok || token == "" {
@@ -81,7 +81,7 @@ func ociChallengeActions(method string) string {
 	}
 }
 
-// ociChallenge builds the WWW-Authenticate header value withOCIAuth
+// ociChallenge builds the WWW-Authenticate header value WithOCIAuth
 // challenges an unauthenticated/invalid request with:
 // `Bearer realm="…/v2/token",service="…"[,scope="repository:<repo>:<actions>"]`
 // per the OCI distribution-spec token-auth spec
@@ -94,13 +94,13 @@ func ociChallenge(c *gin.Context) string {
 	challenge := fmt.Sprintf(`Bearer realm=%q,service=%q`, realm, service)
 
 	path := strings.TrimPrefix(c.Request.URL.Path, "/v2/")
-	parsed, ok := ociParsePath(path)
-	if !ok || parsed.repo == "" {
+	parsed, ok := OCIParsePath(path)
+	if !ok || parsed.Repo == "" {
 		return challenge
 	}
-	switch parsed.kind {
-	case ociKindManifests, ociKindBlobs, ociKindTags, ociKindUploadInit, ociKindUploadFinalize:
-		scope := fmt.Sprintf("repository:%s:%s", parsed.repo, ociChallengeActions(c.Request.Method))
+	switch parsed.Kind {
+	case OCIKindManifests, OCIKindBlobs, OCIKindTags, OCIKindUploadInit, OCIKindUploadFinalize:
+		scope := fmt.Sprintf("repository:%s:%s", parsed.Repo, ociChallengeActions(c.Request.Method))
 		return challenge + fmt.Sprintf(`,scope=%q`, scope)
 	default:
 		return challenge
@@ -176,22 +176,14 @@ func (c *upstreamCache) get(ctx context.Context, hostname string) (upstream.Upst
 // the architecture doc for why this replaced the earlier port-per-mirror
 // design.
 func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
-	// Both caches are nil in a caller/test that doesn't populate the
-	// corresponding store — matching cache.Gateway.Buckets' own "nil
-	// means this feature isn't wired up" convention (see
-	// storageresolver.go) rather than requiring every caller to populate
-	// a store it doesn't use.
+	// nil in a caller/test that doesn't populate the corresponding store —
+	// matching cache.Gateway.Buckets' own "nil means this feature isn't
+	// wired up" convention (see storageresolver.go) rather than requiring
+	// every caller to populate a store it doesn't use.
 	var upstreams *upstreamCache
 	if deps.Upstreams != nil {
 		upstreams = newUpstreamCache(deps.Upstreams)
 	}
-	var helmRegistries *helmRegistryCache
-	if deps.HelmRegistries != nil {
-		helmRegistries = newHelmRegistryCache(deps.HelmRegistries)
-	}
-	// One indexCache shared by every virtual registry this router serves
-	// — see helmregistry_oci.go's indexCache doc.
-	idx := newIndexCache()
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := r.Host
@@ -205,11 +197,11 @@ func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 				return
 			}
 		}
-		if helmRegistries != nil {
-			if reg, ok := helmRegistries.get(r.Context(), host); ok {
-				helmRegistryEngine(deps, reg, idx).ServeHTTP(w, r)
-				return
-			}
+		// A virtual Helm registry — an enterprise-only capability — is
+		// tried next: see HelmRegistryExtension's doc. deps.HelmRegistries
+		// is nil by default, so this is a no-op unless configured.
+		if deps.HelmRegistries != nil && deps.HelmRegistries.ServeHostname(w, r, host) {
+			return
 		}
 		fallback.ServeHTTP(w, r)
 	})
@@ -225,8 +217,8 @@ func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 // flush included, without duplicating that plumbing here.
 func ociEngine(deps Deps, up upstream.Upstream) *gin.Engine {
 	engine := gin.New()
-	engine.Use(requestLogger(), gin.Recovery())
-	engine.Any("/*rest", withOCIAuth(deps.Tokens), requireHostTenant(up.TenantID), tenantRateLimit(deps), ociMirrorHandler(up.ID, up.Ecosystem, up.UpstreamHost, deps))
+	engine.Use(RequestLogger(), gin.Recovery())
+	engine.Any("/*rest", WithOCIAuth(deps.Tokens), RequireHostTenant(up.TenantID), TenantRateLimit(deps), ociMirrorHandler(up.ID, up.Ecosystem, up.UpstreamHost, deps))
 	return engine
 }
 
@@ -275,14 +267,14 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 		}
 		path := strings.TrimPrefix(c.Request.URL.Path, "/v2/")
 
-		parsed, ok := ociParsePath(path)
+		parsed, ok := OCIParsePath(path)
 		if !ok {
 			c.String(http.StatusNotFound, "unrecognized OCI distribution path")
 			return
 		}
 
-		switch parsed.kind {
-		case ociKindProbe:
+		switch parsed.Kind {
+		case OCIKindProbe:
 			// Live, uncached — just a reachability/version check.
 			if c.Request.Method != http.MethodGet {
 				c.AbortWithStatus(http.StatusNotFound)
@@ -290,19 +282,19 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 			}
 			ociProxyGet(c, base, "", "")
 
-		case ociKindTags:
+		case OCIKindTags:
 			// Mutable — the tag set changes over time, so never cached.
 			if c.Request.Method != http.MethodGet {
 				c.AbortWithStatus(http.StatusNotFound)
 				return
 			}
-			ociProxyGet(c, base, parsed.repo+"/tags/list", "")
+			ociProxyGet(c, base, parsed.Repo+"/tags/list", "")
 
-		case ociKindManifests:
+		case OCIKindManifests:
 			if c.Request.Method == http.MethodPut {
 				// Push — see ociManifestPutHandler's doc for the
 				// digest-addressed-only scope boundary.
-				if !ociRequirePush(c) {
+				if !OCIRequirePush(c) {
 					return
 				}
 				ociManifestPutHandler(c, deps, ecosystem, upstreamID, parsed)
@@ -312,7 +304,7 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 				c.AbortWithStatus(http.StatusNotFound)
 				return
 			}
-			if ociIsDigest(parsed.ref) {
+			if OCIIsDigest(parsed.Ref) {
 				// Digest-addressed manifests are immutable by construction
 				// (the digest is a hash of the content), so they're safe to
 				// cache like any blob. Manifests reference their blobs by
@@ -327,9 +319,9 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 			}
 			// Tag-addressed manifests are mutable (a tag can be
 			// repointed), so live-proxy uncached rather than cache.
-			ociProxyGet(c, base, parsed.repo+"/manifests/"+parsed.ref, ociAcceptManifests)
+			ociProxyGet(c, base, parsed.Repo+"/manifests/"+parsed.Ref, ociAcceptManifests)
 
-		case ociKindBlobs:
+		case OCIKindBlobs:
 			// Blobs are always digest-addressed and therefore immutable.
 			if c.Request.Method != http.MethodGet {
 				c.AbortWithStatus(http.StatusNotFound)
@@ -337,52 +329,52 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 			}
 			ociBlobGetHandler(c, deps, ecosystem, upstreamID, parsed, adapter)
 
-		case ociKindUploadInit:
+		case OCIKindUploadInit:
 			// POST /v2/<repo>/blobs/uploads/ — push, see
-			// ociUploadInitHandler's doc.
+			// OCIUploadInitHandler's doc.
 			if c.Request.Method != http.MethodPost {
 				c.AbortWithStatus(http.StatusNotFound)
 				return
 			}
-			if !ociRequirePush(c) {
+			if !OCIRequirePush(c) {
 				return
 			}
-			ociUploadInitHandler(c, parsed.repo)
+			OCIUploadInitHandler(c, parsed.Repo)
 
-		case ociKindUploadFinalize:
+		case OCIKindUploadFinalize:
 			// PUT /v2/<repo>/blobs/uploads/<uuid>?digest=... — push, see
-			// ociUploadFinalizeHandler's doc.
+			// OCIUploadFinalizeHandler's doc.
 			if c.Request.Method != http.MethodPut {
 				c.AbortWithStatus(http.StatusNotFound)
 				return
 			}
-			if !ociRequirePush(c) {
+			if !OCIRequirePush(c) {
 				return
 			}
-			ociUploadFinalizeHandler(c, deps, ecosystem, upstreamID, parsed)
+			OCIUploadFinalizeHandler(c, deps, ecosystem, upstreamID, parsed)
 
-		case ociKindToken:
+		case OCIKindToken:
 			// GET /v2/token — the distribution-spec token endpoint
-			// ociChallenge points clients at. See ociTokenHandler.
+			// ociChallenge points clients at. See OCITokenHandler.
 			if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodPost {
 				c.AbortWithStatus(http.StatusNotFound)
 				return
 			}
-			ociTokenHandler(c)
+			OCITokenHandler(c)
 		}
 	}
 }
 
-// ociRequirePush reports whether c's principal may push (POST/PUT against
+// OCIRequirePush reports whether c's principal may push (POST/PUT against
 // the upload/manifest routes), writing a 403 and returning false
 // otherwise. The first (and, deliberately, only) place RBAC gates the
 // ecosystem fetch path — see the architecture doc's note on
-// requireRole's usual admin-API-only scope. Reuses roleRank/
+// RequireRole's usual admin-API-only scope. Reuses roleRank/
 // PrincipalFrom directly (internal/api/rbac.go) rather than
-// requireRole's middleware form, since this file's single wildcard route
+// RequireRole's middleware form, since this file's single wildcard route
 // can't apply different middleware per HTTP method the way router.go's
 // per-route registrations can.
-func ociRequirePush(c *gin.Context) bool {
+func OCIRequirePush(c *gin.Context) bool {
 	if roleRank[PrincipalFrom(c).Role] < roleRank[tenancy.RoleMember] {
 		c.String(http.StatusForbidden, "read-only token cannot push")
 		return false
@@ -397,12 +389,12 @@ func ociRequirePush(c *gin.Context) bool {
 // this is the actual mechanism behind kurra not wanting to be
 // financially responsible for a customer's blob egress. See
 // the architecture doc. Manifests are deliberately never presigned — see
-// the ociKindManifests case's comment.
-func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed ociParsedPath, adapter registry.Adapter) {
+// the OCIKindManifests case's comment.
+func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath, adapter registry.Adapter) {
 	art := registry.Artifact{
 		Ecosystem:  ecosystem,
-		Name:       parsed.repo,
-		Path:       "blobs/" + parsed.ref,
+		Name:       parsed.Repo,
+		Path:       "blobs/" + parsed.Ref,
 		UpstreamID: upstreamID,
 	}
 	if url, ok, err := deps.Gateway.PresignGet(c.Request.Context(), PrincipalFrom(c), art, deps.PresignTTL); err == nil && ok {
@@ -413,15 +405,15 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 	serveArtifactWithAdapter(c, deps, art, adapter)
 }
 
-// ociUploadInitHandler handles POST /v2/<repo>/blobs/uploads/ — the first
-// step of a monolithic blob push (see ociUploadFinalizeHandler for the
+// OCIUploadInitHandler handles POST /v2/<repo>/blobs/uploads/ — the first
+// step of a monolithic blob push (see OCIUploadFinalizeHandler for the
 // second). Stateless: no upload session is persisted anywhere. The
 // returned id only needs to round-trip through the client's follow-up PUT
 // — kurra never looks it back up — so a random opaque value is
 // sufficient; there's no session state it could fail to find. Chunked
 // upload (PATCH against this Location) isn't supported — see
 // the architecture doc's scope-boundary note.
-func ociUploadInitHandler(c *gin.Context, repo string) {
+func OCIUploadInitHandler(c *gin.Context, repo string) {
 	id := randomUploadID()
 	c.Header("Location", fmt.Sprintf("/v2/%s/blobs/uploads/%s", repo, id))
 	c.Header("Docker-Upload-Uuid", id)
@@ -438,7 +430,7 @@ func randomUploadID() string {
 // ociDigestPattern matches a "sha256:<hex>" digest.
 var ociDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
-// ociUploadFinalizeHandler handles the monolithic push's completion:
+// OCIUploadFinalizeHandler handles the monolithic push's completion:
 // PUT /v2/<repo>/blobs/uploads/<uuid>?digest=sha256:<hex>. Bytes go
 // straight to the tenant's bucket via a 307 redirect on this very PUT when
 // the resolved store can presign — the client's HTTP stack has to replay
@@ -450,14 +442,14 @@ var ociDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 // itself (verifying the digest as it goes) when no presigning store is
 // available. See the architecture doc for why chunked upload isn't
 // supported.
-func ociUploadFinalizeHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed ociParsedPath) {
+func OCIUploadFinalizeHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath) {
 	digest := c.Query("digest")
 	if !ociDigestPattern.MatchString(digest) {
 		c.String(http.StatusBadRequest, "digest query parameter (sha256:<hex>) is required")
 		return
 	}
 	principal := PrincipalFrom(c)
-	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.repo, Path: "blobs/" + digest, UpstreamID: upstreamID}
+	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "blobs/" + digest, UpstreamID: upstreamID}
 	sha256Hex := strings.TrimPrefix(digest, "sha256:")
 
 	if url, ok, err := deps.Gateway.PresignPut(c.Request.Context(), principal, art, deps.PresignTTL, sha256Hex); err == nil && ok {
@@ -482,7 +474,7 @@ func ociUploadFinalizeHandler(c *gin.Context, deps Deps, ecosystem, upstreamID s
 	}
 
 	c.Header("Docker-Content-Digest", digest)
-	c.Header("Location", fmt.Sprintf("/v2/%s/blobs/%s", parsed.repo, digest))
+	c.Header("Location", fmt.Sprintf("/v2/%s/blobs/%s", parsed.Repo, digest))
 	c.AbortWithStatus(http.StatusCreated)
 }
 
@@ -490,17 +482,17 @@ func ociUploadFinalizeHandler(c *gin.Context, deps Deps, ecosystem, upstreamID s
 // KB-sized; this is generous headroom, not a real limit.
 const ociMaxManifestBytes = 4 << 20
 
-// ociManifestDigestPattern extracts every blob digest a manifest/index
+// OCIManifestDigestPattern extracts every blob digest a manifest/index
 // references, by scanning for the "digest":"sha256:<hex>" pairs OCI/Docker
 // manifest and index JSON schemas both use for layer/config references —
 // deliberately not a full typed model of every schema variant (manifest
 // v2, OCI manifest, OCI/Docker index, ...), which would need updating
 // every time a new one appears. Pragmatic and schema-drift-resistant.
-var ociManifestDigestPattern = regexp.MustCompile(`"digest"\s*:\s*"(sha256:[0-9a-f]{64})"`)
+var OCIManifestDigestPattern = regexp.MustCompile(`"digest"\s*:\s*"(sha256:[0-9a-f]{64})"`)
 
 // ociManifestEnvelope decodes only a manifest/index body's own top-level
 // fields — never a regex-style "first occurrence" scan of "mediaType"
-// the way ociManifestDigestPattern scans for "digest": a manifest's
+// the way OCIManifestDigestPattern scans for "digest": a manifest's
 // "config" and each "layers"/"manifests" entry has its own nested
 // mediaType, and a real client (confirmed empirically against `helm
 // push`'s actual wire output — see the architecture doc) can omit the
@@ -515,12 +507,12 @@ type ociManifestEnvelope struct {
 	MediaType     string `json:"mediaType"`
 }
 
-// ociManifestMediaType returns body's own declared Content-Type: its
+// OCIManifestMediaType returns body's own declared Content-Type: its
 // top-level "mediaType" field if present, else the distribution-spec
 // default for a schemaVersion-2 manifest with none (what a real `helm
 // push`-generated manifest actually looks like) — "" only for a
 // genuinely malformed/unparseable body.
-func ociManifestMediaType(body []byte) string {
+func OCIManifestMediaType(body []byte) string {
 	var env ociManifestEnvelope
 	if err := json.Unmarshal(body, &env); err != nil {
 		return ""
@@ -543,9 +535,9 @@ func ociManifestMediaType(body []byte) string {
 // first write, so this reads the (always small — see
 // ociMaxManifestBytes) manifest into memory first, sniffs its mediaType,
 // then serves it with the right header plus Docker-Content-Digest.
-func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed ociParsedPath, adapter registry.Adapter) {
+func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath, adapter registry.Adapter) {
 	principal := PrincipalFrom(c)
-	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.repo, Path: "manifests/" + parsed.ref, UpstreamID: upstreamID}
+	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "manifests/" + parsed.Ref, UpstreamID: upstreamID}
 
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
 	if !handleFetchError(c, art, err) {
@@ -555,15 +547,15 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 
 	body, err := io.ReadAll(rc)
 	if err != nil {
-		slog.WarnContext(c.Request.Context(), "manifest read failed", "ecosystem", ecosystem, "name", parsed.repo, "err", err)
+		slog.WarnContext(c.Request.Context(), "manifest read failed", "ecosystem", ecosystem, "name", parsed.Repo, "err", err)
 		c.String(http.StatusBadGateway, "manifest read failed")
 		return
 	}
 
-	if mt := ociManifestMediaType(body); mt != "" {
+	if mt := OCIManifestMediaType(body); mt != "" {
 		c.Header("Content-Type", mt)
 	}
-	c.Header("Docker-Content-Digest", parsed.ref)
+	c.Header("Docker-Content-Digest", parsed.Ref)
 	c.Data(http.StatusOK, "", body)
 
 	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, principal.ProjectID, ecosystem, int64(len(body)), hit); err != nil {
@@ -581,8 +573,8 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 // presigned: manifests are small, and this is the point where kurra
 // wants to actually read them (referenced-blob verification here; the
 // scan/policy seam in a later phase).
-func ociManifestPutHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed ociParsedPath) {
-	if !ociIsDigest(parsed.ref) {
+func ociManifestPutHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath) {
+	if !OCIIsDigest(parsed.Ref) {
 		c.String(http.StatusBadRequest, "manifest push must be digest-addressed (PUT .../manifests/sha256:<hex>) — tag-addressed push isn't supported")
 		return
 	}
@@ -595,9 +587,9 @@ func ociManifestPutHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 
 	principal := PrincipalFrom(c)
 	ctx := c.Request.Context()
-	for _, match := range ociManifestDigestPattern.FindAllStringSubmatch(string(body), -1) {
+	for _, match := range OCIManifestDigestPattern.FindAllStringSubmatch(string(body), -1) {
 		digest := match[1]
-		blobArt := registry.Artifact{Ecosystem: ecosystem, Name: parsed.repo, Path: "blobs/" + digest, UpstreamID: upstreamID}
+		blobArt := registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "blobs/" + digest, UpstreamID: upstreamID}
 		exists, err := deps.Gateway.ExistsDirect(ctx, principal, blobArt)
 		if err != nil {
 			c.String(http.StatusInternalServerError, "blob existence check failed")
@@ -611,75 +603,81 @@ func ociManifestPutHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 
 	sum := sha256.Sum256(body)
 	digest := "sha256:" + hex.EncodeToString(sum[:])
-	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.repo, Path: "manifests/" + digest, UpstreamID: upstreamID}
+	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "manifests/" + digest, UpstreamID: upstreamID}
 	if _, err := deps.Gateway.PutDirect(ctx, principal, art, bytes.NewReader(body)); err != nil {
 		c.String(http.StatusInternalServerError, "manifest write failed")
 		return
 	}
 
 	c.Header("Docker-Content-Digest", digest)
-	c.Header("Location", fmt.Sprintf("/v2/%s/manifests/%s", parsed.repo, digest))
+	c.Header("Location", fmt.Sprintf("/v2/%s/manifests/%s", parsed.Repo, digest))
 	c.AbortWithStatus(http.StatusCreated)
 }
 
-// ociKind is which distribution-spec endpoint a parsed request path hit.
-type ociKind int
+// OCIKind is which distribution-spec endpoint a parsed request path hit.
+type OCIKind int
 
 const (
-	ociKindProbe ociKind = iota
-	ociKindManifests
-	ociKindBlobs
-	ociKindTags
-	// ociKindUploadInit and ociKindUploadFinalize are the two requests a
-	// monolithic blob push makes — see ociUploadInitHandler/
-	// ociUploadFinalizeHandler.
-	ociKindUploadInit
-	ociKindUploadFinalize
-	// ociKindToken is the distribution-spec token endpoint ociChallenge
-	// points clients at — see ociTokenHandler.
-	ociKindToken
+	OCIKindProbe OCIKind = iota
+	OCIKindManifests
+	OCIKindBlobs
+	OCIKindTags
+	// OCIKindUploadInit and OCIKindUploadFinalize are the two requests a
+	// monolithic blob push makes — see OCIUploadInitHandler/
+	// OCIUploadFinalizeHandler.
+	OCIKindUploadInit
+	OCIKindUploadFinalize
+	// OCIKindToken is the distribution-spec token endpoint ociChallenge
+	// points clients at — see OCITokenHandler.
+	OCIKindToken
 )
 
-// ociParsedPath is a request path split into its distribution-spec parts.
-type ociParsedPath struct {
-	kind ociKind
-	repo string // may itself contain slashes
-	ref  string // tag or digest; empty for probe/tags
+// OCIParsedPath is a request path split into its distribution-spec parts.
+// Exported (along with OCIParsePath and everything else in this
+// "OCI"-prefixed group) so an enterprise-only virtual registry
+// (helmRegistryOCIHandler, moved to enterprise/helmvirtual) can reuse
+// kurra's own distribution-spec parsing/upload/token machinery rather
+// than duplicating it — see the architecture doc's "Extending kurra"
+// section.
+type OCIParsedPath struct {
+	Kind OCIKind
+	Repo string // may itself contain slashes
+	Ref  string // tag or digest; empty for probe/tags
 }
 
-// ociParsePath parses the portion of an OCI request path after "/v2/".
+// OCIParsePath parses the portion of an OCI request path after "/v2/".
 // path never has a leading slash. Repo names can contain slashes, so this
 // looks for the rightmost "/manifests/" or "/blobs/" separator rather than
 // splitting on the first slash.
-func ociParsePath(path string) (ociParsedPath, bool) {
+func OCIParsePath(path string) (OCIParsedPath, bool) {
 	if path == "" {
-		return ociParsedPath{kind: ociKindProbe}, true
+		return OCIParsedPath{Kind: OCIKindProbe}, true
 	}
 	if path == "token" {
 		// No real distribution-spec path is ever a bare "/v2/<name>"
 		// with no "/manifests/", "/blobs/", or "/tags/list" suffix, so
 		// this can't collide with a repo actually named "token".
-		return ociParsedPath{kind: ociKindToken}, true
+		return OCIParsedPath{Kind: OCIKindToken}, true
 	}
 	// Checked before the "/blobs/" cut below, since "/blobs/uploads/..."
 	// is a substring match for "/blobs/" too. ref holds the (opaque)
 	// upload id for a finalize request, empty for an init request.
 	if repo, ref, ok := ociCutLastSegment(path, "/blobs/uploads/"); ok && repo != "" {
 		if ref == "" {
-			return ociParsedPath{kind: ociKindUploadInit, repo: repo}, true
+			return OCIParsedPath{Kind: OCIKindUploadInit, Repo: repo}, true
 		}
-		return ociParsedPath{kind: ociKindUploadFinalize, repo: repo, ref: ref}, true
+		return OCIParsedPath{Kind: OCIKindUploadFinalize, Repo: repo, Ref: ref}, true
 	}
 	if repo, ref, ok := ociCutLastSegment(path, "/manifests/"); ok && repo != "" && ref != "" {
-		return ociParsedPath{kind: ociKindManifests, repo: repo, ref: ref}, true
+		return OCIParsedPath{Kind: OCIKindManifests, Repo: repo, Ref: ref}, true
 	}
 	if repo, ref, ok := ociCutLastSegment(path, "/blobs/"); ok && repo != "" && ref != "" {
-		return ociParsedPath{kind: ociKindBlobs, repo: repo, ref: ref}, true
+		return OCIParsedPath{Kind: OCIKindBlobs, Repo: repo, Ref: ref}, true
 	}
 	if repo, ok := strings.CutSuffix(path, "/tags/list"); ok && repo != "" {
-		return ociParsedPath{kind: ociKindTags, repo: repo}, true
+		return OCIParsedPath{Kind: OCIKindTags, Repo: repo}, true
 	}
-	return ociParsedPath{}, false
+	return OCIParsedPath{}, false
 }
 
 // ociCutLastSegment splits path on the last occurrence of sep.
@@ -691,11 +689,11 @@ func ociCutLastSegment(path, sep string) (before, after string, ok bool) {
 	return path[:idx], path[idx+len(sep):], true
 }
 
-// ociIsDigest reports whether ref is a content digest ("sha256:<hex>")
+// OCIIsDigest reports whether ref is a content digest ("sha256:<hex>")
 // rather than a tag. The distribution spec's tag grammar
 // ([a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}) excludes ':', while every digest
 // algorithm is written "<algorithm>:<hex>", so this is unambiguous.
-func ociIsDigest(ref string) bool {
+func OCIIsDigest(ref string) bool {
 	return strings.Contains(ref, ":")
 }
 
