@@ -87,6 +87,18 @@ func (s *Store) CreateUser(ctx context.Context, tenantID, email string) (tenancy
 	return row.toDomain(), nil
 }
 
+func (s *Store) GetUser(ctx context.Context, id string) (tenancy.User, error) {
+	row := new(dbUser)
+	err := s.db.NewSelect().Model(row).Where("id = ?", id).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return tenancy.User{}, tenancy.ErrNotFound
+	}
+	if err != nil {
+		return tenancy.User{}, err
+	}
+	return row.toDomain(), nil
+}
+
 func (s *Store) AddMembership(ctx context.Context, userID, tenantID string, role tenancy.Role) (tenancy.Membership, error) {
 	row := &dbMembership{UserID: userID, TenantID: tenantID, Role: role}
 	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {

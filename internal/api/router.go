@@ -275,6 +275,7 @@ func NewRouter(deps Deps) http.Handler {
 
 	tenants := admin.Group("/tenants/:tenantID")
 	tenants.POST("/projects", RequireRole(tenancy.RoleAdmin), createProjectHandler(deps))
+	tenants.POST("/users", RequireRole(tenancy.RoleAdmin), createTenantUserHandler(deps))
 	tenants.POST("/tokens", RequireRole(tenancy.RoleAdmin), createTokenHandler(deps))
 	tenants.DELETE("/tokens/:tokenID", RequireRole(tenancy.RoleAdmin), revokeTokenHandler(deps))
 	tenants.GET("/usage", RequireRole(tenancy.RoleReadOnly), tenantUsageHandler(deps))

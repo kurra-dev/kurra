@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -66,6 +67,7 @@ func (f *fakeAdminOrgStore) SetSettings(ctx context.Context, id string, settings
 type fakeAdminTenancyStore struct {
 	tenants       map[string]tenancy.Tenant
 	tenantsPerOrg int // CountTenantsForOrg always returns this, regardless of organizationID
+	users         map[string]tenancy.User
 }
 
 func (f *fakeAdminTenancyStore) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
@@ -99,7 +101,20 @@ func (f *fakeAdminTenancyStore) GetProject(ctx context.Context, id string) (tena
 	return tenancy.Project{}, nil
 }
 func (f *fakeAdminTenancyStore) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {
-	return tenancy.User{}, nil
+	if f.users == nil {
+		f.users = make(map[string]tenancy.User)
+	}
+	id := "user-" + strconv.Itoa(len(f.users))
+	u := tenancy.User{ID: id, TenantID: tenantID, Email: email}
+	f.users[id] = u
+	return u, nil
+}
+func (f *fakeAdminTenancyStore) GetUser(ctx context.Context, id string) (tenancy.User, error) {
+	u, ok := f.users[id]
+	if !ok {
+		return tenancy.User{}, tenancy.ErrNotFound
+	}
+	return u, nil
 }
 func (f *fakeAdminTenancyStore) AddMembership(ctx context.Context, userID, tenantID string, role tenancy.Role) (tenancy.Membership, error) {
 	return tenancy.Membership{}, nil
@@ -184,4 +199,131 @@ func TestHostnameQuotaOK_EntitlementOverridesMaxUpstreams(t *testing.T) {
 			}
 		})
 	}
+}
+
+// fakeAdminTokenStore captures the createdBy argument CreateToken was
+// called with, so tests can assert createTokenHandler resolved
+// attribution correctly.
+type fakeAdminTokenStore struct {
+	lastCreatedBy string
+}
+
+func (f *fakeAdminTokenStore) CreateToken(ctx context.Context, tenantID, projectID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
+	f.lastCreatedBy = createdBy
+	return auth.Token{ID: "tok1", TenantID: tenantID, ProjectID: projectID, Name: name, Role: role, Plaintext: "cg_test"}, nil
+}
+func (f *fakeAdminTokenStore) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
+	return auth.Principal{}, auth.ErrInvalidToken
+}
+func (f *fakeAdminTokenStore) RevokeToken(ctx context.Context, tenantID, id string) error { return nil }
+
+func TestCreateTenantUserHandler(t *testing.T) {
+	tenancyStore := &fakeAdminTenancyStore{}
+	deps := Deps{Tenancy: tenancyStore}
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/users", adminJSONBody(map[string]string{"email": "person@example.com"}))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "tenantID", Value: "t1"}}
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
+
+	createTenantUserHandler(deps)(c)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+	}
+	var got tenancy.User
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if got.Email != "person@example.com" || got.TenantID != "t1" {
+		t.Fatalf("got user %+v, want email=person@example.com tenantID=t1", got)
+	}
+}
+
+func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
+	t.Run("defaults to the calling principal when user_id is empty", func(t *testing.T) {
+		tokens := &fakeAdminTokenStore{}
+		deps := Deps{Tokens: tokens, Tenancy: &fakeAdminTenancyStore{}}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "n", "role": "member"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenantID", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
+
+		createTokenHandler(deps)(c)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if tokens.lastCreatedBy != "calling-admin" {
+			t.Fatalf("createdBy = %q, want %q", tokens.lastCreatedBy, "calling-admin")
+		}
+	})
+
+	t.Run("attributes to user_id when set and valid for the tenant", func(t *testing.T) {
+		tokens := &fakeAdminTokenStore{}
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
+		}}
+		deps := Deps{Tokens: tokens, Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "n", "role": "member", "user_id": "u1"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenantID", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
+
+		createTokenHandler(deps)(c)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if tokens.lastCreatedBy != "u1" {
+			t.Fatalf("createdBy = %q, want %q", tokens.lastCreatedBy, "u1")
+		}
+	})
+
+	t.Run("rejects a user_id belonging to a different tenant", func(t *testing.T) {
+		tokens := &fakeAdminTokenStore{}
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", TenantID: "other-tenant", Email: "person@example.com"},
+		}}
+		deps := Deps{Tokens: tokens, Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "n", "role": "member", "user_id": "u1"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenantID", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
+
+		createTokenHandler(deps)(c)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("rejects an unknown user_id", func(t *testing.T) {
+		tokens := &fakeAdminTokenStore{}
+		deps := Deps{Tokens: tokens, Tenancy: &fakeAdminTenancyStore{}}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "n", "role": "member", "user_id": "does-not-exist"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenantID", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
+
+		createTokenHandler(deps)(c)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
 }

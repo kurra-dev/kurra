@@ -60,6 +60,19 @@ type createTokenRequest struct {
 	Name      string `json:"name"`
 	ProjectID string `json:"project_id,omitempty"`
 	Role      string `json:"role"`
+	// UserID optionally attributes the minted token to a tenancy.User
+	// created via POST .../users, instead of the calling principal (the
+	// default when empty, unchanged from before this field existed).
+	// Must belong to tenantID. This is how a multi-admin tenant issues an
+	// accountable token to a specific person — and, in the enterprise
+	// build, the only way (short of enterprise/sso) an organization ever
+	// gets a real, UserID-bearing token to grant its first org-level
+	// role to. See enterprise/orgrbac's package doc.
+	UserID string `json:"user_id,omitempty"`
+}
+
+type createTenantUserRequest struct {
+	Email string `json:"email"`
 }
 
 // createProjectHandler creates a project under an existing tenant. Tenant
@@ -102,13 +115,14 @@ func createProjectHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Create an API token
 // @Description	Requires RoleAdmin on tenantID. The plaintext token is returned exactly
-// @Description	once, in this response — it is never retrievable again afterward.
+// @Description	once, in this response — it is never retrievable again afterward. Attributed
+// @Description	to the calling principal by default, or to user_id (see POST .../users) when set.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenantID	path	string				true	"Tenant ID"
-// @Param			body		body	createTokenRequest	true	"Token name/project/role"
+// @Param			body		body	createTokenRequest	true	"Token name/project/role/user_id"
 // @Success		201	{object}	auth.Token
-// @Failure		400	{string}	string	"invalid request body, or role not one of admin/member/read_only"
+// @Failure		400	{string}	string	"invalid request body, bad role, or user_id not found / not in this tenant"
 // @Failure		500	{string}	string	"create token failed"
 // @Router			/api/v1/tenants/{tenantID}/tokens [post]
 func createTokenHandler(deps Deps) gin.HandlerFunc {
@@ -124,13 +138,31 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		role := tenancy.Role(req.Role)
-		if role != tenancy.RoleAdmin && role != tenancy.RoleMember && role != tenancy.RoleReadOnly {
-			c.String(http.StatusBadRequest, "role must be admin, member, or read_only")
+		if role != tenancy.RoleAdmin && role != tenancy.RoleSecurityManager && role != tenancy.RoleMember && role != tenancy.RoleReadOnly {
+			c.String(http.StatusBadRequest, "role must be admin, security_manager, member, or read_only")
 			return
 		}
 
-		principal := PrincipalFrom(c)
-		token, err := deps.Tokens.CreateToken(c.Request.Context(), tenantID, req.ProjectID, req.Name, role, principal.UserID)
+		ctx := c.Request.Context()
+		createdBy := PrincipalFrom(c).UserID
+		if req.UserID != "" {
+			user, err := deps.Tenancy.GetUser(ctx, req.UserID)
+			if errors.Is(err, tenancy.ErrNotFound) {
+				c.String(http.StatusBadRequest, "user_id not found")
+				return
+			}
+			if err != nil {
+				c.String(http.StatusInternalServerError, "user lookup failed")
+				return
+			}
+			if user.TenantID != tenantID {
+				c.String(http.StatusBadRequest, "user_id does not belong to this tenant")
+				return
+			}
+			createdBy = user.ID
+		}
+
+		token, err := deps.Tokens.CreateToken(ctx, tenantID, req.ProjectID, req.Name, role, createdBy)
 		if err != nil {
 			c.String(http.StatusInternalServerError, "create token failed")
 			return
@@ -138,6 +170,52 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 
 		// token.Plaintext is only ever returned here, once.
 		c.JSON(http.StatusCreated, token)
+	}
+}
+
+// createTenantUserHandler creates a tenancy.User under tenantID — the
+// piece that was missing for admin-minted tokens to ever be attributed
+// to a real person: without this, every token minted via
+// createTokenHandler above (and, transitively, everyone bootstrapped
+// from the original bootstrap-admin token) has always carried an empty
+// UserID, since createTokenHandler's default is to attribute to the
+// calling principal. Pair with POST .../tokens' user_id field to mint
+// that person an actual token afterward.
+//
+// @Summary		Create a tenant user
+// @Description	Requires RoleAdmin on tenantID. Does not itself create a token or send
+// @Description	an invitation — pair with POST .../tokens' user_id to mint one for them.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenantID	path	string						true	"Tenant ID"
+// @Param			body		body	createTenantUserRequest	true	"User email"
+// @Success		201	{object}	tenancy.User
+// @Failure		400	{string}	string	"invalid request body"
+// @Failure		500	{string}	string	"create user failed"
+// @Router			/api/v1/tenants/{tenantID}/users [post]
+func createTenantUserHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenantID")
+		if !SameTenant(c, tenantID) {
+			return
+		}
+
+		var req createTenantUserRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.String(http.StatusBadRequest, "invalid request body")
+			return
+		}
+		if req.Email == "" {
+			c.String(http.StatusBadRequest, "email is required")
+			return
+		}
+
+		user, err := deps.Tenancy.CreateUser(c.Request.Context(), tenantID, req.Email)
+		if err != nil {
+			c.String(http.StatusInternalServerError, "create user failed")
+			return
+		}
+		c.JSON(http.StatusCreated, user)
 	}
 }
 
