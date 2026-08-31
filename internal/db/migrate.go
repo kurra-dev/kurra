@@ -29,6 +29,24 @@ func init() {
 	}
 }
 
+// RegisterMigrations merges an externally-supplied migration set (e.g.
+// enterprise/db's) into Migrations, so Migrate/Rollback/Status pick it up
+// alongside kurra's own. Called from cmd/kurra's enterprise build-tag
+// hook, before Migrate runs — see the architecture doc's "Extending
+// kurra" section. Enterprise migrations can't just live under
+// migrations/ above: they're embedded from enterprise/db, and go:embed
+// can't reach outside the directory tree that declares it. A nil extra
+// is a no-op, so OSS can call this unconditionally with no enterprise/
+// checked out.
+func RegisterMigrations(extra *migrate.Migrations) {
+	if extra == nil {
+		return
+	}
+	for _, m := range extra.Sorted() {
+		Migrations.Add(m)
+	}
+}
+
 // lockWaitTimeout bounds how long Migrate waits to acquire the migration
 // lock before giving up — see the architecture doc for what happens if an
 // instance crashes while holding it.

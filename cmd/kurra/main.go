@@ -102,6 +102,7 @@ func main() {
 	}
 	defer database.Close()
 
+	registerEnterpriseMigrations()
 	if err := db.Migrate(ctx, database); err != nil {
 		log.Fatalf("migrate database: %v", err)
 	}
@@ -146,6 +147,7 @@ func main() {
 	reg.Register(cargo.New())
 	reg.Register(maven.New())
 	reg.Register(terraform.New())
+	registerEnterpriseFeatures(reg)
 	// Docker/OCI + Helm are NOT registered here — each tenant defines its
 	// own upstream via the admin API, dispatched by hostname at request
 	// time (internal/api's NewHostRouter), not a fixed set an operator
