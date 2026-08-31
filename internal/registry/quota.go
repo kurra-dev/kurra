@@ -10,8 +10,10 @@ import (
 // contain. It doesn't know or care which registry it's talking to —
 // interpreting a specific header convention (e.g. Docker Hub's
 // RateLimit-Limit/RateLimit-Remaining) is entirely the observer's job,
-// not any adapter's — see internal/quota and
-// the Docker Hub rate-limit design's D6/D7.
+// not any adapter's. A real implementation (header parsing + a shared
+// store) is an enterprise-only capability — see the architecture doc's
+// "Extending kurra" section — but this interface, and everything that
+// wires an observer through context, is core OSS plumbing either way.
 type QuotaObserver interface {
 	ObserveQuota(headers http.Header)
 }

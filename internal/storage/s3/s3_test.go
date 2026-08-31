@@ -19,9 +19,9 @@ import (
 
 // liveConfig returns a Config pointed at a real (local minio, in dev/CI)
 // S3-compatible endpoint from KURRA_TEST_S3_*, skipping the test if
-// KURRA_TEST_S3_ENDPOINT is unset — mirrors
-// internal/ratelimit/valkey/valkey_test.go's KURRA_TEST_VALKEY_ADDR
-// pattern. See deploy/docker-compose.dev.yml (make dev-minio).
+// KURRA_TEST_S3_ENDPOINT is unset — the same live-backend-optional
+// pattern other backend-specific test suites in this repo follow. See
+// deploy/docker-compose.dev.yml (make dev-minio).
 func liveConfig(t *testing.T) Config {
 	t.Helper()
 	endpoint := os.Getenv("KURRA_TEST_S3_ENDPOINT")

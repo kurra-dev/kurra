@@ -8,10 +8,6 @@ test: ## Run the test suite (Postgres-backed tests self-skip without dev-db)
 test-db: ## Run Postgres-backed integration tests against dev-db (requires `make dev-db`)
 	KURRA_TEST_DATABASE_URL="$(DEV_DATABASE_URL)" go test ./internal/db/...
 
-.PHONY: test-valkey
-test-valkey: ## Run Valkey-backed rate-limit tests against dev-valkey (requires `make dev-valkey`)
-	KURRA_TEST_VALKEY_ADDR="$(DEV_VALKEY_ADDR)" go test ./internal/ratelimit/valkey/...
-
 .PHONY: test-s3
 test-s3: ## Run S3-backed storage tests against dev-minio (requires `make dev-minio`)
 	KURRA_TEST_S3_ENDPOINT="$(DEV_S3_ENDPOINT)" \

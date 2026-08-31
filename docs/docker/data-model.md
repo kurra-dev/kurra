@@ -48,7 +48,8 @@ signal, not durable state kurra is the source of truth for. Keyed by
 outbound fetch is scoped that way already (see
 [auth.md](auth.md)). A lookup failure fails open (treated as "nothing
 observed yet"), since this is a proactive optimization, not a hard
-limiter — see the Docker Hub rate-limit design.
+limiter. A real `cache.UpstreamQuota` implementation is enterprise-only
+— see the architecture doc's "Extending kurra" section.
 
 Manifest/blob bytes live in `storage.Store`, keyed by
 `registry.Artifact{Ecosystem:"docker", Name:<repository>,

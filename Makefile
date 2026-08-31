@@ -12,7 +12,6 @@ APP_NAME         := kurra
 BIN_DIR          := bin
 IMAGE            := $(APP_NAME):dev
 DEV_DATABASE_URL := postgres://kurra:kurra@localhost:5432/kurra?sslmode=disable
-DEV_VALKEY_ADDR  := localhost:6379
 DEV_S3_ENDPOINT  := http://localhost:9000
 DEV_S3_BUCKET    := kurra-dev
 DEV_S3_ACCESS_KEY_ID     := kurra

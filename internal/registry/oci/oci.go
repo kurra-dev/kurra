@@ -130,8 +130,7 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 
 	// Reported regardless of status — a 429's headers (Retry-After plus,
 	// on Docker Hub, RateLimit-Remaining: 0) are exactly the signal
-	// registry.QuotaObserver exists to capture. See internal/quota and
-	// the Docker Hub rate-limit design's D6/D7.
+	// registry.QuotaObserver exists to capture.
 	if observer, ok := registry.QuotaObserverFromContext(ctx); ok {
 		observer.ObserveQuota(resp.Header)
 	}

@@ -12,14 +12,6 @@ dev-db: ## Start local PostgreSQL (docker compose)
 dev-db-down: ## Stop local PostgreSQL
 	docker compose -f deploy/docker-compose.dev.yml stop postgres
 
-.PHONY: dev-valkey
-dev-valkey: ## Start local Valkey (docker compose) — internal/ratelimit/valkey's distributed backend
-	docker compose -f deploy/docker-compose.dev.yml up -d valkey
-
-.PHONY: dev-valkey-down
-dev-valkey-down: ## Stop local Valkey
-	docker compose -f deploy/docker-compose.dev.yml stop valkey
-
 .PHONY: dev-minio
 dev-minio: ## Start local minio (docker compose) — internal/storage/s3's local S3-compatible backend
 	docker compose -f deploy/docker-compose.dev.yml up -d minio minio-init

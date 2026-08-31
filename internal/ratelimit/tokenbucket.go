@@ -13,10 +13,10 @@
 //
 // Limiter and Concurrency are TokenBucket's and ConcurrencyLimiter's
 // method sets as interfaces, so callers can be handed a distributed
-// backend (internal/ratelimit/valkey) instead of the in-memory
-// implementations here without caring which they got — this package
-// itself stays free of that backend's dependency either way. See
-// the Docker Hub rate-limit design.
+// backend (an enterprise-only capability, see the architecture doc's
+// "Extending kurra" section) instead of the in-memory implementations
+// here without caring which they got — this package itself stays free of
+// that backend's dependency either way.
 package ratelimit
 
 import (
@@ -27,9 +27,9 @@ import (
 
 // Limiter is TokenBucket's method set as an interface, so a caller
 // (cache.upstreamLimiter, internal/api's tenantRateLimit) can be handed
-// either the in-memory TokenBucket or a distributed backend
-// (internal/ratelimit/valkey, HA-shared over Valkey — see
-// the Docker Hub rate-limit design) without knowing which it got.
+// either the in-memory TokenBucket or a distributed, HA-shared backend
+// (an enterprise-only capability — see the architecture doc's "Extending
+// kurra" section) without knowing which it got.
 type Limiter interface {
 	Wait(ctx context.Context, key string, rate, burst float64) error
 	Allow(key string, rate, burst float64) (ok bool, retryAfter time.Duration, remaining int)

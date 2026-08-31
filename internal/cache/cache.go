@@ -16,7 +16,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/policy"
-	"github.com/kurra-dev/kurra/internal/quota"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/scan"
@@ -45,16 +44,42 @@ func (e *ErrArtifactBlocked) Error() string {
 	return fmt.Sprintf("cache: artifact %s blocked by policy: %s", e.Artifact.CacheKey(), reason)
 }
 
+// UpstreamQuotaSnapshot is a point-in-time upstream-reported quota state,
+// generic enough for any upstream-quota-tracking scheme to report through
+// — see UpstreamQuota. Docker Hub is the motivating case (see
+// the architecture doc's "Extending kurra" section), but nothing here
+// assumes that specifically.
+type UpstreamQuotaSnapshot struct {
+	Exhausted bool
+	Limit     int
+	Remaining int
+	ResetAt   time.Time
+}
+
+// UpstreamQuota is Gateway's optional hook for proactive upstream-quota
+// tracking (e.g. Docker Hub's RateLimit-*/Retry-After headers) — nil (the
+// default) disables it entirely, so a fetch is never short-circuited and
+// no observation is ever recorded. A real implementation (header parsing
+// + a shared store so every HA replica sees the same observation) is an
+// enterprise-only capability — see the architecture doc's "Extending
+// kurra" section.
+type UpstreamQuota interface {
+	// Check reports whether key is currently known-exhausted.
+	Check(ctx context.Context, key string) (UpstreamQuotaSnapshot, bool, error)
+	// Observe records whatever quota signal headers carries for key, if
+	// any — a no-op if the implementation finds nothing it recognizes.
+	Observe(ctx context.Context, key string, headers http.Header)
+}
+
 // ErrUpstreamQuotaExhausted is returned when Gateway.Quota already has a
 // still-fresh observation of the upstream reporting zero pulls remaining
 // for this tenant+upstream — checked before ever calling upstream, so a
 // tenant already told "0 remaining, resets in 20 minutes" doesn't spend
-// another real request rediscovering that. See internal/quota and
-// the Docker Hub rate-limit design's D6. Never returned when
+// another real request rediscovering that. Never returned when
 // Gateway.Quota is nil (the default).
 type ErrUpstreamQuotaExhausted struct {
 	Artifact registry.Artifact
-	Quota    quota.Quota
+	Quota    UpstreamQuotaSnapshot
 }
 
 func (e *ErrUpstreamQuotaExhausted) Error() string {
@@ -107,16 +132,13 @@ type Gateway struct {
 	// FetchModeCacheFirst.
 	Settings SettingsResolver
 
-	// Quota tracks Docker Hub's reported pull-rate quota per
-	// tenant+upstream, so a fetch that's already known to be exhausted
-	// fails fast (ErrUpstreamQuotaExhausted) instead of spending a real
-	// upstream request rediscovering that — see internal/quota and
-	// the Docker Hub rate-limit design's D6. Nil (the default) means
-	// no proactive check and no observation is ever recorded — every
-	// existing caller/test is unaffected. Only an adapter that reports
-	// into a registry.QuotaObserver (currently just registry/oci.Adapter)
-	// ever populates this; other ecosystems' fetches just never touch it.
-	Quota quota.Store
+	// Quota is the optional upstream-quota hook — see UpstreamQuota's doc.
+	// Nil (the default) means no proactive check and no observation is
+	// ever recorded — every existing caller/test is unaffected. Only an
+	// adapter that reports into a registry.QuotaObserver (currently just
+	// registry/oci.Adapter) ever populates this; other ecosystems'
+	// fetches just never touch it.
+	Quota UpstreamQuota
 
 	// Scanner and Policy gate a cache_first-mode miss before it's ever
 	// served — see populate. Both nil by default (no real scan.Scanner
@@ -142,9 +164,10 @@ func WithUpstreamRateLimit(rps float64, burst int) Option {
 
 // WithUpstreamRateLimitBackend is WithUpstreamRateLimit, but against a
 // caller-supplied ratelimit.Limiter instead of the default in-memory
-// ratelimit.TokenBucket — e.g. a Valkey-backed one
-// (internal/ratelimit/valkey) so every HA replica shares one upstream
-// budget instead of each enforcing its own. Whichever of
+// ratelimit.TokenBucket — e.g. a distributed one (an enterprise-only
+// capability, see the architecture doc's "Extending kurra" section) so
+// every HA replica shares one upstream budget instead of each enforcing
+// its own. Whichever of
 // WithUpstreamRateLimit/WithUpstreamRateLimitBackend is applied last wins,
 // same as any other Option.
 func WithUpstreamRateLimitBackend(backend ratelimit.Limiter, rps float64, burst int) Option {
@@ -426,15 +449,14 @@ func (t *teeReadCloser) Close() error {
 //
 // When Gateway.Quota is set, this also checks (and, via
 // registry.WithQuotaObserver, updates) the tenant+upstream's last known
-// Docker Hub quota — see quotaCheck/gatewayQuotaObserver and
-// the Docker Hub rate-limit design's D6/D7.
+// upstream quota — see gatewayQuotaObserver.
 func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, error) {
 	if g.Quota != nil {
 		key := quotaKey(principal.TenantID, g.upstreamRateKey(art, adapter))
-		if q, ok, err := g.Quota.Get(ctx, key); err == nil && ok && q.Exhausted(time.Now()) {
-			return nil, &ErrUpstreamQuotaExhausted{Artifact: art, Quota: q}
+		if snap, ok, err := g.Quota.Check(ctx, key); err == nil && ok && snap.Exhausted {
+			return nil, &ErrUpstreamQuotaExhausted{Artifact: art, Quota: snap}
 		}
-		ctx = registry.WithQuotaObserver(ctx, gatewayQuotaObserver{store: g.Quota, key: key})
+		ctx = registry.WithQuotaObserver(ctx, gatewayQuotaObserver{quota: g.Quota, key: key})
 	}
 
 	credAdapter, ok := adapter.(registry.CredentialedAdapter)
@@ -545,34 +567,28 @@ type metaFetchResult struct {
 	body       []byte
 }
 
-// quotaKey scopes a Docker Hub quota observation to one tenant+upstream —
+// quotaKey scopes an upstream quota observation to one tenant+upstream —
 // unambiguous since kurra only ever fetches upstream authenticated
 // with a tenant's own credential (no shared-egress-IP anonymous case to
-// worry about) — see D6's key-choice rationale.
+// worry about).
 func quotaKey(tenantID, upstream string) string {
 	return "dockerhub-quota:" + tenantID + ":" + upstream
 }
 
-// gatewayQuotaObserver implements registry.QuotaObserver, recording
-// whatever Docker Hub-shaped rate-limit signal a response's headers
-// contain under key. Constructed fresh per fetchUpstream call.
+// gatewayQuotaObserver implements registry.QuotaObserver, delegating
+// whatever a response's headers contain to quota's Observe — see
+// UpstreamQuota's doc. Constructed fresh per fetchUpstream call.
 type gatewayQuotaObserver struct {
-	store quota.Store
+	quota UpstreamQuota
 	key   string
 }
 
 func (o gatewayQuotaObserver) ObserveQuota(headers http.Header) {
-	q, ok := quota.ParseDockerHubHeaders(headers, time.Now())
-	if !ok {
-		return
-	}
 	// context.Background(), not the fetch's own ctx: a caller disconnecting
 	// right as the response headers land shouldn't discard an observation
 	// that's still useful for the next request — same reasoning populate
 	// already applies to running the fetch itself on Background().
-	// Best-effort: a write failure here just means the next fetch won't
-	// benefit from this observation, never fails the fetch that produced it.
-	_ = o.store.Set(context.Background(), o.key, q)
+	o.quota.Observe(context.Background(), o.key, headers)
 }
 
 // upstreamHoster is implemented by adapters that front more than one real

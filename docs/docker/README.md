@@ -47,19 +47,22 @@ itself, an SSRF hole; see the architecture doc).
   `RoleMember`+, with a 307 redirect straight to a tenant's own bucket
   when one is configured (kurra's own process never streams that
   blob's bytes).
-- **Docker Hub rate-limit awareness**: `RateLimit-Limit`/
+- **Docker Hub rate-limit awareness** *(enterprise)*: `RateLimit-Limit`/
   `RateLimit-Remaining`/`Retry-After` headers on every Docker Hub
-  response are parsed and stored per tenant+upstream
-  (`internal/quota`); once a tenant is known to be exhausted, kurra
-  fails fast *before* calling upstream again, instead of finding out via
-  another 429. Ground truth from Docker Hub itself, a supplement to (not
-  a replacement for) the predictive per-upstream token bucket. See
-  the Docker Hub rate-limit design.
-- **HA-safe rate limiting**: both the per-upstream token bucket and the
-  quota store above can run backed by Valkey (`internal/ratelimit`,
-  `internal/quota.ValkeyStore`) instead of per-process memory, so N
-  replicas behind a load balancer share one real view of "how much is
-  left" rather than each independently believing it has its own budget.
+  response are parsed and stored per tenant+upstream, via the optional
+  `cache.Gateway.Quota` hook (`cache.UpstreamQuota`); once a tenant is
+  known to be exhausted, kurra fails fast *before* calling upstream
+  again, instead of finding out via another 429. Ground truth from
+  Docker Hub itself, a supplement to (not a replacement for) the
+  predictive per-upstream token bucket. See the architecture doc's
+  "Extending kurra" section.
+- **HA-safe rate limiting** *(enterprise)*: both the per-upstream token
+  bucket and the quota store above can run backed by Valkey instead of
+  per-process memory, so N replicas behind a load balancer share one
+  real view of "how much is left" rather than each independently
+  believing it has its own budget. Self-hosted OSS enforces correctly on
+  a single replica; a multi-replica self-hosted deployment needs this
+  capability to share state across replicas.
 - Tenant ownership enforced on every hostname-routed request
   (`requireHostTenant`) — a token only authenticates against its own
   tenant's upstream.

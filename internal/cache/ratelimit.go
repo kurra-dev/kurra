@@ -24,9 +24,9 @@ const (
 // state differs per key), so this just closes over that policy and always
 // passes it through. backend defaults to an in-memory ratelimit.TokenBucket
 // (newUpstreamLimiter); WithUpstreamLimiterBackend swaps in a distributed
-// one (internal/ratelimit/valkey) so every HA replica shares the same
-// upstream budget instead of each enforcing its own — see
-// the Docker Hub rate-limit design.
+// one so every HA replica shares the same upstream budget instead of each
+// enforcing its own — a distributed backend is an enterprise-only
+// capability, see the architecture doc's "Extending kurra" section.
 type upstreamLimiter struct {
 	backend     ratelimit.Limiter
 	rate, burst float64

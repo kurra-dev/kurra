@@ -15,7 +15,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/policy"
-	"github.com/kurra-dev/kurra/internal/quota"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/storage/localfs"
@@ -857,39 +856,35 @@ func TestGatewayFetch_QuotaNilByDefaultIsANoOp(t *testing.T) {
 	}
 }
 
-func TestGatewayFetch_QuotaObserverRecordsUpstreamHeaders(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
-	adapter := &upstreamHostQuotaAdapter{
-		quotaReportingFakeAdapter: quotaReportingFakeAdapter{
-			fakeAdapter: fakeAdapter{name: "docker", body: "x"},
-			headers:     dockerHubHeaders(42, time.Hour),
-		},
-		host: "registry-1.docker.io",
-	}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
-	quotaStore := quota.NewMemStore()
-	gw.Quota = quotaStore
-	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
-
-	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
-		t.Fatalf("Fetch: %v", err)
-	}
-
-	q, ok, err := quotaStore.Get(context.Background(), quotaKey("t1", "registry-1.docker.io"))
-	if err != nil || !ok {
-		t.Fatalf("quotaStore.Get: ok=%v err=%v, want the fetch to have recorded an observation", ok, err)
-	}
-	if q.Remaining != 42 {
-		t.Fatalf("Remaining = %d, want 42 (from the reported headers)", q.Remaining)
-	}
+// memQuota is a minimal in-test UpstreamQuota. Real header parsing (Docker
+// Hub's, or any other upstream's) is enterprise-only — see
+// the architecture doc's "Extending kurra" section and
+// enterprise/quota's own tests for that — so these tests seed
+// pre-computed UpstreamQuotaSnapshot values directly instead of
+// exercising a parser; Observe is never asserted on here.
+type memQuota struct {
+	mu      sync.Mutex
+	entries map[string]UpstreamQuotaSnapshot
 }
+
+func newMemQuota() *memQuota {
+	return &memQuota{entries: make(map[string]UpstreamQuotaSnapshot)}
+}
+
+func (m *memQuota) set(key string, snap UpstreamQuotaSnapshot) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.entries[key] = snap
+}
+
+func (m *memQuota) Check(_ context.Context, key string) (UpstreamQuotaSnapshot, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	snap, ok := m.entries[key]
+	return snap, ok, nil
+}
+
+func (m *memQuota) Observe(context.Context, string, http.Header) {}
 
 func TestGatewayFetch_QuotaExhaustedShortCircuitsBeforeUpstream(t *testing.T) {
 	store, err := localfs.New(t.TempDir())
@@ -904,16 +899,13 @@ func TestGatewayFetch_QuotaExhaustedShortCircuitsBeforeUpstream(t *testing.T) {
 	reg.Register(adapter)
 
 	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
-	quotaStore := quota.NewMemStore()
+	quotaStore := newMemQuota()
 	gw.Quota = quotaStore
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
 
-	now := time.Now()
 	key := quotaKey("t1", "registry-1.docker.io")
-	if err := quotaStore.Set(context.Background(), key, quota.Quota{Remaining: 0, ResetAt: now.Add(time.Hour), ObservedAt: now}); err != nil {
-		t.Fatalf("seeding quota: %v", err)
-	}
+	quotaStore.set(key, UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 
 	_, _, err = gw.Fetch(context.Background(), principal, art)
 	var quotaErr *ErrUpstreamQuotaExhausted
@@ -938,17 +930,14 @@ func TestGatewayFetch_QuotaNotYetExhaustedDoesNotBlock(t *testing.T) {
 	reg.Register(adapter)
 
 	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
-	quotaStore := quota.NewMemStore()
+	quotaStore := newMemQuota()
 	gw.Quota = quotaStore
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
 
-	now := time.Now()
 	key := quotaKey("t1", "registry-1.docker.io")
-	// Remaining > 0: must not block even though a Quota is on record.
-	if err := quotaStore.Set(context.Background(), key, quota.Quota{Remaining: 5, ResetAt: now.Add(time.Hour), ObservedAt: now}); err != nil {
-		t.Fatalf("seeding quota: %v", err)
-	}
+	// Not exhausted: must not block even though a snapshot is on record.
+	quotaStore.set(key, UpstreamQuotaSnapshot{Exhausted: false, Remaining: 5, ResetAt: time.Now().Add(time.Hour)})
 
 	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
 		t.Fatalf("Fetch: %v, want no error — quota not yet exhausted", err)
@@ -971,13 +960,9 @@ func TestGatewayFetch_QuotaKeyedPerTenant(t *testing.T) {
 	reg.Register(adapter)
 
 	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
-	quotaStore := quota.NewMemStore()
+	quotaStore := newMemQuota()
 	gw.Quota = quotaStore
-
-	now := time.Now()
-	if err := quotaStore.Set(context.Background(), quotaKey("tenant-a", "registry-1.docker.io"), quota.Quota{Remaining: 0, ResetAt: now.Add(time.Hour), ObservedAt: now}); err != nil {
-		t.Fatalf("seeding quota: %v", err)
-	}
+	quotaStore.set(quotaKey("tenant-a", "registry-1.docker.io"), UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
 	// tenant-a is exhausted...

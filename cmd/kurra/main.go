@@ -50,9 +50,6 @@ import (
 	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
-	"github.com/kurra-dev/kurra/internal/quota"
-	"github.com/kurra-dev/kurra/internal/ratelimit"
-	valkeyrl "github.com/kurra-dev/kurra/internal/ratelimit/valkey"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/cargo"
 	"github.com/kurra-dev/kurra/internal/registry/gomod"
@@ -193,55 +190,16 @@ func main() {
 	helmChartStore := helmchartpg.New(database)
 	npmPackageStore := npmpackagepg.New(database)
 
-	// Rate limiting: in-process by default, or Valkey-shared across every
-	// HA replica if KURRA_VALKEY_ADDR is set — see
-	// the Docker Hub rate-limit design. One Valkey Limiter instance
-	// (one connection pool) backs both the upstream and tenant token
-	// buckets, kept out of each other's way by ratelimit.Prefixed rather
-	// than needing two separate connections.
-	tenantTokens := ratelimit.Limiter(ratelimit.NewTokenBucket())
-	tenantConcurrency := ratelimit.Concurrency(ratelimit.NewConcurrencyLimiter())
-	upstreamOpt := cache.WithUpstreamRateLimit(cfg.UpstreamRateLimit, cfg.UpstreamRateBurst)
-	var quotaStore quota.Store // nil unless Valkey is configured — see Gateway.Quota's doc comment
-	if cfg.ValkeyAddr != "" {
-		vcfg := valkeyrl.Config{
-			Addr:        cfg.ValkeyAddr,
-			Password:    cfg.ValkeyPassword,
-			DB:          cfg.ValkeyDB,
-			DialTimeout: cfg.ValkeyDialTimeout,
-		}
-		tokenBackend := valkeyrl.New(vcfg)
-		defer func() { _ = tokenBackend.Close() }()
-		concurrencyBackend := valkeyrl.NewConcurrencyLimiter(vcfg)
-		defer func() { _ = concurrencyBackend.Close() }()
+	// Rate limiting: in-process by default; HA/shared-state across
+	// replicas (Valkey-backed) is an enterprise capability — see
+	// newRateLimitBackends's _oss.go/_enterprise.go twins and
+	// the architecture doc's "Extending kurra" section.
+	rl := newRateLimitBackends(cfg)
+	defer rl.Close()
 
-		tenantTokens = ratelimit.Prefixed("tenant:", tokenBackend)
-		tenantConcurrency = ratelimit.PrefixedConcurrency("tenant:", concurrencyBackend)
-		upstreamOpt = cache.WithUpstreamRateLimitBackend(ratelimit.Prefixed("upstream:", tokenBackend), cfg.UpstreamRateLimit, cfg.UpstreamRateBurst)
-
-		// Docker Hub quota tracking (internal/quota) rides the same Valkey
-		// instance — see the Docker Hub rate-limit design's D1/D6. Not
-		// offered as an in-process-only fallback the way the rate limiters
-		// are: it's purely additive to them, so staying off entirely when
-		// Valkey isn't configured is simpler than a single-replica-only
-		// half measure nobody asked for.
-		quotaBackend := quota.NewValkeyStore(quota.ValkeyConfig{
-			Addr:        cfg.ValkeyAddr,
-			Password:    cfg.ValkeyPassword,
-			DB:          cfg.ValkeyDB,
-			DialTimeout: cfg.ValkeyDialTimeout,
-		})
-		defer func() { _ = quotaBackend.Close() }()
-		quotaStore = quotaBackend
-
-		slog.Info("rate limiting backed by Valkey — shared across HA replicas", "addr", cfg.ValkeyAddr)
-	} else {
-		slog.Info("rate limiting is in-process only (KURRA_VALKEY_ADDR not set) — each replica enforces its own view")
-	}
-
-	gateway := cache.New(reg, store, upstreamOpt)
+	gateway := cache.New(reg, store, rl.UpstreamOption)
 	gateway.Credentials = credentialStore
-	gateway.Quota = quotaStore
+	gateway.Quota = rl.Quota
 	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
 	// from EffectiveSettings — see cache.ResolveFetchMode and
 	// the architecture doc. Gateway.Scanner/Gateway.Policy are left unset:
@@ -293,8 +251,8 @@ func main() {
 		// and the architecture doc. Per-tenant policy comes from
 		// gateway.Settings (set above); these are only the fallback for a
 		// tenant with no override.
-		RateLimitTokens:             tenantTokens,
-		RateLimitConcurrency:        tenantConcurrency,
+		RateLimitTokens:             rl.TenantTokens,
+		RateLimitConcurrency:        rl.TenantConcurrency,
 		RateLimitDefaultRPS:         cfg.TenantRateLimit,
 		RateLimitDefaultBurst:       cfg.TenantRateBurst,
 		RateLimitDefaultConcurrency: cfg.TenantConcurrencyLimit,

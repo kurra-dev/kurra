@@ -1,9 +1,9 @@
-# Local PostgreSQL + Valkey + minio for development and internal/db,
-# internal/ratelimit/valkey, and internal/storage/s3's integration tests,
-# plus (further down) kurra itself + a throwaway OCI registry + a
-# fixture-seeding job — `make dev-up`/`dev-down` brings the whole thing
-# up/down as one unit; `make setup-dev` (once) generates and trusts the
-# TLS cert `kurra` mounts below. Not for production use.
+# Local PostgreSQL + minio for development and internal/db and
+# internal/storage/s3's integration tests, plus (further down) kurra
+# itself + a throwaway OCI registry + a fixture-seeding job — `make
+# dev-up`/`dev-down` brings the whole thing up/down as one unit; `make
+# setup-dev` (once) generates and trusts the TLS cert `kurra` mounts
+# below. Not for production use.
 services:
   postgres:
     image: postgres:16
@@ -17,16 +17,6 @@ services:
       - kurra-postgres-dev:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U kurra"]
-      interval: 2s
-      timeout: 5s
-      retries: 10
-
-  valkey:
-    image: valkey/valkey:8
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
       interval: 2s
       timeout: 5s
       retries: 10
@@ -81,15 +71,12 @@ services:
       KURRA_ADDR: ":8080"
       KURRA_OCI_ADDR: ":8081"
       KURRA_DATABASE_URL: "postgres://kurra:kurra@postgres:5432/kurra?sslmode=disable"
-      KURRA_VALKEY_ADDR: "valkey:6379"
       KURRA_TLS_CERT_FILE: "/certs/cert.pem"
       KURRA_TLS_KEY_FILE: "/certs/key.pem"
     volumes:
       - ./dev-tls:/certs:ro
     depends_on:
       postgres:
-        condition: service_healthy
-      valkey:
         condition: service_healthy
       devseed:
         condition: service_completed_successfully

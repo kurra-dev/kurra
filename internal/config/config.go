@@ -89,20 +89,10 @@ type Config struct {
 	TenantRateBurst        int
 	TenantConcurrencyLimit int
 
-	// ValkeyAddr, if set, backs both the upstream and tenant rate
-	// limiters with a Valkey-shared implementation
-	// (internal/ratelimit/valkey) instead of the default in-memory one, so
-	// every HA replica enforces one shared view of a key's state instead
-	// of each keeping its own — see the Docker Hub rate-limit design.
-	// Unset (the default) means every limiter stays in-process only,
-	// unchanged from before this existed. ValkeyDialTimeout bounds each
-	// call to Valkey; on expiry the caller falls back to a local
-	// in-memory limiter for that one call rather than blocking or
-	// disabling the limit outright (D5) — defaults to 50ms if unset.
-	ValkeyAddr        string
-	ValkeyPassword    string
-	ValkeyDB          int
-	ValkeyDialTimeout time.Duration
+	// HA/shared-state rate limiting across replicas (KURRA_VALKEY_*) is an
+	// enterprise-only capability, read directly from the environment by
+	// the enterprise build rather than through this struct — see
+	// the architecture doc's "Extending kurra" section.
 
 	// S3* configure the deployment-default blob store as S3-compatible
 	// (internal/storage/s3) instead of localfs — local minio, or a
@@ -179,11 +169,6 @@ func Load() Config {
 		TenantRateLimit:        getEnvFloat("KURRA_TENANT_RATE_LIMIT", 20.0),
 		TenantRateBurst:        getEnvInt("KURRA_TENANT_RATE_BURST", 40),
 		TenantConcurrencyLimit: getEnvInt("KURRA_TENANT_CONCURRENCY_LIMIT", 20),
-
-		ValkeyAddr:        getEnv("KURRA_VALKEY_ADDR", ""),
-		ValkeyPassword:    getEnv("KURRA_VALKEY_PASSWORD", ""),
-		ValkeyDB:          getEnvInt("KURRA_VALKEY_DB", 0),
-		ValkeyDialTimeout: getEnvDuration("KURRA_VALKEY_DIAL_TIMEOUT", 50*time.Millisecond),
 
 		S3Endpoint:        getEnv("KURRA_S3_ENDPOINT", ""),
 		S3Bucket:          getEnv("KURRA_S3_BUCKET", ""),

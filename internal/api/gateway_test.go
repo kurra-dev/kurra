@@ -9,7 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/quota"
+
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -26,7 +26,7 @@ func TestHandleFetchError_QuotaExhausted(t *testing.T) {
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine"}
 	err := &cache.ErrUpstreamQuotaExhausted{
 		Artifact: art,
-		Quota:    quota.Quota{Limit: 100, Remaining: 0, ResetAt: time.Now().Add(90 * time.Second)},
+		Quota:    cache.UpstreamQuotaSnapshot{Limit: 100, Remaining: 0, ResetAt: time.Now().Add(90 * time.Second)},
 	}
 
 	if ok := handleFetchError(c, art, err); ok {
@@ -59,7 +59,7 @@ func TestHandleFetchError_QuotaExhausted_PastResetStillRejectsWithZeroWait(t *te
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine"}
 	err := &cache.ErrUpstreamQuotaExhausted{
 		Artifact: art,
-		Quota:    quota.Quota{Limit: 100, Remaining: 0, ResetAt: time.Now().Add(-time.Second)},
+		Quota:    cache.UpstreamQuotaSnapshot{Limit: 100, Remaining: 0, ResetAt: time.Now().Add(-time.Second)},
 	}
 
 	handleFetchError(c, art, err)
