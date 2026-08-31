@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/therealgambo/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // testHost strips the scheme off an httptest.Server URL so it can stand

@@ -9,7 +9,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/therealgambo/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // Store implements tenancy.Store against a *bun.DB opened with

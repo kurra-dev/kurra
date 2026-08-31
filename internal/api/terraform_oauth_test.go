@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/therealgambo/kurra/internal/auth"
-	"github.com/therealgambo/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // fakeTokenStore is a minimal in-memory auth.TokenStore for exercising the

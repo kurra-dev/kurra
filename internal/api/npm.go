@@ -12,10 +12,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/kurra/internal/auth"
-	"github.com/therealgambo/kurra/internal/npmpackage"
-	"github.com/therealgambo/kurra/internal/registry"
-	"github.com/therealgambo/kurra/internal/registry/npm"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/npmpackage"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/registry/npm"
 )
 
 const npmUpstream = "https://registry.npmjs.org"

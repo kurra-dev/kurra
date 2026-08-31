@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/kurra/internal/bucket"
+	"github.com/kurra-dev/kurra/internal/bucket"
 )
 
 type putBucketRequest struct {

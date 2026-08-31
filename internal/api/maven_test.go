@@ -8,12 +8,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/kurra/internal/auth"
-	"github.com/therealgambo/kurra/internal/cache"
-	"github.com/therealgambo/kurra/internal/registry"
-	mavenreg "github.com/therealgambo/kurra/internal/registry/maven"
-	"github.com/therealgambo/kurra/internal/storage/localfs"
-	"github.com/therealgambo/kurra/internal/usage"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/registry"
+	mavenreg "github.com/kurra-dev/kurra/internal/registry/maven"
+	"github.com/kurra-dev/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/usage"
 )
 
 func TestMavenParsePath(t *testing.T) {

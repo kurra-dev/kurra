@@ -8,8 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/kurra/internal/auth"
-	"github.com/therealgambo/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 const (

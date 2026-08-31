@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/therealgambo/kurra/internal/auth"
-	"github.com/therealgambo/kurra/internal/credential"
-	"github.com/therealgambo/kurra/internal/policy"
-	"github.com/therealgambo/kurra/internal/quota"
-	"github.com/therealgambo/kurra/internal/registry"
-	"github.com/therealgambo/kurra/internal/scan"
-	"github.com/therealgambo/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/quota"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/scan"
+	"github.com/kurra-dev/kurra/internal/storage/localfs"
 )
 
 // fakeAdapter counts how many times it's asked to fetch, so tests can

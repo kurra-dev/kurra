@@ -9,11 +9,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/kurra/internal/cache"
-	"github.com/therealgambo/kurra/internal/ratelimit"
-	"github.com/therealgambo/kurra/internal/registry"
-	tfregistry "github.com/therealgambo/kurra/internal/registry/terraform"
-	"github.com/therealgambo/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/registry"
+	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
+	"github.com/kurra-dev/kurra/internal/storage/localfs"
 )
 
 // fakeUsageStore, withTestPrincipal, and newTestContext are defined in

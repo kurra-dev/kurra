@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/therealgambo/kurra/internal/scan"
+	"github.com/kurra-dev/kurra/internal/scan"
 )
 
 func TestSeverityThreshold(t *testing.T) {

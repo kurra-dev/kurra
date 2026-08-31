@@ -42,7 +42,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/therealgambo/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // archiveTokenTTL bounds how long an issued archive URL stays fetchable.

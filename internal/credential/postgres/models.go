@@ -5,7 +5,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/therealgambo/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/credential"
 )
 
 type dbCredential struct {

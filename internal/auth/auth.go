@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/therealgambo/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // tokenPrefix marks kurra tokens recognizably, like GitHub's "ghp_".

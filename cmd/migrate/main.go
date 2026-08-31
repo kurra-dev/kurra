@@ -12,8 +12,8 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/migrate"
 
-	"github.com/therealgambo/kurra/internal/config"
-	"github.com/therealgambo/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/db"
 )
 
 const migrationsDir = "internal/db/migrations"

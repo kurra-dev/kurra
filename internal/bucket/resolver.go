@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/therealgambo/kurra/internal/storage"
+	"github.com/kurra-dev/kurra/internal/storage"
 )
 
 // resolverCacheTTL bounds how stale a tenant's bucket-config lookup can

@@ -7,8 +7,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
-	"github.com/therealgambo/kurra/internal/storage"
-	s3store "github.com/therealgambo/kurra/internal/storage/s3"
+	"github.com/kurra-dev/kurra/internal/storage"
+	s3store "github.com/kurra-dev/kurra/internal/storage/s3"
 )
 
 // newAssumeRoleStore is a package-level var so tests can substitute a fake

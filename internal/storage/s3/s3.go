@@ -25,7 +25,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 
-	"github.com/therealgambo/kurra/internal/storage"
+	"github.com/kurra-dev/kurra/internal/storage"
 )
 
 // defaultPresignTTL applies when a Config/AssumeRoleConfig leaves

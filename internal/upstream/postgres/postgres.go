@@ -11,7 +11,7 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/driver/pgdriver"
 
-	"github.com/therealgambo/kurra/internal/upstream"
+	"github.com/kurra-dev/kurra/internal/upstream"
 )
 
 type dbUpstream struct {

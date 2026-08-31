@@ -9,7 +9,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/therealgambo/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // defaultUpstream is crates.io's download CDN. Its sparse-index config.json

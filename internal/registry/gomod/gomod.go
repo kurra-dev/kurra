@@ -12,7 +12,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/therealgambo/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 const defaultUpstream = "https://proxy.golang.org"

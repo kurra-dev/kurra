@@ -13,14 +13,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/therealgambo/kurra/internal/auth"
-	"github.com/therealgambo/kurra/internal/credential"
-	"github.com/therealgambo/kurra/internal/policy"
-	"github.com/therealgambo/kurra/internal/quota"
-	"github.com/therealgambo/kurra/internal/ratelimit"
-	"github.com/therealgambo/kurra/internal/registry"
-	"github.com/therealgambo/kurra/internal/scan"
-	"github.com/therealgambo/kurra/internal/storage"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/quota"
+	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/scan"
+	"github.com/kurra-dev/kurra/internal/storage"
 )
 
 // ErrUnknownEcosystem is returned when no adapter is registered for the

@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/therealgambo/kurra/internal/storage"
+	"github.com/kurra-dev/kurra/internal/storage"
 )
 
 // Store persists blobs as files under Root, mirroring the given key as a

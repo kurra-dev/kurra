@@ -1,4 +1,4 @@
-module github.com/therealgambo/kurra
+module github.com/kurra-dev/kurra
 
 go 1.25.5
 

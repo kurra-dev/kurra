@@ -7,11 +7,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	_ "github.com/therealgambo/kurra/internal/auth" // for swag's @Success auth.Token annotation only
-	"github.com/therealgambo/kurra/internal/credential"
-	"github.com/therealgambo/kurra/internal/tenancy"
-	"github.com/therealgambo/kurra/internal/upstream"
-	_ "github.com/therealgambo/kurra/internal/usage" // for swag's @Success usage.Counters annotation only
+	_ "github.com/kurra-dev/kurra/internal/auth" // for swag's @Success auth.Token annotation only
+	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/upstream"
+	_ "github.com/kurra-dev/kurra/internal/usage" // for swag's @Success usage.Counters annotation only
 )
 
 type createTenantRequest struct {

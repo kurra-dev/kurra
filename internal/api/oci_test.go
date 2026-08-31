@@ -13,15 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/therealgambo/kurra/internal/auth"
-	"github.com/therealgambo/kurra/internal/cache"
-	"github.com/therealgambo/kurra/internal/ratelimit"
-	"github.com/therealgambo/kurra/internal/registry"
-	"github.com/therealgambo/kurra/internal/storage"
-	"github.com/therealgambo/kurra/internal/storage/localfs"
-	"github.com/therealgambo/kurra/internal/tenancy"
-	"github.com/therealgambo/kurra/internal/upstream"
-	"github.com/therealgambo/kurra/internal/usage"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/storage"
+	"github.com/kurra-dev/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/upstream"
+	"github.com/kurra-dev/kurra/internal/usage"
 )
 
 // --- ociParsePath / ociIsDigest -------------------------------------------

@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/therealgambo/kurra/internal/auth"
-	"github.com/therealgambo/kurra/internal/credential"
-	"github.com/therealgambo/kurra/internal/registry"
-	"github.com/therealgambo/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/storage/localfs"
 )
 
 // fakeMetadataAdapter is a fakeAdapter that also implements

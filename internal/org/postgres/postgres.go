@@ -10,7 +10,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/therealgambo/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/org"
 )
 
 type dbOrganization struct {

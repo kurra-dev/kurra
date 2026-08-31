@@ -24,13 +24,13 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/therealgambo/kurra/internal/auth"
-	"github.com/therealgambo/kurra/internal/config"
-	"github.com/therealgambo/kurra/internal/db"
-	orgpg "github.com/therealgambo/kurra/internal/org/postgres"
-	"github.com/therealgambo/kurra/internal/tenancy"
-	tenancypg "github.com/therealgambo/kurra/internal/tenancy/postgres"
-	upstreampg "github.com/therealgambo/kurra/internal/upstream/postgres"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/db"
+	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
+	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
 )
 
 // DevToken is the fixed plaintext of the seeded admin token. Committed in

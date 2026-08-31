@@ -41,7 +41,7 @@ formatters:
   enable:
     - gofmt
     - goimports
-  # settings:
-  #   goimports:
-  #     local-prefixes:
-  #       - github.com/kurra-dev/kurra
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/kurra-dev/kurra

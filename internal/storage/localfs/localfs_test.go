@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/therealgambo/kurra/internal/storage"
+	"github.com/kurra-dev/kurra/internal/storage"
 )
 
 func TestStore_PutGetExists_RoundTrip(t *testing.T) {

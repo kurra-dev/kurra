@@ -3,7 +3,7 @@ package cache
 import (
 	"context"
 
-	"github.com/therealgambo/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/ratelimit"
 )
 
 // defaultUpstreamRate and defaultUpstreamBurst are the token-bucket

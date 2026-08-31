@@ -5,7 +5,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/therealgambo/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // apiToken is the full api_tokens row — deliberately not the same shape as

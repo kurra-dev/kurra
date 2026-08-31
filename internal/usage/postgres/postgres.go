@@ -7,7 +7,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/therealgambo/kurra/internal/usage"
+	"github.com/kurra-dev/kurra/internal/usage"
 )
 
 // Store implements usage.Recorder and usage.Reader against a *bun.DB opened

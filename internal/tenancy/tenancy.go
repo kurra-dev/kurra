@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/therealgambo/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/org"
 )
 
 // ErrNotFound is returned by Store lookups when the requested row doesn't

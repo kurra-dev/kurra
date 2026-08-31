@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/therealgambo/kurra/internal/auth"
-	"github.com/therealgambo/kurra/internal/registry"
-	"github.com/therealgambo/kurra/internal/storage"
-	"github.com/therealgambo/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/storage"
+	"github.com/kurra-dev/kurra/internal/storage/localfs"
 )
 
 // fakeBucketResolver is a minimal in-memory BucketResolver for tests.

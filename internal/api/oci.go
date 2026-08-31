@@ -20,11 +20,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/therealgambo/kurra/internal/auth"
-	"github.com/therealgambo/kurra/internal/registry"
-	ociregistry "github.com/therealgambo/kurra/internal/registry/oci"
-	"github.com/therealgambo/kurra/internal/tenancy"
-	"github.com/therealgambo/kurra/internal/upstream"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registry"
+	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/upstream"
 )
 
 // withOCIAuth accepts either a bearer token (kurra's own clients) or
