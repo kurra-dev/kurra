@@ -1,0 +1,58 @@
+name: CI (enterprise)
+
+# Private track: holds a deploy key for kurra-dev/kurra-enterprise, so it
+# only runs where the actor already has repo access — never on
+# pull_request/pull_request_target from forks. The cron trigger exists so
+# enterprise/OSS drift (an OSS change that breaks enterprise/'s build) is
+# caught even with no active pushes to either repo — see
+# the architecture doc's "Extending kurra" section.
+#
+# Requires a repo secret KURRA_ENTERPRISE_DEPLOY_KEY: an SSH private key
+# whose public half is registered as a (read-only) deploy key on
+# kurra-dev/kurra-enterprise.
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  ci-enterprise:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load kurra-enterprise deploy key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.KURRA_ENTERPRISE_DEPLOY_KEY }}
+
+      - name: Init enterprise/ submodule
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          git submodule sync
+          git submodule update --init --recursive enterprise
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install swag (openapi-check)
+        run: go install github.com/swaggo/swag/cmd/swag@latest
+
+      - name: Install golangci-lint
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.0
+
+      - name: make ci (OSS path must still pass with enterprise/ present)
+        run: make ci
+
+      - name: make ci-enterprise
+        run: make ci-enterprise
+
+      - name: make build-enterprise
+        run: make build-enterprise
