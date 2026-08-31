@@ -1,0 +1,3 @@
+[submodule "enterprise"]
+	path = enterprise
+	url = git@github.com:kurra-dev/kurra-enterprise.git
