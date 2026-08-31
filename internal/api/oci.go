@@ -89,7 +89,7 @@ func ociChallengeActions(method string) string {
 // included only when the request names a repository — never on the bare
 // /v2/ probe or /v2/token itself — matching real registries.
 func ociChallenge(c *gin.Context) string {
-	realm := selfBaseURL(c) + "/v2/token"
+	realm := SelfBaseURL(c) + "/v2/token"
 	service := c.Request.Host
 	challenge := fmt.Sprintf(`Bearer realm=%q,service=%q`, realm, service)
 
@@ -378,12 +378,12 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 // otherwise. The first (and, deliberately, only) place RBAC gates the
 // ecosystem fetch path — see the architecture doc's note on
 // requireRole's usual admin-API-only scope. Reuses roleRank/
-// principalFrom directly (internal/api/rbac.go) rather than
+// PrincipalFrom directly (internal/api/rbac.go) rather than
 // requireRole's middleware form, since this file's single wildcard route
 // can't apply different middleware per HTTP method the way router.go's
 // per-route registrations can.
 func ociRequirePush(c *gin.Context) bool {
-	if roleRank[principalFrom(c).Role] < roleRank[tenancy.RoleMember] {
+	if roleRank[PrincipalFrom(c).Role] < roleRank[tenancy.RoleMember] {
 		c.String(http.StatusForbidden, "read-only token cannot push")
 		return false
 	}
@@ -405,7 +405,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 		Path:       "blobs/" + parsed.ref,
 		UpstreamID: upstreamID,
 	}
-	if url, ok, err := deps.Gateway.PresignGet(c.Request.Context(), principalFrom(c), art, deps.PresignTTL); err == nil && ok {
+	if url, ok, err := deps.Gateway.PresignGet(c.Request.Context(), PrincipalFrom(c), art, deps.PresignTTL); err == nil && ok {
 		c.Header("Location", url)
 		c.AbortWithStatus(http.StatusTemporaryRedirect)
 		return
@@ -456,7 +456,7 @@ func ociUploadFinalizeHandler(c *gin.Context, deps Deps, ecosystem, upstreamID s
 		c.String(http.StatusBadRequest, "digest query parameter (sha256:<hex>) is required")
 		return
 	}
-	principal := principalFrom(c)
+	principal := PrincipalFrom(c)
 	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.repo, Path: "blobs/" + digest, UpstreamID: upstreamID}
 	sha256Hex := strings.TrimPrefix(digest, "sha256:")
 
@@ -544,7 +544,7 @@ func ociManifestMediaType(body []byte) string {
 // ociMaxManifestBytes) manifest into memory first, sniffs its mediaType,
 // then serves it with the right header plus Docker-Content-Digest.
 func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed ociParsedPath, adapter registry.Adapter) {
-	principal := principalFrom(c)
+	principal := PrincipalFrom(c)
 	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.repo, Path: "manifests/" + parsed.ref, UpstreamID: upstreamID}
 
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
@@ -593,7 +593,7 @@ func ociManifestPutHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 		return
 	}
 
-	principal := principalFrom(c)
+	principal := PrincipalFrom(c)
 	ctx := c.Request.Context()
 	for _, match := range ociManifestDigestPattern.FindAllStringSubmatch(string(body), -1) {
 		digest := match[1]

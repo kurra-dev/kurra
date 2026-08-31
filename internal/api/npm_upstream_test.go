@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -14,6 +15,17 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/storage/localfs"
 )
+
+// doNpmRequest is a small generic httptest helper — no npm-publish
+// specifics — used across this package's npm tests.
+func doNpmRequest(router http.Handler, method, path, token string, body []byte) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
 
 // TestResolveNpmAdapter_DefaultsToRegisteredPublicAdapter checks that a
 // tenant with no npm_upstream_url configured (or Gateway.Settings unset

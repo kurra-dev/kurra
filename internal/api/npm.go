@@ -3,29 +3,19 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"log/slog"
-	"maps"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/npmpackage"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 )
 
 const npmUpstream = "https://registry.npmjs.org"
-
-// npmPublishedEcosystem scopes a tenant's own published packages' storage
-// keys away from the registry.npmjs.org mirror's ("npm") — the two are
-// never meant to collide, but content-addressing alone doesn't guarantee
-// that across two entirely different trust origins for the same nominal
-// package name. See internal/npmpackage's package doc.
-const npmPublishedEcosystem = "npm-published"
 
 // npmUpstreamSettingsKey is the tenancy.EffectiveSettings key a tenant's
 // own private npm upstream URL lives under — see resolveNpmAdapter and
@@ -41,7 +31,8 @@ func withNpmAuth(tokens auth.TokenStore) gin.HandlerFunc {
 // npmHandler serves the npm registry protocol's read side. See
 // the architecture doc for why the mirror's metadata is proxied+rewritten
 // rather than cached, and docs/npm/README.md for the tenant-published-vs-
-// mirror split this now makes on every request.
+// mirror split this now makes on every request when Deps.NpmPublish is
+// configured (an enterprise-only capability — see NpmPublishExtension).
 //
 // @Summary		npm registry protocol
 // @Description	A tenant's own published package (see PUT), if one exists by this
@@ -61,7 +52,7 @@ func withNpmAuth(tokens auth.TokenStore) gin.HandlerFunc {
 func npmHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		pkgPath := strings.TrimPrefix(c.Param("pkg"), "/")
-		principal := principalFrom(c)
+		principal := PrincipalFrom(c)
 
 		if strings.HasPrefix(pkgPath, "-/package/") {
 			name, tag, ok := parseNpmDistTagsPath(pkgPath)
@@ -73,7 +64,9 @@ func npmHandler(deps Deps) gin.HandlerFunc {
 				c.String(http.StatusNotFound, "not found") // GET of one dist-tag isn't a real npm route
 				return
 			}
-			listNpmDistTagsHandler(c, deps, principal, name)
+			if deps.NpmPublish == nil || !deps.NpmPublish.ServeDistTagsList(c, principal, name) {
+				c.String(http.StatusNotFound, "package not found")
+			}
 			return
 		}
 
@@ -86,39 +79,40 @@ func npmHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// parseNpmDistTagsPath parses "-/package/<name>/dist-tags[/<tag>]" into
+// (name, tag, true) — tag is "" for the list/add-target-unspecified form.
+// name is percent-decoded: a scoped package's "/" is encoded by real npm
+// tooling here to keep the name one path segment, distinct from what
+// follows it (this route has trailing segments after the name; a bare
+// GET .../{pkg} packument fetch doesn't, so it never needs to). Kept here
+// (not enterprise/npmpublish) since the GET dispatch above needs it
+// regardless of whether Deps.NpmPublish is configured.
+func parseNpmDistTagsPath(pkgPath string) (name, tag string, ok bool) {
+	rest, ok := strings.CutPrefix(pkgPath, "-/package/")
+	if !ok {
+		return "", "", false
+	}
+	encodedName, tagPart, found := strings.Cut(rest, "/dist-tags")
+	if !found || encodedName == "" {
+		return "", "", false
+	}
+	decoded, err := url.PathUnescape(encodedName)
+	if err != nil {
+		return "", "", false
+	}
+	return decoded, strings.TrimPrefix(tagPart, "/"), true
+}
+
 // serveNpmTarball serves a tarball fetch: from a tenant's own published
-// package if one exists by this name, otherwise the registry.npmjs.org
-// (or configured private upstream) mirror, cache-through as before.
+// package if one exists by this name (Deps.NpmPublish, an enterprise-only
+// capability), otherwise the registry.npmjs.org (or configured private
+// upstream) mirror, cache-through as before.
 func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, name, tarball string) {
-	ctx := c.Request.Context()
-
-	if deps.NpmPackages != nil {
-		_, err := deps.NpmPackages.GetPackage(ctx, principal.TenantID, name)
-		switch {
-		case err == nil:
-			art := registry.Artifact{Ecosystem: npmPublishedEcosystem, Name: name, Path: tarball}
-			rc, err := deps.Gateway.GetDirect(ctx, principal, art)
-			if err != nil {
-				c.String(http.StatusNotFound, "tarball not found")
-				return
-			}
-			defer func() { _ = rc.Close() }()
-
-			n, copyErr := io.Copy(c.Writer, rc)
-			if copyErr != nil {
-				slog.WarnContext(ctx, "npm published tarball copy interrupted", "name", name, "err", copyErr)
-			}
-			if err := deps.Usage.RecordRequest(ctx, principal.TenantID, principal.ProjectID, npmPublishedEcosystem, n, true); err != nil {
-				slog.WarnContext(ctx, "usage record failed", "err", err)
-			}
-			return
-		case !errors.Is(err, npmpackage.ErrNotFound):
-			slog.WarnContext(ctx, "npm published-package lookup failed", "name", name, "err", err)
-			// Fall through to the mirror rather than failing the request
-			// outright over a lookup error.
-		}
+	if deps.NpmPublish != nil && deps.NpmPublish.ServeTarball(c, principal, name, tarball) {
+		return
 	}
 
+	ctx := c.Request.Context()
 	adapter, _ := resolveNpmAdapter(ctx, deps, principal.TenantID)
 	if adapter == nil {
 		c.String(http.StatusNotFound, "unknown ecosystem")
@@ -128,21 +122,12 @@ func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, name, 
 }
 
 // serveNpmMetadata serves a metadata GET: a tenant's own published
-// package's packument if one exists by this name, otherwise the mirror's
-// (Gateway.FetchMetadataLive), through whichever upstream this tenant is
-// configured to use — see resolveNpmAdapter.
+// package's packument if one exists by this name (Deps.NpmPublish),
+// otherwise the mirror's (Gateway.FetchMetadataLive), through whichever
+// upstream this tenant is configured to use — see resolveNpmAdapter.
 func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, name string) {
-	if deps.NpmPackages != nil {
-		pkg, err := deps.NpmPackages.GetPackage(c.Request.Context(), principal.TenantID, name)
-		if err == nil {
-			servePublishedPackument(c, deps, principal, pkg)
-			return
-		}
-		if !errors.Is(err, npmpackage.ErrNotFound) {
-			slog.WarnContext(c.Request.Context(), "npm published-package lookup failed", "name", name, "err", err)
-			// Fall through to the mirror rather than failing the request
-			// outright over a lookup error.
-		}
+	if deps.NpmPublish != nil && deps.NpmPublish.ServeMetadata(c, principal, name) {
+		return
 	}
 
 	adapter, upstreamBase := resolveNpmAdapter(c.Request.Context(), deps, principal.TenantID)
@@ -215,7 +200,7 @@ func rewriteNpmTarballURLs(body []byte, c *gin.Context, upstreamBase string) ([]
 		return nil, err
 	}
 
-	base := selfBaseURL(c) + "/npm/"
+	base := SelfBaseURL(c) + "/npm/"
 
 	if versions, ok := doc["versions"].(map[string]any); ok {
 		for _, v := range versions {
@@ -238,72 +223,4 @@ func rewriteNpmTarballURLs(body []byte, c *gin.Context, upstreamBase string) ([]
 	}
 
 	return json.Marshal(doc)
-}
-
-// servePublishedPackument builds and serves the npm packument for a
-// tenant's own published package — the write-path equivalent of the
-// mirror's live-proxied metadata document, but built from
-// internal/npmpackage rather than fetched from anywhere.
-func servePublishedPackument(c *gin.Context, deps Deps, principal auth.Principal, pkg npmpackage.Package) {
-	versions, err := deps.NpmPackages.ListVersions(c.Request.Context(), principal.TenantID, pkg.Name)
-	if err != nil {
-		slog.WarnContext(c.Request.Context(), "npm list published versions failed", "name", pkg.Name, "err", err)
-		c.String(http.StatusInternalServerError, "list versions failed")
-		return
-	}
-
-	base := selfBaseURL(c)
-	versionsDoc := make(map[string]any, len(versions))
-	for _, v := range versions {
-		manifest := maps.Clone(v.Manifest)
-		if manifest == nil {
-			manifest = map[string]any{}
-		}
-		manifest["name"] = pkg.Name
-		manifest["version"] = v.Version
-		manifest["_id"] = pkg.Name + "@" + v.Version
-		manifest["dist"] = npmDistObject(base, pkg.Name, v.Version, v)
-		if v.Deprecated != "" {
-			manifest["deprecated"] = v.Deprecated
-		} else {
-			delete(manifest, "deprecated")
-		}
-		versionsDoc[v.Version] = manifest
-	}
-
-	distTags := pkg.DistTags
-	if distTags == nil {
-		distTags = map[string]string{}
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"_id":       pkg.Name,
-		"name":      pkg.Name,
-		"dist-tags": distTags,
-		"versions":  versionsDoc,
-		"_rev":      npmFakeRev,
-	})
-}
-
-// npmDistObject builds a published version's "dist" object — always
-// server-derived from the actual stored tarball bytes (see
-// internal/npmpackage.Version's doc comment), never the client-declared
-// values a publish payload sent.
-func npmDistObject(selfBase, name, version string, v npmpackage.Version) map[string]any {
-	return map[string]any{
-		"shasum":    v.Shasum,
-		"integrity": v.Integrity,
-		"tarball":   selfBase + "/npm/" + name + "/-/" + npmTarballFilename(name, version),
-	}
-}
-
-// npmTarballFilename mirrors registry.npmjs.org's own convention: the
-// scope, if any, is dropped from the filename itself (only the URL path
-// carries it) — "@myorg/foo" version "1.0.0" is "foo-1.0.0.tgz".
-func npmTarballFilename(name, version string) string {
-	base := name
-	if i := strings.LastIndex(name, "/"); i >= 0 {
-		base = name[i+1:]
-	}
-	return base + "-" + version + ".tgz"
 }

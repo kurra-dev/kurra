@@ -61,7 +61,7 @@ func withTerraformAuth(tokens auth.TokenStore) gin.HandlerFunc {
 // not behind withTerraformAuth: real registries serve discovery
 // unauthenticated, since it's how the CLI learns where to send credentials
 // in the first place. login.v1's URLs are built from the request itself
-// (selfBaseURL), not hardcoded, so this works behind whatever host/port
+// (SelfBaseURL), not hardcoded, so this works behind whatever host/port
 // it's actually reached on — see terraform_oauth.go for the login flow
 // these point at. No logout.v1: see terraform_oauth.go's doc for why.
 //
@@ -73,7 +73,7 @@ func withTerraformAuth(tokens auth.TokenStore) gin.HandlerFunc {
 // @Success		200	{object}	object	"providers.v1/modules.v1/login.v1 service discovery document"
 // @Router			/.well-known/terraform.json [get]
 func terraformDiscoveryHandler(c *gin.Context) {
-	base := selfBaseURL(c)
+	base := SelfBaseURL(c)
 	c.JSON(http.StatusOK, gin.H{
 		"providers.v1": "/terraform/providers/v1/",
 		"modules.v1":   "/terraform/modules/v1/",
@@ -129,7 +129,7 @@ func terraformProviderVersionsHandler(c *gin.Context) {
 func terraformProviderDownloadMetaHandler(c *gin.Context) {
 	namespace, typ := c.Param("namespace"), c.Param("type")
 	version, os_, arch := c.Param("version"), c.Param("os"), c.Param("arch")
-	principal := principalFrom(c)
+	principal := PrincipalFrom(c)
 
 	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/download/%s/%s", terraformProvidersUpstream, namespace, typ, version, os_, arch)
 
@@ -141,7 +141,7 @@ func terraformProviderDownloadMetaHandler(c *gin.Context) {
 		enc := tfregistry.EncodeUpstreamURL(downloadURL, principal.TenantID, principal.ProjectID)
 		archivePath := fmt.Sprintf("/terraform/providers/v1/archive/%s/%s/%s/%s/%s/%s",
 			namespace, typ, version, os_, arch, enc)
-		doc["download_url"] = selfBaseURL(c) + archivePath
+		doc["download_url"] = SelfBaseURL(c) + archivePath
 	})
 }
 
@@ -176,7 +176,7 @@ func terraformProviderArchiveHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		allowed, release := checkTenantRateLimit(c, deps, principalFrom(c).TenantID)
+		allowed, release := checkTenantRateLimit(c, deps, PrincipalFrom(c).TenantID)
 		if !allowed {
 			return
 		}
@@ -240,7 +240,7 @@ func terraformModuleVersionsHandler(c *gin.Context) {
 // @Router			/terraform/modules/v1/{namespace}/{name}/{system}/{version}/download [get]
 func terraformModuleDownloadMetaHandler(c *gin.Context) {
 	namespace, name, system, version := c.Param("namespace"), c.Param("name"), c.Param("system"), c.Param("version")
-	principal := principalFrom(c)
+	principal := PrincipalFrom(c)
 	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/%s/download", terraformModulesUpstream, namespace, name, system, version)
 
 	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, upstreamURL, nil)
@@ -266,7 +266,7 @@ func terraformModuleDownloadMetaHandler(c *gin.Context) {
 		enc := tfregistry.EncodeUpstreamURL(source, principal.TenantID, principal.ProjectID)
 		archivePath := fmt.Sprintf("/terraform/modules/v1/archive/%s/%s/%s/%s/%s",
 			namespace, name, system, version, enc)
-		source = selfBaseURL(c) + archivePath
+		source = SelfBaseURL(c) + archivePath
 	}
 	c.Header("X-Terraform-Get", source)
 	c.AbortWithStatus(http.StatusNoContent)
@@ -315,7 +315,7 @@ func terraformModuleArchiveHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		allowed, release := checkTenantRateLimit(c, deps, principalFrom(c).TenantID)
+		allowed, release := checkTenantRateLimit(c, deps, PrincipalFrom(c).TenantID)
 		if !allowed {
 			return
 		}

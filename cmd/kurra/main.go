@@ -47,7 +47,6 @@ import (
 	helmchartpg "github.com/kurra-dev/kurra/internal/helmchart/postgres"
 	helmregistrypg "github.com/kurra-dev/kurra/internal/helmregistry/postgres"
 	manifesttagpg "github.com/kurra-dev/kurra/internal/manifesttag/postgres"
-	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -188,7 +187,6 @@ func main() {
 	helmRegistryStore := helmregistrypg.New(database)
 	manifestTagStore := manifesttagpg.New(database)
 	helmChartStore := helmchartpg.New(database)
-	npmPackageStore := npmpackagepg.New(database)
 
 	// Rate limiting: in-process by default; HA/shared-state across
 	// replicas (Valkey-backed) is an enterprise capability — see
@@ -200,6 +198,11 @@ func main() {
 	gateway := cache.New(reg, store, rl.UpstreamOption)
 	gateway.Credentials = credentialStore
 	gateway.Quota = rl.Quota
+
+	// Publishing a tenant's own npm packages is an enterprise-only
+	// capability — nil in the OSS build. See newNpmPublishExtension's
+	// _oss.go/_enterprise.go twins and api.NpmPublishExtension's doc.
+	npmPublish := newNpmPublishExtension(database, gateway, usageStore)
 	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
 	// from EffectiveSettings — see cache.ResolveFetchMode and
 	// the architecture doc. Gateway.Scanner/Gateway.Policy are left unset:
@@ -241,7 +244,7 @@ func main() {
 		HelmRegistries: helmRegistryStore,
 		ManifestTags:   manifestTagStore,
 		HelmCharts:     helmChartStore,
-		NpmPackages:    npmPackageStore,
+		NpmPublish:     npmPublish,
 
 		Buckets:           bucketStore,
 		AWSAssumerRoleARN: cfg.AWSAssumerRoleARN,

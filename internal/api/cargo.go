@@ -147,7 +147,7 @@ func rewriteCargoConfig(body []byte, c *gin.Context) ([]byte, error) {
 		return nil, err
 	}
 
-	doc["dl"] = selfBaseURL(c) + "/cargo/api/v1/crates"
+	doc["dl"] = SelfBaseURL(c) + "/cargo/api/v1/crates"
 	doc["auth-required"] = true
 
 	return json.Marshal(doc)

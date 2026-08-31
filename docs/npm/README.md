@@ -2,20 +2,24 @@
 
 Two things live on the same `/npm/` route: a pull-through cache in front
 of `registry.npmjs.org` (or a tenant's own configured private registry),
-and a tenant's own published packages, which kurra hosts outright.
-Every request checks the tenant-published side first
-(`internal/npmpackage`) and falls through to the mirror only if no
-package by that name has been published — the two never collide by
-design (see `npmPublishedEcosystem`'s storage-key scoping in
-`internal/api/npm.go`), but a tenant's own name always wins if it
-somehow does.
+and — an **enterprise-only capability** — a tenant's own published
+packages, which kurra hosts outright. When configured
+(`api.Deps.NpmPublish`), every request checks the tenant-published side
+first and falls through to the mirror only if no package by that name has
+been published — the two never collide by design (see
+`npmPublishedEcosystem`'s storage-key scoping in
+`enterprise/npmpublish`), but a tenant's own name always wins if it
+somehow does. See the architecture doc's "Extending kurra" section for
+the `api.NpmPublishExtension` seam this plugs into.
 
 `internal/registry/npm` fetches tarballs and (as a
 `registry.MetadataAdapter`) metadata from whichever upstream applies;
-`internal/api/npm.go`/`npm_publish.go` own the protocol — parsing the
-request, dispatching published-vs-mirror, live-proxying and rewriting the
-mirror's metadata document, and handling `npm publish`/`deprecate`/
-`unpublish`/`dist-tag`.
+`internal/api/npm.go` owns the mirror protocol — parsing the request,
+checking `Deps.NpmPublish` before falling through, live-proxying and
+rewriting the mirror's metadata document. `enterprise/npmpublish` owns
+everything published-package-specific: dispatching packument/tarball
+requests for a tenant's own package, and handling `npm publish`/
+`deprecate`/`unpublish`/`dist-tag`.
 
 A package's mirror metadata document (`GET /npm/{pkg}`) is mutable — npm
 can publish a new version to it at any time — so it's fetched from
@@ -27,7 +31,7 @@ and bypass the cache entirely). A mirrored tarball itself (`GET
 `internal/cache.Gateway` checks storage first, fetches from upstream
 through `registry/npm.Adapter` on a miss, then serves from storage from
 then on. A tenant-published package's packument and tarball are built
-straight from `internal/npmpackage`/`storage.Store` instead — there's no
+straight from `enterprise/npmpackage`/`storage.Store` instead — there's no
 upstream to fetch from or cache against.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
@@ -77,27 +81,27 @@ upstream to fetch from or cache against.
   for.
 - Bearer-token inbound auth, verified live against a real `npm install`.
 
-### Publish (a tenant's own hosted packages)
+### Publish (a tenant's own hosted packages) — enterprise-only
 
 - `npm publish`, `npm unpublish` (one version or the whole package),
   `npm deprecate`, and `npm dist-tag add/rm/ls` — all backed by
-  `internal/npmpackage` (a package/version's own tables, no separate
+  `enterprise/npmpackage` (a package/version's own tables, no separate
   hostname-addressed "registry" resource the way `internal/helmregistry`
   needs — see that package's doc comment). A tarball's `dist` object
   (`shasum`/`integrity`) is always computed server-side from the bytes
   actually stored, never trusted from the publish payload's own claims —
   same "verify, don't trust" posture as OCI manifest push's
   referenced-blob check.
-- Gated by `requireRole(tenancy.RoleMember)` on the PUT/DELETE routes —
-  npm's read path stays gated purely by token validity like every other
-  ecosystem, but writing a tenant's own package namespace is a write
-  action like OCI push, not a read.
-- **Verified live against a real `npm` CLI**, not just curl —
-  `internal/api/npm_publish_livecli_test.go` shells out to a real `npm`
-  binary (self-skips if one isn't on `PATH`) for publish, view, install,
-  `dist-tag add/ls/rm`, deprecate, and unpublish (both shapes — see
-  below). This is what surfaced npm's actual (undocumented,
-  non-RESTful) unpublish wire protocol.
+- Gated by `requireRole(tenancy.RoleMember)` on the PUT/DELETE routes,
+  only registered on `/npm/*pkg` at all when `Deps.NpmPublish` is
+  non-nil — npm's read path stays gated purely by token validity like
+  every other ecosystem, but writing a tenant's own package namespace is
+  a write action like OCI push, not a read.
+- `enterprise/npmpublish`'s own test suite covers publish/duplicate/
+  read-only/tenant-isolation/dist-tags/deprecate/unpublish against real
+  HTTP requests through `api.NewRouter`. npm's undocumented unpublish
+  wire protocol (below) was originally reverse-engineered against a real
+  `npm` CLI.
 
 ## npm's own unpublish wire protocol (as verified live)
 
@@ -109,7 +113,7 @@ request shape — verified against real npm 11:
   even though only one version existed).
 - If **other versions remain**: `PUT {pkg}/-rev/{rev}` with the full
   packument minus the removed version(s) — the same shape
-  `npmPublishHandler` also uses for `npm deprecate`, disambiguated by
+  `HandlePublish` also uses for `npm deprecate`, disambiguated by
   path (a `/-rev/` suffix means unpublish; a bare package name with no
   new `_attachments` means deprecate). npm CLI has already repointed
   dist-tags like `latest` away from the removed version client-side by
@@ -122,16 +126,15 @@ request shape — verified against real npm 11:
   acknowledges it (`isNpmUnpublishAttachmentPath`).
 
 None of this is documented anywhere in npm's own registry API docs; it
-was reverse-engineered by observing a real client (see
-`npm_publish_livecli_test.go`'s debug-capture history in the PR that
-added this).
+was reverse-engineered by observing a real client, before this moved into
+`enterprise/npmpublish`.
 
 ## Missing features / known gaps
 
 - Scoped-package `access` controls (`npm access`) aren't implemented —
   every published package is visible to any token for its tenant, there's
   no separate private/public/team-restricted state.
-- `npmpackage.Store.PublishVersion`/dist-tag writes aren't wrapped in any
+- `enterprise/npmpackage`'s `Store.PublishVersion`/dist-tag writes aren't wrapped in any
   additional integrity check beyond the DB's own unique constraints — a
   concurrent `npm dist-tag add` for two different tags on the same
   package is safe (`SetDistTag`'s transaction), but there's no

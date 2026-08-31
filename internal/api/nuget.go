@@ -57,7 +57,7 @@ func nugetIndexHandler(c *gin.Context) {
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err == nil {
 		if resources, ok := doc["resources"].([]any); ok {
-			base := selfBaseURL(c) + "/nuget/v3-flatcontainer/"
+			base := SelfBaseURL(c) + "/nuget/v3-flatcontainer/"
 			for _, res := range resources {
 				entry, ok := res.(map[string]any)
 				if !ok {

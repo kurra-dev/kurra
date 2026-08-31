@@ -129,7 +129,7 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		principal := principalFrom(c)
+		principal := PrincipalFrom(c)
 		token, err := deps.Tokens.CreateToken(c.Request.Context(), tenantID, req.ProjectID, req.Name, role, principal.UserID)
 		if err != nil {
 			c.String(http.StatusInternalServerError, "create token failed")

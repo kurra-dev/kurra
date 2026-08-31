@@ -1,0 +1,18 @@
+//go:build !enterprise
+
+package main
+
+import (
+	"github.com/uptrace/bun"
+
+	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/usage"
+)
+
+// newNpmPublishExtension is nil in the OSS build — publishing a tenant's
+// own npm packages is an enterprise-only capability. See the
+// enterprise-tagged twin of this file and api.NpmPublishExtension's doc.
+func newNpmPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store) api.NpmPublishExtension {
+	return nil
+}

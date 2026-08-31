@@ -64,8 +64,11 @@ func withAdminAuth(tokens auth.TokenStore) gin.HandlerFunc {
 	return withToken(tokens, bearerToken)
 }
 
-// principalFrom returns the auth.Principal attached by a with*Auth
-// middleware. Panics if called outside one.
-func principalFrom(c *gin.Context) auth.Principal {
+// PrincipalFrom returns the auth.Principal attached by a with*Auth
+// middleware. Panics if called outside one. Exported so a standalone
+// route handler registered from outside this package (e.g. an
+// enterprise-only PUT/DELETE handler — see NpmPublishExtension) can pull
+// the principal the same way every in-package handler does.
+func PrincipalFrom(c *gin.Context) auth.Principal {
 	return c.MustGet(principalContextKey).(auth.Principal)
 }

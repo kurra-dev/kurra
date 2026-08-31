@@ -42,7 +42,7 @@ func resolveTenantLimits(settings map[string]any, defaultRPS float64, defaultBur
 }
 
 // tenantRateLimit returns middleware enforcing a per-tenant RPS+burst and
-// max-concurrency limit, keyed by principalFrom(c).TenantID — it must run
+// max-concurrency limit, keyed by PrincipalFrom(c).TenantID — it must run
 // after whichever with*Auth middleware set the principal (see
 // auth_middleware.go), the same ordering constraint requireRole has. Most
 // routes fit this shape; the two exceptions are terraform's archive routes,
@@ -51,7 +51,7 @@ func resolveTenantLimits(settings map[string]any, defaultRPS float64, defaultBur
 // call directly once they've set the principal themselves.
 func tenantRateLimit(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ok, release := checkTenantRateLimit(c, deps, principalFrom(c).TenantID)
+		ok, release := checkTenantRateLimit(c, deps, PrincipalFrom(c).TenantID)
 		if !ok {
 			return
 		}

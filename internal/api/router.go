@@ -17,7 +17,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/helmchart"
 	"github.com/kurra-dev/kurra/internal/helmregistry"
 	"github.com/kurra-dev/kurra/internal/manifesttag"
-	"github.com/kurra-dev/kurra/internal/npmpackage"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -25,6 +24,22 @@ import (
 	"github.com/kurra-dev/kurra/internal/upstream"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
+
+// NpmPublishExtension optionally serves a tenant's own published npm
+// package instead of (or alongside) the registry.npmjs.org mirror — see
+// Deps.NpmPublish's doc. ServeTarball/ServeMetadata/ServeDistTagsList try
+// a GET against a tenant's own published package, reporting false
+// (caller falls through to the mirror) if none exists by that name.
+// HandlePublish/HandleDelete are the full PUT/DELETE handlers — publish/
+// deprecate/dist-tag-add and unpublish/dist-tag-rm respectively — only
+// ever registered on /npm/*pkg when Deps.NpmPublish is non-nil.
+type NpmPublishExtension interface {
+	ServeTarball(c *gin.Context, principal auth.Principal, name, tarball string) (served bool)
+	ServeMetadata(c *gin.Context, principal auth.Principal, name string) (served bool)
+	ServeDistTagsList(c *gin.Context, principal auth.Principal, name string) (served bool)
+	HandlePublish(c *gin.Context)
+	HandleDelete(c *gin.Context)
+}
 
 // Deps holds every dependency the API layer routes requests to.
 type Deps struct {
@@ -46,14 +61,17 @@ type Deps struct {
 	ManifestTags   manifesttag.Store
 	HelmCharts     helmchart.Store
 
-	// NpmPackages backs a tenant's own published npm packages — npm's
-	// analog of HelmCharts, but with no separate "registry" resource:
-	// npm's protocol has no hostname-per-upstream addressing constraint,
-	// so a tenant's packages live under their tenant ID directly on the
-	// existing /npm/ route. Nil (the default) means every /npm/ request
-	// is the registry.npmjs.org mirror, unchanged from before this
-	// existed. See internal/npmpackage.
-	NpmPackages npmpackage.Store
+	// NpmPublish optionally serves a tenant's own published npm packages
+	// — npm's analog of HelmCharts, but with no separate "registry"
+	// resource: npm's protocol has no hostname-per-upstream addressing
+	// constraint, so a tenant's packages live under their tenant ID
+	// directly on the existing /npm/ route. Nil (the default) means
+	// every /npm/ request is the registry.npmjs.org mirror, and PUT/
+	// DELETE aren't registered at all — unchanged from before this
+	// existed. A real implementation is an enterprise-only capability —
+	// see NpmPublishExtension's doc and the architecture doc's
+	// "Extending kurra" section.
+	NpmPublish NpmPublishExtension
 
 	// Buckets is the admin-CRUD store for tenant-owned S3 buckets —
 	// distinct from cache.Gateway.Buckets, the request-path resolver
@@ -111,13 +129,17 @@ func NewRouter(deps Deps) http.Handler {
 	// registration — a group of one buys nothing.
 	engine.GET("/npm/*pkg", withNpmAuth(deps.Tokens), tenantRateLimit(deps), npmHandler(deps))
 	// PUT/DELETE back a tenant's own published packages (publish,
-	// deprecate, dist-tags, unpublish) — see internal/api/npm_publish.go.
-	// requireRole mirrors OCI push's RoleMember+ gate: npm's fetch path
-	// (GET, above) stays gated purely by token validity, matching every
-	// other ecosystem, but writing a tenant's own package namespace is a
-	// write action like OCI push, not a read.
-	engine.PUT("/npm/*pkg", withNpmAuth(deps.Tokens), tenantRateLimit(deps), requireRole(tenancy.RoleMember), npmPublishHandler(deps))
-	engine.DELETE("/npm/*pkg", withNpmAuth(deps.Tokens), tenantRateLimit(deps), requireRole(tenancy.RoleMember), npmDeleteHandler(deps))
+	// deprecate, dist-tags, unpublish) — an enterprise-only capability
+	// (see NpmPublishExtension), so only registered at all when
+	// deps.NpmPublish is non-nil. requireRole mirrors OCI push's
+	// RoleMember+ gate: npm's fetch path (GET, above) stays gated purely
+	// by token validity, matching every other ecosystem, but writing a
+	// tenant's own package namespace is a write action like OCI push,
+	// not a read.
+	if deps.NpmPublish != nil {
+		engine.PUT("/npm/*pkg", withNpmAuth(deps.Tokens), tenantRateLimit(deps), requireRole(tenancy.RoleMember), deps.NpmPublish.HandlePublish)
+		engine.DELETE("/npm/*pkg", withNpmAuth(deps.Tokens), tenantRateLimit(deps), requireRole(tenancy.RoleMember), deps.NpmPublish.HandleDelete)
+	}
 
 	pypiGroup := engine.Group("/pypi")
 	pypiGroup.GET("/simple/:name/", withPypiAuth(deps.Tokens), tenantRateLimit(deps), pypiSimpleHandler(deps))

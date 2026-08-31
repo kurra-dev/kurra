@@ -18,7 +18,7 @@ import (
 // (see cache.ResolveFetchMode) is honored — cache_first (the default) or
 // direct.
 func serveArtifact(c *gin.Context, deps Deps, art registry.Artifact) {
-	principal := principalFrom(c)
+	principal := PrincipalFrom(c)
 
 	rc, hit, err := deps.Gateway.FetchWithMode(c.Request.Context(), principal, art)
 	if !handleFetchError(c, art, err) {
@@ -40,7 +40,7 @@ func serveArtifact(c *gin.Context, deps Deps, art registry.Artifact) {
 // specific adapter rather than Registry's static ecosystem lookup — see
 // cache.Gateway.FetchWithAdapterAndMode.
 func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, adapter registry.Adapter) {
-	principal := principalFrom(c)
+	principal := PrincipalFrom(c)
 
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
 	if !handleFetchError(c, art, err) {
@@ -88,9 +88,9 @@ func handleFetchError(c *gin.Context, art registry.Artifact, err error) bool {
 	return false
 }
 
-// selfBaseURL reconstructs this server's own base URL, for rewriting
+// SelfBaseURL reconstructs this server's own base URL, for rewriting
 // upstream metadata to point back at kurra.
-func selfBaseURL(c *gin.Context) string {
+func SelfBaseURL(c *gin.Context) string {
 	scheme := "http"
 	if c.Request.TLS != nil {
 		scheme = "https"

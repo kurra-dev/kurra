@@ -83,7 +83,7 @@ func rewritePypiFileURLs(body []byte, c *gin.Context, name string) ([]byte, erro
 		return nil, err
 	}
 
-	base := selfBaseURL(c) + "/pypi/files/" + name + "/"
+	base := SelfBaseURL(c) + "/pypi/files/" + name + "/"
 
 	if files, ok := doc["files"].([]any); ok {
 		for _, f := range files {
