@@ -1,0 +1,97 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/*
+ * Token values are ported verbatim from the design tokens doc — see that
+ * file for the WCAG AA contrast rationale behind every pair. Don't hand-
+ * tune a value here without updating both places.
+ */
+:root {
+  --bg: #f9fafb;
+  --surface: #ffffff;
+  --surface-alt: #eef2f9;
+  --text: #060a13;
+  --text-muted: #677284;
+  --border: #d4d8de; /* decorative only — fails AA, never used for a functional edge */
+  --border-strong: #8c8f95; /* functional: 3.24:1 on --bg */
+  --primary: #060a13;
+  --primary-foreground: #ffffff;
+  --accent: #00686a; /* functional cyan: 6.59:1 on --bg */
+  --accent-hover: #005153;
+  --accent-decorative: #00a8a9; /* exact brand cyan — decorative/glow only */
+  --danger: #cc272e;
+  --success: #258651;
+  --radius: 10px;
+}
+
+[data-theme="dark"] {
+  --bg: #04060e;
+  --surface: #080d18;
+  --surface-alt: #0f1624;
+  --text: #e9ebef;
+  --text-muted: #768193;
+  --border: #131a29;
+  --border-strong: #6f7278; /* functional: 4.03:1 on --bg */
+  --primary: #e9ebef;
+  --primary-foreground: #04060e;
+  --accent: #00a8a9; /* already AA in dark mode, no split needed */
+  --accent-hover: #00c9c9;
+  --danger: #e85854;
+  --success: oklch(68% 0.13 155);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #04060e;
+    --surface: #080d18;
+    --surface-alt: #0f1624;
+    --text: #e9ebef;
+    --text-muted: #768193;
+    --border: #131a29;
+    --border-strong: #6f7278;
+    --primary: #e9ebef;
+    --primary-foreground: #04060e;
+    --accent: #00a8a9;
+    --accent-hover: #00c9c9;
+    --danger: #e85854;
+    --success: oklch(68% 0.13 155);
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-alt: var(--surface-alt);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --radius-DEFAULT: var(--radius);
+
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
