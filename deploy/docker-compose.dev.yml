@@ -1,9 +1,9 @@
 # Local PostgreSQL + minio for development and internal/db and
 # internal/storage/s3's integration tests, plus (further down) kurra
-# itself + a throwaway OCI registry + a fixture-seeding job — `make
-# dev-up`/`dev-down` brings the whole thing up/down as one unit; `make
-# setup-dev` (once) generates and trusts the TLS cert `kurra` mounts
-# below. Not for production use.
+# itself + its web UI dev server + a throwaway OCI registry + a
+# fixture-seeding job — `make dev-up`/`dev-down` brings the whole thing
+# up/down as one unit; `make setup-dev` (once) generates and trusts the
+# TLS cert `kurra` mounts below. Not for production use.
 services:
   postgres:
     image: postgres:16
@@ -114,6 +114,25 @@ services:
       timeout: 5s
       retries: 10
 
+  # web/'s Vite dev server, proxying /api to kurra's TLS'd :8080 (see
+  # web/vite.config.ts) — gives `make dev-up` a working UI at :5173/app/
+  # without a go:embed build step. Not for production use; that path is
+  # web/dist go:embedded into the kurra binary (the frontend plan §5,
+  # not yet wired).
+  web:
+    image: node:20
+    working_dir: /src
+    volumes:
+      - ../web:/src
+      - kurra-web-node-modules:/src/node_modules
+    environment:
+      VITE_PROXY_TARGET: "https://kurra:8080"
+    ports:
+      - "5173:5173"
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    depends_on:
+      - kurra
+
   # One-shot: seeds a fixed, known org/tenant/project/admin token and the
   # "docker" upstream row (cmd/devseed) before kurra starts, so
   # `terraform login`/`docker login` work immediately with no
@@ -140,3 +159,4 @@ volumes:
   kurra-postgres-dev:
   kurra-minio-dev:
   kurra-gomod-cache:
+  kurra-web-node-modules:

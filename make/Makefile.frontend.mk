@@ -9,7 +9,7 @@ frontend-install: ## Install web/ dependencies
 	cd web && npm install
 
 .PHONY: frontend-dev
-frontend-dev: ## Run the web/ dev server against a locally running `make run` API
+frontend-dev: ## Run the web/ dev server against a locally running `make run` API (use `make dev-up` instead for the full docker-compose stack, which starts this for you)
 	cd web && npm run dev
 
 .PHONY: frontend-build

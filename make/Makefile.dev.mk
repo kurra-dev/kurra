@@ -62,7 +62,7 @@ setup-dev: dev-tls-cert ## One-time local dev setup: generate + trust the TLS ce
 	esac
 
 .PHONY: dev-up
-dev-up: ## Start the full local dev stack (docker compose up) and seed known fixtures — run `make setup-dev` first
+dev-up: ## Start the full local dev stack (docker compose up), including the web UI dev server, and seed known fixtures — run `make setup-dev` first
 	docker compose -f deploy/docker-compose.dev.yml up -d --build
 	@echo "==> Waiting for kurra's general (:8080, TLS) and OCI (:8081) listeners"
 	@for i in $$(seq 1 30); do \
@@ -71,6 +71,13 @@ dev-up: ## Start the full local dev stack (docker compose up) and seed known fix
 	done
 	@curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 || { \
 		echo "kurra's :8080 listener never became healthy — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2; exit 1; }
+	@echo "==> Waiting for the web UI dev server (:5173 — first run installs node_modules, can take a minute)"
+	@for i in $$(seq 1 90); do \
+		curl -sf http://localhost:5173/app/ >/dev/null 2>&1 && break; \
+		sleep 1; \
+	done
+	@curl -sf http://localhost:5173/app/ >/dev/null 2>&1 || \
+		echo "    web UI not up yet — check: docker compose -f deploy/docker-compose.dev.yml logs web" >&2
 	@echo "==> Seeding a test image into the local registry (hello-world, needs internet access once)"
 	@if curl -sf http://localhost:5001/v2/library/hello-world/tags/list 2>/dev/null | grep -q latest; then \
 		echo "    already seeded"; \
@@ -81,6 +88,8 @@ dev-up: ## Start the full local dev stack (docker compose up) and seed known fix
 	fi
 	@echo ""
 	@echo "==> Ready. Dev admin token (fixed, local-only): $(kurraDevToken)"
+	@echo ""
+	@echo "  Web UI: http://localhost:5173/app/"
 	@echo ""
 	@echo "  cd tests/terraform && terraform login localhost:8080"
 	@echo "  (paste the token above into the browser form)"

@@ -20,10 +20,17 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
+    host: true, // bind 0.0.0.0 — needed when this runs inside the `make dev-up` web container
     port: 5173,
     proxy: {
-      // Local dev only: `make run` serves the real API on :8080.
-      "/api": "http://localhost:8080",
+      // Local dev only. Defaults to `make run`'s plain-HTTP :8080; `make
+      // dev-up`'s docker-compose sets VITE_PROXY_TARGET to its TLS'd
+      // kurra service instead (self-signed cert, hence secure: false).
+      "/api": {
+        target: process.env.VITE_PROXY_TARGET ?? "http://localhost:8080",
+        changeOrigin: true,
+        secure: false,
+      },
     },
   },
 });

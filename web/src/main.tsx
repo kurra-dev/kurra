@@ -8,7 +8,11 @@ import "./styles.css";
 
 const queryClient = new QueryClient();
 
-const router = createRouter({ routeTree });
+// Mirrors vite.config.ts's `base: "/app/"` — the Go binary go:embeds and
+// serves the built app under /app/*, so the router's basepath has to
+// match or every route 404s against the router (Vite still resolves
+// asset URLs fine either way).
+const router = createRouter({ routeTree, basepath: "/app" });
 
 declare module "@tanstack/react-router" {
   interface Register {
