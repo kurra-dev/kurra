@@ -17,14 +17,28 @@ import type {
   CredentialScheme,
   Entitlements,
   Me,
+  OrgMembership,
+  OrgRole,
   Role,
   SettingsMap,
+  SSOConnection,
+  SSOProtocol,
   Token,
   Upstream,
   UsageCounters,
 } from "./types";
 
 const CSRF_HEADER = "X-Kurra-Session";
+
+// SIGN_IN_PATH mirrors main.tsx's router basepath ("/app") — the
+// sign-in screen's real URL is /app/, not the bare "/" a router-
+// agnostic check would assume. Getting this wrong sends the 401
+// handler below into a redirect loop: the sign-in screen's own
+// beforeLoad calls api.me() to check whether a session already exists,
+// which 401s for every genuinely signed-out visitor — that has to be a
+// no-op here, not another navigation away from the page already
+// rendering the fix for it.
+const SIGN_IN_PATH = "/app/";
 
 // APIError mirrors internal/api/errors.go's APIError envelope — every
 // non-2xx response from /api/v1 shares this shape.
@@ -33,7 +47,12 @@ export class APIError extends Error {
   status: number;
   details?: { field: string; message: string }[];
 
-  constructor(status: number, code: string, message: string, details?: { field: string; message: string }[]) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: { field: string; message: string }[],
+  ) {
     super(message);
     this.name = "APIError";
     this.status = status;
@@ -44,7 +63,11 @@ export class APIError extends Error {
 
 const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (STATE_CHANGING.has(method)) headers[CSRF_HEADER] = "1";
@@ -62,8 +85,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     // not a router push: whatever client-side auth state exists is
     // stale either way, simplest to just reload into the signed-out
     // shell. See lib/auth.tsx.
-    if (window.location.pathname !== "/") {
-      window.location.href = "/";
+    if (window.location.pathname !== SIGN_IN_PATH) {
+      window.location.href = SIGN_IN_PATH;
     }
     throw new APIError(401, "unauthorized", "session expired");
   }
@@ -73,11 +96,18 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
 
   const contentType = res.headers.get("content-type") ?? "";
-  const data = contentType.includes("application/json") ? await res.json() : undefined;
+  const data = contentType.includes("application/json")
+    ? await res.json()
+    : undefined;
 
   if (!res.ok) {
     const err = data?.error;
-    throw new APIError(res.status, err?.code ?? "unknown", err?.message ?? res.statusText, err?.details);
+    throw new APIError(
+      res.status,
+      err?.code ?? "unknown",
+      err?.message ?? res.statusText,
+      err?.details,
+    );
   }
 
   return data as T;
@@ -94,32 +124,66 @@ export const api = {
 
   tenants: {
     users: (tenantID: string) =>
-      request<{ data: import("./types").TenantUser[] }>("GET", `/api/v1/tenants/${tenantID}/users`).then(unwrap),
+      request<{ data: import("./types").TenantUser[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/users`,
+      ).then(unwrap),
     createUser: (tenantID: string, email: string) =>
-      request<import("./types").TenantUser>("POST", `/api/v1/tenants/${tenantID}/users`, { email }),
+      request<import("./types").TenantUser>(
+        "POST",
+        `/api/v1/tenants/${tenantID}/users`,
+        { email },
+      ),
     setUserRole: (tenantID: string, userID: string, role: Role) =>
-      request<unknown>("PUT", `/api/v1/tenants/${tenantID}/users/${userID}/role`, { role }),
+      request<unknown>(
+        "PUT",
+        `/api/v1/tenants/${tenantID}/users/${userID}/role`,
+        { role },
+      ),
     revokeUserSessions: (tenantID: string, userID: string) =>
-      request<void>("DELETE", `/api/v1/tenants/${tenantID}/users/${userID}/sessions`),
+      request<void>(
+        "DELETE",
+        `/api/v1/tenants/${tenantID}/users/${userID}/sessions`,
+      ),
 
     tokens: (tenantID: string) =>
-      request<{ data: Token[] }>("GET", `/api/v1/tenants/${tenantID}/tokens`).then(unwrap),
-    createToken: (tenantID: string, body: { name: string; role: Role; user_id?: string }) =>
-      request<Token>("POST", `/api/v1/tenants/${tenantID}/tokens`, body),
+      request<{ data: Token[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/tokens`,
+      ).then(unwrap),
+    createToken: (
+      tenantID: string,
+      body: { name: string; role: Role; user_id?: string },
+    ) => request<Token>("POST", `/api/v1/tenants/${tenantID}/tokens`, body),
     revokeToken: (tenantID: string, tokenID: string) =>
       request<void>("DELETE", `/api/v1/tenants/${tenantID}/tokens/${tokenID}`),
 
     upstreams: (tenantID: string) =>
-      request<{ data: Upstream[] }>("GET", `/api/v1/tenants/${tenantID}/upstreams`).then(unwrap),
+      request<{ data: Upstream[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/upstreams`,
+      ).then(unwrap),
     createUpstream: (
       tenantID: string,
-      body: { name: string; hostname: string; upstream_host: string; ecosystem: string },
-    ) => request<Upstream>("POST", `/api/v1/tenants/${tenantID}/upstreams`, body),
+      body: {
+        name: string;
+        hostname: string;
+        upstream_host: string;
+        ecosystem: string;
+      },
+    ) =>
+      request<Upstream>("POST", `/api/v1/tenants/${tenantID}/upstreams`, body),
     deleteUpstream: (tenantID: string, upstreamID: string) =>
-      request<void>("DELETE", `/api/v1/tenants/${tenantID}/upstreams/${upstreamID}`),
+      request<void>(
+        "DELETE",
+        `/api/v1/tenants/${tenantID}/upstreams/${upstreamID}`,
+      ),
 
     credentials: (tenantID: string) =>
-      request<{ data: Credential[] }>("GET", `/api/v1/tenants/${tenantID}/credentials`).then(unwrap),
+      request<{ data: Credential[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/credentials`,
+      ).then(unwrap),
     createCredential: (
       tenantID: string,
       body: {
@@ -129,28 +193,107 @@ export const api = {
         username?: string;
         secret: string;
       },
-    ) => request<Credential>("POST", `/api/v1/tenants/${tenantID}/credentials`, body),
+    ) =>
+      request<Credential>(
+        "POST",
+        `/api/v1/tenants/${tenantID}/credentials`,
+        body,
+      ),
     deleteCredential: (tenantID: string, credentialID: string) =>
-      request<void>("DELETE", `/api/v1/tenants/${tenantID}/credentials/${credentialID}`),
+      request<void>(
+        "DELETE",
+        `/api/v1/tenants/${tenantID}/credentials/${credentialID}`,
+      ),
 
-    bucket: (tenantID: string) => request<Bucket>("GET", `/api/v1/tenants/${tenantID}/bucket`),
-    putBucket: (tenantID: string, body: { bucket: string; region: string; role_arn: string }) =>
-      request<Bucket>("PUT", `/api/v1/tenants/${tenantID}/bucket`, body),
-    deleteBucket: (tenantID: string) => request<void>("DELETE", `/api/v1/tenants/${tenantID}/bucket`),
+    bucket: (tenantID: string) =>
+      request<Bucket>("GET", `/api/v1/tenants/${tenantID}/bucket`),
+    putBucket: (
+      tenantID: string,
+      body: { bucket: string; region: string; role_arn: string },
+    ) => request<Bucket>("PUT", `/api/v1/tenants/${tenantID}/bucket`, body),
+    deleteBucket: (tenantID: string) =>
+      request<void>("DELETE", `/api/v1/tenants/${tenantID}/bucket`),
 
     usage: (tenantID: string) =>
-      request<{ data: UsageCounters[] }>("GET", `/api/v1/tenants/${tenantID}/usage`).then(unwrap),
+      request<{ data: UsageCounters[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/usage`,
+      ).then(unwrap),
 
-    settings: (tenantID: string) => request<SettingsMap>("GET", `/api/v1/tenants/${tenantID}/settings`),
+    settings: (tenantID: string) =>
+      request<SettingsMap>("GET", `/api/v1/tenants/${tenantID}/settings`),
     putSettings: (tenantID: string, settings: SettingsMap) =>
-      request<void>("PUT", `/api/v1/tenants/${tenantID}/settings`, { settings }),
+      request<void>("PUT", `/api/v1/tenants/${tenantID}/settings`, {
+        settings,
+      }),
   },
 
   organizations: {
-    settings: (orgID: string) => request<SettingsMap>("GET", `/api/v1/organizations/${orgID}/settings`),
+    settings: (orgID: string) =>
+      request<SettingsMap>("GET", `/api/v1/organizations/${orgID}/settings`),
     putSettings: (orgID: string, settings: SettingsMap) =>
-      request<void>("PUT", `/api/v1/organizations/${orgID}/settings`, { settings }),
+      request<void>("PUT", `/api/v1/organizations/${orgID}/settings`, {
+        settings,
+      }),
     entitlements: (orgID: string) =>
-      request<Entitlements>("GET", `/api/v1/organizations/${orgID}/entitlements`),
+      request<Entitlements>(
+        "GET",
+        `/api/v1/organizations/${orgID}/entitlements`,
+      ),
+
+    // Enterprise-only — see types.ts's doc on OrgMembership/SSOConnection.
+    // Unlike every OSS list route, these return a bare JSON array, not a
+    // {"data": [...]} envelope (enterprise/orgrbac, enterprise/sso
+    // predate contributing/api.md §4's envelope convention).
+    memberships: (orgID: string) =>
+      request<OrgMembership[]>(
+        "GET",
+        `/api/v1/organizations/${orgID}/memberships`,
+      ),
+    addMembership: (orgID: string, userID: string, role: OrgRole) =>
+      request<OrgMembership>(
+        "POST",
+        `/api/v1/organizations/${orgID}/memberships`,
+        {
+          user_id: userID,
+          role,
+        },
+      ),
+    removeMembership: (orgID: string, userID: string) =>
+      request<void>(
+        "DELETE",
+        `/api/v1/organizations/${orgID}/memberships/${userID}`,
+      ),
+
+    ssoConnections: (orgID: string) =>
+      request<SSOConnection[]>(
+        "GET",
+        `/api/v1/organizations/${orgID}/sso-connections`,
+      ),
+    createSSOConnection: (
+      orgID: string,
+      body: {
+        protocol: SSOProtocol;
+        default_tenant_id: string;
+        default_role: Role;
+        oidc_issuer?: string;
+        oidc_client_id?: string;
+        oidc_client_secret?: string;
+        saml_idp_sso_url?: string;
+        saml_idp_entity_id?: string;
+        saml_idp_cert_pem?: string;
+        saml_sp_entity_id?: string;
+      },
+    ) =>
+      request<SSOConnection>(
+        "POST",
+        `/api/v1/organizations/${orgID}/sso-connections`,
+        body,
+      ),
+    deleteSSOConnection: (orgID: string, connectionID: string) =>
+      request<void>(
+        "DELETE",
+        `/api/v1/organizations/${orgID}/sso-connections/${connectionID}`,
+      ),
   },
 };

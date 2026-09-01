@@ -1,12 +1,24 @@
-// Types mirror internal/api's JSON response shapes 1:1 — hand-written,
-// not generated (see the frontend plan §6 for why codegen
-// off docs/openapi/swagger.yaml is a follow-up, not done here). Keep
-// these in sync with the Go structs they name in each comment.
+// Types mirror internal/api's JSON response shapes 1:1. Hand-written,
+// not sourced from the generated schema (`make frontend-client-gen` /
+// `npm run generate:api-schema` → lib/api-schema.gen.ts, gitignored,
+// same convention as routeTree.gen.ts): swag emits Swagger 2.0 with
+// every field marked optional (no `required` support in the doc
+// comments this codebase writes), so the generated types are far less
+// ergonomic than these — every consumer would need a null-check on
+// every field. The generated file still exists and is real (wired into
+// the Makefile, run it to see current drift), it's just not what the
+// app imports. Keep these in sync with the Go structs they name in each
+// comment.
 
 // tenancy.Role — note read_only uses an underscore, not a hyphen.
 export type Role = "admin" | "security_manager" | "member" | "read_only";
 
-export const ROLES: Role[] = ["admin", "security_manager", "member", "read_only"];
+export const ROLES: Role[] = [
+  "admin",
+  "security_manager",
+  "member",
+  "read_only",
+];
 
 export const ROLE_LABELS: Record<Role, string> = {
   admin: "Admin — full tenant config",
@@ -74,14 +86,7 @@ export interface Upstream {
 // credentialedEcosystems in internal/api/admin.go — every ecosystem a
 // Credential can apply to. Terraform is deliberately excluded.
 export type CredentialedEcosystem =
-  | "npm"
-  | "pypi"
-  | "nuget"
-  | "go"
-  | "cargo"
-  | "maven"
-  | "docker"
-  | "helm";
+  "npm" | "pypi" | "nuget" | "go" | "cargo" | "maven" | "docker" | "helm";
 
 export const CREDENTIALED_ECOSYSTEMS: CredentialedEcosystem[] = [
   "npm",
@@ -138,3 +143,42 @@ export interface Entitlements {
 // The map[string]any settings bag tenants/orgs both use — see
 // tenancy.EffectiveSettings.
 export type SettingsMap = Record<string, unknown>;
+
+// --- Enterprise-only: orgrbac.Membership / sso.Connection ---
+// Both structs (enterprise/orgrbac/orgrbac.go, enterprise/sso/sso.go)
+// have no json tags, so encoding/json falls back to the bare Go field
+// name — PascalCase, unlike every OSS response above. Not a typo.
+// These routes only exist on an enterprise-tagged build with
+// enterprise/orgrbac + enterprise/sso wired in (see cmd/kurra/
+// orgaccess_enterprise.go, sso_enterprise.go); on an OSS build or an
+// unlicensed org they 404 / are never reached, matching Entitlements'
+// advanced_rbac/sso flags.
+
+export type OrgRole = "owner" | "auditor" | "member";
+
+export interface OrgMembership {
+  UserID: string;
+  OrganizationID: string;
+  Role: OrgRole;
+  CreatedAt: string;
+}
+
+export type SSOProtocol = "oidc" | "saml";
+
+export interface SSOConnection {
+  ID: string;
+  OrganizationID: string;
+  Protocol: SSOProtocol;
+  DefaultTenantID: string;
+  DefaultRole: Role;
+  OIDCIssuer?: string;
+  OIDCClientID?: string;
+  // OIDCClientSecret is never echoed back by the API — always empty in
+  // a response.
+  OIDCClientSecret?: string;
+  SAMLIdPSSOURL?: string;
+  SAMLIdPEntityID?: string;
+  SAMLIdPCertPEM?: string;
+  SAMLSPEntityID?: string;
+  CreatedAt: string;
+}
