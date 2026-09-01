@@ -70,10 +70,29 @@ func WithBasicAuth(tokens auth.TokenStore) gin.HandlerFunc {
 	return withToken(tokens, basicPasswordToken)
 }
 
-// withAdminAuth requires a bearer token for kurra's own admin API —
-// not an ecosystem convention, so it's not any ecosystem's concern.
+// withAdminAuth requires a bearer token for kurra's own admin API — not
+// an ecosystem convention, so it's not any ecosystem's concern. Doesn't
+// share withToken's body with the ecosystem with*Auth wrappers below
+// (bearerToken's a match, but the error response isn't): the admin API
+// uses the structured APIError envelope (contributing/api.md §4), which
+// must never leak into an ecosystem protocol response.
 func withAdminAuth(tokens auth.TokenStore) gin.HandlerFunc {
-	return withToken(tokens, bearerToken)
+	return func(c *gin.Context) {
+		token, ok := bearerToken(c.Request)
+		if !ok || token == "" {
+			WriteError(c, http.StatusUnauthorized, CodeUnauthorized, "missing or malformed Authorization header")
+			return
+		}
+
+		principal, err := tokens.VerifyToken(c.Request.Context(), token)
+		if err != nil {
+			WriteError(c, http.StatusUnauthorized, CodeUnauthorized, "invalid or revoked token")
+			return
+		}
+
+		c.Set(principalContextKey, principal)
+		c.Next()
+	}
 }
 
 // PrincipalFrom returns the auth.Principal attached by a with*Auth

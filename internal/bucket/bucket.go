@@ -28,12 +28,12 @@ var ErrNotFound = errors.New("bucket: not found")
 // would need its own auth model on its own type, not a bolt-on field
 // here.
 type Bucket struct {
-	TenantID   string
-	Bucket     string
-	Region     string
-	RoleARN    string
-	ExternalID string // kurra-generated; never customer-supplied — see GenerateExternalID
-	CreatedAt  time.Time
+	TenantID   string    `json:"tenant_id"`
+	Bucket     string    `json:"bucket"`
+	Region     string    `json:"region"`
+	RoleARN    string    `json:"role_arn"`
+	ExternalID string    `json:"external_id"` // kurra-generated; never customer-supplied — see GenerateExternalID
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 // Store persists each tenant's bucket config — one row per tenant.

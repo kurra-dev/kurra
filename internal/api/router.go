@@ -290,36 +290,41 @@ func NewRouter(deps Deps) http.Handler {
 	modulesGroup.GET("/archive/:namespace/:name/:system/:version/:enc", terraformModuleArchiveHandler(deps))
 
 	// Admin API — RBAC-checked, bearer-only (not an ecosystem convention).
-	// withAdminAuth is shared at the group level since every admin route
-	// uses it; RequireRole still varies per route (GET vs. mutating verbs
-	// need a different minimum role on the same resource), so it stays a
-	// per-route middleware rather than also moving to the group.
-	admin := engine.Group("/api/v1", withAdminAuth(deps.Tokens), TenantRateLimit(deps))
+	// withAdminAuth/AdminTenantRateLimit are shared at the group level
+	// since every admin route uses them; RequireAdminRole still varies
+	// per route (GET vs. mutating verbs need a different minimum role on
+	// the same resource), so it stays a per-route middleware rather than
+	// also moving to the group. Both are admin-only variants of
+	// withAdminAuth/TenantRateLimit's ecosystem-shared counterparts —
+	// see contributing/api.md §4 for why the two can't be the same
+	// function: ecosystem adapter routes must never see kurra's own
+	// APIError envelope.
+	admin := engine.Group("/api/v1", withAdminAuth(deps.Tokens), AdminTenantRateLimit(deps))
 
-	tenants := admin.Group("/tenants/:tenantID")
-	tenants.POST("/projects", RequireRole(tenancy.RoleAdmin), createProjectHandler(deps))
-	tenants.POST("/users", RequireRole(tenancy.RoleAdmin), createTenantUserHandler(deps))
-	tenants.POST("/tokens", RequireRole(tenancy.RoleAdmin), createTokenHandler(deps))
-	tenants.DELETE("/tokens/:tokenID", RequireRole(tenancy.RoleAdmin), revokeTokenHandler(deps))
-	tenants.GET("/usage", RequireRole(tenancy.RoleReadOnly), tenantUsageHandler(deps))
+	tenants := admin.Group("/tenants/:tenant_id")
+	tenants.POST("/projects", RequireAdminRole(tenancy.RoleAdmin), createProjectHandler(deps))
+	tenants.POST("/users", RequireAdminRole(tenancy.RoleAdmin), createTenantUserHandler(deps))
+	tenants.POST("/tokens", RequireAdminRole(tenancy.RoleAdmin), createTokenHandler(deps))
+	tenants.DELETE("/tokens/:token_id", RequireAdminRole(tenancy.RoleAdmin), revokeTokenHandler(deps))
+	tenants.GET("/usage", RequireAdminRole(tenancy.RoleReadOnly), tenantUsageHandler(deps))
 
 	// Settings overrides — see tenancy.EffectiveSettings and
 	// the architecture doc.
-	tenants.GET("/settings", RequireRole(tenancy.RoleReadOnly), getTenantSettingsHandler(deps))
-	tenants.PUT("/settings", RequireRole(tenancy.RoleAdmin), putTenantSettingsHandler(deps))
+	tenants.GET("/settings", RequireAdminRole(tenancy.RoleReadOnly), getTenantSettingsHandler(deps))
+	tenants.PUT("/settings", RequireAdminRole(tenancy.RoleAdmin), putTenantSettingsHandler(deps))
 
 	// Tenant-configured OCI upstreams — CRUD only; dispatch is
 	// hostname-based via NewHostRouter, not a route on this engine.
-	tenants.POST("/upstreams", RequireRole(tenancy.RoleAdmin), createUpstreamHandler(deps))
-	tenants.GET("/upstreams", RequireRole(tenancy.RoleReadOnly), listUpstreamsHandler(deps))
-	tenants.DELETE("/upstreams/:upstreamID", RequireRole(tenancy.RoleAdmin), deleteUpstreamHandler(deps))
+	tenants.POST("/upstreams", RequireAdminRole(tenancy.RoleAdmin), createUpstreamHandler(deps))
+	tenants.GET("/upstreams", RequireAdminRole(tenancy.RoleReadOnly), listUpstreamsHandler(deps))
+	tenants.DELETE("/upstreams/:upstream_id", RequireAdminRole(tenancy.RoleAdmin), deleteUpstreamHandler(deps))
 
 	// Tenant-configured upstream credentials — outbound auth kurra
 	// attaches to a fetch instead of always going anonymous. See
 	// internal/credential and the architecture doc.
-	tenants.POST("/credentials", RequireRole(tenancy.RoleAdmin), createCredentialHandler(deps))
-	tenants.GET("/credentials", RequireRole(tenancy.RoleReadOnly), listCredentialsHandler(deps))
-	tenants.DELETE("/credentials/:credentialID", RequireRole(tenancy.RoleAdmin), deleteCredentialHandler(deps))
+	tenants.POST("/credentials", RequireAdminRole(tenancy.RoleAdmin), createCredentialHandler(deps))
+	tenants.GET("/credentials", RequireAdminRole(tenancy.RoleReadOnly), listCredentialsHandler(deps))
+	tenants.DELETE("/credentials/:credential_id", RequireAdminRole(tenancy.RoleAdmin), deleteCredentialHandler(deps))
 
 	// Tenant-hosted virtual Helm registries — CRUD + classic chart
 	// catalog listing/upload — are an enterprise-only capability,
@@ -333,18 +338,18 @@ func NewRouter(deps Deps) http.Handler {
 	// resource (PUT, like .../settings), not a POST-collection like
 	// upstreams/credentials, since it's "the" bucket. See internal/bucket
 	// and the architecture doc.
-	tenants.PUT("/bucket", RequireRole(tenancy.RoleAdmin), putBucketHandler(deps))
-	tenants.GET("/bucket", RequireRole(tenancy.RoleReadOnly), getBucketHandler(deps))
-	tenants.DELETE("/bucket", RequireRole(tenancy.RoleAdmin), deleteBucketHandler(deps))
+	tenants.PUT("/bucket", RequireAdminRole(tenancy.RoleAdmin), putBucketHandler(deps))
+	tenants.GET("/bucket", RequireAdminRole(tenancy.RoleReadOnly), getBucketHandler(deps))
+	tenants.DELETE("/bucket", RequireAdminRole(tenancy.RoleAdmin), deleteBucketHandler(deps))
 
 	// Organization/tenant hierarchy — see internal/org and
 	// the architecture doc. Organization creation itself stays
 	// bootstrap-only, same as tenant creation was before organizations
 	// existed — see cmd/kurra/main.go's bootstrap.
-	orgs := admin.Group("/organizations/:orgID")
-	orgs.POST("/tenants", RequireRole(tenancy.RoleAdmin), createOrgTenantHandler(deps))
-	orgs.GET("/settings", RequireRole(tenancy.RoleReadOnly), getOrgSettingsHandler(deps))
-	orgs.PUT("/settings", RequireRole(tenancy.RoleAdmin), putOrgSettingsHandler(deps))
+	orgs := admin.Group("/organizations/:org_id")
+	orgs.POST("/tenants", RequireAdminRole(tenancy.RoleAdmin), createOrgTenantHandler(deps))
+	orgs.GET("/settings", RequireAdminRole(tenancy.RoleReadOnly), getOrgSettingsHandler(deps))
+	orgs.PUT("/settings", RequireAdminRole(tenancy.RoleAdmin), putOrgSettingsHandler(deps))
 
 	if deps.ExtendRoutes != nil {
 		deps.ExtendRoutes(engine, admin, deps)

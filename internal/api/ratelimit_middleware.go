@@ -48,10 +48,12 @@ func resolveTenantLimits(settings map[string]any, defaultRPS float64, defaultBur
 // routes fit this shape; the two exceptions are terraform's archive routes,
 // which authenticate off their own {enc} path value from inside the handler
 // rather than a preceding with*Auth — see checkTenantRateLimit, which they
-// call directly once they've set the principal themselves.
+// call directly once they've set the principal themselves. Ecosystem-scoped:
+// writes a plain-text 429 (writeRateLimited) — admin routes use
+// AdminTenantRateLimit instead, which writes the APIError envelope.
 func TenantRateLimit(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ok, release := checkTenantRateLimit(c, deps, PrincipalFrom(c).TenantID)
+		ok, release := checkTenantRateLimit(c, deps, PrincipalFrom(c).TenantID, writeRateLimited)
 		if !ok {
 			return
 		}
@@ -60,14 +62,32 @@ func TenantRateLimit(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// AdminTenantRateLimit is TenantRateLimit for the admin API only — see
+// contributing/api.md §4. Never registered on an ecosystem route.
+func AdminTenantRateLimit(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ok, release := checkTenantRateLimit(c, deps, PrincipalFrom(c).TenantID, writeRateLimitedJSON)
+		if !ok {
+			return
+		}
+		defer release()
+		c.Next()
+	}
+}
+
+// rateLimitWriter writes a 429 response once the Retry-After/X-RateLimit-*
+// headers are already set — see writeRateLimited (ecosystem, plain text)
+// and writeRateLimitedJSON (admin API, APIError envelope).
+type rateLimitWriter func(c *gin.Context, retryAfter time.Duration, limit, remaining int)
+
 // checkTenantRateLimit is TenantRateLimit's actual check, factored out so a
 // handler that resolves its own tenant identity mid-handler (terraform's
 // archive routes — see withTerraformArchivePrincipal) can enforce the same
-// limit without going through gin middleware ordering. Writes a 429 and
-// aborts c on false. release is always non-nil; the caller must defer it
-// whenever ok is true to free the concurrency slot — same contract as
-// ConcurrencyLimiter.TryAcquire.
-func checkTenantRateLimit(c *gin.Context, deps Deps, tenantID string) (ok bool, release func()) {
+// limit without going through gin middleware ordering. Writes a 429 (via
+// onLimited) and aborts c on false. release is always non-nil; the caller
+// must defer it whenever ok is true to free the concurrency slot — same
+// contract as ConcurrencyLimiter.TryAcquire.
+func checkTenantRateLimit(c *gin.Context, deps Deps, tenantID string, onLimited rateLimitWriter) (ok bool, release func()) {
 	rps, burst, concurrency := deps.RateLimitDefaultRPS, deps.RateLimitDefaultBurst, deps.RateLimitDefaultConcurrency
 	if deps.Gateway != nil && deps.Gateway.Settings != nil {
 		if settings, err := deps.Gateway.Settings.EffectiveSettings(c.Request.Context(), tenantID); err == nil {
@@ -80,29 +100,40 @@ func checkTenantRateLimit(c *gin.Context, deps Deps, tenantID string) (ok bool, 
 	}
 
 	if allowed, retryAfter, remaining := deps.RateLimitTokens.Allow(tenantID, rps, float64(burst)); !allowed {
-		writeRateLimited(c, retryAfter, burst, remaining)
+		onLimited(c, retryAfter, burst, remaining)
 		return false, func() {}
 	}
 
 	acquired, release := deps.RateLimitConcurrency.TryAcquire(tenantID, concurrency)
 	if !acquired {
-		writeRateLimited(c, rateLimitConcurrencyRetryAfter, burst, 0)
+		onLimited(c, rateLimitConcurrencyRetryAfter, burst, 0)
 		return false, func() {}
 	}
 	return true, release
 }
 
-// writeRateLimited writes a 429 with Retry-After and the informational
-// X-RateLimit-Limit/-Remaining headers, then aborts the chain. No shared
-// JSON error-response helper exists anywhere in this package — this
-// follows the repo's existing plain-text-error convention (c.String).
-// No 429/Retry-After precedent existed in kurra before this; this is
-// what sets it — X-RateLimit-* over the newer no-prefix RateLimit-* draft,
-// since it's the more widely recognized convention among client tooling.
-func writeRateLimited(c *gin.Context, retryAfter time.Duration, limit, remaining int) {
+// rateLimitHeaders sets the informational Retry-After/X-RateLimit-*
+// headers shared by both writers below. X-RateLimit-* over the newer
+// no-prefix RateLimit-* draft, since it's the more widely recognized
+// convention among client tooling.
+func rateLimitHeaders(c *gin.Context, retryAfter time.Duration, limit, remaining int) {
 	c.Header("Retry-After", strconv.Itoa(int(retryAfter.Round(time.Second).Seconds())))
 	c.Header("X-RateLimit-Limit", strconv.Itoa(limit))
 	c.Header("X-RateLimit-Remaining", strconv.Itoa(remaining))
+}
+
+// writeRateLimited writes a plain-text 429 — the ecosystem-scoped
+// rateLimitWriter, used by every ecosystem route and (via
+// checkTenantRateLimit's direct callers) terraform's archive routes.
+func writeRateLimited(c *gin.Context, retryAfter time.Duration, limit, remaining int) {
+	rateLimitHeaders(c, retryAfter, limit, remaining)
 	c.String(http.StatusTooManyRequests, "rate limit exceeded")
 	c.Abort()
+}
+
+// writeRateLimitedJSON writes the admin API's structured 429 — see
+// contributing/api.md §4.
+func writeRateLimitedJSON(c *gin.Context, retryAfter time.Duration, limit, remaining int) {
+	rateLimitHeaders(c, retryAfter, limit, remaining)
+	WriteError(c, http.StatusTooManyRequests, CodeRateLimited, "rate limit exceeded")
 }

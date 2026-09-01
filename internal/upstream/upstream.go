@@ -29,13 +29,13 @@ var ErrHostnameTaken = errors.New("upstream: hostname already claimed")
 
 // Upstream is one tenant-configured OCI mirror.
 type Upstream struct {
-	ID           string
-	TenantID     string
-	Name         string
-	Hostname     string // the full hostname clients connect to; unique
-	UpstreamHost string // the real registry, e.g. "registry-1.docker.io"
-	Ecosystem    string // "docker" or "helm" — registry.Adapter name / usage label
-	CreatedAt    time.Time
+	ID           string    `json:"id"`
+	TenantID     string    `json:"tenant_id"`
+	Name         string    `json:"name"`
+	Hostname     string    `json:"hostname"`      // the full hostname clients connect to; unique
+	UpstreamHost string    `json:"upstream_host"` // the real registry, e.g. "registry-1.docker.io"
+	Ecosystem    string    `json:"ecosystem"`     // "docker" or "helm" — registry.Adapter name / usage label
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 // Store persists tenant-configured upstreams.

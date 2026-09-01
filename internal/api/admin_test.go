@@ -128,7 +128,7 @@ func newCreateOrgTenantRequest(orgID string) (*gin.Context, *httptest.ResponseRe
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/organizations/"+orgID+"/tenants", adminJSONBody(map[string]string{"name": "n", "slug": "s"}))
 	c.Request.Header.Set("Content-Type", "application/json")
-	c.Params = gin.Params{{Key: "orgID", Value: orgID}}
+	c.Params = gin.Params{{Key: "org_id", Value: orgID}}
 	return c, rec
 }
 
@@ -225,7 +225,7 @@ func TestCreateTenantUserHandler(t *testing.T) {
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/users", adminJSONBody(map[string]string{"email": "person@example.com"}))
 	c.Request.Header.Set("Content-Type", "application/json")
-	c.Params = gin.Params{{Key: "tenantID", Value: "t1"}}
+	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
 
 	createTenantUserHandler(deps)(c)
@@ -251,7 +251,7 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "n", "role": "member"}))
 		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenantID", Value: "t1"}}
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
 
 		createTokenHandler(deps)(c)
@@ -275,7 +275,7 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "n", "role": "member", "user_id": "u1"}))
 		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenantID", Value: "t1"}}
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
 
 		createTokenHandler(deps)(c)
@@ -299,13 +299,13 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "n", "role": "member", "user_id": "u1"}))
 		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenantID", Value: "t1"}}
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
 
 		createTokenHandler(deps)(c)
 
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
 		}
 	})
 
@@ -317,13 +317,13 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "n", "role": "member", "user_id": "does-not-exist"}))
 		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenantID", Value: "t1"}}
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
 
 		createTokenHandler(deps)(c)
 
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
 		}
 	})
 }

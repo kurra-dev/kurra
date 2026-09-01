@@ -65,23 +65,23 @@ const (
 // usage, but no longer the top-level billing entity that was before
 // Organization existed.
 type Tenant struct {
-	ID             string
-	OrganizationID string
-	Name           string
-	Slug           string
-	MaxUpstreams   int
-	Settings       map[string]any
-	CreatedAt      time.Time
+	ID             string         `json:"id"`
+	OrganizationID string         `json:"organization_id"`
+	Name           string         `json:"name"`
+	Slug           string         `json:"slug"`
+	MaxUpstreams   int            `json:"max_upstreams"`
+	Settings       map[string]any `json:"settings,omitempty"`
+	CreatedAt      time.Time      `json:"created_at"`
 }
 
 // Project optionally groups artifacts/tokens/usage under a tenant; empty
 // means tenant-wide.
 type Project struct {
-	ID        string
-	TenantID  string
-	Name      string
-	Slug      string
-	CreatedAt time.Time
+	ID        string    `json:"id"`
+	TenantID  string    `json:"tenant_id"`
+	Name      string    `json:"name"`
+	Slug      string    `json:"slug"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // User attributes API tokens to a person — provisioned either directly
@@ -90,18 +90,18 @@ type Project struct {
 // server-side session: a login just mints an ordinary auth.Token, same
 // as the admin API does.
 type User struct {
-	ID        string
-	TenantID  string
-	Email     string
-	CreatedAt time.Time
+	ID        string    `json:"id"`
+	TenantID  string    `json:"tenant_id"`
+	Email     string    `json:"email"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // Membership is a user's role within a tenant.
 type Membership struct {
-	UserID    string
-	TenantID  string
-	Role      Role
-	CreatedAt time.Time
+	UserID    string    `json:"user_id"`
+	TenantID  string    `json:"tenant_id"`
+	Role      Role      `json:"role"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // Store persists tenants, projects, users, and memberships.

@@ -6,9 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 kurra — a caching gateway for package registries with security and
 compliance built in. Product scope and roadmap: `docs/PRODUCT.md`. How the
-system is built: `docs/ARCHITECTURE.md`. Read those, not this file, for
-context on the product or the code — this file is only about how to work
-in the repo.
+system is built: `docs/ARCHITECTURE.md`. How the REST API is designed —
+casing, error shape, status codes: `docs/API_STANDARDS.md`. Read those,
+not this file, for context on the product or the code — this file is only
+about how to work in the repo.
 
 ## How to operate here
 

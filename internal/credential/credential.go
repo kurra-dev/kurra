@@ -24,31 +24,32 @@ var ErrNotFound = errors.New("credential: not found")
 // metadata only, safe to list/return over the admin API. The secret
 // itself is never on this type; see Resolved.
 type Credential struct {
-	ID       string
-	TenantID string
+	ID       string `json:"id"`
+	TenantID string `json:"tenant_id"`
 	// Ecosystem is the registry.Adapter name this credential applies to
 	// (e.g. "npm", "docker").
-	Ecosystem string
+	Ecosystem string `json:"ecosystem"`
 	// UpstreamID is empty for the 8 fixed-upstream ecosystems (one
 	// credential per tenant+ecosystem); for docker/helm it's the specific
 	// internal/upstream.Upstream row this credential belongs to, since a
 	// tenant can configure more than one OCI upstream.
-	UpstreamID string
+	UpstreamID string `json:"upstream_id,omitempty"`
 	// Scheme is how Secret gets attached: "bearer" (Authorization: Bearer
 	// <secret>), "basic" (HTTP Basic, Username/secret), or "raw"
 	// (Authorization: <secret>, unprefixed — Cargo's own convention).
-	Scheme    string
-	Username  string // basic only; not secret
-	CreatedAt time.Time
+	Scheme    string    `json:"scheme"`
+	Username  string    `json:"username,omitempty"` // basic only; not secret
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // Resolved is a Credential plus its decrypted secret. Returned only by
 // GetCredential, for cache.Gateway's internal use when attaching a
 // credential to an upstream fetch — never serialize this over the admin
-// API.
+// API. json:"-" is belt-and-suspenders on top of that rule, not a
+// substitute for it.
 type Resolved struct {
 	Credential
-	Secret string // bearer/raw token, or basic password
+	Secret string `json:"-"` // bearer/raw token, or basic password
 }
 
 // Store persists tenant-configured upstream credentials. Secrets are

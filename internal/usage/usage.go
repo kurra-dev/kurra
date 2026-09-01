@@ -12,10 +12,10 @@ type Recorder interface {
 
 // Counters is a read-back of accumulated usage, returned by the admin API.
 type Counters struct {
-	Ecosystem     string
-	RequestCount  int64
-	CacheHitCount int64
-	BytesServed   int64
+	Ecosystem     string `json:"ecosystem"`
+	RequestCount  int64  `json:"request_count"`
+	CacheHitCount int64  `json:"cache_hit_count"`
+	BytesServed   int64  `json:"bytes_served"`
 }
 
 // Reader reads back accumulated usage for a tenant.

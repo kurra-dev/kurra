@@ -33,36 +33,48 @@ type bucketResponse struct {
 // credentials, since it's "the" bucket, not one of many.
 //
 // @Summary		Set the tenant's S3 bucket
-// @Description	Requires RoleAdmin on tenantID. Returns the IAM trust policy and bucket
+// @Description	Requires RoleAdmin on tenant_id. Returns the IAM trust policy and bucket
 // @Description	policy documents the tenant pastes into their own AWS account.
 // @Tags			admin
 // @Security		BearerAuth
-// @Param			tenantID	path	string				true	"Tenant ID"
+// @Param			tenant_id	path	string				true	"Tenant ID"
 // @Param			body		body	putBucketRequest	true	"Bucket config"
 // @Success		200	{object}	bucketResponse
-// @Failure		400	{string}	string	"invalid request body"
-// @Failure		500	{string}	string	"set bucket failed"
-// @Router			/api/v1/tenants/{tenantID}/bucket [put]
+// @Failure		400	{object}	APIError	"bad_request: malformed body"
+// @Failure		422	{object}	APIError	"validation_error: missing/invalid bucket, region, or role_arn"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/bucket [put]
 func putBucketHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		tenantID := c.Param("tenantID")
-		if !SameTenant(c, tenantID) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
 			return
 		}
 
 		var req putBucketRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
-			c.String(http.StatusBadRequest, "invalid request body")
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if req.Bucket == "" || req.Region == "" || !isValidRoleARN(req.RoleARN) {
-			c.String(http.StatusBadRequest, "bucket, region, and a valid role_arn (arn:aws:iam::<account>:role/<name>) are required")
+		var details []FieldError
+		if req.Bucket == "" {
+			details = append(details, FieldError{Field: "bucket", Message: "is required"})
+		}
+		if req.Region == "" {
+			details = append(details, FieldError{Field: "region", Message: "is required"})
+		}
+		if !isValidRoleARN(req.RoleARN) {
+			details = append(details, FieldError{Field: "role_arn", Message: "must look like arn:aws:iam::<account>:role/<name>"})
+		}
+		if len(details) > 0 {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError,
+				"bucket, region, and a valid role_arn (arn:aws:iam::<account>:role/<name>) are required", details...)
 			return
 		}
 
 		b, err := deps.Buckets.SetBucket(c.Request.Context(), tenantID, req.Bucket, req.Region, req.RoleARN)
 		if err != nil {
-			c.String(http.StatusInternalServerError, "set bucket failed")
+			WriteInternalError(c, err, "set bucket")
 			return
 		}
 		c.JSON(http.StatusOK, bucketResponse{
@@ -76,28 +88,28 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 // getBucketHandler returns the tenant's configured S3 bucket.
 //
 // @Summary		Get the tenant's S3 bucket
-// @Description	Requires RoleReadOnly on tenantID.
+// @Description	Requires RoleReadOnly on tenant_id.
 // @Tags			admin
 // @Security		BearerAuth
-// @Param			tenantID	path	string	true	"Tenant ID"
+// @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		200	{object}	bucketResponse
-// @Failure		404	{string}	string	"bucket not configured"
-// @Failure		500	{string}	string	"bucket lookup failed"
-// @Router			/api/v1/tenants/{tenantID}/bucket [get]
+// @Failure		404	{object}	APIError	"not_found: bucket not configured"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/bucket [get]
 func getBucketHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		tenantID := c.Param("tenantID")
-		if !SameTenant(c, tenantID) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
 			return
 		}
 
 		b, err := deps.Buckets.GetBucket(c.Request.Context(), tenantID)
 		if errors.Is(err, bucket.ErrNotFound) {
-			c.String(http.StatusNotFound, "bucket not configured")
+			WriteError(c, http.StatusNotFound, CodeNotFound, "bucket not configured")
 			return
 		}
 		if err != nil {
-			c.String(http.StatusInternalServerError, "bucket lookup failed")
+			WriteInternalError(c, err, "bucket lookup")
 			return
 		}
 		c.JSON(http.StatusOK, bucketResponse{
@@ -111,28 +123,28 @@ func getBucketHandler(deps Deps) gin.HandlerFunc {
 // deleteBucketHandler removes the tenant's configured S3 bucket.
 //
 // @Summary		Delete the tenant's S3 bucket
-// @Description	Requires RoleAdmin on tenantID.
+// @Description	Requires RoleAdmin on tenant_id.
 // @Tags			admin
 // @Security		BearerAuth
-// @Param			tenantID	path	string	true	"Tenant ID"
+// @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		204	"no body"
-// @Failure		404	{string}	string	"bucket not configured"
-// @Failure		500	{string}	string	"delete bucket failed"
-// @Router			/api/v1/tenants/{tenantID}/bucket [delete]
+// @Failure		404	{object}	APIError	"not_found: bucket not configured"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/bucket [delete]
 func deleteBucketHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		tenantID := c.Param("tenantID")
-		if !SameTenant(c, tenantID) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
 			return
 		}
 
 		err := deps.Buckets.DeleteBucket(c.Request.Context(), tenantID)
 		if errors.Is(err, bucket.ErrNotFound) {
-			c.String(http.StatusNotFound, "bucket not configured")
+			WriteError(c, http.StatusNotFound, CodeNotFound, "bucket not configured")
 			return
 		}
 		if err != nil {
-			c.String(http.StatusInternalServerError, "delete bucket failed")
+			WriteInternalError(c, err, "delete bucket")
 			return
 		}
 		c.AbortWithStatus(http.StatusNoContent)

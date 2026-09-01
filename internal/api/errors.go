@@ -1,0 +1,57 @@
+package api
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+// The fixed, stable error-code vocabulary from contributing/api.md §3/§4
+// — a client switches on these, not on Message. Don't add a new one per
+// endpoint; a handler-specific reason belongs in Message/Details instead.
+const (
+	CodeBadRequest      = "bad_request"
+	CodeUnauthorized    = "unauthorized"
+	CodeForbidden       = "forbidden"
+	CodeQuotaExceeded   = "quota_exceeded"
+	CodeNotFound        = "not_found"
+	CodeConflict        = "conflict"
+	CodeValidationError = "validation_error"
+	CodeRateLimited     = "rate_limited"
+	CodeInternalError   = "internal_error"
+)
+
+// FieldError names one field at fault in a validation_error response.
+type FieldError struct {
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
+
+// APIError is the body of every non-2xx response from kurra's own
+// /api/v1 admin API — see contributing/api.md §4. Ecosystem adapter
+// routes (npm.go, pypi.go, oci.go, ...) intentionally don't use this:
+// their error format is dictated by the registry protocol they mimic,
+// not by kurra, so they keep using c.String.
+type APIError struct {
+	Code    string       `json:"code"`
+	Message string       `json:"message"`
+	Details []FieldError `json:"details,omitempty"`
+}
+
+// WriteError writes the shared APIError envelope and aborts the chain —
+// the /api/v1 admin API's replacement for c.String. See
+// contributing/api.md §4.
+func WriteError(c *gin.Context, status int, code, message string, details ...FieldError) {
+	c.JSON(status, gin.H{"error": APIError{Code: code, Message: message, Details: details}})
+	c.Abort()
+}
+
+// WriteInternalError writes a generic 500 — the message is always the
+// fixed string below; the real cause goes to the server-side log via
+// slog, never to the client. context is a short, static description of
+// what failed (e.g. "create tenant"), logged alongside err.
+func WriteInternalError(c *gin.Context, err error, context string) {
+	slog.ErrorContext(c.Request.Context(), context, "error", err)
+	WriteError(c, http.StatusInternalServerError, CodeInternalError, "internal error")
+}

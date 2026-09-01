@@ -32,14 +32,159 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/organizations/{orgID}/settings": {
+        "/api/v1/organizations/{org_id}/memberships": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on orgID.",
+                "description": "Requires OrgRoleOwner on org_id (licensed) or org membership (OSS default).",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "List org memberships",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/enterprise_orgrbac.Membership"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires OrgRoleOwner on org_id (licensed) or org membership (OSS default).",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Add an org membership",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "User ID/role",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_orgrbac.addMembershipRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_orgrbac.Membership"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: bad role",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/memberships/{user_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires OrgRoleOwner on org_id (licensed) or org membership (OSS default).",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Remove an org membership",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/settings": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleReadOnly on org_id.",
                 "tags": [
                     "admin"
                 ],
@@ -48,7 +193,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Organization ID",
-                        "name": "orgID",
+                        "name": "org_id",
                         "in": "path",
                         "required": true
                     }
@@ -62,9 +207,9 @@ const docTemplate = `{
                         }
                     },
                     "500": {
-                        "description": "organization lookup failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
@@ -75,7 +220,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on orgID.",
+                "description": "Requires RoleAdmin on org_id.",
                 "tags": [
                     "admin"
                 ],
@@ -84,7 +229,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Organization ID",
-                        "name": "orgID",
+                        "name": "org_id",
                         "in": "path",
                         "required": true
                     },
@@ -103,28 +248,173 @@ const docTemplate = `{
                         "description": "no body"
                     },
                     "400": {
-                        "description": "invalid request body",
+                        "description": "bad_request: malformed body",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "set organization settings failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/organizations/{orgID}/tenants": {
+        "/api/v1/organizations/{org_id}/sso-connections": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on org_id. Secrets are never included.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "List SSO connections",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/enterprise_sso.connectionResponse"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
             "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on orgID. Creating an organization itself isn't\nself-serve — see the architecture doc's bootstrap section.",
+                "description": "Requires RoleAdmin on org_id. The client secret is write-only — never\nechoed back, here or by GET; the response is metadata only.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Create an SSO connection",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Connection config",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_sso.createConnectionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_sso.connectionResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: bad protocol or default_role",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/sso-connections/{connection_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on org_id.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Delete an SSO connection",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "connection_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/tenants": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on org_id. Creating an organization itself isn't\nself-serve — see the architecture doc's bootstrap section.",
                 "tags": [
                     "admin"
                 ],
@@ -133,7 +423,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Organization ID",
-                        "name": "orgID",
+                        "name": "org_id",
                         "in": "path",
                         "required": true
                     },
@@ -151,32 +441,38 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_tenancy.Tenant"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant"
                         }
                     },
                     "400": {
-                        "description": "invalid request body",
+                        "description": "bad_request: malformed body",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "403": {
+                        "description": "quota_exceeded: organization has reached its tenant limit",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "create tenant failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/bucket": {
+        "/api/v1/tenants/{tenant_id}/bucket": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenantID.",
+                "description": "Requires RoleReadOnly on tenant_id.",
                 "tags": [
                     "admin"
                 ],
@@ -185,7 +481,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     }
@@ -198,15 +494,15 @@ const docTemplate = `{
                         }
                     },
                     "404": {
-                        "description": "bucket not configured",
+                        "description": "not_found: bucket not configured",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "bucket lookup failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
@@ -217,7 +513,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenantID. Returns the IAM trust policy and bucket\npolicy documents the tenant pastes into their own AWS account.",
+                "description": "Requires RoleAdmin on tenant_id. Returns the IAM trust policy and bucket\npolicy documents the tenant pastes into their own AWS account.",
                 "tags": [
                     "admin"
                 ],
@@ -226,7 +522,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
@@ -248,15 +544,21 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "invalid request body",
+                        "description": "bad_request: malformed body",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: missing/invalid bucket, region, or role_arn",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "set bucket failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
@@ -267,7 +569,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenantID.",
+                "description": "Requires RoleAdmin on tenant_id.",
                 "tags": [
                     "admin"
                 ],
@@ -276,7 +578,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     }
@@ -286,28 +588,28 @@ const docTemplate = `{
                         "description": "no body"
                     },
                     "404": {
-                        "description": "bucket not configured",
+                        "description": "not_found: bucket not configured",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "delete bucket failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/credentials": {
+        "/api/v1/tenants/{tenant_id}/credentials": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenantID. Secrets are never included.",
+                "description": "Requires RoleReadOnly on tenant_id. Secrets are never included.",
                 "tags": [
                     "admin"
                 ],
@@ -316,7 +618,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     }
@@ -325,16 +627,21 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/github_com_therealgambo_kurra_internal_credential.Credential"
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_credential.Credential"
+                                    }
+                                }
                             }
                         }
                     },
                     "500": {
-                        "description": "list credentials failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
@@ -345,7 +652,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenantID. The secret is write-only — never echoed\nback, here or by GET; the response is metadata only.",
+                "description": "Requires RoleAdmin on tenant_id. The secret is write-only — never echoed\nback, here or by GET; the response is metadata only.",
                 "tags": [
                     "admin"
                 ],
@@ -354,7 +661,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
@@ -372,32 +679,38 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_credential.Credential"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_credential.Credential"
                         }
                     },
                     "400": {
-                        "description": "invalid request body, bad ecosystem/scheme, or missing secret/upstream_id",
+                        "description": "bad_request: malformed body",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: bad ecosystem/scheme, or missing secret/upstream_id",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "set credential failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/credentials/{credentialID}": {
+        "/api/v1/tenants/{tenant_id}/credentials/{credential_id}": {
             "delete": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenantID.",
+                "description": "Requires RoleAdmin on tenant_id.",
                 "tags": [
                     "admin"
                 ],
@@ -406,14 +719,14 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
                         "description": "Credential ID",
-                        "name": "credentialID",
+                        "name": "credential_id",
                         "in": "path",
                         "required": true
                     }
@@ -423,37 +736,38 @@ const docTemplate = `{
                         "description": "no body"
                     },
                     "404": {
-                        "description": "credential not found",
+                        "description": "not_found: credential not found",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "delete credential failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/helm-registries": {
+        "/api/v1/tenants/{tenant_id}/helm-registries": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenantID.",
+                "description": "Requires RoleReadOnly on tenant_id.",
                 "tags": [
-                    "admin"
+                    "admin",
+                    "enterprise"
                 ],
                 "summary": "List Helm registries",
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     }
@@ -462,16 +776,21 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/internal_api.helmRegistryResponse"
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/enterprise_helmvirtual.helmRegistryResponse"
+                                    }
+                                }
                             }
                         }
                     },
                     "500": {
-                        "description": "list helm registries failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     }
                 }
@@ -482,16 +801,17 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenantID. Counts against the tenant's shared\nupstream/helm-registry hostname quota (tenant.MaxUpstreams).",
+                "description": "Requires RoleAdmin on tenant_id. Counts against the tenant's shared\nupstream/helm-registry hostname quota (tenant.MaxUpstreams).",
                 "tags": [
-                    "admin"
+                    "admin",
+                    "enterprise"
                 ],
                 "summary": "Create a Helm registry",
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
@@ -501,7 +821,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/internal_api.createHelmRegistryRequest"
+                            "$ref": "#/definitions/enterprise_helmvirtual.createHelmRegistryRequest"
                         }
                     }
                 ],
@@ -509,60 +829,67 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/internal_api.helmRegistryResponse"
+                            "$ref": "#/definitions/enterprise_helmvirtual.helmRegistryResponse"
                         }
                     },
                     "400": {
-                        "description": "invalid request body or bad hostname",
+                        "description": "bad_request: malformed body",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     },
                     "403": {
-                        "description": "tenant has reached its upstream/helm-registry limit",
+                        "description": "quota_exceeded: tenant has reached its upstream/helm-registry limit",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     },
                     "409": {
-                        "description": "hostname already in use",
+                        "description": "conflict: hostname already in use",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: missing name or bad hostname",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "create helm registry failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/helm-registries/{registryID}": {
+        "/api/v1/tenants/{tenant_id}/helm-registries/{registry_id}": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenantID.",
+                "description": "Requires RoleReadOnly on tenant_id.",
                 "tags": [
-                    "admin"
+                    "admin",
+                    "enterprise"
                 ],
                 "summary": "Get a Helm registry",
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
                         "description": "Registry ID",
-                        "name": "registryID",
+                        "name": "registry_id",
                         "in": "path",
                         "required": true
                     }
@@ -571,19 +898,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/internal_api.helmRegistryResponse"
+                            "$ref": "#/definitions/enterprise_helmvirtual.helmRegistryResponse"
                         }
                     },
                     "404": {
-                        "description": "helm registry not found",
+                        "description": "not_found: helm registry not found",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "helm registry lookup failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     }
                 }
@@ -594,23 +921,24 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenantID. Garbage-collects every blob/manifest the\nregistry's OCI tag index and classic chart catalog reference first.",
+                "description": "Requires RoleAdmin on tenant_id. Garbage-collects every blob/manifest the\nregistry's OCI tag index and classic chart catalog reference first.",
                 "tags": [
-                    "admin"
+                    "admin",
+                    "enterprise"
                 ],
                 "summary": "Delete a Helm registry",
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
                         "description": "Registry ID",
-                        "name": "registryID",
+                        "name": "registry_id",
                         "in": "path",
                         "required": true
                     }
@@ -620,44 +948,45 @@ const docTemplate = `{
                         "description": "no body"
                     },
                     "404": {
-                        "description": "helm registry not found",
+                        "description": "not_found: helm registry not found",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "helm registry lookup or delete failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/helm-registries/{registryID}/charts": {
+        "/api/v1/tenants/{tenant_id}/helm-registries/{registry_id}/charts": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenantID. Includes charts pushed via\n` + "`" + `helm push oci://...` + "`" + ` as well as the classic upload endpoint below.",
+                "description": "Requires RoleReadOnly on tenant_id. Includes charts pushed via\n` + "`" + `helm push oci://...` + "`" + ` as well as the classic upload endpoint below.",
                 "tags": [
-                    "admin"
+                    "admin",
+                    "enterprise"
                 ],
                 "summary": "List a Helm registry's charts",
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
                         "description": "Registry ID",
-                        "name": "registryID",
+                        "name": "registry_id",
                         "in": "path",
                         "required": true
                     }
@@ -666,22 +995,27 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/github_com_therealgambo_kurra_internal_helmchart.Chart"
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/github_com_kurra-dev_kurra_enterprise_helmchart.Chart"
+                                    }
+                                }
                             }
                         }
                     },
                     "404": {
-                        "description": "helm registry not found",
+                        "description": "not_found: helm registry not found",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "helm registry lookup or chart list failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     }
                 }
@@ -692,26 +1026,27 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleMember on tenantID. Multipart body, one \"chart\" file field\ncarrying a raw .tgz. Re-uploading the same name+version overwrites it.",
+                "description": "Requires RoleMember on tenant_id. Multipart body, one \"chart\" file field\ncarrying a raw .tgz. Re-uploading the same name+version overwrites it.",
                 "consumes": [
                     "multipart/form-data"
                 ],
                 "tags": [
-                    "admin"
+                    "admin",
+                    "enterprise"
                 ],
                 "summary": "Upload a chart",
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
                         "description": "Registry ID",
-                        "name": "registryID",
+                        "name": "registry_id",
                         "in": "path",
                         "required": true
                     },
@@ -727,38 +1062,44 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_helmchart.Chart"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_enterprise_helmchart.Chart"
                         }
                     },
                     "400": {
-                        "description": "missing/oversized/unreadable/invalid chart upload",
+                        "description": "bad_request: missing/oversized/unreadable multipart field",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     },
                     "404": {
-                        "description": "helm registry not found",
+                        "description": "not_found: helm registry not found",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid chart archive",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "helm registry lookup or chart write failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/projects": {
+        "/api/v1/tenants/{tenant_id}/projects": {
             "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenantID.",
+                "description": "Requires RoleAdmin on tenant_id.",
                 "tags": [
                     "admin"
                 ],
@@ -767,7 +1108,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
@@ -785,32 +1126,32 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_tenancy.Project"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Project"
                         }
                     },
                     "400": {
-                        "description": "invalid request body",
+                        "description": "bad_request: malformed body",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "create project failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/settings": {
+        "/api/v1/tenants/{tenant_id}/settings": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenantID. Returns the *effective* settings —\nthe tenant's own settings with the organization's value winning per key\non conflict; see tenancy.EffectiveSettings.",
+                "description": "Requires RoleReadOnly on tenant_id. Returns the *effective* settings —\nthe tenant's own settings with the organization's value winning per key\non conflict; see tenancy.EffectiveSettings.",
                 "tags": [
                     "admin"
                 ],
@@ -819,7 +1160,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     }
@@ -833,9 +1174,9 @@ const docTemplate = `{
                         }
                     },
                     "500": {
-                        "description": "settings lookup failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
@@ -846,7 +1187,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenantID. Sets the tenant's own settings, not the\norganization-merged view GET returns.",
+                "description": "Requires RoleAdmin on tenant_id. Sets the tenant's own settings, not the\norganization-merged view GET returns.",
                 "tags": [
                     "admin"
                 ],
@@ -855,7 +1196,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
@@ -874,28 +1215,28 @@ const docTemplate = `{
                         "description": "no body"
                     },
                     "400": {
-                        "description": "invalid request body",
+                        "description": "bad_request: malformed body",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "set tenant settings failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/tokens": {
+        "/api/v1/tenants/{tenant_id}/tokens": {
             "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenantID. The plaintext token is returned exactly\nonce, in this response — it is never retrievable again afterward.",
+                "description": "Requires RoleAdmin on tenant_id. The plaintext token is returned exactly\nonce, in this response — it is never retrievable again afterward. Attributed\nto the calling principal by default, or to user_id (see POST .../users) when set.",
                 "tags": [
                     "admin"
                 ],
@@ -904,12 +1245,12 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
                     {
-                        "description": "Token name/project/role",
+                        "description": "Token name/project/role/user_id",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -922,32 +1263,38 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_auth.Token"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.Token"
                         }
                     },
                     "400": {
-                        "description": "invalid request body, or role not one of admin/member/read_only",
+                        "description": "bad_request: malformed body",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: bad role, or user_id not found / not in this tenant",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "create token failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/tokens/{tokenID}": {
+        "/api/v1/tenants/{tenant_id}/tokens/{token_id}": {
             "delete": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenantID.",
+                "description": "Requires RoleAdmin on tenant_id.",
                 "tags": [
                     "admin"
                 ],
@@ -956,14 +1303,14 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
                         "description": "Token ID",
-                        "name": "tokenID",
+                        "name": "token_id",
                         "in": "path",
                         "required": true
                     }
@@ -973,22 +1320,22 @@ const docTemplate = `{
                         "description": "no body"
                     },
                     "500": {
-                        "description": "revoke failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/upstreams": {
+        "/api/v1/tenants/{tenant_id}/upstreams": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenantID.",
+                "description": "Requires RoleReadOnly on tenant_id.",
                 "tags": [
                     "admin"
                 ],
@@ -997,7 +1344,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     }
@@ -1006,16 +1353,21 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/github_com_therealgambo_kurra_internal_upstream.Upstream"
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_upstream.Upstream"
+                                    }
+                                }
                             }
                         }
                     },
                     "500": {
-                        "description": "list upstreams failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
@@ -1026,7 +1378,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenantID. ecosystem must be \"docker\" or \"helm\" — the\nonly ecosystems dispatched by hostname (see internal/api/oci.go); every\nother ecosystem has one fixed upstream per tenant, configured only via\ncredentials, not this endpoint. Counts against the tenant's shared\nupstream/helm-registry hostname quota (tenant.MaxUpstreams).",
+                "description": "Requires RoleAdmin on tenant_id. ecosystem must be \"docker\" or \"helm\" — the\nonly ecosystems dispatched by hostname (see internal/api/oci.go); every\nother ecosystem has one fixed upstream per tenant, configured only via\ncredentials, not this endpoint. Counts against the tenant's shared\nupstream/helm-registry hostname quota (tenant.MaxUpstreams).",
                 "tags": [
                     "admin"
                 ],
@@ -1035,7 +1387,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
@@ -1053,44 +1405,50 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_upstream.Upstream"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_upstream.Upstream"
                         }
                     },
                     "400": {
-                        "description": "invalid request body, bad ecosystem, or bad hostname",
+                        "description": "bad_request: malformed body",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "403": {
-                        "description": "tenant has reached its upstream/helm-registry limit",
+                        "description": "quota_exceeded: tenant has reached its upstream/helm-registry limit",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "409": {
-                        "description": "hostname already in use",
+                        "description": "conflict: hostname already in use",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: bad ecosystem or hostname",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
-                        "description": "create upstream failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/upstreams/{upstreamID}": {
+        "/api/v1/tenants/{tenant_id}/upstreams/{upstream_id}": {
             "delete": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenantID.",
+                "description": "Requires RoleAdmin on tenant_id.",
                 "tags": [
                     "admin"
                 ],
@@ -1099,14 +1457,14 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
                         "description": "Upstream ID",
-                        "name": "upstreamID",
+                        "name": "upstream_id",
                         "in": "path",
                         "required": true
                     }
@@ -1116,31 +1474,39 @@ const docTemplate = `{
                         "description": "no body"
                     },
                     "500": {
-                        "description": "delete upstream failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/usage": {
+        "/api/v1/tenants/{tenant_id}/upstreams/{upstream_id}/access/allowlist": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenantID.",
+                "description": "Requires RoleAdmin on tenant_id.",
                 "tags": [
-                    "admin"
+                    "admin",
+                    "enterprise"
                 ],
-                "summary": "Get tenant usage",
+                "summary": "List an upstream's IP allowlist entries",
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Tenant ID",
-                        "name": "tenantID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Upstream ID",
+                        "name": "upstream_id",
                         "in": "path",
                         "required": true
                     }
@@ -1149,13 +1515,401 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/github_com_therealgambo_kurra_internal_usage.Counters"
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/enterprise_upstreamaccess.AllowlistEntry"
+                                    }
+                                }
+                            }
                         }
                     },
                     "500": {
-                        "description": "usage lookup failed",
+                        "description": "internal_error",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Add an upstream IP allowlist entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Upstream ID",
+                        "name": "upstream_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "CIDR",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_upstreamaccess.addAllowlistEntryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_upstreamaccess.AllowlistEntry"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid CIDR",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Remove an upstream IP allowlist entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Upstream ID",
+                        "name": "upstream_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CIDR",
+                        "name": "cidr",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "400": {
+                        "description": "bad_request: missing cidr query parameter",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/upstreams/{upstream_id}/access/token-scopes": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "List an upstream's token scopes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Upstream ID",
+                        "name": "upstream_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/enterprise_upstreamaccess.TokenScope"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Scope an upstream to a token",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Upstream ID",
+                        "name": "upstream_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Token ID",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_upstreamaccess.addTokenScopeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_upstreamaccess.TokenScope"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/upstreams/{upstream_id}/access/token-scopes/{token_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Remove a token scope",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Upstream ID",
+                        "name": "upstream_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Token ID",
+                        "name": "token_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/usage": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleReadOnly on tenant_id.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get tenant usage",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_usage.Counters"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/users": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id. Does not itself create a token or send\nan invitation — pair with POST .../tokens' user_id to mint one for them.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Create a tenant user",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "User email",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.createTenantUserRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.User"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: missing email",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
@@ -1211,7 +1965,7 @@ const docTemplate = `{
                         "BasicAuth": []
                     }
                 ],
-                "description": "Served on the tenant-configured virtual Helm registry's own hostname\n(Host-header dispatched — see NewHostRouter), not on kurra's own\nhost. May 307-redirect to a presigned storage URL instead of streaming.",
+                "description": "Served on the tenant-configured virtual Helm registry's own hostname\n(Host-header dispatched), not on kurra's own host. May 307-redirect to\na presigned storage URL instead of streaming.",
                 "tags": [
                     "helm-classic"
                 ],
@@ -1317,7 +2071,7 @@ const docTemplate = `{
                         "BasicAuth": []
                     }
                 ],
-                "description": "Served on the tenant-configured virtual Helm registry's own hostname\n(Host-header dispatched — see NewHostRouter), not on kurra's own\nhost. What ` + "`" + `helm repo add` + "`" + `/` + "`" + `helm repo update` + "`" + ` fetch.",
+                "description": "Served on the tenant-configured virtual Helm registry's own hostname\n(Host-header dispatched), not on kurra's own host. What ` + "`" + `helm repo\nadd` + "`" + `/` + "`" + `helm repo update` + "`" + ` fetch.",
                 "tags": [
                     "helm-classic"
                 ],
@@ -1605,6 +2359,65 @@ const docTemplate = `{
                         "schema": {
                             "type": "string"
                         }
+                    }
+                }
+            }
+        },
+        "/oauth/github/callback": {
+            "get": {
+                "description": "Exchanges the authorization code, fetches the account's identity from\nthe GitHub API, and provisions/mints a kurra token for it.",
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "GitHub login callback",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Authorization code from GitHub",
+                        "name": "code",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Must match the state set at /oauth/github/login",
+                        "name": "state",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Signed in — API token rendered once",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid state, denied authorization, or code exchange failed",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/oauth/github/login": {
+            "get": {
+                "description": "Redirects to GitHub's OAuth2 authorization endpoint. See\ninternal/githubauth's package doc — kurra's OSS-baseline human login.",
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "GitHub login",
+                "responses": {
+                    "302": {
+                        "description": "redirect to github.com/login/oauth/authorize"
                     }
                 }
             }
@@ -2490,10 +3303,28 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "github_com_therealgambo_kurra_internal_auth.Token": {
+        "enterprise_helmvirtual.createHelmRegistryRequest": {
             "type": "object",
             "properties": {
-                "createdAt": {
+                "hostname": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "enterprise_helmvirtual.helmRegistryResponse": {
+            "type": "object",
+            "properties": {
+                "classic_url": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "hostname": {
+                    "description": "the full hostname clients connect to; unique across both this table and oci_upstreams",
                     "type": "string"
                 },
                 "id": {
@@ -2502,61 +3333,167 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
-                "plaintext": {
+                "oci_url": {
                     "type": "string"
                 },
-                "projectID": {
-                    "type": "string"
-                },
-                "role": {
-                    "$ref": "#/definitions/github_com_therealgambo_kurra_internal_tenancy.Role"
-                },
-                "tenantID": {
+                "tenant_id": {
                     "type": "string"
                 }
             }
         },
-        "github_com_therealgambo_kurra_internal_credential.Credential": {
+        "enterprise_orgrbac.Membership": {
             "type": "object",
             "properties": {
-                "createdAt": {
+                "created_at": {
                     "type": "string"
                 },
-                "ecosystem": {
-                    "description": "Ecosystem is the registry.Adapter name this credential applies to\n(e.g. \"npm\", \"docker\").",
+                "organization_id": {
+                    "type": "string"
+                },
+                "role": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.OrgRole"
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "enterprise_orgrbac.addMembershipRequest": {
+            "type": "object",
+            "properties": {
+                "role": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "enterprise_sso.connectionResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "default_role": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Role"
+                },
+                "default_tenant_id": {
                     "type": "string"
                 },
                 "id": {
                     "type": "string"
                 },
-                "scheme": {
-                    "description": "Scheme is how Secret gets attached: \"bearer\" (Authorization: Bearer\n\u003csecret\u003e), \"basic\" (HTTP Basic, Username/secret), or \"raw\"\n(Authorization: \u003csecret\u003e, unprefixed — Cargo's own convention).",
+                "oidc_client_id": {
                     "type": "string"
                 },
-                "tenantID": {
+                "oidc_issuer": {
                     "type": "string"
                 },
-                "upstreamID": {
-                    "description": "UpstreamID is empty for the 8 fixed-upstream ecosystems (one\ncredential per tenant+ecosystem); for docker/helm it's the specific\ninternal/upstream.Upstream row this credential belongs to, since a\ntenant can configure more than one OCI upstream.",
+                "organization_id": {
                     "type": "string"
                 },
-                "username": {
-                    "description": "basic only; not secret",
+                "protocol": {
+                    "type": "string"
+                },
+                "saml_idp_cert_pem": {
+                    "type": "string"
+                },
+                "saml_idp_entity_id": {
+                    "type": "string"
+                },
+                "saml_idp_sso_url": {
+                    "type": "string"
+                },
+                "saml_sp_entity_id": {
                     "type": "string"
                 }
             }
         },
-        "github_com_therealgambo_kurra_internal_helmchart.Chart": {
+        "enterprise_sso.createConnectionRequest": {
             "type": "object",
             "properties": {
-                "appVersion": {
+                "default_role": {
                     "type": "string"
                 },
-                "contentDigest": {
+                "default_tenant_id": {
+                    "type": "string"
+                },
+                "oidc_client_id": {
+                    "type": "string"
+                },
+                "oidc_client_secret": {
+                    "type": "string"
+                },
+                "oidc_issuer": {
+                    "type": "string"
+                },
+                "protocol": {
+                    "type": "string"
+                },
+                "saml_idp_cert_pem": {
+                    "type": "string"
+                },
+                "saml_idp_entity_id": {
+                    "type": "string"
+                },
+                "saml_idp_sso_url": {
+                    "type": "string"
+                },
+                "saml_sp_entity_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "enterprise_upstreamaccess.AllowlistEntry": {
+            "type": "object",
+            "properties": {
+                "cidr": {
+                    "type": "string"
+                },
+                "upstream_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "enterprise_upstreamaccess.TokenScope": {
+            "type": "object",
+            "properties": {
+                "token_id": {
+                    "type": "string"
+                },
+                "upstream_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "enterprise_upstreamaccess.addAllowlistEntryRequest": {
+            "type": "object",
+            "properties": {
+                "cidr": {
+                    "type": "string"
+                }
+            }
+        },
+        "enterprise_upstreamaccess.addTokenScopeRequest": {
+            "type": "object",
+            "properties": {
+                "token_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_kurra-dev_kurra_enterprise_helmchart.Chart": {
+            "type": "object",
+            "properties": {
+                "app_version": {
+                    "type": "string"
+                },
+                "content_digest": {
                     "description": "sha256 of the chart .tgz bytes; also its blob storage key",
                     "type": "string"
                 },
-                "createdAt": {
+                "created_at": {
                     "type": "string"
                 },
                 "description": {
@@ -2572,14 +3509,13 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
-                "registryID": {
+                "registry_id": {
                     "type": "string"
                 },
-                "sizeBytes": {
-                    "type": "integer",
-                    "format": "int64"
+                "size_bytes": {
+                    "type": "integer"
                 },
-                "updatedAt": {
+                "updated_at": {
                     "type": "string"
                 },
                 "version": {
@@ -2587,10 +3523,107 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_therealgambo_kurra_internal_tenancy.Project": {
+        "github_com_kurra-dev_kurra_internal_api.APIError": {
             "type": "object",
             "properties": {
-                "createdAt": {
+                "code": {
+                    "type": "string"
+                },
+                "details": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.FieldError"
+                    }
+                },
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_kurra-dev_kurra_internal_api.FieldError": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_kurra-dev_kurra_internal_auth.Token": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "plaintext": {
+                    "type": "string"
+                },
+                "project_id": {
+                    "type": "string"
+                },
+                "role": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Role"
+                },
+                "tenant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_kurra-dev_kurra_internal_credential.Credential": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "ecosystem": {
+                    "description": "Ecosystem is the registry.Adapter name this credential applies to\n(e.g. \"npm\", \"docker\").",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "scheme": {
+                    "description": "Scheme is how Secret gets attached: \"bearer\" (Authorization: Bearer\n\u003csecret\u003e), \"basic\" (HTTP Basic, Username/secret), or \"raw\"\n(Authorization: \u003csecret\u003e, unprefixed — Cargo's own convention).",
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "upstream_id": {
+                    "description": "UpstreamID is empty for the 8 fixed-upstream ecosystems (one\ncredential per tenant+ecosystem); for docker/helm it's the specific\ninternal/upstream.Upstream row this credential belongs to, since a\ntenant can configure more than one OCI upstream.",
+                    "type": "string"
+                },
+                "username": {
+                    "description": "basic only; not secret",
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_kurra-dev_kurra_internal_tenancy.OrgRole": {
+            "type": "string",
+            "enum": [
+                "owner",
+                "auditor",
+                "member"
+            ],
+            "x-enum-varnames": [
+                "OrgRoleOwner",
+                "OrgRoleAuditor",
+                "OrgRoleMember"
+            ]
+        },
+        "github_com_kurra-dev_kurra_internal_tenancy.Project": {
+            "type": "object",
+            "properties": {
+                "created_at": {
                     "type": "string"
                 },
                 "id": {
@@ -2602,40 +3635,42 @@ const docTemplate = `{
                 "slug": {
                     "type": "string"
                 },
-                "tenantID": {
+                "tenant_id": {
                     "type": "string"
                 }
             }
         },
-        "github_com_therealgambo_kurra_internal_tenancy.Role": {
+        "github_com_kurra-dev_kurra_internal_tenancy.Role": {
             "type": "string",
             "enum": [
                 "admin",
+                "security_manager",
                 "member",
                 "read_only"
             ],
             "x-enum-varnames": [
                 "RoleAdmin",
+                "RoleSecurityManager",
                 "RoleMember",
                 "RoleReadOnly"
             ]
         },
-        "github_com_therealgambo_kurra_internal_tenancy.Tenant": {
+        "github_com_kurra-dev_kurra_internal_tenancy.Tenant": {
             "type": "object",
             "properties": {
-                "createdAt": {
+                "created_at": {
                     "type": "string"
                 },
                 "id": {
                     "type": "string"
                 },
-                "maxUpstreams": {
+                "max_upstreams": {
                     "type": "integer"
                 },
                 "name": {
                     "type": "string"
                 },
-                "organizationID": {
+                "organization_id": {
                     "type": "string"
                 },
                 "settings": {
@@ -2647,10 +3682,27 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_therealgambo_kurra_internal_upstream.Upstream": {
+        "github_com_kurra-dev_kurra_internal_tenancy.User": {
             "type": "object",
             "properties": {
-                "createdAt": {
+                "created_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_kurra-dev_kurra_internal_upstream.Upstream": {
+            "type": "object",
+            "properties": {
+                "created_at": {
                     "type": "string"
                 },
                 "ecosystem": {
@@ -2667,32 +3719,57 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
-                "tenantID": {
+                "tenant_id": {
                     "type": "string"
                 },
-                "upstreamHost": {
+                "upstream_host": {
                     "description": "the real registry, e.g. \"registry-1.docker.io\"",
                     "type": "string"
                 }
             }
         },
-        "github_com_therealgambo_kurra_internal_usage.Counters": {
+        "github_com_kurra-dev_kurra_internal_usage.Counters": {
             "type": "object",
             "properties": {
-                "bytesServed": {
-                    "type": "integer",
-                    "format": "int64"
+                "bytes_served": {
+                    "type": "integer"
                 },
-                "cacheHitCount": {
-                    "type": "integer",
-                    "format": "int64"
+                "cache_hit_count": {
+                    "type": "integer"
                 },
                 "ecosystem": {
                     "type": "string"
                 },
-                "requestCount": {
-                    "type": "integer",
-                    "format": "int64"
+                "request_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_api.APIError": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "details": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_api.FieldError"
+                    }
+                },
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.FieldError": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
                 }
             }
         },
@@ -2706,20 +3783,20 @@ const docTemplate = `{
                     "description": "paste as the bucket's own bucket policy",
                     "type": "string"
                 },
-                "createdAt": {
+                "created_at": {
                     "type": "string"
                 },
-                "externalID": {
+                "external_id": {
                     "description": "kurra-generated; never customer-supplied — see GenerateExternalID",
                     "type": "string"
                 },
                 "region": {
                     "type": "string"
                 },
-                "roleARN": {
+                "role_arn": {
                     "type": "string"
                 },
-                "tenantID": {
+                "tenant_id": {
                     "type": "string"
                 },
                 "trust_policy": {
@@ -2750,17 +3827,6 @@ const docTemplate = `{
                 }
             }
         },
-        "internal_api.createHelmRegistryRequest": {
-            "type": "object",
-            "properties": {
-                "hostname": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                }
-            }
-        },
         "internal_api.createProjectRequest": {
             "type": "object",
             "properties": {
@@ -2783,6 +3849,14 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_api.createTenantUserRequest": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_api.createTokenRequest": {
             "type": "object",
             "properties": {
@@ -2793,6 +3867,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "role": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "description": "UserID optionally attributes the minted token to a tenancy.User\ncreated via POST .../users, instead of the calling principal (the\ndefault when empty, unchanged from before this field existed).\nMust belong to tenantID. This is how a multi-admin tenant issues an\naccountable token to a specific person — and, in the enterprise\nbuild, the only way (short of enterprise/sso) an organization ever\ngets a real, UserID-bearing token to grant its first org-level\nrole to. See enterprise/orgrbac's package doc.",
                     "type": "string"
                 }
             }
@@ -2810,33 +3888,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "upstream_host": {
-                    "type": "string"
-                }
-            }
-        },
-        "internal_api.helmRegistryResponse": {
-            "type": "object",
-            "properties": {
-                "classic_url": {
-                    "type": "string"
-                },
-                "createdAt": {
-                    "type": "string"
-                },
-                "hostname": {
-                    "description": "the full hostname clients connect to; unique across both this table and oci_upstreams",
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "oci_url": {
-                    "type": "string"
-                },
-                "tenantID": {
                     "type": "string"
                 }
             }

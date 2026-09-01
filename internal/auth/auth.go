@@ -41,13 +41,13 @@ type Principal struct {
 // Token is an issued API token. Plaintext is only ever populated by
 // CreateToken's return value — it is never stored or retrievable again.
 type Token struct {
-	ID        string
-	TenantID  string
-	ProjectID string
-	Name      string
-	Role      tenancy.Role
-	Plaintext string
-	CreatedAt time.Time
+	ID        string       `json:"id"`
+	TenantID  string       `json:"tenant_id"`
+	ProjectID string       `json:"project_id,omitempty"`
+	Name      string       `json:"name"`
+	Role      tenancy.Role `json:"role"`
+	Plaintext string       `json:"plaintext,omitempty"`
+	CreatedAt time.Time    `json:"created_at"`
 }
 
 // TokenStore issues, verifies, and revokes API tokens.

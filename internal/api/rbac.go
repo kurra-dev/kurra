@@ -17,8 +17,11 @@ var roleRank = map[tenancy.Role]int{
 }
 
 // RequireRole returns middleware rejecting requests whose principal's role
-// ranks below min. See the architecture doc for why this only gates the
-// admin API.
+// ranks below min. Shared with npm publish's own RoleMember+ gate (see
+// router.go) as well as every admin route — that shared use is exactly
+// why this keeps c.String rather than the admin API's structured APIError
+// envelope, which must never leak into an ecosystem protocol response.
+// Admin routes use RequireAdminRole (below) instead.
 func RequireRole(min tenancy.Role) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if roleRank[PrincipalFrom(c).Role] < roleRank[min] {
@@ -30,12 +33,37 @@ func RequireRole(min tenancy.Role) gin.HandlerFunc {
 	}
 }
 
+// RequireAdminRole is RequireRole for the admin API only — see
+// contributing/api.md §4. Never registered on an ecosystem route.
+func RequireAdminRole(min tenancy.Role) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if roleRank[PrincipalFrom(c).Role] < roleRank[min] {
+			WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient role")
+			return
+		}
+		c.Next()
+	}
+}
+
 // SameTenant reports whether the principal belongs to tenantID, writing a
-// 403 and returning false if not.
+// 403 and returning false if not. Shared with RequireHostTenant below,
+// which gates the OCI mirror's ecosystem-protocol route — that shared use
+// is why this keeps c.String rather than the admin API's APIError
+// envelope. Admin handlers use SameAdminTenant (below) instead.
 func SameTenant(c *gin.Context, tenantID string) bool {
 	if PrincipalFrom(c).TenantID != tenantID {
 		c.String(http.StatusForbidden, "tenant mismatch")
 		c.Abort()
+		return false
+	}
+	return true
+}
+
+// SameAdminTenant is SameTenant for the admin API only — see
+// contributing/api.md §4. Never called from an ecosystem route.
+func SameAdminTenant(c *gin.Context, tenantID string) bool {
+	if PrincipalFrom(c).TenantID != tenantID {
+		WriteError(c, http.StatusForbidden, CodeForbidden, "tenant mismatch")
 		return false
 	}
 	return true
@@ -47,12 +75,12 @@ func SameTenant(c *gin.Context, tenantID string) bool {
 // token for a tenant within the organization can act on it — min is
 // ignored, since there's no org-level role system to check it against.
 // A real OrgAccessChecker (see Deps.OrgAccess's doc) is an
-// enterprise-only capability.
+// enterprise-only capability. Admin-API-only (every caller is in
+// admin.go), so this uses the APIError envelope directly.
 func sameOrg(c *gin.Context, deps Deps, organizationID string, min tenancy.OrgRole) bool {
 	principal := PrincipalFrom(c)
 	if principal.OrganizationID != organizationID {
-		c.String(http.StatusForbidden, "organization mismatch")
-		c.Abort()
+		WriteError(c, http.StatusForbidden, CodeForbidden, "organization mismatch")
 		return false
 	}
 	if deps.OrgAccess == nil {
@@ -60,13 +88,11 @@ func sameOrg(c *gin.Context, deps Deps, organizationID string, min tenancy.OrgRo
 	}
 	ok, err := deps.OrgAccess.CanActOnOrg(c.Request.Context(), principal, organizationID, min)
 	if err != nil {
-		c.String(http.StatusInternalServerError, "organization access check failed")
-		c.Abort()
+		WriteInternalError(c, err, "organization access check")
 		return false
 	}
 	if !ok {
-		c.String(http.StatusForbidden, "insufficient organization role")
-		c.Abort()
+		WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient organization role")
 		return false
 	}
 	return true
