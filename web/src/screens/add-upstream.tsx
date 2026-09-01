@@ -10,7 +10,13 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 // Ecosystem is limited to docker/helm — the only two createUpstreamHandler
@@ -38,7 +44,9 @@ export function AddUpstream() {
       return;
     }
     if (hostnameInvalid) {
-      setError("Hostname must not contain whitespace or a scheme/path — just the bare host clients connect to.");
+      setError(
+        "Hostname must not contain whitespace or a scheme/path — just the bare host clients connect to.",
+      );
       return;
     }
     createUpstream.mutate(
@@ -49,7 +57,9 @@ export function AddUpstream() {
           navigate({ to: "/upstreams" });
         },
         onError: (err) => {
-          setError(err instanceof APIError ? err.message : "Couldn't add upstream.");
+          setError(
+            err instanceof APIError ? err.message : "Couldn't add upstream.",
+          );
         },
       },
     );
@@ -57,7 +67,10 @@ export function AddUpstream() {
 
   return (
     <div>
-      <PageHeader title="Upstreams / Add" subtitle="Point this tenant's cache at a Docker or Helm registry." />
+      <PageHeader
+        title="Upstreams / Add"
+        subtitle="Point this tenant's cache at a Docker or Helm registry."
+      />
 
       <form onSubmit={handleSubmit} className="max-w-md space-y-5" noValidate>
         {error && (
@@ -68,9 +81,13 @@ export function AddUpstream() {
 
         <div className="space-y-1.5">
           <Label htmlFor="eco">
-            Ecosystem <span className="font-normal text-text-muted">Required</span>
+            Ecosystem{" "}
+            <span className="font-normal text-text-muted">Required</span>
           </Label>
-          <Select value={ecosystem} onValueChange={(v) => setEcosystem(v as OCIEcosystem)}>
+          <Select
+            value={ecosystem}
+            onValueChange={(v) => setEcosystem(v as OCIEcosystem)}
+          >
             <SelectTrigger id="eco">
               <SelectValue />
             </SelectTrigger>
@@ -85,12 +102,18 @@ export function AddUpstream() {
           <Label htmlFor="name">
             Name <span className="font-normal text-text-muted">Required</span>
           </Label>
-          <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Public Docker Hub" />
+          <Input
+            id="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Public Docker Hub"
+          />
         </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="hostname">
-            Hostname <span className="font-normal text-text-muted">Required</span>
+            Hostname{" "}
+            <span className="font-normal text-text-muted">Required</span>
           </Label>
           <Input
             id="hostname"
@@ -101,14 +124,15 @@ export function AddUpstream() {
             aria-describedby="hostname-hint"
           />
           <p id="hostname-hint" className="text-xs text-text-muted">
-            The bare hostname clients connect to — no scheme, no path. Must be unique across this
-            tenant.
+            The bare hostname clients connect to — no scheme, no path. Must be
+            unique across this tenant.
           </p>
         </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="upstream-host">
-            Upstream host <span className="font-normal text-text-muted">Required</span>
+            Upstream host{" "}
+            <span className="font-normal text-text-muted">Required</span>
           </Label>
           <Input
             id="upstream-host"
@@ -123,15 +147,19 @@ export function AddUpstream() {
         </div>
 
         <p className="text-xs text-text-muted">
-          Need auth against this registry? Add a credential for it from Credentials once this
-          upstream exists.
+          Need auth against this registry? Add a credential for it from
+          Credentials once this upstream exists.
         </p>
 
         <div className="flex gap-2.5 pt-1">
           <Button type="submit" disabled={createUpstream.isPending}>
             {createUpstream.isPending ? "Adding…" : "Add upstream"}
           </Button>
-          <Button type="button" variant="outline" onClick={() => navigate({ to: "/upstreams" })}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => navigate({ to: "/upstreams" })}
+          >
             Cancel
           </Button>
         </div>

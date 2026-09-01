@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import type { CredentialedEcosystem, CredentialScheme } from "../types";
 
-export const credentialsKey = (tenantID: string) => ["credentials", tenantID] as const;
+export const credentialsKey = (tenantID: string) =>
+  ["credentials", tenantID] as const;
 
 export function useCredentials(tenantID: string) {
   return useQuery({
@@ -22,14 +23,17 @@ export function useCreateCredential(tenantID: string) {
       username?: string;
       secret: string;
     }) => api.tenants.createCredential(tenantID, body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: credentialsKey(tenantID) }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: credentialsKey(tenantID) }),
   });
 }
 
 export function useDeleteCredential(tenantID: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (credentialID: string) => api.tenants.deleteCredential(tenantID, credentialID),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: credentialsKey(tenantID) }),
+    mutationFn: (credentialID: string) =>
+      api.tenants.deleteCredential(tenantID, credentialID),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: credentialsKey(tenantID) }),
   });
 }

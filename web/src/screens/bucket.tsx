@@ -23,7 +23,8 @@ export function BucketScreen() {
   const putBucket = usePutBucket(me.tenant.id);
   const deleteBucket = useDeleteBucket(me.tenant.id);
 
-  const notConfigured = bucketQuery.error instanceof APIError && bucketQuery.error.status === 404;
+  const notConfigured =
+    bucketQuery.error instanceof APIError && bucketQuery.error.status === 404;
   const existing = bucketQuery.data;
 
   const [bucket, setBucket] = useState("");
@@ -37,15 +38,25 @@ export function BucketScreen() {
     const b = bucket || existing?.bucket || "";
     const r = region || existing?.region || "";
     const arn = roleArn || existing?.role_arn || "";
-    if (!b || !r || !arn.startsWith("arn:aws:iam::") || !arn.includes(":role/")) {
-      setError("Bucket, region, and a valid role_arn (arn:aws:iam::<account>:role/<name>) are all required.");
+    if (
+      !b ||
+      !r ||
+      !arn.startsWith("arn:aws:iam::") ||
+      !arn.includes(":role/")
+    ) {
+      setError(
+        "Bucket, region, and a valid role_arn (arn:aws:iam::<account>:role/<name>) are all required.",
+      );
       return;
     }
     putBucket.mutate(
       { bucket: b, region: r, role_arn: arn },
       {
         onSuccess: () => toast.success("Bucket saved"),
-        onError: (err) => setError(err instanceof APIError ? err.message : "Couldn't save bucket."),
+        onError: (err) =>
+          setError(
+            err instanceof APIError ? err.message : "Couldn't save bucket.",
+          ),
       },
     );
   }
@@ -68,7 +79,8 @@ export function BucketScreen() {
           )}
           <div className="space-y-1.5">
             <Label htmlFor="bucket-name">
-              Bucket <span className="font-normal text-text-muted">Required</span>
+              Bucket{" "}
+              <span className="font-normal text-text-muted">Required</span>
             </Label>
             <Input
               id="bucket-name"
@@ -79,7 +91,8 @@ export function BucketScreen() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="bucket-region">
-              Region <span className="font-normal text-text-muted">Required</span>
+              Region{" "}
+              <span className="font-normal text-text-muted">Required</span>
             </Label>
             <Input
               id="bucket-region"
@@ -89,7 +102,8 @@ export function BucketScreen() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="bucket-role-arn">
-              IAM role ARN <span className="font-normal text-text-muted">Required</span>
+              IAM role ARN{" "}
+              <span className="font-normal text-text-muted">Required</span>
             </Label>
             <Input
               id="bucket-role-arn"
@@ -99,13 +113,17 @@ export function BucketScreen() {
               aria-describedby="role-arn-hint"
             />
             <p id="role-arn-hint" className="text-xs text-text-muted">
-              A role in your own AWS account, created ahead of time — the trust policy below is what
-              it needs.
+              A role in your own AWS account, created ahead of time — the trust
+              policy below is what it needs.
             </p>
           </div>
           <div className="flex gap-2.5 pt-1">
             <Button type="submit" disabled={putBucket.isPending}>
-              {putBucket.isPending ? "Saving…" : existing ? "Save" : "Configure bucket"}
+              {putBucket.isPending
+                ? "Saving…"
+                : existing
+                  ? "Save"
+                  : "Configure bucket"}
             </Button>
             {existing && (
               <ConfirmDeleteDialog
@@ -119,7 +137,9 @@ export function BucketScreen() {
                 confirmLabel="Remove"
                 pending={deleteBucket.isPending}
                 onConfirm={() =>
-                  deleteBucket.mutate(undefined, { onSuccess: () => toast.success("Bucket removed") })
+                  deleteBucket.mutate(undefined, {
+                    onSuccess: () => toast.success("Bucket removed"),
+                  })
                 }
               />
             )}
@@ -130,14 +150,18 @@ export function BucketScreen() {
           <div className="space-y-4">
             <Card>
               <CardTitle>Trust policy</CardTitle>
-              <p className="mb-2 text-xs text-text-muted">Paste as your role&apos;s trust policy.</p>
+              <p className="mb-2 text-xs text-text-muted">
+                Paste as your role&apos;s trust policy.
+              </p>
               <pre className="max-h-40 overflow-auto rounded-[var(--radius)] bg-surface-alt p-3 font-mono text-xs">
                 {existing.trust_policy}
               </pre>
             </Card>
             <Card>
               <CardTitle>Bucket policy</CardTitle>
-              <p className="mb-2 text-xs text-text-muted">Paste as your bucket&apos;s own policy.</p>
+              <p className="mb-2 text-xs text-text-muted">
+                Paste as your bucket&apos;s own policy.
+              </p>
               <pre className="max-h-40 overflow-auto rounded-[var(--radius)] bg-surface-alt p-3 font-mono text-xs">
                 {existing.bucket_policy}
               </pre>
@@ -148,7 +172,8 @@ export function BucketScreen() {
 
       {notConfigured && !bucketQuery.isLoading && (
         <p className="mt-4 text-sm text-text-muted">
-          No bucket configured yet — this tenant is using the deployment&apos;s default blob store.
+          No bucket configured yet — this tenant is using the deployment&apos;s
+          default blob store.
         </p>
       )}
     </div>

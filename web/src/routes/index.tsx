@@ -12,7 +12,10 @@ import { api } from "@/lib/api";
 export const Route = createFileRoute("/")({
   beforeLoad: async ({ context }) => {
     try {
-      await context.queryClient.ensureQueryData({ queryKey: meQueryKey, queryFn: api.me });
+      await context.queryClient.ensureQueryData({
+        queryKey: meQueryKey,
+        queryFn: api.me,
+      });
     } catch {
       return; // not signed in — render SignIn below
     }

@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import type { SettingsMap } from "../types";
 
-export const tenantSettingsKey = (tenantID: string) => ["tenant-settings", tenantID] as const;
+export const tenantSettingsKey = (tenantID: string) =>
+  ["tenant-settings", tenantID] as const;
 
 export function useTenantSettings(tenantID: string) {
   return useQuery({
@@ -15,7 +16,9 @@ export function useTenantSettings(tenantID: string) {
 export function usePutTenantSettings(tenantID: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (settings: SettingsMap) => api.tenants.putSettings(tenantID, settings),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: tenantSettingsKey(tenantID) }),
+    mutationFn: (settings: SettingsMap) =>
+      api.tenants.putSettings(tenantID, settings),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: tenantSettingsKey(tenantID) }),
   });
 }

@@ -23,7 +23,11 @@
    * not a functional-contrast token — text on top of it stays --text/
    * --text-muted, already validated against --surface/--surface-alt, which
    * this sits between. Same formula the wireframes use for .nav-item.active. */
-  --accent-soft: color-mix(in oklch, var(--accent-decorative) 10%, var(--surface));
+  --accent-soft: color-mix(
+    in oklch,
+    var(--accent-decorative) 10%,
+    var(--surface)
+  );
   --danger: #cc272e;
   --success: #258651;
   --radius: 10px;
@@ -42,7 +46,11 @@
   --accent: #00a8a9; /* already AA in dark mode, no split needed */
   --accent-hover: #00c9c9;
   --accent-decorative: #00a8a9;
-  --accent-soft: color-mix(in oklch, var(--accent-decorative) 20%, var(--surface));
+  --accent-soft: color-mix(
+    in oklch,
+    var(--accent-decorative) 20%,
+    var(--surface)
+  );
   --danger: #e85854;
   --success: oklch(68% 0.13 155);
 }
@@ -61,7 +69,11 @@
     --accent: #00a8a9;
     --accent-hover: #00c9c9;
     --accent-decorative: #00a8a9;
-    --accent-soft: color-mix(in oklch, var(--accent-decorative) 20%, var(--surface));
+    --accent-soft: color-mix(
+      in oklch,
+      var(--accent-decorative) 20%,
+      var(--surface)
+    );
     --danger: #e85854;
     --success: oklch(68% 0.13 155);
   }

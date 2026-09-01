@@ -13,15 +13,21 @@ export function Dashboard() {
   const tokens = useTokens(me.tenant.id);
   const usage = useTenantUsage(me.tenant.id);
 
-  const totalRequests = usage.data?.reduce((sum, c) => sum + c.request_count, 0) ?? 0;
+  const totalRequests =
+    usage.data?.reduce((sum, c) => sum + c.request_count, 0) ?? 0;
   const upstreamCount = upstreams.data?.length ?? 0;
   const maxUpstreams = me.tenant.max_upstreams;
-  const pct = maxUpstreams > 0 ? Math.min(100, Math.round((upstreamCount / maxUpstreams) * 100)) : 0;
+  const pct =
+    maxUpstreams > 0
+      ? Math.min(100, Math.round((upstreamCount / maxUpstreams) * 100))
+      : 0;
 
   return (
     <div>
       <h1 className="mb-1 text-xl font-semibold">Dashboard</h1>
-      <p className="mb-6 text-sm text-text-muted">Overview for the {me.tenant.name} tenant.</p>
+      <p className="mb-6 text-sm text-text-muted">
+        Overview for the {me.tenant.name} tenant.
+      </p>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
@@ -76,13 +82,18 @@ function StatCard({
 }) {
   return (
     <Card>
-      <div className="text-xs font-semibold uppercase tracking-wide text-text-muted">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+        {label}
+      </div>
       {loading ? (
         <Skeleton className="mt-2 h-8 w-16" />
       ) : (
         <div className="my-1.5 text-2xl font-bold">{value}</div>
       )}
-      <Link to={link.to} className="text-sm text-accent hover:text-accent-hover hover:underline">
+      <Link
+        to={link.to}
+        className="text-sm text-accent hover:text-accent-hover hover:underline"
+      >
         {link.label} →
       </Link>
     </Card>

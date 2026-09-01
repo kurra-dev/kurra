@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
-import { useTenantSettings, usePutTenantSettings } from "@/lib/queries/settings";
+import {
+  useTenantSettings,
+  usePutTenantSettings,
+} from "@/lib/queries/settings";
 import { APIError } from "@/lib/api";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -38,7 +41,10 @@ export function Settings() {
     }
     putSettings.mutate(parsed, {
       onSuccess: () => toast.success("Settings saved"),
-      onError: (err) => setError(err instanceof APIError ? err.message : "Couldn't save settings."),
+      onError: (err) =>
+        setError(
+          err instanceof APIError ? err.message : "Couldn't save settings.",
+        ),
     });
   }
 
@@ -52,7 +58,11 @@ export function Settings() {
       {settings.isLoading ? (
         <Skeleton className="h-64 w-full max-w-2xl" />
       ) : (
-        <form onSubmit={handleSubmit} className="max-w-2xl space-y-3" noValidate>
+        <form
+          onSubmit={handleSubmit}
+          className="max-w-2xl space-y-3"
+          noValidate
+        >
           {error && (
             <Alert variant="destructive">
               <AlertDescription role="alert">{error}</AlertDescription>

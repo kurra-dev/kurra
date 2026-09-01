@@ -2,10 +2,18 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
-import { useCredentials, useCreateCredential, useDeleteCredential } from "@/lib/queries/credentials";
+import {
+  useCredentials,
+  useCreateCredential,
+  useDeleteCredential,
+} from "@/lib/queries/credentials";
 import { useUpstreams } from "@/lib/queries/upstreams";
 import { APIError } from "@/lib/api";
-import { CREDENTIALED_ECOSYSTEMS, type CredentialedEcosystem, type CredentialScheme } from "@/lib/types";
+import {
+  CREDENTIALED_ECOSYSTEMS,
+  type CredentialedEcosystem,
+  type CredentialScheme,
+} from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
@@ -13,10 +21,23 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@/components/ui/table";
 import {
   Dialog,
   DialogTrigger,
@@ -48,7 +69,10 @@ export function Credentials() {
             <DialogTrigger asChild>
               <Button>+ Add credential</Button>
             </DialogTrigger>
-            <AddCredentialDialog tenantID={me.tenant.id} onDone={() => setDialogOpen(false)} />
+            <AddCredentialDialog
+              tenantID={me.tenant.id}
+              onDone={() => setDialogOpen(false)}
+            />
           </Dialog>
         }
       />
@@ -80,9 +104,15 @@ export function Credentials() {
                 <TableCell>
                   <Badge>{cred.ecosystem}</Badge>
                 </TableCell>
-                <TableCell>{cred.scheme}{cred.username ? ` — ${cred.username}` : ""}</TableCell>
+                <TableCell>
+                  {cred.scheme}
+                  {cred.username ? ` — ${cred.username}` : ""}
+                </TableCell>
                 <TableCell className="font-mono text-xs text-text-muted">
-                  {cred.upstream_id ? (upstreamByID.get(cred.upstream_id)?.hostname ?? cred.upstream_id) : "—"}
+                  {cred.upstream_id
+                    ? (upstreamByID.get(cred.upstream_id)?.hostname ??
+                      cred.upstream_id)
+                    : "—"}
                 </TableCell>
                 <TableCell className="text-right">
                   <ConfirmDeleteDialog
@@ -102,7 +132,10 @@ export function Credentials() {
                     onConfirm={() =>
                       deleteCredential.mutate(cred.id, {
                         onSuccess: () => toast.success("Credential revoked"),
-                        onError: (err) => toast.error(`Couldn't revoke credential: ${(err as Error).message}`),
+                        onError: (err) =>
+                          toast.error(
+                            `Couldn't revoke credential: ${(err as Error).message}`,
+                          ),
                       })
                     }
                   />
@@ -116,7 +149,13 @@ export function Credentials() {
   );
 }
 
-function AddCredentialDialog({ tenantID, onDone }: { tenantID: string; onDone: () => void }) {
+function AddCredentialDialog({
+  tenantID,
+  onDone,
+}: {
+  tenantID: string;
+  onDone: () => void;
+}) {
   const createCredential = useCreateCredential(tenantID);
   const upstreams = useUpstreams(tenantID);
 
@@ -128,7 +167,9 @@ function AddCredentialDialog({ tenantID, onDone }: { tenantID: string; onDone: (
   const [error, setError] = useState<string | null>(null);
 
   const needsUpstream = OCI_ECOSYSTEMS.has(ecosystem);
-  const ociUpstreams = (upstreams.data ?? []).filter((u) => u.ecosystem === ecosystem);
+  const ociUpstreams = (upstreams.data ?? []).filter(
+    (u) => u.ecosystem === ecosystem,
+  );
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -154,7 +195,10 @@ function AddCredentialDialog({ tenantID, onDone }: { tenantID: string; onDone: (
           toast.success("Credential added");
           onDone();
         },
-        onError: (err) => setError(err instanceof APIError ? err.message : "Couldn't add credential."),
+        onError: (err) =>
+          setError(
+            err instanceof APIError ? err.message : "Couldn't add credential.",
+          ),
       },
     );
   }
@@ -197,11 +241,18 @@ function AddCredentialDialog({ tenantID, onDone }: { tenantID: string; onDone: (
         {needsUpstream && (
           <div className="space-y-1.5">
             <Label htmlFor="cred-upstream">
-              Upstream <span className="font-normal text-text-muted">Required</span>
+              Upstream{" "}
+              <span className="font-normal text-text-muted">Required</span>
             </Label>
             <Select value={upstreamID} onValueChange={setUpstreamID}>
               <SelectTrigger id="cred-upstream">
-                <SelectValue placeholder={ociUpstreams.length ? "Select an upstream…" : "No upstreams yet"} />
+                <SelectValue
+                  placeholder={
+                    ociUpstreams.length
+                      ? "Select an upstream…"
+                      : "No upstreams yet"
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
                 {ociUpstreams.map((u) => (
@@ -216,14 +267,19 @@ function AddCredentialDialog({ tenantID, onDone }: { tenantID: string; onDone: (
 
         <div className="space-y-1.5">
           <Label htmlFor="cred-scheme">Scheme</Label>
-          <Select value={scheme} onValueChange={(v) => setScheme(v as CredentialScheme)}>
+          <Select
+            value={scheme}
+            onValueChange={(v) => setScheme(v as CredentialScheme)}
+          >
             <SelectTrigger id="cred-scheme">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="bearer">Bearer token</SelectItem>
               <SelectItem value="basic">Basic auth</SelectItem>
-              <SelectItem value="raw">Raw (unprefixed) — Cargo's convention</SelectItem>
+              <SelectItem value="raw">
+                Raw (unprefixed) — Cargo's convention
+              </SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -231,7 +287,11 @@ function AddCredentialDialog({ tenantID, onDone }: { tenantID: string; onDone: (
         {scheme === "basic" && (
           <div className="space-y-1.5">
             <Label htmlFor="cred-username">Username</Label>
-            <Input id="cred-username" value={username} onChange={(e) => setUsername(e.target.value)} />
+            <Input
+              id="cred-username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
           </div>
         )}
 

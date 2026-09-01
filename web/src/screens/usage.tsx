@@ -4,7 +4,14 @@ import { useUpstreams } from "@/lib/queries/upstreams";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@/components/ui/table";
 
 export function Usage() {
   const { me } = useAuth();
@@ -13,7 +20,10 @@ export function Usage() {
 
   const upstreamCount = upstreams.data?.length ?? 0;
   const maxUpstreams = me.tenant.max_upstreams;
-  const pct = maxUpstreams > 0 ? Math.min(100, Math.round((upstreamCount / maxUpstreams) * 100)) : 0;
+  const pct =
+    maxUpstreams > 0
+      ? Math.min(100, Math.round((upstreamCount / maxUpstreams) * 100))
+      : 0;
 
   return (
     <div>
@@ -32,7 +42,11 @@ export function Usage() {
           </div>
           {/* Text equivalent alongside the bar, not color/fill alone — see
               the functional design §4.1's Usage & entitlements row. */}
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-alt" role="img" aria-label={`${upstreamCount} of ${maxUpstreams} upstreams used`}>
+          <div
+            className="mt-2 h-2 overflow-hidden rounded-full bg-surface-alt"
+            role="img"
+            aria-label={`${upstreamCount} of ${maxUpstreams} upstreams used`}
+          >
             <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
           </div>
         </Card>

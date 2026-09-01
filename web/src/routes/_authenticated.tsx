@@ -14,7 +14,10 @@ import { AppShell } from "@/components/app-shell";
 export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async ({ context }) => {
     try {
-      const me = await context.queryClient.ensureQueryData({ queryKey: meQueryKey, queryFn: api.me });
+      const me = await context.queryClient.ensureQueryData({
+        queryKey: meQueryKey,
+        queryFn: api.me,
+      });
       return { me };
     } catch {
       throw redirect({ to: "/" });

@@ -1,5 +1,9 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import {
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 
 import { api } from "./api";
 import type { Me } from "./types";
@@ -29,14 +33,22 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 // the /app layout route's loader (see routes/app.tsx) is what actually
 // blocks on useMeQuery and redirects to "/" on failure, so by the time
 // this mounts `me` is known good.
-export function AuthProvider({ me, children }: { me: Me; children: ReactNode }) {
+export function AuthProvider({
+  me,
+  children,
+}: {
+  me: Me;
+  children: ReactNode;
+}) {
   return <AuthContext.Provider value={{ me }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) {
-    throw new Error("useAuth() called outside <AuthProvider> — every /app/* screen needs one");
+    throw new Error(
+      "useAuth() called outside <AuthProvider> — every /app/* screen needs one",
+    );
   }
   return ctx;
 }

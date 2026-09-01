@@ -21,7 +21,8 @@ export function usePutBucket(tenantID: string) {
   return useMutation({
     mutationFn: (body: { bucket: string; region: string; role_arn: string }) =>
       api.tenants.putBucket(tenantID, body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: bucketKey(tenantID) }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: bucketKey(tenantID) }),
   });
 }
 
@@ -29,6 +30,7 @@ export function useDeleteBucket(tenantID: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => api.tenants.deleteBucket(tenantID),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: bucketKey(tenantID) }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: bucketKey(tenantID) }),
   });
 }
