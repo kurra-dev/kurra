@@ -118,6 +118,15 @@ func (f *fakeAdminTenancyStore) GetUser(ctx context.Context, id string) (tenancy
 	}
 	return u, nil
 }
+func (f *fakeAdminTenancyStore) ListUsers(ctx context.Context, tenantID string) ([]tenancy.User, error) {
+	var out []tenancy.User
+	for _, u := range f.users {
+		if u.TenantID == tenantID {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
 func (f *fakeAdminTenancyStore) AddMembership(ctx context.Context, userID, tenantID string, role tenancy.Role) (tenancy.Membership, error) {
 	return tenancy.Membership{}, nil
 }
@@ -218,6 +227,9 @@ func (f *fakeAdminTokenStore) VerifyToken(ctx context.Context, plaintext string)
 	return auth.Principal{}, auth.ErrInvalidToken
 }
 func (f *fakeAdminTokenStore) RevokeToken(ctx context.Context, tenantID, id string) error { return nil }
+func (f *fakeAdminTokenStore) ListTokens(ctx context.Context, tenantID string) ([]auth.Token, error) {
+	return nil, nil
+}
 
 func TestCreateTenantUserHandler(t *testing.T) {
 	tenancyStore := &fakeAdminTenancyStore{}
@@ -421,6 +433,186 @@ func TestRevokeUserSessionsHandler(t *testing.T) {
 		}
 		if len(sessions.revokedForUser) != 0 {
 			t.Fatalf("RevokeAllForUser should not have been called, got %v", sessions.revokedForUser)
+		}
+	})
+}
+
+func TestListTenantUsersHandler(t *testing.T) {
+	t.Run("includes the resolved role, empty for a user with no membership yet", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", TenantID: "t1", Email: "has-role@example.com"},
+			"u2": {ID: "u2", TenantID: "t1", Email: "no-role-yet@example.com"},
+			"u3": {ID: "u3", TenantID: "other-tenant", Email: "wrong-tenant@example.com"},
+		}}
+		deps := Deps{Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/users", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		listTenantUsersHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Data []tenantUserResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if len(body.Data) != 2 {
+			t.Fatalf("got %d users, want 2 (only t1's): %+v", len(body.Data), body.Data)
+		}
+	})
+}
+
+func TestPutTenantUserRoleHandler(t *testing.T) {
+	t.Run("upserts a membership for an existing tenant user", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
+		}}
+		deps := Deps{Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/users/u1/role", adminJSONBody(map[string]string{"role": "admin"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
+
+		putTenantUserRoleHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("rejects an invalid role", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
+		}}
+		deps := Deps{Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/users/u1/role", adminJSONBody(map[string]string{"role": "superuser"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
+
+		putTenantUserRoleHandler(deps)(c)
+
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("404s for a user_id belonging to a different tenant", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", TenantID: "other-tenant", Email: "person@example.com"},
+		}}
+		deps := Deps{Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/users/u1/role", adminJSONBody(map[string]string{"role": "admin"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
+
+		putTenantUserRoleHandler(deps)(c)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+// fakeListTokensStore extends fakeAdminTokenStore's CreateToken/VerifyToken/
+// RevokeToken no-ops with a canned ListTokens result.
+type fakeListTokensStore struct {
+	fakeAdminTokenStore
+	tokens []auth.Token
+}
+
+func (f *fakeListTokensStore) ListTokens(ctx context.Context, tenantID string) ([]auth.Token, error) {
+	return f.tokens, nil
+}
+
+func TestListTokensHandler(t *testing.T) {
+	tokens := &fakeListTokensStore{tokens: []auth.Token{
+		{ID: "tok1", TenantID: "t1", Name: "ci-pipeline"},
+		{ID: "tok2", TenantID: "t1", Name: "jordan-laptop"},
+	}}
+	deps := Deps{Tokens: tokens}
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/tokens", nil)
+	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+	listTokensHandler(deps)(c)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Data []auth.Token `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if len(body.Data) != 2 {
+		t.Fatalf("got %d tokens, want 2: %+v", len(body.Data), body.Data)
+	}
+	for _, tok := range body.Data {
+		if tok.Plaintext != "" {
+			t.Fatalf("token %q leaked a plaintext value in a list response", tok.ID)
+		}
+	}
+}
+
+func TestGetEntitlementsHandler(t *testing.T) {
+	t.Run("OSS default: zero limits, no features", func(t *testing.T) {
+		deps := Deps{Entitlement: &fakeEntitlementChecker{}}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
+		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReadOnly})
+
+		getEntitlementsHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got entitlementsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if got.SSO || got.AdvancedRBAC || got.MaxTenants != 0 || got.MaxUpstreams != 0 {
+			t.Fatalf("got %+v, want every field zero/false under a Static-shaped checker", got)
+		}
+	})
+
+	t.Run("403s for a principal outside the organization", func(t *testing.T) {
+		deps := Deps{Entitlement: &fakeEntitlementChecker{}}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
+		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org", Role: tenancy.RoleReadOnly})
+
+		getEntitlementsHandler(deps)(c)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
 		}
 	})
 }

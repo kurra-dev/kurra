@@ -166,6 +166,13 @@ type Config struct {
 	// one (internal/githubauth today), not just GitHub's.
 	SessionIdleTimeout time.Duration
 	SessionMaxLifetime time.Duration
+
+	// WebUIEnabled gates whether the built web console (web/dist,
+	// go:embed-ed — see internal/api/spa.go) is served at all, under
+	// /app/*. Off by default so this ships dark, matching
+	// internal/githubauth's "only wire up when configured" convention —
+	// see the frontend plan §9.
+	WebUIEnabled bool
 }
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -227,6 +234,8 @@ func Load() Config {
 		// the session auth design D9's org-level override exists.
 		SessionIdleTimeout: getEnvDuration("KURRA_SESSION_IDLE_TIMEOUT", 24*time.Hour),
 		SessionMaxLifetime: getEnvDuration("KURRA_SESSION_MAX_LIFETIME", 30*24*time.Hour),
+
+		WebUIEnabled: getEnvBool("KURRA_WEB_UI_ENABLED", false),
 	}
 }
 

@@ -45,6 +45,10 @@ func (f *fakeTokenStore) RevokeToken(ctx context.Context, tenantID, id string) e
 	return nil
 }
 
+func (f *fakeTokenStore) ListTokens(ctx context.Context, tenantID string) ([]auth.Token, error) {
+	return nil, nil
+}
+
 // terraformOAuthPKCE returns a fresh (verifier, S256 challenge) pair, the
 // same shape a real Terraform/OpenTofu CLI generates per RFC 7636.
 func terraformOAuthPKCE() (verifier, challenge string) {

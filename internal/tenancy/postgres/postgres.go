@@ -99,9 +99,30 @@ func (s *Store) GetUser(ctx context.Context, id string) (tenancy.User, error) {
 	return row.toDomain(), nil
 }
 
+func (s *Store) ListUsers(ctx context.Context, tenantID string) ([]tenancy.User, error) {
+	var rows []dbUser
+	if err := s.db.NewSelect().Model(&rows).Where("tenant_id = ?", tenantID).Order("created_at ASC").Scan(ctx); err != nil {
+		return nil, err
+	}
+	users := make([]tenancy.User, len(rows))
+	for i, row := range rows {
+		users[i] = row.toDomain()
+	}
+	return users, nil
+}
+
+// AddMembership upserts on (user_id, tenant_id) — see tenancy.Store's doc
+// for why this has to be idempotent rather than erroring on a duplicate
+// key: it's called both for a brand-new grant and for an existing user's
+// role change.
 func (s *Store) AddMembership(ctx context.Context, userID, tenantID string, role tenancy.Role) (tenancy.Membership, error) {
 	row := &dbMembership{UserID: userID, TenantID: tenantID, Role: role}
-	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
+	_, err := s.db.NewInsert().Model(row).
+		On("CONFLICT (user_id, tenant_id) DO UPDATE").
+		Set("role = EXCLUDED.role").
+		Returning("*").
+		Exec(ctx)
+	if err != nil {
 		return tenancy.Membership{}, err
 	}
 	return row.toDomain(), nil

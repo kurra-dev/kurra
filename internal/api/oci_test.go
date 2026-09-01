@@ -225,6 +225,9 @@ func (f *fakeOCITokenStore) VerifyToken(ctx context.Context, plaintext string) (
 }
 
 func (f *fakeOCITokenStore) RevokeToken(ctx context.Context, tenantID, id string) error { return nil }
+func (f *fakeOCITokenStore) ListTokens(ctx context.Context, tenantID string) ([]auth.Token, error) {
+	return nil, nil
+}
 
 // fakeOCIUsageStore records RecordRequest calls in memory.
 type fakeOCIUsageStore struct {

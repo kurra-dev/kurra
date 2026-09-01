@@ -1,5 +1,11 @@
 node_modules
-dist
+# dist/index.html is checked in on purpose — a minimal placeholder that
+# keeps embed.go's //go:embed compiling on a fresh clone, before
+# `make frontend-build` has ever run. The real build (vite's
+# emptyOutDir: true) overwrites it locally; only the placeholder is
+# tracked in git. See embed.go's doc.
+dist/*
+!dist/index.html
 dist-ssr
 *.local
 src/routeTree.gen.ts

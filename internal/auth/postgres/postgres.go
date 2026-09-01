@@ -95,6 +95,31 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 	}, nil
 }
 
+func (s *Store) ListTokens(ctx context.Context, tenantID string) ([]auth.Token, error) {
+	var rows []apiToken
+	err := s.db.NewSelect().Model(&rows).
+		Where("tenant_id = ?", tenantID).
+		Where("revoked_at IS NULL").
+		Order("created_at ASC").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tokens := make([]auth.Token, len(rows))
+	for i, row := range rows {
+		tokens[i] = auth.Token{
+			ID:         row.ID,
+			TenantID:   row.TenantID,
+			ProjectID:  strVal(row.ProjectID),
+			Name:       row.Name,
+			Role:       row.Role,
+			CreatedAt:  row.CreatedAt,
+			LastUsedAt: row.LastUsedAt,
+		}
+	}
+	return tokens, nil
+}
+
 func (s *Store) RevokeToken(ctx context.Context, tenantID, id string) error {
 	res, err := s.db.NewUpdate().Model((*apiToken)(nil)).
 		Set("revoked_at = now()").

@@ -48,6 +48,10 @@ type Token struct {
 	Role      tenancy.Role `json:"role"`
 	Plaintext string       `json:"plaintext,omitempty"`
 	CreatedAt time.Time    `json:"created_at"`
+	// LastUsedAt is nil until VerifyToken succeeds against this token for
+	// the first time. Left unset by CreateToken (a brand-new token has
+	// never been used); populated by ListTokens.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 }
 
 // TokenStore issues, verifies, and revokes API tokens.
@@ -64,6 +68,11 @@ type TokenStore interface {
 	// RevokeToken revokes token id, scoped to tenantID so a token from one
 	// tenant can't be used to revoke another tenant's token by guessing its ID.
 	RevokeToken(ctx context.Context, tenantID, id string) error
+
+	// ListTokens lists tenantID's live (non-revoked) tokens — backs the
+	// web console's Tokens screen (internal/api's listTokensHandler).
+	// Plaintext is always empty; only the hash is ever stored.
+	ListTokens(ctx context.Context, tenantID string) ([]Token, error)
 }
 
 // GenerateToken returns a new random plaintext token and its storage hash.

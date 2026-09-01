@@ -22,6 +22,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"io/fs"
 	"log"
 	"log/slog"
 	"net/http"
@@ -62,6 +63,7 @@ import (
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
+	"github.com/kurra-dev/kurra/web"
 )
 
 // shutdownTimeout bounds how long a SIGINT/SIGTERM waits for in-flight
@@ -278,6 +280,21 @@ func main() {
 		log.Fatalf("bootstrap: %v", err)
 	}
 
+	// The web console ships dark by default — see config.Config.WebUIEnabled's
+	// doc and the frontend plan §9. web.Dist is
+	// rooted at "dist" (the directory the //go:embed directive names);
+	// api.Deps.WebUI wants it rooted at dist's own contents instead, so
+	// this fs.Sub's the one level down.
+	var webUI fs.FS
+	if cfg.WebUIEnabled {
+		sub, err := fs.Sub(web.Dist, "dist")
+		if err != nil {
+			log.Fatalf("mount web console assets: %v", err)
+		}
+		webUI = sub
+		slog.Info("web console enabled", "path", "/app/")
+	}
+
 	deps := api.Deps{
 		Registry:    reg,
 		Gateway:     gateway,
@@ -293,6 +310,7 @@ func main() {
 		GitHubAuth:     githubAuth,
 		Sessions:       sessionStore,
 		Audit:          auditLogger,
+		WebUI:          webUI,
 		ExtendRoutes: composeExtendRoutes(
 			extendHelmRoutes,
 			extendOrgAccessRoutes,

@@ -11,6 +11,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	_ "github.com/kurra-dev/kurra/internal/auth" // for swag's @Success auth.Token annotation only
 	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
 	_ "github.com/kurra-dev/kurra/internal/usage" // for swag's @Success usage.Counters annotation only
@@ -227,6 +228,126 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// listTenantUsersHandler lists a tenant's users, plus each one's current
+// role (resolved per-user via GetMembership — an admin screen's N is
+// small, this isn't a hot path). A user with no membership yet (created
+// via POST .../users but never given a role — see
+// putTenantUserRoleHandler) comes back with an empty Role, not an error.
+//
+// @Summary		List tenant users
+// @Description	Requires RoleReadOnly on tenant_id. role is empty for a user created but
+// @Description	not yet assigned a role — see PUT .../users/{user_id}/role.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Success		200	{object}	object{data=[]tenantUserResponse}
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/users [get]
+func listTenantUsersHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+
+		ctx := c.Request.Context()
+		users, err := deps.Tenancy.ListUsers(ctx, tenantID)
+		if err != nil {
+			WriteInternalError(c, err, "list users")
+			return
+		}
+
+		out := make([]tenantUserResponse, len(users))
+		for i, u := range users {
+			resp := tenantUserResponse{User: u}
+			membership, err := deps.Tenancy.GetMembership(ctx, u.ID, tenantID)
+			if err == nil {
+				resp.Role = string(membership.Role)
+			} else if !errors.Is(err, tenancy.ErrNotFound) {
+				WriteInternalError(c, err, "membership lookup")
+				return
+			}
+			out[i] = resp
+		}
+		c.JSON(http.StatusOK, gin.H{"data": out})
+	}
+}
+
+// tenantUserResponse embeds tenancy.User plus the role resolved from
+// their membership (empty if none — see listTenantUsersHandler's doc).
+type tenantUserResponse struct {
+	tenancy.User
+	Role string `json:"role"`
+}
+
+type putTenantUserRoleRequest struct {
+	Role string `json:"role"`
+}
+
+// putTenantUserRoleHandler grants or changes a tenant user's role. This
+// is the piece POST .../users doesn't do (it only creates the User row,
+// no membership) — pair the two to take a user from "exists" to "can
+// actually do something," and reuse this for a later role change. Backs
+// the web console's RBAC screen.
+//
+// @Summary		Set a tenant user's role
+// @Description	Requires RoleAdmin on tenant_id. Upserts the membership — works whether
+// @Description	user_id already has a role or not.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenant_id	path	string						true	"Tenant ID"
+// @Param			user_id		path	string						true	"User ID"
+// @Param			body		body	putTenantUserRoleRequest	true	"Role"
+// @Success		200	{object}	tenancy.Membership
+// @Failure		400	{object}	APIError	"bad_request: malformed body"
+// @Failure		404	{object}	APIError	"not_found: user_id not found, or not in this tenant"
+// @Failure		422	{object}	APIError	"validation_error: bad role"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/users/{user_id}/role [put]
+func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+
+		var req putTenantUserRoleRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+			return
+		}
+		role := tenancy.Role(req.Role)
+		if role != tenancy.RoleAdmin && role != tenancy.RoleSecurityManager && role != tenancy.RoleMember && role != tenancy.RoleReadOnly {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "role must be admin, security_manager, member, or read_only",
+				FieldError{Field: "role", Message: "must be one of: admin, security_manager, member, read_only"})
+			return
+		}
+
+		ctx := c.Request.Context()
+		userID := c.Param("user_id")
+		user, err := deps.Tenancy.GetUser(ctx, userID)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "user lookup")
+			return
+		}
+		if user.TenantID != tenantID {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
+			return
+		}
+
+		membership, err := deps.Tenancy.AddMembership(ctx, userID, tenantID, role)
+		if err != nil {
+			WriteInternalError(c, err, "set user role")
+			return
+		}
+		c.JSON(http.StatusOK, membership)
+	}
+}
+
 // revokeTokenHandler revokes an existing API token.
 //
 // @Summary		Revoke an API token
@@ -250,6 +371,34 @@ func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		c.AbortWithStatus(http.StatusNoContent)
+	}
+}
+
+// listTokensHandler lists a tenant's live (non-revoked) API tokens.
+// Plaintext is never included — see auth.Token's doc.
+//
+// @Summary		List API tokens
+// @Description	Requires RoleReadOnly on tenant_id. Plaintext is never included; only the
+// @Description	hash is ever stored, and it isn't returned either.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Success		200	{object}	object{data=[]auth.Token}
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/tokens [get]
+func listTokensHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+
+		tokens, err := deps.Tokens.ListTokens(c.Request.Context(), tenantID)
+		if err != nil {
+			WriteInternalError(c, err, "list tokens")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"data": tokens})
 	}
 }
 
@@ -463,6 +612,67 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		c.AbortWithStatus(http.StatusNoContent)
+	}
+}
+
+// entitlementsResponse is what a deployment is actually licensed for —
+// see internal/entitlement. Every field reflects deps.Entitlement as-is:
+// under the OSS entitlement.Static{} default, Limits is always zero
+// (defer to the organization/tenant row's own configured value — see
+// entitlement.Limits' doc) and every feature is false.
+type entitlementsResponse struct {
+	MaxTenants   int  `json:"max_tenants"`
+	MaxUpstreams int  `json:"max_upstreams"`
+	SSO          bool `json:"sso"`
+	AdvancedRBAC bool `json:"advanced_rbac"`
+}
+
+// getEntitlementsHandler returns what organizationID is currently
+// licensed for — what drives the web console's locked/upsell rendering
+// on the Org RBAC and SSO panels (see OrgAccessChecker's doc and
+// the functional design §3.5's "licensed" toggle).
+//
+// @Summary		Get an organization's entitlements
+// @Description	Requires RoleReadOnly on org_id.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			org_id	path	string	true	"Organization ID"
+// @Success		200	{object}	entitlementsResponse
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/organizations/{org_id}/entitlements [get]
+func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		orgID := c.Param("org_id")
+		if !sameOrg(c, deps, orgID, tenancy.OrgRoleMember) {
+			return
+		}
+
+		ctx := c.Request.Context()
+		var resp entitlementsResponse
+		if deps.Entitlement != nil {
+			limits, err := deps.Entitlement.LimitsFor(ctx, orgID)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.MaxTenants = limits.MaxTenants
+			resp.MaxUpstreams = limits.MaxUpstreams
+
+			sso, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureSSO)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.SSO = sso
+
+			advancedRBAC, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureAdvancedRBAC)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.AdvancedRBAC = advancedRBAC
+		}
+		c.JSON(http.StatusOK, resp)
 	}
 }
 

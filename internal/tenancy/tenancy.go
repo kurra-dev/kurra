@@ -125,6 +125,18 @@ type Store interface {
 	// (see internal/api's createTokenHandler), not just to attribute the
 	// token correctly.
 	GetUser(ctx context.Context, id string) (User, error)
+	// ListUsers lists every User under tenantID — backs the web console's
+	// Users screen (internal/api's listTenantUsersHandler). Ordered by
+	// CreatedAt is left to the implementation; small per-tenant N, not a
+	// hot path.
+	ListUsers(ctx context.Context, tenantID string) ([]User, error)
+	// AddMembership upserts userID's role within tenantID — INSERT on
+	// first grant, UPDATE on a role change, keyed on the
+	// memberships table's (user_id, tenant_id) primary key. Used both by
+	// first-login provisioning (internal/githubauth) and by the web
+	// console's RBAC screen changing an existing user's role (internal/
+	// api's putTenantUserRoleHandler) — the latter is exactly why this
+	// upserts rather than erroring on a duplicate key.
 	AddMembership(ctx context.Context, userID, tenantID string, role Role) (Membership, error)
 	GetMembership(ctx context.Context, userID, tenantID string) (Membership, error)
 }
