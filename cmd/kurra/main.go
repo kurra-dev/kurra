@@ -55,7 +55,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/nuget"
 	"github.com/kurra-dev/kurra/internal/registry/pypi"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
-	sessionpg "github.com/kurra-dev/kurra/internal/session/postgres"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/localfs"
 	storages3 "github.com/kurra-dev/kurra/internal/storage/s3"
@@ -183,7 +182,6 @@ func main() {
 	upstreamStore := upstreampg.New(database)
 	credentialStore := credentialpg.New(database)
 	bucketStore := bucketpg.New(database)
-	sessionStore := sessionpg.New(database)
 
 	// auditLogger is the first real wiring of internal/audit into a
 	// running server — see the session auth design D10, which asks
@@ -191,12 +189,15 @@ func main() {
 	// general audit-everything retrofit.
 	auditLogger := audit.NewLogger(logger)
 
-	// Rate limiting: in-process by default; HA/shared-state across
-	// replicas (Valkey-backed) is an enterprise capability — see
-	// newRateLimitBackends's _oss.go/_enterprise.go twins and
-	// the architecture doc's "Extending kurra" section.
-	rl := newRateLimitBackends(cfg)
+	// Rate limiting, quota tracking, and session storage: in-process/
+	// Postgres by default; HA/shared-state across replicas (Valkey-
+	// backed, all three sharing one connection) is an enterprise
+	// capability — see newRateLimitBackends's _oss.go/_enterprise.go
+	// twins, the session auth design D2, and the architecture doc's
+	// "Extending kurra" section.
+	rl := newRateLimitBackends(cfg, database)
 	defer rl.Close()
+	sessionStore := rl.SessionStore
 
 	gateway := cache.New(reg, store, rl.UpstreamOption)
 	gateway.Credentials = credentialStore
@@ -248,7 +249,7 @@ func main() {
 	// Arbitrary non-GitHub IdP SSO (SAML/OIDC) is an enterprise-only
 	// capability — nil in the OSS build. See newSSOExtension's
 	// _oss.go/_enterprise.go twins.
-	extendSSORoutes := newSSOExtension(database, tokenStore, tenancyStore, entitlementChecker, baseURL)
+	extendSSORoutes := newSSOExtension(cfg, database, sessionStore, tenancyStore, orgStore, entitlementChecker, auditLogger, baseURL)
 	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
 	// from EffectiveSettings — see cache.ResolveFetchMode and
 	// the architecture doc. Gateway.Scanner/Gateway.Policy are left unset:
