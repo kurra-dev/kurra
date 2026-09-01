@@ -9,6 +9,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	githubauthpg "github.com/kurra-dev/kurra/internal/githubauth/postgres"
+	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -24,7 +25,7 @@ import (
 // (KURRA_GITHUB_DEFAULT_ROLE not a recognized role), or sessions is nil
 // — a login can no longer complete without somewhere to create one, see
 // the session auth design D7.
-func newGitHubAuthExtension(cfg config.Config, baseURL string, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, auditLogger *audit.Logger) *githubauth.Handler {
+func newGitHubAuthExtension(cfg config.Config, baseURL string, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, auditLogger *audit.Logger) *githubauth.Handler {
 	ghConfig := githubauth.Config{
 		ClientID:           cfg.GitHubClientID,
 		ClientSecret:       cfg.GitHubClientSecret,
@@ -52,6 +53,7 @@ func newGitHubAuthExtension(cfg config.Config, baseURL string, database *bun.DB,
 	return &githubauth.Handler{
 		Store:    githubauthpg.New(database),
 		Tenancy:  tenancyStore,
+		Org:      orgStore,
 		Config:   ghConfig,
 		Sessions: sessions,
 		Audit:    auditLogger,

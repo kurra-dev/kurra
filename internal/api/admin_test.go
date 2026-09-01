@@ -8,12 +8,14 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -324,6 +326,101 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+// fakeAdminSessionStore is a minimal session.Store for exercising
+// revokeUserSessionsHandler without a real Postgres-backed store.
+type fakeAdminSessionStore struct {
+	revokedForUser []string // records every userID RevokeAllForUser was called with
+	revokeErr      error
+}
+
+func (f *fakeAdminSessionStore) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (string, session.Session, error) {
+	return "", session.Session{}, nil
+}
+func (f *fakeAdminSessionStore) Verify(ctx context.Context, plaintext string) (auth.Principal, error) {
+	return auth.Principal{}, session.ErrInvalidSession
+}
+func (f *fakeAdminSessionStore) Revoke(ctx context.Context, plaintext string) error {
+	return nil
+}
+func (f *fakeAdminSessionStore) RevokeAllForUser(ctx context.Context, userID string) error {
+	f.revokedForUser = append(f.revokedForUser, userID)
+	return f.revokeErr
+}
+
+var _ session.Store = (*fakeAdminSessionStore)(nil)
+
+func TestRevokeUserSessionsHandler(t *testing.T) {
+	t.Run("revokes every session for a user that belongs to the tenant", func(t *testing.T) {
+		sessions := &fakeAdminSessionStore{}
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
+		}}
+		deps := Deps{Sessions: sessions, Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/u1/sessions", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
+
+		// The CSRF-header requirement is enforced by withAdminAuth
+		// upstream of this handler (the session auth design D4), not
+		// duplicated here — this test calls the handler directly, the
+		// same way every other handler test in this file does.
+		revokeUserSessionsHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(sessions.revokedForUser) != 1 || sessions.revokedForUser[0] != "u1" {
+			t.Fatalf("RevokeAllForUser calls = %v, want exactly one call with %q", sessions.revokedForUser, "u1")
+		}
+	})
+
+	t.Run("404s for an unknown user_id", func(t *testing.T) {
+		sessions := &fakeAdminSessionStore{}
+		deps := Deps{Sessions: sessions, Tenancy: &fakeAdminTenancyStore{}}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/does-not-exist/sessions", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "does-not-exist"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
+
+		revokeUserSessionsHandler(deps)(c)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(sessions.revokedForUser) != 0 {
+			t.Fatalf("RevokeAllForUser should not have been called, got %v", sessions.revokedForUser)
+		}
+	})
+
+	t.Run("404s for a user_id belonging to a different tenant", func(t *testing.T) {
+		sessions := &fakeAdminSessionStore{}
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", TenantID: "other-tenant", Email: "person@example.com"},
+		}}
+		deps := Deps{Sessions: sessions, Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/u1/sessions", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
+
+		revokeUserSessionsHandler(deps)(c)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(sessions.revokedForUser) != 0 {
+			t.Fatalf("RevokeAllForUser should not have been called, got %v", sessions.revokedForUser)
 		}
 	})
 }

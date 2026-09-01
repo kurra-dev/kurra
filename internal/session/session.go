@@ -115,3 +115,48 @@ func HashSessionID(plaintext string) []byte {
 	sum := sha256.Sum256([]byte(plaintext))
 	return sum[:]
 }
+
+// SettingIdleTimeoutMinutesKey/SettingMaxLifetimeMinutesKey are the keys
+// ResolveLifetimes reads out of a tenant's or organization's Settings —
+// see the session auth design D9. Set via the existing PUT
+// /tenants/{tenantID}/settings or PUT /organizations/{orgID}/settings;
+// an organization's value wins over its tenant's on conflict, the same
+// override rule tenancy.EffectiveSettings already applies to every other
+// settings key. Exported so every login flow that creates a session
+// (internal/githubauth today, an enterprise SSO callback later) reads
+// the exact same key names rather than each inventing its own.
+const (
+	SettingIdleTimeoutMinutesKey = "session_idle_timeout_minutes"
+	SettingMaxLifetimeMinutesKey = "session_max_lifetime_minutes"
+)
+
+// ResolveLifetimes reads SettingMaxLifetimeMinutesKey/
+// SettingIdleTimeoutMinutesKey out of settings (as returned by
+// tenancy.EffectiveSettings — not imported here to keep this package
+// dependency-free of tenancy; a caller passes the already-resolved map),
+// falling back to defaultMaxLifetime/defaultIdleTimeout for a key
+// that's absent, not a JSON number, or not positive. A login flow
+// should call this rather than reading its own configured defaults
+// directly, so an org-level override in Settings always applies
+// regardless of which flow signed the user in.
+func ResolveLifetimes(settings map[string]any, defaultMaxLifetime, defaultIdleTimeout time.Duration) (maxLifetime, idleTimeout time.Duration) {
+	return positiveMinutes(settings, SettingMaxLifetimeMinutesKey, defaultMaxLifetime),
+		positiveMinutes(settings, SettingIdleTimeoutMinutesKey, defaultIdleTimeout)
+}
+
+// positiveMinutes reads settings[key] as minutes, converting to a
+// time.Duration. Settings values come from JSON (PUT .../settings'
+// request body, decoded into map[string]any), so a number always
+// arrives as float64 — never int — regardless of how it was written in
+// the request.
+func positiveMinutes(settings map[string]any, key string, fallback time.Duration) time.Duration {
+	v, ok := settings[key]
+	if !ok {
+		return fallback
+	}
+	minutes, ok := v.(float64)
+	if !ok || minutes <= 0 {
+		return fallback
+	}
+	return time.Duration(minutes * float64(time.Minute))
+}

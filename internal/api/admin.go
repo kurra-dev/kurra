@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/audit"
 	_ "github.com/kurra-dev/kurra/internal/auth" // for swag's @Success auth.Token annotation only
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -248,6 +249,67 @@ func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "revoke token")
 			return
 		}
+		c.AbortWithStatus(http.StatusNoContent)
+	}
+}
+
+// revokeUserSessionsHandler force-revokes every live browser session
+// belonging to a tenant user — the "log this person out everywhere"
+// action the session auth design D8 calls for (role change,
+// offboarding, suspected compromise). Independent of revokeTokenHandler
+// above: sessions and API tokens are separate credential types (see
+// internal/session's package doc) — this never touches a user's tokens.
+// Only registered when deps.Sessions is configured — see Deps.Sessions's
+// doc.
+//
+// @Summary		Revoke all of a user's sessions
+// @Description	Requires RoleAdmin on tenant_id. Force-logs-out every browser session
+// @Description	currently signed in as user_id. Does not touch that user's API tokens —
+// @Description	see DELETE .../tokens/{token_id} for those.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			user_id		path	string	true	"User ID"
+// @Success		204	"no body"
+// @Failure		404	{object}	APIError	"not_found: user_id not found, or not in this tenant"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/users/{user_id}/sessions [delete]
+func revokeUserSessionsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+
+		ctx := c.Request.Context()
+		userID := c.Param("user_id")
+		user, err := deps.Tenancy.GetUser(ctx, userID)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "user lookup")
+			return
+		}
+		if user.TenantID != tenantID {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
+			return
+		}
+
+		if err := deps.Sessions.RevokeAllForUser(ctx, userID); err != nil {
+			WriteInternalError(c, err, "revoke user sessions")
+			return
+		}
+
+		if deps.Audit != nil {
+			deps.Audit.Record(ctx, audit.Event{
+				Actor:  PrincipalFrom(c).UserID,
+				Action: "session.revoke_all",
+				Detail: "target_user=" + userID,
+			})
+		}
+
 		c.AbortWithStatus(http.StatusNoContent)
 	}
 }

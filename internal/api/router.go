@@ -12,6 +12,7 @@ import (
 	swaggerfiles "github.com/swaggo/files"
 	ginswagger "github.com/swaggo/gin-swagger"
 
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/cache"
@@ -127,6 +128,12 @@ type Deps struct {
 	// since any login flow (GitHub today, an enterprise SSO callback
 	// later) creates sessions through the same Store.
 	Sessions session.Store
+
+	// Audit records admin-API security actions — currently just
+	// revokeUserSessionsHandler's "log this user out everywhere" (see
+	// the session auth design D10). Optional; nil just means those
+	// events go unrecorded, same posture as githubauth.Handler.Audit.
+	Audit *audit.Logger
 
 	// Buckets is the admin-CRUD store for tenant-owned S3 buckets —
 	// distinct from cache.Gateway.Buckets, the request-path resolver
@@ -322,6 +329,12 @@ func NewRouter(deps Deps) http.Handler {
 	tenants := admin.Group("/tenants/:tenant_id")
 	tenants.POST("/projects", RequireAdminRole(tenancy.RoleAdmin), createProjectHandler(deps))
 	tenants.POST("/users", RequireAdminRole(tenancy.RoleAdmin), createTenantUserHandler(deps))
+	// Force-logout — see revokeUserSessionsHandler's doc. Only meaningful
+	// (and only registered) once Sessions is configured; nothing to
+	// revoke otherwise.
+	if deps.Sessions != nil {
+		tenants.DELETE("/users/:user_id/sessions", RequireAdminRole(tenancy.RoleAdmin), revokeUserSessionsHandler(deps))
+	}
 	tenants.POST("/tokens", RequireAdminRole(tenancy.RoleAdmin), createTokenHandler(deps))
 	tenants.DELETE("/tokens/:token_id", RequireAdminRole(tenancy.RoleAdmin), revokeTokenHandler(deps))
 	tenants.GET("/usage", RequireAdminRole(tenancy.RoleReadOnly), tenantUsageHandler(deps))

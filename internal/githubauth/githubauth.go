@@ -22,6 +22,9 @@
 // browser to hand a cookie to) is a separate, in-app action once signed
 // in — the Tokens screen, calling the existing POST
 // /tenants/{tenantID}/tokens — not something a login itself does anymore.
+// The session's lifetime defaults to Config.SessionMaxLifetime/
+// SessionIdleTimeout but can be overridden per organization via its
+// ordinary settings (D9; see session.ResolveLifetimes).
 //
 // Unlike enterprise/sso's per-organization, multi-provider Connection,
 // kurra has exactly one GitHub OAuth App per deployment (Config,
@@ -39,6 +42,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -48,6 +52,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -120,6 +125,15 @@ type Handler struct {
 	Store   Store
 	Tenancy tenancy.Store
 	Config  Config
+
+	// Org resolves an organization's settings for signIn's
+	// tenancy.EffectiveSettings lookup — see the session auth design
+	// D9 (an organization can override Config.SessionMaxLifetime/
+	// SessionIdleTimeout via its ordinary settings, same as any other
+	// settings key). Required, like Tenancy — cmd/kurra/github_auth.go
+	// always wires a real org.Store, organizations aren't an
+	// enterprise-only concept.
+	Org org.Store
 
 	// Sessions creates the browser session a successful login signs
 	// into — see this package's doc comment and
@@ -399,8 +413,21 @@ const postLoginRedirectPath = "/app/"
 func (h *Handler) signIn(c *gin.Context, userID string) {
 	ctx := c.Request.Context()
 
+	// An organization can override the configured session lifetimes via
+	// its ordinary settings (the session auth design D9). A lookup
+	// failure here isn't fatal to the login — it just means this session
+	// falls back to Config's fixed defaults, the same behavior every
+	// session had before D9 existed.
+	maxLifetime, idleTimeout := h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout
+	if settings, err := tenancy.EffectiveSettings(ctx, h.Tenancy, h.Org, h.Config.DefaultTenantID); err == nil {
+		maxLifetime, idleTimeout = session.ResolveLifetimes(settings, h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout)
+	} else {
+		slog.WarnContext(ctx, "resolving effective settings for session lifetimes failed — using configured defaults",
+			"tenant_id", h.Config.DefaultTenantID, "error", err)
+	}
+
 	plaintext, sess, err := h.Sessions.Create(ctx, userID, h.Config.DefaultTenantID,
-		c.Request.UserAgent(), c.ClientIP(), h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout)
+		c.Request.UserAgent(), c.ClientIP(), maxLifetime, idleTimeout)
 	if err != nil {
 		c.String(http.StatusInternalServerError, "creating session failed: %v", err)
 		return

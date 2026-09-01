@@ -243,7 +243,7 @@ func main() {
 	// else wired in this section), nil until
 	// KURRA_GITHUB_CLIENT_ID/_SECRET/_DEFAULT_TENANT_ID are set. See
 	// newGitHubAuthExtension.
-	githubAuth := newGitHubAuthExtension(cfg, baseURL, database, sessionStore, tenancyStore, auditLogger)
+	githubAuth := newGitHubAuthExtension(cfg, baseURL, database, sessionStore, tenancyStore, orgStore, auditLogger)
 
 	// Arbitrary non-GitHub IdP SSO (SAML/OIDC) is an enterprise-only
 	// capability — nil in the OSS build. See newSSOExtension's
@@ -291,6 +291,7 @@ func main() {
 		NpmPublish:     npmPublish,
 		GitHubAuth:     githubAuth,
 		Sessions:       sessionStore,
+		Audit:          auditLogger,
 		ExtendRoutes: composeExtendRoutes(
 			extendHelmRoutes,
 			extendOrgAccessRoutes,
