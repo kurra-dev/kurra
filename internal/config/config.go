@@ -134,6 +134,29 @@ type Config struct {
 	// URL's blast radius. Independent of S3PresignTTL (operator-default
 	// backend only).
 	TenantBucketPresignTTL time.Duration
+
+	// BaseURL is this kurra instance's own externally-reachable base
+	// URL — needed by any login flow that has to register a fixed
+	// redirect_uri/callback ahead of time with a third party (GitHub's
+	// OAuth App, an enterprise SSO connection's IdP), unlike
+	// internal/api.SelfBaseURL's per-request reconstruction used
+	// elsewhere. Shared by internal/githubauth (see
+	// cmd/kurra/github_auth.go) and enterprise/sso (see
+	// cmd/kurra/sso_enterprise.go) rather than each reading their own
+	// KURRA_BASE_URL, now that both need it.
+	BaseURL string
+
+	// GitHubClientID/GitHubClientSecret/GitHubDefaultTenantID/
+	// GitHubDefaultRole configure "Sign in with GitHub" —
+	// internal/githubauth, kurra's OSS-baseline human login. Left with
+	// GitHubClientID/GitHubDefaultTenantID unset (the default) leaves
+	// the feature off entirely — see githubauth.Config.Enabled and
+	// cmd/kurra/github_auth.go. GitHubDefaultRole defaults to "member"
+	// (the same everyday role a manually-created tenant user gets).
+	GitHubClientID        string
+	GitHubClientSecret    string
+	GitHubDefaultTenantID string
+	GitHubDefaultRole     string
 }
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -181,6 +204,13 @@ func Load() Config {
 		AWSRegion:              getEnv("KURRA_AWS_REGION", "us-east-1"),
 		AWSAssumerRoleARN:      getEnv("KURRA_AWS_ASSUMER_ROLE_ARN", ""),
 		TenantBucketPresignTTL: getEnvDuration("KURRA_TENANT_BUCKET_PRESIGN_TTL", 15*time.Minute),
+
+		BaseURL: getEnv("KURRA_BASE_URL", ""),
+
+		GitHubClientID:        getEnv("KURRA_GITHUB_CLIENT_ID", ""),
+		GitHubClientSecret:    getEnv("KURRA_GITHUB_CLIENT_SECRET", ""),
+		GitHubDefaultTenantID: getEnv("KURRA_GITHUB_DEFAULT_TENANT_ID", ""),
+		GitHubDefaultRole:     getEnv("KURRA_GITHUB_DEFAULT_ROLE", "member"),
 	}
 }
 

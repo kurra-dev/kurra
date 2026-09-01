@@ -84,7 +84,11 @@ type Project struct {
 	CreatedAt time.Time
 }
 
-// User attributes API tokens to a person — no login flow yet.
+// User attributes API tokens to a person — provisioned either directly
+// via the admin API or by a login flow (internal/githubauth's "Sign in
+// with GitHub", enterprise/sso's SAML/OIDC), neither of which keeps a
+// server-side session: a login just mints an ordinary auth.Token, same
+// as the admin API does.
 type User struct {
 	ID        string
 	TenantID  string

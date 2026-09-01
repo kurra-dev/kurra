@@ -219,9 +219,27 @@ func main() {
 	orgAccessChecker, extendOrgAccessRoutes := newOrgAccessChecker(database, entitlementChecker)
 	upstreamAccessChecker, extendUpstreamAccessRoutes := newUpstreamAccessChecker(database, entitlementChecker)
 
-	// SSO (SAML/OIDC) is an enterprise-only capability — nil in the OSS
-	// build. See newSSOExtension's _oss.go/_enterprise.go twins.
-	extendSSORoutes := newSSOExtension(database, tokenStore, tenancyStore, entitlementChecker)
+	// baseURL is needed by any login flow that has to register a fixed
+	// redirect_uri/callback ahead of time with a third party — GitHub's
+	// OAuth App below, and an enterprise SSO connection's IdP. See
+	// config.Config.BaseURL's doc and resolveBaseURL.
+	baseURL, baseURLDefaulted := resolveBaseURL(cfg.BaseURL)
+	if baseURLDefaulted {
+		slog.Warn("KURRA_BASE_URL not set — GitHub/SSO login redirect URLs will use a default; a real deployment offering either must set this to its own externally-reachable base URL",
+			"default", baseURL)
+	}
+
+	// "Sign in with GitHub" is kurra's OSS-baseline human login — always
+	// compiled in (no _oss.go/_enterprise.go split, unlike everything
+	// else wired in this section), nil until
+	// KURRA_GITHUB_CLIENT_ID/_SECRET/_DEFAULT_TENANT_ID are set. See
+	// newGitHubAuthExtension.
+	githubAuth := newGitHubAuthExtension(cfg, baseURL, database, tokenStore, tenancyStore)
+
+	// Arbitrary non-GitHub IdP SSO (SAML/OIDC) is an enterprise-only
+	// capability — nil in the OSS build. See newSSOExtension's
+	// _oss.go/_enterprise.go twins.
+	extendSSORoutes := newSSOExtension(database, tokenStore, tenancyStore, entitlementChecker, baseURL)
 	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
 	// from EffectiveSettings — see cache.ResolveFetchMode and
 	// the architecture doc. Gateway.Scanner/Gateway.Policy are left unset:
@@ -262,6 +280,7 @@ func main() {
 
 		HelmRegistries: helmRegistryExt,
 		NpmPublish:     npmPublish,
+		GitHubAuth:     githubAuth,
 		ExtendRoutes: composeExtendRoutes(
 			extendHelmRoutes,
 			extendOrgAccessRoutes,

@@ -5,12 +5,16 @@
 // Terraform's protocol verbatim; one implementation serves both).
 //
 // The real protocol assumes a login server that already knows how to
-// authenticate a human in a browser (a session cookie, an SSO redirect,
-// ...). kurra has no such thing yet — tenancy.User's doc says so
-// plainly: "no login flow yet". Building one (password storage, sessions,
-// account recovery) is a materially larger feature than "add the login.v1
-// dance", and out of scope here. So terraformAuthzApproveHandler bridges
-// the human-auth step the same way `gh auth login --with-token` or a CI
+// authenticate a human in a browser via a *session cookie* — kurra has
+// no such thing, by design: even its real login flows (internal/
+// githubauth's "Sign in with GitHub", enterprise/sso's SAML/OIDC) end in
+// an ordinary auth.Token, not a session, so there's no cookie/session
+// state here for this protocol's assumption to hook into. Building a
+// session-cookie-based login (storage, expiry, account recovery) just
+// for this one CLI protocol is a materially larger feature than "add the
+// login.v1 dance", and out of scope here. So
+// terraformAuthzApproveHandler bridges the human-auth step the same way
+// `gh auth login --with-token` or a CI
 // system's "paste your token" bootstrap does: the browser form asks for an
 // *existing* kurra API token rather than a username/password, and
 // verifies it with the exact same auth.TokenStore every other route

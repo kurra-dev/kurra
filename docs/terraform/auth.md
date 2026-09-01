@@ -65,12 +65,15 @@ operator-configured `KURRA_URL_SIGNING_KEY`), expiring (5 minutes),
 and single-use (`terraformOAuthConsumed`, an in-memory nonce set — see
 [data-model.md](data-model.md) for its HA caveat).
 
-## What kurra does *not* have: real human login
+## What kurra does *not* have: a session-cookie-based human login
 
 `terraformAuthzApproveHandler`'s form asks for an **existing** kurra
-API token, not a username/password — kurra has no session-based
-human login at all (`tenancy.User`'s own doc: "no login flow yet").
-Building one (password storage, sessions, account recovery) is
+API token, not a username/password — kurra has no *session-cookie*
+login for this flow to bridge into, by design: even kurra's real login
+flows (`docs/oidc/github`'s "Sign in with GitHub", `enterprise/sso`'s
+SAML/OIDC) end in an ordinary `auth.Token`, never a session, so there's
+no cookie/session state here for the login.v1 protocol's assumption to
+hook into. Building one just for this one CLI protocol would be
 materially larger than the login.v1 dance itself, and out of scope here.
 The token this flow ultimately issues carries the same tenant/project/
 role as whatever token was pasted to authorize it — a new, independently

@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -104,6 +105,18 @@ type Deps struct {
 	// see NpmPublishExtension's doc and the architecture doc's
 	// "Extending kurra" section.
 	NpmPublish NpmPublishExtension
+
+	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
+	// OSS-baseline human login (see internal/githubauth's package doc),
+	// compiled into every build but only wired up when
+	// KURRA_GITHUB_CLIENT_ID/KURRA_GITHUB_CLIENT_SECRET/
+	// KURRA_GITHUB_DEFAULT_TENANT_ID are all set — see
+	// cmd/kurra/github_auth.go. nil (the default, e.g. an unconfigured
+	// deployment) means the /oauth/github/* routes below aren't
+	// registered at all. Unlike HelmRegistries/NpmPublish above, this
+	// isn't an enterprise-only capability — it's core OSS behavior that
+	// just happens to be off until configured.
+	GitHubAuth *githubauth.Handler
 
 	// Buckets is the admin-CRUD store for tenant-owned S3 buckets —
 	// distinct from cache.Gateway.Buckets, the request-path resolver
@@ -245,6 +258,16 @@ func NewRouter(deps Deps) http.Handler {
 	oauthGroup.GET("/authz", terraformAuthzHandler)
 	oauthGroup.POST("/authz", terraformAuthzApproveHandler(deps))
 	oauthGroup.POST("/token", terraformTokenHandler(deps))
+
+	// "Sign in with GitHub" — kurra's OSS-baseline human login, only
+	// registered once configured (see Deps.GitHubAuth's doc). Arbitrary
+	// non-GitHub IdPs (enterprise/sso, /sso/:connectionID/...) are an
+	// enterprise-only capability registered via ExtendRoutes below.
+	if deps.GitHubAuth != nil {
+		githubGroup := engine.Group("/oauth/github")
+		githubGroup.GET("/login", deps.GitHubAuth.LoginHandler())
+		githubGroup.GET("/callback", deps.GitHubAuth.CallbackHandler())
+	}
 
 	providersGroup := engine.Group("/terraform/providers/v1")
 	providersGroup.GET("/:namespace/:type/versions", withTerraformAuth(deps.Tokens), TenantRateLimit(deps), terraformProviderVersionsHandler)
