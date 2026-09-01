@@ -5,11 +5,19 @@ import { useAuth } from "@/lib/auth";
 import { useUpstreams, useDeleteUpstream } from "@/lib/queries/upstreams";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
+import { ProposedBanner } from "@/components/proposed-banner";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@/components/ui/table";
 
 // Docker/Helm hostname mirrors only — every other ecosystem has one
 // fixed public upstream, configured via Credentials instead. See
@@ -51,50 +59,73 @@ export function Upstreams() {
       )}
 
       {upstreams.data && upstreams.data.length > 0 && (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Ecosystem</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead>Hostname</TableHead>
-              <TableHead>Upstream host</TableHead>
-              <TableHead>
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {upstreams.data.map((up) => (
-              <TableRow key={up.id}>
-                <TableCell>
-                  <Badge>{up.ecosystem}</Badge>
-                </TableCell>
-                <TableCell>{up.name}</TableCell>
-                <TableCell className="font-mono text-xs">{up.hostname}</TableCell>
-                <TableCell className="font-mono text-xs text-text-muted">{up.upstream_host}</TableCell>
-                <TableCell className="text-right">
-                  <ConfirmDeleteDialog
-                    trigger={
-                      <Button variant="destructive" size="sm" aria-label={`Remove ${up.hostname}`}>
-                        Remove
-                      </Button>
-                    }
-                    title="Remove upstream"
-                    description={`This permanently removes "${up.hostname}" — anything already cached from it stays, but new requests stop resolving through this mirror.`}
-                    confirmLabel="Remove"
-                    pending={deleteUpstream.isPending}
-                    onConfirm={() =>
-                      deleteUpstream.mutate(up.id, {
-                        onSuccess: () => toast.success(`Removed ${up.hostname}`),
-                        onError: (err) => toast.error(`Couldn't remove upstream: ${(err as Error).message}`),
-                      })
-                    }
-                  />
-                </TableCell>
+        <>
+          <ProposedBanner>
+            The Health column (status, last fetch) isn&apos;t backed by any
+            field on the upstream API yet — see the functional design §3.3 / §6.
+            Shown as &quot;Not tracked&quot; rather than a fabricated status.
+          </ProposedBanner>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Ecosystem</TableHead>
+                <TableHead>Name</TableHead>
+                <TableHead>Hostname</TableHead>
+                <TableHead>Upstream host</TableHead>
+                <TableHead>Health</TableHead>
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {upstreams.data.map((up) => (
+                <TableRow key={up.id}>
+                  <TableCell>
+                    <Badge>{up.ecosystem}</Badge>
+                  </TableCell>
+                  <TableCell>{up.name}</TableCell>
+                  <TableCell className="font-mono text-xs">
+                    {up.hostname}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-text-muted">
+                    {up.upstream_host}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline">Not tracked</Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <ConfirmDeleteDialog
+                      trigger={
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          aria-label={`Remove ${up.hostname}`}
+                        >
+                          Remove
+                        </Button>
+                      }
+                      title="Remove upstream"
+                      description={`This permanently removes "${up.hostname}" — anything already cached from it stays, but new requests stop resolving through this mirror.`}
+                      confirmLabel="Remove"
+                      pending={deleteUpstream.isPending}
+                      onConfirm={() =>
+                        deleteUpstream.mutate(up.id, {
+                          onSuccess: () =>
+                            toast.success(`Removed ${up.hostname}`),
+                          onError: (err) =>
+                            toast.error(
+                              `Couldn't remove upstream: ${(err as Error).message}`,
+                            ),
+                        })
+                      }
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </>
       )}
     </div>
   );
