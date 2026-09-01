@@ -21,7 +21,8 @@ const buttonVariants = cva(
         // Matches the wireframes' own convention for destructive row
         // actions (a colored text link, e.g. "Remove"/"Revoke") rather
         // than shadcn's filled-red button — see AddUpstream.dc.html.
-        destructive: "border border-danger text-danger bg-surface hover:bg-surface-alt",
+        destructive:
+          "border border-danger text-danger bg-surface hover:bg-surface-alt",
         link: "text-accent underline-offset-4 hover:underline hover:text-accent-hover",
       },
       size: {
@@ -38,7 +39,8 @@ const buttonVariants = cva(
 );
 
 export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
+  extends
+    React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
 }

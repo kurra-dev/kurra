@@ -20,7 +20,9 @@ describe("SignIn", () => {
 
   it("sends the browser to the real GitHub OAuth login route", () => {
     render(<SignIn />);
-    fireEvent.click(screen.getByRole("button", { name: /continue with github/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /continue with github/i }),
+    );
     expect(window.location.href).toBe("/oauth/github/login");
   });
 });

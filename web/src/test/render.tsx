@@ -8,7 +8,12 @@ import type { Me } from "@/lib/types";
 export const mockMe: Me = {
   user_id: "u1",
   role: "admin",
-  tenant: { id: "t1", name: "Production", slug: "production", max_upstreams: 10 },
+  tenant: {
+    id: "t1",
+    name: "Production",
+    slug: "production",
+    max_upstreams: 10,
+  },
   organization: { id: "org1", name: "Acme Corp", slug: "acme" },
 };
 
@@ -16,7 +21,10 @@ export const mockMe: Me = {
 // routes/_authenticated.tsx supplies in the real app (QueryClientProvider
 // + AuthProvider), since every authenticated screen calls useAuth()
 // internally rather than taking props.
-export function renderWithProviders(ui: ReactElement, { me = mockMe }: { me?: Me } = {}) {
+export function renderWithProviders(
+  ui: ReactElement,
+  { me = mockMe }: { me?: Me } = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
