@@ -2,21 +2,39 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
-import { useTokens, useCreateToken, useRevokeToken } from "@/lib/queries/tokens";
+import {
+  useTokens,
+  useCreateToken,
+  useRevokeToken,
+} from "@/lib/queries/tokens";
 import { useTenantUsers } from "@/lib/queries/users";
 import { APIError } from "@/lib/api";
 import { ROLES, ROLE_LABELS, type Role, type Token } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { Pagination, paginate } from "@/components/pagination";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@/components/ui/table";
 import {
   Dialog,
   DialogTrigger,
@@ -27,12 +45,17 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 
+const PAGE_SIZE = 10;
+
 export function Tokens() {
   const { me } = useAuth();
   const tokens = useTokens(me.tenant.id);
   const revokeToken = useRevokeToken(me.tenant.id);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [minted, setMinted] = useState<Token | null>(null);
+  const [page, setPage] = useState(0);
+  const pageCount = tokens.data ? Math.ceil(tokens.data.length / PAGE_SIZE) : 0;
+  const pageItems = tokens.data ? paginate(tokens.data, page, PAGE_SIZE) : [];
 
   return (
     <div>
@@ -51,7 +74,10 @@ export function Tokens() {
               <Button>+ Create token</Button>
             </DialogTrigger>
             {minted ? (
-              <MintedTokenDialog token={minted} onDone={() => setDialogOpen(false)} />
+              <MintedTokenDialog
+                token={minted}
+                onDone={() => setDialogOpen(false)}
+              />
             ) : (
               <CreateTokenDialog tenantID={me.tenant.id} onMinted={setMinted} />
             )}
@@ -69,59 +95,79 @@ export function Tokens() {
       )}
 
       {tokens.data && tokens.data.length > 0 && (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead>Created</TableHead>
-              <TableHead>Last used</TableHead>
-              <TableHead>
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {tokens.data.map((tok) => (
-              <TableRow key={tok.id}>
-                <TableCell>{tok.name}</TableCell>
-                <TableCell>
-                  <Badge>{tok.role}</Badge>
-                </TableCell>
-                <TableCell className="text-text-muted">{formatDate(tok.created_at)}</TableCell>
-                <TableCell className="text-text-muted">
-                  {tok.last_used_at ? formatDate(tok.last_used_at) : "Never"}
-                </TableCell>
-                <TableCell className="text-right">
-                  <ConfirmDeleteDialog
-                    trigger={
-                      <Button variant="destructive" size="sm" aria-label={`Revoke ${tok.name}`}>
-                        Revoke
-                      </Button>
-                    }
-                    title="Revoke token"
-                    description={`This immediately invalidates "${tok.name}" — anything still using it starts failing on its next request.`}
-                    confirmLabel="Revoke"
-                    pending={revokeToken.isPending}
-                    onConfirm={() =>
-                      revokeToken.mutate(tok.id, {
-                        onSuccess: () => toast.success(`Revoked ${tok.name}`),
-                        onError: (err) => toast.error(`Couldn't revoke token: ${(err as Error).message}`),
-                      })
-                    }
-                  />
-                </TableCell>
+        <>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Created</TableHead>
+                <TableHead>Last used</TableHead>
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {pageItems.map((tok) => (
+                <TableRow key={tok.id}>
+                  <TableCell>{tok.name}</TableCell>
+                  <TableCell>
+                    <Badge>{tok.role}</Badge>
+                  </TableCell>
+                  <TableCell className="text-text-muted">
+                    {formatDate(tok.created_at)}
+                  </TableCell>
+                  <TableCell className="text-text-muted">
+                    {tok.last_used_at ? formatDate(tok.last_used_at) : "Never"}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <ConfirmDeleteDialog
+                      trigger={
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          aria-label={`Revoke ${tok.name}`}
+                        >
+                          Revoke
+                        </Button>
+                      }
+                      title="Revoke token"
+                      description={`This immediately invalidates "${tok.name}" — anything still using it starts failing on its next request.`}
+                      confirmLabel="Revoke"
+                      pending={revokeToken.isPending}
+                      onConfirm={() =>
+                        revokeToken.mutate(tok.id, {
+                          onSuccess: () => toast.success(`Revoked ${tok.name}`),
+                          onError: (err) =>
+                            toast.error(
+                              `Couldn't revoke token: ${(err as Error).message}`,
+                            ),
+                        })
+                      }
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            onPageChange={setPage}
+          />
+        </>
       )}
     </div>
   );
 }
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return new Date(iso).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 }
 
 function CreateTokenDialog({
@@ -149,7 +195,10 @@ function CreateTokenDialog({
       { name, role, user_id: userID || undefined },
       {
         onSuccess: (token) => onMinted(token),
-        onError: (err) => setError(err instanceof APIError ? err.message : "Couldn't create token."),
+        onError: (err) =>
+          setError(
+            err instanceof APIError ? err.message : "Couldn't create token.",
+          ),
       },
     );
   }
@@ -158,7 +207,9 @@ function CreateTokenDialog({
     <DialogContent>
       <DialogHeader>
         <DialogTitle>Create token</DialogTitle>
-        <DialogDescription>The secret is shown exactly once, right after this.</DialogDescription>
+        <DialogDescription>
+          The secret is shown exactly once, right after this.
+        </DialogDescription>
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {error && (
@@ -170,7 +221,12 @@ function CreateTokenDialog({
           <Label htmlFor="token-name">
             Name <span className="font-normal text-text-muted">Required</span>
           </Label>
-          <Input id="token-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="ci-pipeline" />
+          <Input
+            id="token-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="ci-pipeline"
+          />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="token-role">Role</Label>
@@ -189,7 +245,8 @@ function CreateTokenDialog({
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="token-user">
-            Attribute to <span className="font-normal italic text-text-muted">Optional</span>
+            Attribute to{" "}
+            <span className="font-normal italic text-text-muted">Optional</span>
           </Label>
           <Select value={userID} onValueChange={setUserID}>
             <SelectTrigger id="token-user">
@@ -214,7 +271,13 @@ function CreateTokenDialog({
   );
 }
 
-function MintedTokenDialog({ token, onDone }: { token: Token; onDone: () => void }) {
+function MintedTokenDialog({
+  token,
+  onDone,
+}: {
+  token: Token;
+  onDone: () => void;
+}) {
   return (
     <DialogContent>
       <DialogHeader>
@@ -225,11 +288,14 @@ function MintedTokenDialog({ token, onDone }: { token: Token; onDone: () => void
       </DialogHeader>
       <Alert>
         <AlertDescription>
-          <b>You won&apos;t see this secret again.</b> Copy it now and store it somewhere safe.
+          <b>You won&apos;t see this secret again.</b> Copy it now and store it
+          somewhere safe.
         </AlertDescription>
       </Alert>
       <div className="mt-4 flex items-center justify-between gap-2 rounded-[var(--radius)] border border-border-strong bg-surface-alt px-3 py-2.5">
-        <code className="overflow-x-auto whitespace-nowrap font-mono text-sm">{token.plaintext}</code>
+        <code className="overflow-x-auto whitespace-nowrap font-mono text-sm">
+          {token.plaintext}
+        </code>
         <Button
           type="button"
           size="sm"

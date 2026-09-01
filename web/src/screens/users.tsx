@@ -3,17 +3,29 @@ import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
-import { useTenantUsers, useCreateTenantUser, useRevokeUserSessions } from "@/lib/queries/users";
+import {
+  useTenantUsers,
+  useCreateTenantUser,
+  useRevokeUserSessions,
+} from "@/lib/queries/users";
 import { APIError } from "@/lib/api";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
+import { Pagination, paginate } from "@/components/pagination";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@/components/ui/table";
 import {
   Dialog,
   DialogTrigger,
@@ -27,11 +39,16 @@ import {
 // "Add user" not "Invite" — there's no invitation-email system behind
 // this yet, just POST .../users creating the row directly. See
 // createTenantUserHandler's doc.
+const PAGE_SIZE = 10;
+
 export function Users() {
   const { me } = useAuth();
   const users = useTenantUsers(me.tenant.id);
   const revokeSessions = useRevokeUserSessions(me.tenant.id);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [page, setPage] = useState(0);
+  const pageCount = users.data ? Math.ceil(users.data.length / PAGE_SIZE) : 0;
+  const pageItems = users.data ? paginate(users.data, page, PAGE_SIZE) : [];
 
   return (
     <div>
@@ -43,7 +60,10 @@ export function Users() {
             <DialogTrigger asChild>
               <Button>+ Add user</Button>
             </DialogTrigger>
-            <AddUserDialog tenantID={me.tenant.id} onDone={() => setDialogOpen(false)} />
+            <AddUserDialog
+              tenantID={me.tenant.id}
+              onDone={() => setDialogOpen(false)}
+            />
           </Dialog>
         }
       />
@@ -58,55 +78,75 @@ export function Users() {
       )}
 
       {users.data && users.data.length > 0 && (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>User</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead>
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {users.data.map((u) => (
-              <TableRow key={u.id}>
-                <TableCell>{u.email}</TableCell>
-                <TableCell>
-                  {u.role ? (
-                    <Badge>{u.role}</Badge>
-                  ) : (
-                    <Link to="/rbac" className="text-sm text-text-muted underline hover:text-text">
-                      No role — assign in RBAC
-                    </Link>
-                  )}
-                </TableCell>
-                <TableCell className="text-right">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Sign ${u.email} out everywhere`}
-                    disabled={revokeSessions.isPending}
-                    onClick={() =>
-                      revokeSessions.mutate(u.id, {
-                        onSuccess: () => toast.success(`Signed ${u.email} out everywhere`),
-                        onError: (err) => toast.error(`Couldn't revoke sessions: ${(err as Error).message}`),
-                      })
-                    }
-                  >
-                    Sign out everywhere
-                  </Button>
-                </TableCell>
+        <>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>User</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {pageItems.map((u) => (
+                <TableRow key={u.id}>
+                  <TableCell>{u.email}</TableCell>
+                  <TableCell>
+                    {u.role ? (
+                      <Badge>{u.role}</Badge>
+                    ) : (
+                      <Link
+                        to="/rbac"
+                        className="text-sm text-text-muted underline hover:text-text"
+                      >
+                        No role — assign in RBAC
+                      </Link>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Sign ${u.email} out everywhere`}
+                      disabled={revokeSessions.isPending}
+                      onClick={() =>
+                        revokeSessions.mutate(u.id, {
+                          onSuccess: () =>
+                            toast.success(`Signed ${u.email} out everywhere`),
+                          onError: (err) =>
+                            toast.error(
+                              `Couldn't revoke sessions: ${(err as Error).message}`,
+                            ),
+                        })
+                      }
+                    >
+                      Sign out everywhere
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            onPageChange={setPage}
+          />
+        </>
       )}
     </div>
   );
 }
 
-function AddUserDialog({ tenantID, onDone }: { tenantID: string; onDone: () => void }) {
+function AddUserDialog({
+  tenantID,
+  onDone,
+}: {
+  tenantID: string;
+  onDone: () => void;
+}) {
   const createUser = useCreateTenantUser(tenantID);
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -123,7 +163,8 @@ function AddUserDialog({ tenantID, onDone }: { tenantID: string; onDone: () => v
         toast.success(`Added ${email}`);
         onDone();
       },
-      onError: (err) => setError(err instanceof APIError ? err.message : "Couldn't add user."),
+      onError: (err) =>
+        setError(err instanceof APIError ? err.message : "Couldn't add user."),
     });
   }
 
@@ -131,7 +172,9 @@ function AddUserDialog({ tenantID, onDone }: { tenantID: string; onDone: () => v
     <DialogContent>
       <DialogHeader>
         <DialogTitle>Add user</DialogTitle>
-        <DialogDescription>Creates the user record — pair with RBAC to give them a role.</DialogDescription>
+        <DialogDescription>
+          Creates the user record — pair with RBAC to give them a role.
+        </DialogDescription>
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {error && (
