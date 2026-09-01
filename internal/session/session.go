@@ -1,0 +1,117 @@
+// Package session is server-side browser sessions — the cookie-based
+// analog of internal/auth's API tokens, for the web UI. See
+// the session auth design for the decisions behind this shape (D1:
+// opaque server-side session, not a stateless JWT; D2: Postgres baseline
+// store; D3: cookie carries nothing but the opaque id).
+package session
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+)
+
+// idPrefix marks a session id recognizably in logs, like auth's "cg_" for
+// API tokens.
+const idPrefix = "cgs_"
+
+// CookieName is the browser cookie a session id travels in. Shared by
+// whichever login flow creates one (internal/githubauth today; an
+// enterprise SSO callback later) and internal/api's admin-auth
+// middleware, which is the only thing that ever reads it back.
+const CookieName = "kurra_session"
+
+// CSRFHeaderName must be present on every state-changing (POST/PUT/
+// PATCH/DELETE) request authenticated via CookieName — SameSite=Lax
+// alone doesn't cover cross-site GET-with-side-effects, and kurra has no
+// CORS middleware, so a cross-origin request can't attach a custom
+// header without a preflight that would never succeed here anyway. See
+// the session auth design D4.
+const CSRFHeaderName = "X-Kurra-Session"
+
+// ErrInvalidSession is returned when a presented session id doesn't
+// resolve to a live session — it doesn't exist, was revoked, or either
+// its absolute or idle deadline has passed. Deliberately one error for
+// all three cases, same as auth.ErrInvalidToken: a client can't act
+// differently on any of them, only re-authenticate.
+var ErrInvalidSession = errors.New("session: invalid, expired, or revoked")
+
+// Session is the metadata about one issued browser session, returned
+// alongside its plaintext id by Create. Verify doesn't return this shape
+// — it resolves straight to the auth.Principal the session currently
+// grants, mirroring auth.TokenStore.VerifyToken.
+type Session struct {
+	ID         string
+	UserID     string
+	TenantID   string
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
+	UserAgent  string
+	IP         string
+}
+
+// Store issues, verifies, and revokes browser sessions.
+type Store interface {
+	// Create mints a new session for userID (a member of tenantID),
+	// absolute-expiring maxLifetime from now regardless of activity, and
+	// idle-expiring after idleTimeout of no use — whichever comes first
+	// (see Verify). userAgent/ip are stored for a future "list my
+	// sessions" screen and are not otherwise checked.
+	Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (plaintext string, sess Session, err error)
+
+	// Verify resolves a presented plaintext session id to the
+	// auth.Principal it currently grants. Role is resolved live from the
+	// user's current tenant membership, never cached on the session
+	// itself — a role change, or the membership being removed entirely,
+	// takes effect on the session's very next request rather than
+	// waiting for it to expire. See the session auth design D3.
+	// Bumps the session's last-seen time best-effort. Returns
+	// ErrInvalidSession per this package doc's Session doc.
+	Verify(ctx context.Context, plaintext string) (auth.Principal, error)
+
+	// Revoke ends one session (logout) by its plaintext id. A no-op,
+	// not an error, if the session is already gone — logout is
+	// idempotent.
+	Revoke(ctx context.Context, plaintext string) error
+
+	// RevokeAllForUser ends every live session belonging to userID — the
+	// force-revoke primitive the session auth design D8 calls for
+	// (role change, offboarding). Not yet wired to an admin route; it
+	// exists so that route doesn't have to retrofit this later, the same
+	// way tenancy.RoleSecurityManager landed ahead of the routes that
+	// check it.
+	RevokeAllForUser(ctx context.Context, userID string) error
+}
+
+// GenerateSessionID returns a new random plaintext session id and its
+// storage hash — the session-cookie analog of auth.GenerateToken.
+func GenerateSessionID() (plaintext string, hash []byte, err error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", nil, fmt.Errorf("session: generate id: %w", err)
+	}
+	plaintext = idPrefix + hex.EncodeToString(raw)
+	return plaintext, HashSessionID(plaintext), nil
+}
+
+// HashSessionID returns the stored form of a plaintext session id —
+// unsalted SHA-256, deliberately the same choice auth.HashToken already
+// made, resolving the open question the session auth design §4 left
+// here rather than copying a weakness forward without deciding: a salted
+// scheme defends a low-entropy, human-chosen secret (a password) against
+// a precomputed rainbow-table attack. A session id, like an API token,
+// is never human-chosen — it's 256 bits of crypto/rand output the
+// caller only ever compares by exact match, so there is no low-entropy
+// input for an unsalted hash to expose. Staying consistent with
+// HashToken here is a choice, not an oversight.
+func HashSessionID(plaintext string) []byte {
+	sum := sha256.Sum256([]byte(plaintext))
+	return sum[:]
+}

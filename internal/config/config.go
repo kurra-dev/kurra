@@ -157,6 +157,15 @@ type Config struct {
 	GitHubClientSecret    string
 	GitHubDefaultTenantID string
 	GitHubDefaultRole     string
+
+	// SessionIdleTimeout/SessionMaxLifetime bound a browser session
+	// (internal/session) — see the session auth design D8. A
+	// session stops working after SessionIdleTimeout of no activity, or
+	// SessionMaxLifetime after creation regardless of activity,
+	// whichever comes first. Applies to every login flow that creates
+	// one (internal/githubauth today), not just GitHub's.
+	SessionIdleTimeout time.Duration
+	SessionMaxLifetime time.Duration
 }
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -211,6 +220,13 @@ func Load() Config {
 		GitHubClientSecret:    getEnv("KURRA_GITHUB_CLIENT_SECRET", ""),
 		GitHubDefaultTenantID: getEnv("KURRA_GITHUB_DEFAULT_TENANT_ID", ""),
 		GitHubDefaultRole:     getEnv("KURRA_GITHUB_DEFAULT_ROLE", "member"),
+
+		// Defaults: a work-day's worth of inactivity signs a session
+		// out; 30 days is the outside bound regardless, matching a
+		// fairly ordinary "remember me" posture. Revisit once
+		// the session auth design D9's org-level override exists.
+		SessionIdleTimeout: getEnvDuration("KURRA_SESSION_IDLE_TIMEOUT", 24*time.Hour),
+		SessionMaxLifetime: getEnvDuration("KURRA_SESSION_MAX_LIFETIME", 30*24*time.Hour),
 	}
 }
 

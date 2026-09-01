@@ -14,11 +14,14 @@
 // where a private-email account needs it, /user/emails) for the
 // identity an ID token would otherwise have carried.
 //
-// A login ends in an ordinary auth.Token — the same "no session, no web
-// console, hand the caller their token exactly once" shape as
-// internal/api/terraform_oauth.go and enterprise/sso.Handler; see
-// either's package doc for why that's the right terminal step here
-// rather than a simplified stand-in for something bigger.
+// A login creates a server-side session and hands the browser its
+// cookie, then redirects into the app — see the session auth design
+// D7. Minting a long-lived auth.Token (the "no session, hand the caller
+// their token exactly once" shape internal/api/terraform_oauth.go and
+// enterprise/sso.Handler still use, for non-browser flows that have no
+// browser to hand a cookie to) is a separate, in-app action once signed
+// in — the Tokens screen, calling the existing POST
+// /tenants/{tenantID}/tokens — not something a login itself does anymore.
 //
 // Unlike enterprise/sso's per-organization, multi-provider Connection,
 // kurra has exactly one GitHub OAuth App per deployment (Config,
@@ -44,7 +47,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -90,6 +94,14 @@ type Config struct {
 	// elsewhere: GitHub checks the redirect_uri against exactly what
 	// was registered when the App was created.
 	BaseURL string
+
+	// SessionMaxLifetime/SessionIdleTimeout bound the session a
+	// successful login creates — see internal/session.Store.Create and
+	// the session auth design D8. Sourced from
+	// config.Config.SessionMaxLifetime/SessionIdleTimeout, which already
+	// carry non-zero defaults, so this package applies none of its own.
+	SessionMaxLifetime time.Duration
+	SessionIdleTimeout time.Duration
 }
 
 func (cfg Config) callbackURL() string {
@@ -106,9 +118,20 @@ func (cfg Config) Enabled() bool {
 // Handler holds every dependency the GitHub login flow needs.
 type Handler struct {
 	Store   Store
-	Tokens  auth.TokenStore
 	Tenancy tenancy.Store
 	Config  Config
+
+	// Sessions creates the browser session a successful login signs
+	// into — see this package's doc comment and
+	// the session auth design D7. Required: cmd/kurra/github_auth.go
+	// only wires this Handler up at all once a session.Store exists,
+	// since a login can no longer complete without one.
+	Sessions session.Store
+
+	// Audit records login/logout/session-creation events — see
+	// the session auth design D10. Optional; nil (e.g. a test
+	// Handler) just means those events go unrecorded, not an error.
+	Audit *audit.Logger
 
 	// httpClient talks to github.com/api.github.com; overridable by
 	// tests, defaults to httpClient below otherwise.
@@ -160,17 +183,18 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 
 // CallbackHandler serves GET /oauth/github/callback: validates the
 // state cookie, exchanges the authorization code, fetches the
-// authenticated account's identity, and provisions/mints a token for
-// it.
+// authenticated account's identity, provisions/resolves the
+// tenancy.User for it, and signs in (creates a session, sets its
+// cookie, redirects into the app — see signIn).
 //
 // @Summary		GitHub login callback
 // @Description	Exchanges the authorization code, fetches the account's identity from
-// @Description	the GitHub API, and provisions/mints a kurra token for it.
+// @Description	the GitHub API, provisions/resolves the kurra user for it, and signs in.
 // @Tags			auth
 // @Produce		html
 // @Param			code	query	string	true	"Authorization code from GitHub"
 // @Param			state	query	string	true	"Must match the state set at /oauth/github/login"
-// @Success		200	{string}	string	"Signed in — API token rendered once"
+// @Success		302	"signed in — redirects into the app with a session cookie set"
 // @Failure		400	{string}	string	"invalid state, denied authorization, or code exchange failed"
 // @Router			/oauth/github/callback [get]
 func (h *Handler) CallbackHandler() gin.HandlerFunc {
@@ -201,12 +225,12 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 			return
 		}
 
-		token, err := h.provision(ctx, subject, email)
+		userID, err := h.provision(ctx, subject, email)
 		if err != nil {
 			c.String(http.StatusInternalServerError, "provisioning failed: %v", err)
 			return
 		}
-		renderIssuedToken(c, token)
+		h.signIn(c, userID)
 	}
 }
 
@@ -330,50 +354,70 @@ func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
-// provision resolves subject+email to a minted auth.Token, provisioning
-// a new tenancy.User + Membership + Identity on first login into
+// provision resolves subject+email to the tenancy.User to sign in as,
+// provisioning a new User + Membership + Identity on first login into
 // Config.DefaultTenantID/DefaultRole. Subsequent logins from the same
 // GitHub account reuse the existing user. Mirrors
 // enterprise/sso.Handler.provision — see its doc for the same
 // one-fixed-role rationale.
-func (h *Handler) provision(ctx context.Context, subject, email string) (auth.Token, error) {
+func (h *Handler) provision(ctx context.Context, subject, email string) (userID string, err error) {
 	identity, err := h.Store.GetIdentity(ctx, subject)
 	switch {
 	case err == nil:
-		return h.Tokens.CreateToken(ctx, h.Config.DefaultTenantID, "", "github-login", h.Config.DefaultRole, identity.TenancyUserID)
+		return identity.TenancyUserID, nil
 	case errors.Is(err, ErrNotFound):
 		user, err := h.Tenancy.CreateUser(ctx, h.Config.DefaultTenantID, email)
 		if err != nil {
-			return auth.Token{}, err
+			return "", err
 		}
 		if _, err := h.Tenancy.AddMembership(ctx, user.ID, h.Config.DefaultTenantID, h.Config.DefaultRole); err != nil {
-			return auth.Token{}, err
+			return "", err
 		}
 		if _, err := h.Store.CreateIdentity(ctx, subject, user.ID); err != nil {
-			return auth.Token{}, err
+			return "", err
 		}
-		return h.Tokens.CreateToken(ctx, h.Config.DefaultTenantID, "", "github-login", h.Config.DefaultRole, user.ID)
+		return user.ID, nil
 	default:
-		return auth.Token{}, err
+		return "", err
 	}
 }
 
-// renderIssuedToken hands the caller their newly-minted token exactly
-// once — see the package doc for why this is the deliberate terminal
-// step of the login ceremony rather than a stand-in for a real UI. A
-// JSON response for a programmatic caller versus an HTML page for a
-// real browser is chosen by the request's own Accept header, same as
-// enterprise/sso.renderIssuedToken.
-func renderIssuedToken(c *gin.Context, token auth.Token) {
-	if c.NegotiateFormat(gin.MIMEJSON, gin.MIMEHTML) == gin.MIMEJSON {
-		c.JSON(http.StatusOK, token)
+// postLoginRedirectPath is where a successful login sends the browser —
+// the reserved path prefix the web UI's static build is served under
+// (see the frontend plan §5). Nothing serves
+// that path yet as of this package's session-auth work landing; it's
+// the correct target regardless, and starts resolving once the SPA
+// build is embedded into the binary and wired up (§5's go:embed step).
+const postLoginRedirectPath = "/app/"
+
+// signIn creates a session for userID, sets its cookie, and redirects
+// the browser into the app — the terminal step of a login ceremony
+// under the session auth design D7, replacing what used to be
+// renderIssuedToken. Unlike that old terminal step, this one has no
+// JSON-vs-HTML content negotiation: CallbackHandler is only ever hit by
+// a browser mid-OAuth-redirect, never a programmatic JSON caller.
+func (h *Handler) signIn(c *gin.Context, userID string) {
+	ctx := c.Request.Context()
+
+	plaintext, sess, err := h.Sessions.Create(ctx, userID, h.Config.DefaultTenantID,
+		c.Request.UserAgent(), c.ClientIP(), h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout)
+	if err != nil {
+		c.String(http.StatusInternalServerError, "creating session failed: %v", err)
 		return
 	}
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	c.String(http.StatusOK, `<!doctype html><html><body>
-<p>Signed in with GitHub. Your kurra API token (shown once — save it now):</p>
-<pre>%s</pre>
-</body></html>`, token.Plaintext)
+
+	c.SetSameSite(http.SameSiteLaxMode)
+	// Secure always, no http:// carve-out — unlike oauthStateCookie
+	// above, this cookie carries real session authority. See
+	// the session auth design D3.
+	maxAge := int(time.Until(sess.ExpiresAt).Seconds())
+	c.SetCookie(session.CookieName, plaintext, maxAge, "/", "", true, true)
+
+	if h.Audit != nil {
+		h.Audit.Record(ctx, audit.Event{Actor: userID, Action: "session.create", Detail: "github login"})
+	}
+
+	c.Redirect(http.StatusFound, postLoginRedirectPath)
 }
 
 func randomToken() string {

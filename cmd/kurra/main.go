@@ -35,6 +35,7 @@ import (
 
 	_ "github.com/kurra-dev/kurra/docs/openapi" // registers the spec /docs serves — see make openapi-gen
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	authpg "github.com/kurra-dev/kurra/internal/auth/postgres"
 	"github.com/kurra-dev/kurra/internal/bucket"
@@ -54,6 +55,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/nuget"
 	"github.com/kurra-dev/kurra/internal/registry/pypi"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
+	sessionpg "github.com/kurra-dev/kurra/internal/session/postgres"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/localfs"
 	storages3 "github.com/kurra-dev/kurra/internal/storage/s3"
@@ -181,6 +183,13 @@ func main() {
 	upstreamStore := upstreampg.New(database)
 	credentialStore := credentialpg.New(database)
 	bucketStore := bucketpg.New(database)
+	sessionStore := sessionpg.New(database)
+
+	// auditLogger is the first real wiring of internal/audit into a
+	// running server — see the session auth design D10, which asks
+	// for login/logout/session-creation events specifically, not a
+	// general audit-everything retrofit.
+	auditLogger := audit.NewLogger(logger)
 
 	// Rate limiting: in-process by default; HA/shared-state across
 	// replicas (Valkey-backed) is an enterprise capability — see
@@ -234,7 +243,7 @@ func main() {
 	// else wired in this section), nil until
 	// KURRA_GITHUB_CLIENT_ID/_SECRET/_DEFAULT_TENANT_ID are set. See
 	// newGitHubAuthExtension.
-	githubAuth := newGitHubAuthExtension(cfg, baseURL, database, tokenStore, tenancyStore)
+	githubAuth := newGitHubAuthExtension(cfg, baseURL, database, sessionStore, tenancyStore, auditLogger)
 
 	// Arbitrary non-GitHub IdP SSO (SAML/OIDC) is an enterprise-only
 	// capability — nil in the OSS build. See newSSOExtension's
@@ -281,6 +290,7 @@ func main() {
 		HelmRegistries: helmRegistryExt,
 		NpmPublish:     npmPublish,
 		GitHubAuth:     githubAuth,
+		Sessions:       sessionStore,
 		ExtendRoutes: composeExtendRoutes(
 			extendHelmRoutes,
 			extendOrgAccessRoutes,

@@ -21,6 +21,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
 	"github.com/kurra-dev/kurra/internal/usage"
@@ -117,6 +118,15 @@ type Deps struct {
 	// isn't an enterprise-only capability — it's core OSS behavior that
 	// just happens to be off until configured.
 	GitHubAuth *githubauth.Handler
+
+	// Sessions backs the browser-cookie half of withAdminAuth (see
+	// the session auth design) — nil (the default) means the admin
+	// API accepts bearer tokens only, exactly as before this existed,
+	// and /oauth/logout isn't registered at all. Non-nil once
+	// cmd/kurra wires a session.Store up; independent of GitHubAuth,
+	// since any login flow (GitHub today, an enterprise SSO callback
+	// later) creates sessions through the same Store.
+	Sessions session.Store
 
 	// Buckets is the admin-CRUD store for tenant-owned S3 buckets —
 	// distinct from cache.Gateway.Buckets, the request-path resolver
@@ -269,6 +279,14 @@ func NewRouter(deps Deps) http.Handler {
 		githubGroup.GET("/callback", deps.GitHubAuth.CallbackHandler())
 	}
 
+	// Logout is independent of GitHubAuth — it ends whatever session
+	// exists regardless of which login flow created it (GitHub today, an
+	// enterprise SSO callback later), so it's only gated on Sessions
+	// being configured at all. See the session auth design D7/D8.
+	if deps.Sessions != nil {
+		engine.POST("/oauth/logout", logoutHandler(deps))
+	}
+
 	providersGroup := engine.Group("/terraform/providers/v1")
 	providersGroup.GET("/:namespace/:type/versions", withTerraformAuth(deps.Tokens), TenantRateLimit(deps), terraformProviderVersionsHandler)
 	providersGroup.GET("/:namespace/:type/:version/download/:os/:arch", withTerraformAuth(deps.Tokens), TenantRateLimit(deps), terraformProviderDownloadMetaHandler)
@@ -299,7 +317,7 @@ func NewRouter(deps Deps) http.Handler {
 	// see contributing/api.md §4 for why the two can't be the same
 	// function: ecosystem adapter routes must never see kurra's own
 	// APIError envelope.
-	admin := engine.Group("/api/v1", withAdminAuth(deps.Tokens), AdminTenantRateLimit(deps))
+	admin := engine.Group("/api/v1", withAdminAuth(deps.Tokens, deps.Sessions), AdminTenantRateLimit(deps))
 
 	tenants := admin.Group("/tenants/:tenant_id")
 	tenants.POST("/projects", RequireAdminRole(tenancy.RoleAdmin), createProjectHandler(deps))

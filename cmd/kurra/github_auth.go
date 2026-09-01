@@ -5,10 +5,11 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	githubauthpg "github.com/kurra-dev/kurra/internal/githubauth/postgres"
+	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -19,17 +20,25 @@ import (
 // build (OSS and enterprise alike), not an enterprise-only capability —
 // it's nil only when it isn't configured (KURRA_GITHUB_CLIENT_ID/
 // KURRA_GITHUB_CLIENT_SECRET/KURRA_GITHUB_DEFAULT_TENANT_ID unset, the
-// default for a fresh deployment) or misconfigured
-// (KURRA_GITHUB_DEFAULT_ROLE not a recognized role).
-func newGitHubAuthExtension(cfg config.Config, baseURL string, database *bun.DB, tokens auth.TokenStore, tenancyStore tenancy.Store) *githubauth.Handler {
+// default for a fresh deployment), misconfigured
+// (KURRA_GITHUB_DEFAULT_ROLE not a recognized role), or sessions is nil
+// — a login can no longer complete without somewhere to create one, see
+// the session auth design D7.
+func newGitHubAuthExtension(cfg config.Config, baseURL string, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, auditLogger *audit.Logger) *githubauth.Handler {
 	ghConfig := githubauth.Config{
-		ClientID:        cfg.GitHubClientID,
-		ClientSecret:    cfg.GitHubClientSecret,
-		DefaultTenantID: cfg.GitHubDefaultTenantID,
-		DefaultRole:     tenancy.Role(cfg.GitHubDefaultRole),
-		BaseURL:         baseURL,
+		ClientID:           cfg.GitHubClientID,
+		ClientSecret:       cfg.GitHubClientSecret,
+		DefaultTenantID:    cfg.GitHubDefaultTenantID,
+		DefaultRole:        tenancy.Role(cfg.GitHubDefaultRole),
+		BaseURL:            baseURL,
+		SessionMaxLifetime: cfg.SessionMaxLifetime,
+		SessionIdleTimeout: cfg.SessionIdleTimeout,
 	}
 	if !ghConfig.Enabled() {
+		return nil
+	}
+	if sessions == nil {
+		slog.Error("GitHub login is configured but no session store is available — staying disabled until session auth is wired up")
 		return nil
 	}
 	switch ghConfig.DefaultRole {
@@ -41,10 +50,11 @@ func newGitHubAuthExtension(cfg config.Config, baseURL string, database *bun.DB,
 	}
 	slog.Info("GitHub login enabled", "default_tenant_id", ghConfig.DefaultTenantID, "default_role", ghConfig.DefaultRole)
 	return &githubauth.Handler{
-		Store:   githubauthpg.New(database),
-		Tokens:  tokens,
-		Tenancy: tenancyStore,
-		Config:  ghConfig,
+		Store:    githubauthpg.New(database),
+		Tenancy:  tenancyStore,
+		Config:   ghConfig,
+		Sessions: sessions,
+		Audit:    auditLogger,
 	}
 }
 

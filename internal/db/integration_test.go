@@ -16,6 +16,8 @@ import (
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	"github.com/kurra-dev/kurra/internal/session"
+	sessionpg "github.com/kurra-dev/kurra/internal/session/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
@@ -50,6 +52,7 @@ func TestPlatformIntegration(t *testing.T) {
 	upstreamStore := upstreampg.New(database)
 	credentialStore := credentialpg.New(database)
 	bucketStore := bucketpg.New(database)
+	sessionStore := sessionpg.New(database)
 
 	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug())
 	if err != nil {
@@ -221,6 +224,75 @@ func TestPlatformIntegration(t *testing.T) {
 	}
 	if _, err := bucketStore.GetBucket(ctx, tenant.ID); !errors.Is(err, bucket.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound after delete, got %v", err)
+	}
+
+	// A browser session (internal/session) round-trips through the
+	// store, resolving to the live membership role rather than one
+	// cached at creation — see session.Store.Verify's doc.
+	plaintext, sess, err := sessionStore.Create(ctx, user.ID, tenant.ID, "test-agent", "127.0.0.1", time.Hour, time.Hour)
+	if err != nil {
+		t.Fatalf("session Create: %v", err)
+	}
+	if plaintext == "" || sess.UserID != user.ID || sess.TenantID != tenant.ID {
+		t.Fatalf("unexpected session: %+v", sess)
+	}
+	sessionPrincipal, err := sessionStore.Verify(ctx, plaintext)
+	if err != nil {
+		t.Fatalf("session Verify: %v", err)
+	}
+	if sessionPrincipal.TenantID != tenant.ID || sessionPrincipal.UserID != user.ID || sessionPrincipal.Role != tenancy.RoleAdmin {
+		t.Fatalf("unexpected session principal: %+v", sessionPrincipal)
+	}
+	if sessionPrincipal.OrganizationID != organization.ID {
+		t.Fatalf("expected session Verify to resolve OrganizationID via the tenants join, got %q, want %q", sessionPrincipal.OrganizationID, organization.ID)
+	}
+
+	// An idle-expired session (idleTimeout elapsed since last_seen_at)
+	// is invalid even though its absolute maxLifetime hasn't passed.
+	idlePlaintext, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "", "", time.Hour, time.Millisecond)
+	if err != nil {
+		t.Fatalf("session Create (idle): %v", err)
+	}
+	time.Sleep(10 * time.Millisecond)
+	if _, err := sessionStore.Verify(ctx, idlePlaintext); !errors.Is(err, session.ErrInvalidSession) {
+		t.Fatalf("expected ErrInvalidSession for an idle-expired session, got %v", err)
+	}
+
+	// An absolute-expired session (maxLifetime elapsed) is invalid
+	// regardless of idleTimeout.
+	expiredPlaintext, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "", "", -time.Minute, time.Hour)
+	if err != nil {
+		t.Fatalf("session Create (expired): %v", err)
+	}
+	if _, err := sessionStore.Verify(ctx, expiredPlaintext); !errors.Is(err, session.ErrInvalidSession) {
+		t.Fatalf("expected ErrInvalidSession for an absolute-expired session, got %v", err)
+	}
+
+	if err := sessionStore.Revoke(ctx, plaintext); err != nil {
+		t.Fatalf("session Revoke: %v", err)
+	}
+	if _, err := sessionStore.Verify(ctx, plaintext); !errors.Is(err, session.ErrInvalidSession) {
+		t.Fatalf("expected ErrInvalidSession after revoke, got %v", err)
+	}
+
+	// RevokeAllForUser ends every live session for that user — create
+	// two, then confirm both die together.
+	p1, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "", "", time.Hour, time.Hour)
+	if err != nil {
+		t.Fatalf("session Create (p1): %v", err)
+	}
+	p2, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "", "", time.Hour, time.Hour)
+	if err != nil {
+		t.Fatalf("session Create (p2): %v", err)
+	}
+	if err := sessionStore.RevokeAllForUser(ctx, user.ID); err != nil {
+		t.Fatalf("RevokeAllForUser: %v", err)
+	}
+	if _, err := sessionStore.Verify(ctx, p1); !errors.Is(err, session.ErrInvalidSession) {
+		t.Fatalf("expected p1 invalid after RevokeAllForUser, got %v", err)
+	}
+	if _, err := sessionStore.Verify(ctx, p2); !errors.Is(err, session.ErrInvalidSession) {
+		t.Fatalf("expected p2 invalid after RevokeAllForUser, got %v", err)
 	}
 
 	// Virtual Helm registries (helm_registries/manifest_tags/helm_charts)
