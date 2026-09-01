@@ -38,6 +38,22 @@ services:
       timeout: 5s
       retries: 10
 
+  # Backs enterprise/ratelimit/valkey, enterprise/quota, and
+  # enterprise/session/valkey's KURRA_TEST_VALKEY_ADDR-gated live tests
+  # — see the Docker Hub rate-limit design and
+  # the session auth design D2. Not started by `make dev-up` (kurra
+  # itself defaults to in-process/Postgres — see Config.OCIAddr's
+  # sibling doc comments); `make dev-valkey` starts it standalone.
+  valkey:
+    image: valkey/valkey:8
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
   # One-shot: creates the dev bucket internal/storage/s3's tests and
   # local KURRA_S3_* config point at, then exits.
   minio-init:
