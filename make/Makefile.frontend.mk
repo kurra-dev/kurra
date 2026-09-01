@@ -28,9 +28,11 @@ frontend-test: frontend-install ## Run web/'s Vitest suite
 	cd web && npm run test
 
 .PHONY: frontend-client-gen
-frontend-client-gen: ## Regenerate the typed API client from docs/openapi/swagger.yaml (placeholder)
-	@echo "frontend-client-gen: not yet implemented — see the frontend plan §6"
+frontend-client-gen: frontend-install ## Regenerate web/src/lib/api-schema.gen.ts from docs/openapi/swagger.yaml
+	@echo "==> Run 'make openapi-gen' first if docs/openapi might be stale (needs submodule-init + swag)"
+	cd web && npm run generate:api-schema
 
 .PHONY: frontend-e2e
-frontend-e2e: ## Run Playwright e2e tests against `make run` + `make frontend-dev` (placeholder)
-	@echo "frontend-e2e: not yet implemented — see the frontend plan §9"
+frontend-e2e: ## Run Playwright e2e tests — needs `make run` (KURRA_WEB_UI_ENABLED=true) and `make frontend-dev` (or the built dist) already up
+	cd web && npx playwright install --with-deps chromium
+	cd web && npm run e2e
