@@ -1,48 +1,90 @@
 import { Link } from "@tanstack/react-router";
 
-// Placeholder dashboard shell (sidebar + topbar) — mirrors Dashboard.dc.html's
-// layout/alignment, not its content. Real data wiring is Phase 1, blocked on
-// session auth landing (the frontend plan §8).
-const NAV_ITEMS = [
-  "Dashboard",
-  "Upstreams",
-  "Credentials",
-  "Tokens",
-  "Users",
-  "Usage",
-];
+import { useAuth } from "@/lib/auth";
+import { useUpstreams } from "@/lib/queries/upstreams";
+import { useTokens } from "@/lib/queries/tokens";
+import { useTenantUsage } from "@/lib/queries/usage";
+import { Card, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export function Dashboard() {
+  const { me } = useAuth();
+  const upstreams = useUpstreams(me.tenant.id);
+  const tokens = useTokens(me.tenant.id);
+  const usage = useTenantUsage(me.tenant.id);
+
+  const totalRequests = usage.data?.reduce((sum, c) => sum + c.request_count, 0) ?? 0;
+  const upstreamCount = upstreams.data?.length ?? 0;
+  const maxUpstreams = me.tenant.max_upstreams;
+  const pct = maxUpstreams > 0 ? Math.min(100, Math.round((upstreamCount / maxUpstreams) * 100)) : 0;
+
   return (
-    <div className="flex min-h-screen bg-bg text-text">
-      <aside className="flex w-[235px] shrink-0 flex-col border-r border-border-strong bg-surface">
-        <div className="flex h-9 items-center px-4 font-mono text-sm font-semibold">
-          kurra
-        </div>
-        <nav className="mt-4 flex flex-col gap-1 px-2">
-          {NAV_ITEMS.map((item) => (
-            <span
-              key={item}
-              className="rounded-[var(--radius)] px-3 py-2 text-sm text-text-muted hover:bg-surface-alt hover:text-text"
-            >
-              {item}
-            </span>
-          ))}
-        </nav>
-      </aside>
-      <div className="flex flex-1 flex-col">
-        <header className="flex h-9 items-center justify-end border-b border-border-strong bg-surface px-4 text-sm text-text-muted">
-          <Link to="/" className="hover:text-text">
-            Sign out
-          </Link>
-        </header>
-        <main className="flex-1 p-6">
-          <p className="text-sm text-text-muted">
-            Placeholder — real screens land once session auth and the
-            list-route backend gaps are closed (see the frontend plan §8).
-          </p>
-        </main>
+    <div>
+      <h1 className="mb-1 text-xl font-semibold">Dashboard</h1>
+      <p className="mb-6 text-sm text-text-muted">Overview for the {me.tenant.name} tenant.</p>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Upstreams configured"
+          value={upstreamCount}
+          loading={upstreams.isLoading}
+          link={{ to: "/upstreams", label: "View upstreams" }}
+        />
+        <StatCard
+          label="Active tokens"
+          value={tokens.data?.length ?? 0}
+          loading={tokens.isLoading}
+          link={{ to: "/tokens", label: "Manage tokens" }}
+        />
+        <StatCard
+          label="Total requests"
+          value={totalRequests.toLocaleString()}
+          loading={usage.isLoading}
+          link={{ to: "/usage", label: "View usage" }}
+        />
       </div>
+
+      {maxUpstreams > 0 && (
+        <Card className="mt-4">
+          <CardTitle className="text-xs uppercase tracking-wide text-text-muted">
+            Entitlement usage — upstreams
+          </CardTitle>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-sm">
+              {upstreamCount} of {maxUpstreams} upstreams used
+            </span>
+          </div>
+          <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-surface-alt">
+            <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
+          </div>
+        </Card>
+      )}
     </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  loading,
+  link,
+}: {
+  label: string;
+  value: number | string;
+  loading: boolean;
+  link: { to: "/upstreams" | "/tokens" | "/usage"; label: string };
+}) {
+  return (
+    <Card>
+      <div className="text-xs font-semibold uppercase tracking-wide text-text-muted">{label}</div>
+      {loading ? (
+        <Skeleton className="mt-2 h-8 w-16" />
+      ) : (
+        <div className="my-1.5 text-2xl font-bold">{value}</div>
+      )}
+      <Link to={link.to} className="text-sm text-accent hover:text-accent-hover hover:underline">
+        {link.label} →
+      </Link>
+    </Card>
   );
 }

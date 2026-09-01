@@ -1,0 +1,156 @@
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { useAuth } from "@/lib/auth";
+import { useBucket, usePutBucket, useDeleteBucket } from "@/lib/queries/bucket";
+import { APIError } from "@/lib/api";
+import { PageHeader } from "@/components/page-header";
+import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardTitle } from "@/components/ui/card";
+
+// Single-resource form (PUT, like Settings) — not wireframed (the design
+// canvas didn't draw this screen, though it's in every wireframe's nav)
+// so this follows the same field/a11y pattern AddUpstream.dc.html
+// worked out in full. See internal/api/bucket.go's putBucketHandler.
+export function BucketScreen() {
+  const { me } = useAuth();
+  const bucketQuery = useBucket(me.tenant.id);
+  const putBucket = usePutBucket(me.tenant.id);
+  const deleteBucket = useDeleteBucket(me.tenant.id);
+
+  const notConfigured = bucketQuery.error instanceof APIError && bucketQuery.error.status === 404;
+  const existing = bucketQuery.data;
+
+  const [bucket, setBucket] = useState("");
+  const [region, setRegion] = useState("us-east-1");
+  const [roleArn, setRoleArn] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const b = bucket || existing?.bucket || "";
+    const r = region || existing?.region || "";
+    const arn = roleArn || existing?.role_arn || "";
+    if (!b || !r || !arn.startsWith("arn:aws:iam::") || !arn.includes(":role/")) {
+      setError("Bucket, region, and a valid role_arn (arn:aws:iam::<account>:role/<name>) are all required.");
+      return;
+    }
+    putBucket.mutate(
+      { bucket: b, region: r, role_arn: arn },
+      {
+        onSuccess: () => toast.success("Bucket saved"),
+        onError: (err) => setError(err instanceof APIError ? err.message : "Couldn't save bucket."),
+      },
+    );
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Bucket"
+        subtitle="Bring your own S3 bucket for this tenant's cached blobs, via cross-account STS AssumeRole."
+      />
+
+      {bucketQuery.isLoading && <Skeleton className="h-52 w-full max-w-md" />}
+
+      <div className="grid max-w-3xl gap-6 sm:grid-cols-2">
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription role="alert">{error}</AlertDescription>
+            </Alert>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="bucket-name">
+              Bucket <span className="font-normal text-text-muted">Required</span>
+            </Label>
+            <Input
+              id="bucket-name"
+              defaultValue={existing?.bucket}
+              onChange={(e) => setBucket(e.target.value)}
+              placeholder="acme-kurra-cache"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bucket-region">
+              Region <span className="font-normal text-text-muted">Required</span>
+            </Label>
+            <Input
+              id="bucket-region"
+              defaultValue={existing?.region ?? region}
+              onChange={(e) => setRegion(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bucket-role-arn">
+              IAM role ARN <span className="font-normal text-text-muted">Required</span>
+            </Label>
+            <Input
+              id="bucket-role-arn"
+              defaultValue={existing?.role_arn}
+              onChange={(e) => setRoleArn(e.target.value)}
+              placeholder="arn:aws:iam::123456789012:role/kurra-cache"
+              aria-describedby="role-arn-hint"
+            />
+            <p id="role-arn-hint" className="text-xs text-text-muted">
+              A role in your own AWS account, created ahead of time — the trust policy below is what
+              it needs.
+            </p>
+          </div>
+          <div className="flex gap-2.5 pt-1">
+            <Button type="submit" disabled={putBucket.isPending}>
+              {putBucket.isPending ? "Saving…" : existing ? "Save" : "Configure bucket"}
+            </Button>
+            {existing && (
+              <ConfirmDeleteDialog
+                trigger={
+                  <Button type="button" variant="destructive">
+                    Remove bucket
+                  </Button>
+                }
+                title="Remove bucket configuration"
+                description={`This stops kurra from writing to "${existing.bucket}" — cached objects already there are untouched, but this tenant falls back to the deployment's default store.`}
+                confirmLabel="Remove"
+                pending={deleteBucket.isPending}
+                onConfirm={() =>
+                  deleteBucket.mutate(undefined, { onSuccess: () => toast.success("Bucket removed") })
+                }
+              />
+            )}
+          </div>
+        </form>
+
+        {existing && (
+          <div className="space-y-4">
+            <Card>
+              <CardTitle>Trust policy</CardTitle>
+              <p className="mb-2 text-xs text-text-muted">Paste as your role&apos;s trust policy.</p>
+              <pre className="max-h-40 overflow-auto rounded-[var(--radius)] bg-surface-alt p-3 font-mono text-xs">
+                {existing.trust_policy}
+              </pre>
+            </Card>
+            <Card>
+              <CardTitle>Bucket policy</CardTitle>
+              <p className="mb-2 text-xs text-text-muted">Paste as your bucket&apos;s own policy.</p>
+              <pre className="max-h-40 overflow-auto rounded-[var(--radius)] bg-surface-alt p-3 font-mono text-xs">
+                {existing.bucket_policy}
+              </pre>
+            </Card>
+          </div>
+        )}
+      </div>
+
+      {notConfigured && !bucketQuery.isLoading && (
+        <p className="mt-4 text-sm text-text-muted">
+          No bucket configured yet — this tenant is using the deployment&apos;s default blob store.
+        </p>
+      )}
+    </div>
+  );
+}

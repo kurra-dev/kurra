@@ -1,0 +1,156 @@
+// Typed fetch wrapper for kurra's /api/v1 admin API. Hand-written, not
+// generated — see the frontend plan §6 (a
+// documented follow-up, not done in this pass). Every response shape
+// here mirrors internal/api's handlers 1:1 — see ./types.ts.
+//
+// Always sends credentials so the session cookie (internal/session's
+// kurra_session) travels with every request, and the CSRF header
+// (session.CSRFHeaderName) on any state-changing verb — see
+// internal/api/auth_middleware.go's withAdminAuth and
+// the session auth design D4. A bearer-token caller wouldn't need
+// either, but the web console only ever authenticates via the session
+// cookie, never a token.
+import type {
+  Bucket,
+  Credential,
+  CredentialedEcosystem,
+  CredentialScheme,
+  Entitlements,
+  Me,
+  Role,
+  SettingsMap,
+  Token,
+  Upstream,
+  UsageCounters,
+} from "./types";
+
+const CSRF_HEADER = "X-Kurra-Session";
+
+// APIError mirrors internal/api/errors.go's APIError envelope — every
+// non-2xx response from /api/v1 shares this shape.
+export class APIError extends Error {
+  code: string;
+  status: number;
+  details?: { field: string; message: string }[];
+
+  constructor(status: number, code: string, message: string, details?: { field: string; message: string }[]) {
+    super(message);
+    this.name = "APIError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (STATE_CHANGING.has(method)) headers[CSRF_HEADER] = "1";
+
+  const res = await fetch(path, {
+    method,
+    headers,
+    credentials: "include",
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  if (res.status === 401) {
+    // The session is gone (never existed, expired, or was revoked
+    // elsewhere) — send the browser back to sign-in. A full navigation,
+    // not a router push: whatever client-side auth state exists is
+    // stale either way, simplest to just reload into the signed-out
+    // shell. See lib/auth.tsx.
+    if (window.location.pathname !== "/") {
+      window.location.href = "/";
+    }
+    throw new APIError(401, "unauthorized", "session expired");
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  const contentType = res.headers.get("content-type") ?? "";
+  const data = contentType.includes("application/json") ? await res.json() : undefined;
+
+  if (!res.ok) {
+    const err = data?.error;
+    throw new APIError(res.status, err?.code ?? "unknown", err?.message ?? res.statusText, err?.details);
+  }
+
+  return data as T;
+}
+
+// unwrap pulls the {"data": [...]} envelope every list endpoint in
+// internal/api/admin.go returns (gin.H{"data": ...}).
+function unwrap<T>(resp: { data: T }): T {
+  return resp.data;
+}
+
+export const api = {
+  me: () => request<Me>("GET", "/api/v1/me"),
+
+  tenants: {
+    users: (tenantID: string) =>
+      request<{ data: import("./types").TenantUser[] }>("GET", `/api/v1/tenants/${tenantID}/users`).then(unwrap),
+    createUser: (tenantID: string, email: string) =>
+      request<import("./types").TenantUser>("POST", `/api/v1/tenants/${tenantID}/users`, { email }),
+    setUserRole: (tenantID: string, userID: string, role: Role) =>
+      request<unknown>("PUT", `/api/v1/tenants/${tenantID}/users/${userID}/role`, { role }),
+    revokeUserSessions: (tenantID: string, userID: string) =>
+      request<void>("DELETE", `/api/v1/tenants/${tenantID}/users/${userID}/sessions`),
+
+    tokens: (tenantID: string) =>
+      request<{ data: Token[] }>("GET", `/api/v1/tenants/${tenantID}/tokens`).then(unwrap),
+    createToken: (tenantID: string, body: { name: string; role: Role; user_id?: string }) =>
+      request<Token>("POST", `/api/v1/tenants/${tenantID}/tokens`, body),
+    revokeToken: (tenantID: string, tokenID: string) =>
+      request<void>("DELETE", `/api/v1/tenants/${tenantID}/tokens/${tokenID}`),
+
+    upstreams: (tenantID: string) =>
+      request<{ data: Upstream[] }>("GET", `/api/v1/tenants/${tenantID}/upstreams`).then(unwrap),
+    createUpstream: (
+      tenantID: string,
+      body: { name: string; hostname: string; upstream_host: string; ecosystem: string },
+    ) => request<Upstream>("POST", `/api/v1/tenants/${tenantID}/upstreams`, body),
+    deleteUpstream: (tenantID: string, upstreamID: string) =>
+      request<void>("DELETE", `/api/v1/tenants/${tenantID}/upstreams/${upstreamID}`),
+
+    credentials: (tenantID: string) =>
+      request<{ data: Credential[] }>("GET", `/api/v1/tenants/${tenantID}/credentials`).then(unwrap),
+    createCredential: (
+      tenantID: string,
+      body: {
+        ecosystem: CredentialedEcosystem;
+        upstream_id?: string;
+        scheme: CredentialScheme;
+        username?: string;
+        secret: string;
+      },
+    ) => request<Credential>("POST", `/api/v1/tenants/${tenantID}/credentials`, body),
+    deleteCredential: (tenantID: string, credentialID: string) =>
+      request<void>("DELETE", `/api/v1/tenants/${tenantID}/credentials/${credentialID}`),
+
+    bucket: (tenantID: string) => request<Bucket>("GET", `/api/v1/tenants/${tenantID}/bucket`),
+    putBucket: (tenantID: string, body: { bucket: string; region: string; role_arn: string }) =>
+      request<Bucket>("PUT", `/api/v1/tenants/${tenantID}/bucket`, body),
+    deleteBucket: (tenantID: string) => request<void>("DELETE", `/api/v1/tenants/${tenantID}/bucket`),
+
+    usage: (tenantID: string) =>
+      request<{ data: UsageCounters[] }>("GET", `/api/v1/tenants/${tenantID}/usage`).then(unwrap),
+
+    settings: (tenantID: string) => request<SettingsMap>("GET", `/api/v1/tenants/${tenantID}/settings`),
+    putSettings: (tenantID: string, settings: SettingsMap) =>
+      request<void>("PUT", `/api/v1/tenants/${tenantID}/settings`, { settings }),
+  },
+
+  organizations: {
+    settings: (orgID: string) => request<SettingsMap>("GET", `/api/v1/organizations/${orgID}/settings`),
+    putSettings: (orgID: string, settings: SettingsMap) =>
+      request<void>("PUT", `/api/v1/organizations/${orgID}/settings`, { settings }),
+    entitlements: (orgID: string) =>
+      request<Entitlements>("GET", `/api/v1/organizations/${orgID}/entitlements`),
+  },
+};

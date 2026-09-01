@@ -11,8 +11,16 @@ const queryClient = new QueryClient();
 // Mirrors vite.config.ts's `base: "/app/"` — the Go binary go:embeds and
 // serves the built app under /app/*, so the router's basepath has to
 // match or every route 404s against the router (Vite still resolves
-// asset URLs fine either way).
-const router = createRouter({ routeTree, basepath: "/app" });
+// asset URLs fine either way). Every route below is authored relative to
+// this basepath (routes/index.tsx is "/", i.e. /app/ in the browser),
+// not prefixed with "app" itself.
+const router = createRouter({
+  routeTree,
+  basepath: "/app",
+  // Shared with every route's beforeLoad/loader — see
+  // routes/_authenticated.tsx, which is the one place this gets read.
+  context: { queryClient },
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

@@ -1,0 +1,140 @@
+// Types mirror internal/api's JSON response shapes 1:1 — hand-written,
+// not generated (see the frontend plan §6 for why codegen
+// off docs/openapi/swagger.yaml is a follow-up, not done here). Keep
+// these in sync with the Go structs they name in each comment.
+
+// tenancy.Role — note read_only uses an underscore, not a hyphen.
+export type Role = "admin" | "security_manager" | "member" | "read_only";
+
+export const ROLES: Role[] = ["admin", "security_manager", "member", "read_only"];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  admin: "Admin — full tenant config",
+  security_manager: "Security manager — reserved, no gated screens yet",
+  member: "Member — day-to-day use, can self-serve a token",
+  read_only: "Read-only — view everything, change nothing",
+};
+
+// api.meResponse
+export interface Me {
+  user_id: string;
+  role: Role;
+  tenant: { id: string; name: string; slug: string; max_upstreams: number };
+  organization: { id: string; name: string; slug: string };
+}
+
+// tenancy.Tenant
+export interface Tenant {
+  id: string;
+  organization_id: string;
+  name: string;
+  slug: string;
+  max_upstreams: number;
+  settings?: Record<string, unknown>;
+  created_at: string;
+}
+
+// api.tenantUserResponse (tenancy.User + resolved role)
+export interface TenantUser {
+  id: string;
+  tenant_id: string;
+  email: string;
+  created_at: string;
+  role: Role | "";
+}
+
+// auth.Token — plaintext is only ever present exactly once, on the
+// create response.
+export interface Token {
+  id: string;
+  tenant_id: string;
+  project_id?: string;
+  name: string;
+  role: Role;
+  plaintext?: string;
+  created_at: string;
+  last_used_at?: string;
+}
+
+// upstream.Upstream — ecosystem is always "docker" or "helm"; every
+// other ecosystem has a fixed public upstream, no row here. See
+// createUpstreamHandler's doc.
+export type OCIEcosystem = "docker" | "helm";
+
+export interface Upstream {
+  id: string;
+  tenant_id: string;
+  name: string;
+  hostname: string;
+  upstream_host: string;
+  ecosystem: OCIEcosystem;
+  created_at: string;
+}
+
+// credentialedEcosystems in internal/api/admin.go — every ecosystem a
+// Credential can apply to. Terraform is deliberately excluded.
+export type CredentialedEcosystem =
+  | "npm"
+  | "pypi"
+  | "nuget"
+  | "go"
+  | "cargo"
+  | "maven"
+  | "docker"
+  | "helm";
+
+export const CREDENTIALED_ECOSYSTEMS: CredentialedEcosystem[] = [
+  "npm",
+  "pypi",
+  "nuget",
+  "go",
+  "cargo",
+  "maven",
+  "docker",
+  "helm",
+];
+
+export type CredentialScheme = "bearer" | "basic" | "raw";
+
+// credential.Credential
+export interface Credential {
+  id: string;
+  tenant_id: string;
+  ecosystem: CredentialedEcosystem;
+  upstream_id?: string;
+  scheme: CredentialScheme;
+  username?: string;
+  created_at: string;
+}
+
+// bucketResponse (bucket.Bucket + the two IAM policy documents)
+export interface Bucket {
+  tenant_id: string;
+  bucket: string;
+  region: string;
+  role_arn: string;
+  external_id: string;
+  created_at: string;
+  trust_policy: string;
+  bucket_policy: string;
+}
+
+// usage.Counters
+export interface UsageCounters {
+  ecosystem: string;
+  request_count: number;
+  cache_hit_count: number;
+  bytes_served: number;
+}
+
+// entitlementsResponse
+export interface Entitlements {
+  max_tenants: number;
+  max_upstreams: number;
+  sso: boolean;
+  advanced_rbac: boolean;
+}
+
+// The map[string]any settings bag tenants/orgs both use — see
+// tenancy.EffectiveSettings.
+export type SettingsMap = Record<string, unknown>;

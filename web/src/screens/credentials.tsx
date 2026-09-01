@@ -1,0 +1,259 @@
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { useAuth } from "@/lib/auth";
+import { useCredentials, useCreateCredential, useDeleteCredential } from "@/lib/queries/credentials";
+import { useUpstreams } from "@/lib/queries/upstreams";
+import { APIError } from "@/lib/api";
+import { CREDENTIALED_ECOSYSTEMS, type CredentialedEcosystem, type CredentialScheme } from "@/lib/types";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
+import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import {
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+
+const OCI_ECOSYSTEMS = new Set<CredentialedEcosystem>(["docker", "helm"]);
+
+export function Credentials() {
+  const { me } = useAuth();
+  const credentials = useCredentials(me.tenant.id);
+  const upstreams = useUpstreams(me.tenant.id);
+  const deleteCredential = useDeleteCredential(me.tenant.id);
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  const upstreamByID = new Map((upstreams.data ?? []).map((u) => [u.id, u]));
+
+  return (
+    <div>
+      <PageHeader
+        title="Credentials"
+        subtitle="Secrets used to authenticate to upstream registries. Values are never shown again after creation."
+        action={
+          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+            <DialogTrigger asChild>
+              <Button>+ Add credential</Button>
+            </DialogTrigger>
+            <AddCredentialDialog tenantID={me.tenant.id} onDone={() => setDialogOpen(false)} />
+          </Dialog>
+        }
+      />
+
+      {credentials.isLoading && <Skeleton className="h-40 w-full" />}
+
+      {credentials.data && credentials.data.length === 0 && (
+        <EmptyState
+          title="No credentials configured yet"
+          description="Every upstream fetch goes out anonymous until a credential is attached — needed for private or rate-limited registries."
+        />
+      )}
+
+      {credentials.data && credentials.data.length > 0 && (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Ecosystem</TableHead>
+              <TableHead>Scheme</TableHead>
+              <TableHead>Attached upstream</TableHead>
+              <TableHead>
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {credentials.data.map((cred) => (
+              <TableRow key={cred.id}>
+                <TableCell>
+                  <Badge>{cred.ecosystem}</Badge>
+                </TableCell>
+                <TableCell>{cred.scheme}{cred.username ? ` — ${cred.username}` : ""}</TableCell>
+                <TableCell className="font-mono text-xs text-text-muted">
+                  {cred.upstream_id ? (upstreamByID.get(cred.upstream_id)?.hostname ?? cred.upstream_id) : "—"}
+                </TableCell>
+                <TableCell className="text-right">
+                  <ConfirmDeleteDialog
+                    trigger={
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        aria-label={`Revoke ${cred.ecosystem} credential`}
+                      >
+                        Revoke
+                      </Button>
+                    }
+                    title="Revoke credential"
+                    description={`This permanently revokes the ${cred.ecosystem} credential. Any fetch that relied on it falls back to anonymous, or starts failing if the upstream requires auth.`}
+                    confirmLabel="Revoke"
+                    pending={deleteCredential.isPending}
+                    onConfirm={() =>
+                      deleteCredential.mutate(cred.id, {
+                        onSuccess: () => toast.success("Credential revoked"),
+                        onError: (err) => toast.error(`Couldn't revoke credential: ${(err as Error).message}`),
+                      })
+                    }
+                  />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </div>
+  );
+}
+
+function AddCredentialDialog({ tenantID, onDone }: { tenantID: string; onDone: () => void }) {
+  const createCredential = useCreateCredential(tenantID);
+  const upstreams = useUpstreams(tenantID);
+
+  const [ecosystem, setEcosystem] = useState<CredentialedEcosystem>("npm");
+  const [upstreamID, setUpstreamID] = useState("");
+  const [scheme, setScheme] = useState<CredentialScheme>("bearer");
+  const [username, setUsername] = useState("");
+  const [secret, setSecret] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const needsUpstream = OCI_ECOSYSTEMS.has(ecosystem);
+  const ociUpstreams = (upstreams.data ?? []).filter((u) => u.ecosystem === ecosystem);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!secret) {
+      setError("Secret is required.");
+      return;
+    }
+    if (needsUpstream && !upstreamID) {
+      setError(`Pick which ${ecosystem} upstream this credential applies to.`);
+      return;
+    }
+    createCredential.mutate(
+      {
+        ecosystem,
+        upstream_id: needsUpstream ? upstreamID : undefined,
+        scheme,
+        username: scheme === "basic" ? username : undefined,
+        secret,
+      },
+      {
+        onSuccess: () => {
+          toast.success("Credential added");
+          onDone();
+        },
+        onError: (err) => setError(err instanceof APIError ? err.message : "Couldn't add credential."),
+      },
+    );
+  }
+
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>Add credential</DialogTitle>
+        <DialogDescription>Never shown again after creation.</DialogDescription>
+      </DialogHeader>
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription role="alert">{error}</AlertDescription>
+          </Alert>
+        )}
+
+        <div className="space-y-1.5">
+          <Label htmlFor="cred-eco">Ecosystem</Label>
+          <Select
+            value={ecosystem}
+            onValueChange={(v) => {
+              setEcosystem(v as CredentialedEcosystem);
+              setUpstreamID("");
+            }}
+          >
+            <SelectTrigger id="cred-eco">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CREDENTIALED_ECOSYSTEMS.map((eco) => (
+                <SelectItem key={eco} value={eco}>
+                  {eco}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {needsUpstream && (
+          <div className="space-y-1.5">
+            <Label htmlFor="cred-upstream">
+              Upstream <span className="font-normal text-text-muted">Required</span>
+            </Label>
+            <Select value={upstreamID} onValueChange={setUpstreamID}>
+              <SelectTrigger id="cred-upstream">
+                <SelectValue placeholder={ociUpstreams.length ? "Select an upstream…" : "No upstreams yet"} />
+              </SelectTrigger>
+              <SelectContent>
+                {ociUpstreams.map((u) => (
+                  <SelectItem key={u.id} value={u.id}>
+                    {u.hostname}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        <div className="space-y-1.5">
+          <Label htmlFor="cred-scheme">Scheme</Label>
+          <Select value={scheme} onValueChange={(v) => setScheme(v as CredentialScheme)}>
+            <SelectTrigger id="cred-scheme">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="bearer">Bearer token</SelectItem>
+              <SelectItem value="basic">Basic auth</SelectItem>
+              <SelectItem value="raw">Raw (unprefixed) — Cargo's convention</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {scheme === "basic" && (
+          <div className="space-y-1.5">
+            <Label htmlFor="cred-username">Username</Label>
+            <Input id="cred-username" value={username} onChange={(e) => setUsername(e.target.value)} />
+          </div>
+        )}
+
+        <div className="space-y-1.5">
+          <Label htmlFor="cred-secret">
+            Secret <span className="font-normal text-text-muted">Required</span>
+          </Label>
+          <Input
+            id="cred-secret"
+            type="password"
+            value={secret}
+            onChange={(e) => setSecret(e.target.value)}
+            autoComplete="off"
+          />
+        </div>
+
+        <DialogFooter>
+          <Button type="submit" disabled={createCredential.isPending}>
+            {createCredential.isPending ? "Adding…" : "Add credential"}
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  );
+}

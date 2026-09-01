@@ -19,6 +19,11 @@
   --accent: #00686a; /* functional cyan: 6.59:1 on --bg */
   --accent-hover: #005153;
   --accent-decorative: #00a8a9; /* exact brand cyan — decorative/glow only */
+  /* accent-soft: a hover/active surface (nav item, menu item, table row),
+   * not a functional-contrast token — text on top of it stays --text/
+   * --text-muted, already validated against --surface/--surface-alt, which
+   * this sits between. Same formula the wireframes use for .nav-item.active. */
+  --accent-soft: color-mix(in oklch, var(--accent-decorative) 10%, var(--surface));
   --danger: #cc272e;
   --success: #258651;
   --radius: 10px;
@@ -36,6 +41,8 @@
   --primary-foreground: #04060e;
   --accent: #00a8a9; /* already AA in dark mode, no split needed */
   --accent-hover: #00c9c9;
+  --accent-decorative: #00a8a9;
+  --accent-soft: color-mix(in oklch, var(--accent-decorative) 20%, var(--surface));
   --danger: #e85854;
   --success: oklch(68% 0.13 155);
 }
@@ -53,6 +60,8 @@
     --primary-foreground: #04060e;
     --accent: #00a8a9;
     --accent-hover: #00c9c9;
+    --accent-decorative: #00a8a9;
+    --accent-soft: color-mix(in oklch, var(--accent-decorative) 20%, var(--surface));
     --danger: #e85854;
     --success: oklch(68% 0.13 155);
   }
@@ -70,6 +79,8 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
+  --color-accent-decorative: var(--accent-decorative);
+  --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
   --color-success: var(--success);
   --radius-DEFAULT: var(--radius);
