@@ -87,6 +87,9 @@ type fakeStore struct{}
 func (fakeStore) GetIdentity(ctx context.Context, externalSubject string) (Identity, error) {
 	return Identity{}, ErrNotFound
 }
+func (fakeStore) GetIdentityByUserID(ctx context.Context, tenancyUserID string) (Identity, error) {
+	return Identity{}, ErrNotFound
+}
 func (fakeStore) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string, profile Profile) (Identity, error) {
 	return Identity{ExternalSubject: externalSubject, TenancyUserID: tenancyUserID, ExternalLogin: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL}, nil
 }
@@ -227,6 +230,12 @@ type profileStore struct {
 
 func (s *profileStore) GetIdentity(ctx context.Context, externalSubject string) (Identity, error) {
 	if s.identity == nil {
+		return Identity{}, ErrNotFound
+	}
+	return *s.identity, nil
+}
+func (s *profileStore) GetIdentityByUserID(ctx context.Context, tenancyUserID string) (Identity, error) {
+	if s.identity == nil || s.identity.TenancyUserID != tenancyUserID {
 		return Identity{}, ErrNotFound
 	}
 	return *s.identity, nil

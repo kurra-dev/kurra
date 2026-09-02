@@ -5,7 +5,7 @@ import { ChevronDown, Github, Menu, Moon, Sun, X } from "lucide-react";
 
 import { useAuth, signOut } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { SwitcherDialog } from "@/components/switcher-dialog";
 
@@ -43,7 +43,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { me } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const queryClient = useQueryClient();
-  const initials = (me.user_id || me.tenant.name).slice(0, 2).toUpperCase();
+  // user_id is a UUID, never a meaningful display source — prefer the
+  // resolved display name/login (see api.Deps.Profile), falling back to
+  // the tenant name only when neither is on file (e.g. a machine token).
+  const initials = (me.name || me.login || me.tenant.name)
+    .slice(0, 2)
+    .toUpperCase();
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
 
@@ -208,7 +213,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <SwitcherDialog open={switcherOpen} onOpenChange={setSwitcherOpen} />
           <div className="flex shrink-0 items-center gap-3">
-            <Avatar title={`${me.user_id || "you"} — ${me.role}`}>
+            <Avatar title={`${me.name || me.login || me.user_id} — ${me.role}`}>
+              {me.avatar_url && <AvatarImage src={me.avatar_url} alt="" />}
               <AvatarFallback>{initials}</AvatarFallback>
             </Avatar>
             <Button

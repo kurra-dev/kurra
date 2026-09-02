@@ -3,6 +3,9 @@
 package main
 
 import (
+	"context"
+	"errors"
+
 	"github.com/gin-gonic/gin"
 	"github.com/uptrace/bun"
 
@@ -49,4 +52,27 @@ func newSSOExtension(cfg config.Config, database *bun.DB, sessions session.Store
 	return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 		sso.RegisterRoutes(engine, admin, h, baseURL)
 	}
+}
+
+// newSSOProfileResolver wires up api.Deps.Profile's enterprise SSO
+// half — see the OSS-tagged twin of this file, and
+// newGitHubProfileResolver's doc for why this doesn't gate on whether
+// any sso.Connection is actually configured: the sso_identities table
+// (and so a row to look up) can still hold rows from before a
+// connection was deleted, or simply exist with none configured yet.
+func newSSOProfileResolver(database *bun.DB) api.ProfileResolver {
+	return ssoProfileResolver{store: ssopg.New(database)}
+}
+
+type ssoProfileResolver struct{ store sso.Store }
+
+func (r ssoProfileResolver) ResolveProfile(ctx context.Context, userID string) (api.Profile, bool, error) {
+	identity, err := r.store.GetIdentityByUserID(ctx, userID)
+	if errors.Is(err, sso.ErrNotFound) {
+		return api.Profile{}, false, nil
+	}
+	if err != nil {
+		return api.Profile{}, false, err
+	}
+	return api.Profile{Login: identity.ExternalLogin, Name: identity.Name, AvatarURL: identity.AvatarURL}, true, nil
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -27,6 +28,15 @@ type meResponse struct {
 	Role         string         `json:"role"`
 	Tenant       meTenant       `json:"tenant"`
 	Organization meOrganization `json:"organization"`
+
+	// Login/Name/AvatarURL are display-only, resolved via deps.Profile —
+	// see Deps.Profile's doc. Omitted entirely for a principal no
+	// resolver knows (a machine token, or Profile unset), not just
+	// empty strings — the web console treats their absence as "fall
+	// back to initials," not "an account with a blank name."
+	Login     string `json:"login,omitempty"`
+	Name      string `json:"name,omitempty"`
+	AvatarURL string `json:"avatar_url,omitempty"`
 }
 
 // meHandler serves GET /api/v1/me: the caller's own identity — no
@@ -62,6 +72,19 @@ func meHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		// Best-effort: a profile-resolution failure is cosmetic, never
+		// worth failing the whole /me call over — this is the one route
+		// every authenticated principal needs just to render at all.
+		var profile Profile
+		if deps.Profile != nil {
+			p, ok, err := deps.Profile.ResolveProfile(ctx, principal.UserID)
+			if err != nil {
+				slog.WarnContext(ctx, "resolving display profile failed", "user_id", principal.UserID, "error", err)
+			} else if ok {
+				profile = p
+			}
+		}
+
 		c.JSON(http.StatusOK, meResponse{
 			UserID: principal.UserID,
 			Role:   string(principal.Role),
@@ -71,6 +94,9 @@ func meHandler(deps Deps) gin.HandlerFunc {
 				Name: organization.Name,
 				Slug: organization.Slug,
 			},
+			Login:     profile.Login,
+			Name:      profile.Name,
+			AvatarURL: profile.AvatarURL,
 		})
 	}
 }

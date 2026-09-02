@@ -59,6 +59,18 @@ func (s *Store) GetIdentity(ctx context.Context, externalSubject string) (github
 	return row.toDomain(), nil
 }
 
+func (s *Store) GetIdentityByUserID(ctx context.Context, tenancyUserID string) (githubauth.Identity, error) {
+	row := new(dbIdentity)
+	err := s.db.NewSelect().Model(row).Where("tenancy_user_id = ?", tenancyUserID).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return githubauth.Identity{}, githubauth.ErrNotFound
+	}
+	if err != nil {
+		return githubauth.Identity{}, err
+	}
+	return row.toDomain(), nil
+}
+
 func (s *Store) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string, profile githubauth.Profile) (githubauth.Identity, error) {
 	row := &dbIdentity{
 		ExternalSubject: externalSubject,

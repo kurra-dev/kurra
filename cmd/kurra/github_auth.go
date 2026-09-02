@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/githubauth"
@@ -58,6 +61,29 @@ func newGitHubAuthExtension(cfg config.Config, baseURL string, database *bun.DB,
 		Sessions: sessions,
 		Audit:    auditLogger,
 	}
+}
+
+// newGitHubProfileResolver wires up api.Deps.Profile's GitHub half —
+// unlike newGitHubAuthExtension above, this is never nil: the
+// github_identities table (and so a row to look up) can exist
+// regardless of whether GitHub login is currently configured/enabled,
+// so this doesn't gate on ghConfig.Enabled() the way the login flow
+// itself does.
+func newGitHubProfileResolver(database *bun.DB) api.ProfileResolver {
+	return githubProfileResolver{store: githubauthpg.New(database)}
+}
+
+type githubProfileResolver struct{ store githubauth.Store }
+
+func (r githubProfileResolver) ResolveProfile(ctx context.Context, userID string) (api.Profile, bool, error) {
+	identity, err := r.store.GetIdentityByUserID(ctx, userID)
+	if errors.Is(err, githubauth.ErrNotFound) {
+		return api.Profile{}, false, nil
+	}
+	if err != nil {
+		return api.Profile{}, false, err
+	}
+	return api.Profile{Login: identity.ExternalLogin, Name: identity.Name, AvatarURL: identity.AvatarURL}, true, nil
 }
 
 // resolveBaseURL is this instance's own externally-reachable base URL,

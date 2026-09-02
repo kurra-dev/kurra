@@ -89,6 +89,13 @@ type Profile struct {
 // every login.
 type Store interface {
 	GetIdentity(ctx context.Context, externalSubject string) (Identity, error)
+	// GetIdentityByUserID is GetIdentity's reverse lookup — subject to
+	// tenancy.User's identity row rather than the other way round. Used
+	// only for display (see internal/api.Deps.Profile), never for
+	// provisioning or auth: a tenancy.User could in principle have no
+	// GitHub identity at all (a token-only account), so ErrNotFound here
+	// is an ordinary outcome, not a data-integrity concern.
+	GetIdentityByUserID(ctx context.Context, tenancyUserID string) (Identity, error)
 	CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string, profile Profile) (Identity, error)
 	// UpdateProfile refreshes a returning identity's display metadata —
 	// called on every login, not just first provisioning, since a

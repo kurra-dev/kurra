@@ -33,6 +33,13 @@ export interface Me {
   role: Role;
   tenant: { id: string; name: string; slug: string; max_upstreams: number };
   organization: { id: string; name: string; slug: string };
+  // Display-only, resolved from whichever login mechanism provisioned
+  // this user (GitHub OAuth, enterprise SSO) — see api.Deps.Profile.
+  // Absent (not just "") for a principal with no login on file, e.g. a
+  // machine token — fall back to initials in that case.
+  login?: string;
+  name?: string;
+  avatar_url?: string;
 }
 
 // tenancy.Tenant

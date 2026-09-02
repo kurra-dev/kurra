@@ -75,6 +75,47 @@ type UpstreamAccessChecker interface {
 	Allowed(ctx context.Context, upstreamID string, principal auth.Principal, remoteIP net.IP) (bool, error)
 }
 
+// Profile is optional display metadata about a signed-in principal —
+// GitHub's login/name/avatar_url, or an enterprise SSO connection's
+// OIDC/SAML equivalent (see internal/githubauth.Profile,
+// enterprise/sso.Profile) — never authoritative for anything but
+// meHandler's response. A user provisioned by a token, not a login, has
+// none of these on file.
+type Profile struct {
+	Login     string
+	Name      string
+	AvatarURL string
+}
+
+// ProfileResolver looks up userID's display Profile, if the login
+// mechanism it backs provisioned that user at all — see Deps.Profile.
+type ProfileResolver interface {
+	ResolveProfile(ctx context.Context, userID string) (Profile, bool, error)
+}
+
+// ProfileResolvers tries each Resolver in turn, returning the first hit.
+// A user is provisioned by exactly one login mechanism, so this is
+// "find the one that knows them," not a blend — see cmd/kurra's wiring
+// of Deps.Profile, which chains GitHub's resolver with enterprise SSO's.
+// A nil entry (the OSS build's SSO resolver) is skipped, not called.
+type ProfileResolvers []ProfileResolver
+
+func (rs ProfileResolvers) ResolveProfile(ctx context.Context, userID string) (Profile, bool, error) {
+	for _, r := range rs {
+		if r == nil {
+			continue
+		}
+		p, ok, err := r.ResolveProfile(ctx, userID)
+		if err != nil {
+			return Profile{}, false, err
+		}
+		if ok {
+			return p, true, nil
+		}
+	}
+	return Profile{}, false, nil
+}
+
 // Deps holds every dependency the API layer routes requests to.
 type Deps struct {
 	Registry    *registry.Manager
@@ -178,6 +219,12 @@ type Deps struct {
 	// implementation is an enterprise-only capability — see
 	// OrgAccessChecker's doc.
 	OrgAccess OrgAccessChecker
+
+	// Profile optionally resolves a signed-in principal's display
+	// metadata (avatar, name, login handle) for meHandler — see
+	// ProfileResolver's doc. nil means meResponse just omits those
+	// fields, same as a resolver that found nothing.
+	Profile ProfileResolver
 
 	// WebUI, if non-nil, is the built web console's dist/ contents (see
 	// web/embed.go) — served at /dashboard/* by registerSPARoutes. nil

@@ -23,3 +23,10 @@ import (
 func newSSOExtension(cfg config.Config, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, entitlementChecker entitlement.Checker, auditLogger *audit.Logger, baseURL string) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 	return nil
 }
+
+// newSSOProfileResolver is nil in the OSS build — see the
+// enterprise-tagged twin of this file, and newGitHubProfileResolver's
+// doc for why the GitHub half of api.Deps.Profile has no such split.
+func newSSOProfileResolver(database *bun.DB) api.ProfileResolver {
+	return nil
+}
