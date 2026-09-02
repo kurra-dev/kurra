@@ -37,12 +37,13 @@ const navLinkActiveClass =
 
 // No org switcher, no tenant switcher — see docs/design/
 // the frontend plan scope notes: both are marked
-// "proposed, no backend" in the functional design itself; the switcher
-// dialog and Package browser nav item below are previews, not wired to
-// real list-orgs/list-packages routes that don't exist. The topbar
-// still shows the org/tenant name as static/clickable text rather than
-// a functioning cross-tenant switch, matching the IA's "skip switcher
-// chrome" rule for a single-tenant user.
+// "proposed, no backend" in the functional design itself, and the
+// switcher dialog below is still a preview, not wired to a real
+// list-orgs route that doesn't exist. The topbar still shows the org/
+// tenant name as static/clickable text rather than a functioning
+// cross-tenant switch, matching the IA's "skip switcher chrome" rule for
+// a single-tenant user. Package browser (below) is no longer part of
+// that list — it's backed by a real search/detail API now.
 //
 // Below the `lg` breakpoint the sidebar becomes an off-canvas drawer
 // (hamburger-triggered) instead of a fixed column — see
@@ -119,10 +120,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Link
           to="/packages"
           onClick={() => setNavOpen(false)}
-          className={`${navLinkClass} border-dashed italic`}
-          activeProps={{
-            className: `${navLinkActiveClass} border-dashed italic`,
-          }}
+          className={navLinkClass}
+          activeProps={{ className: navLinkActiveClass }}
         >
           Package browser
         </Link>

@@ -11,11 +11,16 @@
 // either, but the web console only ever authenticates via the session
 // cookie, never a token.
 import type {
+  ArtifactDetail,
+  ArtifactSummary,
   Bucket,
   Credential,
   CredentialedEcosystem,
   CredentialScheme,
   Entitlements,
+  GovernanceDecision,
+  GovernanceOverride,
+  ListArtifactsMeta,
   Me,
   OrgMembership,
   OrgRole,
@@ -247,6 +252,78 @@ export const api = {
       request<void>("PUT", `/api/v1/tenants/${tenantID}/settings`, {
         settings,
       }),
+
+    // Search over what's actually cached — see internal/api/artifacts.go.
+    // Cursor-paginated (contributing/api.md §9); the envelope's `meta`
+    // is returned as-is, not unwrapped, since callers need has_more/
+    // next_cursor alongside data.
+    artifacts: (
+      tenantID: string,
+      params: { ecosystem?: string; name?: string; cursor?: string },
+    ) => {
+      const q = new URLSearchParams();
+      if (params.ecosystem) q.set("ecosystem", params.ecosystem);
+      if (params.name) q.set("name", params.name);
+      if (params.cursor) q.set("cursor", params.cursor);
+      const qs = q.toString();
+      return request<{ data: ArtifactSummary[]; meta: ListArtifactsMeta }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/artifacts${qs ? `?${qs}` : ""}`,
+      );
+    },
+    // ecosystem/name/version/path are query parameters, not path
+    // segments — see lookupArtifactHandler's doc comment for why (a
+    // name/path can itself contain "/").
+    artifactLookup: (
+      tenantID: string,
+      params: { ecosystem: string; name: string; version: string; path?: string },
+    ) => {
+      const q = new URLSearchParams({
+        ecosystem: params.ecosystem,
+        name: params.name,
+        version: params.version,
+      });
+      if (params.path) q.set("path", params.path);
+      return request<ArtifactDetail>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/artifacts/lookup?${q.toString()}`,
+      );
+    },
+
+    // Enterprise-only — manual artifact block/quarantine overrides (see
+    // enterprise/artifactgovernance/routes.go). Same posture as
+    // organizations.memberships/ssoConnections above: called
+    // unconditionally, only ever reached on a licensed enterprise build
+    // — see EnterprisePanel, which gates the UI these back.
+    setArtifactGovernance: (
+      tenantID: string,
+      body: {
+        ecosystem: string;
+        name: string;
+        version?: string;
+        decision: GovernanceDecision;
+        reason?: string;
+      },
+    ) =>
+      request<GovernanceOverride>(
+        "POST",
+        `/api/v1/tenants/${tenantID}/artifacts/governance`,
+        body,
+      ),
+    clearArtifactGovernance: (
+      tenantID: string,
+      params: { ecosystem: string; name: string; version?: string },
+    ) => {
+      const q = new URLSearchParams({
+        ecosystem: params.ecosystem,
+        name: params.name,
+      });
+      if (params.version) q.set("version", params.version);
+      return request<void>(
+        "DELETE",
+        `/api/v1/tenants/${tenantID}/artifacts/governance?${q.toString()}`,
+      );
+    },
   },
 
   organizations: {
