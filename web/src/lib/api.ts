@@ -38,7 +38,7 @@ const CSRF_HEADER = "X-Kurra-Session";
 // which 401s for every genuinely signed-out visitor — that has to be a
 // no-op here, not another navigation away from the page already
 // rendering the fix for it.
-const SIGN_IN_PATH = "/dashboard/";
+export const SIGN_IN_PATH = "/dashboard/";
 
 // APIError mirrors internal/api/errors.go's APIError envelope — every
 // non-2xx response from /api/v1 shares this shape.

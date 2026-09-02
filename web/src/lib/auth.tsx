@@ -5,7 +5,7 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 
-import { api } from "./api";
+import { api, SIGN_IN_PATH } from "./api";
 import type { Me } from "./types";
 
 // meQueryKey is shared with anything that needs to invalidate identity
@@ -67,6 +67,6 @@ export async function signOut(queryClient: ReturnType<typeof useQueryClient>) {
     });
   } finally {
     queryClient.removeQueries({ queryKey: meQueryKey });
-    window.location.href = "/";
+    window.location.href = SIGN_IN_PATH;
   }
 }

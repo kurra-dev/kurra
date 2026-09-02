@@ -25,7 +25,7 @@ export function SignIn({ next }: SignInProps) {
     <main className="flex min-h-screen items-center justify-center bg-bg px-4">
       <div className="w-full max-w-sm rounded-[var(--radius)] border border-border bg-surface p-8 shadow-sm">
         <div className="mb-6 font-mono text-lg font-semibold tracking-tight text-text">
-          kurra
+          Kurra
         </div>
         <p className="mb-6 text-sm text-text-muted">
           Access your organization&apos;s caching gateway.

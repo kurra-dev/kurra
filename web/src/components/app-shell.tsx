@@ -1,7 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Github, Menu, Moon, Sun, X } from "lucide-react";
+import {
+  BookOpen,
+  ChevronDown,
+  Github,
+  Menu,
+  Moon,
+  Sun,
+  X,
+} from "lucide-react";
 
 import { useAuth, signOut } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
@@ -137,6 +145,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Moon className="h-4 w-4" aria-hidden="true" />
           )}
         </button>
+        <a
+          href="/docs"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="API docs"
+          title="API docs"
+          className="flex items-center justify-center rounded-[var(--radius)] border border-border bg-surface-alt p-2.5 text-text-muted hover:bg-surface hover:text-text"
+        >
+          <BookOpen className="h-4 w-4" aria-hidden="true" />
+        </a>
         <a
           href="https://github.com/kurra-dev/kurra"
           target="_blank"
