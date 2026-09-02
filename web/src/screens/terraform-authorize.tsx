@@ -53,7 +53,9 @@ export function TerraformAuthorize({
     } catch (err) {
       setPending(false);
       setError(
-        err instanceof APIError ? err.message : "Something went wrong — try again.",
+        err instanceof APIError
+          ? err.message
+          : "Something went wrong — try again.",
       );
     }
   }
@@ -62,25 +64,23 @@ export function TerraformAuthorize({
     <main className="flex min-h-screen items-center justify-center bg-bg px-4">
       <div className="w-full max-w-sm rounded-[var(--radius)] border border-border bg-surface p-8 shadow-sm">
         <div className="mb-6 font-mono text-lg font-semibold tracking-tight text-text">
-          kurra
+          Kurra
         </div>
         <h1 className="mb-3 text-lg font-semibold text-text">
           Authorize the Terraform CLI
         </h1>
         {missingField ? (
           <p className="text-sm text-danger">
-            This link is missing required parameters — go back to your
-            terminal and re-run <code>terraform login</code>.
+            This link is missing required parameters — go back to your terminal
+            and re-run <code>terraform login</code>.
           </p>
         ) : (
           <>
             <p className="mb-6 text-sm text-text-muted">
-              A CLI on this machine (client &quot;{search.client_id}&quot;)
-              is requesting a kurra access token, signed in to{" "}
-              <span className="font-semibold text-text">
-                {me.tenant.name}
-              </span>
-              .
+              A CLI on this machine is requesting a Kurra access token, signed
+              in to the{" "}
+              <span className="font-semibold text-text">{me.tenant.name}</span>{" "}
+              tenant.
             </p>
             {error && (
               <p className="mb-4 text-sm font-semibold text-danger">{error}</p>
@@ -93,9 +93,9 @@ export function TerraformAuthorize({
               {pending ? "Authorizing…" : "Authorize"}
             </Button>
             <p className="mt-4 text-xs leading-relaxed text-text-muted">
-              The token issued to the CLI carries the same tenant/role as
-              your current session — a new, separately revocable
-              credential, never your session cookie itself.
+              The token issued to the CLI carries the same tenant and role
+              permissoins as your current session via a new, separately
+              revocable credential, never your session cookie itself.
             </p>
           </>
         )}

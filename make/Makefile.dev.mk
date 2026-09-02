@@ -96,3 +96,15 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 .PHONY: dev-down
 dev-down: ## Stop the full local dev stack (docker compose down — keeps volumes, so fixtures/data persist)
 	docker compose -f deploy/docker-compose.dev.yml down
+
+.PHONY: dev-restart
+dev-restart: ## Rebuild + restart just the kurra container (e.g. after web/ or Go changes) — skips dev-up's fixture seeding, needs the rest of the stack already up
+	docker compose -f deploy/docker-compose.dev.yml up -d --build kurra
+	@echo "==> Waiting for kurra's :8080 listener"
+	@for i in $$(seq 1 60); do \
+		curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 && break; \
+		sleep 1; \
+	done
+	@curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 || { \
+		echo "kurra's :8080 listener never became healthy — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2; exit 1; }
+	@echo "==> Restarted. Web UI: https://localhost:8080/dashboard/"

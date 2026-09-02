@@ -38,7 +38,7 @@ export function NotFound() {
               <path d="m21 7-9-5-9 5" />
             </svg>
           </span>
-          kurra
+          KURRA
         </div>
         <div className="mb-1 font-mono text-4xl font-bold text-text">404</div>
         <h1 className="mb-2 text-base font-semibold text-text">
@@ -49,7 +49,7 @@ export function NotFound() {
           existed.
         </p>
         <Button asChild className="w-full">
-          <Link to="/">Back to kurra</Link>
+          <Link to="/">Back to Kurra</Link>
         </Button>
       </div>
     </main>

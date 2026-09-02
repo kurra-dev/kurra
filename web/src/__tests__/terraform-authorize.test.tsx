@@ -60,7 +60,9 @@ describe("TerraformAuthorize", () => {
     render(
       <TerraformAuthorize me={mockMe} search={{ ...search, state: "" }} />,
     );
-    expect(screen.getByText(/missing required parameters/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/missing required parameters/i),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /authorize/i }),
     ).not.toBeInTheDocument();

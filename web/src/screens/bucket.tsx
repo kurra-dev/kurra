@@ -133,7 +133,7 @@ export function BucketScreen() {
                   </Button>
                 }
                 title="Remove bucket configuration"
-                description={`This stops kurra from writing to "${existing.bucket}" — cached objects already there are untouched, but this tenant falls back to the deployment's default store.`}
+                description={`This stops Kurra from writing to "${existing.bucket}" — cached objects already there are untouched, but this tenant falls back to the deployment's default store.`}
                 confirmLabel="Remove"
                 pending={deleteBucket.isPending}
                 onConfirm={() =>

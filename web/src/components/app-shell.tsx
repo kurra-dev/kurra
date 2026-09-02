@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Menu, X } from "lucide-react";
+import { ChevronDown, Github, Menu, Moon, Sun, X } from "lucide-react";
 
 import { useAuth, signOut } from "@/lib/auth";
+import { useTheme } from "@/lib/theme";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { SwitcherDialog } from "@/components/switcher-dialog";
@@ -40,6 +41,7 @@ const navLinkActiveClass =
 // the functional design §4's responsive principle.
 export function AppShell({ children }: { children: ReactNode }) {
   const { me } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const queryClient = useQueryClient();
   const initials = (me.user_id || me.tenant.name).slice(0, 2).toUpperCase();
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -77,7 +79,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <path d="m21 7-9-5-9 5" />
           </svg>
         </span>
-        kurra
+        KURRA
       </div>
       <nav className="flex flex-col gap-1 px-2" aria-label="Main">
         {NAV_ITEMS.map((item) => (
@@ -112,10 +114,34 @@ export function AppShell({ children }: { children: ReactNode }) {
           Package browser
         </Link>
       </nav>
-      <div className="mx-4 mt-auto rounded-[var(--radius)] border border-border bg-surface-alt px-3 py-2.5 text-xs leading-relaxed text-text-muted">
-        {me.organization.name}
-        <br />
-        <span className="font-semibold text-text">{me.tenant.name}</span> tenant
+      <div className="mx-4 mt-auto flex items-center gap-2">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={
+            theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+          }
+          title={
+            theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+          }
+          className="flex items-center justify-center rounded-[var(--radius)] border border-border bg-surface-alt p-2.5 text-text-muted hover:bg-surface hover:text-text"
+        >
+          {theme === "dark" ? (
+            <Sun className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <Moon className="h-4 w-4" aria-hidden="true" />
+          )}
+        </button>
+        <a
+          href="https://github.com/kurra-dev/kurra"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Kurra on GitHub"
+          title="Kurra on GitHub"
+          className="flex items-center justify-center rounded-[var(--radius)] border border-border bg-surface-alt p-2.5 text-text-muted hover:bg-surface hover:text-text"
+        >
+          <Github className="h-4 w-4" aria-hidden="true" />
+        </a>
       </div>
     </>
   );
