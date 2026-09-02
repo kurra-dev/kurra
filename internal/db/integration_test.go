@@ -15,6 +15,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/credential"
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/githubauth"
+	githubauthpg "github.com/kurra-dev/kurra/internal/githubauth/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/session"
 	sessionpg "github.com/kurra-dev/kurra/internal/session/postgres"
@@ -293,6 +295,32 @@ func TestPlatformIntegration(t *testing.T) {
 	}
 	if _, err := sessionStore.Verify(ctx, p2); !errors.Is(err, session.ErrInvalidSession) {
 		t.Fatalf("expected p2 invalid after RevokeAllForUser, got %v", err)
+	}
+
+	// A GitHub identity (internal/githubauth) round-trips through the
+	// store: first login creates it with the profile fetched from
+	// GET /user, a later login (a renamed handle, say) refreshes it via
+	// UpdateProfile rather than leaving the row stale.
+	githubStore := githubauthpg.New(database)
+	if _, err := githubStore.GetIdentity(ctx, "42"); !errors.Is(err, githubauth.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound before any GitHub login, got %v", err)
+	}
+	ghIdentity, err := githubStore.CreateIdentity(ctx, "42", user.ID, githubauth.Profile{Login: "octocat", Name: "The Octocat", AvatarURL: "https://example.com/a.png"})
+	if err != nil {
+		t.Fatalf("github CreateIdentity: %v", err)
+	}
+	if ghIdentity.ExternalLogin != "octocat" || ghIdentity.Name != "The Octocat" || ghIdentity.AvatarURL != "https://example.com/a.png" {
+		t.Fatalf("unexpected created github identity: %+v", ghIdentity)
+	}
+	if err := githubStore.UpdateProfile(ctx, "42", githubauth.Profile{Login: "octocat-renamed", Name: "The Octocat", AvatarURL: "https://example.com/a.png"}); err != nil {
+		t.Fatalf("github UpdateProfile: %v", err)
+	}
+	ghIdentity, err = githubStore.GetIdentity(ctx, "42")
+	if err != nil {
+		t.Fatalf("github GetIdentity (after update): %v", err)
+	}
+	if ghIdentity.ExternalLogin != "octocat-renamed" || ghIdentity.TenancyUserID != user.ID {
+		t.Fatalf("expected refreshed login to persist, got %+v", ghIdentity)
 	}
 
 	// Virtual Helm registries (helm_registries/manifest_tags/helm_charts)
