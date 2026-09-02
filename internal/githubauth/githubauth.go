@@ -63,10 +63,25 @@ var ErrNotFound = errors.New("githubauth: not found")
 // Identity maps one GitHub account (by its stable numeric user ID, not
 // its login — a GitHub login/username can be renamed, the ID never
 // changes) to the tenancy.User provisioned for it on first login.
+// ExternalLogin/Name/AvatarURL are a display-only snapshot, refreshed on
+// every login (see provision) — they exist for showing a human a name
+// instead of a UUID (audit log, web console), never as a lookup key.
 type Identity struct {
 	ExternalSubject string // GitHub's numeric user id, decimal string
+	ExternalLogin   string // GitHub handle, e.g. "octocat" — renameable, display only
+	Name            string
+	AvatarURL       string
 	TenancyUserID   string
 	CreatedAt       time.Time
+}
+
+// Profile is the human-readable account metadata fetchIdentity pulls off
+// GET /user, kept separate from the stable ExternalSubject/email that
+// drive provisioning.
+type Profile struct {
+	Login     string
+	Name      string
+	AvatarURL string
 }
 
 // Store persists the identity mapping so a returning GitHub account
@@ -74,7 +89,11 @@ type Identity struct {
 // every login.
 type Store interface {
 	GetIdentity(ctx context.Context, externalSubject string) (Identity, error)
-	CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string) (Identity, error)
+	CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string, profile Profile) (Identity, error)
+	// UpdateProfile refreshes a returning identity's display metadata —
+	// called on every login, not just first provisioning, since a
+	// GitHub login/name/avatar can all change after the row is created.
+	UpdateProfile(ctx context.Context, externalSubject string, profile Profile) error
 }
 
 // Config configures kurra's one deployment-wide GitHub OAuth App — see
@@ -279,18 +298,18 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 			return
 		}
 
-		subject, email, err := h.fetchIdentity(ctx, accessToken)
+		subject, email, profile, err := h.fetchIdentity(ctx, accessToken)
 		if err != nil {
 			c.String(http.StatusBadGateway, "fetching github identity failed: %v", err)
 			return
 		}
 
-		userID, err := h.provision(ctx, subject, email)
+		userID, err := h.provision(ctx, subject, email, profile)
 		if err != nil {
 			c.String(http.StatusInternalServerError, "provisioning failed: %v", err)
 			return
 		}
-		h.signIn(c, userID, next)
+		h.signIn(c, userID, profile, next)
 	}
 }
 
@@ -341,10 +360,15 @@ func (h *Handler) exchangeCode(ctx context.Context, code string) (string, error)
 
 // githubUser is the subset of GET /user this needs. Email is a pointer:
 // GitHub sends JSON null, not "", when the account's email is private —
-// fetchIdentity falls back to /user/emails in that case.
+// fetchIdentity falls back to /user/emails in that case. Login/Name/
+// AvatarURL feed Profile; a null "name" (GitHub allows an account to
+// have none) just decodes to "", same as any other unset display field.
 type githubUser struct {
-	ID    int64   `json:"id"`
-	Email *string `json:"email"`
+	ID        int64   `json:"id"`
+	Login     string  `json:"login"`
+	Name      string  `json:"name"`
+	AvatarURL string  `json:"avatar_url"`
+	Email     *string `json:"email"`
 }
 
 // githubEmail is one entry of GET /user/emails.
@@ -355,41 +379,45 @@ type githubEmail struct {
 }
 
 // fetchIdentity calls the GitHub API as accessToken's account, returning
-// its stable numeric ID (as a string) and best-effort email — falling
-// back to /user/emails, then to "" (an account that releases neither can
+// its stable numeric ID (as a string), best-effort email — falling back
+// to /user/emails, then to "" (an account that releases neither can
 // still log in; it just won't have a human-readable email on file,
 // matching enterprise/sso's OIDC posture for an IdP that omits the email
-// claim).
-func (h *Handler) fetchIdentity(ctx context.Context, accessToken string) (subject, email string, err error) {
+// claim) — and its display Profile (login/name/avatar), which is never
+// GitHub-permission-gated, so it's always populated from the /user
+// response above.
+func (h *Handler) fetchIdentity(ctx context.Context, accessToken string) (subject, email string, profile Profile, err error) {
 	var user githubUser
 	if err := h.githubGet(ctx, accessToken, "https://api.github.com/user", &user); err != nil {
-		return "", "", err
+		return "", "", Profile{}, err
 	}
 	if user.ID == 0 {
-		return "", "", errors.New("github user response had no id")
+		return "", "", Profile{}, errors.New("github user response had no id")
 	}
 	subject = strconv.FormatInt(user.ID, 10)
+	profile = Profile{Login: user.Login, Name: user.Name, AvatarURL: user.AvatarURL}
+
 	if user.Email != nil && *user.Email != "" {
-		return subject, *user.Email, nil
+		return subject, *user.Email, profile, nil
 	}
 
 	var emails []githubEmail
 	if err := h.githubGet(ctx, accessToken, "https://api.github.com/user/emails", &emails); err != nil {
 		// user:email scope not granted, or the call otherwise failed —
 		// not fatal, this account just logs in with no email on file.
-		return subject, "", nil
+		return subject, "", profile, nil
 	}
 	for _, e := range emails {
 		if e.Primary && e.Verified {
-			return subject, e.Email, nil
+			return subject, e.Email, profile, nil
 		}
 	}
 	for _, e := range emails {
 		if e.Verified {
-			return subject, e.Email, nil
+			return subject, e.Email, profile, nil
 		}
 	}
-	return subject, "", nil
+	return subject, "", profile, nil
 }
 
 func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out any) error {
@@ -417,13 +445,20 @@ func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out
 // provision resolves subject+email to the tenancy.User to sign in as,
 // provisioning a new User + Membership + Identity on first login into
 // Config.DefaultTenantID/DefaultRole. Subsequent logins from the same
-// GitHub account reuse the existing user. Mirrors
+// GitHub account reuse the existing user, with profile refreshed against
+// this login's latest fetchIdentity result — a returning account's
+// login/name/avatar can have changed since the identity row was created.
+// A refresh failure isn't fatal to the login: it just means this session
+// carries stale display metadata until the next successful one. Mirrors
 // enterprise/sso.Handler.provision — see its doc for the same
 // one-fixed-role rationale.
-func (h *Handler) provision(ctx context.Context, subject, email string) (userID string, err error) {
+func (h *Handler) provision(ctx context.Context, subject, email string, profile Profile) (userID string, err error) {
 	identity, err := h.Store.GetIdentity(ctx, subject)
 	switch {
 	case err == nil:
+		if err := h.Store.UpdateProfile(ctx, subject, profile); err != nil {
+			slog.WarnContext(ctx, "refreshing github profile metadata failed", "external_subject", subject, "error", err)
+		}
 		return identity.TenancyUserID, nil
 	case errors.Is(err, ErrNotFound):
 		user, err := h.Tenancy.CreateUser(ctx, h.Config.DefaultTenantID, email)
@@ -433,7 +468,7 @@ func (h *Handler) provision(ctx context.Context, subject, email string) (userID 
 		if _, err := h.Tenancy.AddMembership(ctx, user.ID, h.Config.DefaultTenantID, h.Config.DefaultRole); err != nil {
 			return "", err
 		}
-		if _, err := h.Store.CreateIdentity(ctx, subject, user.ID); err != nil {
+		if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, profile); err != nil {
 			return "", err
 		}
 		return user.ID, nil
@@ -458,7 +493,9 @@ const postLoginRedirectPath = "/dashboard/"
 // postLoginRedirectPath — how a visitor who arrived here mid-login for
 // something other than the dashboard (today, just terraform_oauth.go's
 // login.v1 bridge) ends up back where they started, now signed in.
-func (h *Handler) signIn(c *gin.Context, userID, redirectPath string) {
+// profile is used only to put a human-readable handle in the audit
+// record instead of a bare userID.
+func (h *Handler) signIn(c *gin.Context, userID string, profile Profile, redirectPath string) {
 	ctx := c.Request.Context()
 
 	// An organization can override the configured session lifetimes via
@@ -489,7 +526,11 @@ func (h *Handler) signIn(c *gin.Context, userID, redirectPath string) {
 	c.SetCookie(session.CookieName, plaintext, maxAge, "/", "", true, true)
 
 	if h.Audit != nil {
-		h.Audit.Record(ctx, audit.Event{Actor: userID, Action: "session.create", Detail: "github login"})
+		detail := "github login"
+		if profile.Login != "" {
+			detail = "github login: " + profile.Login
+		}
+		h.Audit.Record(ctx, audit.Event{Actor: userID, Action: "session.create", Detail: detail})
 	}
 
 	target := postLoginRedirectPath

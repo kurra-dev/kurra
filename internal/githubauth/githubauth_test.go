@@ -87,8 +87,11 @@ type fakeStore struct{}
 func (fakeStore) GetIdentity(ctx context.Context, externalSubject string) (Identity, error) {
 	return Identity{}, ErrNotFound
 }
-func (fakeStore) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string) (Identity, error) {
-	return Identity{ExternalSubject: externalSubject, TenancyUserID: tenancyUserID}, nil
+func (fakeStore) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string, profile Profile) (Identity, error) {
+	return Identity{ExternalSubject: externalSubject, TenancyUserID: tenancyUserID, ExternalLogin: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL}, nil
+}
+func (fakeStore) UpdateProfile(ctx context.Context, externalSubject string, profile Profile) error {
+	return nil
 }
 
 // fakeTenancy is a minimal tenancy.Store — enough for provision() to
@@ -210,6 +213,96 @@ func TestCallbackHandler_RedirectsToNextAfterSignIn(t *testing.T) {
 	loc := rec.Header().Get("Location")
 	if loc != "/oauth/terraform/authz?state=xyz" {
 		t.Fatalf("redirect = %q, want the preserved next path", loc)
+	}
+}
+
+// profileStore is a stateful githubauth.Store — unlike fakeStore, it
+// actually remembers the identity it creates, so a second CallbackHandler
+// call in the same test hits the GetIdentity-succeeds branch of
+// provision() and exercises UpdateProfile.
+type profileStore struct {
+	identity *Identity
+	updates  []Profile
+}
+
+func (s *profileStore) GetIdentity(ctx context.Context, externalSubject string) (Identity, error) {
+	if s.identity == nil {
+		return Identity{}, ErrNotFound
+	}
+	return *s.identity, nil
+}
+
+func (s *profileStore) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string, profile Profile) (Identity, error) {
+	id := Identity{ExternalSubject: externalSubject, TenancyUserID: tenancyUserID, ExternalLogin: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL}
+	s.identity = &id
+	return id, nil
+}
+
+func (s *profileStore) UpdateProfile(ctx context.Context, externalSubject string, profile Profile) error {
+	s.updates = append(s.updates, profile)
+	s.identity.ExternalLogin, s.identity.Name, s.identity.AvatarURL = profile.Login, profile.Name, profile.AvatarURL
+	return nil
+}
+
+// TestCallbackHandler_CapturesAndRefreshesProfile checks that a first
+// login captures GitHub's login/name/avatar_url onto a new Identity, and
+// that a later login from the same account — even one whose GitHub
+// handle has since been renamed — refreshes the existing row via
+// UpdateProfile rather than leaving it stale.
+func TestCallbackHandler_CapturesAndRefreshesProfile(t *testing.T) {
+	login := "octocat"
+	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/login/oauth/access_token":
+			_ = json.NewEncoder(w).Encode(githubTokenResponse{AccessToken: "gh-token"}) //nolint:gosec // test fixture, not a real credential
+		case "/user":
+			_ = json.NewEncoder(w).Encode(githubUser{ID: 42, Login: login, Name: "The Octocat", AvatarURL: "https://example.com/a.png", Email: strPtr("person@example.com")})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer github.Close()
+
+	store := &profileStore{}
+	h := &Handler{
+		Store:    store,
+		Tenancy:  fakeTenancy{},
+		Org:      fakeOrg{},
+		Sessions: fakeSessions{},
+		Config: Config{
+			ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1",
+			SessionMaxLifetime: time.Hour, SessionIdleTimeout: time.Hour,
+		},
+	}
+	h.httpClient = githubTestClient(github.URL)
+
+	login2 := func() {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/oauth/github/callback?code=abc&state=the-state", nil)
+		req.AddCookie(&http.Cookie{Name: oauthStateCookie, Value: "the-state"}) //nolint:gosec
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = req
+		h.CallbackHandler()(c)
+		if rec.Code != http.StatusFound {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+	}
+
+	login2()
+	if store.identity == nil || store.identity.ExternalLogin != "octocat" {
+		t.Fatalf("first login: identity = %+v, want login %q captured on create", store.identity, "octocat")
+	}
+	if len(store.updates) != 0 {
+		t.Fatalf("first login: UpdateProfile called %d times, want 0 — first login creates, it doesn't update", len(store.updates))
+	}
+
+	login = "octocat-renamed" // simulate a GitHub handle rename between logins
+	login2()
+	if len(store.updates) != 1 || store.updates[0].Login != "octocat-renamed" {
+		t.Fatalf("second login: updates = %+v, want one update carrying the renamed login", store.updates)
+	}
+	if store.identity.ExternalLogin != "octocat-renamed" {
+		t.Fatalf("second login: identity.ExternalLogin = %q, want refreshed to %q", store.identity.ExternalLogin, "octocat-renamed")
 	}
 }
 

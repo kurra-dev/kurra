@@ -16,6 +16,9 @@ type dbIdentity struct {
 	bun.BaseModel `bun:"table:github_identities,alias:gi"`
 
 	ExternalSubject string    `bun:"external_subject,pk"`
+	ExternalLogin   string    `bun:"external_login,notnull"`
+	Name            string    `bun:"name,notnull"`
+	AvatarURL       string    `bun:"avatar_url,notnull"`
 	TenancyUserID   string    `bun:"tenancy_user_id,notnull"`
 	CreatedAt       time.Time `bun:"created_at,notnull,default:now()"`
 }
@@ -23,6 +26,9 @@ type dbIdentity struct {
 func (i dbIdentity) toDomain() githubauth.Identity {
 	return githubauth.Identity{
 		ExternalSubject: i.ExternalSubject,
+		ExternalLogin:   i.ExternalLogin,
+		Name:            i.Name,
+		AvatarURL:       i.AvatarURL,
 		TenancyUserID:   i.TenancyUserID,
 		CreatedAt:       i.CreatedAt,
 	}
@@ -53,12 +59,28 @@ func (s *Store) GetIdentity(ctx context.Context, externalSubject string) (github
 	return row.toDomain(), nil
 }
 
-func (s *Store) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string) (githubauth.Identity, error) {
-	row := &dbIdentity{ExternalSubject: externalSubject, TenancyUserID: tenancyUserID}
+func (s *Store) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string, profile githubauth.Profile) (githubauth.Identity, error) {
+	row := &dbIdentity{
+		ExternalSubject: externalSubject,
+		TenancyUserID:   tenancyUserID,
+		ExternalLogin:   profile.Login,
+		Name:            profile.Name,
+		AvatarURL:       profile.AvatarURL,
+	}
 	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 		return githubauth.Identity{}, err
 	}
 	return row.toDomain(), nil
+}
+
+func (s *Store) UpdateProfile(ctx context.Context, externalSubject string, profile githubauth.Profile) error {
+	_, err := s.db.NewUpdate().Model((*dbIdentity)(nil)).
+		Set("external_login = ?", profile.Login).
+		Set("name = ?", profile.Name).
+		Set("avatar_url = ?", profile.AvatarURL).
+		Where("external_subject = ?", externalSubject).
+		Exec(ctx)
+	return err
 }
 
 var _ githubauth.Store = (*Store)(nil)
