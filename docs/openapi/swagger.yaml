@@ -1,5 +1,36 @@
 basePath: /
 definitions:
+  enterprise_artifactgovernance.overrideResponse:
+    properties:
+      decision:
+        type: string
+      ecosystem:
+        type: string
+      name:
+        type: string
+      reason:
+        type: string
+      set_at:
+        type: string
+      set_by:
+        type: string
+      version:
+        type: string
+    type: object
+  enterprise_artifactgovernance.setOverrideRequest:
+    properties:
+      decision:
+        type: string
+      ecosystem:
+        type: string
+      name:
+        type: string
+      reason:
+        type: string
+      version:
+        description: '"" = every version'
+        type: string
+    type: object
   enterprise_helmvirtual.createHelmRegistryRequest:
     properties:
       hostname:
@@ -11,7 +42,7 @@ definitions:
     properties:
       classic_url:
         type: string
-      createdAt:
+      created_at:
         type: string
       hostname:
         description: the full hostname clients connect to; unique across both this
@@ -23,17 +54,109 @@ definitions:
         type: string
       oci_url:
         type: string
-      tenantID:
+      tenant_id:
+        type: string
+    type: object
+  enterprise_orgrbac.Membership:
+    properties:
+      created_at:
+        type: string
+      organization_id:
+        type: string
+      role:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.OrgRole'
+      user_id:
+        type: string
+    type: object
+  enterprise_orgrbac.addMembershipRequest:
+    properties:
+      role:
+        type: string
+      user_id:
+        type: string
+    type: object
+  enterprise_sso.connectionResponse:
+    properties:
+      created_at:
+        type: string
+      default_role:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Role'
+      default_tenant_id:
+        type: string
+      id:
+        type: string
+      oidc_client_id:
+        type: string
+      oidc_issuer:
+        type: string
+      organization_id:
+        type: string
+      protocol:
+        type: string
+      saml_idp_cert_pem:
+        type: string
+      saml_idp_entity_id:
+        type: string
+      saml_idp_sso_url:
+        type: string
+      saml_sp_entity_id:
+        type: string
+    type: object
+  enterprise_sso.createConnectionRequest:
+    properties:
+      default_role:
+        type: string
+      default_tenant_id:
+        type: string
+      oidc_client_id:
+        type: string
+      oidc_client_secret:
+        type: string
+      oidc_issuer:
+        type: string
+      protocol:
+        type: string
+      saml_idp_cert_pem:
+        type: string
+      saml_idp_entity_id:
+        type: string
+      saml_idp_sso_url:
+        type: string
+      saml_sp_entity_id:
+        type: string
+    type: object
+  enterprise_upstreamaccess.AllowlistEntry:
+    properties:
+      cidr:
+        type: string
+      upstream_id:
+        type: string
+    type: object
+  enterprise_upstreamaccess.TokenScope:
+    properties:
+      token_id:
+        type: string
+      upstream_id:
+        type: string
+    type: object
+  enterprise_upstreamaccess.addAllowlistEntryRequest:
+    properties:
+      cidr:
+        type: string
+    type: object
+  enterprise_upstreamaccess.addTokenScopeRequest:
+    properties:
+      token_id:
         type: string
     type: object
   github_com_kurra-dev_kurra_enterprise_helmchart.Chart:
     properties:
-      appVersion:
+      app_version:
         type: string
-      contentDigest:
+      content_digest:
         description: sha256 of the chart .tgz bytes; also its blob storage key
         type: string
-      createdAt:
+      created_at:
         type: string
       description:
         type: string
@@ -44,14 +167,31 @@ definitions:
         type: object
       name:
         type: string
-      registryID:
+      registry_id:
         type: string
-      sizeBytes:
-        format: int64
+      size_bytes:
         type: integer
-      updatedAt:
+      updated_at:
         type: string
       version:
+        type: string
+    type: object
+  github_com_kurra-dev_kurra_internal_api.APIError:
+    properties:
+      code:
+        type: string
+      details:
+        items:
+          $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.FieldError'
+        type: array
+      message:
+        type: string
+    type: object
+  github_com_kurra-dev_kurra_internal_api.FieldError:
+    properties:
+      field:
+        type: string
+      message:
         type: string
     type: object
   github_com_kurra-dev_kurra_internal_auth.Token:
@@ -118,6 +258,16 @@ definitions:
       user_id:
         type: string
     type: object
+  github_com_kurra-dev_kurra_internal_tenancy.OrgRole:
+    enum:
+    - owner
+    - auditor
+    - member
+    type: string
+    x-enum-varnames:
+    - OrgRoleOwner
+    - OrgRoleAuditor
+    - OrgRoleMember
   github_com_kurra-dev_kurra_internal_tenancy.Project:
     properties:
       created_at:
@@ -221,6 +371,52 @@ definitions:
       message:
         type: string
     type: object
+  internal_api.artifactDetail:
+    properties:
+      attestations:
+        $ref: '#/definitions/internal_api.notAvailable'
+      cached_at:
+        type: string
+      checksums:
+        $ref: '#/definitions/internal_api.checksums'
+      download_count:
+        type: integer
+      ecosystem:
+        type: string
+      governance:
+        $ref: '#/definitions/internal_api.governanceStatus'
+      last_accessed_at:
+        type: string
+      name:
+        type: string
+      path:
+        type: string
+      size_bytes:
+        type: integer
+      version:
+        type: string
+      vulnerabilities:
+        $ref: '#/definitions/internal_api.notAvailable'
+    type: object
+  internal_api.artifactSummary:
+    properties:
+      cached_at:
+        type: string
+      download_count:
+        type: integer
+      ecosystem:
+        type: string
+      last_accessed_at:
+        type: string
+      name:
+        type: string
+      path:
+        type: string
+      size_bytes:
+        type: integer
+      version:
+        type: string
+    type: object
   internal_api.bucketResponse:
     properties:
       bucket:
@@ -241,6 +437,15 @@ definitions:
         type: string
       trust_policy:
         description: paste as RoleARN's trust policy
+        type: string
+    type: object
+  internal_api.checksums:
+    properties:
+      sha1:
+        type: string
+      sha256:
+        type: string
+      sri:
         type: string
     type: object
   internal_api.createCredentialRequest:
@@ -323,6 +528,22 @@ definitions:
       sso:
         type: boolean
     type: object
+  internal_api.governanceStatus:
+    properties:
+      decision:
+        type: string
+      reasons:
+        items:
+          type: string
+        type: array
+    type: object
+  internal_api.listArtifactsMeta:
+    properties:
+      has_more:
+        type: boolean
+      next_cursor:
+        type: string
+    type: object
   internal_api.meOrganization:
     properties:
       id:
@@ -334,6 +555,18 @@ definitions:
     type: object
   internal_api.meResponse:
     properties:
+      avatar_url:
+        type: string
+      login:
+        description: |-
+          Login/Name/AvatarURL are display-only, resolved via deps.Profile —
+          see Deps.Profile's doc. Omitted entirely for a principal no
+          resolver knows (a machine token, or Profile unset), not just
+          empty strings — the web console treats their absence as "fall
+          back to initials," not "an account with a blank name."
+        type: string
+      name:
+        type: string
       organization:
         $ref: '#/definitions/internal_api.meOrganization'
       role:
@@ -352,6 +585,13 @@ definitions:
       name:
         type: string
       slug:
+        type: string
+    type: object
+  internal_api.notAvailable:
+    properties:
+      reason:
+        type: string
+      status:
         type: string
     type: object
   internal_api.putBucketRequest:
@@ -467,6 +707,102 @@ paths:
       summary: Get an organization's entitlements
       tags:
       - admin
+  /api/v1/organizations/{org_id}/memberships:
+    get:
+      description: Requires OrgRoleOwner on org_id (licensed) or org membership (OSS
+        default).
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/enterprise_orgrbac.Membership'
+                type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List org memberships
+      tags:
+      - admin
+      - enterprise
+    post:
+      description: Requires OrgRoleOwner on org_id (licensed) or org membership (OSS
+        default).
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: User ID/role
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/enterprise_orgrbac.addMembershipRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/enterprise_orgrbac.Membership'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "422":
+          description: 'validation_error: bad role'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Add an org membership
+      tags:
+      - admin
+      - enterprise
+  /api/v1/organizations/{org_id}/memberships/{user_id}:
+    delete:
+      description: Requires OrgRoleOwner on org_id (licensed) or org membership (OSS
+        default).
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: User ID
+        in: path
+        name: user_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Remove an org membership
+      tags:
+      - admin
+      - enterprise
   /api/v1/organizations/{org_id}/settings:
     get:
       description: Requires RoleReadOnly on org_id.
@@ -521,6 +857,101 @@ paths:
       summary: Set organization settings
       tags:
       - admin
+  /api/v1/organizations/{org_id}/sso-connections:
+    get:
+      description: Requires RoleAdmin on org_id. Secrets are never included.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/enterprise_sso.connectionResponse'
+                type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List SSO connections
+      tags:
+      - admin
+      - enterprise
+    post:
+      description: |-
+        Requires RoleAdmin on org_id. The client secret is write-only — never
+        echoed back, here or by GET; the response is metadata only.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection config
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/enterprise_sso.createConnectionRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/enterprise_sso.connectionResponse'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "422":
+          description: 'validation_error: bad protocol or default_role'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Create an SSO connection
+      tags:
+      - admin
+      - enterprise
+  /api/v1/organizations/{org_id}/sso-connections/{connection_id}:
+    delete:
+      description: Requires RoleAdmin on org_id.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Delete an SSO connection
+      tags:
+      - admin
+      - enterprise
   /api/v1/organizations/{org_id}/tenants:
     post:
       description: |-
@@ -558,6 +989,218 @@ paths:
       security:
       - BearerAuth: []
       summary: Create a tenant
+      tags:
+      - admin
+  /api/v1/tenants/{tenant_id}/artifacts:
+    get:
+      description: Requires RoleReadOnly on tenant_id. Cursor-paginated — see contributing/api.md
+        §9.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Filter by ecosystem
+        in: query
+        name: ecosystem
+        type: string
+      - description: Filter by name (substring match)
+        in: query
+        name: name
+        type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/internal_api.artifactSummary'
+                type: array
+              meta:
+                $ref: '#/definitions/internal_api.listArtifactsMeta'
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Search cached artifacts
+      tags:
+      - admin
+  /api/v1/tenants/{tenant_id}/artifacts/governance:
+    delete:
+      description: Requires RoleAdmin on tenant_id. ecosystem/name/version are query
+        parameters — see lookupArtifactHandler's identical reasoning in the kurra
+        repo for why (names/paths can contain "/"). version omitted clears the whole-name
+        override, not any version-specific one underneath it.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Ecosystem
+        in: query
+        name: ecosystem
+        required: true
+        type: string
+      - description: Package name
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: Version — omitted clears the whole-name override
+        in: query
+        name: version
+        type: string
+      responses:
+        "204":
+          description: no body
+        "400":
+          description: 'bad_request: missing ecosystem/name'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Clear an artifact's governance override
+      tags:
+      - admin
+      - enterprise
+    get:
+      description: Requires RoleAdmin on tenant_id.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/enterprise_artifactgovernance.overrideResponse'
+                type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List an tenant's artifact governance overrides
+      tags:
+      - admin
+      - enterprise
+    post:
+      description: Requires RoleAdmin on tenant_id. decision is "block" (blacklist
+        — permanent deny) or "quarantine" (isolate — deny pending review); re-setting
+        an existing override replaces it.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Override
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/enterprise_artifactgovernance.setOverrideRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/enterprise_artifactgovernance.overrideResponse'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "422":
+          description: 'validation_error: missing ecosystem/name, or an invalid decision'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Blacklist or isolate an artifact
+      tags:
+      - admin
+      - enterprise
+  /api/v1/tenants/{tenant_id}/artifacts/lookup:
+    get:
+      description: Requires RoleReadOnly on tenant_id. ecosystem/name/version/path
+        are query parameters, not path segments — an artifact's name/path can itself
+        contain "/" (scoped npm names, Maven groupId:artifactId, arbitrary upstream
+        paths), which a URL-encoded path segment can't carry reliably through net/http's
+        router. See enterprise/upstreamaccess/routes.go's identical reasoning for
+        CIDR.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Ecosystem
+        in: query
+        name: ecosystem
+        required: true
+        type: string
+      - description: Package name
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: Version
+        in: query
+        name: version
+        required: true
+        type: string
+      - description: Remaining upstream-specific path
+        in: query
+        name: path
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.artifactDetail'
+        "400":
+          description: 'bad_request: missing ecosystem/name/version'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Look up one cached artifact's details
       tags:
       - admin
   /api/v1/tenants/{tenant_id}/bucket:
@@ -758,18 +1401,22 @@ paths:
         "200":
           description: OK
           schema:
-            items:
-              $ref: '#/definitions/enterprise_helmvirtual.helmRegistryResponse'
-            type: array
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/enterprise_helmvirtual.helmRegistryResponse'
+                type: array
+            type: object
         "500":
-          description: list helm registries failed
+          description: internal_error
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
       security:
       - BearerAuth: []
       summary: List Helm registries
       tags:
       - admin
+      - enterprise
     post:
       description: |-
         Requires RoleAdmin on tenant_id. Counts against the tenant's shared
@@ -792,27 +1439,33 @@ paths:
           schema:
             $ref: '#/definitions/enterprise_helmvirtual.helmRegistryResponse'
         "400":
-          description: invalid request body or bad hostname
+          description: 'bad_request: malformed body'
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
         "403":
-          description: tenant has reached its upstream/helm-registry limit
+          description: 'quota_exceeded: tenant has reached its upstream/helm-registry
+            limit'
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
         "409":
-          description: hostname already in use
+          description: 'conflict: hostname already in use'
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "422":
+          description: 'validation_error: missing name or bad hostname'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
         "500":
-          description: create helm registry failed
+          description: internal_error
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
       security:
       - BearerAuth: []
       summary: Create a Helm registry
       tags:
       - admin
-  /api/v1/tenants/{tenant_id}/helm-registries/{registryID}:
+      - enterprise
+  /api/v1/tenants/{tenant_id}/helm-registries/{registry_id}:
     delete:
       description: |-
         Requires RoleAdmin on tenant_id. Garbage-collects every blob/manifest the
@@ -825,25 +1478,26 @@ paths:
         type: string
       - description: Registry ID
         in: path
-        name: registryID
+        name: registry_id
         required: true
         type: string
       responses:
         "204":
           description: no body
         "404":
-          description: helm registry not found
+          description: 'not_found: helm registry not found'
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
         "500":
-          description: helm registry lookup or delete failed
+          description: internal_error
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
       security:
       - BearerAuth: []
       summary: Delete a Helm registry
       tags:
       - admin
+      - enterprise
     get:
       description: Requires RoleReadOnly on tenant_id.
       parameters:
@@ -854,7 +1508,7 @@ paths:
         type: string
       - description: Registry ID
         in: path
-        name: registryID
+        name: registry_id
         required: true
         type: string
       responses:
@@ -863,19 +1517,20 @@ paths:
           schema:
             $ref: '#/definitions/enterprise_helmvirtual.helmRegistryResponse'
         "404":
-          description: helm registry not found
+          description: 'not_found: helm registry not found'
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
         "500":
-          description: helm registry lookup failed
+          description: internal_error
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
       security:
       - BearerAuth: []
       summary: Get a Helm registry
       tags:
       - admin
-  /api/v1/tenants/{tenant_id}/helm-registries/{registryID}/charts:
+      - enterprise
+  /api/v1/tenants/{tenant_id}/helm-registries/{registry_id}/charts:
     get:
       description: |-
         Requires RoleReadOnly on tenant_id. Includes charts pushed via
@@ -888,29 +1543,33 @@ paths:
         type: string
       - description: Registry ID
         in: path
-        name: registryID
+        name: registry_id
         required: true
         type: string
       responses:
         "200":
           description: OK
           schema:
-            items:
-              $ref: '#/definitions/github_com_kurra-dev_kurra_enterprise_helmchart.Chart'
-            type: array
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/github_com_kurra-dev_kurra_enterprise_helmchart.Chart'
+                type: array
+            type: object
         "404":
-          description: helm registry not found
+          description: 'not_found: helm registry not found'
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
         "500":
-          description: helm registry lookup or chart list failed
+          description: internal_error
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
       security:
       - BearerAuth: []
       summary: List a Helm registry's charts
       tags:
       - admin
+      - enterprise
     post:
       consumes:
       - multipart/form-data
@@ -925,7 +1584,7 @@ paths:
         type: string
       - description: Registry ID
         in: path
-        name: registryID
+        name: registry_id
         required: true
         type: string
       - description: Chart archive (.tgz)
@@ -939,22 +1598,27 @@ paths:
           schema:
             $ref: '#/definitions/github_com_kurra-dev_kurra_enterprise_helmchart.Chart'
         "400":
-          description: missing/oversized/unreadable/invalid chart upload
+          description: 'bad_request: missing/oversized/unreadable multipart field'
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
         "404":
-          description: helm registry not found
+          description: 'not_found: helm registry not found'
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "422":
+          description: 'validation_error: invalid chart archive'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
         "500":
-          description: helm registry lookup or chart write failed
+          description: internal_error
           schema:
-            type: string
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
       security:
       - BearerAuth: []
       summary: Upload a chart
       tags:
       - admin
+      - enterprise
   /api/v1/tenants/{tenant_id}/projects:
     post:
       description: Requires RoleAdmin on tenant_id.
@@ -1247,6 +1911,221 @@ paths:
       summary: Delete an upstream mirror
       tags:
       - admin
+  /api/v1/tenants/{tenant_id}/upstreams/{upstream_id}/access/allowlist:
+    delete:
+      description: Requires RoleAdmin on tenant_id.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Upstream ID
+        in: path
+        name: upstream_id
+        required: true
+        type: string
+      - description: CIDR
+        in: query
+        name: cidr
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "400":
+          description: 'bad_request: missing cidr query parameter'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Remove an upstream IP allowlist entry
+      tags:
+      - admin
+      - enterprise
+    get:
+      description: Requires RoleAdmin on tenant_id.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Upstream ID
+        in: path
+        name: upstream_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/enterprise_upstreamaccess.AllowlistEntry'
+                type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List an upstream's IP allowlist entries
+      tags:
+      - admin
+      - enterprise
+    post:
+      description: Requires RoleAdmin on tenant_id.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Upstream ID
+        in: path
+        name: upstream_id
+        required: true
+        type: string
+      - description: CIDR
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/enterprise_upstreamaccess.addAllowlistEntryRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/enterprise_upstreamaccess.AllowlistEntry'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "422":
+          description: 'validation_error: invalid CIDR'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Add an upstream IP allowlist entry
+      tags:
+      - admin
+      - enterprise
+  /api/v1/tenants/{tenant_id}/upstreams/{upstream_id}/access/token-scopes:
+    get:
+      description: Requires RoleAdmin on tenant_id.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Upstream ID
+        in: path
+        name: upstream_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/enterprise_upstreamaccess.TokenScope'
+                type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List an upstream's token scopes
+      tags:
+      - admin
+      - enterprise
+    post:
+      description: Requires RoleAdmin on tenant_id.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Upstream ID
+        in: path
+        name: upstream_id
+        required: true
+        type: string
+      - description: Token ID
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/enterprise_upstreamaccess.addTokenScopeRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/enterprise_upstreamaccess.TokenScope'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Scope an upstream to a token
+      tags:
+      - admin
+      - enterprise
+  /api/v1/tenants/{tenant_id}/upstreams/{upstream_id}/access/token-scopes/{token_id}:
+    delete:
+      description: Requires RoleAdmin on tenant_id.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Upstream ID
+        in: path
+        name: upstream_id
+        required: true
+        type: string
+      - description: Token ID
+        in: path
+        name: token_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Remove a token scope
+      tags:
+      - admin
+      - enterprise
   /api/v1/tenants/{tenant_id}/usage:
     get:
       description: Requires RoleReadOnly on tenant_id.

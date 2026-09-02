@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Lock } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
@@ -18,7 +17,7 @@ import { ROLES } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
-import { Card, CardTitle, CardDescription } from "@/components/ui/card";
+import { EnterprisePanel } from "@/components/enterprise-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -90,59 +89,6 @@ export function Org() {
         </EnterprisePanel>
       </div>
     </div>
-  );
-}
-
-function EnterprisePanel({
-  title,
-  description,
-  unlocked,
-  loading,
-  upsell,
-  children,
-}: {
-  title: string;
-  description: string;
-  unlocked?: boolean;
-  loading: boolean;
-  upsell: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Card className="relative overflow-hidden">
-      <CardTitle className="flex items-center gap-2">
-        {title}
-        <span className="rounded-full border border-border-strong bg-surface-alt px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
-          Enterprise
-        </span>
-      </CardTitle>
-      <CardDescription className="mb-3">{description}</CardDescription>
-
-      {loading && <Skeleton className="h-24 w-full" />}
-
-      {!loading && unlocked && children}
-
-      {!loading && !unlocked && (
-        <div
-          aria-disabled="true"
-          className="flex flex-col items-center gap-2 rounded-[var(--radius)] border border-dashed border-border bg-surface-alt px-4 py-8 text-center"
-        >
-          <Lock className="h-5 w-5 text-text-muted" aria-hidden="true" />
-          <p className="text-sm text-text-muted">
-            <b className="text-text">Enterprise feature.</b> {upsell}
-          </p>
-          <Button size="sm" variant="outline" className="mt-1" asChild>
-            <a
-              href="https://kurra.dev/pricing"
-              target="_blank"
-              rel="noreferrer"
-            >
-              View plans
-            </a>
-          </Button>
-        </div>
-      )}
-    </Card>
   );
 }
 

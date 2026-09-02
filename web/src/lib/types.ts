@@ -145,6 +145,74 @@ export interface Entitlements {
   max_upstreams: number;
   sso: boolean;
   advanced_rbac: boolean;
+  artifact_governance: boolean;
+}
+
+// api.artifactSummary — one search-result row, and the shape ArtifactDetail
+// extends.
+export interface ArtifactSummary {
+  ecosystem: string;
+  name: string;
+  version: string;
+  path: string;
+  size_bytes: number;
+  cached_at: string;
+  last_accessed_at: string;
+  download_count: number;
+}
+
+// api.listArtifactsMeta
+export interface ListArtifactsMeta {
+  next_cursor?: string;
+  has_more: boolean;
+}
+
+// api.checksums
+export interface Checksums {
+  sha256: string;
+  sha1: string;
+  sri: string;
+}
+
+// api.notAvailable — CVE scanning and attestation verification have no
+// backend yet (the product scope doc Phase 2/3); this is the honest "not yet
+// built" shape those two fields always carry, not fabricated data.
+export interface NotAvailable {
+  status: "not_available";
+  reason: string;
+}
+
+// api.governanceStatus — mirrors policy.Verdict; "allow" is every
+// artifact's status on an OSS/unlicensed build, since
+// api.Deps.Blocklist is nil there.
+export interface GovernanceStatus {
+  decision: "allow" | "block" | "quarantine";
+  reasons?: string[];
+}
+
+// api.artifactDetail
+export interface ArtifactDetail extends ArtifactSummary {
+  checksums: Checksums;
+  vulnerabilities: NotAvailable;
+  attestations: NotAvailable;
+  governance: GovernanceStatus;
+}
+
+// --- Enterprise-only: artifactgovernance.Override (overrideResponse) ---
+// Manual "blacklist"/"isolate" admin overrides — see EnterprisePanel's
+// doc on OrgMembership/SSOConnection above for the same posture: this
+// route only exists on a licensed enterprise build.
+
+export type GovernanceDecision = "block" | "quarantine";
+
+export interface GovernanceOverride {
+  ecosystem: string;
+  name: string;
+  version?: string; // absent = every version
+  decision: GovernanceDecision;
+  reason?: string;
+  set_by?: string;
+  set_at: string;
 }
 
 // The map[string]any settings bag tenants/orgs both use — see

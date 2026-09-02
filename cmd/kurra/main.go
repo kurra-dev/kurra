@@ -45,6 +45,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/bucket"
 	bucketpg "github.com/kurra-dev/kurra/internal/bucket/postgres"
 	"github.com/kurra-dev/kurra/internal/cache"
+	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/credential"
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
@@ -226,6 +227,7 @@ func main() {
 	upstreamStore := upstreampg.New(database)
 	credentialStore := credentialpg.New(database)
 	bucketStore := bucketpg.New(database)
+	catalogStore := catalogpg.New(database)
 
 	// auditLogger is the first real wiring of internal/audit into a
 	// running server — see the session auth design D10, which asks
@@ -246,6 +248,7 @@ func main() {
 	gateway := cache.New(reg, store, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider))
 	gateway.Credentials = credentialStore
 	gateway.Quota = rl.Quota
+	gateway.Catalog = catalogStore
 
 	// Tenant-hosted virtual Helm registries are an enterprise-only
 	// capability — nil/no-op in the OSS build. See
@@ -272,6 +275,14 @@ func main() {
 	// their _oss.go/_enterprise.go twins.
 	orgAccessChecker, extendOrgAccessRoutes := newOrgAccessChecker(database, entitlementChecker)
 	upstreamAccessChecker, extendUpstreamAccessRoutes := newUpstreamAccessChecker(database, entitlementChecker)
+
+	// Manual artifact block/quarantine overrides ("blacklist"/"isolate")
+	// are an enterprise-only capability — nil in the OSS build, same
+	// degrade-gracefully posture as the two checkers above. Wired into
+	// gateway.Blocklist below (must run before deps.Blocklist is set
+	// from it further down) and into ExtendRoutes here.
+	artifactGovernanceChecker, extendArtifactGovernanceRoutes := newArtifactGovernanceChecker(database, entitlementChecker)
+	gateway.Blocklist = artifactGovernanceChecker
 
 	// baseURL is needed by any login flow that has to register a fixed
 	// redirect_uri/callback ahead of time with a third party — GitHub's
@@ -359,6 +370,12 @@ func main() {
 		Upstreams:   upstreamStore,
 		Credentials: credentialStore,
 		Usage:       usageStore,
+		Catalog:     catalogStore,
+		// Blocklist is the same nil-until-licensed governance checker
+		// wired into gateway.Blocklist below — reused here for the
+		// detail endpoint's read-only status display rather than a
+		// second enterprise-specific interface.
+		Blocklist: gateway.Blocklist,
 
 		HelmRegistries: helmRegistryExt,
 		NpmPublish:     npmPublish,
@@ -379,6 +396,7 @@ func main() {
 			extendHelmRoutes,
 			extendOrgAccessRoutes,
 			extendUpstreamAccessRoutes,
+			extendArtifactGovernanceRoutes,
 			extendSSORoutes,
 		),
 

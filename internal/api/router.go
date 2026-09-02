@@ -18,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/githubauth"
@@ -128,6 +129,20 @@ type Deps struct {
 	Upstreams   upstream.Store
 	Credentials credential.Store
 	Usage       usage.Store
+
+	// Catalog backs artifact search/inspect (internal/api/artifacts.go) —
+	// nil until cmd/kurra wires a postgres-backed catalog.Store, in which
+	// case the endpoints degrade to an empty result/404 rather than a
+	// 500, same posture as every other optional Deps field below.
+	Catalog catalog.Reader
+
+	// Blocklist optionally reports an artifact's current manual
+	// governance status (blacklist/isolate) on the detail response — see
+	// cache.BlocklistChecker's doc. nil (the OSS default) means every
+	// artifact reports "allow": the same Gateway.Blocklist instance
+	// cmd/kurra wires into the fetch path, reused here for read-only
+	// status display rather than a second enterprise-specific interface.
+	Blocklist cache.BlocklistChecker
 
 	// HelmRegistries optionally serves tenant-hosted virtual Helm
 	// registries — distinct from Upstreams' pull-through mirrors, no
@@ -462,6 +477,15 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.POST("/credentials", RequireAdminRole(tenancy.RoleAdmin), createCredentialHandler(deps))
 	tenants.GET("/credentials", RequireAdminRole(tenancy.RoleReadOnly), listCredentialsHandler(deps))
 	tenants.DELETE("/credentials/:credential_id", RequireAdminRole(tenancy.RoleAdmin), deleteCredentialHandler(deps))
+
+	// Search/inspect what's actually cached — see internal/api/artifacts.go
+	// and internal/catalog. /artifacts/lookup is a fixed literal segment
+	// with ecosystem/name/version/path as query parameters, not a
+	// dynamic path segment — see lookupArtifactHandler's doc comment.
+	// Enterprise governance (blacklist/isolate) admin routes are
+	// registered via ExtendRoutes below, not here.
+	tenants.GET("/artifacts", RequireAdminRole(tenancy.RoleReadOnly), listArtifactsHandler(deps))
+	tenants.GET("/artifacts/lookup", RequireAdminRole(tenancy.RoleReadOnly), lookupArtifactHandler(deps))
 
 	// Tenant-hosted virtual Helm registries — CRUD + classic chart
 	// catalog listing/upload — are an enterprise-only capability,

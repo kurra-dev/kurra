@@ -22,6 +22,10 @@ const (
 	// FeatureAdvancedRBAC gates org-level roles (enterprise/orgrbac) and
 	// per-upstream RBAC/IP allowlisting (enterprise/upstreamaccess).
 	FeatureAdvancedRBAC Feature = "advanced_rbac"
+	// FeatureArtifactGovernance gates manual artifact block/quarantine
+	// overrides (enterprise/artifactgovernance) — see
+	// cache.BlocklistChecker's doc.
+	FeatureArtifactGovernance Feature = "artifact_governance"
 )
 
 // Limits are ceilings a license offers, overriding the Organization/
