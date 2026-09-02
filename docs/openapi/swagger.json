@@ -2026,6 +2026,14 @@
                     "auth"
                 ],
                 "summary": "GitHub login",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "App-relative path to return to after sign-in, e.g. from terraform_oauth.go's login.v1 bridge",
+                        "name": "next",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "302": {
                         "description": "redirect to github.com/login/oauth/authorize"
@@ -2053,16 +2061,59 @@
                 }
             }
         },
-        "/oauth/terraform/authz": {
-            "get": {
-                "description": "https://developer.hashicorp.com/terraform/internals/login-protocol.\nRenders an HTML form asking for an existing kurra API token — see\nthis file's package doc for why (no session-based human login exists).\nNot behind auth: this endpoint *is* the login step.",
+        "/oauth/terraform/authorize": {
+            "post": {
+                "description": "Mints a signed authorization code for the caller's session and returns\nthe CLI's loopback redirect_uri (with ?code=\u0026state=) for the web\nconsole to navigate to. Called by\nweb/src/routes/terraform-authorize.tsx, never the CLI directly.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
-                    "text/html"
+                    "application/json"
                 ],
                 "tags": [
                     "terraform"
                 ],
-                "summary": "Terraform CLI login form",
+                "summary": "Terraform CLI authorize",
+                "parameters": [
+                    {
+                        "description": "the same fields GET /oauth/terraform/authz validated",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.terraformAuthorizeBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{redirect_uri}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "401": {
+                        "description": "no session or bearer token",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/oauth/terraform/authz": {
+            "get": {
+                "description": "https://developer.hashicorp.com/terraform/internals/login-protocol.\nValidates the request and redirects into the web console's own\n\"Authorize the Terraform CLI\" confirmation screen — see this file's\npackage doc. Not behind auth: this endpoint *is* the login step.",
+                "tags": [
+                    "terraform"
+                ],
+                "summary": "Terraform CLI login",
                 "parameters": [
                     {
                         "type": "string",
@@ -2101,79 +2152,11 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "login form HTML",
-                        "schema": {
-                            "type": "string"
-                        }
+                    "302": {
+                        "description": "redirect into the web console's terraform-authorize screen"
                     },
                     "400": {
                         "description": "invalid login request",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "description": "Verifies the pasted kurra token, then redirects to the CLI's loopback\nlistener with a freshly signed authorization code.",
-                "consumes": [
-                    "application/x-www-form-urlencoded"
-                ],
-                "tags": [
-                    "terraform"
-                ],
-                "summary": "Terraform CLI login approval",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "CLI loopback redirect",
-                        "name": "redirect_uri",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Opaque CSRF state, echoed back",
-                        "name": "state",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Must match the discovery document's login.v1.client",
-                        "name": "client_id",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "PKCE S256 challenge",
-                        "name": "code_challenge",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Must be S256",
-                        "name": "code_challenge_method",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "An existing kurra API token",
-                        "name": "token",
-                        "in": "formData",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "303": {
-                        "description": "redirects to redirect_uri with ?code=...\u0026state=..."
-                    },
-                    "400": {
-                        "description": "invalid login request or malformed form",
                         "schema": {
                             "type": "string"
                         }
@@ -3475,6 +3458,26 @@
                     "type": "string"
                 },
                 "tenant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.terraformAuthorizeBody": {
+            "type": "object",
+            "properties": {
+                "client_id": {
+                    "type": "string"
+                },
+                "code_challenge": {
+                    "type": "string"
+                },
+                "code_challenge_method": {
+                    "type": "string"
+                },
+                "redirect_uri": {
+                    "type": "string"
+                },
+                "state": {
                     "type": "string"
                 }
             }

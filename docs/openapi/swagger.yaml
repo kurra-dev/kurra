@@ -389,6 +389,19 @@ definitions:
       tenant_id:
         type: string
     type: object
+  internal_api.terraformAuthorizeBody:
+    properties:
+      client_id:
+        type: string
+      code_challenge:
+        type: string
+      code_challenge_method:
+        type: string
+      redirect_uri:
+        type: string
+      state:
+        type: string
+    type: object
 info:
   contact: {}
   description: |-
@@ -1760,6 +1773,12 @@ paths:
       description: |-
         Redirects to GitHub's OAuth2 authorization endpoint. See
         internal/githubauth's package doc — kurra's OSS-baseline human login.
+      parameters:
+      - description: App-relative path to return to after sign-in, e.g. from terraform_oauth.go's
+          login.v1 bridge
+        in: query
+        name: next
+        type: string
       produces:
       - text/html
       responses:
@@ -1783,13 +1802,47 @@ paths:
       summary: Log out
       tags:
       - auth
+  /oauth/terraform/authorize:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Mints a signed authorization code for the caller's session and returns
+        the CLI's loopback redirect_uri (with ?code=&state=) for the web
+        console to navigate to. Called by
+        web/src/routes/terraform-authorize.tsx, never the CLI directly.
+      parameters:
+      - description: the same fields GET /oauth/terraform/authz validated
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api.terraformAuthorizeBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: '{redirect_uri}'
+          schema:
+            type: object
+        "400":
+          description: invalid request
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "401":
+          description: no session or bearer token
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      summary: Terraform CLI authorize
+      tags:
+      - terraform
   /oauth/terraform/authz:
     get:
       description: |-
         https://developer.hashicorp.com/terraform/internals/login-protocol.
-        Renders an HTML form asking for an existing kurra API token — see
-        this file's package doc for why (no session-based human login exists).
-        Not behind auth: this endpoint *is* the login step.
+        Validates the request and redirects into the web console's own
+        "Authorize the Terraform CLI" confirmation screen — see this file's
+        package doc. Not behind auth: this endpoint *is* the login step.
       parameters:
       - description: CLI loopback redirect (127.0.0.1/localhost, advertised port range)
         in: query
@@ -1816,65 +1869,14 @@ paths:
         name: code_challenge_method
         required: true
         type: string
-      produces:
-      - text/html
       responses:
-        "200":
-          description: login form HTML
-          schema:
-            type: string
+        "302":
+          description: redirect into the web console's terraform-authorize screen
         "400":
           description: invalid login request
           schema:
             type: string
-      summary: Terraform CLI login form
-      tags:
-      - terraform
-    post:
-      consumes:
-      - application/x-www-form-urlencoded
-      description: |-
-        Verifies the pasted kurra token, then redirects to the CLI's loopback
-        listener with a freshly signed authorization code.
-      parameters:
-      - description: CLI loopback redirect
-        in: formData
-        name: redirect_uri
-        required: true
-        type: string
-      - description: Opaque CSRF state, echoed back
-        in: formData
-        name: state
-        required: true
-        type: string
-      - description: Must match the discovery document's login.v1.client
-        in: formData
-        name: client_id
-        required: true
-        type: string
-      - description: PKCE S256 challenge
-        in: formData
-        name: code_challenge
-        required: true
-        type: string
-      - description: Must be S256
-        in: formData
-        name: code_challenge_method
-        required: true
-        type: string
-      - description: An existing kurra API token
-        in: formData
-        name: token
-        required: true
-        type: string
-      responses:
-        "303":
-          description: redirects to redirect_uri with ?code=...&state=...
-        "400":
-          description: invalid login request or malformed form
-          schema:
-            type: string
-      summary: Terraform CLI login approval
+      summary: Terraform CLI login
       tags:
       - terraform
   /oauth/terraform/token:

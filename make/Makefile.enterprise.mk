@@ -28,24 +28,23 @@ lint-enterprise: submodule-init ## Run golangci-lint with the enterprise build t
 ## needs the enterprise build tag (to see the enterprise-only
 ## annotations) and so, transitively, submodule-init — this is the one
 ## place that dependency is unavoidable, unlike build/test/lint. Building
-## and running kurra itself never needs this: docs/openapi's generated
-## docs.go is static embedded JSON with no import on enterprise/, so an
-## OSS-only `go build` picks up the last-committed spec with no submodule
-## access required.
+## and running kurra itself never needs this: swag only regenerates
+## swagger.json/swagger.yaml (--outputTypes json,yaml, no docs.go) and
+## embed.go statically embeds swagger.json with no import on enterprise/,
+## so an OSS-only `go build` picks up the last-committed spec with no
+## submodule access required.
 .PHONY: openapi-gen
-openapi-gen: submodule-init ## Regenerate docs/openapi (needs: go install github.com/swaggo/swag/cmd/swag@latest)
-	GOFLAGS=-tags=enterprise swag init -g cmd/kurra/main.go -o docs/openapi --parseDependency --parseInternal
-	gofmt -w docs/openapi
+openapi-gen: submodule-init ## Regenerate docs/openapi's swagger.json/.yaml (needs: go install github.com/swaggo/swag/cmd/swag@latest)
+	GOFLAGS=-tags=enterprise swag init -g cmd/kurra/main.go -o docs/openapi --parseDependency --parseInternal --outputTypes json,yaml
 
 .PHONY: openapi-check
-openapi-check: submodule-init ## Fail if docs/openapi is stale relative to the @-annotations (what ci-enterprise runs)
+openapi-check: submodule-init ## Fail if docs/openapi's swagger.json/.yaml are stale relative to the @-annotations (what ci-enterprise runs)
 	@tmp="$$(mktemp -d)"; \
-	mkdir "$$tmp/openapi"; \
-	GOFLAGS=-tags=enterprise swag init -g cmd/kurra/main.go -o "$$tmp/openapi" --parseDependency --parseInternal >/dev/null; \
-	gofmt -w "$$tmp/openapi"; \
-	if ! diff -rq docs/openapi "$$tmp/openapi" >/dev/null 2>&1; then \
+	GOFLAGS=-tags=enterprise swag init -g cmd/kurra/main.go -o "$$tmp" --parseDependency --parseInternal --outputTypes json,yaml >/dev/null; \
+	if ! diff -q docs/openapi/swagger.json "$$tmp/swagger.json" >/dev/null 2>&1 || ! diff -q docs/openapi/swagger.yaml "$$tmp/swagger.yaml" >/dev/null 2>&1; then \
 		echo "docs/openapi is stale — run 'make openapi-gen' and commit the result:"; \
-		diff -rq docs/openapi "$$tmp/openapi" || true; \
+		diff -u docs/openapi/swagger.json "$$tmp/swagger.json" || true; \
+		diff -u docs/openapi/swagger.yaml "$$tmp/swagger.yaml" || true; \
 		rm -rf "$$tmp"; \
 		exit 1; \
 	fi; \
