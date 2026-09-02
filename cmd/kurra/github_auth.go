@@ -25,10 +25,12 @@ import (
 // it's nil only when it isn't configured (KURRA_GITHUB_CLIENT_ID/
 // KURRA_GITHUB_CLIENT_SECRET/KURRA_GITHUB_DEFAULT_TENANT_ID unset, the
 // default for a fresh deployment), misconfigured
-// (KURRA_GITHUB_DEFAULT_ROLE not a recognized role), or sessions is nil
-// — a login can no longer complete without somewhere to create one, see
+// (KURRA_GITHUB_DEFAULT_ROLE not a recognized role,
+// KURRA_GITHUB_DEFAULT_TENANT_ID not an existing tenant — see the
+// GetTenant check below), or sessions is nil — a login can no longer
+// complete without somewhere to create one, see
 // the session auth design D7.
-func newGitHubAuthExtension(cfg config.Config, baseURL string, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, auditLogger *audit.Logger) *githubauth.Handler {
+func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL string, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, auditLogger *audit.Logger) *githubauth.Handler {
 	ghConfig := githubauth.Config{
 		ClientID:           cfg.GitHubClientID,
 		ClientSecret:       cfg.GitHubClientSecret,
@@ -50,6 +52,23 @@ func newGitHubAuthExtension(cfg config.Config, baseURL string, database *bun.DB,
 	default:
 		slog.Error("KURRA_GITHUB_DEFAULT_ROLE is not a recognized role — GitHub login stays disabled until it's admin, security_manager, member, or read_only",
 			"value", cfg.GitHubDefaultRole)
+		return nil
+	}
+	// Fail fast on a stale/wrong tenant id rather than leaving the
+	// extension enabled to hit provision()'s users_tenant_id_fkey
+	// violation on someone's first real login attempt — that surfaced a
+	// raw SQL error to the browser before githubauth.writeInternalErrorPage
+	// existed to hide it, and even hidden, a login that can never succeed
+	// belongs caught here, at startup, with a log line naming the actual
+	// misconfiguration, not through end-user login attempts. Not a race
+	// against bootstrap() (main.go) creating its own default tenant: that
+	// tenant's id is generated fresh each time, so an operator can never
+	// have set KURRA_GITHUB_DEFAULT_TENANT_ID to it ahead of time — this
+	// only ever guards against a tenant id that was supposed to already
+	// exist and doesn't (wrong value, or a dev DB reset without it).
+	if _, err := tenancyStore.GetTenant(ctx, ghConfig.DefaultTenantID); err != nil {
+		slog.Error("KURRA_GITHUB_DEFAULT_TENANT_ID does not reference an existing tenant — GitHub login stays disabled until it does",
+			"tenant_id", ghConfig.DefaultTenantID, "error", err)
 		return nil
 	}
 	slog.Info("GitHub login enabled", "default_tenant_id", ghConfig.DefaultTenantID, "default_role", ghConfig.DefaultRole)

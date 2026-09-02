@@ -313,11 +313,66 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 
 		userID, err := h.provision(ctx, subject, email, profile)
 		if err != nil {
-			c.String(http.StatusInternalServerError, "provisioning failed: %v", err)
+			writeInternalErrorPage(c, err, "github oauth: provisioning user failed")
 			return
 		}
 		h.signIn(c, userID, profile, next)
 	}
+}
+
+// internalErrorPage is the fixed, generic page every unexpected
+// server-side failure in this login flow renders — see
+// writeInternalErrorPage. Self-contained (no external CSS/JS) since
+// nothing guarantees the rest of kurra's asset pipeline is reachable
+// when this fires.
+const internalErrorPage = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kurra</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f7f7f8;
+    color: #1a1a1a;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { background: #121212; color: #e6e6e6; }
+  }
+  .card { max-width: 28rem; padding: 2rem; text-align: center; }
+  .brand { margin-bottom: 1.5rem; font-size: 1.1rem; font-weight: 600; letter-spacing: 0.02em; opacity: 0.7; }
+  h1 { margin: 0 0 0.5rem; font-size: 1.25rem; }
+  p { margin: 0; font-size: 0.95rem; opacity: 0.7; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">kurra</div>
+    <h1>Something went wrong</h1>
+    <p>Sign-in couldn't be completed. Please try again, and contact your administrator if the problem continues.</p>
+  </div>
+</body>
+</html>`
+
+// writeInternalErrorPage renders internalErrorPage for a 500 — never the
+// real err, which (a DB constraint violation, a bug) can carry
+// schema/query detail no visitor should see. The real cause goes to the
+// server log only, keyed by action (a short, static description of what
+// failed, e.g. "github oauth: provisioning user failed"). Mirrors
+// contributing/api.md §4's same rule for the JSON admin API
+// (api.WriteInternalError) — this flow is browser-only HTML, never a
+// programmatic JSON caller, so it gets its own branded page instead of
+// that package's JSON envelope.
+func writeInternalErrorPage(c *gin.Context, err error, action string) {
+	slog.ErrorContext(c.Request.Context(), action, "error", err)
+	c.Data(http.StatusInternalServerError, "text/html; charset=utf-8", []byte(internalErrorPage))
 }
 
 // githubTokenResponse is POST login/oauth/access_token's JSON body
@@ -521,7 +576,7 @@ func (h *Handler) signIn(c *gin.Context, userID string, profile Profile, redirec
 	plaintext, sess, err := h.Sessions.Create(ctx, userID, h.Config.DefaultTenantID,
 		c.Request.UserAgent(), c.ClientIP(), maxLifetime, idleTimeout)
 	if err != nil {
-		c.String(http.StatusInternalServerError, "creating session failed: %v", err)
+		writeInternalErrorPage(c, err, "github oauth: creating session failed")
 		return
 	}
 

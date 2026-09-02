@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -216,6 +217,66 @@ func TestCallbackHandler_RedirectsToNextAfterSignIn(t *testing.T) {
 	loc := rec.Header().Get("Location")
 	if loc != "/oauth/terraform/authz?state=xyz" {
 		t.Fatalf("redirect = %q, want the preserved next path", loc)
+	}
+}
+
+// erroringTenancy embeds fakeTenancy but fails CreateUser the way a real
+// tenancy.Store does on a bad tenant id — e.g. the
+// "users_tenant_id_fkey" foreign-key violation Postgres raises for an
+// unprovisioned tenant — to drive TestCallbackHandler_ProvisioningFailureHidesRawError's
+// 500 path.
+type erroringTenancy struct{ fakeTenancy }
+
+func (erroringTenancy) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {
+	return tenancy.User{}, errors.New(`insert or update on table "users" violates foreign key constraint "users_tenant_id_fkey" (SQLSTATE=23503)`)
+}
+
+// TestCallbackHandler_ProvisioningFailureHidesRawError checks that a
+// provisioning failure — a DB error, in production a raw SQLSTATE-bearing
+// message — never reaches the browser: the response is the fixed generic
+// error page, not err.Error(). See writeInternalErrorPage.
+func TestCallbackHandler_ProvisioningFailureHidesRawError(t *testing.T) {
+	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/login/oauth/access_token":
+			_ = json.NewEncoder(w).Encode(githubTokenResponse{AccessToken: "gh-token"}) //nolint:gosec // test fixture, not a real credential
+		case "/user":
+			_ = json.NewEncoder(w).Encode(githubUser{ID: 42, Email: strPtr("person@example.com")})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer github.Close()
+
+	h := &Handler{
+		Store:    fakeStore{},
+		Tenancy:  erroringTenancy{},
+		Org:      fakeOrg{},
+		Sessions: fakeSessions{},
+		Config: Config{
+			ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1",
+			SessionMaxLifetime: time.Hour, SessionIdleTimeout: time.Hour,
+		},
+	}
+	h.httpClient = githubTestClient(github.URL)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/oauth/github/callback?code=abc&state=the-state", nil)
+	req.AddCookie(&http.Cookie{Name: oauthStateCookie, Value: "the-state"}) //nolint:gosec
+
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.CallbackHandler()(c)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, "SQLSTATE") || strings.Contains(body, "users_tenant_id_fkey") {
+		t.Fatalf("response body leaked the raw provisioning error: %s", body)
+	}
+	if !strings.Contains(body, "Something went wrong") {
+		t.Fatalf("response body = %q, want the generic branded error page", body)
 	}
 }
 
