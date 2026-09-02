@@ -9,10 +9,58 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 )
+
+// newRejectionCounter builds a real Int64Counter over a ManualReader, so a
+// test can assert on what checkTenantRateLimit actually recorded.
+func newRejectionCounter(t *testing.T) (metric.Int64Counter, *sdkmetric.ManualReader) {
+	t.Helper()
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	counter, err := mp.Meter("test").Int64Counter("ratelimit.rejections")
+	if err != nil {
+		t.Fatalf("Int64Counter: %v", err)
+	}
+	return counter, reader
+}
+
+// rejectionReasons collects the "reason" attribute of every recorded data
+// point for the ratelimit.rejections counter.
+func rejectionReasons(t *testing.T, reader *sdkmetric.ManualReader) []string {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	var reasons []string
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "ratelimit.rejections" {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				t.Fatalf("ratelimit.rejections is not a Sum[int64]: %T", m.Data)
+			}
+			for _, dp := range sum.DataPoints {
+				for i := int64(0); i < dp.Value; i++ {
+					if v, ok := dp.Attributes.Value(attribute.Key("reason")); ok {
+						reasons = append(reasons, v.AsString())
+					}
+				}
+			}
+		}
+	}
+	return reasons
+}
 
 // newRateLimitTestRouter builds a minimal engine mirroring the real
 // with*Auth -> TenantRateLimit -> handler chain router.go wires up, so
@@ -57,12 +105,14 @@ func TestTenantRateLimit_AllowsUnderLimit(t *testing.T) {
 }
 
 func TestTenantRateLimit_RejectsOverRPS_429WithRetryAfterHeader(t *testing.T) {
+	counter, reader := newRejectionCounter(t)
 	deps := Deps{
 		RateLimitTokens:             ratelimit.NewTokenBucket(),
 		RateLimitConcurrency:        ratelimit.NewConcurrencyLimiter(),
 		RateLimitDefaultRPS:         1,
 		RateLimitDefaultBurst:       1,
 		RateLimitDefaultConcurrency: 10,
+		RateLimitRejections:         counter,
 	}
 	engine := newRateLimitTestRouter(deps, auth.Principal{TenantID: "t1"})
 
@@ -83,15 +133,21 @@ func TestTenantRateLimit_RejectsOverRPS_429WithRetryAfterHeader(t *testing.T) {
 	if lim := rec.Header().Get("X-RateLimit-Limit"); lim != "1" {
 		t.Fatalf("X-RateLimit-Limit = %q, want %q", lim, "1")
 	}
+
+	if reasons := rejectionReasons(t, reader); len(reasons) != 1 || reasons[0] != "rps" {
+		t.Fatalf("rejection reasons = %v, want [\"rps\"]", reasons)
+	}
 }
 
 func TestTenantRateLimit_RejectsOverConcurrency_429(t *testing.T) {
+	counter, reader := newRejectionCounter(t)
 	deps := Deps{
 		RateLimitTokens:             ratelimit.NewTokenBucket(),
 		RateLimitConcurrency:        ratelimit.NewConcurrencyLimiter(),
 		RateLimitDefaultRPS:         100,
 		RateLimitDefaultBurst:       100,
 		RateLimitDefaultConcurrency: 1,
+		RateLimitRejections:         counter,
 	}
 	// Occupy the tenant's only concurrency slot directly, standing in for
 	// another in-flight request.
@@ -107,6 +163,32 @@ func TestTenantRateLimit_RejectsOverConcurrency_429(t *testing.T) {
 	}
 	if ra := rec.Header().Get("Retry-After"); ra != "1" {
 		t.Fatalf("Retry-After = %q, want %q (fixed floor — no fixed schedule for a freed slot)", ra, "1")
+	}
+
+	if reasons := rejectionReasons(t, reader); len(reasons) != 1 || reasons[0] != "concurrency" {
+		t.Fatalf("rejection reasons = %v, want [\"concurrency\"]", reasons)
+	}
+}
+
+// TestTenantRateLimit_RejectionCounterNilIsSafe covers the zero-value Deps
+// every other test in this file already exercises (RateLimitRejections
+// left nil) — recordRateLimitRejection must not panic when metrics are
+// disabled.
+func TestTenantRateLimit_RejectionCounterNilIsSafe(t *testing.T) {
+	deps := Deps{
+		RateLimitTokens:             ratelimit.NewTokenBucket(),
+		RateLimitConcurrency:        ratelimit.NewConcurrencyLimiter(),
+		RateLimitDefaultRPS:         1,
+		RateLimitDefaultBurst:       1,
+		RateLimitDefaultConcurrency: 10,
+	}
+	engine := newRateLimitTestRouter(deps, auth.Principal{TenantID: "t1"})
+
+	engine.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/test", nil))
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/test", nil)) // would panic here if unsafe
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want 429", rec.Code)
 	}
 }
 

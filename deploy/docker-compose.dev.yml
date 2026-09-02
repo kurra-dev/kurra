@@ -90,6 +90,7 @@ services:
     ports:
       - "8080:8080"
       - "8081:8081"
+      - "9090:9090"
     # Optional pass-through from the repo-root .env file — see
     # .env.example. `required: false` means this is a no-op (every var
     # below stays unset, same as today) until you actually create one;
@@ -109,6 +110,14 @@ services:
       KURRA_TLS_CERT_FILE: "/certs/cert.pem"
       KURRA_TLS_KEY_FILE: "/certs/key.pem"
       KURRA_WEB_UI_ENABLED: "true"
+      # /metrics + /debug/pprof/* — no extra infra needed, so on
+      # unconditionally here (unlike tracing below, which needs `make
+      # dev-otel` actually running). See Config.MetricsAddr's doc comment.
+      KURRA_METRICS_ADDR: ":9090"
+      # Off unless your .env sets KURRA_TRACING_ENABLED=true and
+      # KURRA_OTEL_EXPORTER_ENDPOINT=http://jaeger:4318 (container-to-
+      # container hostname, not localhost) — see `make dev-otel` and
+      # Config.TracingEnabled's doc comment.
     volumes:
       - ./dev-tls:/certs:ro
     depends_on:
@@ -155,6 +164,20 @@ services:
       postgres:
         condition: service_healthy
     restart: "no"
+
+  # Local trace viewer for KURRA_TRACING_ENABLED — receives OTLP/http on
+  # :4318 and serves the trace UI on :16686. Single container, no config
+  # file needed. Not started by `make dev-up` (same "opt-in, not in the
+  # default stack" posture as valkey above) — `make dev-otel` starts it
+  # standalone. The exporter code itself (internal/observability) is
+  # backend-agnostic OTLP — pointing KURRA_OTEL_EXPORTER_ENDPOINT at a
+  # real backend (Uptrace, Tempo, Honeycomb, Datadog, ...) in staging/prod
+  # works identically; this is just the zero-config option for local dev.
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    ports:
+      - "16686:16686" # UI
+      - "4318:4318" # OTLP/http receiver
 
 volumes:
   kurra-postgres-dev:

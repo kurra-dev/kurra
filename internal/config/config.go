@@ -173,6 +173,44 @@ type Config struct {
 	// internal/githubauth's "only wire up when configured" convention —
 	// see the frontend plan §9.
 	WebUIEnabled bool
+
+	// TracingEnabled turns on OpenTelemetry trace export (OTLP/http via
+	// go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp) —
+	// see internal/observability.Setup. Off by default: a disabled tracer
+	// provider is a genuine no-op (go.opentelemetry.io/otel/trace/noop),
+	// so every instrumented call site in internal/cache/internal/api/
+	// internal/db/internal/storage stays unconditional and free.
+	// OTelExporterEndpoint/TraceSampleRatio are only consulted when this
+	// is true. See the architecture doc.
+	TracingEnabled bool
+
+	// OTelExporterEndpoint is the OTLP/http collector kurra exports spans
+	// to, as a full URL including scheme (e.g. "http://localhost:4318" for
+	// a local Jaeger — see `make dev-otel` — or "https://otlp.example.com:4318"
+	// for a TLS-terminated collector). Empty defers entirely to the
+	// exporter's own standard OTEL_EXPORTER_OTLP_*/OTEL_EXPORTER_OTLP_TRACES_*
+	// environment variables. Only consulted when TracingEnabled is true.
+	OTelExporterEndpoint string
+
+	// TraceSampleRatio is the fraction (0..1) of traces kurra actually
+	// records and exports, via a ParentBased(TraceIDRatioBased) sampler —
+	// a sampled-out request costs one random draw, not a full export. 1.0
+	// (trace everything) is a reasonable default at kurra's traffic
+	// volumes today; revisit once real production volume exists. Only
+	// consulted when TracingEnabled is true.
+	TraceSampleRatio float64
+
+	// MetricsAddr, if set, starts a third listener (mirroring OCIAddr's
+	// pattern exactly — its own http.Server, off by default) serving
+	// Prometheus-format metrics at /metrics and Go's stdlib pprof profiles
+	// at /debug/pprof/* — see internal/observability.NewDebugMux. Both
+	// leak internal operational detail the way /healthz's minimal
+	// {"status":"ok"} deliberately doesn't, and neither is authenticated,
+	// so this is deliberately a separate address from Addr/OCIAddr — bind
+	// it to a private/internal-only interface, not a publicly reachable
+	// one. Empty (the default) disables both entirely; every existing
+	// deployment is unaffected.
+	MetricsAddr string
 }
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -236,6 +274,11 @@ func Load() Config {
 		SessionMaxLifetime: getEnvDuration("KURRA_SESSION_MAX_LIFETIME", 30*24*time.Hour),
 
 		WebUIEnabled: getEnvBool("KURRA_WEB_UI_ENABLED", false),
+
+		TracingEnabled:       getEnvBool("KURRA_TRACING_ENABLED", false),
+		OTelExporterEndpoint: getEnv("KURRA_OTEL_EXPORTER_ENDPOINT", ""),
+		TraceSampleRatio:     getEnvFloat("KURRA_TRACE_SAMPLE_RATIO", 1.0),
+		MetricsAddr:          getEnv("KURRA_METRICS_ADDR", ""),
 	}
 }
 

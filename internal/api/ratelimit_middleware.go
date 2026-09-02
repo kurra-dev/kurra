@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 )
 
 // rateLimitConcurrencyRetryAfter is the fixed Retry-After sent when a
@@ -100,16 +102,30 @@ func checkTenantRateLimit(c *gin.Context, deps Deps, tenantID string, onLimited 
 	}
 
 	if allowed, retryAfter, remaining := deps.RateLimitTokens.Allow(tenantID, rps, float64(burst)); !allowed {
+		recordRateLimitRejection(c, deps, "rps")
 		onLimited(c, retryAfter, burst, remaining)
 		return false, func() {}
 	}
 
 	acquired, release := deps.RateLimitConcurrency.TryAcquire(tenantID, concurrency)
 	if !acquired {
+		recordRateLimitRejection(c, deps, "concurrency")
 		onLimited(c, rateLimitConcurrencyRetryAfter, burst, 0)
 		return false, func() {}
 	}
 	return true, release
+}
+
+// recordRateLimitRejection increments Deps.RateLimitRejections (label:
+// reason — "rps" or "concurrency", a bounded 2-value set). Deliberately
+// never tenant ID: a rejected request's tenant identity belongs on the
+// request's trace span (see setPrincipal in auth_middleware.go), not an
+// unbounded Prometheus label — see the architecture doc.
+func recordRateLimitRejection(c *gin.Context, deps Deps, reason string) {
+	if deps.RateLimitRejections == nil {
+		return
+	}
+	deps.RateLimitRejections.Add(c.Request.Context(), 1, metric.WithAttributes(attribute.String("reason", reason)))
 }
 
 // rateLimitHeaders sets the informational Retry-After/X-RateLimit-*

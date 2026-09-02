@@ -63,7 +63,7 @@ func WithOCIAuth(tokens auth.TokenStore) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		c.Set(principalContextKey, principal)
+		setPrincipal(c, principal)
 		c.Next()
 	}
 }
@@ -218,7 +218,9 @@ func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 // flush included, without duplicating that plumbing here.
 func ociEngine(deps Deps, up upstream.Upstream) *gin.Engine {
 	engine := gin.New()
-	engine.Use(RequestLogger(), gin.Recovery())
+	// Same chain/ordering as the main engine (router.go's NewRouter) — OCI-
+	// mirrored traffic gets traced/logged the same way as everything else.
+	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery())
 	engine.Any("/*rest", WithOCIAuth(deps.Tokens), RequireHostTenant(up.TenantID), RequireUpstreamAccess(deps, up.ID), TenantRateLimit(deps), ociMirrorHandler(up.ID, up.Ecosystem, up.UpstreamHost, deps))
 	return engine
 }

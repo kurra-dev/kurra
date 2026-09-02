@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -14,6 +16,21 @@ import (
 // principalContextKey is the gin.Context key withToken stores the
 // authenticated auth.Principal under.
 const principalContextKey = "principal"
+
+// setPrincipal attaches principal to c and, if a span is active, adds it as
+// a tenant_id attribute — the only choke point every with*Auth path (this
+// file's withToken/withAdminAuth) funnels through, and the earliest point
+// tenant identity is known: TracingMiddleware (router.go) starts the
+// request's span before any per-route auth middleware runs, so the span
+// can't carry this attribute from the start. Fine as a span attribute
+// (traces aren't aggregated by label like Prometheus is) — never used as a
+// raw metric label anywhere in this codebase, see the architecture doc.
+func setPrincipal(c *gin.Context, principal auth.Principal) {
+	c.Set(principalContextKey, principal)
+	if span := trace.SpanFromContext(c.Request.Context()); span.IsRecording() {
+		span.SetAttributes(attribute.String("tenant_id", principal.TenantID))
+	}
+}
 
 // tokenExtractor pulls a bearer token's plaintext out of a request. Each
 // ecosystem file (npm.go, pypi.go, nuget.go) picks the scheme its own real
@@ -41,7 +58,7 @@ func withToken(tokens auth.TokenStore, extract tokenExtractor) gin.HandlerFunc {
 			return
 		}
 
-		c.Set(principalContextKey, principal)
+		setPrincipal(c, principal)
 		c.Next()
 	}
 }
@@ -93,7 +110,7 @@ func withAdminAuth(tokens auth.TokenStore, sessions session.Store) gin.HandlerFu
 				WriteError(c, http.StatusUnauthorized, CodeUnauthorized, "invalid or revoked token")
 				return
 			}
-			c.Set(principalContextKey, principal)
+			setPrincipal(c, principal)
 			c.Next()
 			return
 		}
@@ -126,7 +143,7 @@ func withAdminAuth(tokens auth.TokenStore, sessions session.Store) gin.HandlerFu
 			return
 		}
 
-		c.Set(principalContextKey, principal)
+		setPrincipal(c, principal)
 		c.Next()
 	}
 }

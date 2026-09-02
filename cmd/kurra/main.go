@@ -34,6 +34,10 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
+	"go.opentelemetry.io/otel/metric"
+
+	"github.com/uptrace/bun/extra/bunotel"
+
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -45,6 +49,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/credential"
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/observability"
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -91,11 +96,43 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Tracing/metrics providers — both genuine no-ops (see
+	// observability.Setup) unless KURRA_TRACING_ENABLED/KURRA_METRICS_ADDR
+	// are set, so every instrumented call site everywhere below is
+	// unconditional and free in that case. Built before db.Connect so the
+	// bunotel query hook just below can use it immediately.
+	providers, shutdownObservability, err := observability.Setup(ctx, observability.Config{
+		ServiceName:    "kurra",
+		ServiceVersion: "dev", // no ldflags version-stamping in make/Makefile.build.mk yet
+		Environment:    cfg.Environment,
+		TracingEnabled: cfg.TracingEnabled,
+		OTLPEndpoint:   cfg.OTelExporterEndpoint,
+		SampleRatio:    cfg.TraceSampleRatio,
+		MetricsEnabled: cfg.MetricsAddr != "",
+	})
+	if err != nil {
+		log.Fatalf("set up observability: %v", err)
+	}
+	defer func() {
+		if err := shutdownObservability(context.Background()); err != nil {
+			slog.Error("shut down observability providers", "err", err)
+		}
+	}()
+
 	database, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("connect database: %v", err)
 	}
 	defer database.Close()
+	// bunotel is bun's own OTel integration (same maintainers) — every
+	// query gets a span + duration histogram, and (via its Init hook)
+	// connection-pool stats. A genuine no-op when tracing/metrics are
+	// both disabled, same posture as everything else built on providers.
+	database.AddQueryHook(bunotel.NewQueryHook(
+		bunotel.WithDBName("kurra"),
+		bunotel.WithTracerProvider(providers.TracerProvider),
+		bunotel.WithMeterProvider(providers.MeterProvider),
+	))
 
 	registerEnterpriseMigrations()
 	if err := db.Migrate(ctx, database); err != nil {
@@ -133,6 +170,12 @@ func main() {
 		}
 		store = localStore
 	}
+	// Wraps whichever backend was just chosen, via the Store interface
+	// boundary — covers both without touching storage/s3 or
+	// storage/localfs. Only the shared default store; a tenant's own
+	// STS-resolved bucket (internal/bucket) is not instrumented in this
+	// pass — see the architecture doc.
+	store = storage.NewInstrumentedStore(store, providers.TracerProvider, providers.MeterProvider)
 
 	reg := registry.NewManager()
 	reg.Register(npm.New())
@@ -200,7 +243,7 @@ func main() {
 	defer rl.Close()
 	sessionStore := rl.SessionStore
 
-	gateway := cache.New(reg, store, rl.UpstreamOption)
+	gateway := cache.New(reg, store, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider))
 	gateway.Credentials = credentialStore
 	gateway.Quota = rl.Quota
 
@@ -279,6 +322,19 @@ func main() {
 		log.Fatalf("bootstrap: %v", err)
 	}
 
+	// rateLimitRejections backs internal/api's checkTenantRateLimit — see
+	// its doc. Instrument construction only errors on a malformed name/
+	// unit, never at runtime, so a real error here is a programmer error,
+	// not an operational one — same posture the rest of this file gives
+	// startup failures.
+	rateLimitRejections, err := providers.MeterProvider.Meter("kurra/api").Int64Counter(
+		"ratelimit.rejections",
+		metric.WithDescription("Requests rejected by tenant-inbound rate limiting"),
+	)
+	if err != nil {
+		log.Fatalf("build ratelimit.rejections counter: %v", err)
+	}
+
 	// The web console ships dark by default — see config.Config.WebUIEnabled's
 	// doc and the frontend plan §9. web.Dist is
 	// rooted at "dist" (the directory the //go:embed directive names);
@@ -339,10 +395,14 @@ func main() {
 		RateLimitDefaultRPS:         cfg.TenantRateLimit,
 		RateLimitDefaultBurst:       cfg.TenantRateBurst,
 		RateLimitDefaultConcurrency: cfg.TenantConcurrencyLimit,
+		RateLimitRejections:         rateLimitRejections,
 
 		Entitlement:    entitlementChecker,
 		OrgAccess:      orgAccessChecker,
 		UpstreamAccess: upstreamAccessChecker,
+
+		TracerProvider: providers.TracerProvider,
+		MeterProvider:  providers.MeterProvider,
 	}
 
 	// NewHostRouter dispatches by Host header ahead of the main mux: a
@@ -377,6 +437,18 @@ func main() {
 		ociServeErr = startServer(ociServer, "kurra-oci", cfg.Environment, false, "", "")
 	}
 
+	// metricsServer/metricsServeErr stay nil unless KURRA_METRICS_ADDR is
+	// set — see Config.MetricsAddr's doc comment. Same off-by-default,
+	// mirrored-http.Server pattern as ociServer above; unlike it, this one
+	// always serves the same handler (observability.NewDebugMux) regardless
+	// of Host, since it's not multiplexing anything Host-based.
+	var metricsServer *http.Server
+	var metricsServeErr chan error
+	if cfg.MetricsAddr != "" {
+		metricsServer = &http.Server{Addr: cfg.MetricsAddr, Handler: observability.NewDebugMux(providers), ReadHeaderTimeout: readHeaderTimeout}
+		metricsServeErr = startServer(metricsServer, "kurra-metrics", cfg.Environment, false, "", "")
+	}
+
 	select {
 	case err := <-serveErr:
 		if err != nil {
@@ -385,6 +457,10 @@ func main() {
 	case err := <-ociServeErr: // nil channel when ociServer isn't running — this case never fires
 		if err != nil {
 			log.Fatalf("serve (oci): %v", err)
+		}
+	case err := <-metricsServeErr: // nil channel when metricsServer isn't running — this case never fires
+		if err != nil {
+			log.Fatalf("serve (metrics): %v", err)
 		}
 	case <-ctx.Done():
 		stop() // restore default signal handling — a second SIGINT/SIGTERM forces an immediate exit rather than waiting out the drain below.
@@ -406,6 +482,14 @@ func main() {
 				ociServer.Close()
 			}
 			<-ociServeErr
+		}
+
+		if metricsServer != nil {
+			if err := metricsServer.Shutdown(shutdownCtx); err != nil {
+				slog.Error("metrics listener shutdown timed out, forcing remaining connections closed", "err", err)
+				metricsServer.Close()
+			}
+			<-metricsServeErr
 		}
 	}
 }

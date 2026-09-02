@@ -1,0 +1,118 @@
+package storage
+
+import (
+	"context"
+	"io"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
+)
+
+// NewInstrumentedStore wraps next with an OpenTelemetry span and an
+// operation-duration histogram (label: op — a bounded 4-value set) around
+// every Put/Get/Exists/Delete call, then delegates to next unchanged. If
+// next also implements Presigner, the returned Store does too (each
+// PresignGet/PresignPut call spanned the same way) — the standard
+// optional-interface-passthrough idiom, so a storage/s3-backed deployment
+// keeps exposing Presigner exactly as before and a storage/localfs-backed
+// one correctly doesn't. See the architecture doc.
+//
+// tp/mp are never nil in practice — cmd/kurra always passes
+// internal/observability.Providers's fields, which are genuine no-ops when
+// tracing/metrics are disabled, so every call here is unconditional and
+// free in that case.
+func NewInstrumentedStore(next Store, tp trace.TracerProvider, mp metric.MeterProvider) Store {
+	s := &instrumentedStore{
+		next:   next,
+		tracer: tp.Tracer("kurra/storage"),
+	}
+	opDuration, err := mp.Meter("kurra/storage").Float64Histogram(
+		"storage.operation.duration",
+		metric.WithDescription("Duration of a blob storage operation"),
+		metric.WithUnit("s"),
+	)
+	if err == nil {
+		s.opDuration = opDuration
+	}
+
+	if presigner, ok := next.(Presigner); ok {
+		return &instrumentedPresignStore{instrumentedStore: s, presigner: presigner}
+	}
+	return s
+}
+
+type instrumentedStore struct {
+	next       Store
+	tracer     trace.Tracer
+	opDuration metric.Float64Histogram
+}
+
+func (s *instrumentedStore) record(ctx context.Context, op, key string, start time.Time, span trace.Span, err error) {
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	span.End()
+	if s.opDuration != nil {
+		s.opDuration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("op", op)))
+	}
+	_ = key // reserved: key is on the span, deliberately not a metric label — see storage.<op> span attributes below
+}
+
+func (s *instrumentedStore) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
+	start := time.Now()
+	ctx, span := s.tracer.Start(ctx, "storage.put", trace.WithAttributes(attribute.String("key", key)))
+	n, err := s.next.Put(ctx, key, r)
+	s.record(ctx, "put", key, start, span, err)
+	return n, err
+}
+
+func (s *instrumentedStore) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	start := time.Now()
+	ctx, span := s.tracer.Start(ctx, "storage.get", trace.WithAttributes(attribute.String("key", key)))
+	rc, err := s.next.Get(ctx, key)
+	s.record(ctx, "get", key, start, span, err)
+	return rc, err
+}
+
+func (s *instrumentedStore) Exists(ctx context.Context, key string) (bool, error) {
+	start := time.Now()
+	ctx, span := s.tracer.Start(ctx, "storage.exists", trace.WithAttributes(attribute.String("key", key)))
+	ok, err := s.next.Exists(ctx, key)
+	s.record(ctx, "exists", key, start, span, err)
+	return ok, err
+}
+
+func (s *instrumentedStore) Delete(ctx context.Context, key string) error {
+	start := time.Now()
+	ctx, span := s.tracer.Start(ctx, "storage.delete", trace.WithAttributes(attribute.String("key", key)))
+	err := s.next.Delete(ctx, key)
+	s.record(ctx, "delete", key, start, span, err)
+	return err
+}
+
+// instrumentedPresignStore is instrumentedStore plus a spanned Presigner
+// passthrough — see NewInstrumentedStore's doc.
+type instrumentedPresignStore struct {
+	*instrumentedStore
+	presigner Presigner
+}
+
+func (s *instrumentedPresignStore) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	start := time.Now()
+	ctx, span := s.tracer.Start(ctx, "storage.presign_get", trace.WithAttributes(attribute.String("key", key)))
+	url, err := s.presigner.PresignGet(ctx, key, ttl)
+	s.record(ctx, "presign_get", key, start, span, err)
+	return url, err
+}
+
+func (s *instrumentedPresignStore) PresignPut(ctx context.Context, key string, ttl time.Duration, sha256Hex string) (string, error) {
+	start := time.Now()
+	ctx, span := s.tracer.Start(ctx, "storage.presign_put", trace.WithAttributes(attribute.String("key", key)))
+	url, err := s.presigner.PresignPut(ctx, key, ttl, sha256Hex)
+	s.record(ctx, "presign_put", key, start, span, err)
+	return url, err
+}

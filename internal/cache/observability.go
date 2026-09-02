@@ -1,0 +1,67 @@
+package cache
+
+import (
+	"context"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
+	"go.opentelemetry.io/otel/trace"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
+)
+
+// WithObservability wires tp/mp into Gateway for the fetch path's tracing
+// and metrics — see fetchMode/fetchUpstream/populate/fetchDirect/
+// FetchMetadataLive. Without this option, Gateway stays on the genuine
+// no-op providers New sets by default, so every instrumented call site is
+// unconditional and free when tracing/metrics are disabled — see
+// the architecture doc.
+func WithObservability(tp trace.TracerProvider, mp metric.MeterProvider) Option {
+	return func(g *Gateway) {
+		g.tracer = tp.Tracer("kurra/cache")
+		meter := mp.Meter("kurra/cache")
+		if c, err := meter.Int64Counter("cache.requests",
+			metric.WithDescription("Cache fetch requests, by hit/miss and ecosystem"),
+		); err == nil {
+			g.cacheRequests = c
+		}
+		if h, err := meter.Float64Histogram("cache.upstream_fetch.duration",
+			metric.WithDescription("Duration of an upstream registry fetch"),
+			metric.WithUnit("s"),
+		); err == nil {
+			g.upstreamFetchDuration = h
+		}
+	}
+}
+
+// defaultObservability sets Gateway's tracer/meter-backed fields to real
+// no-op instruments (not nil) — every instrumented call site elsewhere in
+// this package can then call them unconditionally rather than nil-checking
+// on every fetch.
+func defaultObservability(g *Gateway) {
+	g.tracer = tracenoop.NewTracerProvider().Tracer("kurra/cache")
+	meter := metricnoop.NewMeterProvider().Meter("kurra/cache")
+	g.cacheRequests, _ = meter.Int64Counter("cache.requests")
+	g.upstreamFetchDuration, _ = meter.Float64Histogram("cache.upstream_fetch.duration")
+}
+
+// recordCacheResult increments Gateway.cacheRequests (label: ecosystem,
+// result — both bounded, fixed sets; deliberately never a tenant ID, which
+// would be unbounded Prometheus cardinality — see the architecture doc) and
+// annotates the current span, if one is recording, with the hit/miss
+// outcome. No new span: fetchMode's hit/miss decision is a moment within
+// the caller's existing (HTTP request, or whatever ctx carries) span, not
+// its own unit of work.
+func recordCacheResult(ctx context.Context, g *Gateway, ecosystem string, hit bool) {
+	result := "miss"
+	if hit {
+		result = "hit"
+	}
+	g.cacheRequests.Add(ctx, 1, metric.WithAttributes(
+		attribute.String("ecosystem", ecosystem),
+		attribute.String("result", result),
+	))
+	if span := trace.SpanFromContext(ctx); span.IsRecording() {
+		span.SetAttributes(attribute.Bool("cache.hit", hit), attribute.String("ecosystem", ecosystem))
+	}
+}

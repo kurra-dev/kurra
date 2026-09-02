@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/docs/openapi"
 	"github.com/kurra-dev/kurra/internal/audit"
@@ -198,6 +200,20 @@ type Deps struct {
 	RateLimitDefaultRPS         float64
 	RateLimitDefaultBurst       int
 	RateLimitDefaultConcurrency int
+	// RateLimitRejections counts requests checkTenantRateLimit rejected —
+	// see its doc. Built once in cmd/kurra alongside RateLimitTokens/
+	// RateLimitConcurrency; a real no-op (never nil) when metrics are
+	// disabled, same posture as TracerProvider/MeterProvider below.
+	RateLimitRejections metric.Int64Counter
+
+	// TracerProvider/MeterProvider back TracingMiddleware and every other
+	// package's own instrumentation (internal/cache.WithObservability,
+	// internal/storage.NewInstrumentedStore, ...) — see
+	// internal/observability.Setup. Never nil: cmd/kurra always passes
+	// Providers's fields, genuine no-ops when tracing/metrics are
+	// disabled.
+	TracerProvider trace.TracerProvider
+	MeterProvider  metric.MeterProvider
 
 	// UpstreamAccess optionally restricts which principal/source IP
 	// combinations may reach a tenant-configured upstream — see
@@ -258,9 +274,14 @@ func init() {
 func NewRouter(deps Deps) http.Handler {
 	engine := gin.New()
 	engine.HandleMethodNotAllowed = true
-	// RequestLogger outermost so it still logs the final status of a
-	// request gin.Recovery() had to step in for.
-	engine.Use(RequestLogger(), gin.Recovery())
+	// TracingMiddleware outermost of all — the span should encompass the
+	// whole request, including whatever gin.Recovery() has to step in for,
+	// same reasoning that already puts RequestLogger ahead of Recovery.
+	// TraceIDHeader must run after TracingMiddleware (a span must already
+	// exist in context) and before RequestLogger/Recovery (the header has
+	// to be queued before any handler starts writing a body) — gin's
+	// c.Next() cascade makes both hold given this order.
+	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery())
 
 	engine.GET("/healthz", handleHealth)
 

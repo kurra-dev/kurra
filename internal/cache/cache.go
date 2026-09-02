@@ -13,6 +13,11 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/policy"
@@ -147,6 +152,15 @@ type Gateway struct {
 	// Never applied to FetchModeDirect — see FetchMode's doc comment.
 	Scanner scan.Scanner
 	Policy  policy.Evaluator
+
+	// tracer/cacheRequests/upstreamFetchDuration back the fetch path's
+	// tracing and metrics — see WithObservability and observability.go.
+	// Real no-op instruments by default (set in New via
+	// defaultObservability), never nil, so every instrumented call site is
+	// unconditional.
+	tracer                trace.Tracer
+	cacheRequests         metric.Int64Counter
+	upstreamFetchDuration metric.Float64Histogram
 }
 
 // Option configures optional Gateway behavior. See New.
@@ -197,6 +211,7 @@ func New(reg *registry.Manager, store storage.Store, opts ...Option) *Gateway {
 		metaGroup: newSingleflightGroup(),
 		metaCache: newMetadataCache(defaultMetadataCacheSize),
 	}
+	defaultObservability(g)
 	for _, opt := range opts {
 		opt(g)
 	}
@@ -279,17 +294,27 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 		return nil, false, fmt.Errorf("cache: check storage: %w", err)
 	}
 	if exists {
+		recordCacheResult(ctx, g, art.Ecosystem, true)
 		rc, err := store.Get(ctx, key)
 		return rc, true, err
 	}
+	recordCacheResult(ctx, g, art.Ecosystem, false)
 
 	if mode == FetchModeDirect {
 		rc, err := g.fetchDirect(ctx, principal, store, key, art, adapter)
 		return rc, false, err
 	}
 
+	// The triggering caller's span context, captured before entering
+	// inflight — populate runs on context.Background() (see its doc
+	// comment), so it can't be a normal child span of ctx; it links back
+	// to this span instead. Only the caller that actually wins the
+	// singleflight race and triggers populate carries this through — the
+	// others just wait on it, with no span of their own to link. See
+	// the architecture doc.
+	callerSpanCtx := trace.SpanContextFromContext(ctx)
 	if err := g.inflight.Do(key, func() error {
-		return g.populate(store, key, principal, art, adapter)
+		return g.populate(callerSpanCtx, store, key, principal, art, adapter)
 	}); err != nil {
 		return nil, false, err
 	}
@@ -304,8 +329,33 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 // (see fetchMode), and one of them disconnecting shouldn't abort the fetch
 // out from under the others — nor discard work that's about to warm the
 // cache for the next request anyway.
-func (g *Gateway) populate(store storage.Store, key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) error {
+//
+// Because of that context severance, populate's span can't be a normal
+// child of the triggering request's span — a parent-child relationship
+// would make the request's own trace duration lie, since populate can
+// legitimately outlive it. Instead it's an independently-rooted trace
+// carrying a span link back to callerSpanCtx (the triggering caller's span
+// — a zero/invalid SpanContext, e.g. tracing disabled, adds no link). See
+// the architecture doc.
+func (g *Gateway) populate(callerSpanCtx trace.SpanContext, store storage.Store, key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (err error) {
 	ctx := context.Background()
+
+	spanOpts := []trace.SpanStartOption{trace.WithAttributes(
+		attribute.String("ecosystem", art.Ecosystem),
+		attribute.String("tenant_id", principal.TenantID),
+	)}
+	if callerSpanCtx.IsValid() {
+		spanOpts = append(spanOpts, trace.WithLinks(trace.Link{SpanContext: callerSpanCtx}))
+	}
+	var span trace.Span
+	ctx, span = g.tracer.Start(ctx, "cache.populate", spanOpts...)
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
 
 	// Re-check: a prior populate for this exact key may have completed
 	// (and been evicted from inflight) between fetch's own Exists check
@@ -390,10 +440,22 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 
 	pr, pw := io.Pipe()
 	go func() {
-		_, putErr := store.Put(ctx, key, pr)
+		// Uses ctx, not context.Background() — unlike populate, this
+		// background write is not protected from the original request's
+		// own cancellation; a disconnecting client can abort a Put that's
+		// meant to be warming the cache for the next request too. Existing
+		// behavior, unchanged here — the span below makes it visible (an
+		// early-ended span with a context.Canceled status) rather than
+		// silently swallowed, which is worth a closer look separately, not
+		// fixed in this pass.
+		putCtx, span := g.tracer.Start(ctx, "cache.background_put", trace.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+		_, putErr := store.Put(putCtx, key, pr)
 		if putErr != nil {
-			_ = store.Delete(ctx, key) // best-effort: don't leave a truncated background write behind
+			span.RecordError(putErr)
+			span.SetStatus(codes.Error, putErr.Error())
+			_ = store.Delete(putCtx, key) // best-effort: don't leave a truncated background write behind
 		}
+		span.End()
 		_ = pr.CloseWithError(putErr) // unblock a writer stuck on a Put that returned early
 	}()
 
@@ -450,7 +512,29 @@ func (t *teeReadCloser) Close() error {
 // When Gateway.Quota is set, this also checks (and, via
 // registry.WithQuotaObserver, updates) the tenant+upstream's last known
 // upstream quota — see gatewayQuotaObserver.
-func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, error) {
+//
+// Wrapped in a span + upstream-fetch-duration histogram (label: ecosystem
+// — bounded fixed set), shared by both fetch modes since both funnel
+// through here. Nests as a normal child span when ctx is a real request
+// context (fetchDirect's foreground call); becomes populate's own
+// independently-rooted trace's child when ctx is populate's
+// context.Background()-derived one — see populate's doc comment.
+func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (rc io.ReadCloser, err error) {
+	ctx, span := g.tracer.Start(ctx, "cache.fetch_upstream", trace.WithAttributes(
+		attribute.String("ecosystem", art.Ecosystem),
+		attribute.String("adapter", adapter.Name()),
+		attribute.String("tenant_id", principal.TenantID),
+	))
+	start := time.Now()
+	defer func() {
+		g.upstreamFetchDuration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+
 	if g.Quota != nil {
 		key := quotaKey(principal.TenantID, g.upstreamRateKey(art, adapter))
 		if snap, ok, err := g.Quota.Check(ctx, key); err == nil && ok && snap.Exhausted {
@@ -520,8 +604,31 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 
 	key := principal.TenantID + ":" + art.CacheKey()
 
-	res, err := singleflightDoValue(g.metaGroup, key, func() (metaFetchResult, error) {
+	// Same context-severance/span-link reasoning as populate: this closure
+	// runs on context.Background(), so its span links back to the
+	// triggering caller's span (callerSpanCtx) rather than nesting under
+	// it — see populate's doc comment.
+	callerSpanCtx := trace.SpanContextFromContext(ctx)
+
+	res, err := singleflightDoValue(g.metaGroup, key, func() (metaRes metaFetchResult, err error) {
 		ctx := context.Background()
+
+		spanOpts := []trace.SpanStartOption{trace.WithAttributes(
+			attribute.String("ecosystem", art.Ecosystem),
+			attribute.String("tenant_id", principal.TenantID),
+		)}
+		if callerSpanCtx.IsValid() {
+			spanOpts = append(spanOpts, trace.WithLinks(trace.Link{SpanContext: callerSpanCtx}))
+		}
+		var span trace.Span
+		ctx, span = g.tracer.Start(ctx, "cache.fetch_metadata_live", spanOpts...)
+		defer func() {
+			if err != nil {
+				span.RecordError(err)
+				span.SetStatus(codes.Error, err.Error())
+			}
+			span.End()
+		}()
 
 		if err := g.limiter.Wait(ctx, g.upstreamRateKey(art, adapter)); err != nil {
 			return metaFetchResult{}, fmt.Errorf("cache: rate limit: %w", err)
@@ -534,12 +641,12 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 		}
 
 		cred := g.resolveCredential(ctx, principal, art)
-		result, err := metaAdapter.FetchMetadata(ctx, art, cred, etag)
+		fetched, err := metaAdapter.FetchMetadata(ctx, art, cred, etag)
 		if err != nil {
 			return metaFetchResult{}, fmt.Errorf("cache: fetch metadata: %w", err)
 		}
 
-		if result.NotModified {
+		if fetched.NotModified {
 			if hasCached {
 				return metaFetchResult{statusCode: http.StatusOK, body: cached.body}, nil
 			}
@@ -549,10 +656,10 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 			return metaFetchResult{statusCode: http.StatusOK}, nil
 		}
 
-		if result.StatusCode == http.StatusOK && result.ETag != "" {
-			g.metaCache.set(key, cachedMetadata{etag: result.ETag, body: result.Body})
+		if fetched.StatusCode == http.StatusOK && fetched.ETag != "" {
+			g.metaCache.set(key, cachedMetadata{etag: fetched.ETag, body: fetched.Body})
 		}
-		return metaFetchResult{statusCode: result.StatusCode, body: result.Body}, nil
+		return metaFetchResult{statusCode: fetched.StatusCode, body: fetched.Body}, nil
 	})
 	if err != nil {
 		return 0, nil, err

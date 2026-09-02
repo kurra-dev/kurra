@@ -344,7 +344,7 @@ func withTerraformArchivePrincipal(c *gin.Context) (upstreamURL string, ok bool)
 		c.String(http.StatusUnauthorized, "invalid or expired archive token")
 		return "", false
 	}
-	c.Set(principalContextKey, auth.Principal{TenantID: tenantID, ProjectID: projectID})
+	setPrincipal(c, auth.Principal{TenantID: tenantID, ProjectID: projectID})
 	return upstreamURL, true
 }
 
