@@ -1,0 +1,62 @@
+package postgres
+
+import (
+	"time"
+
+	"github.com/uptrace/bun"
+
+	"github.com/kurra-dev/kurra/internal/catalog"
+)
+
+// dbCachedArtifact is the cached_artifacts row model.
+type dbCachedArtifact struct {
+	bun.BaseModel `bun:"table:cached_artifacts,alias:c"`
+
+	ID             int64     `bun:"id,pk,autoincrement"`
+	TenantID       string    `bun:"tenant_id,notnull"`
+	ProjectID      *string   `bun:"project_id"`
+	StorageKey     string    `bun:"storage_key,notnull"`
+	Ecosystem      string    `bun:"ecosystem,notnull"`
+	Name           string    `bun:"name,notnull"`
+	Version        string    `bun:"version,notnull"`
+	Path           string    `bun:"path,notnull"`
+	UpstreamID     *string   `bun:"upstream_id"`
+	SizeBytes      int64     `bun:"size_bytes,notnull"`
+	SHA256         string    `bun:"sha256,notnull"`
+	SHA1           string    `bun:"sha1,notnull"`
+	SRI            string    `bun:"sri,notnull"`
+	CachedAt       time.Time `bun:"cached_at,notnull,default:now()"`
+	LastAccessedAt time.Time `bun:"last_accessed_at,notnull,default:now()"`
+	DownloadCount  int64     `bun:"download_count,notnull,default:1"`
+}
+
+func (r dbCachedArtifact) toDomain() catalog.Record {
+	return catalog.Record{
+		Ecosystem:      r.Ecosystem,
+		Name:           r.Name,
+		Version:        r.Version,
+		Path:           r.Path,
+		UpstreamID:     strVal(r.UpstreamID),
+		SizeBytes:      r.SizeBytes,
+		SHA256:         r.SHA256,
+		SHA1:           r.SHA1,
+		SRI:            r.SRI,
+		CachedAt:       r.CachedAt,
+		LastAccessedAt: r.LastAccessedAt,
+		DownloadCount:  r.DownloadCount,
+	}
+}
+
+func strPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func strVal(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}

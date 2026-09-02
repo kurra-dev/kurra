@@ -6,6 +6,11 @@ package cache
 
 import (
 	"context"
+	"crypto/sha1" //nolint:gosec // legacy checksum display alongside sha256/sri, not used for anything security-sensitive — see enterprise/npmpublish's identical justification
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +24,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
@@ -32,10 +38,11 @@ import (
 var ErrUnknownEcosystem = errors.New("cache: unknown ecosystem")
 
 // ErrArtifactBlocked is returned when Gateway.Policy rejects a
-// newly-fetched artifact (only possible when both Gateway.Scanner and
-// Gateway.Policy are configured — nil by default, so this never fires
-// out of the box; see the architecture doc). The artifact is not left in
-// storage.
+// newly-fetched artifact, or Gateway.Blocklist rejects one either on a
+// miss or a hit — nil by default (both gates disabled, so this never
+// fires out of the box; see the architecture doc). A populate-path block
+// (miss) is not left in storage; a fetchMode-path block (hit) leaves the
+// existing blob alone — see BlocklistChecker's doc.
 type ErrArtifactBlocked struct {
 	Artifact registry.Artifact
 	Verdict  policy.Verdict
@@ -47,6 +54,19 @@ func (e *ErrArtifactBlocked) Error() string {
 		reason = e.Verdict.Decision.String()
 	}
 	return fmt.Sprintf("cache: artifact %s blocked by policy: %s", e.Artifact.CacheKey(), reason)
+}
+
+// BlocklistChecker resolves a manual admin override for an artifact — the
+// enterprise-only "blacklist"/"isolate" governance capability (see
+// the architecture doc's "Extending kurra" section). Distinct from the
+// Scanner+Policy gate: that pair evaluates a scan report and is nil by
+// default because no scanner ships with kurra yet, while this is a
+// direct admin decision that has nothing to do with scanning, and must
+// still work in a build with no Scanner/Policy configured at all. A
+// Verdict of policy.Allow (the default when nothing is configured) means
+// no override is in effect.
+type BlocklistChecker interface {
+	Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error)
 }
 
 // UpstreamQuotaSnapshot is a point-in-time upstream-reported quota state,
@@ -152,6 +172,21 @@ type Gateway struct {
 	// Never applied to FetchModeDirect — see FetchMode's doc comment.
 	Scanner scan.Scanner
 	Policy  policy.Evaluator
+
+	// Blocklist optionally overrides Scanner/Policy's verdict with a
+	// manually-set one (an admin's blacklist/isolate action — see
+	// BlocklistChecker's doc). Nil by default, meaning no override is
+	// possible — an enterprise-only capability, unlike Scanner/Policy
+	// this is checked unconditionally, on both a miss (populate) and a
+	// hit (fetchMode), since "prevent further downloads" has to also
+	// stop an artifact that was already cached before it was blocked.
+	Blocklist BlocklistChecker
+
+	// Catalog optionally records per-artifact cache metadata (checksums,
+	// size, access stats) for search/inspect — see catalog.Recorder. Nil
+	// by default (a no-op); every call site treats it as best-effort, so
+	// a Recorder failing never fails the fetch it's recording.
+	Catalog catalog.Recorder
 
 	// tracer/cacheRequests/upstreamFetchDuration back the fetch path's
 	// tracing and metrics — see WithObservability and observability.go.
@@ -295,6 +330,14 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 	}
 	if exists {
 		recordCacheResult(ctx, g, art.Ecosystem, true)
+		if err := g.checkBlocklist(ctx, principal, art); err != nil {
+			return nil, false, err
+		}
+		if g.Catalog != nil {
+			if err := g.Catalog.RecordAccess(ctx, key); err != nil {
+				recordBestEffortError(ctx, err)
+			}
+		}
 		rc, err := store.Get(ctx, key)
 		return rc, true, err
 	}
@@ -368,6 +411,13 @@ func (g *Gateway) populate(callerSpanCtx trace.SpanContext, store storage.Store,
 		return nil
 	}
 
+	// Checked before spending an upstream fetch on an artifact that's
+	// just going to be rejected anyway — unlike the Scanner+Policy gate
+	// below, a manual block doesn't depend on the artifact's content.
+	if err := g.checkBlocklist(ctx, principal, art); err != nil {
+		return err
+	}
+
 	if err := g.limiter.Wait(ctx, g.upstreamRateKey(art, adapter)); err != nil {
 		return fmt.Errorf("cache: rate limit: %w", err)
 	}
@@ -378,7 +428,15 @@ func (g *Gateway) populate(callerSpanCtx trace.SpanContext, store storage.Store,
 	}
 	defer upstream.Close()
 
-	if _, err := store.Put(ctx, key, upstream); err != nil {
+	// Hashed once, uniformly, regardless of ecosystem — every fetched
+	// artifact already streams through here on its way to storage, so
+	// there's nothing ecosystem-specific to key the hashing off of. Only
+	// meaningful once store.Put has read tee to completion below.
+	h256, h1, h512 := sha256.New(), sha1.New(), sha512.New() //nolint:gosec // see the crypto/sha1 import comment
+	tee := io.TeeReader(upstream, io.MultiWriter(h256, h1, h512))
+
+	size, err := store.Put(ctx, key, tee)
+	if err != nil {
 		_ = store.Delete(ctx, key) // best-effort: don't leave a truncated entry behind, masquerading as a valid hit
 		return fmt.Errorf("cache: write storage: %w", err)
 	}
@@ -388,7 +446,49 @@ func (g *Gateway) populate(callerSpanCtx trace.SpanContext, store storage.Store,
 			return err
 		}
 	}
+
+	if g.Catalog != nil {
+		sha256Hex := hex.EncodeToString(h256.Sum(nil))
+		sha1Hex := hex.EncodeToString(h1.Sum(nil))
+		sri := "sha512-" + base64.StdEncoding.EncodeToString(h512.Sum(nil))
+		if err := g.Catalog.RecordCache(ctx, principal.TenantID, principal.ProjectID, key, art, size, sha256Hex, sha1Hex, sri); err != nil {
+			recordBestEffortError(ctx, err)
+		}
+	}
 	return nil
+}
+
+// checkBlocklist runs art through Gateway.Blocklist, if configured,
+// returning ErrArtifactBlocked when the verdict isn't policy.Allow. A
+// Check error itself falls back to allow rather than failing the
+// request — the same graceful-degradation posture fetchUpstream's
+// credential/settings lookups already have elsewhere in this file, so an
+// enterprise governance-store hiccup degrades to "ungated," not "every
+// fetch fails."
+func (g *Gateway) checkBlocklist(ctx context.Context, principal auth.Principal, art registry.Artifact) error {
+	if g.Blocklist == nil {
+		return nil
+	}
+	verdict, err := g.Blocklist.Check(ctx, principal, art)
+	if err != nil {
+		recordBestEffortError(ctx, err)
+		return nil
+	}
+	if verdict.Decision != policy.Allow {
+		return &ErrArtifactBlocked{Artifact: art, Verdict: verdict}
+	}
+	return nil
+}
+
+// recordBestEffortError attaches err to ctx's current span, if any, without
+// changing the span's status — for a failure (Catalog/Blocklist) that
+// should be visible in tracing but must never fail the request it
+// happened alongside. See recordCacheResult for the same
+// "trace.SpanFromContext, tolerate a no-op span" pattern.
+func recordBestEffortError(ctx context.Context, err error) {
+	if span := trace.SpanFromContext(ctx); span.IsRecording() {
+		span.RecordError(err)
+	}
 }
 
 // gate runs the just-written key back through Scanner+Policy, deleting it

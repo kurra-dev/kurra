@@ -12,12 +12,15 @@ import (
 	authpg "github.com/kurra-dev/kurra/internal/auth/postgres"
 	"github.com/kurra-dev/kurra/internal/bucket"
 	bucketpg "github.com/kurra-dev/kurra/internal/bucket/postgres"
+	"github.com/kurra-dev/kurra/internal/catalog"
+	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/credential"
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	githubauthpg "github.com/kurra-dev/kurra/internal/githubauth/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/session"
 	sessionpg "github.com/kurra-dev/kurra/internal/session/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -122,6 +125,84 @@ func TestPlatformIntegration(t *testing.T) {
 	c := counters[0]
 	if c.Ecosystem != "npm" || c.RequestCount != 2 || c.CacheHitCount != 1 || c.BytesServed != 1536 {
 		t.Fatalf("unexpected counters: %+v", c)
+	}
+
+	// The artifact catalog (search/inspect) round-trips through the
+	// store: a first RecordCache inserts with download_count 1, a second
+	// against the same storage key (simulating a re-populate after
+	// eviction) refreshes the checksums/size and increments
+	// download_count rather than treating it as a distinct artifact —
+	// and leaves cached_at (first-seen) alone. RecordAccess then models
+	// an ordinary cache hit.
+	catalogStore := catalogpg.New(database)
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0"}
+	storageKey := tenant.ID + "/_/" + art.CacheKey()
+
+	if err := catalogStore.RecordCache(ctx, tenant.ID, "", storageKey, art, 1024, "sha256hex", "sha1hex", "sha512-sri"); err != nil {
+		t.Fatalf("RecordCache: %v", err)
+	}
+	rec, err := catalogStore.Get(ctx, tenant.ID, art.Ecosystem, art.Name, art.Version, art.Path)
+	if err != nil {
+		t.Fatalf("catalog Get: %v", err)
+	}
+	if rec.SizeBytes != 1024 || rec.SHA256 != "sha256hex" || rec.DownloadCount != 1 {
+		t.Fatalf("unexpected catalog record after first RecordCache: %+v", rec)
+	}
+	firstCachedAt := rec.CachedAt
+
+	if err := catalogStore.RecordCache(ctx, tenant.ID, "", storageKey, art, 2048, "sha256hex-v2", "sha1hex-v2", "sha512-sri-v2"); err != nil {
+		t.Fatalf("RecordCache (re-populate): %v", err)
+	}
+	rec, err = catalogStore.Get(ctx, tenant.ID, art.Ecosystem, art.Name, art.Version, art.Path)
+	if err != nil {
+		t.Fatalf("catalog Get (after re-populate): %v", err)
+	}
+	if rec.SizeBytes != 2048 || rec.SHA256 != "sha256hex-v2" || rec.DownloadCount != 2 {
+		t.Fatalf("expected refreshed size/hash and incremented download_count, got %+v", rec)
+	}
+	if !rec.CachedAt.Equal(firstCachedAt) {
+		t.Fatalf("expected cached_at to stay at its first-seen value, got %v, want %v", rec.CachedAt, firstCachedAt)
+	}
+
+	if err := catalogStore.RecordAccess(ctx, storageKey); err != nil {
+		t.Fatalf("RecordAccess: %v", err)
+	}
+	rec, err = catalogStore.Get(ctx, tenant.ID, art.Ecosystem, art.Name, art.Version, art.Path)
+	if err != nil {
+		t.Fatalf("catalog Get (after access): %v", err)
+	}
+	if rec.DownloadCount != 3 {
+		t.Fatalf("expected download_count 3 after RecordAccess, got %d", rec.DownloadCount)
+	}
+
+	if _, err := catalogStore.Get(ctx, tenant.ID, "npm", "left-pad", "9.9.9", ""); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for an unknown version, got %v", err)
+	}
+
+	// List keyset-paginates by (name, id) — a page-size-1 query over two
+	// distinct names should report has_more and hand back a cursor that
+	// resumes into the second page.
+	otherArt := registry.Artifact{Ecosystem: "npm", Name: "right-pad", Version: "1.0.0"}
+	otherKey := tenant.ID + "/_/" + otherArt.CacheKey()
+	if err := catalogStore.RecordCache(ctx, tenant.ID, "", otherKey, otherArt, 10, "s256", "s1", "sri"); err != nil {
+		t.Fatalf("RecordCache (other): %v", err)
+	}
+	page1, err := catalogStore.List(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm", Limit: 1})
+	if err != nil {
+		t.Fatalf("List (page 1): %v", err)
+	}
+	if len(page1.Records) != 1 || !page1.HasMore || page1.NextCursor == "" {
+		t.Fatalf("unexpected first page: %+v", page1)
+	}
+	page2, err := catalogStore.List(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm", Limit: 1, Cursor: page1.NextCursor})
+	if err != nil {
+		t.Fatalf("List (page 2): %v", err)
+	}
+	if len(page2.Records) != 1 || page2.HasMore {
+		t.Fatalf("unexpected second page: %+v", page2)
+	}
+	if page1.Records[0].Name == page2.Records[0].Name {
+		t.Fatalf("expected the two pages to cover distinct artifacts, both returned %q", page1.Records[0].Name)
 	}
 
 	// Organization settings override the tenant's own on conflict.
