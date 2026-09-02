@@ -169,7 +169,7 @@ type Config struct {
 
 	// WebUIEnabled gates whether the built web console (web/dist,
 	// go:embed-ed — see internal/api/spa.go) is served at all, under
-	// /app/*. Off by default so this ships dark, matching
+	// /dashboard/*. Off by default so this ships dark, matching
 	// internal/githubauth's "only wire up when configured" convention —
 	// see the frontend plan §9.
 	WebUIEnabled bool

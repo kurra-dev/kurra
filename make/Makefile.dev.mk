@@ -1,8 +1,8 @@
 ##@ Development
 
 .PHONY: run
-run: ## Run the API server locally (prints a one-time admin token on first run)
-	go run ./cmd/kurra
+run: ## Run the API server locally (prints a one-time admin token on first run). Reads .env if present — see .env.example
+	@if [ -f .env ]; then set -a; . ./.env; set +a; fi; go run ./cmd/kurra
 
 .PHONY: dev-db
 dev-db: ## Start local PostgreSQL (docker compose)
@@ -62,22 +62,18 @@ setup-dev: dev-tls-cert ## One-time local dev setup: generate + trust the TLS ce
 	esac
 
 .PHONY: dev-up
-dev-up: ## Start the full local dev stack (docker compose up), including the web UI dev server, and seed known fixtures — run `make setup-dev` first
+dev-up: ## Start the full local dev stack (docker compose up), including the web UI, and seed known fixtures — run `make setup-dev` first
 	docker compose -f deploy/docker-compose.dev.yml up -d --build
-	@echo "==> Waiting for kurra's general (:8080, TLS) and OCI (:8081) listeners"
-	@for i in $$(seq 1 30); do \
+	@echo "==> Waiting for kurra's general (:8080, TLS — API + web UI) and OCI (:8081) listeners"
+	@echo "    (first build compiles the web console into the image, can take a minute)"
+	@for i in $$(seq 1 90); do \
 		curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 && curl -sf http://localhost:8081/v2/ >/dev/null 2>&1 && break; \
 		sleep 1; \
 	done
 	@curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 || { \
 		echo "kurra's :8080 listener never became healthy — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2; exit 1; }
-	@echo "==> Waiting for the web UI dev server (:5173 — first run installs node_modules, can take a minute)"
-	@for i in $$(seq 1 90); do \
-		curl -sf http://localhost:5173/app/ >/dev/null 2>&1 && break; \
-		sleep 1; \
-	done
-	@curl -sf http://localhost:5173/app/ >/dev/null 2>&1 || \
-		echo "    web UI not up yet — check: docker compose -f deploy/docker-compose.dev.yml logs web" >&2
+	@curl -sfk https://localhost:8080/dashboard/ >/dev/null 2>&1 || \
+		echo "    web UI not responding at :8080/dashboard/ yet — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2
 	@echo "==> Seeding a test image into the local registry (hello-world, needs internet access once)"
 	@if curl -sf http://localhost:5001/v2/library/hello-world/tags/list 2>/dev/null | grep -q latest; then \
 		echo "    already seeded"; \
@@ -89,7 +85,7 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	@echo ""
 	@echo "==> Ready. Dev admin token (fixed, local-only): $(kurraDevToken)"
 	@echo ""
-	@echo "  Web UI: http://localhost:5173/app/"
+	@echo "  Web UI: https://localhost:8080/dashboard/ (self-signed cert — trust it via 'make setup-dev' first)"
 	@echo ""
 	@echo "  cd tests/terraform && terraform login localhost:8080"
 	@echo "  (paste the token above into the browser form)"

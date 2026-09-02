@@ -69,29 +69,61 @@ sequenceDiagram
     end
 ```
 
-## `terraform login` / `tofu login`
+## `terraform login` / `tofu login` — browser already has a kurra session
 
 ```mermaid
 sequenceDiagram
     participant CLI as terraform login (loopback listener)
-    participant Browser as user's browser
-    participant CG as kurra
+    participant Browser as user's browser (signed in)
+    participant CG as kurra (Go backend)
+    participant Web as web console (SPA)
 
     CLI->>Browser: opens GET /oauth/terraform/authz?redirect_uri=http://127.0.0.1:1000x/...&code_challenge=...&client_id=kurra-terraform-cli
-    Browser->>CG: GET /oauth/terraform/authz (no auth — this *is* the login step)
+    Browser->>CG: GET /oauth/terraform/authz
     CG->>CG: validate: state present, client_id matches, PKCE S256, redirect_uri is loopback + advertised port range
-    CG-->>Browser: 200 HTML form: "paste an existing kurra API token"
+    CG-->>Browser: 302 /dashboard/terraform-authorize?redirect_uri=...&state=...&client_id=...&code_challenge=...
 
-    Browser->>CG: POST /oauth/terraform/authz (form: same params + pasted token)
-    CG->>CG: TokenStore.VerifyToken(pasted token) -> Principal
+    Browser->>Web: GET /dashboard/terraform-authorize?... (kurra_session cookie sent automatically)
+    Web->>CG: GET /api/v1/me (beforeLoad's signed-in check)
+    CG-->>Web: 200 — session verifies
+    Web-->>Browser: "Authorize the Terraform CLI, signed in to <tenant>" — one button, no credential prompt
+
+    Browser->>Web: click "Authorize"
+    Web->>CG: POST /oauth/terraform/authorize {redirect_uri, state, client_id, code_challenge, code_challenge_method} (kurra_session cookie + X-Kurra-Session CSRF header)
+    CG->>CG: withAdminAuth resolves the session -> Principal
     CG->>CG: sign an authorization code (HMAC, 5min TTL, single-use nonce) carrying the Principal + code_challenge + redirect_uri
-    CG-->>Browser: 303 redirect to redirect_uri?code=...&state=...
+    CG-->>Web: 200 {"redirect_uri": "http://127.0.0.1:1000x/...?code=...&state=..."}
+    Web-->>Browser: window.location.href = that redirect_uri
     Browser->>CLI: (loopback listener receives the redirect)
 
     CLI->>CG: POST /oauth/terraform/token (grant_type=authorization_code, code, redirect_uri, client_id, code_verifier)
     CG->>CG: decode+verify code signature/expiry, reject if nonce already consumed
     CG->>CG: redirect_uri/client_id must match the authz request; verify PKCE (SHA256(code_verifier) == code_challenge)
-    CG->>CG: TokenStore.CreateToken(same tenant/project/role as the pasted token) -> a brand new auth.Token
+    CG->>CG: TokenStore.CreateToken(same tenant/project/role as the session) -> a brand new auth.Token
     CG-->>CLI: 200 {"access_token": "cg_...", "token_type": "bearer"}
-    Note over CLI: writes access_token into credentials.tfrc.json — independently listable/revocable, not the pasted token reused
+    Note over CLI: writes access_token into credentials.tfrc.json — independently listable/revocable, not the session cookie reused
+```
+
+## `terraform login` / `tofu login` — no session yet
+
+Same as above, except the SPA's own `beforeLoad` check on
+`/dashboard/terraform-authorize` finds no session. It bounces through
+sign-in and back to the exact same screen (client-side — both routes live
+in the same SPA router), then continues into the flow above once signed
+in:
+
+```mermaid
+sequenceDiagram
+    participant Browser as user's browser (not signed in)
+    participant Web as web console (SPA)
+    participant CG as kurra (Go backend)
+
+    Browser->>Web: GET /dashboard/terraform-authorize?redirect_uri=...&state=...&client_id=...&code_challenge=...
+    Web->>CG: GET /api/v1/me
+    CG-->>Web: 401 — no session
+    Web-->>Browser: client-side redirect to /dashboard/?next=%2Fdashboard%2Fterraform-authorize%3F...
+    Browser->>Web: "Continue with GitHub" -> GET /oauth/github/login?next=%2Fdashboard%2Fterraform-authorize%3F...
+    Note over Browser,CG: ...ordinary GitHub OAuth login (see docs/oidc/github/flows.md)...
+    Browser->>CG: GET /oauth/github/callback?code=...&state=... (kurra_session cookie now set)
+    CG-->>Browser: 302 back to the preserved next — /dashboard/terraform-authorize?... — into the "already has a session" flow above
 ```

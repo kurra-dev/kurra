@@ -181,8 +181,8 @@ type Deps struct {
 	OrgAccess OrgAccessChecker
 
 	// WebUI, if non-nil, is the built web console's dist/ contents (see
-	// web/embed.go) — served at /app/* by registerSPARoutes. nil (the
-	// default) means /app/* isn't registered at all: cmd/kurra only sets
+	// web/embed.go) — served at /dashboard/* by registerSPARoutes. nil
+	// (the default) means /dashboard/* isn't registered at all: cmd/kurra only sets
 	// this when KURRA_WEB_UI_ENABLED is set, so the console ships dark
 	// until an operator opts in. Rooted at dist/'s contents, not "dist"
 	// itself — the caller fs.Sub's that off first.
@@ -282,11 +282,18 @@ func NewRouter(deps Deps) http.Handler {
 	// see terraform_oauth.go's package doc. No revoke/logout route: the
 	// token this flow issues is an ordinary auth.Token, revoked the same
 	// way any other token is (DELETE
-	// /api/v1/tenants/{tenantID}/tokens/{tokenID}), and kurra has no
-	// server-side session for a logout.v1 URL to end.
+	// /api/v1/tenants/{tenantID}/tokens/{tokenID}) — a session (which does
+	// have its own /oauth/logout below) is only ever what authorized
+	// issuing it, never what this flow itself hands back.
+	//
+	// /authorize is unlike the other two: it's not part of the login.v1
+	// spec (kurra's discovery document never advertises it) — it's the
+	// JSON action web/src/routes/terraform-authorize.tsx calls, so it's
+	// behind withAdminAuth like any other session-authenticated route,
+	// not registered inside oauthGroup's spec-facing pair below it.
 	oauthGroup := engine.Group("/oauth/terraform")
 	oauthGroup.GET("/authz", terraformAuthzHandler)
-	oauthGroup.POST("/authz", terraformAuthzApproveHandler(deps))
+	oauthGroup.POST("/authorize", withAdminAuth(deps.Tokens, deps.Sessions), terraformAuthorizeHandler)
 	oauthGroup.POST("/token", terraformTokenHandler(deps))
 
 	// "Sign in with GitHub" — kurra's OSS-baseline human login, only

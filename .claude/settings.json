@@ -10,7 +10,11 @@
       "Bash(go mod *)",
       "Bash(go get *)",
       "Bash(go doc *)",
-      "Bash(swag init *)"
+      "Bash(swag init *)",
+      "Bash(npm run *)",
+      "mcp__plugin_playwright_playwright__browser_take_screenshot",
+      "mcp__plugin_playwright_playwright__browser_run_code_unsafe",
+      "mcp__plugin_playwright_playwright__browser_resize"
     ]
   }
 }

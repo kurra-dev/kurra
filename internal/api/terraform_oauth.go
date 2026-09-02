@@ -5,25 +5,45 @@
 // Terraform's protocol verbatim; one implementation serves both).
 //
 // The real protocol assumes a login server that already knows how to
-// authenticate a human in a browser via a *session cookie* — kurra has
-// no such thing, by design: even its real login flows (internal/
-// githubauth's "Sign in with GitHub", enterprise/sso's SAML/OIDC) end in
-// an ordinary auth.Token, not a session, so there's no cookie/session
-// state here for this protocol's assumption to hook into. Building a
-// session-cookie-based login (storage, expiry, account recovery) just
-// for this one CLI protocol is a materially larger feature than "add the
-// login.v1 dance", and out of scope here. So
-// terraformAuthzApproveHandler bridges the human-auth step the same way
-// `gh auth login --with-token` or a CI
-// system's "paste your token" bootstrap does: the browser form asks for an
-// *existing* kurra API token rather than a username/password, and
-// verifies it with the exact same auth.TokenStore every other route
-// trusts. The credential this flow ultimately hands back to the CLI is a
-// completely ordinary auth.Token, minted via the same TokenStore.
-// CreateToken the admin API uses — listable/revocable through
+// authenticate a human in a browser via a *session cookie* — which kurra
+// has (internal/session, created by "Sign in with GitHub" and by
+// enterprise/sso). This flow leans on that entirely; there's no
+// credential prompt of kurra's own anywhere in it:
+//
+//   - GET /oauth/terraform/authz (terraformAuthzHandler), what the CLI
+//     opens in the browser, does nothing but validate the request and
+//     redirect straight into the web console's own confirmation screen —
+//     web/src/routes/terraform-authorize.tsx, an ordinary React route
+//     rendered with kurra's real design system, not a server-rendered
+//     page of this package's own. Whether the visitor is signed in at
+//     all is entirely that screen's concern: it bounces through sign-in
+//     and back itself (?next=, the same dance every other web console
+//     route reached signed-out uses), the same way
+//     internal/githubauth's LoginHandler/CallbackHandler already do for
+//     the web console generally.
+//   - Clicking "Authorize" there calls POST /oauth/terraform/authorize
+//     (terraformAuthorizeHandler) — an ordinary session-cookie-
+//     authenticated JSON endpoint, behind the same withAdminAuth +
+//     CSRF-header convention every other state-changing session request
+//     in kurra uses (see the session auth design D4) — which mints
+//     the authorization code and hands back the CLI's loopback
+//     redirect_uri (with ?code=&state=) for the screen to navigate the
+//     browser to.
+//
+// This means `terraform login` only ever works on a deployment with a
+// real human-login flow configured (GitHub or enterprise SSO) and the web
+// console reachable. There's deliberately no "paste an existing kurra
+// token" fallback for a token-only/headless deployment — kurra had one
+// early on, before either login flow existed; it's gone now that both
+// do, and a deployment with neither configured simply can't complete
+// this flow.
+//
+// The credential this flow ultimately hands back to the CLI is a
+// completely ordinary auth.Token, minted via the same
+// TokenStore.CreateToken the admin API uses — listable/revocable through
 // `DELETE /api/v1/tenants/{tenantID}/tokens/{tokenID}`, nothing
 // login-specific about it, and scoped to the same tenant/project/role as
-// whatever token the user pasted to authorize it.
+// the session that authorized it.
 //
 // The three-step exchange itself follows the spec: an authorization code
 // (terraformOAuthCode) signed the same way registry/terraform's
@@ -48,7 +68,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"html/template"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -59,6 +78,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -74,9 +94,10 @@ const (
 	// terraformOAuthCodeTTL bounds how long an issued authorization code
 	// stays exchangeable. Generous relative to a real IdP's redirect
 	// (which happens in milliseconds) because this flow has a manual step
-	// in between — the human has to read the form and paste a token —
-	// unlike a real login.v1 implementation backed by an existing browser
-	// session.
+	// in between — a human has to click "Authorize" (or, on the
+	// no-session fallback, read the form and paste a token) — even with a
+	// live browser session in play, this is never a fully silent
+	// redirect.
 	terraformOAuthCodeTTL = 5 * time.Minute
 
 	// terraformOAuthPortLow/High mirror the discovery document's
@@ -161,23 +182,25 @@ func terraformValidRedirectURI(raw string) bool {
 }
 
 // terraformAuthzHandler serves GET /oauth/terraform/authz — what
-// `terraform login`/`tofu login` opens in the user's browser. Not behind
+// `terraform login`/`tofu login` opens in the user's browser. Does
+// nothing but validate the request and redirect into the web console's
+// own confirmation screen — see this file's package doc. Not behind
 // withTerraformAuth: this endpoint *is* the login step, so there's no
-// token yet to require.
+// token yet to require, and it never itself checks for a session — the
+// web console route it redirects to does that.
 //
-// @Summary		Terraform CLI login form
+// @Summary		Terraform CLI login
 // @Description	https://developer.hashicorp.com/terraform/internals/login-protocol.
-// @Description	Renders an HTML form asking for an existing kurra API token — see
-// @Description	this file's package doc for why (no session-based human login exists).
-// @Description	Not behind auth: this endpoint *is* the login step.
+// @Description	Validates the request and redirects into the web console's own
+// @Description	"Authorize the Terraform CLI" confirmation screen — see this file's
+// @Description	package doc. Not behind auth: this endpoint *is* the login step.
 // @Tags			terraform
-// @Produce		html
 // @Param			redirect_uri			query	string	true	"CLI loopback redirect (127.0.0.1/localhost, advertised port range)"
 // @Param			state					query	string	true	"Opaque CSRF state, echoed back"
 // @Param			client_id				query	string	true	"Must match the discovery document's login.v1.client"
 // @Param			code_challenge			query	string	true	"PKCE S256 challenge"
 // @Param			code_challenge_method	query	string	true	"Must be S256"
-// @Success		200	{string}	string	"login form HTML"
+// @Success		302	"redirect into the web console's terraform-authorize screen"
 // @Failure		400	{string}	string	"invalid login request"
 // @Router			/oauth/terraform/authz [get]
 func terraformAuthzHandler(c *gin.Context) {
@@ -186,132 +209,109 @@ func terraformAuthzHandler(c *gin.Context) {
 		c.String(http.StatusBadRequest, "invalid login request: "+err.Error())
 		return
 	}
-	renderTerraformAuthzForm(c, req, "")
+	c.Redirect(http.StatusFound, terraformAuthorizeScreenURL(req))
 }
 
-// terraformAuthzApproveHandler serves POST /oauth/terraform/authz — the
-// form terraformAuthzHandler rendered posts back here. Verifies the pasted
-// kurra token identifies the human (see this file's package doc for
-// why that's the bridge kurra uses in place of a real session login),
-// then redirects back to the CLI's loopback listener with a freshly signed
-// authorization code.
+// terraformAuthorizeScreenURL builds the web console's "Authorize the
+// Terraform CLI" screen URL for req — reconstructed from req's
+// already-validated fields rather than the raw incoming query string, so
+// a redirect this handler issues can never carry through anything
+// terraformAuthzRequestFromValues didn't already accept.
+func terraformAuthorizeScreenURL(req terraformAuthzRequest) string {
+	return "/dashboard/terraform-authorize?" + url.Values{
+		"redirect_uri":          {req.RedirectURI},
+		"state":                 {req.State},
+		"client_id":             {req.ClientID},
+		"code_challenge":        {req.CodeChallenge},
+		"code_challenge_method": {req.CodeChallengeMethod},
+	}.Encode()
+}
+
+// terraformAuthorizeBody is POST /oauth/terraform/authorize's JSON
+// request body — the same fields terraformAuthzHandler redirected the
+// web console here with, posted back once its visitor clicks
+// "Authorize".
+type terraformAuthorizeBody struct {
+	RedirectURI         string `json:"redirect_uri"`
+	State               string `json:"state"`
+	ClientID            string `json:"client_id"`
+	CodeChallenge       string `json:"code_challenge"`
+	CodeChallengeMethod string `json:"code_challenge_method"`
+}
+
+// terraformAuthorizeHandler serves POST /oauth/terraform/authorize — the
+// action web/src/routes/terraform-authorize.tsx calls once its visitor
+// clicks "Authorize". Registered behind withAdminAuth, the same
+// session-cookie-plus-CSRF-header (or bearer token) convention every
+// other state-changing session request in kurra uses (see
+// the session auth design D4), so this handler needs no auth logic
+// or Deps of its own — the auth.Principal withAdminAuth already resolved
+// and stored under principalContextKey is exactly the identity this
+// mints the code for.
 //
-// @Summary		Terraform CLI login approval
-// @Description	Verifies the pasted kurra token, then redirects to the CLI's loopback
-// @Description	listener with a freshly signed authorization code.
+// @Summary		Terraform CLI authorize
+// @Description	Mints a signed authorization code for the caller's session and returns
+// @Description	the CLI's loopback redirect_uri (with ?code=&state=) for the web
+// @Description	console to navigate to. Called by
+// @Description	web/src/routes/terraform-authorize.tsx, never the CLI directly.
 // @Tags			terraform
-// @Accept			application/x-www-form-urlencoded
-// @Param			redirect_uri			formData	string	true	"CLI loopback redirect"
-// @Param			state					formData	string	true	"Opaque CSRF state, echoed back"
-// @Param			client_id				formData	string	true	"Must match the discovery document's login.v1.client"
-// @Param			code_challenge			formData	string	true	"PKCE S256 challenge"
-// @Param			code_challenge_method	formData	string	true	"Must be S256"
-// @Param			token					formData	string	true	"An existing kurra API token"
-// @Success		303	"redirects to redirect_uri with ?code=...&state=..."
-// @Failure		400	{string}	string	"invalid login request or malformed form"
-// @Router			/oauth/terraform/authz [post]
-func terraformAuthzApproveHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if err := c.Request.ParseForm(); err != nil {
-			c.String(http.StatusBadRequest, "malformed form")
-			return
-		}
-		req, err := terraformAuthzRequestFromValues(c.Request.PostForm)
-		if err != nil {
-			c.String(http.StatusBadRequest, "invalid login request: "+err.Error())
-			return
-		}
-
-		token := c.Request.PostFormValue("token")
-		principal, err := deps.Tokens.VerifyToken(c.Request.Context(), token)
-		if err != nil {
-			renderTerraformAuthzForm(c, req, "That token wasn't recognized — paste a valid kurra API token.")
-			return
-		}
-
-		code := signTerraformOAuthCode(terraformOAuthCode{
-			TenantID:      principal.TenantID,
-			ProjectID:     principal.ProjectID,
-			Role:          string(principal.Role),
-			UserID:        principal.UserID,
-			RedirectURI:   req.RedirectURI,
-			ClientID:      req.ClientID,
-			CodeChallenge: req.CodeChallenge,
-			ExpiresAt:     time.Now().Add(terraformOAuthCodeTTL),
-		})
-
-		target, err := url.Parse(req.RedirectURI)
-		if err != nil {
-			c.String(http.StatusBadRequest, "invalid redirect_uri")
-			return
-		}
-		q := target.Query()
-		q.Set("code", code)
-		q.Set("state", req.State)
-		target.RawQuery = q.Encode()
-
-		c.Redirect(http.StatusSeeOther, target.String())
+// @Accept			json
+// @Produce		json
+// @Param			body	body	terraformAuthorizeBody	true	"the same fields GET /oauth/terraform/authz validated"
+// @Success		200	{object}	object	"{redirect_uri}"
+// @Failure		400	{object}	APIError	"invalid request"
+// @Failure		401	{object}	APIError	"no session or bearer token"
+// @Router			/oauth/terraform/authorize [post]
+func terraformAuthorizeHandler(c *gin.Context) {
+	var body terraformAuthorizeBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		WriteError(c, http.StatusBadRequest, CodeBadRequest, "malformed request body")
+		return
 	}
-}
 
-// terraformAuthzTemplate renders the human-facing side of the bridge this
-// file's package doc describes. html/template (not text/template or raw
-// fmt.Sprintf) matters here specifically: RedirectURI/State/ClientID/
-// CodeChallenge all come straight from the query string of a link kurra
-// doesn't control, so they're attacker-influenceable — html/template's
-// contextual escaping is what keeps a crafted state or redirect_uri from
-// breaking out of its attribute and injecting script.
-var terraformAuthzTemplate = template.Must(template.New("terraform-authz").Parse(`<!doctype html>
-<html>
-<head>
-<title>kurra — CLI login</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
-body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:28rem;margin:4rem auto;padding:0 1.25rem;color:#1a1a1a}
-h1{font-size:1.4rem}
-p.hint{color:#555;font-size:.85rem;line-height:1.4}
-p.error{color:#b00020;font-weight:600}
-input[type=password]{width:100%;padding:.6rem;font-size:1rem;box-sizing:border-box;margin:.5rem 0 1rem}
-button{padding:.6rem 1.75rem;font-size:1rem;cursor:pointer}
-</style>
-</head>
-<body>
-<h1>Sign in to kurra</h1>
-<p>A CLI on this machine (client "{{.ClientID}}") is requesting a kurra
-access token.</p>
-{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
-<form method="POST" action="/oauth/terraform/authz">
-<input type="hidden" name="redirect_uri" value="{{.RedirectURI}}">
-<input type="hidden" name="state" value="{{.State}}">
-<input type="hidden" name="client_id" value="{{.ClientID}}">
-<input type="hidden" name="code_challenge" value="{{.CodeChallenge}}">
-<input type="hidden" name="code_challenge_method" value="{{.CodeChallengeMethod}}">
-<label for="token">kurra API token</label>
-<input type="password" id="token" name="token" placeholder="cg_..." autofocus required>
-<p class="hint">The token issued to the CLI will carry the same
-tenant/project/role as whatever token you paste here — it's a new,
-separately revocable credential, not this one reused.</p>
-<button type="submit">Authorize</button>
-</form>
-</body>
-</html>
-`))
-
-type terraformAuthzFormData struct {
-	terraformAuthzRequest
-	Error string
-}
-
-func renderTerraformAuthzForm(c *gin.Context, req terraformAuthzRequest, errMsg string) {
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	c.Status(http.StatusOK)
-	if err := terraformAuthzTemplate.Execute(c.Writer, terraformAuthzFormData{terraformAuthzRequest: req, Error: errMsg}); err != nil {
-		slog.Error("terraform oauth: render authz form", "err", err)
+	req, err := terraformAuthzRequestFromValues(url.Values{
+		"redirect_uri":          {body.RedirectURI},
+		"state":                 {body.State},
+		"client_id":             {body.ClientID},
+		"code_challenge":        {body.CodeChallenge},
+		"code_challenge_method": {body.CodeChallengeMethod},
+	})
+	if err != nil {
+		WriteError(c, http.StatusBadRequest, CodeValidationError, "invalid login request: "+err.Error())
+		return
 	}
+
+	// Set by withAdminAuth: a session cookie (the only realistic
+	// caller — this is what web/src/routes/terraform-authorize.tsx
+	// sends) or, harmlessly, a bearer token.
+	principal := c.MustGet(principalContextKey).(auth.Principal)
+
+	code := signTerraformOAuthCode(terraformOAuthCode{
+		TenantID:      principal.TenantID,
+		ProjectID:     principal.ProjectID,
+		Role:          string(principal.Role),
+		UserID:        principal.UserID,
+		RedirectURI:   req.RedirectURI,
+		ClientID:      req.ClientID,
+		CodeChallenge: req.CodeChallenge,
+		ExpiresAt:     time.Now().Add(terraformOAuthCodeTTL),
+	})
+
+	target, err := url.Parse(req.RedirectURI)
+	if err != nil {
+		WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid redirect_uri")
+		return
+	}
+	q := target.Query()
+	q.Set("code", code)
+	q.Set("state", req.State)
+	target.RawQuery = q.Encode()
+
+	c.JSON(http.StatusOK, gin.H{"redirect_uri": target.String()})
 }
 
 // terraformTokenHandler serves POST /oauth/terraform/token: exchanges a
-// code minted a moment earlier by terraformAuthzApproveHandler for a brand
+// code minted a moment earlier by terraformAuthorizeHandler for a brand
 // new kurra token, which the CLI stores in credentials.tfrc.json and
 // sends as `Authorization: Bearer` on every subsequent request
 // (withTerraformAuth). Errors follow RFC 6749 §5.2's {"error": "..."}

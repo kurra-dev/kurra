@@ -30,7 +30,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 // AuthProvider assumes the query has already resolved successfully —
-// the /app layout route's loader (see routes/app.tsx) is what actually
+// the /dashboard layout route's loader (see routes/app.tsx) is what actually
 // blocks on useMeQuery and redirects to "/" on failure, so by the time
 // this mounts `me` is known good.
 export function AuthProvider({
@@ -47,7 +47,7 @@ export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) {
     throw new Error(
-      "useAuth() called outside <AuthProvider> — every /app/* screen needs one",
+      "useAuth() called outside <AuthProvider> — every /dashboard/* screen needs one",
     );
   }
   return ctx;

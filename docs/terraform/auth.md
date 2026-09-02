@@ -5,10 +5,11 @@ any other ecosystem here.
 
 ## Discovery and login routes — unauthenticated by design
 
-`GET /.well-known/terraform.json` and both `/oauth/terraform/authz`
-routes require no token: discovery is how the CLI learns where to send
-credentials in the first place, and the authz routes *are* the login
-step itself (see below).
+`GET /.well-known/terraform.json` and `GET /oauth/terraform/authz`
+require no token: discovery is how the CLI learns where to send
+credentials in the first place, and the authz route *is* the login step
+itself (see below) — it does nothing but validate the request and
+redirect into the web console.
 
 ## Version-list and download-metadata routes — `withTerraformAuth`
 
@@ -65,16 +66,41 @@ operator-configured `KURRA_URL_SIGNING_KEY`), expiring (5 minutes),
 and single-use (`terraformOAuthConsumed`, an in-memory nonce set — see
 [data-model.md](data-model.md) for its HA caveat).
 
-## What kurra does *not* have: a session-cookie-based human login
+## The human-auth bridge: the browser's existing kurra session, always
 
-`terraformAuthzApproveHandler`'s form asks for an **existing** kurra
-API token, not a username/password — kurra has no *session-cookie*
-login for this flow to bridge into, by design: even kurra's real login
-flows (`docs/oidc/github`'s "Sign in with GitHub", `enterprise/sso`'s
-SAML/OIDC) end in an ordinary `auth.Token`, never a session, so there's
-no cookie/session state here for the login.v1 protocol's assumption to
-hook into. Building one just for this one CLI protocol would be
-materially larger than the login.v1 dance itself, and out of scope here.
+kurra has a session-cookie login (`internal/session`, created by
+`docs/oidc/github`'s "Sign in with GitHub" and by `enterprise/sso`'s
+SAML/OIDC) — exactly what the login.v1 protocol assumes a login server
+already has, and the *only* thing this flow bridges to. There is no
+"paste an existing kurra token" fallback: kurra had one early on, before
+either login flow existed, and it's gone now that both do — a deployment
+with neither GitHub login nor enterprise SSO configured simply can't
+complete `terraform login`.
+
+Concretely, in two pieces:
+
+- `GET /oauth/terraform/authz` (`terraformAuthzHandler`) validates the
+  request and redirects straight into the web console's own
+  `/dashboard/terraform-authorize` screen
+  (`web/src/routes/terraform-authorize.tsx`) — an ordinary React route
+  rendered with kurra's real design system, not server-rendered HTML of
+  this package's own. Whether the visitor is signed in at all is
+  entirely that screen's concern: its own `beforeLoad` bounces an
+  unauthenticated visitor to sign-in and back (`?next=`, the same
+  app-relative-path-only validation `internal/githubauth`'s
+  `isSafeRedirectPath` and the SPA's own `isSafeNextPath` both apply),
+  landing back on the same confirmation once signed in — human
+  confirmation is still required either way (a click, never an automatic
+  redirect), so a crafted authz link can't silently authorize on a
+  victim's behalf.
+- Clicking "Authorize" there calls `POST /oauth/terraform/authorize`
+  (`terraformAuthorizeHandler`) — an ordinary JSON endpoint behind
+  `withAdminAuth`, the same session-cookie-plus-CSRF-header convention
+  every other state-changing session request in kurra uses. It mints the
+  signed authorization code for whichever `auth.Principal` `withAdminAuth`
+  already resolved, and hands back the CLI's loopback `redirect_uri`
+  (`?code=&state=`) for the screen to navigate the browser to.
+
 The token this flow ultimately issues carries the same tenant/project/
-role as whatever token was pasted to authorize it — a new, independently
-revocable credential, never the pasted one reused.
+role as the session that authorized it — a new, independently revocable
+credential, never the session cookie itself.

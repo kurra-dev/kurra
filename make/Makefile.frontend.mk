@@ -9,7 +9,7 @@ frontend-install: ## Install web/ dependencies
 	cd web && npm install
 
 .PHONY: frontend-dev
-frontend-dev: ## Run the web/ dev server against a locally running `make run` API (use `make dev-up` instead for the full docker-compose stack, which starts this for you)
+frontend-dev: ## Run the web/ dev server with hot reload, against a locally running `make run` API (or `make dev-up`'s kurra container — set VITE_PROXY_TARGET, see vite.config.ts). `make dev-up` serves the built UI itself at :8080/dashboard/ and doesn't need this.
 	cd web && npm run dev
 
 .PHONY: frontend-build

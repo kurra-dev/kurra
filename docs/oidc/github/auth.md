@@ -20,21 +20,40 @@ name — see [README.md](README.md) for why. Concretely:
    primary+verified address, falling back to any verified one, falling
    back to no email at all (an account that releases neither can still
    log in — see [data-model.md](data-model.md)).
-4. The resulting `(id, email)` provisions/mints a kurra `auth.Token` —
-   see "Provisioning" below.
+4. The resulting `(id, email)` provisions the kurra user and signs in —
+   creates an `internal/session`, sets its cookie, and redirects into the
+   app (`Handler.signIn`) — see "Provisioning" below.
 
 ## CSRF: the `state` cookie
 
 `kurra_github_oauth_state` is a random 32-byte token, set `HttpOnly`
 (not readable from JS) at step 1 and checked byte-for-byte against the
 `state` query parameter at step 2, then immediately cleared — one-time
-use, not a session cookie. This is the standard OAuth2 state-parameter
-mitigation: without it, an attacker could trick a victim's browser into
-completing *the attacker's own* GitHub authorization, binding the
-victim's kurra session to an account they don't control (a login-CSRF).
-The cookie isn't marked `Secure` — same posture as
-`enterprise/sso`'s equivalent cookie, matching a deployment that may
-terminate TLS in front of kurra rather than in kurra itself.
+use, not a session cookie (it's what step 4 above is about to create).
+This is the standard OAuth2 state-parameter mitigation: without it, an
+attacker could trick a victim's browser into completing *the attacker's
+own* GitHub authorization, binding the victim's kurra session to an
+account they don't control (a login-CSRF). The cookie isn't marked
+`Secure` — same posture as `enterprise/sso`'s equivalent cookie,
+matching a deployment that may terminate TLS in front of kurra rather
+than in kurra itself.
+
+A second cookie, `kurra_github_oauth_next`, rides alongside it —
+one-time-use the same way, but carrying a post-login redirect target
+instead of a CSRF check. Set only from a `?next=` query parameter
+`LoginHandler` validates as an app-relative path
+(`isSafeRedirectPath` — never something that reads as absolute to a
+browser, which an open-redirect-style `next` could otherwise turn into
+sending a signed-in browser off-origin), it exists so a web-console
+screen that needs a signed-in visitor and was reached signed-out can send
+that visitor through this login and land back exactly where it
+started — today, that's the web console's own sign-in bounce generally,
+and specifically `terraform login`'s `/dashboard/terraform-authorize`
+screen (see `docs/terraform/auth.md`) when `next` arrives here already
+carrying that path. `CallbackHandler` re-validates it rather than trusting
+`LoginHandler`'s own check, the same defense-in-depth posture as
+`terraformValidRedirectURI` re-checking a redirect_uri server-side
+instead of trusting what the client claims.
 
 **No PKCE.** Unlike `terraform login`'s login.v1 dance
 (`docs/terraform/auth.md`), which authenticates a *public* client (the

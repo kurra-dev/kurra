@@ -1,7 +1,7 @@
 // Package web embeds the built frontend (web/dist, produced by `make
 // frontend-build`) into the kurra binary — see
 // the frontend plan §5. internal/api/spa.go
-// serves this at /app/*, gated behind KURRA_WEB_UI_ENABLED.
+// serves this at /dashboard/*, gated behind KURRA_WEB_UI_ENABLED.
 //
 // The embed directive below can't reach outside the directory containing
 // this file, which is why this tiny shim package exists at the repo root

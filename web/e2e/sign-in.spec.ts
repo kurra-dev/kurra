@@ -10,7 +10,7 @@ import { test, expect } from "@playwright/test";
 // app exists.
 test.describe("sign-in", () => {
   test("renders the real GitHub OAuth entry point", async ({ page }) => {
-    await page.goto("/app/");
+    await page.goto("/dashboard/");
     await expect(page.getByText("kurra")).toBeVisible();
     await expect(
       page.getByRole("button", { name: /continue with github/i }),
@@ -20,7 +20,7 @@ test.describe("sign-in", () => {
   test("clicking Continue with GitHub navigates to the real login route", async ({
     page,
   }) => {
-    await page.goto("/app/");
+    await page.goto("/dashboard/");
     const [request] = await Promise.all([
       page.waitForRequest((r) => r.url().includes("/oauth/github/login")),
       page.getByRole("button", { name: /continue with github/i }).click(),

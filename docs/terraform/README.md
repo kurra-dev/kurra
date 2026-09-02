@@ -39,13 +39,21 @@ load-bearing, not cosmetic.
   (a 204 + `X-Terraform-Get` header, not a JSON body), rewritten to a
   signed kurra URL **only** when the source is a plain `http(s)` URL
   kurra can satisfy with one GET.
-- A real `terraform login`/`tofu login` OAuth2-shaped exchange, bridged
-  through an *existing* kurra token (no session/password login
-  exists) — full PKCE (S256), a server-enforced loopback-only
-  `redirect_uri`, and a signed, expiring, single-use authorization code.
-  The underlying three-request HTTP mechanism is confirmed working live;
-  the literal `terraform login` command itself needs a real browser, not
-  exercised in a headless environment.
+- A real `terraform login`/`tofu login` OAuth2-shaped exchange
+  (`docs/terraform/auth.md`), bridged entirely through the browser's own
+  kurra session — the CLI's opening `GET` redirects straight into the web
+  console's `/dashboard/terraform-authorize` screen, a real React route
+  (`web/src/routes/terraform-authorize.tsx`) that bounces through sign-in
+  and back if it isn't already one, then posts to a JSON
+  `POST /oauth/terraform/authorize` (session-cookie + CSRF-header
+  authenticated, like any other admin-API route) to mint the code. No
+  "paste an existing kurra token" fallback — `terraform login` only works
+  on a deployment with GitHub login or enterprise SSO configured. Full
+  PKCE (S256), a server-enforced loopback-only `redirect_uri`, and a
+  signed, expiring, single-use authorization code. The underlying HTTP
+  mechanism is confirmed working live; the literal `terraform login`
+  command itself needs a real browser, not exercised in a headless
+  environment.
 
 ## Missing features / known gaps
 

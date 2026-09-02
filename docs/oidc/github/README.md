@@ -88,6 +88,10 @@ bucket or AWS assumer role. Restart kurra; a successful startup logs
 `"GitHub login enabled"` with the tenant/role it resolved. If nothing
 logs, one of the three required vars is still empty.
 
+For local dev, `make run` reads a gitignored `.env` file if one exists —
+copy [`.env.example`](../../../.env.example) at the repo root to `.env`
+and set the four vars there instead of exporting them by hand each time.
+
 ### 5. Try it
 
 Open `<KURRA_BASE_URL>/oauth/github/login` in a browser. GitHub prompts

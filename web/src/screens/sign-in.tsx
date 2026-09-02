@@ -1,11 +1,26 @@
 import { Button } from "@/components/ui/button";
 
+interface SignInProps {
+  // next is an app-relative path to return to after a successful login —
+  // e.g. routes/index.tsx forwarding internal/api/terraform_oauth.go's
+  // ?next= bounce (see terraformWebSignInRedirect) so `terraform login`'s
+  // browser step lands back on the CLI authorization confirm page
+  // instead of the dashboard. Forwarded to GitHub's login route
+  // unchanged; validated server-side there and again at the callback
+  // (isSafeRedirectPath), not just trusted here.
+  next?: string;
+}
+
 // Real sign-in — full navigations (not fetches) into the backend's own
 // OAuth redirect flow. GitHub is the only path shown: there's no way to
 // know pre-auth whether an org has SSO configured (the functional design
 // §3.5 — "SSO appears only when your org has a connection configured,"
 // left generic here since kurra doesn't expose that check yet).
-export function SignIn() {
+export function SignIn({ next }: SignInProps) {
+  const loginURL = next
+    ? `/oauth/github/login?next=${encodeURIComponent(next)}`
+    : "/oauth/github/login";
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-bg px-4">
       <div className="w-full max-w-sm rounded-[var(--radius)] border border-border bg-surface p-8 shadow-sm">
@@ -18,7 +33,7 @@ export function SignIn() {
         <Button
           className="w-full"
           onClick={() => {
-            window.location.href = "/oauth/github/login";
+            window.location.href = loginURL;
           }}
         >
           <GitHubMark />

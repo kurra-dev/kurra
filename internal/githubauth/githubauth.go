@@ -166,8 +166,38 @@ var httpClient = &http.Client{Timeout: 10 * time.Second}
 
 // oauthStateCookie holds a random CSRF token set at login-initiation and
 // checked at callback — the standard OAuth2 state-parameter mitigation.
-// Short-lived and HttpOnly; not a session cookie (kurra has none).
+// Short-lived and HttpOnly; not a session cookie (kurra has none at this
+// point in the flow — it's what this login is about to create).
 const oauthStateCookie = "kurra_github_oauth_state"
+
+// oauthNextCookie carries an optional post-login redirect target across
+// the GitHub round trip, set by LoginHandler and consumed once by
+// CallbackHandler — the same one-time-use shape as oauthStateCookie,
+// just for "where to" instead of "is this really the request I sent".
+// Exists so a flow that needs a *browser* to be signed in (today, just
+// terraform_oauth.go's login.v1 bridge — see its package doc) can bounce
+// an unauthenticated visitor here and land back where it started once
+// they are.
+const oauthNextCookie = "kurra_github_oauth_next"
+
+// isSafeRedirectPath reports whether raw is safe to send the browser to
+// after login — an app-relative path only, never something that could
+// carry the browser off kurra's own origin (a scheme, a host, or a
+// "//host"-style protocol-relative URL all read as absolute to a
+// browser regardless of the leading character a naive check might stop
+// at). ?next= ultimately comes from whatever redirected the browser here
+// in the first place, so it's treated as untrusted input, not merely
+// application config.
+func isSafeRedirectPath(raw string) bool {
+	if raw == "" || raw[0] != '/' || strings.HasPrefix(raw, "//") || strings.ContainsAny(raw, "\\") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.IsAbs() || u.Host != "" {
+		return false
+	}
+	return true
+}
 
 // LoginHandler serves GET /oauth/github/login: redirects to GitHub's
 // authorization endpoint.
@@ -176,6 +206,7 @@ const oauthStateCookie = "kurra_github_oauth_state"
 // @Description	Redirects to GitHub's OAuth2 authorization endpoint. See
 // @Description	internal/githubauth's package doc — kurra's OSS-baseline human login.
 // @Tags			auth
+// @Param			next	query	string	false	"App-relative path to return to after sign-in, e.g. from terraform_oauth.go's login.v1 bridge"
 // @Produce		html
 // @Success		302	"redirect to github.com/login/oauth/authorize"
 // @Router			/oauth/github/login [get]
@@ -183,6 +214,10 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		state := randomToken()
 		c.SetCookie(oauthStateCookie, state, 600, "/", "", false, true)
+
+		if next := c.Query("next"); isSafeRedirectPath(next) {
+			c.SetCookie(oauthNextCookie, next, 600, "/", "", false, true)
+		}
 
 		authURL := url.URL{Scheme: "https", Host: "github.com", Path: "/login/oauth/authorize"}
 		authURL.RawQuery = url.Values{
@@ -222,6 +257,17 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		}
 		c.SetCookie(oauthStateCookie, "", -1, "/", "", false, true) // one-time use
 
+		// One-time use, same as the state cookie above. Re-validated
+		// here (not just trusted from LoginHandler's own check) in case
+		// a browser carries a next cookie set by an older kurra version,
+		// or one an attacker set directly rather than through this
+		// flow's own LoginHandler.
+		next := ""
+		if v, err := c.Cookie(oauthNextCookie); err == nil && isSafeRedirectPath(v) {
+			next = v
+		}
+		c.SetCookie(oauthNextCookie, "", -1, "/", "", false, true)
+
 		if errParam := c.Query("error"); errParam != "" {
 			c.String(http.StatusBadRequest, "github authorization denied: %s", errParam)
 			return
@@ -244,7 +290,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 			c.String(http.StatusInternalServerError, "provisioning failed: %v", err)
 			return
 		}
-		h.signIn(c, userID)
+		h.signIn(c, userID, next)
 	}
 }
 
@@ -398,11 +444,8 @@ func (h *Handler) provision(ctx context.Context, subject, email string) (userID 
 
 // postLoginRedirectPath is where a successful login sends the browser —
 // the reserved path prefix the web UI's static build is served under
-// (see the frontend plan §5). Nothing serves
-// that path yet as of this package's session-auth work landing; it's
-// the correct target regardless, and starts resolving once the SPA
-// build is embedded into the binary and wired up (§5's go:embed step).
-const postLoginRedirectPath = "/app/"
+// (see the frontend plan §5).
+const postLoginRedirectPath = "/dashboard/"
 
 // signIn creates a session for userID, sets its cookie, and redirects
 // the browser into the app — the terminal step of a login ceremony
@@ -410,7 +453,12 @@ const postLoginRedirectPath = "/app/"
 // renderIssuedToken. Unlike that old terminal step, this one has no
 // JSON-vs-HTML content negotiation: CallbackHandler is only ever hit by
 // a browser mid-OAuth-redirect, never a programmatic JSON caller.
-func (h *Handler) signIn(c *gin.Context, userID string) {
+// redirectPath, when non-empty (CallbackHandler's validated next
+// cookie), sends the browser back there instead of
+// postLoginRedirectPath — how a visitor who arrived here mid-login for
+// something other than the dashboard (today, just terraform_oauth.go's
+// login.v1 bridge) ends up back where they started, now signed in.
+func (h *Handler) signIn(c *gin.Context, userID, redirectPath string) {
 	ctx := c.Request.Context()
 
 	// An organization can override the configured session lifetimes via
@@ -444,7 +492,11 @@ func (h *Handler) signIn(c *gin.Context, userID string) {
 		h.Audit.Record(ctx, audit.Event{Actor: userID, Action: "session.create", Detail: "github login"})
 	}
 
-	c.Redirect(http.StatusFound, postLoginRedirectPath)
+	target := postLoginRedirectPath
+	if redirectPath != "" {
+		target = redirectPath
+	}
+	c.Redirect(http.StatusFound, target)
 }
 
 func randomToken() string {

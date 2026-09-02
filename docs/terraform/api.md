@@ -26,14 +26,20 @@
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| `GET` | `/oauth/terraform/authz` | none | Renders the "paste a kurra token" form. This endpoint *is* the login step. |
-| `POST` | `/oauth/terraform/authz` | pasted token, verified inline | Redirects to the CLI's loopback `redirect_uri` with a signed authorization code. |
+| `GET` | `/oauth/terraform/authz` | none | Validates the request and `302`s into the web console's `/dashboard/terraform-authorize` screen (`web/src/routes/terraform-authorize.tsx`), which does its own signed-in check (bouncing through sign-in and back if needed). This endpoint *is* the login step — see [auth.md](auth.md). |
+| `POST` | `/oauth/terraform/authorize` | session cookie (or bearer token) + CSRF header, like any other `withAdminAuth` route | Called by the web console's confirmation screen, never the CLI. Mints a signed authorization code for the caller's principal and returns `{"redirect_uri": "..."}` — the CLI's loopback URL with `?code=&state=` appended, for the screen to navigate to. |
 | `POST` | `/oauth/terraform/token` | authorization code, PKCE-verified | RFC 6749 §4.1.3 exchange; mints a brand-new `auth.Token`. Errors follow RFC 6749 §5.2's `{"error","error_description"}` shape. |
 
-No `logout.v1` in discovery, and no dedicated revoke route — the token
-this flow issues is an ordinary `auth.Token`, revoked the same way any
-other token is: `DELETE /api/v1/tenants/{tenantID}/tokens/{tokenID}`.
-kurra has no server-side session for a logout endpoint to end.
+`/oauth/terraform/authorize` isn't part of the login.v1 spec — kurra's
+discovery document never advertises it; it's purely the JSON action the
+web console's own screen calls, following kurra's ordinary
+`/api`-style auth and error conventions rather than the spec's form/
+redirect shape the other two routes follow. No `logout.v1` in discovery,
+and no dedicated revoke route for the *token* this flow issues — it's an
+ordinary `auth.Token`, revoked the same way any other token is: `DELETE
+/api/v1/tenants/{tenantID}/tokens/{tokenID}` (the *session* that
+authorized issuing it has its own logout: `POST /oauth/logout`,
+unrelated to this flow).
 
 ## Admin API
 

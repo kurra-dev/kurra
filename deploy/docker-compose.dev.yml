@@ -1,9 +1,9 @@
 # Local PostgreSQL + minio for development and internal/db and
 # internal/storage/s3's integration tests, plus (further down) kurra
-# itself + its web UI dev server + a throwaway OCI registry + a
-# fixture-seeding job — `make dev-up`/`dev-down` brings the whole thing
-# up/down as one unit; `make setup-dev` (once) generates and trusts the
-# TLS cert `kurra` mounts below. Not for production use.
+# itself (API + web console, one process) + a throwaway OCI registry +
+# a fixture-seeding job — `make dev-up`/`dev-down` brings the whole
+# thing up/down as one unit; `make setup-dev` (once) generates and
+# trusts the TLS cert `kurra` mounts below. Not for production use.
 services:
   postgres:
     image: postgres:16
@@ -75,6 +75,13 @@ services:
   # registered under can't share a listener with kurra's own general
   # API — see internal/config's Config.OCIAddr doc comment and
   # the architecture doc.
+  #
+  # Also serves the web console itself at :8080/dashboard/
+  # (KURRA_WEB_UI_ENABLED — deploy/Dockerfile builds web/dist into this
+  # image) rather than through a separate Vite dev-server container —
+  # one process for both, matching production. Iterating on the
+  # frontend with hot reload is `make frontend-dev` against this
+  # container's :8080, not something this stack starts by default.
   kurra:
     build:
       context: ..
@@ -83,12 +90,25 @@ services:
     ports:
       - "8080:8080"
       - "8081:8081"
+    # Optional pass-through from the repo-root .env file — see
+    # .env.example. `required: false` means this is a no-op (every var
+    # below stays unset, same as today) until you actually create one;
+    # `env_file` reads it directly rather than relying on `docker
+    # compose`'s own .env auto-load, which only checks this compose
+    # file's directory (deploy/), not the repo root. Used for
+    # KURRA_BASE_URL/KURRA_GITHUB_* — set KURRA_BASE_URL to
+    # https://localhost:8080 in your .env to match this service's TLS
+    # listener; see docs/oidc/github/README.md.
+    env_file:
+      - path: ../.env
+        required: false
     environment:
       KURRA_ADDR: ":8080"
       KURRA_OCI_ADDR: ":8081"
       KURRA_DATABASE_URL: "postgres://kurra:kurra@postgres:5432/kurra?sslmode=disable"
       KURRA_TLS_CERT_FILE: "/certs/cert.pem"
       KURRA_TLS_KEY_FILE: "/certs/key.pem"
+      KURRA_WEB_UI_ENABLED: "true"
     volumes:
       - ./dev-tls:/certs:ro
     depends_on:
@@ -113,25 +133,6 @@ services:
       interval: 2s
       timeout: 5s
       retries: 10
-
-  # web/'s Vite dev server, proxying /api to kurra's TLS'd :8080 (see
-  # web/vite.config.ts) — gives `make dev-up` a working UI at :5173/app/
-  # without a go:embed build step. Not for production use; that path is
-  # web/dist go:embedded into the kurra binary (the frontend plan §5,
-  # not yet wired).
-  web:
-    image: node:20
-    working_dir: /src
-    volumes:
-      - ../web:/src
-      - kurra-web-node-modules:/src/node_modules
-    environment:
-      VITE_PROXY_TARGET: "https://kurra:8080"
-    ports:
-      - "5173:5173"
-    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
-    depends_on:
-      - kurra
 
   # One-shot: seeds a fixed, known org/tenant/project/admin token and the
   # "docker" upstream row (cmd/devseed) before kurra starts, so
@@ -159,4 +160,3 @@ volumes:
   kurra-postgres-dev:
   kurra-minio-dev:
   kurra-gomod-cache:
-  kurra-web-node-modules:

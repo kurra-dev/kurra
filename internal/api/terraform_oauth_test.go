@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -16,9 +17,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-// fakeTokenStore is a minimal in-memory auth.TokenStore for exercising the
-// login flow without a database — VerifyToken only ever needs to resolve
-// the one fixture token these tests paste into the authz form.
+// fakeTokenStore is a minimal in-memory auth.TokenStore for exercising
+// the token-exchange step without a database — CreateToken is what
+// terraformTokenHandler calls to mint the CLI's final token;
+// VerifyToken lets a test round-trip-check what came out of it.
 type fakeTokenStore struct {
 	tokens map[string]auth.Principal // plaintext -> principal
 }
@@ -69,21 +71,34 @@ func terraformOAuthAuthzQuery(challenge string) url.Values {
 	}
 }
 
-func TestTerraformAuthzHandler_RendersFormForValidRequest(t *testing.T) {
+func TestTerraformAuthzHandler_RedirectsIntoWebConsole(t *testing.T) {
 	_, challenge := terraformOAuthPKCE()
 	req := httptest.NewRequest(http.MethodGet, "/oauth/terraform/authz?"+terraformOAuthAuthzQuery(challenge).Encode(), nil)
 	rec := httptest.NewRecorder()
-	terraformAuthzHandler(newTestContext(rec, req))
+	callHandler(newTestContext(rec, req), terraformAuthzHandler)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusFound {
+		t.Fatalf("status = %d, want 302 (redirect into the web console)", rec.Code)
 	}
-	body := rec.Body.String()
-	if !strings.Contains(body, `name="token"`) {
-		t.Errorf("form missing token input: %s", body)
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse Location: %v", err)
 	}
-	if !strings.Contains(body, `value="xyz-state"`) {
-		t.Errorf("form did not echo state: %s", body)
+	if loc.Path != "/dashboard/terraform-authorize" {
+		t.Fatalf("redirect path = %q, want /dashboard/terraform-authorize", loc.Path)
+	}
+	q := loc.Query()
+	if q.Get("state") != "xyz-state" {
+		t.Errorf("redirect did not echo state: %q", q.Get("state"))
+	}
+	if q.Get("client_id") != terraformOAuthClientID {
+		t.Errorf("redirect did not echo client_id: %q", q.Get("client_id"))
+	}
+	if q.Get("redirect_uri") != "http://localhost:10000/callback" {
+		t.Errorf("redirect did not echo redirect_uri: %q", q.Get("redirect_uri"))
+	}
+	if q.Get("code_challenge") != challenge || q.Get("code_challenge_method") != "S256" {
+		t.Errorf("redirect did not echo PKCE fields: %q / %q", q.Get("code_challenge"), q.Get("code_challenge_method"))
 	}
 }
 
@@ -125,32 +140,46 @@ func TestTerraformAuthzHandler_RejectsOutOfRangePort(t *testing.T) {
 	}
 }
 
-// terraformOAuthFixtureToken is the existing kurra token every test
-// below pastes into the authz form to stand in for the human-auth step —
-// see terraformOAuthApprove.
-const terraformOAuthFixtureToken = "cg_existing_admin_token" //nolint:gosec // test fixture, not a real credential
-
-// terraformOAuthApprove drives the authz-approve step and returns the
-// authorization code minted for the redirect — the shared setup every
-// token-endpoint test in this file builds on. tokens must already know
-// terraformOAuthFixtureToken (see this file's tests for the principal each
-// one assigns it).
-func terraformOAuthApprove(t *testing.T, tokens *fakeTokenStore, challenge string) (code, redirectURI string) {
+// terraformAuthorizeMintCode drives terraformAuthorizeHandler directly —
+// principal set on the context the same way withAdminAuth would have,
+// same convention every other handler test in this package uses (see
+// e.g. admin_test.go's TestRevokeUserSessionsHandler: the session-
+// cookie/CSRF-header resolution withAdminAuth performs ahead of the
+// handler in production isn't re-tested here). Returns the authorization
+// code minted for the redirect — the shared setup every token-exchange
+// test in this file builds on.
+func terraformAuthorizeMintCode(t *testing.T, principal auth.Principal, challenge string) (code, redirectURI string) {
 	t.Helper()
-	form := terraformOAuthAuthzQuery(challenge)
-	form.Set("token", terraformOAuthFixtureToken)
-
-	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/authz", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	callHandler(newTestContext(rec, req), terraformAuthzApproveHandler(Deps{Tokens: tokens}))
-
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("approve status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	loc, err := url.Parse(rec.Header().Get("Location"))
+	body, err := json.Marshal(map[string]string{
+		"redirect_uri":          "http://localhost:10000/callback",
+		"state":                 "xyz-state",
+		"client_id":             terraformOAuthClientID,
+		"code_challenge":        challenge,
+		"code_challenge_method": "S256",
+	})
 	if err != nil {
-		t.Fatalf("parse Location: %v", err)
+		t.Fatalf("marshal request body: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/authorize", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	c := newTestContext(rec, req)
+	c.Set(principalContextKey, principal)
+	callHandler(c, terraformAuthorizeHandler)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("authorize status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		RedirectURI string `json:"redirect_uri"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal authorize response: %v", err)
+	}
+	loc, err := url.Parse(resp.RedirectURI)
+	if err != nil {
+		t.Fatalf("parse redirect_uri: %v", err)
 	}
 	if loc.Query().Get("state") != "xyz-state" {
 		t.Fatalf("redirect state = %q, want echoed xyz-state", loc.Query().Get("state"))
@@ -158,31 +187,63 @@ func terraformOAuthApprove(t *testing.T, tokens *fakeTokenStore, challenge strin
 	return loc.Query().Get("code"), "http://localhost:10000/callback"
 }
 
-func TestTerraformAuthzApproveHandler_RejectsUnknownToken(t *testing.T) {
-	tokens := newFakeTokenStore()
+func TestTerraformAuthorizeHandler_MintsCodeForCallerPrincipal(t *testing.T) {
 	_, challenge := terraformOAuthPKCE()
-	form := terraformOAuthAuthzQuery(challenge)
-	form.Set("token", "cg_not_a_real_token")
+	principal := auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleAdmin, UserID: "u1"}
 
-	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/authz", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	callHandler(newTestContext(rec, req), terraformAuthzApproveHandler(Deps{Tokens: tokens}))
+	code, _ := terraformAuthorizeMintCode(t, principal, challenge)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 (re-render form with an error)", rec.Code)
+	decoded, err := parseTerraformOAuthCode(code)
+	if err != nil {
+		t.Fatalf("parse issued code: %v", err)
 	}
-	if !strings.Contains(rec.Body.String(), "wasn&#39;t recognized") && !strings.Contains(rec.Body.String(), "wasn't recognized") {
-		t.Errorf("form did not surface an error for a bad token: %s", rec.Body.String())
+	if decoded.TenantID != "t1" || decoded.ProjectID != "p1" || decoded.UserID != "u1" || decoded.Role != string(tenancy.RoleAdmin) {
+		t.Fatalf("code principal = %+v, want the caller's tenant/project/role/user", decoded)
+	}
+}
+
+func TestTerraformAuthorizeHandler_RejectsInvalidPKCE(t *testing.T) {
+	body, _ := json.Marshal(map[string]string{
+		"redirect_uri":          "http://localhost:10000/callback",
+		"state":                 "xyz-state",
+		"client_id":             terraformOAuthClientID,
+		"code_challenge":        "too-short",
+		"code_challenge_method": "S256",
+	})
+	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/authorize", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	c := newTestContext(rec, req)
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1"})
+	callHandler(c, terraformAuthorizeHandler)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (PKCE is mandatory)", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), CodeValidationError) {
+		t.Errorf("body did not surface %s: %s", CodeValidationError, rec.Body.String())
+	}
+}
+
+func TestTerraformAuthorizeHandler_RejectsMalformedJSON(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/authorize", strings.NewReader("not json"))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	c := newTestContext(rec, req)
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1"})
+	callHandler(c, terraformAuthorizeHandler)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (malformed body)", rec.Code)
 	}
 }
 
 func TestTerraformOAuthExchange_EndToEnd(t *testing.T) {
 	tokens := newFakeTokenStore()
-	tokens.tokens[terraformOAuthFixtureToken] = auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleAdmin, UserID: "u1"}
 
 	verifier, challenge := terraformOAuthPKCE()
-	code, redirectURI := terraformOAuthApprove(t, tokens, challenge)
+	principal := auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleAdmin, UserID: "u1"}
+	code, redirectURI := terraformAuthorizeMintCode(t, principal, challenge)
 
 	form := url.Values{
 		"grant_type":    {"authorization_code"},
@@ -211,7 +272,7 @@ func TestTerraformOAuthExchange_EndToEnd(t *testing.T) {
 	}
 
 	// The minted token is real: it verifies to the same tenant/project/role
-	// as the token pasted into the authz form.
+	// as the principal that authorized it.
 	minted, err := tokens.VerifyToken(context.Background(), resp["access_token"])
 	if err != nil {
 		t.Fatalf("VerifyToken(minted): %v", err)
@@ -223,10 +284,10 @@ func TestTerraformOAuthExchange_EndToEnd(t *testing.T) {
 
 func TestTerraformTokenHandler_RejectsReplayedCode(t *testing.T) {
 	tokens := newFakeTokenStore()
-	tokens.tokens[terraformOAuthFixtureToken] = auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleMember, UserID: "u1"}
 
 	verifier, challenge := terraformOAuthPKCE()
-	code, redirectURI := terraformOAuthApprove(t, tokens, challenge)
+	principal := auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleMember, UserID: "u1"}
+	code, redirectURI := terraformAuthorizeMintCode(t, principal, challenge)
 
 	exchange := func() int {
 		form := url.Values{
@@ -253,10 +314,10 @@ func TestTerraformTokenHandler_RejectsReplayedCode(t *testing.T) {
 
 func TestTerraformTokenHandler_RejectsWrongVerifier(t *testing.T) {
 	tokens := newFakeTokenStore()
-	tokens.tokens[terraformOAuthFixtureToken] = auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleMember, UserID: "u1"}
 
 	_, challenge := terraformOAuthPKCE()
-	code, redirectURI := terraformOAuthApprove(t, tokens, challenge)
+	principal := auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleMember, UserID: "u1"}
+	code, redirectURI := terraformAuthorizeMintCode(t, principal, challenge)
 
 	form := url.Values{
 		"grant_type":    {"authorization_code"},
@@ -277,10 +338,10 @@ func TestTerraformTokenHandler_RejectsWrongVerifier(t *testing.T) {
 
 func TestTerraformTokenHandler_RejectsRedirectURIMismatch(t *testing.T) {
 	tokens := newFakeTokenStore()
-	tokens.tokens[terraformOAuthFixtureToken] = auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleMember, UserID: "u1"}
 
 	verifier, challenge := terraformOAuthPKCE()
-	code, _ := terraformOAuthApprove(t, tokens, challenge)
+	principal := auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleMember, UserID: "u1"}
+	code, _ := terraformAuthorizeMintCode(t, principal, challenge)
 
 	form := url.Values{
 		"grant_type":    {"authorization_code"},

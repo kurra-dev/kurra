@@ -3,11 +3,11 @@ import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 
 // Rendered by the root route's notFoundComponent (routes/__root.tsx) for
-// any URL that doesn't match a route in the tree — e.g. /app/blah. The
+// any URL that doesn't match a route in the tree — e.g. /dashboard/blah. The
 // Go backend's SPA fallback (internal/api/spa.go) and vite's own dev-
 // server fallback both already serve index.html for a path like this,
 // so this is what actually decides what the visitor sees; a raw HTTP
-// 404 never reaches the browser for anything under /app/*.
+// 404 never reaches the browser for anything under /dashboard/*.
 //
 // Standalone, not wrapped in AppShell: routing failed before the
 // _authenticated layout's own beforeLoad ever ran, so there's no

@@ -1,0 +1,235 @@
+package githubauth
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/session"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+)
+
+func TestIsSafeRedirectPath(t *testing.T) {
+	cases := []struct {
+		path string
+		want bool
+	}{
+		{"/oauth/terraform/authz?state=xyz", true},
+		{"/dashboard/", true},
+		{"", false},
+		{"relative/path", false},                        // no leading slash
+		{"//evil.example.com/phish", false},             // protocol-relative
+		{"https://evil.example.com/phish", false},       // absolute, wrong scheme
+		{"/ok\\..\\evil.example.com", false},            // backslash trick
+		{"/redirect?to=https://evil.example.com", true}, // scheme lives in the query, not the path — still same-origin
+	}
+	for _, tc := range cases {
+		if got := isSafeRedirectPath(tc.path); got != tc.want {
+			t.Errorf("isSafeRedirectPath(%q) = %v, want %v", tc.path, got, tc.want)
+		}
+	}
+}
+
+func TestLoginHandler_SetsNextCookieOnlyWhenSafe(t *testing.T) {
+	h := &Handler{Config: Config{ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1"}}
+
+	t.Run("safe next", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/oauth/github/login?next="+url.QueryEscape("/oauth/terraform/authz?state=xyz"), nil)
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = req
+		h.LoginHandler()(c)
+
+		if got := findCookie(rec, oauthNextCookie); got != "/oauth/terraform/authz?state=xyz" {
+			t.Errorf("next cookie = %q, want the safe path preserved", got)
+		}
+	})
+
+	t.Run("unsafe next is dropped, not stored", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/oauth/github/login?next="+url.QueryEscape("https://evil.example.com/phish"), nil)
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = req
+		h.LoginHandler()(c)
+
+		if got := findCookie(rec, oauthNextCookie); got != "" {
+			t.Errorf("next cookie = %q, want no cookie set for an unsafe next", got)
+		}
+	})
+}
+
+// findCookie returns name's cookie value, unescaped the same way gin's
+// own Context.Cookie does on read (SetCookie url.QueryEscapes the value
+// going out).
+func findCookie(rec *httptest.ResponseRecorder, name string) string {
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == name {
+			v, _ := url.QueryUnescape(c.Value)
+			return v
+		}
+	}
+	return ""
+}
+
+// fakeStore is a minimal githubauth.Store — first login always misses,
+// so CallbackHandler exercises the provisioning path every time.
+type fakeStore struct{}
+
+func (fakeStore) GetIdentity(ctx context.Context, externalSubject string) (Identity, error) {
+	return Identity{}, ErrNotFound
+}
+func (fakeStore) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string) (Identity, error) {
+	return Identity{ExternalSubject: externalSubject, TenancyUserID: tenancyUserID}, nil
+}
+
+// fakeTenancy is a minimal tenancy.Store — enough for provision() to
+// create a user/membership. GetTenant errors so signIn's effective-
+// settings lookup falls back to Config's defaults (the same tolerated
+// failure path its own doc describes), without this fake needing to
+// fake a real org.Store round trip too.
+type fakeTenancy struct{}
+
+func (fakeTenancy) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
+	return tenancy.Tenant{}, nil
+}
+func (fakeTenancy) GetTenant(ctx context.Context, id string) (tenancy.Tenant, error) {
+	return tenancy.Tenant{}, errors.New("not found")
+}
+func (fakeTenancy) CountTenants(ctx context.Context) (int, error) { return 0, nil }
+func (fakeTenancy) CountTenantsForOrg(ctx context.Context, organizationID string) (int, error) {
+	return 0, nil
+}
+func (fakeTenancy) SetTenantSettings(ctx context.Context, id string, settings map[string]any) error {
+	return nil
+}
+func (fakeTenancy) CreateProject(ctx context.Context, tenantID, name, slug string) (tenancy.Project, error) {
+	return tenancy.Project{}, nil
+}
+func (fakeTenancy) GetProject(ctx context.Context, id string) (tenancy.Project, error) {
+	return tenancy.Project{}, nil
+}
+func (fakeTenancy) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {
+	return tenancy.User{ID: "u1", TenantID: tenantID, Email: email}, nil
+}
+func (fakeTenancy) GetUser(ctx context.Context, id string) (tenancy.User, error) {
+	return tenancy.User{ID: id}, nil
+}
+func (fakeTenancy) ListUsers(ctx context.Context, tenantID string) ([]tenancy.User, error) {
+	return nil, nil
+}
+func (fakeTenancy) AddMembership(ctx context.Context, userID, tenantID string, role tenancy.Role) (tenancy.Membership, error) {
+	return tenancy.Membership{UserID: userID, TenantID: tenantID, Role: role}, nil
+}
+func (fakeTenancy) GetMembership(ctx context.Context, userID, tenantID string) (tenancy.Membership, error) {
+	return tenancy.Membership{}, nil
+}
+
+var _ org.Store = fakeOrg{}
+
+type fakeOrg struct{}
+
+func (fakeOrg) CreateOrganization(ctx context.Context, name, slug string) (org.Organization, error) {
+	return org.Organization{}, nil
+}
+func (fakeOrg) GetOrganization(ctx context.Context, id string) (org.Organization, error) {
+	return org.Organization{}, errors.New("not found")
+}
+func (fakeOrg) SetSettings(ctx context.Context, id string, settings map[string]any) error {
+	return nil
+}
+
+// fakeSessions is a minimal session.Store — Create just needs to
+// succeed so signIn reaches its final redirect.
+type fakeSessions struct{}
+
+func (fakeSessions) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (string, session.Session, error) {
+	return "cgs_test", session.Session{ExpiresAt: time.Now().Add(time.Hour)}, nil
+}
+func (fakeSessions) Verify(ctx context.Context, plaintext string) (auth.Principal, error) {
+	return auth.Principal{}, session.ErrInvalidSession
+}
+func (fakeSessions) Revoke(ctx context.Context, plaintext string) error        { return nil }
+func (fakeSessions) RevokeAllForUser(ctx context.Context, userID string) error { return nil }
+
+// TestCallbackHandler_RedirectsToNextAfterSignIn is the end-to-end check
+// for this package's half of the terraform-login bridge: a next cookie
+// set by LoginHandler survives the round trip through a faked GitHub and
+// comes back out as CallbackHandler's final redirect, instead of the
+// default dashboard path.
+func TestCallbackHandler_RedirectsToNextAfterSignIn(t *testing.T) {
+	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/login/oauth/access_token":
+			_ = json.NewEncoder(w).Encode(githubTokenResponse{AccessToken: "gh-token"}) //nolint:gosec // test fixture, not a real credential
+		case "/user":
+			_ = json.NewEncoder(w).Encode(githubUser{ID: 42, Email: strPtr("person@example.com")})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer github.Close()
+
+	h := &Handler{
+		Store:    fakeStore{},
+		Tenancy:  fakeTenancy{},
+		Org:      fakeOrg{},
+		Sessions: fakeSessions{},
+		Config: Config{
+			ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1",
+			SessionMaxLifetime: time.Hour, SessionIdleTimeout: time.Hour,
+		},
+	}
+	h.httpClient = githubTestClient(github.URL)
+
+	// Prime the request with exactly the state + next cookies
+	// LoginHandler would have set.
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/oauth/github/callback?code=abc&state=the-state", nil)
+	// Secure/HttpOnly/SameSite are response-cookie attributes; AddCookie
+	// sends only Name=Value on an outgoing request, so they're irrelevant
+	// here (gosec's G124 doesn't know that).
+	req.AddCookie(&http.Cookie{Name: oauthStateCookie, Value: "the-state"})                       //nolint:gosec
+	req.AddCookie(&http.Cookie{Name: oauthNextCookie, Value: "/oauth/terraform/authz?state=xyz"}) //nolint:gosec
+
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.CallbackHandler()(c)
+
+	if rec.Code != http.StatusFound {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	loc := rec.Header().Get("Location")
+	if loc != "/oauth/terraform/authz?state=xyz" {
+		t.Fatalf("redirect = %q, want the preserved next path", loc)
+	}
+}
+
+func strPtr(s string) *string { return &s }
+
+// githubTestClient rewrites requests to api.github.com/github.com's
+// fixed hosts onto srvURL, so fetchIdentity/exchangeCode hit the fake
+// server above instead of the real internet.
+func githubTestClient(srvURL string) *http.Client {
+	return &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			u, _ := url.Parse(srvURL)
+			req = req.Clone(req.Context())
+			req.URL.Scheme = u.Scheme
+			req.URL.Host = u.Host
+			return http.DefaultTransport.RoundTrip(req)
+		}),
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }

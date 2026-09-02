@@ -30,15 +30,15 @@ import type {
 
 const CSRF_HEADER = "X-Kurra-Session";
 
-// SIGN_IN_PATH mirrors main.tsx's router basepath ("/app") — the
-// sign-in screen's real URL is /app/, not the bare "/" a router-
+// SIGN_IN_PATH mirrors main.tsx's router basepath ("/dashboard") — the
+// sign-in screen's real URL is /dashboard/, not the bare "/" a router-
 // agnostic check would assume. Getting this wrong sends the 401
 // handler below into a redirect loop: the sign-in screen's own
 // beforeLoad calls api.me() to check whether a session already exists,
 // which 401s for every genuinely signed-out visitor — that has to be a
 // no-op here, not another navigation away from the page already
 // rendering the fix for it.
-const SIGN_IN_PATH = "/app/";
+const SIGN_IN_PATH = "/dashboard/";
 
 // APIError mirrors internal/api/errors.go's APIError envelope — every
 // non-2xx response from /api/v1 shares this shape.
@@ -121,6 +121,27 @@ function unwrap<T>(resp: { data: T }): T {
 
 export const api = {
   me: () => request<Me>("GET", "/api/v1/me"),
+
+  terraform: {
+    // Posted by routes/terraform-authorize.tsx once its visitor clicks
+    // "Authorize" — see internal/api/terraform_oauth.go's
+    // terraformAuthorizeHandler. redirect_uri in the response is the
+    // CLI's own loopback listener (with ?code=&state= appended); the
+    // caller navigates the browser there, it isn't a route-scoped path
+    // like every other response `request` returns.
+    authorize: (body: {
+      redirect_uri: string;
+      state: string;
+      client_id: string;
+      code_challenge: string;
+      code_challenge_method: string;
+    }) =>
+      request<{ redirect_uri: string }>(
+        "POST",
+        "/oauth/terraform/authorize",
+        body,
+      ),
+  },
 
   tenants: {
     users: (tenantID: string) =>

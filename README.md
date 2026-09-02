@@ -45,6 +45,14 @@ make build   # bin/kurra
 Run `make help` for the full list — targets are grouped by domain under
 [`make/`](make) (build, test, ci, container, development, database).
 
+### Optional local config
+
+`make run` reads a `.env` file if one exists (gitignored, never committed).
+Copy [`.env.example`](.env.example) to `.env` and fill in what you need —
+e.g. GitHub OAuth App credentials to exercise "Sign in with GitHub"
+locally, see [`docs/oidc/github/README.md`](docs/oidc/github/README.md).
+Nothing in it is required for the quickstart above.
+
 To manually validate the cache against the running server, see
 [`tests/`](tests) — one folder per ecosystem, using each one's real
 client where available and curl otherwise.

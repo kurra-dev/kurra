@@ -292,7 +292,7 @@ func main() {
 			log.Fatalf("mount web console assets: %v", err)
 		}
 		webUI = sub
-		slog.Info("web console enabled", "path", "/app/")
+		slog.Info("web console enabled", "path", "/dashboard/")
 	}
 
 	deps := api.Deps{

@@ -25,4 +25,17 @@ describe("SignIn", () => {
     );
     expect(window.location.href).toBe("/oauth/github/login");
   });
+
+  it("forwards ?next= to the login route when given one", () => {
+    // e.g. routes/index.tsx forwarding internal/api/terraform_oauth.go's
+    // bounce, so a signed-out `terraform login` lands back on the CLI
+    // authorization confirm page instead of the dashboard.
+    render(<SignIn next="/oauth/terraform/authz?state=xyz" />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /continue with github/i }),
+    );
+    expect(window.location.href).toBe(
+      "/oauth/github/login?next=%2Foauth%2Fterraform%2Fauthz%3Fstate%3Dxyz",
+    );
+  });
 });

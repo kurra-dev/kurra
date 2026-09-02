@@ -13,7 +13,7 @@ interface RouterContext {
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
-  // Any URL that matches nothing in the route tree (e.g. /app/blah) —
+  // Any URL that matches nothing in the route tree (e.g. /dashboard/blah) —
   // see screens/not-found.tsx's doc for why this is the thing that
   // actually decides what a bad URL shows, not a server-side 404.
   notFoundComponent: NotFound,
