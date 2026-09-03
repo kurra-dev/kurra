@@ -1,16 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { AlertTriangle } from "lucide-react";
 
 import { useAuth } from "@/lib/auth";
-import { formatBytes } from "@/lib/utils";
+import { cn, formatBytes } from "@/lib/utils";
 import {
   useArtifact,
+  useArtifactDetails,
   useDownloadArtifact,
   usePackageVersions,
   type ArtifactParams,
 } from "@/lib/queries/packages";
 import { useOCIImageTags, useOCIManifest } from "@/lib/queries/oci-images";
-import type { ArtifactSummary, OCIManifestEntry } from "@/lib/types";
+import type { ArtifactDetail, ArtifactSummary, OCIManifestEntry } from "@/lib/types";
 import {
   useSetGovernanceOverride,
   useClearGovernanceOverride,
@@ -20,12 +22,14 @@ import type { GovernanceDecision } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { NotAvailableBanner } from "@/components/not-available-banner";
 import { EnterprisePanel } from "@/components/enterprise-panel";
+import { ActionsMenu } from "@/components/actions-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Select,
   SelectTrigger,
@@ -42,6 +46,22 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+
+// Ecosystems whose cached rows are docker/helm-style digest-addressed
+// manifests/blobs (see manifestDigestOf) — share the same "only sha256
+// matters" Metadata card and a Layers/Chart-contents table instead of the
+// generic single-checksum-set card.
+const OCI_ECOSYSTEMS = new Set(["docker", "helm"]);
+
+// Ecosystems that already cache more than one file per version under a
+// real, correctly-set Version (registry.Artifact.Version) — terraform's
+// per-platform archives, maven's jar/sources/javadoc/pom, go's info/mod/
+// zip triple. These get a Files/Platforms table showing every cached row
+// for the selected version at once instead of hiding all but one behind
+// the Platform selector. PyPI belongs here in spirit (npm/pypi/docker/
+// helm never set Version at all) but needs its own client-side grouping
+// reconstruction first — handled separately, see parsePyPIFilename.
+const MULTI_FILE_ECOSYSTEMS = new Set(["terraform", "maven", "go"]);
 
 // manifestPathPrefix is how a manifest row's Path is always shaped — see
 // registry.Artifact.Path's doc — and is also the synthetic Path this
@@ -159,10 +179,95 @@ export function rowsForVersion(list: ArtifactSummary[], version: string): Artifa
 // versionLabel) — the same "last path segment, else the raw path" guess
 // reads just as sensibly there (a digest, a tarball filename) as it does
 // for an actual platform archive name.
+// lastPathSegment is the filename/leaf a path ends in — the same "last
+// segment, else the raw path" extraction platformLabel already did
+// inline, pulled out so the multi-file tables (Filename/File columns)
+// below can reuse it without a platform label's ecosystem-specific
+// fallback logic.
+export function lastPathSegment(path: string): string {
+  const segments = path.split("/").filter(Boolean);
+  return segments[segments.length - 1] || path;
+}
+
 export function platformLabel(v: ArtifactSummary): string {
   if (v.platform) return v.platform;
-  const segments = v.path.split("/").filter(Boolean);
-  return segments[segments.length - 1] || v.path || "(unspecified)";
+  return lastPathSegment(v.path) || "(unspecified)";
+}
+
+// mavenClassifier reads a jar/pom's classifier straight off its filename
+// — internal/api/maven.go's adapter sets a real Version already, so
+// unlike PyPI there's no grouping bug to route around, just a filename to
+// label (gson-2.10.1-sources.jar → "sources", gson-2.10.1.pom → "pom").
+export function mavenClassifier(path: string): "sources" | "javadoc" | "pom" | "none" {
+  const filename = lastPathSegment(path);
+  if (filename.endsWith(".pom")) return "pom";
+  if (filename.endsWith("-sources.jar")) return "sources";
+  if (filename.endsWith("-javadoc.jar")) return "javadoc";
+  return "none";
+}
+
+// goFileRole labels one of the module proxy protocol's fixed three rows
+// (docs/go/api.md) — internal/api/gomod.go sets Path to literally "info"/
+// "mod"/"zip", nothing to parse.
+export function goFileRole(path: string): string {
+  switch (path) {
+    case "info":
+      return "Version metadata (JSON)";
+    case "mod":
+      return "go.mod contents";
+    case "zip":
+      return "Module source archive";
+    default:
+      return path;
+  }
+}
+
+// parsePyPIFilename reconstructs a PyPI-cached file's version (and, for a
+// wheel, its python/abi/platform tag) from its filename — a client-side
+// workaround, not a fix: internal/api/pypi.go never sets
+// registry.Artifact.Version, so every cached file's real Version is "",
+// and the generic version selector's path-fallback grouping
+// (see groupKey) shows one raw hash-path "version" per file instead of
+// one entry per release. See PackageDetailPyPI.dc.html's "Grouping gap"
+// card for the same diagnosis — the real fix belongs in the adapter, not
+// here. Best-effort: a package name containing a run of characters that
+// also looks like a version-ish token can still mis-split; good enough
+// for a detail-page display, not a source of truth.
+//
+// The name/version boundary is matched with a PEP 503-loose pattern (the
+// package name with each run of -_. treated as interchangeable,
+// case-insensitively) rather than normalizing the whole filename first —
+// normalizing would collapse a real version's dots ("1.26.4") into
+// dashes right along with the name's, corrupting it before it's even
+// split out.
+export function parsePyPIFilename(
+  pkgName: string,
+  filename: string,
+): { version: string; type: "sdist" | "wheel" | "other"; tag: string } {
+  let type: "sdist" | "wheel" | "other" = "other";
+  let stem = filename;
+  if (filename.endsWith(".whl")) {
+    type = "wheel";
+    stem = filename.slice(0, -".whl".length);
+  } else if (filename.endsWith(".tar.gz")) {
+    type = "sdist";
+    stem = filename.slice(0, -".tar.gz".length);
+  } else if (filename.endsWith(".zip")) {
+    type = "sdist";
+    stem = filename.slice(0, -".zip".length);
+  } else {
+    return { version: "", type, tag: "" };
+  }
+
+  const escapedName = pkgName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const namePattern = escapedName.replace(/[-_.]+/g, "[-_.]+");
+  const match = stem.match(new RegExp(`^${namePattern}[-_.]+(.+)$`, "i"));
+  if (!match) return { version: "", type, tag: "" };
+
+  const parts = (match[1] ?? "").split("-");
+  const version = parts[0] ?? "";
+  const tag = type === "wheel" ? parts.slice(1).join("-") : "";
+  return { version, type, tag };
 }
 
 // displayPath strips a leading "http://"/"https://" for the Metadata
@@ -181,6 +286,303 @@ export function displayPath(path: string): string {
 // when there is one, never a blank string.
 export function versionLabel(v: ArtifactSummary): string {
   return v.version || platformLabel(v);
+}
+
+function truncateHash(hash: string): string {
+  return hash.length > 20 ? `${hash.slice(0, 8)}...${hash.slice(-8)}` : hash;
+}
+
+// Sha256Cell renders one multi-file table row's checksum — sourced from
+// useArtifactDetails, one extra per-row lookup, since ArtifactSummary (the
+// list/versions rows the table is otherwise built from) never carries
+// checksums, only a single fully-looked-up ArtifactDetail row does.
+function Sha256Cell({ query }: { query: { data?: ArtifactDetail; isLoading: boolean } }) {
+  if (query.isLoading) {
+    return <span className="text-xs text-text-muted">Loading…</span>;
+  }
+  const sha256 = query.data?.checksums.sha256;
+  if (!sha256) {
+    return <span className="text-xs text-text-muted">—</span>;
+  }
+  return (
+    <div className="flex items-center gap-2">
+      <code className="font-mono text-xs">{truncateHash(sha256)}</code>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          navigator.clipboard?.writeText(sha256);
+          toast.success("Copied to clipboard");
+        }}
+      >
+        Copy
+      </Button>
+    </div>
+  );
+}
+
+// selectableRowProps is the click-to-select + highlight behavior every
+// multi-file table row shares — selecting a row targets it for Download
+// (via ActionsMenu) and Governance exactly the way the Version/Platform
+// selectors above already do, via the same applySelection.
+function selectableRowProps(isSelected: boolean, onClick: () => void) {
+  return {
+    onClick,
+    "aria-selected": isSelected,
+    className: cn("cursor-pointer", isSelected && "bg-surface-alt"),
+  };
+}
+
+type FileDetailsQuery = { data?: ArtifactDetail; isLoading: boolean };
+
+function isRowSelected(
+  row: { version: string; path: string },
+  selected: { version: string; path: string } | undefined,
+): boolean {
+  return Boolean(selected) && selected!.version === row.version && selected!.path === row.path;
+}
+
+// TerraformPlatformsTable — one row per cached os_arch archive
+// (registry.Artifact.Platform), replacing the Platform selector's
+// one-at-a-time dropdown with all of a version's platforms at once. See
+// PackageDetailTerraform.dc.html.
+function TerraformPlatformsTable({
+  rows,
+  details,
+  selected,
+  onSelect,
+}: {
+  rows: ArtifactSummary[];
+  details: FileDetailsQuery[];
+  selected?: { version: string; path: string };
+  onSelect: (version: string, path: string) => void;
+}) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>OS / Arch</TableHead>
+          <TableHead>Filename</TableHead>
+          <TableHead>Size</TableHead>
+          <TableHead>SHA256</TableHead>
+          <TableHead>Downloads</TableHead>
+          <TableHead>Verified</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row, i) => (
+          <TableRow
+            key={row.path}
+            {...selectableRowProps(isRowSelected(row, selected), () => onSelect(row.version, row.path))}
+          >
+            <TableCell className="whitespace-nowrap font-mono text-xs">{platformLabel(row)}</TableCell>
+            <TableCell className="whitespace-nowrap font-mono text-xs">{lastPathSegment(row.path)}</TableCell>
+            <TableCell className="whitespace-nowrap">{formatBytes(row.size_bytes)}</TableCell>
+            <TableCell>
+              <Sha256Cell query={details[i] ?? { isLoading: true }} />
+            </TableCell>
+            <TableCell className="whitespace-nowrap">{row.download_count.toLocaleString()}</TableCell>
+            <TableCell>
+              <span
+                className="text-xs text-text-muted"
+                title="GPG verification against the provider's public key isn't implemented yet."
+              >
+                Not verified
+              </span>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+// MavenFilesTable — a jar's sources/javadoc/pom siblings side-by-side
+// instead of one at a time behind the Platform selector; every value
+// already comes from the same rows/lookups the generic page already
+// fetches. See PackageDetailMaven.dc.html.
+function MavenFilesTable({
+  rows,
+  details,
+  selected,
+  onSelect,
+}: {
+  rows: ArtifactSummary[];
+  details: FileDetailsQuery[];
+  selected?: { version: string; path: string };
+  onSelect: (version: string, path: string) => void;
+}) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>File</TableHead>
+          <TableHead>Classifier</TableHead>
+          <TableHead>Size</TableHead>
+          <TableHead>SHA256</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row, i) => (
+          <TableRow
+            key={row.path}
+            {...selectableRowProps(isRowSelected(row, selected), () => onSelect(row.version, row.path))}
+          >
+            <TableCell className="whitespace-nowrap font-mono text-xs">{lastPathSegment(row.path)}</TableCell>
+            <TableCell>
+              <span className="inline-flex rounded border border-border bg-surface-alt px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">
+                {mavenClassifier(row.path)}
+              </span>
+            </TableCell>
+            <TableCell className="whitespace-nowrap">{formatBytes(row.size_bytes)}</TableCell>
+            <TableCell>
+              <Sha256Cell query={details[i] ?? { isLoading: true }} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+// GoFilesTable — the module proxy protocol's fixed info/mod/zip triple
+// surfaced all at once; the .mod row's checksum in particular is what a
+// supply-chain review wants without pulling the full .zip first. See
+// PackageDetailGo.dc.html.
+function GoFilesTable({
+  rows,
+  details,
+  selected,
+  onSelect,
+}: {
+  rows: ArtifactSummary[];
+  details: FileDetailsQuery[];
+  selected?: { version: string; path: string };
+  onSelect: (version: string, path: string) => void;
+}) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>File</TableHead>
+          <TableHead>Role</TableHead>
+          <TableHead>Size</TableHead>
+          <TableHead>SHA256</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row, i) => (
+          <TableRow
+            key={row.path}
+            {...selectableRowProps(isRowSelected(row, selected), () => onSelect(row.version, row.path))}
+          >
+            <TableCell className="whitespace-nowrap font-mono text-xs">
+              {row.version}.{row.path}
+            </TableCell>
+            <TableCell className="whitespace-nowrap">{goFileRole(row.path)}</TableCell>
+            <TableCell className="whitespace-nowrap">{formatBytes(row.size_bytes)}</TableCell>
+            <TableCell>
+              <Sha256Cell query={details[i] ?? { isLoading: true }} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+// PyPIRow is versionList's raw ArtifactSummary plus the filename this
+// screen reconstructed a version/type/tag from (see parsePyPIFilename).
+type PyPIRow = ArtifactSummary & { parsed: { version: string; type: "sdist" | "wheel" | "other"; tag: string } };
+
+// PyPIFilesTable — one release's sdist + wheels grouped by the
+// reconstructed version, matching PackageDetailPyPI.dc.html.
+function PyPIFilesTable({
+  rows,
+  details,
+  selected,
+  onSelect,
+}: {
+  rows: PyPIRow[];
+  details: FileDetailsQuery[];
+  selected?: { version: string; path: string };
+  onSelect: (version: string, path: string) => void;
+}) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>File</TableHead>
+          <TableHead>Type</TableHead>
+          <TableHead>Tag</TableHead>
+          <TableHead>Size</TableHead>
+          <TableHead>SHA256</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row, i) => (
+          <TableRow
+            key={row.path}
+            {...selectableRowProps(isRowSelected(row, selected), () => onSelect(row.version, row.path))}
+          >
+            <TableCell className="whitespace-nowrap font-mono text-xs">{lastPathSegment(row.path)}</TableCell>
+            <TableCell>
+              <span className="inline-flex rounded border border-border bg-surface-alt px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">
+                {row.parsed.type}
+              </span>
+            </TableCell>
+            <TableCell className="whitespace-nowrap font-mono text-xs">{row.parsed.tag || "—"}</TableCell>
+            <TableCell className="whitespace-nowrap">{formatBytes(row.size_bytes)}</TableCell>
+            <TableCell>
+              <Sha256Cell query={details[i] ?? { isLoading: true }} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+// VersionSummaryCard is the small rollup (namespace/module/group, files
+// cached, most-recently-cached, total downloads) every multi-file
+// ecosystem's table sits under, replacing the generic single-row Metadata
+// card for these ecosystems.
+function VersionSummaryCard({
+  items,
+}: {
+  items: { label: string; value: ReactNode; mono?: boolean }[];
+}) {
+  return (
+    <Card className="mb-4">
+      <CardTitle className="mb-3">Version summary</CardTitle>
+      <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        {items.map((item) => (
+          <div key={item.label}>
+            <dt className="text-xs uppercase tracking-wide text-text-muted">{item.label}</dt>
+            <dd className={item.mono ? "break-all font-mono text-xs" : undefined}>{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
+  );
+}
+
+// GroupingGapBanner flags the PyPI Files table as a client-side
+// reconstruction, not real upstream grouping — see parsePyPIFilename's
+// doc for the underlying gap (internal/api/pypi.go never sets Version).
+function GroupingGapBanner() {
+  return (
+    <Alert variant="destructive" className="mb-4">
+      <AlertTriangle aria-hidden="true" />
+      <AlertDescription>
+        <b className="text-danger">This isn't a missing layout, it's a broken one.</b> kurra's PyPI
+        adapter never sets a real version on a cached file — every file is grouped by its own cache
+        path instead. The table below reconstructs version groups by parsing filenames client-side;
+        the real fix is teaching the adapter to set a version, which isn't done yet.
+      </AlertDescription>
+    </Alert>
+  );
 }
 
 export function PackageDetail({
@@ -275,6 +677,44 @@ export function PackageDetail({
   // Platform selector stays hidden (see its render guard below).
   const platformRows = selected ? rowsForVersion(versionList, groupKey(selected)) : [];
 
+  const isOCI = OCI_ECOSYSTEMS.has(params.ecosystem);
+  const isMultiFile = MULTI_FILE_ECOSYSTEMS.has(params.ecosystem);
+  const isPyPI = params.ecosystem === "pypi";
+
+  // PyPI's reconstructed groups (see parsePyPIFilename) — built from the
+  // raw, ungrouped versionList, since groupKey's path-fallback is exactly
+  // the bug this reconstruction routes around. Harmless empty arrays for
+  // every other ecosystem.
+  const pypiRows: PyPIRow[] = isPyPI
+    ? versionList.map((v) => ({ ...v, parsed: parsePyPIFilename(params.name, lastPathSegment(v.path)) }))
+    : [];
+  const pypiVersions = Array.from(new Set(pypiRows.map((r) => r.parsed.version || "(unknown)")));
+  const selectedPyPIVersion = selected
+    ? pypiRows.find((r) => r.path === selected.path)?.parsed.version || "(unknown)"
+    : "";
+  const pypiGroupRows = pypiRows.filter(
+    (r) => (r.parsed.version || "(unknown)") === selectedPyPIVersion,
+  );
+
+  function handlePyPIVersionSelect(version: string) {
+    const first = pypiRows.find((r) => (r.parsed.version || "(unknown)") === version);
+    if (first) applySelection(first.version, first.path);
+  }
+
+  // The rows (and, per row, the extra ArtifactDetail lookup for its
+  // checksum — see useArtifactDetails's doc) the multi-file tables below
+  // render — terraform/maven/go's real platformRows, or PyPI's
+  // reconstructed group. Called unconditionally (every render, regardless
+  // of ecosystem) per the rules of hooks; an empty rows array for every
+  // other ecosystem is a no-op.
+  const multiFileRows = isMultiFile ? platformRows : isPyPI ? pypiGroupRows : [];
+  const multiFileDetails = useArtifactDetails(
+    me.tenant.id,
+    params.ecosystem,
+    params.name,
+    multiFileRows.map((r) => ({ version: r.version, path: r.path })),
+  );
+
   const artifact = useArtifact(
     me.tenant.id,
     { ...params, version: selected?.version, path: selected?.path },
@@ -320,6 +760,15 @@ export function PackageDetail({
     );
   }
 
+  // focusGovernance is what the Actions menu's Isolate…/Blacklist… items
+  // do on click — see ActionsMenu.dc.html's key: neither acts instantly
+  // (a reason is required), so both just bring the Governance card's own
+  // Blacklist/Isolate buttons into view and focus its reason field.
+  function focusGovernance() {
+    document.getElementById("governance-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("governance-reason")?.focus();
+  }
+
   function applyDecision(decision: GovernanceDecision) {
     if (!selected) return;
     setOverride.mutate(
@@ -334,7 +783,44 @@ export function PackageDetail({
     );
   }
 
-  const versionSelector = (
+  // PyPI drives its own version selector off the reconstructed groups
+  // (see pypiVersions) rather than the generic groupKey-based one below —
+  // groupKey's path-fallback is exactly the "one raw hash-path per file"
+  // bug that reconstruction routes around.
+  const versionSelector = isPyPI ? (
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      <Label htmlFor="version-select" className="text-xs text-text-muted">
+        Version
+      </Label>
+      <Select
+        value={selectedPyPIVersion}
+        onValueChange={handlePyPIVersionSelect}
+        disabled={versions.isLoading || pypiVersions.length === 0}
+      >
+        <SelectTrigger id="version-select" className="w-[220px]">
+          <SelectValue placeholder="Select a version" />
+        </SelectTrigger>
+        <SelectContent>
+          {pypiVersions.map((v) => (
+            <SelectItem key={v} value={v}>
+              {v}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {versions.hasNextPage && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => versions.fetchNextPage()}
+          disabled={versions.isFetchingNextPage}
+        >
+          {versions.isFetchingNextPage ? "Loading…" : "Load more versions"}
+        </Button>
+      )}
+    </div>
+  ) : (
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <Label htmlFor="version-select" className="text-xs text-text-muted">
         {usingTags ? "Tag" : "Version"}
@@ -376,9 +862,10 @@ export function PackageDetail({
                 const key = groupKey(v);
                 const count = rowsForVersion(versionList, key).length;
                 const label = versionLabel(v);
+                const countNoun = params.ecosystem === "terraform" ? "platforms" : "files";
                 return (
                   <SelectItem key={key} value={key}>
-                    {count > 1 ? `${label} (${count} platforms)` : label}
+                    {count > 1 ? `${label} (${count} ${countNoun})` : label}
                   </SelectItem>
                 );
               })}
@@ -390,8 +877,10 @@ export function PackageDetail({
               distinct versions (Terraform's provider archives — see
               registry.Artifact.Platform's doc). Hidden whenever the
               selected version only has one cached row, the overwhelmingly
-              common case. */}
-          {platformRows.length > 1 && (
+              common case — and always for terraform/maven/go, whose
+              Platforms/Files table below already shows every row for the
+              selected version at once. */}
+          {platformRows.length > 1 && !isMultiFile && (
             <>
               <Label htmlFor="platform-select" className="text-xs text-text-muted">
                 Platform
@@ -481,168 +970,340 @@ export function PackageDetail({
           currentTag
             ? `${params.ecosystem} · ${currentTag.tag}`
             : a?.version
-              ? `${params.ecosystem} · v${a.version}`
+              ? // Go modules' real Version already carries its own "v"
+                // prefix (e.g. "v0.9.1") — every other ecosystem that sets
+                // one doesn't, so only add it when it isn't there already.
+                `${params.ecosystem} · ${a.version.startsWith("v") ? a.version : `v${a.version}`}`
               : params.ecosystem
         }
         action={
           <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={handleDownload}
-              disabled={downloadArtifact.isPending || !a}
-              title={!a ? "This image was pulled by tag and was never stored — nothing to download." : undefined}
-            >
-              {downloadArtifact.isPending ? "Preparing…" : "Download"}
-            </Button>
+            <ActionsMenu
+              onDownload={handleDownload}
+              downloadPending={downloadArtifact.isPending}
+              downloadDisabled={downloadArtifact.isPending || !a}
+              downloadTitle={!a ? "This image was pulled by tag and was never stored — nothing to download." : undefined}
+              onIsolate={focusGovernance}
+              onBlacklist={focusGovernance}
+            />
             <Badge>{params.ecosystem}</Badge>
           </div>
         }
       />
 
+      {isPyPI && <GroupingGapBanner />}
       {versionSelector}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* Three distinct shapes below, one per set of wireframes — not a
+          single generic layout with parts hidden: PackageDetailOCI.dc.html/
+          PackageDetailHelm.dc.html merge identity+size+checksum into one
+          Metadata card followed by Layers/Chart contents, no separate
+          "Image" card; PackageDetailTerraform/Maven/Go.dc.html are single-
+          column (no Vulnerabilities/Attestations — a multi-file table
+          doesn't have one row's scan result to show); everything else
+          (PackageDetail.dc.html, and PyPI's reconstruction of it) keeps
+          the original two-card grid. */}
+      {isMultiFile ? (
         <div className="space-y-4">
-          {/* Image identity (tag/digest/media type) and Metadata
-              (size/checksums/access stats) are independent, not
-              either/or: a manifest row shows Image always, but also
-              shows Metadata whenever `a` is defined — which happens
-              whenever this same digest was *also* separately cached
-              (a digest-addressed pull, or a push), on top of the more
-              common tag-only-pulled case where it's never populated. */}
-          {manifestDigest && (
+          <VersionSummaryCard
+            items={[
+              {
+                label:
+                  params.ecosystem === "terraform"
+                    ? "Namespace"
+                    : params.ecosystem === "go"
+                      ? "Module"
+                      : "Group : Artifact",
+                value: params.ecosystem === "terraform" ? params.name.split("/")[0] : params.name,
+                mono: params.ecosystem !== "terraform",
+              },
+              {
+                label: "Files cached",
+                value:
+                  params.ecosystem === "go"
+                    ? `${platformRows.length} of 3`
+                    : `${platformRows.length} cached`,
+              },
+              {
+                label: "Most recently cached",
+                value: platformRows.length
+                  ? new Date(
+                      platformRows.reduce((latest, r) => (r.cached_at > latest ? r.cached_at : latest), ""),
+                    ).toLocaleString()
+                  : "—",
+              },
+              {
+                label: "Total downloads",
+                value: platformRows.reduce((sum, r) => sum + r.download_count, 0).toLocaleString(),
+              },
+            ]}
+          />
+          <Card>
+            <CardTitle className="mb-3">{params.ecosystem === "terraform" ? "Platforms" : "Files"}</CardTitle>
+            {params.ecosystem === "terraform" && (
+              <TerraformPlatformsTable
+                rows={platformRows}
+                details={multiFileDetails}
+                selected={selected}
+                onSelect={applySelection}
+              />
+            )}
+            {params.ecosystem === "maven" && (
+              <MavenFilesTable
+                rows={platformRows}
+                details={multiFileDetails}
+                selected={selected}
+                onSelect={applySelection}
+              />
+            )}
+            {params.ecosystem === "go" && (
+              <GoFilesTable
+                rows={platformRows}
+                details={multiFileDetails}
+                selected={selected}
+                onSelect={applySelection}
+              />
+            )}
+          </Card>
+          {params.ecosystem === "terraform" && (
             <Card>
-              <CardTitle className="mb-3">Image</CardTitle>
-              <dl className="grid grid-cols-2 gap-3 text-sm">
-                <div className="col-span-2">
-                  <dt className="text-text-muted">Digest</dt>
-                  <dd className="break-all font-mono text-xs">{manifestDigest}</dd>
-                </div>
-                {currentTag && (
-                  <div>
-                    <dt className="text-text-muted">Resolved</dt>
-                    <dd>{new Date(currentTag.resolved_at).toLocaleString()}</dd>
-                  </div>
-                )}
-                {currentTag?.media_type && (
-                  <div>
-                    <dt className="text-text-muted">Media type</dt>
-                    <dd className="font-mono text-xs">{currentTag.media_type}</dd>
-                  </div>
-                )}
-              </dl>
-              {!a && (
-                <p className="mt-4 text-xs text-text-muted">
-                  This image was pulled by tag and relayed straight through — kurra never stored its
-                  own bytes, so there's no size/checksum/download history for it. Its layers below are
-                  cached independently.
-                </p>
-              )}
-            </Card>
-          )}
-          {a && (
-            <Card>
-              <CardTitle className="mb-3">Metadata</CardTitle>
-              <dl className="grid grid-cols-2 gap-3 text-sm">
-                {/* Versionless ecosystems (npm/PyPI's version already
-                    lives in the filename below; docker/helm have no
-                    version at all) have nothing else identifying this
-                    exact row — Path is a container image's manifest/
-                    blob digest, the one thing that actually names what's
-                    on screen. Spans both columns: it can run long (a
-                    "sha256:…" digest, a full Terraform provider archive
-                    URL). Redundant with the Image card's own Digest
-                    field above in manifest mode, but kept for every
-                    other ecosystem this card is the only identity shown
-                    for. */}
-                <div className="col-span-2">
-                  <dt className="text-text-muted">Path</dt>
-                  <dd className="break-all font-mono text-xs">{a.path ? displayPath(a.path) : "(none)"}</dd>
-                </div>
-                <div>
-                  <dt className="text-text-muted">Size</dt>
-                  <dd>{formatBytes(a.size_bytes)}</dd>
-                </div>
-                {a.platform && (
-                  <div>
-                    <dt className="text-text-muted">Platform</dt>
-                    <dd className="font-mono">{a.platform}</dd>
-                  </div>
-                )}
-                <div>
-                  <dt className="text-text-muted">Downloads</dt>
-                  <dd>{a.download_count.toLocaleString()}</dd>
-                </div>
-                <div>
-                  <dt className="text-text-muted">Cached</dt>
-                  <dd>{new Date(a.cached_at).toLocaleString()}</dd>
-                </div>
-                <div>
-                  <dt className="text-text-muted">Last accessed</dt>
-                  <dd>{new Date(a.last_accessed_at).toLocaleString()}</dd>
-                </div>
-              </dl>
-
-              <div className="mt-4 space-y-2">
-                <ChecksumRow label="sha256" value={a.checksums.sha256} />
-                <ChecksumRow label="sha1" value={a.checksums.sha1} />
-                <ChecksumRow label="sri" value={a.checksums.sri} />
-              </div>
+              <CardTitle className="mb-3">Signature verification</CardTitle>
+              <NotAvailableBanner reason="kurra checksums the bytes it cached but doesn't fetch or verify the provider's GPG-signed SHASUMS file against their public key yet." />
             </Card>
           )}
         </div>
-
-        <div className="space-y-4">
-          {manifestDigest && (
-            <Card>
-              <CardTitle className="mb-3">Layers</CardTitle>
-              {manifestEntries.length === 0 ? (
-                <NotAvailableBanner reason="kurra hasn't recorded this manifest's structure yet." />
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Role</TableHead>
-                      <TableHead>Digest</TableHead>
-                      <TableHead>Size</TableHead>
-                      <TableHead>Vulnerabilities</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {manifestEntries.map((e: OCIManifestEntry) => (
-                      <TableRow key={`${e.role}-${e.position}`}>
-                        <TableCell className="whitespace-nowrap">
-                          {e.role === "manifest" ? e.platform || "manifest" : e.role}
-                        </TableCell>
-                        <TableCell className="break-all font-mono text-xs">{e.digest}</TableCell>
-                        <TableCell className="whitespace-nowrap">{formatBytes(e.size_bytes)}</TableCell>
-                        <TableCell className="whitespace-nowrap text-text-muted">not scanned</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </Card>
-          )}
-          {a && (
-            <>
-              <Card>
-                <CardTitle className="mb-3">Vulnerabilities</CardTitle>
-                <NotAvailableBanner reason={a.vulnerabilities.reason} />
-              </Card>
-              <Card>
-                <CardTitle className="mb-3">Attestations</CardTitle>
-                <NotAvailableBanner reason={a.attestations.reason} />
-              </Card>
-            </>
-          )}
+      ) : isOCI ? (
+        <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+          <div className="min-w-0 space-y-4">
+            {/* One merged card, not a separate "Image" + "Metadata" pair —
+                a container/chart's identity *is* its digest, so
+                PackageDetailOCI.dc.html/PackageDetailHelm.dc.html fold
+                tag/digest in with size/pulls/access stats. Falls back to
+                just the identity fields (no size/pulls/checksum to show)
+                for the common case of a tag pulled straight through —
+                see manifestDigest's doc — never fabricating the rest. */}
+            {manifestDigest ? (
+              <>
+                <Card>
+                  <CardTitle className="mb-3">Metadata</CardTitle>
+                  <dl className="grid grid-cols-2 gap-3 text-sm">
+                    <div className="col-span-2">
+                      <dt className="text-text-muted">Manifest digest</dt>
+                      <dd className="break-all font-mono text-xs">{manifestDigest}</dd>
+                    </div>
+                    {a ? (
+                      <>
+                        <div>
+                          <dt className="text-text-muted">Compressed size</dt>
+                          <dd>{formatBytes(a.size_bytes)}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-text-muted">Pulls</dt>
+                          <dd>{a.download_count.toLocaleString()}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-text-muted">Cached</dt>
+                          <dd>{new Date(a.cached_at).toLocaleString()}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-text-muted">Last accessed</dt>
+                          <dd>{new Date(a.last_accessed_at).toLocaleString()}</dd>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {currentTag && (
+                          <div>
+                            <dt className="text-text-muted">Resolved</dt>
+                            <dd>{new Date(currentTag.resolved_at).toLocaleString()}</dd>
+                          </div>
+                        )}
+                        {currentTag?.media_type && (
+                          <div>
+                            <dt className="text-text-muted">Media type</dt>
+                            <dd className="font-mono text-xs">{currentTag.media_type}</dd>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </dl>
+                  {a ? (
+                    <div className="mt-4">
+                      <ChecksumRow label="sha256" value={a.checksums.sha256} />
+                    </div>
+                  ) : (
+                    <p className="mt-4 text-xs text-text-muted">
+                      This image was pulled by tag and relayed straight through — kurra never stored
+                      its own bytes, so there's no size/checksum/download history for it. Its layers
+                      below are cached independently.
+                    </p>
+                  )}
+                </Card>
+                <Card>
+                  <CardTitle className="mb-3">{params.ecosystem === "helm" ? "Chart contents" : "Layers"}</CardTitle>
+                  {manifestEntries.length === 0 ? (
+                    <NotAvailableBanner reason="kurra hasn't recorded this manifest's structure yet." />
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Role</TableHead>
+                          <TableHead>Digest</TableHead>
+                          <TableHead>Size</TableHead>
+                          <TableHead>Vulnerabilities</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {manifestEntries.map((e: OCIManifestEntry) => (
+                          <TableRow key={`${e.role}-${e.position}`}>
+                            <TableCell className="whitespace-nowrap">
+                              {e.role === "manifest" ? e.platform || "manifest" : e.role}
+                            </TableCell>
+                            <TableCell className="break-all font-mono text-xs">{e.digest}</TableCell>
+                            <TableCell className="whitespace-nowrap">{formatBytes(e.size_bytes)}</TableCell>
+                            <TableCell className="whitespace-nowrap text-text-muted">not scanned</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </Card>
+              </>
+            ) : (
+              a && (
+                // A blob row selected directly with no known manifest/tag
+                // above it (see manifestDigest's doc) — rare, but real:
+                // falls back to the same shape the non-OCI Metadata card
+                // below uses rather than rendering an empty "Manifest
+                // digest" field with nothing to show under it.
+                <Card>
+                  <CardTitle className="mb-3">Metadata</CardTitle>
+                  <dl className="grid grid-cols-2 gap-3 text-sm">
+                    <div className="col-span-2">
+                      <dt className="text-text-muted">Path</dt>
+                      <dd className="break-all font-mono text-xs">{a.path ? displayPath(a.path) : "(none)"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-text-muted">Size</dt>
+                      <dd>{formatBytes(a.size_bytes)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-text-muted">Downloads</dt>
+                      <dd>{a.download_count.toLocaleString()}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-text-muted">Cached</dt>
+                      <dd>{new Date(a.cached_at).toLocaleString()}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-text-muted">Last accessed</dt>
+                      <dd>{new Date(a.last_accessed_at).toLocaleString()}</dd>
+                    </div>
+                  </dl>
+                  <div className="mt-4">
+                    <ChecksumRow label="sha256" value={a.checksums.sha256} />
+                  </div>
+                </Card>
+              )
+            )}
+          </div>
+          <div className="min-w-0 space-y-4">
+            {a && (
+              <>
+                <Card>
+                  <CardTitle className="mb-3">Vulnerabilities</CardTitle>
+                  <NotAvailableBanner reason={a.vulnerabilities.reason} />
+                </Card>
+                <Card>
+                  <CardTitle className="mb-3">Attestations</CardTitle>
+                  <NotAvailableBanner reason={a.attestations.reason} />
+                </Card>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className={isPyPI ? "grid gap-4 lg:grid-cols-[1.35fr_0.65fr]" : "grid gap-4 lg:grid-cols-[1.1fr_0.9fr]"}>
+          <div className="min-w-0 space-y-4">
+            {isPyPI && (
+              <Card>
+                <CardTitle className="mb-3">Files</CardTitle>
+                <PyPIFilesTable
+                  rows={pypiGroupRows}
+                  details={multiFileDetails}
+                  selected={selected}
+                  onSelect={applySelection}
+                />
+              </Card>
+            )}
+            {a && !isPyPI && (
+              <Card>
+                <CardTitle className="mb-3">Metadata</CardTitle>
+                <dl className="grid grid-cols-2 gap-3 text-sm">
+                  {/* Versionless ecosystems (npm/PyPI's version already
+                      lives in the filename below; docker/helm have no
+                      version at all) have nothing else identifying this
+                      exact row — Path is a container image's manifest/
+                      blob digest, the one thing that actually names what's
+                      on screen. Spans both columns: it can run long (a
+                      "sha256:…" digest, a full Terraform provider archive
+                      URL). */}
+                  <div className="col-span-2">
+                    <dt className="text-text-muted">Path</dt>
+                    <dd className="break-all font-mono text-xs">{a.path ? displayPath(a.path) : "(none)"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-muted">Size</dt>
+                    <dd>{formatBytes(a.size_bytes)}</dd>
+                  </div>
+                  {a.platform && (
+                    <div>
+                      <dt className="text-text-muted">Platform</dt>
+                      <dd className="font-mono">{a.platform}</dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt className="text-text-muted">Downloads</dt>
+                    <dd>{a.download_count.toLocaleString()}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-muted">Cached</dt>
+                    <dd>{new Date(a.cached_at).toLocaleString()}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-muted">Last accessed</dt>
+                    <dd>{new Date(a.last_accessed_at).toLocaleString()}</dd>
+                  </div>
+                </dl>
+
+                <div className="mt-4 space-y-2">
+                  <ChecksumRow label="sha256" value={a.checksums.sha256} />
+                  <ChecksumRow label="sha1" value={a.checksums.sha1} />
+                  <ChecksumRow label="sri" value={a.checksums.sri} />
+                </div>
+              </Card>
+            )}
+          </div>
+
+          <div className="min-w-0 space-y-4">
+            {a && (
+              <>
+                <Card>
+                  <CardTitle className="mb-3">Vulnerabilities</CardTitle>
+                  <NotAvailableBanner reason={a.vulnerabilities.reason} />
+                </Card>
+                <Card>
+                  <CardTitle className="mb-3">Attestations</CardTitle>
+                  <NotAvailableBanner reason={a.attestations.reason} />
+                </Card>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {a && (
-        <div className="mt-4">
+        <div id="governance-panel" className="mt-4">
           <EnterprisePanel
             title="Governance"
             description="Blacklist or isolate this artifact to stop it being served further."

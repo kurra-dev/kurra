@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueries, useQuery } from "@tanstack/react-query";
 
 import { api } from "../api";
 
@@ -83,6 +83,29 @@ export function useArtifact(tenantID: string, params: ArtifactParams, enabled: b
         path: params.path ?? "",
       } as Required<ArtifactParams>),
     enabled,
+  });
+}
+
+// useArtifactDetails fetches one ArtifactDetail per row — the per-file
+// tables the terraform/maven/go/pypi branches of PackageDetail render
+// need each row's checksums, and ArtifactSummary (what usePackageVersions
+// returns) never carries them, only a single fully-looked-up row does.
+// Rows are always few (3-4 files per version for these ecosystems), so
+// one query per row rather than a batch endpoint. Shares its queryKey
+// with useArtifact via the same artifactKey helper, so whichever row is
+// also the page's `selected` artifact is never double-fetched.
+export function useArtifactDetails(
+  tenantID: string,
+  ecosystem: string,
+  name: string,
+  rows: { version: string; path: string }[],
+) {
+  return useQueries({
+    queries: rows.map((r) => ({
+      queryKey: artifactKey(tenantID, { ecosystem, name, version: r.version, path: r.path }),
+      queryFn: () =>
+        api.tenants.artifactLookup(tenantID, { ecosystem, name, version: r.version, path: r.path }),
+    })),
   });
 }
 

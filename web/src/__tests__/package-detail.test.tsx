@@ -8,12 +8,58 @@ import {
   platformLabel,
   versionLabel,
   displayPath,
+  lastPathSegment,
+  mavenClassifier,
+  goFileRole,
+  parsePyPIFilename,
 } from "@/screens/package-detail";
 import { renderWithProviders } from "@/test/render";
 import type { ArtifactSummary } from "@/lib/types";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
+
+// ActionsMenu is Radix DropdownMenu-backed — opening it for real needs a
+// pointerdown-driven trigger click, which jsdom has no PointerEvent to
+// make real, and driving it open any other way (keyboard, a forced
+// initial-open state) hits Radix's Popper positioning, which jsdom's lack
+// of ResizeObserver turns into a many-second stall per test — the same
+// "not worth it" tradeoff this file already made for <Select> below (see
+// the "selection logic" describe block). Stubbed here as plain
+// always-visible buttons so this file can keep testing what it's
+// actually about: PackageDetail's own handleDownload/focusGovernance
+// logic. ActionsMenu's own item→callback wiring is simple enough
+// (onSelect={onDownload}, literally) to be covered by manual/visual
+// verification instead, same posture as Select's real open/close.
+vi.mock("@/components/actions-menu", () => ({
+  ActionsMenu: ({
+    onDownload,
+    downloadPending,
+    downloadDisabled,
+    downloadTitle,
+    onIsolate,
+    onBlacklist,
+  }: {
+    onDownload: () => void;
+    downloadPending?: boolean;
+    downloadDisabled?: boolean;
+    downloadTitle?: string;
+    onIsolate: () => void;
+    onBlacklist: () => void;
+  }) => (
+    <div>
+      <button type="button" onClick={onDownload} disabled={downloadDisabled} title={downloadTitle}>
+        {downloadPending ? "Preparing…" : "Download"}
+      </button>
+      <button type="button" onClick={onIsolate}>
+        Isolate…
+      </button>
+      <button type="button" onClick={onBlacklist}>
+        Blacklist…
+      </button>
+    </div>
+  ),
+}));
 
 const params = { ecosystem: "npm", name: "left-pad", version: "1.3.0", path: "" };
 
@@ -155,6 +201,26 @@ describe("PackageDetail", () => {
       expect(screen.getByText("Blacklist")).toBeInTheDocument();
     });
     expect(screen.getByText("Isolate")).toBeInTheDocument();
+  });
+
+  // The Actions menu's Isolate…/Blacklist… items don't act instantly (a
+  // reason is required) — they scroll to and focus the Governance card's
+  // own reason field, the same field its own Blacklist/Isolate buttons
+  // use. See ActionsMenu.dc.html's key.
+  it("Isolate…/Blacklist… focus the governance reason field instead of acting instantly", async () => {
+    stubFetch({ max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true });
+    const scrollIntoViewSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewSpy;
+
+    renderWithProviders(<PackageDetail params={params} />);
+    await waitFor(() => {
+      expect(screen.getByText("Blacklist")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /isolate…/i }));
+
+    expect(scrollIntoViewSpy).toHaveBeenCalled();
+    expect(screen.getByLabelText("Reason")).toHaveFocus();
   });
 
   it("shows a Clear override action when the artifact is already blocked", async () => {
@@ -340,6 +406,73 @@ describe("PackageDetail", () => {
     });
   });
 
+  describe("lastPathSegment", () => {
+    it("returns the filename off the end of a path", () => {
+      expect(lastPathSegment("abc123/terraform-provider-random_3.9.0_linux_amd64.zip")).toBe(
+        "terraform-provider-random_3.9.0_linux_amd64.zip",
+      );
+    });
+
+    it("falls back to the raw path when there's no separator", () => {
+      expect(lastPathSegment("info")).toBe("info");
+      expect(lastPathSegment("")).toBe("");
+    });
+  });
+
+  describe("mavenClassifier", () => {
+    it("labels the sources/javadoc/pom siblings, and the plain jar as none", () => {
+      expect(mavenClassifier("x/gson-2.10.1.jar")).toBe("none");
+      expect(mavenClassifier("x/gson-2.10.1-sources.jar")).toBe("sources");
+      expect(mavenClassifier("x/gson-2.10.1-javadoc.jar")).toBe("javadoc");
+      expect(mavenClassifier("x/gson-2.10.1.pom")).toBe("pom");
+    });
+  });
+
+  describe("goFileRole", () => {
+    it("labels the module proxy protocol's fixed info/mod/zip triple", () => {
+      expect(goFileRole("info")).toBe("Version metadata (JSON)");
+      expect(goFileRole("mod")).toBe("go.mod contents");
+      expect(goFileRole("zip")).toBe("Module source archive");
+    });
+  });
+
+  // Regression coverage for the real PyPI grouping bug this reconstructs
+  // around — internal/api/pypi.go never sets Version, so every cached
+  // file is otherwise its own "version" (see the "Grouping gap" card).
+  describe("parsePyPIFilename", () => {
+    it("parses an sdist filename's version", () => {
+      expect(parsePyPIFilename("numpy", "numpy-1.26.4.tar.gz")).toEqual({
+        version: "1.26.4",
+        type: "sdist",
+        tag: "",
+      });
+    });
+
+    it("parses a wheel filename's version and python/abi/platform tag", () => {
+      expect(parsePyPIFilename("numpy", "numpy-1.26.4-cp311-cp311-manylinux_2_17_x86_64.whl")).toEqual({
+        version: "1.26.4",
+        type: "wheel",
+        tag: "cp311-cp311-manylinux_2_17_x86_64",
+      });
+    });
+
+    it("handles a package name containing dashes", () => {
+      expect(parsePyPIFilename("google-cloud-storage", "google_cloud_storage-2.14.0.tar.gz")).toEqual({
+        version: "2.14.0",
+        type: "sdist",
+        tag: "",
+      });
+    });
+
+    it("falls back to an empty version for a filename that doesn't start with the package name", () => {
+      expect(parsePyPIFilename("numpy", "something-else-1.0.0.tar.gz")).toEqual({
+        version: "",
+        type: "sdist",
+        tag: "",
+      });
+    });
+  });
+
   // Regression tests for a real bug: npm/PyPI/docker/helm never set
   // Version at all (registry.Artifact.Version's doc) — grouping/gating
   // on it collapsed every one of a package's rows into one blank entry
@@ -416,13 +549,82 @@ describe("PackageDetail", () => {
         expect(screen.getByText("manifestsha256")).toBeInTheDocument();
       });
       expect(screen.queryByText(/isn't in the cache/)).not.toBeInTheDocument();
-      // Path is shown — the only thing identifying which manifest/blob
-      // this is, since there's no version to show instead.
-      expect(screen.getByText("manifests/sha256:aaaa")).toBeInTheDocument();
+      // The manifest digest is shown — the only thing identifying which
+      // manifest/blob this is, since there's no version to show instead.
+      // (Also shown, separately, as the Version selector's current value.)
+      expect(screen.getByText("sha256:aaaa", { selector: "dd" })).toBeInTheDocument();
       // Subtitle omits the empty "v" a real version would otherwise
       // leave dangling — "docker" appears twice (subtitle + badge), never "docker · v".
       expect(screen.queryByText(/docker · v/)).not.toBeInTheDocument();
       expect(screen.getAllByText("docker").length).toBeGreaterThan(0);
+      // OCI ecosystems (docker/helm) only show sha256 in the Metadata
+      // card — sha1/sri aren't part of how anyone verifies a container
+      // image, unlike npm/PyPI's tarballs. See PackageDetailOCI.dc.html.
+      expect(screen.queryByText("sha1hex")).not.toBeInTheDocument();
+      expect(screen.queryByText("sha512-sri")).not.toBeInTheDocument();
+    });
+  });
+
+  // Regression coverage for the real PyPI grouping bug — see
+  // parsePyPIFilename's doc. internal/api/pypi.go never sets Version, so
+  // every cached file is otherwise its own "version"; this reconstructs
+  // groups by parsing filenames so an sdist and its wheels show up
+  // together under one release instead of as unrelated hash-path rows.
+  describe("PyPI grouping reconstruction", () => {
+    it("groups an sdist and its wheels under one reconstructed version, and flags the workaround", async () => {
+      const files = [
+        { path: "aaaa/numpy-1.26.4.tar.gz", filename: "numpy-1.26.4.tar.gz" },
+        { path: "bbbb/numpy-1.26.4-cp311-cp311-manylinux_2_17_x86_64.whl", filename: "numpy-1.26.4-cp311-cp311-manylinux_2_17_x86_64.whl" },
+        { path: "cccc/numpy-1.25.0.tar.gz", filename: "numpy-1.25.0.tar.gz" },
+      ];
+      const pypiVersionsBody = {
+        data: files.map((f) => ({
+          ecosystem: "pypi",
+          name: "numpy",
+          version: "",
+          path: f.path,
+          size_bytes: 1024,
+          cached_at: "2026-09-01T00:00:00Z",
+          last_accessed_at: "2026-09-02T00:00:00Z",
+          download_count: 1,
+        })),
+        meta: { has_more: false },
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((input: string | URL) => {
+          const url = String(input);
+          const body = url.includes("/entitlements")
+            ? { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false }
+            : url.includes("/artifacts/versions")
+              ? pypiVersionsBody
+              : {
+                  ...artifactBody,
+                  ecosystem: "pypi",
+                  name: "numpy",
+                  version: "",
+                  path: new URL(url, "http://localhost").searchParams.get("path"),
+                };
+          return Promise.resolve(
+            new Response(JSON.stringify(body), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }),
+      );
+
+      renderWithProviders(<PackageDetail params={{ ecosystem: "pypi", name: "numpy" }} />);
+
+      // Defaults to the most-recently-cached file's reconstructed group
+      // (1.26.4, the sdist + wheel), showing both its files at once, not
+      // the mismatched 1.25.0 sdist.
+      await waitFor(() => {
+        expect(screen.getByText("numpy-1.26.4.tar.gz")).toBeInTheDocument();
+      });
+      expect(screen.getByText("numpy-1.26.4-cp311-cp311-manylinux_2_17_x86_64.whl")).toBeInTheDocument();
+      expect(screen.queryByText("numpy-1.25.0.tar.gz")).not.toBeInTheDocument();
+      expect(screen.getByText(/isn't a missing layout/)).toBeInTheDocument();
     });
   });
 });
