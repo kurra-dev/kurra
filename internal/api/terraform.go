@@ -38,7 +38,7 @@ var (
 //	GET /terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}       -> terraformModuleArchiveHandler(deps)    (self-authenticates off {enc} — see its doc)
 //
 // {enc} is an EncodeUpstreamURL-encoded upstream archive URL plus the
-// requesting tenant/project and an expiry — see registry/terraform's
+// requesting tenant and an expiry — see registry/terraform's
 // package doc for why a plain name/version path can't carry this the way
 // npm/PyPI/NuGet do, and why the archive routes authenticate off {enc}
 // itself rather than withTerraformAuth like every route above them.
@@ -138,7 +138,7 @@ func terraformProviderDownloadMetaHandler(c *gin.Context) {
 		if !ok {
 			return
 		}
-		enc := tfregistry.EncodeUpstreamURL(downloadURL, principal.TenantID, principal.ProjectID)
+		enc := tfregistry.EncodeUpstreamURL(downloadURL, principal.TenantID)
 		archivePath := fmt.Sprintf("/terraform/providers/v1/archive/%s/%s/%s/%s/%s/%s",
 			namespace, typ, version, os_, arch, enc)
 		doc["download_url"] = SelfBaseURL(c) + archivePath
@@ -146,7 +146,7 @@ func terraformProviderDownloadMetaHandler(c *gin.Context) {
 }
 
 // terraformProviderArchiveHandler serves a provider .zip through the cache.
-// {enc} is the real download_url plus the requesting tenant/project and an
+// {enc} is the real download_url plus the requesting tenant and an
 // expiry, encoded by terraformProviderDownloadMetaHandler. Deliberately not
 // behind withTerraformAuth, unlike every other route here: a real
 // `terraform init` never resends the registry's credentials to this URL
@@ -159,7 +159,7 @@ func terraformProviderDownloadMetaHandler(c *gin.Context) {
 // @Summary		Fetch a Terraform provider archive
 // @Description	enc is a signed, expiring capability minted by the download-metadata
 // @Description	route above — not a bearer-token route like its siblings; {enc} itself
-// @Description	carries the requesting tenant/project. See withTerraformArchivePrincipal.
+// @Description	carries the requesting tenant. See withTerraformArchivePrincipal.
 // @Tags			terraform
 // @Param			namespace	path	string	true	"Provider namespace"
 // @Param			type		path	string	true	"Provider type"
@@ -268,7 +268,7 @@ func terraformModuleDownloadMetaHandler(c *gin.Context) {
 
 	source := resp.Header.Get("X-Terraform-Get")
 	if terraformIsCacheableModuleSource(source) {
-		enc := tfregistry.EncodeUpstreamURL(source, principal.TenantID, principal.ProjectID)
+		enc := tfregistry.EncodeUpstreamURL(source, principal.TenantID)
 		archivePath := fmt.Sprintf("/terraform/modules/v1/archive/%s/%s/%s/%s/%s",
 			namespace, name, system, version, enc)
 		source = SelfBaseURL(c) + archivePath
@@ -295,7 +295,7 @@ func terraformIsCacheableModuleSource(source string) bool {
 
 // terraformModuleArchiveHandler serves a module source archive through the
 // cache. {enc} is the real X-Terraform-Get value plus the requesting
-// tenant/project and an expiry, encoded by
+// tenant and an expiry, encoded by
 // terraformModuleDownloadMetaHandler — only ever set there when
 // terraformIsCacheableModuleSource already confirmed it's a plain URL. Not
 // behind withTerraformAuth — see terraformProviderArchiveHandler's doc for
@@ -304,7 +304,7 @@ func terraformIsCacheableModuleSource(source string) bool {
 // @Summary		Fetch a Terraform module source archive
 // @Description	enc is a signed, expiring capability minted by the download-metadata
 // @Description	route above — not a bearer-token route like its siblings; {enc} itself
-// @Description	carries the requesting tenant/project. See withTerraformArchivePrincipal.
+// @Description	carries the requesting tenant. See withTerraformArchivePrincipal.
 // @Tags			terraform
 // @Param			namespace	path	string	true	"Module namespace"
 // @Param			name		path	string	true	"Module name"
@@ -338,18 +338,18 @@ func terraformModuleArchiveHandler(deps Deps) gin.HandlerFunc {
 // {enc} path value itself, rather than a bearer token — see
 // terraformProviderArchiveHandler's doc for why. Decodes {enc} (rejecting
 // a missing, tampered, or expired token the same way withTerraformAuth
-// rejects a bad bearer token), attaches the embedded tenant/project as an
+// rejects a bad bearer token), attaches the embedded tenant as an
 // auth.Principal — the caller uses the returned upstream URL, not {enc}
 // itself, as the registry.Artifact's Path; see tfregistry.Adapter.Fetch's
 // doc for why the raw signed token can't double as the cache key. ok is
 // false if a response was already written and the caller should stop.
 func withTerraformArchivePrincipal(c *gin.Context) (upstreamURL string, ok bool) {
-	upstreamURL, tenantID, projectID, err := tfregistry.DecodeUpstreamURL(c.Param("enc"))
+	upstreamURL, tenantID, err := tfregistry.DecodeUpstreamURL(c.Param("enc"))
 	if err != nil {
 		c.String(http.StatusUnauthorized, "invalid or expired archive token")
 		return "", false
 	}
-	setPrincipal(c, auth.Principal{TenantID: tenantID, ProjectID: projectID})
+	setPrincipal(c, auth.Principal{TenantID: tenantID})
 	return upstreamURL, true
 }
 

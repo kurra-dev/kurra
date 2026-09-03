@@ -14,7 +14,6 @@ type dbCachedArtifact struct {
 
 	ID             int64     `bun:"id,pk,autoincrement"`
 	TenantID       string    `bun:"tenant_id,notnull"`
-	ProjectID      *string   `bun:"project_id"`
 	StorageKey     string    `bun:"storage_key,notnull"`
 	Ecosystem      string    `bun:"ecosystem,notnull"`
 	Name           string    `bun:"name,notnull"`

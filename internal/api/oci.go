@@ -577,7 +577,7 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 	c.Header("Docker-Content-Digest", parsed.Ref)
 	c.Data(http.StatusOK, "", body)
 
-	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, principal.ProjectID, ecosystem, int64(len(body)), hit); err != nil {
+	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, ecosystem, int64(len(body)), hit); err != nil {
 		slog.WarnContext(c.Request.Context(), "usage record failed", "err", err)
 	}
 }

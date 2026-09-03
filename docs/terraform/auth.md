@@ -101,6 +101,6 @@ Concretely, in two pieces:
   already resolved, and hands back the CLI's loopback `redirect_uri`
   (`?code=&state=`) for the screen to navigate the browser to.
 
-The token this flow ultimately issues carries the same tenant/project/
-role as the session that authorized it — a new, independently revocable
+The token this flow ultimately issues carries the same tenant/role as
+the session that authorized it — a new, independently revocable
 credential, never the session cookie itself.

@@ -71,26 +71,6 @@ func (s *Store) SetTenantSettings(ctx context.Context, id string, settings map[s
 	return err
 }
 
-func (s *Store) CreateProject(ctx context.Context, tenantID, name, slug string) (tenancy.Project, error) {
-	row := &dbProject{TenantID: tenantID, Name: name, Slug: slug}
-	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
-		return tenancy.Project{}, err
-	}
-	return row.toDomain(), nil
-}
-
-func (s *Store) GetProject(ctx context.Context, id string) (tenancy.Project, error) {
-	row := new(dbProject)
-	err := s.db.NewSelect().Model(row).Where("id = ?", id).Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return tenancy.Project{}, tenancy.ErrNotFound
-	}
-	if err != nil {
-		return tenancy.Project{}, err
-	}
-	return row.toDomain(), nil
-}
-
 func (s *Store) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {
 	row := &dbUser{TenantID: tenantID, Email: email}
 	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {

@@ -5,10 +5,10 @@
 // releases.hashicorp.com, but not required to be), and the module registry
 // protocol's download endpoint returns an opaque go-getter source string in
 // a response header. internal/api/terraform.go base64url-encodes that
-// upstream URL — plus the requesting tenant/project and a short expiry —
-// into kurra's own download route. See EncodeUpstreamURL's doc for the
-// full convention, including why the encoded value is HMAC-signed and
-// carries tenant identity at all.
+// upstream URL — plus the requesting tenant and a short expiry — into
+// kurra's own download route. See EncodeUpstreamURL's doc for the full
+// convention, including why the encoded value is HMAC-signed and carries
+// tenant identity at all.
 //
 // That encoded value is a route-authentication artifact, not this
 // adapter's cache key: internal/api/terraform.go calls DecodeUpstreamURL
@@ -104,8 +104,8 @@ func getSigningKey() []byte {
 // convention: since a provider/module archive's real location is an opaque
 // URL handed back by upstream (not something reconstructable from
 // name/version), internal/api/terraform.go base64url-encodes that URL,
-// alongside the requesting tenant/project and an expiry, into the path
-// segment of kurra's own download route.
+// alongside the requesting tenant and an expiry, into the path segment of
+// kurra's own download route.
 //
 // The encoded value is HMAC-signed, not just encoded: kurra's route
 // only knows to fetch whatever URL is embedded in the request path, so
@@ -116,26 +116,25 @@ func getSigningKey() []byte {
 // package itself produced a moment earlier in a rewritten response, never
 // one a client constructed on its own.
 //
-// tenantID/projectID ride along in the same signed payload because the
-// archive route can't require a fresh Authorization header the way every
-// other ecosystem's cached-binary route does: real `terraform` never
-// forwards the registry's stored credentials to download_url/
-// X-Terraform-Get, even when kurra rewrites it to point back at its
-// own host — it treats that URL as opaque and possibly third-party
-// (confirmed against a real `terraform init`, see
-// tests/terraform/README.md). So this token doubles as the archive
-// route's only proof of tenant identity: internal/api/terraform.go
-// decodes it directly into an auth.Principal instead of verifying a
-// bearer token. The signature is exactly what makes that safe — a value
-// this package didn't sign moments earlier for a real authenticated
-// caller is rejected the same as a forged one. The short expiry
-// (archiveTokenTTL) bounds how long a copied/leaked archive URL keeps
-// working, the same role a short TTL plays for any presigned URL.
-func EncodeUpstreamURL(u, tenantID, projectID string) string {
+// tenantID rides along in the same signed payload because the archive
+// route can't require a fresh Authorization header the way every other
+// ecosystem's cached-binary route does: real `terraform` never forwards
+// the registry's stored credentials to download_url/X-Terraform-Get,
+// even when kurra rewrites it to point back at its own host — it treats
+// that URL as opaque and possibly third-party (confirmed against a real
+// `terraform init`, see tests/terraform/README.md). So this token
+// doubles as the archive route's only proof of tenant identity:
+// internal/api/terraform.go decodes it directly into an auth.Principal
+// instead of verifying a bearer token. The signature is exactly what
+// makes that safe — a value this package didn't sign moments earlier for
+// a real authenticated caller is rejected the same as a forged one. The
+// short expiry (archiveTokenTTL) bounds how long a copied/leaked archive
+// URL keeps working, the same role a short TTL plays for any presigned
+// URL.
+func EncodeUpstreamURL(u, tenantID string) string {
 	payload := url.Values{
 		"u": {u},
 		"t": {tenantID},
-		"p": {projectID},
 		"x": {strconv.FormatInt(time.Now().Add(archiveTokenTTL).Unix(), 10)},
 	}.Encode()
 	encoded := base64.RawURLEncoding.EncodeToString([]byte(payload))
@@ -144,38 +143,38 @@ func EncodeUpstreamURL(u, tenantID, projectID string) string {
 
 // DecodeUpstreamURL reverses EncodeUpstreamURL, rejecting a missing,
 // malformed, tampered, or expired token.
-func DecodeUpstreamURL(s string) (u, tenantID, projectID string, err error) {
+func DecodeUpstreamURL(s string) (u, tenantID string, err error) {
 	encoded, sigPart, ok := strings.Cut(s, ".")
 	if !ok {
-		return "", "", "", errors.New("terraform: malformed archive token")
+		return "", "", errors.New("terraform: malformed archive token")
 	}
 
 	raw, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
-		return "", "", "", fmt.Errorf("terraform: decode archive token: %w", err)
+		return "", "", fmt.Errorf("terraform: decode archive token: %w", err)
 	}
 	gotSig, err := base64.RawURLEncoding.DecodeString(sigPart)
 	if err != nil {
-		return "", "", "", errors.New("terraform: malformed archive token signature")
+		return "", "", errors.New("terraform: malformed archive token signature")
 	}
 
 	payload := string(raw)
 	if !hmac.Equal(gotSig, sign(payload)) {
-		return "", "", "", errors.New("terraform: invalid archive token signature")
+		return "", "", errors.New("terraform: invalid archive token signature")
 	}
 
 	vals, err := url.ParseQuery(payload)
 	if err != nil {
-		return "", "", "", errors.New("terraform: malformed archive token payload")
+		return "", "", errors.New("terraform: malformed archive token payload")
 	}
 	expiresAt, err := strconv.ParseInt(vals.Get("x"), 10, 64)
 	if err != nil {
-		return "", "", "", errors.New("terraform: malformed archive token expiry")
+		return "", "", errors.New("terraform: malformed archive token expiry")
 	}
 	if time.Now().Unix() > expiresAt {
-		return "", "", "", errors.New("terraform: expired archive token")
+		return "", "", errors.New("terraform: expired archive token")
 	}
-	return vals.Get("u"), vals.Get("t"), vals.Get("p"), nil
+	return vals.Get("u"), vals.Get("t"), nil
 }
 
 func sign(payload string) []byte {

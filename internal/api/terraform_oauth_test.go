@@ -29,10 +29,10 @@ func newFakeTokenStore() *fakeTokenStore {
 	return &fakeTokenStore{tokens: map[string]auth.Principal{}}
 }
 
-func (f *fakeTokenStore) CreateToken(ctx context.Context, tenantID, projectID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
+func (f *fakeTokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
 	plaintext := "cg_minted_" + tenantID + "_" + name
-	f.tokens[plaintext] = auth.Principal{TenantID: tenantID, ProjectID: projectID, Role: role, UserID: createdBy}
-	return auth.Token{ID: "tok_1", TenantID: tenantID, ProjectID: projectID, Name: name, Role: role, Plaintext: plaintext, CreatedAt: time.Now()}, nil
+	f.tokens[plaintext] = auth.Principal{TenantID: tenantID, Role: role, UserID: createdBy}
+	return auth.Token{ID: "tok_1", TenantID: tenantID, Name: name, Role: role, Plaintext: plaintext, CreatedAt: time.Now()}, nil
 }
 
 func (f *fakeTokenStore) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
@@ -189,7 +189,7 @@ func terraformAuthorizeMintCode(t *testing.T, principal auth.Principal, challeng
 
 func TestTerraformAuthorizeHandler_MintsCodeForCallerPrincipal(t *testing.T) {
 	_, challenge := terraformOAuthPKCE()
-	principal := auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleAdmin, UserID: "u1"}
+	principal := auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "u1"}
 
 	code, _ := terraformAuthorizeMintCode(t, principal, challenge)
 
@@ -197,8 +197,8 @@ func TestTerraformAuthorizeHandler_MintsCodeForCallerPrincipal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse issued code: %v", err)
 	}
-	if decoded.TenantID != "t1" || decoded.ProjectID != "p1" || decoded.UserID != "u1" || decoded.Role != string(tenancy.RoleAdmin) {
-		t.Fatalf("code principal = %+v, want the caller's tenant/project/role/user", decoded)
+	if decoded.TenantID != "t1" || decoded.UserID != "u1" || decoded.Role != string(tenancy.RoleAdmin) {
+		t.Fatalf("code principal = %+v, want the caller's tenant/role/user", decoded)
 	}
 }
 
@@ -242,7 +242,7 @@ func TestTerraformOAuthExchange_EndToEnd(t *testing.T) {
 	tokens := newFakeTokenStore()
 
 	verifier, challenge := terraformOAuthPKCE()
-	principal := auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleAdmin, UserID: "u1"}
+	principal := auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "u1"}
 	code, redirectURI := terraformAuthorizeMintCode(t, principal, challenge)
 
 	form := url.Values{
@@ -271,14 +271,14 @@ func TestTerraformOAuthExchange_EndToEnd(t *testing.T) {
 		t.Fatal("access_token empty")
 	}
 
-	// The minted token is real: it verifies to the same tenant/project/role
+	// The minted token is real: it verifies to the same tenant/role
 	// as the principal that authorized it.
 	minted, err := tokens.VerifyToken(context.Background(), resp["access_token"])
 	if err != nil {
 		t.Fatalf("VerifyToken(minted): %v", err)
 	}
-	if minted.TenantID != "t1" || minted.ProjectID != "p1" || minted.Role != tenancy.RoleAdmin {
-		t.Fatalf("minted principal = %+v, want tenant=t1 project=p1 role=admin", minted)
+	if minted.TenantID != "t1" || minted.Role != tenancy.RoleAdmin {
+		t.Fatalf("minted principal = %+v, want tenant=t1 role=admin", minted)
 	}
 }
 
@@ -286,7 +286,7 @@ func TestTerraformTokenHandler_RejectsReplayedCode(t *testing.T) {
 	tokens := newFakeTokenStore()
 
 	verifier, challenge := terraformOAuthPKCE()
-	principal := auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleMember, UserID: "u1"}
+	principal := auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, UserID: "u1"}
 	code, redirectURI := terraformAuthorizeMintCode(t, principal, challenge)
 
 	exchange := func() int {
@@ -316,7 +316,7 @@ func TestTerraformTokenHandler_RejectsWrongVerifier(t *testing.T) {
 	tokens := newFakeTokenStore()
 
 	_, challenge := terraformOAuthPKCE()
-	principal := auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleMember, UserID: "u1"}
+	principal := auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, UserID: "u1"}
 	code, redirectURI := terraformAuthorizeMintCode(t, principal, challenge)
 
 	form := url.Values{
@@ -340,7 +340,7 @@ func TestTerraformTokenHandler_RejectsRedirectURIMismatch(t *testing.T) {
 	tokens := newFakeTokenStore()
 
 	verifier, challenge := terraformOAuthPKCE()
-	principal := auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleMember, UserID: "u1"}
+	principal := auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, UserID: "u1"}
 	code, _ := terraformAuthorizeMintCode(t, principal, challenge)
 
 	form := url.Values{

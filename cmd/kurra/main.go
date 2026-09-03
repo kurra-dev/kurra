@@ -555,8 +555,8 @@ func startServer(server *http.Server, name, env string, tls bool, certFile, keyF
 // KURRA_GITHUB_DEFAULT_TENANT_ID to a generated id.
 const seededTenantSlug = "default"
 
-// bootstrap creates a default organization/tenant/project/admin token on
-// first run against an empty database. See the architecture doc.
+// bootstrap creates a default organization/tenant/admin token on first run
+// against an empty database. See the architecture doc.
 func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Store, tokenStore auth.TokenStore) error {
 	count, err := tenancyStore.CountTenants(ctx)
 	if err != nil {
@@ -574,11 +574,7 @@ func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Sto
 	if err != nil {
 		return err
 	}
-	project, err := tenancyStore.CreateProject(ctx, tenant.ID, "Default", "default")
-	if err != nil {
-		return err
-	}
-	token, err := tokenStore.CreateToken(ctx, tenant.ID, project.ID, "bootstrap-admin", tenancy.RoleAdmin, "")
+	token, err := tokenStore.CreateToken(ctx, tenant.ID, "bootstrap-admin", tenancy.RoleAdmin, "")
 	if err != nil {
 		return err
 	}
@@ -586,7 +582,6 @@ func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Sto
 	slog.Info("bootstrapped default organization/tenant — save this token, it will not be shown again",
 		"organization_id", organization.ID,
 		"tenant_id", tenant.ID,
-		"project_id", project.ID,
 		"admin_token", token.Plaintext,
 	)
 	return nil

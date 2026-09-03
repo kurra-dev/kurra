@@ -59,7 +59,7 @@ func TestGateway_RecordsCacheHitMissMetrics(t *testing.T) {
 	reg.Register(adapter)
 
 	gw := New(reg, store, WithObservability(tp, mp))
-	principal := auth.Principal{TenantID: "t1", ProjectID: "p1"}
+	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
 	// Miss, then hit.
@@ -116,7 +116,7 @@ func TestGateway_PopulateSpanLinksTriggeringCaller(t *testing.T) {
 	reg.Register(adapter)
 
 	gw := New(reg, store, WithObservability(tp, sdkmetric.NewMeterProvider()))
-	principal := auth.Principal{TenantID: "t1", ProjectID: "p1"}
+	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
 	// The triggering request runs inside its own span, exactly like a real

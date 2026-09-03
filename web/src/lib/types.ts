@@ -67,7 +67,6 @@ export interface TenantUser {
 export interface Token {
   id: string;
   tenant_id: string;
-  project_id?: string;
   name: string;
   role: Role;
   plaintext?: string;

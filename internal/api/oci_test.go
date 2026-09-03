@@ -213,7 +213,7 @@ type fakeOCITokenStore struct {
 	principal  auth.Principal
 }
 
-func (f *fakeOCITokenStore) CreateToken(ctx context.Context, tenantID, projectID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
+func (f *fakeOCITokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
 	return auth.Token{}, nil
 }
 
@@ -234,7 +234,7 @@ type fakeOCIUsageStore struct {
 	calls []string
 }
 
-func (f *fakeOCIUsageStore) RecordRequest(ctx context.Context, tenantID, projectID, ecosystem string, bytes int64, hit bool) error {
+func (f *fakeOCIUsageStore) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
 	f.calls = append(f.calls, ecosystem)
 	return nil
 }
@@ -335,7 +335,7 @@ func newOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore, *fakeOCIUsageStore)
 	deps := Deps{
 		Registry:             reg,
 		Gateway:              cache.New(reg, store),
-		Tokens:               &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", ProjectID: "p1"}},
+		Tokens:               &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1"}},
 		Upstreams:            upstreams,
 		Usage:                usageStore,
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
@@ -864,7 +864,7 @@ func pushOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	deps.Tokens = &fakeOCITokenStore{
 		validToken: "cg_test",
-		principal:  auth.Principal{TenantID: "t1", ProjectID: "p1", Role: tenancy.RoleMember},
+		principal:  auth.Principal{TenantID: "t1", Role: tenancy.RoleMember},
 	}
 	deps.PresignTTL = time.Minute
 	return deps, upstreams
@@ -879,7 +879,7 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 	// Pre-populate the tenant's bucket directly, bypassing a real upstream
 	// fetch — what matters here is the redirect decision, not populate.
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaa"}
-	if _, err := deps.Gateway.PutDirect(context.Background(), auth.Principal{TenantID: "t1", ProjectID: "p1"}, art, bytes.NewBufferString("blob-bytes")); err != nil {
+	if _, err := deps.Gateway.PutDirect(context.Background(), auth.Principal{TenantID: "t1"}, art, bytes.NewBufferString("blob-bytes")); err != nil {
 		t.Fatalf("PutDirect: %v", err)
 	}
 
@@ -966,7 +966,7 @@ func TestOCI_BlobUploadFinalize_AcceptsBodyDirectlyWhenNoPresigningStore(t *test
 	}
 
 	// Verify the bytes actually landed in storage under the digest.
-	exists, err := deps.Gateway.ExistsDirect(context.Background(), auth.Principal{TenantID: "t1", ProjectID: "p1"}, registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/" + digest})
+	exists, err := deps.Gateway.ExistsDirect(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/" + digest})
 	if err != nil || !exists {
 		t.Fatalf("expected the uploaded blob to exist in storage: exists=%v err=%v", exists, err)
 	}
@@ -994,7 +994,7 @@ func TestOCI_ManifestPut_AcceptsDigestAddressedWhenBlobsExist(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	principal := auth.Principal{TenantID: "t1", ProjectID: "p1"}
+	principal := auth.Principal{TenantID: "t1"}
 	blobDigest := "sha256:" + strings.Repeat("b", 64)
 	blobArt := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/" + blobDigest}
 	if _, err := deps.Gateway.PutDirect(context.Background(), principal, blobArt, bytes.NewBufferString("layer-bytes")); err != nil {

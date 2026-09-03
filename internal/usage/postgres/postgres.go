@@ -21,7 +21,7 @@ func New(database *bun.DB) *Store {
 	return &Store{db: database}
 }
 
-func (s *Store) RecordRequest(ctx context.Context, tenantID, projectID, ecosystem string, bytes int64, hit bool) error {
+func (s *Store) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
 	var hitDelta int64
 	if hit {
 		hitDelta = 1
@@ -29,21 +29,19 @@ func (s *Store) RecordRequest(ctx context.Context, tenantID, projectID, ecosyste
 
 	row := &usageDailyCounter{
 		TenantID:      tenantID,
-		ProjectID:     strPtr(projectID),
 		Ecosystem:     ecosystem,
 		RequestCount:  1,
 		CacheHitCount: hitDelta,
 		BytesServed:   bytes,
 	}
 
-	// project_id is nullable, so the conflict target is the expression
-	// index from the migration, not a plain column list. "u" is the
-	// model's bun alias (bun aliases the INSERT target), not the literal
-	// table name — Postgres rejects the latter once a query aliases it.
+	// "u" is the model's bun alias (bun aliases the INSERT target), not
+	// the literal table name — Postgres rejects the latter once a query
+	// aliases it.
 	_, err := s.db.NewInsert().
 		Model(row).
 		Value("day", "current_date").
-		On("CONFLICT (tenant_id, COALESCE(project_id, '00000000-0000-0000-0000-000000000000'::uuid), ecosystem, day) DO UPDATE").
+		On("CONFLICT (tenant_id, ecosystem, day) DO UPDATE").
 		Set("request_count = u.request_count + 1").
 		Set("cache_hit_count = u.cache_hit_count + EXCLUDED.cache_hit_count").
 		Set("bytes_served = u.bytes_served + EXCLUDED.bytes_served").

@@ -1,5 +1,5 @@
-// Package tenancy is the multi-tenant data model: tenants, projects,
-// users, and memberships/roles. Shared-schema multi-tenancy — see
+// Package tenancy is the multi-tenant data model: tenants, users, and
+// memberships/roles. Shared-schema multi-tenancy — see
 // the architecture doc.
 package tenancy
 
@@ -74,16 +74,6 @@ type Tenant struct {
 	CreatedAt      time.Time      `json:"created_at"`
 }
 
-// Project optionally groups artifacts/tokens/usage under a tenant; empty
-// means tenant-wide.
-type Project struct {
-	ID        string    `json:"id"`
-	TenantID  string    `json:"tenant_id"`
-	Name      string    `json:"name"`
-	Slug      string    `json:"slug"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
 // User attributes API tokens to a person — provisioned either directly
 // via the admin API or by a login flow (internal/githubauth's "Sign in
 // with GitHub", enterprise/sso's SAML/OIDC), neither of which keeps a
@@ -104,7 +94,7 @@ type Membership struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// Store persists tenants, projects, users, and memberships.
+// Store persists tenants, users, and memberships.
 type Store interface {
 	CreateTenant(ctx context.Context, organizationID, name, slug string) (Tenant, error)
 	GetTenant(ctx context.Context, id string) (Tenant, error)
@@ -122,9 +112,6 @@ type Store interface {
 	// Organization.MaxTenants enforcement.
 	CountTenantsForOrg(ctx context.Context, organizationID string) (int, error)
 	SetTenantSettings(ctx context.Context, id string, settings map[string]any) error
-
-	CreateProject(ctx context.Context, tenantID, name, slug string) (Project, error)
-	GetProject(ctx context.Context, id string) (Project, error)
 
 	CreateUser(ctx context.Context, tenantID, email string) (User, error)
 	// GetUser looks up a previously-created User by ID — used to validate

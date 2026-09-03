@@ -84,7 +84,7 @@ type Recorder interface {
 	// evicted from storage and just re-fetched) has its checksums/size
 	// refreshed and download_count incremented, rather than being
 	// treated as a new download.
-	RecordCache(ctx context.Context, tenantID, projectID, storageKey string, art registry.Artifact, sizeBytes int64, sha256, sha1, sri string) error
+	RecordCache(ctx context.Context, tenantID, storageKey string, art registry.Artifact, sizeBytes int64, sha256, sha1, sri string) error
 	// RecordAccess bumps storageKey's last_accessed_at and
 	// download_count on a cache hit.
 	RecordAccess(ctx context.Context, storageKey string) error

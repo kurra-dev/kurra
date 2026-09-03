@@ -24,7 +24,7 @@ func New(database *bun.DB) *Store {
 	return &Store{db: database}
 }
 
-func (s *Store) CreateToken(ctx context.Context, tenantID, projectID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
+func (s *Store) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
 	plaintext, hash, err := auth.GenerateToken()
 	if err != nil {
 		return auth.Token{}, err
@@ -32,7 +32,6 @@ func (s *Store) CreateToken(ctx context.Context, tenantID, projectID, name strin
 
 	row := &apiToken{
 		TenantID:  tenantID,
-		ProjectID: strPtr(projectID),
 		Name:      name,
 		TokenHash: hash,
 		Role:      role,
@@ -45,7 +44,6 @@ func (s *Store) CreateToken(ctx context.Context, tenantID, projectID, name strin
 	return auth.Token{
 		ID:        row.ID,
 		TenantID:  row.TenantID,
-		ProjectID: strVal(row.ProjectID),
 		Name:      row.Name,
 		Role:      row.Role,
 		Plaintext: plaintext,
@@ -88,7 +86,6 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 	return auth.Principal{
 		TenantID:       row.TenantID,
 		OrganizationID: organizationID,
-		ProjectID:      strVal(row.ProjectID),
 		UserID:         strVal(row.CreatedBy),
 		Role:           row.Role,
 		TokenID:        row.ID,
@@ -110,7 +107,6 @@ func (s *Store) ListTokens(ctx context.Context, tenantID string) ([]auth.Token, 
 		tokens[i] = auth.Token{
 			ID:         row.ID,
 			TenantID:   row.TenantID,
-			ProjectID:  strVal(row.ProjectID),
 			Name:       row.Name,
 			Role:       row.Role,
 			CreatedAt:  row.CreatedAt,

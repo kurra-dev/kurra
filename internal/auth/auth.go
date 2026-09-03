@@ -26,7 +26,6 @@ var ErrInvalidToken = errors.New("auth: invalid or revoked token")
 type Principal struct {
 	TenantID       string
 	OrganizationID string // resolved via a join at VerifyToken time, not stored on the token itself
-	ProjectID      string // empty means the token is tenant-wide
 	UserID         string // empty for tokens not attributed to a user (e.g. the bootstrap token)
 	Role           tenancy.Role
 	// TokenID is the verified token's own ID — distinct from UserID
@@ -43,7 +42,6 @@ type Principal struct {
 type Token struct {
 	ID        string       `json:"id"`
 	TenantID  string       `json:"tenant_id"`
-	ProjectID string       `json:"project_id,omitempty"`
 	Name      string       `json:"name"`
 	Role      tenancy.Role `json:"role"`
 	Plaintext string       `json:"plaintext,omitempty"`
@@ -56,10 +54,9 @@ type Token struct {
 
 // TokenStore issues, verifies, and revokes API tokens.
 type TokenStore interface {
-	// CreateToken mints a new token. projectID may be empty for a
-	// tenant-wide token; createdBy may be empty for tokens not attributed
-	// to a user (the bootstrap admin token).
-	CreateToken(ctx context.Context, tenantID, projectID, name string, role tenancy.Role, createdBy string) (Token, error)
+	// CreateToken mints a new token. createdBy may be empty for tokens not
+	// attributed to a user (the bootstrap admin token).
+	CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (Token, error)
 
 	// VerifyToken resolves a presented plaintext token to a Principal, or
 	// ErrInvalidToken if it doesn't match a live token.

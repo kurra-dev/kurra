@@ -42,10 +42,9 @@ func New(database *bun.DB) *Store {
 // size/last_accessed_at and increments download_count, but leaves the
 // original cached_at alone — that field means "first cached," not "last
 // re-fetched."
-func (s *Store) RecordCache(ctx context.Context, tenantID, projectID, storageKey string, art registry.Artifact, sizeBytes int64, sha256, sha1, sri string) error {
+func (s *Store) RecordCache(ctx context.Context, tenantID, storageKey string, art registry.Artifact, sizeBytes int64, sha256, sha1, sri string) error {
 	row := &dbCachedArtifact{
 		TenantID:   tenantID,
-		ProjectID:  strPtr(projectID),
 		StorageKey: storageKey,
 		Ecosystem:  art.Ecosystem,
 		Name:       art.Name,

@@ -42,7 +42,7 @@
 // completely ordinary auth.Token, minted via the same
 // TokenStore.CreateToken the admin API uses — listable/revocable through
 // `DELETE /api/v1/tenants/{tenantID}/tokens/{tokenID}`, nothing
-// login-specific about it, and scoped to the same tenant/project/role as
+// login-specific about it, and scoped to the same tenant/role as
 // the session that authorized it.
 //
 // The three-step exchange itself follows the spec: an authorization code
@@ -288,7 +288,6 @@ func terraformAuthorizeHandler(c *gin.Context) {
 
 	code := signTerraformOAuthCode(terraformOAuthCode{
 		TenantID:      principal.TenantID,
-		ProjectID:     principal.ProjectID,
 		Role:          string(principal.Role),
 		UserID:        principal.UserID,
 		RedirectURI:   req.RedirectURI,
@@ -365,7 +364,7 @@ func terraformTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		issued, err := deps.Tokens.CreateToken(c.Request.Context(), code.TenantID, code.ProjectID, "terraform login", tenancy.Role(code.Role), code.UserID)
+		issued, err := deps.Tokens.CreateToken(c.Request.Context(), code.TenantID, "terraform login", tenancy.Role(code.Role), code.UserID)
 		if err != nil {
 			slog.ErrorContext(c.Request.Context(), "terraform oauth: mint token failed", "err", err)
 			writeTerraformOAuthError(c, http.StatusInternalServerError, "server_error", "failed to issue token")
@@ -397,7 +396,6 @@ func terraformVerifyPKCE(challenge, verifier string) bool {
 // signTerraformOAuthCode.
 type terraformOAuthCode struct {
 	TenantID      string
-	ProjectID     string
 	Role          string
 	UserID        string
 	RedirectURI   string
@@ -423,7 +421,6 @@ func signTerraformOAuthCode(c terraformOAuthCode) string {
 
 	payload := url.Values{
 		"t":  {c.TenantID},
-		"p":  {c.ProjectID},
 		"r":  {c.Role},
 		"u":  {c.UserID},
 		"ru": {c.RedirectURI},
@@ -471,7 +468,6 @@ func parseTerraformOAuthCode(s string) (terraformOAuthCode, error) {
 
 	return terraformOAuthCode{
 		TenantID:      vals.Get("t"),
-		ProjectID:     vals.Get("p"),
 		Role:          vals.Get("r"),
 		UserID:        vals.Get("u"),
 		RedirectURI:   vals.Get("ru"),

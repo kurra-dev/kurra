@@ -121,12 +121,6 @@ func (fakeTenancy) CountTenantsForOrg(ctx context.Context, organizationID string
 func (fakeTenancy) SetTenantSettings(ctx context.Context, id string, settings map[string]any) error {
 	return nil
 }
-func (fakeTenancy) CreateProject(ctx context.Context, tenantID, name, slug string) (tenancy.Project, error) {
-	return tenancy.Project{}, nil
-}
-func (fakeTenancy) GetProject(ctx context.Context, id string) (tenancy.Project, error) {
-	return tenancy.Project{}, nil
-}
 func (fakeTenancy) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {
 	return tenancy.User{ID: "u1", TenantID: tenantID, Email: email}, nil
 }

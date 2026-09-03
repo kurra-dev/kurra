@@ -201,7 +201,7 @@ func TestGatewayFetch_MissThenHit(t *testing.T) {
 	reg.Register(adapter)
 
 	gw := New(reg, store)
-	principal := auth.Principal{TenantID: "t1", ProjectID: "p1"}
+	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
 	rc, hit, err := gw.Fetch(context.Background(), principal, art)
@@ -292,7 +292,7 @@ func TestGatewayFetch_CoalescesConcurrentMisses(t *testing.T) {
 	reg.Register(adapter)
 
 	gw := New(reg, store, WithUpstreamRateLimit(0, 0)) // rate limiting isn't what's under test here
-	principal := auth.Principal{TenantID: "t1", ProjectID: "p1"}
+	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
 	const callers = 20
@@ -610,12 +610,12 @@ func TestGatewayFetch_ModeResolvedFromSettings(t *testing.T) {
 	// Give the direct-mode background Put a moment to land, then confirm
 	// it's actually in storage (not just streamed to the client).
 	for range 100 {
-		if exists, _ := store.Exists(context.Background(), "t1/_/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"); exists {
+		if exists, _ := store.Exists(context.Background(), "t1/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"); exists {
 			break
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if exists, _ := store.Exists(context.Background(), "t1/_/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"); !exists {
+	if exists, _ := store.Exists(context.Background(), "t1/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"); !exists {
 		t.Fatal("expected the direct-mode fetch to still populate storage in the background")
 	}
 }
@@ -654,7 +654,7 @@ func TestGatewayFetch_DirectModeStreamsBeforeStorageCompletes(t *testing.T) {
 
 	// The upstream hasn't sent the second chunk yet, so storage can't
 	// possibly hold the complete artifact — the whole point of streaming.
-	key := "t1/_/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"
+	key := "t1/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"
 	if exists, _ := store.Exists(context.Background(), key); exists {
 		t.Fatal("expected storage to not yet have the complete artifact")
 	}
@@ -699,7 +699,7 @@ func TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact(t *testing.T)
 	rc.Close() // abort before the second chunk ever arrives
 	close(adapter.release)
 
-	key := "t1/_/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"
+	key := "t1/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"
 	deadline := time.After(2 * time.Second)
 	for {
 		if exists, _ := store.Exists(context.Background(), key); !exists {

@@ -67,10 +67,6 @@ func TestPlatformIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTenant: %v", err)
 	}
-	project, err := tenancyStore.CreateProject(ctx, tenant.ID, "Default", "default")
-	if err != nil {
-		t.Fatalf("CreateProject: %v", err)
-	}
 	user, err := tenancyStore.CreateUser(ctx, tenant.ID, "owner@example.com")
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -82,7 +78,7 @@ func TestPlatformIntegration(t *testing.T) {
 		t.Fatalf("GetMembership: %v, %+v", err, m)
 	}
 
-	token, err := tokenStore.CreateToken(ctx, tenant.ID, project.ID, "ci", tenancy.RoleAdmin, user.ID)
+	token, err := tokenStore.CreateToken(ctx, tenant.ID, "ci", tenancy.RoleAdmin, user.ID)
 	if err != nil {
 		t.Fatalf("CreateToken: %v", err)
 	}
@@ -94,7 +90,7 @@ func TestPlatformIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("VerifyToken: %v", err)
 	}
-	if principal.TenantID != tenant.ID || principal.ProjectID != project.ID || principal.Role != tenancy.RoleAdmin {
+	if principal.TenantID != tenant.ID || principal.Role != tenancy.RoleAdmin {
 		t.Fatalf("unexpected principal: %+v", principal)
 	}
 	if principal.OrganizationID != organization.ID {
@@ -108,10 +104,10 @@ func TestPlatformIntegration(t *testing.T) {
 		t.Fatalf("expected ErrInvalidToken after revoke, got %v", err)
 	}
 
-	if err := usageStore.RecordRequest(ctx, tenant.ID, project.ID, "npm", 1024, false); err != nil {
+	if err := usageStore.RecordRequest(ctx, tenant.ID, "npm", 1024, false); err != nil {
 		t.Fatalf("RecordRequest (miss): %v", err)
 	}
-	if err := usageStore.RecordRequest(ctx, tenant.ID, project.ID, "npm", 512, true); err != nil {
+	if err := usageStore.RecordRequest(ctx, tenant.ID, "npm", 512, true); err != nil {
 		t.Fatalf("RecordRequest (hit): %v", err)
 	}
 
@@ -136,9 +132,9 @@ func TestPlatformIntegration(t *testing.T) {
 	// an ordinary cache hit.
 	catalogStore := catalogpg.New(database)
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0"}
-	storageKey := tenant.ID + "/_/" + art.CacheKey()
+	storageKey := tenant.ID + "/" + art.CacheKey()
 
-	if err := catalogStore.RecordCache(ctx, tenant.ID, "", storageKey, art, 1024, "sha256hex", "sha1hex", "sha512-sri"); err != nil {
+	if err := catalogStore.RecordCache(ctx, tenant.ID, storageKey, art, 1024, "sha256hex", "sha1hex", "sha512-sri"); err != nil {
 		t.Fatalf("RecordCache: %v", err)
 	}
 	rec, err := catalogStore.Get(ctx, tenant.ID, art.Ecosystem, art.Name, art.Version, art.Path)
@@ -150,7 +146,7 @@ func TestPlatformIntegration(t *testing.T) {
 	}
 	firstCachedAt := rec.CachedAt
 
-	if err := catalogStore.RecordCache(ctx, tenant.ID, "", storageKey, art, 2048, "sha256hex-v2", "sha1hex-v2", "sha512-sri-v2"); err != nil {
+	if err := catalogStore.RecordCache(ctx, tenant.ID, storageKey, art, 2048, "sha256hex-v2", "sha1hex-v2", "sha512-sri-v2"); err != nil {
 		t.Fatalf("RecordCache (re-populate): %v", err)
 	}
 	rec, err = catalogStore.Get(ctx, tenant.ID, art.Ecosystem, art.Name, art.Version, art.Path)
@@ -183,8 +179,8 @@ func TestPlatformIntegration(t *testing.T) {
 	// distinct names should report has_more and hand back a cursor that
 	// resumes into the second page.
 	otherArt := registry.Artifact{Ecosystem: "npm", Name: "right-pad", Version: "1.0.0"}
-	otherKey := tenant.ID + "/_/" + otherArt.CacheKey()
-	if err := catalogStore.RecordCache(ctx, tenant.ID, "", otherKey, otherArt, 10, "s256", "s1", "sri"); err != nil {
+	otherKey := tenant.ID + "/" + otherArt.CacheKey()
+	if err := catalogStore.RecordCache(ctx, tenant.ID, otherKey, otherArt, 10, "s256", "s1", "sri"); err != nil {
 		t.Fatalf("RecordCache (other): %v", err)
 	}
 	page1, err := catalogStore.List(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm", Limit: 1})
@@ -231,8 +227,8 @@ func TestPlatformIntegration(t *testing.T) {
 	// version_count 2 and download_count summed across both versions,
 	// while ListVersions returns both, most-recently-cached first.
 	art2 := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.4.0"}
-	key2 := tenant.ID + "/_/" + art2.CacheKey()
-	if err := catalogStore.RecordCache(ctx, tenant.ID, "", key2, art2, 4096, "sha256hex-v3", "sha1hex-v3", "sha512-sri-v3"); err != nil {
+	key2 := tenant.ID + "/" + art2.CacheKey()
+	if err := catalogStore.RecordCache(ctx, tenant.ID, key2, art2, 4096, "sha256hex-v3", "sha1hex-v3", "sha512-sri-v3"); err != nil {
 		t.Fatalf("RecordCache (left-pad 1.4.0): %v", err)
 	}
 
@@ -273,10 +269,10 @@ func TestPlatformIntegration(t *testing.T) {
 		Path:     "https://releases.hashicorp.com/terraform-provider-random/3.9.0/terraform-provider-random_3.9.0_darwin_arm64.zip",
 		Platform: "darwin_arm64",
 	}
-	if err := catalogStore.RecordCache(ctx, tenant.ID, "", tenant.ID+"/_/"+linuxProvider.CacheKey(), linuxProvider, 100, "s256-linux", "s1-linux", "sri-linux"); err != nil {
+	if err := catalogStore.RecordCache(ctx, tenant.ID, tenant.ID+"/"+linuxProvider.CacheKey(), linuxProvider, 100, "s256-linux", "s1-linux", "sri-linux"); err != nil {
 		t.Fatalf("RecordCache (random, linux_amd64): %v", err)
 	}
-	if err := catalogStore.RecordCache(ctx, tenant.ID, "", tenant.ID+"/_/"+darwinProvider.CacheKey(), darwinProvider, 100, "s256-darwin", "s1-darwin", "sri-darwin"); err != nil {
+	if err := catalogStore.RecordCache(ctx, tenant.ID, tenant.ID+"/"+darwinProvider.CacheKey(), darwinProvider, 100, "s256-darwin", "s1-darwin", "sri-darwin"); err != nil {
 		t.Fatalf("RecordCache (random, darwin_arm64): %v", err)
 	}
 

@@ -419,7 +419,7 @@ func NewRouter(deps Deps) http.Handler {
 	// The archive route below is deliberately NOT withTerraformAuth, and
 	// registered after the :namespace-based routes above for the same
 	// route-tree-ordering reason as nuget's group: it self-authenticates
-	// off {enc}'s signed tenant/project — see
+	// off {enc}'s signed tenant — see
 	// terraformProviderArchiveHandler's doc in terraform.go for why. For
 	// the same reason TenantRateLimit(deps) can't sit in front of it as
 	// ordinary middleware (no principal exists until the handler decodes
@@ -455,7 +455,6 @@ func NewRouter(deps Deps) http.Handler {
 	admin.GET("/storage", getDefaultStorageHandler(deps))
 
 	tenants := admin.Group("/tenants/:tenant_id")
-	tenants.POST("/projects", RequireAdminRole(tenancy.RoleAdmin), createProjectHandler(deps))
 	tenants.POST("/users", RequireAdminRole(tenancy.RoleAdmin), createTenantUserHandler(deps))
 	tenants.GET("/users", RequireAdminRole(tenancy.RoleReadOnly), listTenantUsersHandler(deps))
 	tenants.PUT("/users/:user_id/role", RequireAdminRole(tenancy.RoleAdmin), putTenantUserRoleHandler(deps))

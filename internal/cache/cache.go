@@ -253,7 +253,7 @@ func New(reg *registry.Manager, store storage.Store, opts ...Option) *Gateway {
 	return g
 }
 
-// Fetch resolves art for principal's tenant/project, serving from cache on
+// Fetch resolves art for principal's tenant, serving from cache on
 // a hit or fetching-and-caching on a miss. The bool return reports whether
 // this was a cache hit, so the caller can record usage accordingly.
 // Always uses FetchModeCacheFirst, ignoring Gateway.Settings — see
@@ -451,7 +451,7 @@ func (g *Gateway) populate(callerSpanCtx trace.SpanContext, store storage.Store,
 		sha256Hex := hex.EncodeToString(h256.Sum(nil))
 		sha1Hex := hex.EncodeToString(h1.Sum(nil))
 		sri := "sha512-" + base64.StdEncoding.EncodeToString(h512.Sum(nil))
-		if err := g.Catalog.RecordCache(ctx, principal.TenantID, principal.ProjectID, key, art, size, sha256Hex, sha1Hex, sri); err != nil {
+		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, art, size, sha256Hex, sha1Hex, sri); err != nil {
 			recordBestEffortError(ctx, err)
 		}
 	}
@@ -822,14 +822,10 @@ func (g *Gateway) upstreamRateKey(art registry.Artifact, adapter registry.Adapte
 	return art.Ecosystem
 }
 
-// storageKey scopes an artifact's cache key to a tenant and, optionally, a
-// project. art.CacheKey already folds in art.UpstreamID when set (see its
-// doc comment) — needed so two different OCI upstreams configured by the
-// same tenant don't collide on one cache entry for the same repo path.
+// storageKey scopes an artifact's cache key to a tenant. art.CacheKey
+// already folds in art.UpstreamID when set (see its doc comment) — needed
+// so two different OCI upstreams configured by the same tenant don't
+// collide on one cache entry for the same repo path.
 func storageKey(principal auth.Principal, art registry.Artifact) string {
-	project := principal.ProjectID
-	if project == "" {
-		project = "_"
-	}
-	return fmt.Sprintf("%s/%s/%s", principal.TenantID, project, art.CacheKey())
+	return fmt.Sprintf("%s/%s", principal.TenantID, art.CacheKey())
 }

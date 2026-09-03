@@ -15,7 +15,7 @@ twice, independently:
 
 | | Archive URL (`EncodeUpstreamURL`) | Login authorization code (`signTerraformOAuthCode`) |
 |---|---|---|
-| Carries | real upstream URL + tenant/project + expiry | verified principal (tenant/project/role/user) + PKCE `code_challenge` + `redirect_uri` + expiry + nonce |
+| Carries | real upstream URL + tenant + expiry | verified principal (tenant/role/user) + PKCE `code_challenge` + `redirect_uri` + expiry + nonce |
 | Signed with | `KURRA_URL_SIGNING_KEY`-derived key (`registry/terraform.SetSigningKey`) | a *different* key, domain-separated from the one above via a distinct sha256 input (`api.SetTerraformOAuthSigningKey`) — same operator secret, never shared key material |
 | TTL | 5 minutes (`archiveTokenTTL`) | 5 minutes (`terraformOAuthCodeTTL`) |
 | Replay | not tracked — re-requesting the same archive URL is a normal cache hit | tracked — `terraformOAuthConsumed`, an in-memory nonce set; a reused code is rejected |

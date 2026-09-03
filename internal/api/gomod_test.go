@@ -21,7 +21,7 @@ import (
 // self-contained regardless of concurrent work landing alongside it.
 type gomodFakeUsageStore struct{}
 
-func (gomodFakeUsageStore) RecordRequest(ctx context.Context, tenantID, projectID, ecosystem string, bytes int64, hit bool) error {
+func (gomodFakeUsageStore) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
 	return nil
 }
 func (gomodFakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage.Counters, error) {

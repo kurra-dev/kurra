@@ -210,8 +210,6 @@ definitions:
         type: string
       plaintext:
         type: string
-      project_id:
-        type: string
       role:
         $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Role'
       tenant_id:
@@ -268,19 +266,6 @@ definitions:
     - OrgRoleOwner
     - OrgRoleAuditor
     - OrgRoleMember
-  github_com_kurra-dev_kurra_internal_tenancy.Project:
-    properties:
-      created_at:
-        type: string
-      id:
-        type: string
-      name:
-        type: string
-      slug:
-        type: string
-      tenant_id:
-        type: string
-    type: object
   github_com_kurra-dev_kurra_internal_tenancy.Role:
     enum:
     - admin
@@ -496,13 +481,6 @@ definitions:
       username:
         type: string
     type: object
-  internal_api.createProjectRequest:
-    properties:
-      name:
-        type: string
-      slug:
-        type: string
-    type: object
   internal_api.createTenantRequest:
     properties:
       name:
@@ -518,8 +496,6 @@ definitions:
   internal_api.createTokenRequest:
     properties:
       name:
-        type: string
-      project_id:
         type: string
       role:
         type: string
@@ -1735,39 +1711,6 @@ paths:
       tags:
       - admin
       - enterprise
-  /api/v1/tenants/{tenant_id}/projects:
-    post:
-      description: Requires RoleAdmin on tenant_id.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Project name/slug
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/internal_api.createProjectRequest'
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Project'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/internal_api.APIError'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/internal_api.APIError'
-      security:
-      - BearerAuth: []
-      summary: Create a project
-      tags:
-      - admin
   /api/v1/tenants/{tenant_id}/settings:
     get:
       description: |-
@@ -1868,7 +1811,7 @@ paths:
         name: tenant_id
         required: true
         type: string
-      - description: Token name/project/role/user_id
+      - description: Token name/role/user_id
         in: body
         name: body
         required: true
@@ -3064,7 +3007,7 @@ paths:
       description: |-
         enc is a signed, expiring capability minted by the download-metadata
         route above — not a bearer-token route like its siblings; {enc} itself
-        carries the requesting tenant/project. See withTerraformArchivePrincipal.
+        carries the requesting tenant. See withTerraformArchivePrincipal.
       parameters:
       - description: Module namespace
         in: path
@@ -3183,7 +3126,7 @@ paths:
       description: |-
         enc is a signed, expiring capability minted by the download-metadata
         route above — not a bearer-token route like its siblings; {enc} itself
-        carries the requesting tenant/project. See withTerraformArchivePrincipal.
+        carries the requesting tenant. See withTerraformArchivePrincipal.
       parameters:
       - description: Provider namespace
         in: path

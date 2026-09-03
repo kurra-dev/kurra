@@ -16,7 +16,6 @@ type apiToken struct {
 
 	ID         string       `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
 	TenantID   string       `bun:"tenant_id,notnull"`
-	ProjectID  *string      `bun:"project_id"`
 	Name       string       `bun:"name,notnull"`
 	TokenHash  []byte       `bun:"token_hash,notnull"`
 	Role       tenancy.Role `bun:"role,notnull"`

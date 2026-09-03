@@ -1,5 +1,5 @@
 // Command devseed populates a fresh kurra database with a fixed,
-// known set of local-dev fixtures — a default org/tenant/project, an
+// known set of local-dev fixtures — a default org/tenant, an
 // admin token with a hardcoded plaintext (never a real secret; this only
 // ever runs against a throwaway local Postgres), a "docker" OCI
 // upstream pointing at the anonymous registry `make dev-up`'s
@@ -118,12 +118,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("create tenant: %v", err)
 	}
-	project, err := tenancyStore.CreateProject(ctx, tenant.ID, "Default", "default")
-	if err != nil {
-		log.Fatalf("create project: %v", err)
-	}
 
-	if err := seedToken(ctx, database, tenant.ID, project.ID); err != nil {
+	if err := seedToken(ctx, database, tenant.ID); err != nil {
 		log.Fatalf("seed admin token: %v", err)
 	}
 
@@ -137,10 +133,9 @@ func main() {
 		}
 	}
 
-	slog.Info("devseed: seeded default organization/tenant/project, admin token, and docker upstreams",
+	slog.Info("devseed: seeded default organization/tenant, admin token, and docker upstreams",
 		"organization_id", organization.ID,
 		"tenant_id", tenant.ID,
-		"project_id", project.ID,
 		"admin_token", DevToken,
 	)
 }
@@ -154,16 +149,14 @@ type devTokenRow struct {
 	bun.BaseModel `bun:"table:api_tokens"`
 
 	TenantID  string       `bun:"tenant_id,notnull"`
-	ProjectID string       `bun:"project_id"`
 	Name      string       `bun:"name,notnull"`
 	TokenHash []byte       `bun:"token_hash,notnull"`
 	Role      tenancy.Role `bun:"role,notnull"`
 }
 
-func seedToken(ctx context.Context, database *bun.DB, tenantID, projectID string) error {
+func seedToken(ctx context.Context, database *bun.DB, tenantID string) error {
 	row := &devTokenRow{
 		TenantID:  tenantID,
-		ProjectID: projectID,
 		Name:      "devseed-admin",
 		TokenHash: auth.HashToken(DevToken),
 		Role:      tenancy.RoleAdmin,

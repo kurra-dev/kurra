@@ -35,20 +35,6 @@ func (t dbTenant) toDomain() tenancy.Tenant {
 	}
 }
 
-type dbProject struct {
-	bun.BaseModel `bun:"table:projects,alias:p"`
-
-	ID        string    `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
-	TenantID  string    `bun:"tenant_id,notnull"`
-	Name      string    `bun:"name,notnull"`
-	Slug      string    `bun:"slug,notnull"`
-	CreatedAt time.Time `bun:"created_at,notnull,default:now()"`
-}
-
-func (p dbProject) toDomain() tenancy.Project {
-	return tenancy.Project{ID: p.ID, TenantID: p.TenantID, Name: p.Name, Slug: p.Slug, CreatedAt: p.CreatedAt}
-}
-
 type dbUser struct {
 	bun.BaseModel `bun:"table:users,alias:u"`
 

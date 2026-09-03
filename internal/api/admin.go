@@ -54,15 +54,9 @@ var credentialedEcosystems = map[string]bool{
 	"cargo": true, "maven": true, "docker": true, "helm": true,
 }
 
-type createProjectRequest struct {
-	Name string `json:"name"`
-	Slug string `json:"slug"`
-}
-
 type createTokenRequest struct {
-	Name      string `json:"name"`
-	ProjectID string `json:"project_id,omitempty"`
-	Role      string `json:"role"`
+	Name string `json:"name"`
+	Role string `json:"role"`
 	// UserID optionally attributes the minted token to a tenancy.User
 	// created via POST .../users, instead of the calling principal (the
 	// default when empty, unchanged from before this field existed).
@@ -78,43 +72,7 @@ type createTenantUserRequest struct {
 	Email string `json:"email"`
 }
 
-// createProjectHandler creates a project under an existing tenant. Tenant
-// creation itself isn't exposed over HTTP — see the architecture doc.
-//
-// @Summary		Create a project
-// @Description	Requires RoleAdmin on tenant_id.
-// @Tags			admin
-// @Security		BearerAuth
-// @Param			tenant_id	path	string					true	"Tenant ID"
-// @Param			body		body	createProjectRequest	true	"Project name/slug"
-// @Success		201	{object}	tenancy.Project
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		500	{object}	APIError	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/projects [post]
-func createProjectHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tenantID := c.Param("tenant_id")
-		if !SameAdminTenant(c, tenantID) {
-			return
-		}
-
-		var req createProjectRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
-			return
-		}
-
-		project, err := deps.Tenancy.CreateProject(c.Request.Context(), tenantID, req.Name, req.Slug)
-		if err != nil {
-			WriteInternalError(c, err, "create project")
-			return
-		}
-
-		c.JSON(http.StatusCreated, project)
-	}
-}
-
-// createTokenHandler mints a new API token for a tenant/project.
+// createTokenHandler mints a new API token for a tenant.
 //
 // @Summary		Create an API token
 // @Description	Requires RoleAdmin on tenant_id. The plaintext token is returned exactly
@@ -123,7 +81,7 @@ func createProjectHandler(deps Deps) gin.HandlerFunc {
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string				true	"Tenant ID"
-// @Param			body		body	createTokenRequest	true	"Token name/project/role/user_id"
+// @Param			body		body	createTokenRequest	true	"Token name/role/user_id"
 // @Success		201	{object}	auth.Token
 // @Failure		400	{object}	APIError	"bad_request: malformed body"
 // @Failure		422	{object}	APIError	"validation_error: bad role, or user_id not found / not in this tenant"
@@ -169,7 +127,7 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 			createdBy = user.ID
 		}
 
-		token, err := deps.Tokens.CreateToken(ctx, tenantID, req.ProjectID, req.Name, role, createdBy)
+		token, err := deps.Tokens.CreateToken(ctx, tenantID, req.Name, role, createdBy)
 		if err != nil {
 			WriteInternalError(c, err, "create token")
 			return

@@ -1562,58 +1562,6 @@
                 }
             }
         },
-        "/api/v1/tenants/{tenant_id}/projects": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires RoleAdmin on tenant_id.",
-                "tags": [
-                    "admin"
-                ],
-                "summary": "Create a project",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Project name/slug",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/internal_api.createProjectRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Project"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: malformed body",
-                        "schema": {
-                            "$ref": "#/definitions/internal_api.APIError"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/internal_api.APIError"
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/tenants/{tenant_id}/settings": {
             "get": {
                 "security": [
@@ -1763,7 +1711,7 @@
                         "required": true
                     },
                     {
-                        "description": "Token name/project/role/user_id",
+                        "description": "Token name/role/user_id",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -3382,7 +3330,7 @@
         },
         "/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}": {
             "get": {
-                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above — not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant/project. See withTerraformArchivePrincipal.",
+                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above — not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant. See withTerraformArchivePrincipal.",
                 "tags": [
                     "terraform"
                 ],
@@ -3548,7 +3496,7 @@
         },
         "/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}": {
             "get": {
-                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above — not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant/project. See withTerraformArchivePrincipal.",
+                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above — not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant. See withTerraformArchivePrincipal.",
                 "tags": [
                     "terraform"
                 ],
@@ -4291,9 +4239,6 @@
                 "plaintext": {
                     "type": "string"
                 },
-                "project_id": {
-                    "type": "string"
-                },
                 "role": {
                     "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Role"
                 },
@@ -4361,26 +4306,6 @@
                 "OrgRoleAuditor",
                 "OrgRoleMember"
             ]
-        },
-        "github_com_kurra-dev_kurra_internal_tenancy.Project": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "slug": {
-                    "type": "string"
-                },
-                "tenant_id": {
-                    "type": "string"
-                }
-            }
         },
         "github_com_kurra-dev_kurra_internal_tenancy.Role": {
             "type": "string",
@@ -4682,17 +4607,6 @@
                 }
             }
         },
-        "internal_api.createProjectRequest": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string"
-                },
-                "slug": {
-                    "type": "string"
-                }
-            }
-        },
         "internal_api.createTenantRequest": {
             "type": "object",
             "properties": {
@@ -4716,9 +4630,6 @@
             "type": "object",
             "properties": {
                 "name": {
-                    "type": "string"
-                },
-                "project_id": {
                     "type": "string"
                 },
                 "role": {

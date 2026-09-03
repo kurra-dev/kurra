@@ -22,22 +22,22 @@ func TestEncodeDecodeUpstreamURL_RoundTrip(t *testing.T) {
 		"https://example.com/path?with=query&and=params",
 	}
 	for _, u := range cases {
-		encoded := EncodeUpstreamURL(u, "tenant1", "project1")
-		gotURL, gotTenant, gotProject, err := DecodeUpstreamURL(encoded)
+		encoded := EncodeUpstreamURL(u, "tenant1")
+		gotURL, gotTenant, err := DecodeUpstreamURL(encoded)
 		if err != nil {
 			t.Fatalf("DecodeUpstreamURL(%q): %v", encoded, err)
 		}
 		if gotURL != u {
 			t.Errorf("round trip URL mismatch: got %q, want %q", gotURL, u)
 		}
-		if gotTenant != "tenant1" || gotProject != "project1" {
-			t.Errorf("round trip tenant/project mismatch: got (%q, %q), want (%q, %q)", gotTenant, gotProject, "tenant1", "project1")
+		if gotTenant != "tenant1" {
+			t.Errorf("round trip tenant mismatch: got %q, want %q", gotTenant, "tenant1")
 		}
 	}
 }
 
 func TestDecodeUpstreamURL_InvalidEncoding(t *testing.T) {
-	if _, _, _, err := DecodeUpstreamURL("not valid base64url!!"); err == nil {
+	if _, _, err := DecodeUpstreamURL("not valid base64url!!"); err == nil {
 		t.Fatal("expected an error for invalid base64url input")
 	}
 }
@@ -51,22 +51,22 @@ func TestDecodeUpstreamURL_InvalidEncoding(t *testing.T) {
 // that's supposed to be the only source of a real encoded value.
 func TestDecodeUpstreamURL_RejectsClientCraftedURL(t *testing.T) {
 	clientCrafted := base64.RawURLEncoding.EncodeToString([]byte("u=http://169.254.169.254/latest/meta-data/"))
-	if _, _, _, err := DecodeUpstreamURL(clientCrafted); err == nil {
+	if _, _, err := DecodeUpstreamURL(clientCrafted); err == nil {
 		t.Fatal("expected an unsigned, client-crafted value to be rejected")
 	}
 
 	// Also reject a value with a signature attached, but not the right one.
 	tampered := clientCrafted + ".AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-	if _, _, _, err := DecodeUpstreamURL(tampered); err == nil {
+	if _, _, err := DecodeUpstreamURL(tampered); err == nil {
 		t.Fatal("expected a bogus signature to be rejected")
 	}
 
 	// And a genuinely issued token for one target can't be replayed with a
 	// different target spliced in.
-	real := EncodeUpstreamURL("https://releases.hashicorp.com/real.zip", "tenant1", "project1")
+	real := EncodeUpstreamURL("https://releases.hashicorp.com/real.zip", "tenant1")
 	_, realSig, _ := strings.Cut(real, ".")
 	spliced := clientCrafted + "." + realSig
-	if _, _, _, err := DecodeUpstreamURL(spliced); err == nil {
+	if _, _, err := DecodeUpstreamURL(spliced); err == nil {
 		t.Fatal("expected a signature from a different payload to be rejected")
 	}
 }
@@ -79,13 +79,12 @@ func TestDecodeUpstreamURL_RejectsExpiredToken(t *testing.T) {
 	payload := url.Values{
 		"u": {"https://releases.hashicorp.com/real.zip"},
 		"t": {"tenant1"},
-		"p": {"project1"},
 		"x": {strconv.FormatInt(time.Now().Add(-time.Minute).Unix(), 10)},
 	}.Encode()
 	encoded := base64.RawURLEncoding.EncodeToString([]byte(payload))
 	token := encoded + "." + base64.RawURLEncoding.EncodeToString(sign(payload))
 
-	if _, _, _, err := DecodeUpstreamURL(token); err == nil {
+	if _, _, err := DecodeUpstreamURL(token); err == nil {
 		t.Fatal("expected an expired token to be rejected")
 	}
 }

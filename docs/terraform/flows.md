@@ -20,14 +20,14 @@ sequenceDiagram
     TF->>CG: GET /terraform/providers/v1/hashicorp/random/3.7.2/download/linux/amd64
     CG->>Up: GET /v1/providers/hashicorp/random/3.7.2/download/linux/amd64
     Up-->>CG: {"download_url":"https://releases.hashicorp.com/...", "shasums_url":"...", ...}
-    CG->>CG: EncodeUpstreamURL(download_url, tenantID, projectID) -> {enc}, HMAC-signed, 5min TTL
+    CG->>CG: EncodeUpstreamURL(download_url, tenantID) -> {enc}, HMAC-signed, 5min TTL
     CG->>CG: rewrite download_url -> /terraform/providers/v1/archive/.../{enc}
     Note over CG: shasums_url/shasums_signature_url left pointing at releases.hashicorp.com — not cached
     CG-->>TF: 200 rewritten metadata
 
     TF->>CG: GET /terraform/providers/v1/archive/hashicorp/random/3.7.2/linux/amd64/{enc}
     Note over CG: no Authorization header — terraform never resends registry credentials to an opaque download_url
-    CG->>CG: DecodeUpstreamURL({enc}) -> real URL + tenantID + projectID (rejects missing/tampered/expired)
+    CG->>CG: DecodeUpstreamURL({enc}) -> real URL + tenantID (rejects missing/tampered/expired)
     CG->>CG: builds auth.Principal directly from the decoded payload
     CG->>CG: checkTenantRateLimit(principal.TenantID) — called explicitly, no middleware here
     CG->>GW: FetchWithMode(artifact: Path = decoded plain URL, NOT {enc} itself)
@@ -60,7 +60,7 @@ sequenceDiagram
     CG->>Up: GET /v1/modules/{ns}/{name}/{system}/{version}/download
     Up-->>CG: 204, X-Terraform-Get: <go-getter source string>
     alt plain http(s) URL, no "::" getter prefix, no "//subdir" suffix
-        CG->>CG: EncodeUpstreamURL(source, tenantID, projectID) -> {enc}
+        CG->>CG: EncodeUpstreamURL(source, tenantID) -> {enc}
         CG-->>TF: 204, X-Terraform-Get rewritten to kurra's archive route
         Note over TF,CG: next request follows the same cache-through path as the provider archive above
     else git::/hg::/s3:: forced getter, or a //subdir suffix
@@ -99,7 +99,7 @@ sequenceDiagram
     CLI->>CG: POST /oauth/terraform/token (grant_type=authorization_code, code, redirect_uri, client_id, code_verifier)
     CG->>CG: decode+verify code signature/expiry, reject if nonce already consumed
     CG->>CG: redirect_uri/client_id must match the authz request; verify PKCE (SHA256(code_verifier) == code_challenge)
-    CG->>CG: TokenStore.CreateToken(same tenant/project/role as the session) -> a brand new auth.Token
+    CG->>CG: TokenStore.CreateToken(same tenant/role as the session) -> a brand new auth.Token
     CG-->>CLI: 200 {"access_token": "cg_...", "token_type": "bearer"}
     Note over CLI: writes access_token into credentials.tfrc.json — independently listable/revocable, not the session cookie reused
 ```

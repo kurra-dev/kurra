@@ -24,7 +24,6 @@ off the request's `Accept` header (`gin.Context.NegotiateFormat`):
   {
     "ID": "...",
     "TenantID": "...",
-    "ProjectID": "",
     "Name": "github-login",
     "Role": "member",
     "Plaintext": "cg_...",

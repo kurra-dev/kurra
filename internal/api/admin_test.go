@@ -105,12 +105,6 @@ func (f *fakeAdminTenancyStore) SetTenantSettings(ctx context.Context, id string
 	return nil
 }
 
-func (f *fakeAdminTenancyStore) CreateProject(ctx context.Context, tenantID, name, slug string) (tenancy.Project, error) {
-	return tenancy.Project{}, nil
-}
-func (f *fakeAdminTenancyStore) GetProject(ctx context.Context, id string) (tenancy.Project, error) {
-	return tenancy.Project{}, nil
-}
 func (f *fakeAdminTenancyStore) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {
 	if f.users == nil {
 		f.users = make(map[string]tenancy.User)
@@ -228,9 +222,9 @@ type fakeAdminTokenStore struct {
 	lastCreatedBy string
 }
 
-func (f *fakeAdminTokenStore) CreateToken(ctx context.Context, tenantID, projectID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
+func (f *fakeAdminTokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
 	f.lastCreatedBy = createdBy
-	return auth.Token{ID: "tok1", TenantID: tenantID, ProjectID: projectID, Name: name, Role: role, Plaintext: "cg_test"}, nil
+	return auth.Token{ID: "tok1", TenantID: tenantID, Name: name, Role: role, Plaintext: "cg_test"}, nil
 }
 func (f *fakeAdminTokenStore) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
 	return auth.Principal{}, auth.ErrInvalidToken

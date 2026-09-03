@@ -53,7 +53,7 @@ RBAC and revocation are therefore identical regardless of which path
 (direct Basic-as-token, or challenge-then-token-exchange) a client took to
 get there — it's the same token either way. `scope` in the
 challenge/response is for client interop only, not enforced: kurra's
-own tokens stay tenant/project/role-scoped, not repository-scoped.
+own tokens stay tenant/role-scoped, not repository-scoped.
 
 This is verified live for Helm specifically: `helm registry login
 <mirror-host> -u kurra --password-stdin --plain-http`, with `--debug`,

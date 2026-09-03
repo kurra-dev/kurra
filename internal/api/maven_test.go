@@ -60,7 +60,7 @@ func TestMavenIsMetadataPath(t *testing.T) {
 // by serveArtifact, so TenantUsage is never actually called here.
 type fakeUsageStore struct{}
 
-func (fakeUsageStore) RecordRequest(ctx context.Context, tenantID, projectID, ecosystem string, bytes int64, hit bool) error {
+func (fakeUsageStore) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
 	return nil
 }
 func (fakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage.Counters, error) {
@@ -81,7 +81,7 @@ func newTestContext(rec *httptest.ResponseRecorder, req *http.Request) *gin.Cont
 // withTestPrincipal attaches a fixed test principal to c, standing in for
 // what a with*Auth middleware would have set from a real token.
 func withTestPrincipal(c *gin.Context) {
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1", ProjectID: "p1"})
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
 }
 
 // callHandler invokes h(c) and then flushes any response gin.Context

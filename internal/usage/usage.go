@@ -1,13 +1,12 @@
 // Package usage records request/byte/hit-miss metering per
-// tenant/project/ecosystem/day.
+// tenant/ecosystem/day.
 package usage
 
 import "context"
 
-// Recorder records one request's worth of usage. projectID may be empty
-// for a tenant-wide request.
+// Recorder records one request's worth of usage.
 type Recorder interface {
-	RecordRequest(ctx context.Context, tenantID, projectID, ecosystem string, bytes int64, hit bool) error
+	RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error
 }
 
 // Counters is a read-back of accumulated usage, returned by the admin API.

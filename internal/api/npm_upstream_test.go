@@ -104,7 +104,7 @@ func TestNpmMetadataGET_UsesTenantConfiguredUpstream(t *testing.T) {
 		Gateway:  cache.New(reg, mustLocalfsForTest(t)),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", ProjectID: "p1"},
+			principal:  auth.Principal{TenantID: "t1"},
 		},
 		Usage:                &fakeOCIUsageStore{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),

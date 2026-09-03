@@ -31,7 +31,7 @@ func serveArtifact(c *gin.Context, deps Deps, art registry.Artifact) {
 		slog.WarnContext(c.Request.Context(), "artifact copy interrupted", "ecosystem", art.Ecosystem, "name", art.Name, "err", copyErr)
 	}
 
-	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, principal.ProjectID, art.Ecosystem, n, hit); err != nil {
+	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, art.Ecosystem, n, hit); err != nil {
 		slog.WarnContext(c.Request.Context(), "usage record failed", "err", err)
 	}
 }
@@ -53,7 +53,7 @@ func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, 
 		slog.WarnContext(c.Request.Context(), "artifact copy interrupted", "ecosystem", art.Ecosystem, "name", art.Name, "err", copyErr)
 	}
 
-	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, principal.ProjectID, art.Ecosystem, n, hit); err != nil {
+	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, art.Ecosystem, n, hit); err != nil {
 		slog.WarnContext(c.Request.Context(), "usage record failed", "err", err)
 	}
 }
