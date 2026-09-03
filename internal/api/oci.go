@@ -408,19 +408,53 @@ func OCIRequirePush(c *gin.Context) bool {
 // to be financially responsible for a customer's blob egress. See
 // the architecture doc. Manifests are deliberately never presigned — see
 // the OCIKindManifests case's comment.
+//
+// Doesn't delegate to the generic serveArtifactWithAdapter once past the
+// presign check: a first-time download (!hit) is the one moment kurra
+// ever sees a config blob's bytes on the wire, so this inlines that call
+// to get at the hit flag and give maybeRecordOCIImageHistory a chance to
+// intercept before the bytes are streamed out — see its doc comment.
 func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath, adapter registry.Adapter) {
+	principal := PrincipalFrom(c)
 	art := registry.Artifact{
 		Ecosystem:  ecosystem,
 		Name:       parsed.Repo,
 		Path:       "blobs/" + parsed.Ref,
 		UpstreamID: upstreamID,
 	}
-	if url, ok, err := deps.Gateway.PresignGet(c.Request.Context(), PrincipalFrom(c), art, deps.PresignTTL); err == nil && ok {
+	if url, ok, err := deps.Gateway.PresignGet(c.Request.Context(), principal, art, deps.PresignTTL); err == nil && ok {
 		c.Header("Location", url)
 		c.AbortWithStatus(http.StatusTemporaryRedirect)
 		return
 	}
-	serveArtifactWithAdapter(c, deps, art, adapter)
+
+	ctx := c.Request.Context()
+	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(ctx, principal, art, adapter)
+	if !handleFetchError(c, art, err) {
+		return
+	}
+	defer rc.Close()
+
+	served := false
+	var n int64
+	if !hit {
+		if body, buffered := maybeRecordOCIImageHistory(ctx, deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref, rc); buffered {
+			c.Data(http.StatusOK, "", body)
+			n = int64(len(body))
+			served = true
+		}
+	}
+	if !served {
+		var copyErr error
+		n, copyErr = io.Copy(c.Writer, rc)
+		if copyErr != nil {
+			slog.WarnContext(ctx, "artifact copy interrupted", "ecosystem", ecosystem, "name", parsed.Repo, "err", copyErr)
+		}
+	}
+
+	if err := deps.Usage.RecordRequest(ctx, principal.TenantID, ecosystem, n, hit); err != nil {
+		slog.WarnContext(ctx, "usage record failed", "err", err)
+	}
 }
 
 // OCIUploadInitHandler handles POST /v2/<repo>/blobs/uploads/ — the first

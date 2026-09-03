@@ -517,9 +517,13 @@ func NewRouter(deps Deps) http.Handler {
 	// and internal/ociimage. /oci-images/tags backs the package detail
 	// page's Version selector for docker/helm repos (a tag, not a raw
 	// digest); /oci-images/manifest backs its Layers panel, one manifest
-	// digest's config/layer/child-manifest breakdown.
+	// digest's config/layer/child-manifest breakdown; /oci-images/history
+	// backs the same panel's per-layer "created by" command, extracted
+	// from the image's config blob the first time it was pulled — see
+	// internal/api/oci_image_history.go.
 	tenants.GET("/oci-images/tags", RequireAdminRole(tenancy.RoleReadOnly), listOCITagsHandler(deps))
 	tenants.GET("/oci-images/manifest", RequireAdminRole(tenancy.RoleReadOnly), getOCIManifestHandler(deps))
+	tenants.GET("/oci-images/history", RequireAdminRole(tenancy.RoleReadOnly), getOCIImageHistoryHandler(deps))
 
 	// Tenant-hosted virtual Helm registries — CRUD + classic chart
 	// catalog listing/upload — are an enterprise-only capability,

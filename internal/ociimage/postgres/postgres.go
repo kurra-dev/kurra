@@ -4,6 +4,8 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"github.com/uptrace/bun"
 
@@ -100,6 +102,76 @@ func (s *Store) RecordManifest(ctx context.Context, tenantID, upstreamID, ecosys
 	return err
 }
 
+// RecordImageHistory persists configDigest's build history, skipping
+// entirely if a row already exists for it — same content-addressed,
+// write-once posture (and the same race-is-harmless reasoning) as
+// RecordManifest.
+func (s *Store) RecordImageHistory(ctx context.Context, tenantID, upstreamID, ecosystem, name, configDigest string, entries []ociimage.HistoryEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+
+	exists, err := s.db.NewSelect().
+		Model((*dbHistoryEntry)(nil)).
+		Where("tenant_id = ?", tenantID).
+		Where("upstream_id = ?", upstreamID).
+		Where("ecosystem = ?", ecosystem).
+		Where("name = ?", name).
+		Where("config_digest = ?", configDigest).
+		Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+
+	rows := make([]*dbHistoryEntry, len(entries))
+	for i, e := range entries {
+		rows[i] = &dbHistoryEntry{
+			TenantID:     tenantID,
+			UpstreamID:   upstreamID,
+			Ecosystem:    ecosystem,
+			Name:         name,
+			ConfigDigest: configDigest,
+			Position:     e.Position,
+			Created:      e.Created,
+			CreatedBy:    e.CreatedBy,
+			Author:       e.Author,
+			Comment:      e.Comment,
+			EmptyLayer:   e.EmptyLayer,
+		}
+	}
+	_, err = s.db.NewInsert().Model(&rows).On("CONFLICT DO NOTHING").Exec(ctx)
+	return err
+}
+
+// ConfigDigestSize looks up digest against oci_manifest_entries' RoleConfig
+// rows — recorded whenever a manifest referencing it was itself recorded —
+// via oci_manifest_entries_digest_idx (added alongside
+// oci_image_config_history), so this stays a single indexed lookup rather
+// than a scan keyed by manifest_digest the way GetManifest is.
+func (s *Store) ConfigDigestSize(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string) (int64, bool, error) {
+	row := new(dbManifestEntry)
+	err := s.db.NewSelect().
+		Model(row).
+		Where("tenant_id = ?", tenantID).
+		Where("upstream_id = ?", upstreamID).
+		Where("ecosystem = ?", ecosystem).
+		Where("name = ?", name).
+		Where("digest = ?", digest).
+		Where("role = ?", string(ociimage.RoleConfig)).
+		Limit(1).
+		Scan(ctx)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, false, nil
+		}
+		return 0, false, err
+	}
+	return row.SizeBytes, true, nil
+}
+
 func (s *Store) ListTags(ctx context.Context, tenantID, ecosystem, name string) ([]ociimage.Tag, error) {
 	var rows []dbTag
 	err := s.db.NewSelect().Model(&rows).
@@ -131,6 +203,25 @@ func (s *Store) GetManifest(ctx context.Context, tenantID, ecosystem, name, dige
 		return nil, err
 	}
 	out := make([]ociimage.ManifestEntry, len(rows))
+	for i, r := range rows {
+		out[i] = r.toDomain()
+	}
+	return out, nil
+}
+
+func (s *Store) GetImageHistory(ctx context.Context, tenantID, ecosystem, name, configDigest string) ([]ociimage.HistoryEntry, error) {
+	var rows []dbHistoryEntry
+	err := s.db.NewSelect().Model(&rows).
+		Where("tenant_id = ?", tenantID).
+		Where("ecosystem = ?", ecosystem).
+		Where("name = ?", name).
+		Where("config_digest = ?", configDigest).
+		Order("position").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ociimage.HistoryEntry, len(rows))
 	for i, r := range rows {
 		out[i] = r.toDomain()
 	}

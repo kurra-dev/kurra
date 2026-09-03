@@ -57,6 +57,29 @@ func ociManifestEntryToSummary(e ociimage.ManifestEntry) ociManifestEntrySummary
 	}
 }
 
+// ociImageHistoryEntrySummary is one entry of an image config's "history"
+// array — see ociimage.HistoryEntry's doc for how EmptyLayer entries line
+// up (or don't) against a manifest's RoleLayer entries.
+type ociImageHistoryEntrySummary struct {
+	Position   int    `json:"position"`
+	Created    string `json:"created"`
+	CreatedBy  string `json:"created_by"`
+	Author     string `json:"author"`
+	Comment    string `json:"comment"`
+	EmptyLayer bool   `json:"empty_layer"`
+}
+
+func ociImageHistoryEntryToSummary(e ociimage.HistoryEntry) ociImageHistoryEntrySummary {
+	return ociImageHistoryEntrySummary{
+		Position:   e.Position,
+		Created:    e.Created,
+		CreatedBy:  e.CreatedBy,
+		Author:     e.Author,
+		Comment:    e.Comment,
+		EmptyLayer: e.EmptyLayer,
+	}
+}
+
 // @Summary		List one OCI repo's known tags
 // @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Version selector for a docker/helm repo — the tag a user actually pulled, not the raw manifest/blob digests internal/api/artifacts.go's /artifacts/versions returns for every other ecosystem. Most-recently-resolved first. Empty (not 404) for a repo that's only ever been pulled by explicit digest, or for any non-OCI ecosystem.
 // @Tags			admin
@@ -135,6 +158,48 @@ func getOCIManifestHandler(deps Deps) gin.HandlerFunc {
 		summaries := make([]ociManifestEntrySummary, len(entries))
 		for i, e := range entries {
 			summaries[i] = ociManifestEntryToSummary(e)
+		}
+		c.JSON(http.StatusOK, gin.H{"data": summaries})
+	}
+}
+
+// @Summary		Get one image config's build history
+// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Layers panel — the per-layer "created by" command extracted from the image config blob's own "history" array, transparently recorded the first time kurra downloaded that config blob from upstream (internal/api/oci_image_history.go). Empty (not 404) for a config digest kurra has never downloaded, or downloaded before this recorded it.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenant_id		path	string	true	"Tenant ID"
+// @Param			ecosystem		query	string	true	"Ecosystem"
+// @Param			name			query	string	true	"Repository name"
+// @Param			config_digest	query	string	true	"Image config blob digest (sha256:<hex>)"
+// @Success		200	{object}	object{data=[]ociImageHistoryEntrySummary}
+// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name/config_digest"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/oci-images/history [get]
+func getOCIImageHistoryHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		ecosystem, name, configDigest := c.Query("ecosystem"), c.Query("name"), c.Query("config_digest")
+		if ecosystem == "" || name == "" || configDigest == "" {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and config_digest query parameters are required")
+			return
+		}
+		if deps.OCIImages == nil {
+			c.JSON(http.StatusOK, gin.H{"data": []ociImageHistoryEntrySummary{}})
+			return
+		}
+
+		entries, err := deps.OCIImages.GetImageHistory(c.Request.Context(), tenantID, ecosystem, name, configDigest)
+		if err != nil {
+			WriteInternalError(c, err, "get oci image history")
+			return
+		}
+
+		summaries := make([]ociImageHistoryEntrySummary, len(entries))
+		for i, e := range entries {
+			summaries[i] = ociImageHistoryEntryToSummary(e)
 		}
 		c.JSON(http.StatusOK, gin.H{"data": summaries})
 	}

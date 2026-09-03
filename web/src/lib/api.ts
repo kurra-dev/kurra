@@ -24,6 +24,7 @@ import type {
   GovernanceOverride,
   ListArtifactsMeta,
   Me,
+  OCIImageHistoryEntry,
   OCIImageTag,
   OCIManifestEntry,
   OrgMembership,
@@ -364,6 +365,21 @@ export const api = {
       return request<{ data: OCIManifestEntry[] }>(
         "GET",
         `/api/v1/tenants/${tenantID}/oci-images/manifest?${q.toString()}`,
+      );
+    },
+    // One image config blob's build history — the per-layer "created by"
+    // command, extracted the first time kurra downloaded that config blob
+    // from upstream. Backs the Layers panel's "Created by" column. Empty
+    // for a config digest kurra hasn't downloaded (or downloaded before
+    // this was recorded).
+    ociImageHistory: (
+      tenantID: string,
+      params: { ecosystem: string; name: string; config_digest: string },
+    ) => {
+      const q = new URLSearchParams(params);
+      return request<{ data: OCIImageHistoryEntry[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/oci-images/history?${q.toString()}`,
       );
     },
 

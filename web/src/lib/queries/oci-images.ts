@@ -46,3 +46,24 @@ export function useOCIManifest(tenantID: string, filter: OCIManifestFilter, enab
     enabled,
   });
 }
+
+export interface OCIImageHistoryFilter {
+  ecosystem: string;
+  name: string;
+  config_digest: string;
+}
+
+export const ociImageHistoryKey = (tenantID: string, filter: OCIImageHistoryFilter) =>
+  ["oci-image-history", tenantID, filter] as const;
+
+// useOCIImageHistory backs the Layers panel's "Created by" column — one
+// config blob's build history, keyed by the config digest useOCIManifest
+// already resolved. Stays disabled until that digest is known, same
+// posture as useOCIManifest itself.
+export function useOCIImageHistory(tenantID: string, filter: OCIImageHistoryFilter, enabled: boolean) {
+  return useQuery({
+    queryKey: ociImageHistoryKey(tenantID, filter),
+    queryFn: () => api.tenants.ociImageHistory(tenantID, filter),
+    enabled,
+  });
+}

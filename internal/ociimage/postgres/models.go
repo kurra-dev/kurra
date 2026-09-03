@@ -60,3 +60,32 @@ func (r dbManifestEntry) toDomain() ociimage.ManifestEntry {
 		Platform:  r.Platform,
 	}
 }
+
+// dbHistoryEntry is the oci_image_config_history row model.
+type dbHistoryEntry struct {
+	bun.BaseModel `bun:"table:oci_image_config_history,alias:h"`
+
+	ID           int64  `bun:"id,pk,autoincrement"`
+	TenantID     string `bun:"tenant_id,notnull"`
+	UpstreamID   string `bun:"upstream_id,notnull"`
+	Ecosystem    string `bun:"ecosystem,notnull"`
+	Name         string `bun:"name,notnull"`
+	ConfigDigest string `bun:"config_digest,notnull"`
+	Position     int    `bun:"position,notnull"`
+	Created      string `bun:"created,notnull"`
+	CreatedBy    string `bun:"created_by,notnull"`
+	Author       string `bun:"author,notnull"`
+	Comment      string `bun:"comment,notnull"`
+	EmptyLayer   bool   `bun:"empty_layer,notnull"`
+}
+
+func (r dbHistoryEntry) toDomain() ociimage.HistoryEntry {
+	return ociimage.HistoryEntry{
+		Position:   r.Position,
+		Created:    r.Created,
+		CreatedBy:  r.CreatedBy,
+		Author:     r.Author,
+		Comment:    r.Comment,
+		EmptyLayer: r.EmptyLayer,
+	}
+}

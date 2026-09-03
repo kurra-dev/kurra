@@ -55,6 +55,26 @@ type ManifestEntry struct {
 	Platform  string // set only for RoleManifest
 }
 
+// HistoryEntry is one entry of an image config blob's "history" array —
+// the per-layer record of what build instruction produced it. EmptyLayer
+// is true for an instruction that produced no filesystem layer at all
+// (ENV, CMD, LABEL, ...) — such an entry has no corresponding
+// RoleLayer ManifestEntry; the non-empty entries, in order, line up
+// 1:1 with a manifest's RoleLayer entries, also in order (the
+// distribution spec guarantees this: len(non-empty history) ==
+// len(rootfs.diff_ids) == len(manifest.layers)). Left for a caller to
+// zip together rather than baked in here, matching how ManifestEntry
+// stores what the wire format actually said rather than a derived view
+// of it.
+type HistoryEntry struct {
+	Position   int // index within the config's own "history" JSON array
+	Created    string
+	CreatedBy  string
+	Author     string
+	Comment    string
+	EmptyLayer bool
+}
+
 // Store records and reads back tag/manifest-structure bookkeeping for
 // one tenant's OCI-family repos (docker, helm, or any other
 // distribution-spec mirror).
@@ -65,6 +85,20 @@ type Store interface {
 	// already recorded — manifests are content-addressed, so an existing
 	// row's entries never need updating, only a cheap existence check.
 	RecordManifest(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string, entries []ManifestEntry) error
+	// RecordImageHistory persists configDigest's build history — same
+	// content-addressed, write-once posture as RecordManifest, since a
+	// config blob's bytes (and therefore its history) can never
+	// legitimately change once digest-addressed.
+	RecordImageHistory(ctx context.Context, tenantID, upstreamID, ecosystem, name, configDigest string, entries []HistoryEntry) error
+	// ConfigDigestSize reports whether digest is already known to be a
+	// manifest's config blob for (ecosystem, name) — recorded by an
+	// earlier RecordManifest call's RoleConfig entry — and its declared
+	// size. ok is false for a digest kurra has never recorded as a
+	// config (an ordinary layer blob, or a config blob whose manifest was
+	// never itself recorded) — the signal a first-time blob download uses
+	// to decide whether it's looking at an image config worth parsing for
+	// history at all.
+	ConfigDigestSize(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string) (sizeBytes int64, ok bool, err error)
 	// ListTags returns every known tag for one repo, most-recently
 	// resolved first.
 	ListTags(ctx context.Context, tenantID, ecosystem, name string) ([]Tag, error)
@@ -75,4 +109,8 @@ type Store interface {
 	// unknown" and "digest known but has no entries," so unlike
 	// catalog.Get this has no ErrNotFound of its own.
 	GetManifest(ctx context.Context, tenantID, ecosystem, name, digest string) ([]ManifestEntry, error)
+	// GetImageHistory returns configDigest's recorded history, ordered by
+	// position. Same empty-not-error posture as GetManifest for a config
+	// digest kurra has never actually parsed.
+	GetImageHistory(ctx context.Context, tenantID, ecosystem, name, configDigest string) ([]HistoryEntry, error)
 }

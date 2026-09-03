@@ -11,7 +11,7 @@ import {
   usePackageVersions,
   type ArtifactParams,
 } from "@/lib/queries/packages";
-import { useOCIImageTags, useOCIManifest } from "@/lib/queries/oci-images";
+import { useOCIImageHistory, useOCIImageTags, useOCIManifest } from "@/lib/queries/oci-images";
 import type { ArtifactDetail, ArtifactSummary, OCIManifestEntry } from "@/lib/types";
 import {
   useSetGovernanceOverride,
@@ -731,6 +731,37 @@ export function PackageDetail({
     Boolean(manifestDigest),
   );
   const manifestEntries = manifest.data?.data ?? [];
+  // The image's real compressed size: config blob + every layer blob,
+  // per the OCI manifest itself — never the manifest JSON document's own
+  // (tiny) byte count, which is all cached_artifacts.size_bytes reflects
+  // for a manifest row. Stays 0 for a multi-arch index (its entries are
+  // all role "manifest", one per child platform, each sized separately)
+  // — there's no single "compressed size" for an index, so the Metadata
+  // card below hides the field rather than showing a misleading number.
+  const imageSizeBytes = manifestEntries
+    .filter((e) => e.role === "config" || e.role === "layer")
+    .reduce((sum, e) => sum + e.size_bytes, 0);
+
+  // The image config blob's own digest — history is keyed by it, not by
+  // the manifest digest (see OCIImageHistoryEntry's doc): a config blob's
+  // "history" array is a property of its own content. Docker-only: Helm's
+  // OCI config schema has no "history" field, so there's nothing to show
+  // in the Chart contents table.
+  const configDigest = manifestEntries.find((e) => e.role === "config")?.digest ?? "";
+  const history = useOCIImageHistory(
+    me.tenant.id,
+    { ecosystem: params.ecosystem, name: params.name, config_digest: configDigest },
+    Boolean(configDigest) && params.ecosystem !== "helm",
+  );
+  // The history array's non-empty-layer entries line up 1:1, in order,
+  // with the manifest's own layer entries (see OCIImageHistoryEntry's
+  // doc) — empty_layer entries (ENV/CMD/LABEL/...) are dropped before
+  // zipping, since they have no corresponding OCIManifestEntry at all.
+  const layerHistoryByPosition = new Map<number, string>();
+  (history.data?.data ?? [])
+    .filter((h) => !h.empty_layer)
+    .forEach((h, i) => layerHistoryByPosition.set(i, h.created_by));
+
   const entitlements = useEntitlements(me.organization.id);
   const setOverride = useSetGovernanceOverride(me.tenant.id);
   const clearOverride = useClearGovernanceOverride(me.tenant.id);
@@ -1078,10 +1109,13 @@ export function PackageDetail({
             {/* One merged card, not a separate "Image" + "Metadata" pair —
                 a container/chart's identity *is* its digest, so
                 PackageDetailOCI.dc.html/PackageDetailHelm.dc.html fold
-                tag/digest in with size/pulls/access stats. Falls back to
-                just the identity fields (no size/pulls/checksum to show)
-                for the common case of a tag pulled straight through —
-                see manifestDigest's doc — never fabricating the rest. */}
+                tag/digest in with size/pulls/access stats. Compressed size
+                comes from the manifest's own layers (imageSizeBytes), so it
+                shows even for the common case of a tag pulled straight
+                through with no cached_artifacts row of its own — pulls/
+                cached/checksum still fall back to identity-only fields for
+                that case — see manifestDigest's doc — never fabricating
+                the rest. */}
             {manifestDigest ? (
               <>
                 <Card>
@@ -1091,12 +1125,14 @@ export function PackageDetail({
                       <dt className="text-text-muted">Manifest digest</dt>
                       <dd className="break-all font-mono text-xs">{manifestDigest}</dd>
                     </div>
+                    {imageSizeBytes > 0 && (
+                      <div>
+                        <dt className="text-text-muted">Compressed size</dt>
+                        <dd>{formatBytes(imageSizeBytes)}</dd>
+                      </div>
+                    )}
                     {a ? (
                       <>
-                        <div>
-                          <dt className="text-text-muted">Compressed size</dt>
-                          <dd>{formatBytes(a.size_bytes)}</dd>
-                        </div>
                         <div>
                           <dt className="text-text-muted">Pulls</dt>
                           <dd>{a.download_count.toLocaleString()}</dd>
@@ -1134,8 +1170,8 @@ export function PackageDetail({
                   ) : (
                     <p className="mt-4 text-xs text-text-muted">
                       This image was pulled by tag and relayed straight through — kurra never stored
-                      its own bytes, so there's no size/checksum/download history for it. Its layers
-                      below are cached independently.
+                      its own manifest bytes, so there's no checksum/download history for it. Its
+                      layers below are cached independently.
                     </p>
                   )}
                 </Card>
@@ -1150,6 +1186,7 @@ export function PackageDetail({
                           <TableHead>Role</TableHead>
                           <TableHead>Digest</TableHead>
                           <TableHead>Size</TableHead>
+                          {params.ecosystem !== "helm" && <TableHead>Created by</TableHead>}
                           <TableHead>Vulnerabilities</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -1161,6 +1198,14 @@ export function PackageDetail({
                             </TableCell>
                             <TableCell className="break-all font-mono text-xs">{e.digest}</TableCell>
                             <TableCell className="whitespace-nowrap">{formatBytes(e.size_bytes)}</TableCell>
+                            {params.ecosystem !== "helm" && (
+                              <TableCell
+                                className="max-w-xs truncate font-mono text-xs text-text-muted"
+                                title={e.role === "layer" ? layerHistoryByPosition.get(e.position) : undefined}
+                              >
+                                {e.role === "layer" ? layerHistoryByPosition.get(e.position) ?? "—" : "—"}
+                              </TableCell>
+                            )}
                             <TableCell className="whitespace-nowrap text-text-muted">not scanned</TableCell>
                           </TableRow>
                         ))}

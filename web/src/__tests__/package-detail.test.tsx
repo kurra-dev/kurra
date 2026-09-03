@@ -563,6 +563,129 @@ describe("PackageDetail", () => {
       expect(screen.queryByText("sha1hex")).not.toBeInTheDocument();
       expect(screen.queryByText("sha512-sri")).not.toBeInTheDocument();
     });
+
+    // Regression test for a real bug: "Compressed size" showed the cached
+    // manifest JSON document's own (tiny) byte count instead of the
+    // image's actual size — see docs/... nope, see the fix commit. The
+    // manifest row's size_bytes (2048, standing in for "a few KB") must
+    // never appear; the real total is config.size + every layer's size,
+    // sourced from GET .../oci-images/manifest, not .../artifacts/lookup.
+    it("shows the image's real compressed size (config + layers), not the cached manifest document's own tiny size_bytes", async () => {
+      const dockerParams = { ecosystem: "docker", name: "library/golang", path: "manifests/sha256:aaaa" };
+      const dockerArtifact = {
+        ...artifactBody,
+        ecosystem: "docker",
+        name: "library/golang",
+        version: "",
+        path: "manifests/sha256:aaaa",
+        size_bytes: 2048,
+        checksums: { sha256: "manifestsha256", sha1: "sha1hex", sri: "sha512-sri" },
+      };
+      const manifestEntries = {
+        data: [
+          { role: "config", position: 0, digest: "sha256:config", media_type: "application/vnd.oci.image.config.v1+json", size_bytes: 1572800 },
+          { role: "layer", position: 0, digest: "sha256:layer0", media_type: "application/vnd.oci.image.layer.v1.tar+gzip", size_bytes: 313000000 },
+        ],
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((input: string | URL) => {
+          const url = String(input);
+          const body = url.includes("/entitlements")
+            ? { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false }
+            : url.includes("/artifacts/versions")
+              ? { data: [{ ...manifest, name: "library/golang" }], meta: { has_more: false } }
+              : url.includes("/oci-images/manifest")
+                ? manifestEntries
+                : dockerArtifact;
+          return Promise.resolve(
+            new Response(JSON.stringify(body), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }),
+      );
+
+      renderWithProviders(<PackageDetail params={dockerParams} />);
+
+      // 1572800 + 313000000 = 314572800 bytes = 300.0 MB.
+      await waitFor(() => {
+        expect(screen.getByText("300.0 MB")).toBeInTheDocument();
+      });
+      // The manifest document's own size_bytes (2048 → "2.0 KB") must
+      // never be shown as the "Compressed size" — that was the bug.
+      expect(screen.queryByText("2.0 KB")).not.toBeInTheDocument();
+    });
+
+    // Covers the Layers panel's "Created by" column — the per-layer build
+    // command extracted from the image config blob's own "history" array
+    // (internal/api/oci_image_history.go). The empty_layer history entry
+    // (CMD, which produces no layer) must be skipped when zipping history
+    // back onto the manifest's layer entries, not off-by-one the rest.
+    it("shows each layer's build command from GET .../oci-images/history, skipping empty_layer entries", async () => {
+      const dockerParams = { ecosystem: "docker", name: "library/golang", path: "manifests/sha256:aaaa" };
+      const dockerArtifact = {
+        ...artifactBody,
+        ecosystem: "docker",
+        name: "library/golang",
+        version: "",
+        path: "manifests/sha256:aaaa",
+        checksums: { sha256: "manifestsha256", sha1: "sha1hex", sri: "sha512-sri" },
+      };
+      const manifestEntries = {
+        data: [
+          { role: "config", position: 0, digest: "sha256:config", media_type: "application/vnd.oci.image.config.v1+json", size_bytes: 100 },
+          { role: "layer", position: 0, digest: "sha256:layer0", media_type: "application/vnd.oci.image.layer.v1.tar+gzip", size_bytes: 200 },
+          { role: "layer", position: 1, digest: "sha256:layer1", media_type: "application/vnd.oci.image.layer.v1.tar+gzip", size_bytes: 300 },
+        ],
+      };
+      const historyEntries = {
+        data: [
+          { position: 0, created: "2024-01-01T00:00:00Z", created_by: "/bin/sh -c #(nop) ADD file:abc in /", author: "", comment: "", empty_layer: false },
+          { position: 1, created: "2024-01-01T00:00:01Z", created_by: '/bin/sh -c #(nop)  CMD ["/bin/sh"]', author: "", comment: "", empty_layer: true },
+          { position: 2, created: "2024-01-01T00:00:02Z", created_by: "/bin/sh -c apt-get update", author: "", comment: "", empty_layer: false },
+        ],
+      };
+      let requestedConfigDigest: string | null = null;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((input: string | URL) => {
+          const url = String(input);
+          const body = url.includes("/entitlements")
+            ? { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false }
+            : url.includes("/artifacts/versions")
+              ? { data: [{ ...manifest, name: "library/golang" }], meta: { has_more: false } }
+              : url.includes("/oci-images/manifest")
+                ? manifestEntries
+                : url.includes("/oci-images/history")
+                  ? (() => {
+                      requestedConfigDigest = new URL(url, "http://test").searchParams.get("config_digest");
+                      return historyEntries;
+                    })()
+                  : dockerArtifact;
+          return Promise.resolve(
+            new Response(JSON.stringify(body), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }),
+      );
+
+      renderWithProviders(<PackageDetail params={dockerParams} />);
+
+      await waitFor(() => {
+        expect(screen.getByText("/bin/sh -c #(nop) ADD file:abc in /")).toBeInTheDocument();
+      });
+      // The config's own row shows no build command of its own.
+      expect(requestedConfigDigest).toBe("sha256:config");
+      // layer0 -> history[0] (the non-empty entry before the skipped
+      // empty_layer one); layer1 -> history[2], not history[1] — the
+      // off-by-one this test guards against.
+      expect(screen.getByText("/bin/sh -c apt-get update")).toBeInTheDocument();
+      expect(screen.queryByText(/CMD/)).not.toBeInTheDocument();
+    });
   });
 
   // Regression coverage for the real PyPI grouping bug — see

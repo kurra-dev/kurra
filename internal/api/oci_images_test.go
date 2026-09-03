@@ -29,20 +29,34 @@ type ociImageManifestCall struct {
 	entries                                       []ociimage.ManifestEntry
 }
 
+type ociImageHistoryCall struct {
+	tenantID, upstreamID, ecosystem, name, configDigest string
+	entries                                             []ociimage.HistoryEntry
+}
+
 // fakeOCIImageStore is an in-memory ociimage.Store — canned ListTags/
-// GetManifest results for handler tests, and call-recording for
-// RecordTag/RecordManifest so oci.go's recording hooks can be asserted
-// on directly.
+// GetManifest/GetImageHistory results for handler tests, canned
+// ConfigDigestSize results for oci_image_history.go's extraction hook,
+// and call-recording for RecordTag/RecordManifest/RecordImageHistory so
+// oci.go's recording hooks can be asserted on directly.
 type fakeOCIImageStore struct {
 	tags           []ociimage.Tag
 	listTagsErr    error
 	entries        []ociimage.ManifestEntry
 	getManifestErr error
+	history        []ociimage.HistoryEntry
+	getHistoryErr  error
 
 	tagCalls          []ociImageTagCall
 	recordTagErr      error
 	manifestCalls     []ociImageManifestCall
 	recordManifestErr error
+	historyCalls      []ociImageHistoryCall
+	recordHistoryErr  error
+
+	configSizeBytes int64
+	configSizeOK    bool
+	configSizeErr   error
 }
 
 func (f *fakeOCIImageStore) RecordTag(ctx context.Context, tenantID, upstreamID, ecosystem, name, tag, digest, mediaType string) error {
@@ -61,6 +75,19 @@ func (f *fakeOCIImageStore) ListTags(ctx context.Context, tenantID, ecosystem, n
 
 func (f *fakeOCIImageStore) GetManifest(ctx context.Context, tenantID, ecosystem, name, digest string) ([]ociimage.ManifestEntry, error) {
 	return f.entries, f.getManifestErr
+}
+
+func (f *fakeOCIImageStore) RecordImageHistory(ctx context.Context, tenantID, upstreamID, ecosystem, name, configDigest string, entries []ociimage.HistoryEntry) error {
+	f.historyCalls = append(f.historyCalls, ociImageHistoryCall{tenantID, upstreamID, ecosystem, name, configDigest, entries})
+	return f.recordHistoryErr
+}
+
+func (f *fakeOCIImageStore) ConfigDigestSize(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string) (int64, bool, error) {
+	return f.configSizeBytes, f.configSizeOK, f.configSizeErr
+}
+
+func (f *fakeOCIImageStore) GetImageHistory(ctx context.Context, tenantID, ecosystem, name, configDigest string) ([]ociimage.HistoryEntry, error) {
+	return f.history, f.getHistoryErr
 }
 
 var _ ociimage.Store = (*fakeOCIImageStore)(nil)
@@ -318,5 +345,186 @@ func TestOCIManifestGetHandler_RecordsManifestStructure(t *testing.T) {
 	}
 	if len(images.manifestCalls) != 1 || images.manifestCalls[0].digest != "sha256:bbbb" {
 		t.Fatalf("unexpected RecordManifest calls: %+v", images.manifestCalls)
+	}
+}
+
+// --- getOCIImageHistoryHandler ----------------------------------------------
+
+func TestGetOCIImageHistoryHandler(t *testing.T) {
+	t.Run("returns the data envelope from a real history", func(t *testing.T) {
+		store := &fakeOCIImageStore{history: []ociimage.HistoryEntry{
+			{Position: 0, CreatedBy: "/bin/sh -c #(nop) ADD file:abc in / "},
+			{Position: 1, CreatedBy: `/bin/sh -c #(nop)  CMD ["/bin/sh"]`, EmptyLayer: true},
+		}}
+		deps := Deps{OCIImages: store}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/history?ecosystem=docker&name=library/alpine&config_digest=sha256:cfg", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		getOCIImageHistoryHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Data []ociImageHistoryEntrySummary `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if len(body.Data) != 2 || body.Data[1].CreatedBy == "" || !body.Data[1].EmptyLayer {
+			t.Fatalf("unexpected data: %+v", body.Data)
+		}
+	})
+
+	t.Run("400s when ecosystem/name/config_digest is missing", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/history?ecosystem=docker&name=library/alpine", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		getOCIImageHistoryHandler(Deps{})(c)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("degrades to an empty list when OCIImages is unconfigured", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/history?ecosystem=docker&name=library/alpine&config_digest=sha256:cfg", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		getOCIImageHistoryHandler(Deps{})(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+// --- ociBlobGetHandler: image config history extraction ---------------------
+
+// ociImageConfigBodyWithHistory is a minimal, realistic image config blob —
+// two history entries, one ("CMD") producing no layer — shared by the tests
+// below.
+const ociImageConfigBodyWithHistory = `{"created":"2024-01-01T00:00:00Z","history":[` +
+	`{"created":"2024-01-01T00:00:00Z","created_by":"/bin/sh -c #(nop) ADD file:abc in / "},` +
+	`{"created":"2024-01-01T00:00:01Z","created_by":"/bin/sh -c #(nop)  CMD [\"/bin/sh\"]","empty_layer":true}]}`
+
+// TestOCIBlobGetHandler_ExtractsImageHistoryOnFirstConfigDownload guards the
+// actual feature: the first time kurra downloads a blob it already knows
+// (via an earlier RecordManifest) is a manifest's config, it transparently
+// extracts and records that config's build history, and still serves the
+// exact same bytes to the client. A second, cached pull of the same blob
+// must not re-extract.
+func TestOCIBlobGetHandler_ExtractsImageHistoryOnFirstConfigDownload(t *testing.T) {
+	deps, upstreams, usageStore := newOCITestDeps(t)
+	images := &fakeOCIImageStore{
+		configSizeBytes: int64(len(ociImageConfigBodyWithHistory)),
+		configSizeOK:    true,
+	}
+	deps.OCIImages = images
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: ociImageConfigBodyWithHistory}
+	stubOCIAdapterFactory(t, adapter)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:cfg", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != ociImageConfigBodyWithHistory {
+		t.Fatalf("first request: status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if len(images.historyCalls) != 1 {
+		t.Fatalf("RecordImageHistory calls = %d, want 1 (calls: %+v)", len(images.historyCalls), images.historyCalls)
+	}
+	call := images.historyCalls[0]
+	if call.tenantID != "t1" || call.upstreamID != "u1" || call.ecosystem != "docker" ||
+		call.name != "library/alpine" || call.configDigest != "sha256:cfg" {
+		t.Fatalf("unexpected RecordImageHistory call: %+v", call)
+	}
+	if len(call.entries) != 2 || call.entries[0].EmptyLayer || !call.entries[1].EmptyLayer {
+		t.Fatalf("unexpected recorded entries: %+v", call.entries)
+	}
+	if len(usageStore.calls) != 1 || usageStore.calls[0] != "docker" {
+		t.Fatalf("unexpected usage calls: %v", usageStore.calls)
+	}
+	if adapter.calls != 1 {
+		t.Fatalf("expected exactly 1 upstream fetch, got %d", adapter.calls)
+	}
+
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != ociImageConfigBodyWithHistory {
+		t.Fatalf("second request: status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if len(images.historyCalls) != 1 {
+		t.Fatalf("expected no additional RecordImageHistory call on a cache hit, got %+v", images.historyCalls)
+	}
+	if adapter.calls != 1 {
+		t.Fatalf("expected the second request to be a cache hit (no second upstream fetch), got %d calls", adapter.calls)
+	}
+}
+
+// TestOCIBlobGetHandler_SkipsHistoryExtractionForOrdinaryLayerBlob checks
+// that a blob kurra has never recorded as a manifest's config (an ordinary
+// filesystem layer, the common case) is streamed straight through with no
+// buffering or store interaction beyond the one lookup.
+func TestOCIBlobGetHandler_SkipsHistoryExtractionForOrdinaryLayerBlob(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t)
+	images := &fakeOCIImageStore{configSizeOK: false}
+	deps.OCIImages = images
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "layer-bytes"}
+	stubOCIAdapterFactory(t, adapter)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:layer1", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK || rec.Body.String() != "layer-bytes" {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if len(images.historyCalls) != 0 {
+		t.Fatalf("expected no RecordImageHistory call for an ordinary layer blob, got %+v", images.historyCalls)
+	}
+}
+
+// TestOCIBlobGetHandler_SkipsHistoryExtractionWhenConfigTooLarge checks the
+// ociMaxConfigBytesForHistory bound: a config blob declared larger than it
+// is still served normally, just without extraction.
+func TestOCIBlobGetHandler_SkipsHistoryExtractionWhenConfigTooLarge(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t)
+	images := &fakeOCIImageStore{configSizeBytes: ociMaxConfigBytesForHistory + 1, configSizeOK: true}
+	deps.OCIImages = images
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: ociImageConfigBodyWithHistory}
+	stubOCIAdapterFactory(t, adapter)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:cfg", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK || rec.Body.String() != ociImageConfigBodyWithHistory {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if len(images.historyCalls) != 0 {
+		t.Fatalf("expected no RecordImageHistory call when declared size exceeds the bound, got %+v", images.historyCalls)
 	}
 }

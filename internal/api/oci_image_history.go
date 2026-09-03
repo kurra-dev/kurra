@@ -1,0 +1,115 @@
+// oci_image_history.go extracts an OCI/Docker image's per-layer build
+// history — the command that produced each layer — from the one place
+// the wire format actually carries it: the image config blob's "history"
+// array (OCI image-spec config.json, and the identical Docker v1 schema
+// it's descended from). This is the same field
+// github.com/P3GLEG/Whaler reads to reconstruct a Dockerfile-shaped view
+// of an image; kurra's own reader here is a clean-room decode of the
+// documented schema, not a derivative of Whaler's (GPL-licensed) code.
+//
+// Extraction is transparent and piggybacked on a real pull: it only ever
+// runs the moment kurra downloads a config blob from upstream for the
+// first time (see maybeRecordOCIImageHistory's caller, ociBlobGetHandler)
+// — never on a cache hit, and never as a proactive fetch of its own.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+
+	"github.com/kurra-dev/kurra/internal/ociimage"
+)
+
+// ociMaxConfigBytesForHistory bounds how large a blob kurra will buffer in
+// memory to extract history from — real image configs are KB-sized; this
+// is generous headroom, matching ociMaxManifestBytes's posture, not a real
+// limit. A config blob over this is still served to the client normally,
+// just without history extraction — best-effort, never a request failure.
+const ociMaxConfigBytesForHistory = 8 << 20
+
+// ociImageConfigHistoryEntry decodes exactly the fields this file needs
+// off one entry of an image config's "history" array.
+type ociImageConfigHistoryEntry struct {
+	Created    string `json:"created"`
+	CreatedBy  string `json:"created_by"`
+	Author     string `json:"author"`
+	Comment    string `json:"comment"`
+	EmptyLayer bool   `json:"empty_layer"`
+}
+
+// ociImageConfig decodes only the "history" field off an image config
+// blob — the same partial-decode, schema-drift-resistant approach
+// ociManifestStructure/ociManifestEnvelope already use elsewhere in this
+// package.
+type ociImageConfig struct {
+	History []ociImageConfigHistoryEntry `json:"history"`
+}
+
+// parseOCIImageHistory decodes body (an image config blob) into the
+// HistoryEntry rows oci_image_config_history records, in the order they
+// appear. ok is false for anything that doesn't decode as valid JSON —
+// same "skip recording, never fail the request" contract as
+// parseOCIManifestEntries. A config with no "history" field at all (valid,
+// if unusual) decodes to a nil/empty slice with ok true, same as an empty
+// array would.
+func parseOCIImageHistory(body []byte) (entries []ociimage.HistoryEntry, ok bool) {
+	var cfg ociImageConfig
+	if err := json.Unmarshal(body, &cfg); err != nil {
+		return nil, false
+	}
+	entries = make([]ociimage.HistoryEntry, len(cfg.History))
+	for i, h := range cfg.History {
+		entries[i] = ociimage.HistoryEntry{
+			Position:   i,
+			Created:    h.Created,
+			CreatedBy:  h.CreatedBy,
+			Author:     h.Author,
+			Comment:    h.Comment,
+			EmptyLayer: h.EmptyLayer,
+		}
+	}
+	return entries, true
+}
+
+// maybeRecordOCIImageHistory inspects a blob that's just been fetched from
+// upstream for the first time and, if it's a manifest's already-recorded
+// config blob (per deps.OCIImages.ConfigDigestSize — populated by an
+// earlier recordOCIManifest call for the manifest that references it)
+// within ociMaxConfigBytesForHistory, reads it fully, extracts+records its
+// history, and hands the bytes back for the caller to serve directly —
+// rc has already been drained in that case, so the caller must not stream
+// it again. buffered is false for every other blob (an ordinary layer, a
+// config kurra hasn't seen a manifest for yet, one that's too large, or
+// any lookup/read error along the way), in which case rc is untouched and
+// the caller should stream it as usual — this is always best-effort
+// bookkeeping piggybacked on a real pull, never something that should
+// change how the blob itself gets served.
+func maybeRecordOCIImageHistory(ctx context.Context, deps Deps, tenantID, upstreamID, ecosystem, repo, digest string, rc io.Reader) (body []byte, buffered bool) {
+	if deps.OCIImages == nil {
+		return nil, false
+	}
+
+	sizeBytes, ok, err := deps.OCIImages.ConfigDigestSize(ctx, tenantID, upstreamID, ecosystem, repo, digest)
+	if err != nil {
+		slog.WarnContext(ctx, "oci config digest lookup failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)
+		return nil, false
+	}
+	if !ok || sizeBytes <= 0 || sizeBytes > ociMaxConfigBytesForHistory {
+		return nil, false
+	}
+
+	body, err = io.ReadAll(io.LimitReader(rc, ociMaxConfigBytesForHistory))
+	if err != nil {
+		slog.WarnContext(ctx, "oci config blob read failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)
+		return nil, false
+	}
+
+	if entries, ok := parseOCIImageHistory(body); ok {
+		if err := deps.OCIImages.RecordImageHistory(ctx, tenantID, upstreamID, ecosystem, repo, digest, entries); err != nil {
+			slog.WarnContext(ctx, "record oci image history failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)
+		}
+	}
+	return body, true
+}

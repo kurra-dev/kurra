@@ -261,6 +261,22 @@ export interface OCIManifestEntry {
   platform?: string;
 }
 
+// api.ociImageHistoryEntrySummary — one entry of an image config blob's
+// own "history" array, extracted the first time kurra downloaded that
+// config blob from upstream (internal/api/oci_image_history.go). Ordered
+// by position; empty_layer entries (ENV/CMD/LABEL/... — anything that
+// didn't produce a filesystem layer) have no corresponding
+// OCIManifestEntry — see PackageDetail's layerHistoryByPosition for how
+// the two get zipped back together.
+export interface OCIImageHistoryEntry {
+  position: number;
+  created: string;
+  created_by: string;
+  author: string;
+  comment: string;
+  empty_layer: boolean;
+}
+
 // --- Enterprise-only: artifactgovernance.Override (overrideResponse) ---
 // Manual "blacklist"/"isolate" admin overrides — see EnterprisePanel's
 // doc on OrgMembership/SSOConnection above for the same posture: this
