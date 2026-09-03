@@ -22,6 +22,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/githubauth"
+	"github.com/kurra-dev/kurra/internal/ociimage"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -135,6 +136,16 @@ type Deps struct {
 	// case the endpoints degrade to an empty result/404 rather than a
 	// 500, same posture as every other optional Deps field below.
 	Catalog catalog.Reader
+
+	// OCIImages backs the OCI-specific tag/manifest-structure bookkeeping
+	// internal/api/oci.go records at its three manifest touch points (a
+	// tag-addressed pull, a digest-addressed pull, and a push) and
+	// internal/api/oci_images.go reads back — see internal/ociimage's
+	// package doc for why this is separate from Catalog. nil until
+	// cmd/kurra wires a postgres-backed ociimage.Store, in which case
+	// recording is skipped and the oci-images endpoints degrade to an
+	// empty result, same posture as Catalog above.
+	OCIImages ociimage.Store
 
 	// Blocklist optionally reports an artifact's current manual
 	// governance status (blacklist/isolate) on the detail response — see
@@ -501,6 +512,14 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/artifacts/versions", RequireAdminRole(tenancy.RoleReadOnly), listArtifactVersionsHandler(deps))
 	tenants.GET("/artifacts/lookup", RequireAdminRole(tenancy.RoleReadOnly), lookupArtifactHandler(deps))
 	tenants.GET("/artifacts/download", RequireAdminRole(tenancy.RoleReadOnly), downloadArtifactHandler(deps))
+
+	// OCI-specific tag/layer structure — see internal/api/oci_images.go
+	// and internal/ociimage. /oci-images/tags backs the package detail
+	// page's Version selector for docker/helm repos (a tag, not a raw
+	// digest); /oci-images/manifest backs its Layers panel, one manifest
+	// digest's config/layer/child-manifest breakdown.
+	tenants.GET("/oci-images/tags", RequireAdminRole(tenancy.RoleReadOnly), listOCITagsHandler(deps))
+	tenants.GET("/oci-images/manifest", RequireAdminRole(tenancy.RoleReadOnly), getOCIManifestHandler(deps))
 
 	// Tenant-hosted virtual Helm registries — CRUD + classic chart
 	// catalog listing/upload — are an enterprise-only capability,

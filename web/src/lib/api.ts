@@ -24,6 +24,8 @@ import type {
   GovernanceOverride,
   ListArtifactsMeta,
   Me,
+  OCIImageTag,
+  OCIManifestEntry,
   OrgMembership,
   OrgRole,
   PackageSummary,
@@ -335,6 +337,33 @@ export const api = {
       return request<ArtifactDownload>(
         "GET",
         `/api/v1/tenants/${tenantID}/artifacts/download?${q.toString()}`,
+      );
+    },
+    // A docker/helm repo's known tags, from internal/ociimage — see
+    // internal/api/oci_images.go. This is the source of truth for a
+    // container image's "version" (a tag, not a raw digest), since
+    // artifactVersions above never sees a manifest that was only ever
+    // pulled by tag (see OCIImageTag's doc). Empty for a repo with no
+    // known tag, or any non-OCI ecosystem.
+    ociImageTags: (tenantID: string, params: { ecosystem: string; name: string }) => {
+      const q = new URLSearchParams({ ecosystem: params.ecosystem, name: params.name });
+      return request<{ data: OCIImageTag[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/oci-images/tags?${q.toString()}`,
+      );
+    },
+    // One manifest digest's structure — its config blob, layers, or (a
+    // multi-arch index) child manifests. Backs the detail page's Layers
+    // panel. Empty for a digest kurra has never actually seen the bytes
+    // of.
+    ociManifest: (
+      tenantID: string,
+      params: { ecosystem: string; name: string; digest: string },
+    ) => {
+      const q = new URLSearchParams(params);
+      return request<{ data: OCIManifestEntry[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/oci-images/manifest?${q.toString()}`,
       );
     },
 

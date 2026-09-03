@@ -577,6 +577,9 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 	c.Header("Docker-Content-Digest", parsed.Ref)
 	c.Data(http.StatusOK, "", body)
 
+	// Digest-addressed, so no tag to record — see recordOCIManifest's doc.
+	recordOCIManifest(c.Request.Context(), deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref, body)
+
 	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, ecosystem, int64(len(body)), hit); err != nil {
 		slog.WarnContext(c.Request.Context(), "usage record failed", "err", err)
 	}
@@ -627,6 +630,8 @@ func ociManifestPutHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 		c.String(http.StatusInternalServerError, "manifest write failed")
 		return
 	}
+	// Digest-addressed, so no tag to record — see recordOCIManifest's doc.
+	recordOCIManifest(ctx, deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, digest, body)
 
 	c.Header("Docker-Content-Digest", digest)
 	c.Header("Location", fmt.Sprintf("/v2/%s/manifests/%s", parsed.Repo, digest))
@@ -772,7 +777,8 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 	}
 
 	art := registry.Artifact{Ecosystem: ecosystem, Name: repo, Path: artPath, UpstreamID: upstreamID}
-	cred := deps.Gateway.ResolveCredential(c.Request.Context(), PrincipalFrom(c), art)
+	principal := PrincipalFrom(c)
+	cred := deps.Gateway.ResolveCredential(c.Request.Context(), principal, art)
 
 	resp, err := respAdapter.FetchResponse(c.Request.Context(), art, cred)
 	if err != nil {
@@ -780,7 +786,30 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		return
 	}
 	defer resp.Body.Close()
-	relayOCIResponse(c, resp)
+	body := relayOCIResponse(c, resp)
+
+	// This is the *only* place a tag ever resolves to a digest anywhere
+	// in kurra — see internal/ociimage's package doc. Guarded to the
+	// tag-addressed-manifest case specifically: this same function also
+	// serves tags/list (artPath == "tags/list", no digest to record) and
+	// can itself be reached for a digest-addressed manifest ref
+	// (ociMirrorHandler never actually does that — digests go through
+	// the cached path — but nothing else here enforces it).
+	if tag, isManifest := strings.CutPrefix(artPath, "manifests/"); isManifest && resp.StatusCode == http.StatusOK && !OCIIsDigest(tag) {
+		ctx := c.Request.Context()
+		digest := resp.Header.Get("Docker-Content-Digest")
+		if digest == "" {
+			// Not every registry echoes the digest back on a tag-addressed
+			// GET; the manifest is content-addressed by its own sha256
+			// regardless, so this is exactly the digest a client would
+			// compute itself, not a guess.
+			sum := sha256.Sum256(body)
+			digest = "sha256:" + hex.EncodeToString(sum[:])
+		}
+		mediaType := OCIManifestMediaType(body)
+		recordOCITag(ctx, deps, principal.TenantID, upstreamID, ecosystem, repo, tag, digest, mediaType)
+		recordOCIManifest(ctx, deps, principal.TenantID, upstreamID, ecosystem, repo, digest, body)
+	}
 }
 
 // relayOCIResponse copies resp's status, the handful of headers a
@@ -796,8 +825,11 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 // Go's server can't compute one once headers are already flushed before
 // the body's written. Same buffer-then-c.Data shape
 // ociManifestGetHandler already uses for the cached digest-addressed
-// path, for the same reason.
-func relayOCIResponse(c *gin.Context, resp *http.Response) {
+// path, for the same reason. Returns the body it relayed (nil on a read
+// failure, having already written the error response) — ociProxyGet
+// discards it, but ociProxyGetAuthenticated's manifest-tag branch needs
+// it to record the manifest's structure (see recordOCIManifest).
+func relayOCIResponse(c *gin.Context, resp *http.Response) []byte {
 	if digest := resp.Header.Get("Docker-Content-Digest"); digest != "" {
 		c.Header("Docker-Content-Digest", digest)
 	}
@@ -808,7 +840,8 @@ func relayOCIResponse(c *gin.Context, resp *http.Response) {
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		c.String(http.StatusBadGateway, "upstream read failed")
-		return
+		return nil
 	}
 	c.Data(resp.StatusCode, resp.Header.Get("Content-Type"), body)
+	return body
 }

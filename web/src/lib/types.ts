@@ -235,6 +235,32 @@ export type ArtifactDownload =
   | { status: "ok"; url: string; expires_at: string }
   | { status: "not_available"; reason: string };
 
+// api.ociTagSummary — one known tag for an OCI (docker/helm) repo, from
+// internal/ociimage. Distinct from ArtifactSummary: a tag-addressed pull
+// is never cached (see internal/api/oci.go), so most real-world images
+// (`docker pull foo:latest`) have a tag here with no matching
+// ArtifactSummary row at all.
+export interface OCIImageTag {
+  tag: string;
+  manifest_digest: string;
+  media_type: string;
+  resolved_at: string;
+}
+
+// api.ociManifestEntrySummary — one descriptor a manifest/index
+// references: its config blob, one filesystem layer, or — role
+// "manifest" — one child manifest of a multi-arch index, in which case
+// platform is set and digest/size_bytes/media_type describe that child
+// manifest itself, not a layer.
+export interface OCIManifestEntry {
+  role: "config" | "layer" | "manifest";
+  position: number;
+  digest: string;
+  media_type: string;
+  size_bytes: number;
+  platform?: string;
+}
+
 // --- Enterprise-only: artifactgovernance.Override (overrideResponse) ---
 // Manual "blacklist"/"isolate" admin overrides — see EnterprisePanel's
 // doc on OrgMembership/SSOConnection above for the same posture: this

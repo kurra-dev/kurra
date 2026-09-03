@@ -51,6 +51,7 @@ import (
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/observability"
+	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -231,6 +232,7 @@ func main() {
 	credentialStore := credentialpg.New(database)
 	bucketStore := bucketpg.New(database)
 	catalogStore := catalogpg.New(database)
+	ociImageStore := ociimagepg.New(database)
 
 	// Run before newGitHubAuthExtension below: on a first run against an
 	// empty database, this is what creates the tenant that resolveDefaultTenant
@@ -380,6 +382,7 @@ func main() {
 		Credentials: credentialStore,
 		Usage:       usageStore,
 		Catalog:     catalogStore,
+		OCIImages:   ociImageStore,
 
 		DefaultStorage: defaultStorageInfo,
 		// Blocklist is the same nil-until-licensed governance checker

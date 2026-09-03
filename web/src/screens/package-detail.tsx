@@ -9,7 +9,8 @@ import {
   usePackageVersions,
   type ArtifactParams,
 } from "@/lib/queries/packages";
-import type { ArtifactSummary } from "@/lib/types";
+import { useOCIImageTags, useOCIManifest } from "@/lib/queries/oci-images";
+import type { ArtifactSummary, OCIManifestEntry } from "@/lib/types";
 import {
   useSetGovernanceOverride,
   useClearGovernanceOverride,
@@ -32,7 +33,30 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@/components/ui/table";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+
+// manifestPathPrefix is how a manifest row's Path is always shaped — see
+// registry.Artifact.Path's doc — and is also the synthetic Path this
+// screen builds for a tag selection, which has no cached_artifacts row
+// of its own to read a real Path from (see manifestDigestOf's doc).
+const manifestPathPrefix = "manifests/";
+
+// manifestDigestOf returns path's digest when it's a manifest row
+// ("manifests/sha256:…"), else "". Used both to detect "is the current
+// selection a container/Helm image" and to drive the Layers panel's
+// lookup — a manifest's structure is addressed by digest, not by the
+// tag a user happened to pick it through.
+function manifestDigestOf(path: string | undefined): string {
+  return path?.startsWith(manifestPathPrefix) ? path.slice(manifestPathPrefix.length) : "";
+}
 
 function ChecksumRow({ label, value }: { label: string; value: string }) {
   return (
@@ -173,30 +197,63 @@ export function PackageDetail({
   });
   const versionList = versions.data?.pages.flatMap((page) => page.data) ?? [];
 
+  // The tag a docker/helm image was actually pulled by — see
+  // useOCIImageTags's doc for why this, not versionList above, is the
+  // real "version" a container image has. Harmless empty result for
+  // every non-OCI ecosystem. Most-recently-resolved first (see
+  // ociimage.Store.ListTags's doc), so tagList[0] is a sensible default
+  // the same way versionList[0] already is below.
+  const tags = useOCIImageTags(me.tenant.id, { ecosystem: params.ecosystem, name: params.name });
+  const tagList = tags.data?.data ?? [];
+  const usingTags = tagList.length > 0;
+
   // A package can have thousands of cached versions — this selector is
   // how a user narrows down from "one row per package" (the browser
   // page) to a specific cached row's checksums/governance. It defaults
-  // to the most-recently-cached version once the versions list loads,
-  // unless the URL already named a row (params.version and/or
-  // params.path — checking version alone would miss a direct link to a
-  // versionless ecosystem's row, npm/PyPI/docker/helm, which only ever
-  // has path to name it by).
+  // to the most-recently-resolved tag once known, falling back to the
+  // most-recently-cached digest-grouped row for a repo with no known tag
+  // (or any non-OCI ecosystem) — unless the URL already named a row
+  // (params.version and/or params.path — checking version alone would
+  // miss a direct link to a versionless ecosystem's row, npm/PyPI/
+  // docker/helm, which only ever has path to name it by).
   const [selected, setSelected] = useState(
     params.version !== undefined || params.path !== undefined
       ? { version: params.version ?? "", path: params.path ?? "" }
       : undefined,
   );
   useEffect(() => {
-    const first = versionList[0];
-    if (!selected && first) {
-      applySelection(first.version, first.path);
+    if (selected) return;
+    // Wait to know whether a tag-based default exists before falling
+    // back to versionList — picking a digest-grouped default first would
+    // never get revisited once `selected` is set below.
+    if (tags.isLoading) return;
+    const firstTag = tagList[0];
+    if (firstTag) {
+      applySelection("", manifestPathPrefix + firstTag.manifest_digest);
+      return;
     }
+    const first = versionList[0];
+    if (first) applySelection(first.version, first.path);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, versionList.length]);
+  }, [selected, tags.isLoading, usingTags, versionList.length]);
 
   function applySelection(version: string, path: string) {
     setSelected({ version, path });
     onVersionChange?.(version, path);
+  }
+
+  // The tag name to show selected in the Version dropdown — derived
+  // rather than tracked in its own state, so a direct link
+  // (params.path=manifests/<digest>) that happens to match a known tag
+  // highlights correctly with no extra wiring. Ambiguous only when two
+  // tags share a digest (e.g. "latest" and "v1.2.3" on the same image),
+  // in which case either name is equally correct — picks the first.
+  const manifestDigest = manifestDigestOf(selected?.path);
+  const currentTag = tagList.find((t) => t.manifest_digest === manifestDigest);
+
+  function handleTagSelect(tagName: string) {
+    const tag = tagList.find((t) => t.tag === tagName);
+    if (tag) applySelection("", manifestPathPrefix + tag.manifest_digest);
   }
 
   // Picking a version resets to that group's first (most-recently-
@@ -223,6 +280,17 @@ export function PackageDetail({
     { ...params, version: selected?.version, path: selected?.path },
     Boolean(selected),
   );
+  // A manifest's structure (its layers, or a multi-arch index's child
+  // manifests) is addressed by digest, not by ArtifactSummary's
+  // ecosystem/version/path shape — see useOCIManifest's doc. Enabled
+  // only once a manifest row (tag or digest) is actually selected;
+  // stays disabled forever for every other ecosystem.
+  const manifest = useOCIManifest(
+    me.tenant.id,
+    { ecosystem: params.ecosystem, name: params.name, digest: manifestDigest },
+    Boolean(manifestDigest),
+  );
+  const manifestEntries = manifest.data?.data ?? [];
   const entitlements = useEntitlements(me.organization.id);
   const setOverride = useSetGovernanceOverride(me.tenant.id);
   const clearOverride = useClearGovernanceOverride(me.tenant.id);
@@ -269,60 +337,86 @@ export function PackageDetail({
   const versionSelector = (
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <Label htmlFor="version-select" className="text-xs text-text-muted">
-        Version
+        {usingTags ? "Tag" : "Version"}
       </Label>
-      <Select
-        value={selected ? groupKey(selected) : ""}
-        onValueChange={handleVersionSelect}
-        disabled={versions.isLoading || versionList.length === 0}
-      >
-        <SelectTrigger id="version-select" className="w-[220px]">
-          <SelectValue placeholder="Select a version" />
-        </SelectTrigger>
-        <SelectContent>
-          {distinctVersions(versionList).map((v) => {
-            const key = groupKey(v);
-            const count = rowsForVersion(versionList, key).length;
-            const label = versionLabel(v);
-            return (
-              <SelectItem key={key} value={key}>
-                {count > 1 ? `${label} (${count} platforms)` : label}
+      {usingTags ? (
+        // A docker/helm repo with at least one known tag — see
+        // useOCIImageTags's doc for why this replaces the digest-grouped
+        // selector below rather than feeding into it: a tag-addressed
+        // pull was never cached, so most of these tags have no
+        // ArtifactSummary row (and therefore no groupKey) at all.
+        <Select
+          value={currentTag?.tag ?? ""}
+          onValueChange={handleTagSelect}
+          disabled={tags.isLoading || tagList.length === 0}
+        >
+          <SelectTrigger id="version-select" className="w-[220px]">
+            <SelectValue placeholder="Select a tag" />
+          </SelectTrigger>
+          <SelectContent>
+            {tagList.map((t) => (
+              <SelectItem key={t.tag} value={t.tag}>
+                {t.tag}
               </SelectItem>
-            );
-          })}
-        </SelectContent>
-      </Select>
-
-      {/* Some ecosystems cache more than one row per version — distinct
-          platforms/architectures with distinct hashes, not distinct
-          versions (Terraform's provider archives — see
-          registry.Artifact.Platform's doc). Hidden whenever the selected
-          version only has one cached row, the overwhelmingly common
-          case. */}
-      {platformRows.length > 1 && (
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
         <>
-          <Label htmlFor="platform-select" className="text-xs text-text-muted">
-            Platform
-          </Label>
           <Select
-            value={selected ? selectionKey(selected.version, selected.path) : ""}
-            onValueChange={handlePlatformSelect}
+            value={selected ? groupKey(selected) : ""}
+            onValueChange={handleVersionSelect}
+            disabled={versions.isLoading || versionList.length === 0}
           >
-            <SelectTrigger id="platform-select" className="w-[220px]">
-              <SelectValue placeholder="Select a platform" />
+            <SelectTrigger id="version-select" className="w-[220px]">
+              <SelectValue placeholder="Select a version" />
             </SelectTrigger>
             <SelectContent>
-              {platformRows.map((v) => (
-                <SelectItem key={selectionKey(v.version, v.path)} value={selectionKey(v.version, v.path)}>
-                  {platformLabel(v)}
-                </SelectItem>
-              ))}
+              {distinctVersions(versionList).map((v) => {
+                const key = groupKey(v);
+                const count = rowsForVersion(versionList, key).length;
+                const label = versionLabel(v);
+                return (
+                  <SelectItem key={key} value={key}>
+                    {count > 1 ? `${label} (${count} platforms)` : label}
+                  </SelectItem>
+                );
+              })}
             </SelectContent>
           </Select>
+
+          {/* Some ecosystems cache more than one row per version —
+              distinct platforms/architectures with distinct hashes, not
+              distinct versions (Terraform's provider archives — see
+              registry.Artifact.Platform's doc). Hidden whenever the
+              selected version only has one cached row, the overwhelmingly
+              common case. */}
+          {platformRows.length > 1 && (
+            <>
+              <Label htmlFor="platform-select" className="text-xs text-text-muted">
+                Platform
+              </Label>
+              <Select
+                value={selected ? selectionKey(selected.version, selected.path) : ""}
+                onValueChange={handlePlatformSelect}
+              >
+                <SelectTrigger id="platform-select" className="w-[220px]">
+                  <SelectValue placeholder="Select a platform" />
+                </SelectTrigger>
+                <SelectContent>
+                  {platformRows.map((v) => (
+                    <SelectItem key={selectionKey(v.version, v.path)} value={selectionKey(v.version, v.path)}>
+                      {platformLabel(v)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </>
+          )}
         </>
       )}
 
-      {versions.hasNextPage && (
+      {!usingTags && versions.hasNextPage && (
         <Button
           type="button"
           size="sm"
@@ -336,10 +430,10 @@ export function PackageDetail({
     </div>
   );
 
-  if (versions.isLoading) {
+  if (versions.isLoading || tags.isLoading) {
     return <Skeleton className="h-64 w-full" />;
   }
-  if (versionList.length === 0) {
+  if (versionList.length === 0 && tagList.length === 0) {
     return (
       <div>
         <PageHeader title={params.name} subtitle={params.ecosystem} action={<Badge>{params.ecosystem}</Badge>} />
@@ -348,7 +442,7 @@ export function PackageDetail({
     );
   }
 
-  if (!selected || artifact.isLoading) {
+  if (!selected || artifact.isLoading || (manifestDigest && manifest.isLoading)) {
     return (
       <div>
         <PageHeader title={params.name} subtitle={params.ecosystem} action={<Badge>{params.ecosystem}</Badge>} />
@@ -357,7 +451,13 @@ export function PackageDetail({
       </div>
     );
   }
-  if (artifact.isError || !artifact.data) {
+  // A manifest row (tag or digest) degrades gracefully instead of
+  // bailing out here — see manifestDigest's doc: a tag-addressed pull is
+  // never cached, so `artifact` legitimately finds nothing for most
+  // real-world images, but there's still a real tag/digest/layers view
+  // to render from `manifest` below. Every other row has no such
+  // fallback source, so keeps today's exact "not in cache" behavior.
+  if (!manifestDigest && (artifact.isError || !artifact.data)) {
     return (
       <div>
         <PageHeader title={params.name} subtitle={params.ecosystem} action={<Badge>{params.ecosystem}</Badge>} />
@@ -367,13 +467,23 @@ export function PackageDetail({
     );
   }
 
+  // Defined for every ecosystem but a manifest row where kurra never
+  // durably cached the bytes (see manifestDigest's doc above) — the
+  // guard just above only bails out on a missing `a` for a *non*-
+  // manifest row, so downstream rendering has to treat `a` as optional.
   const a = artifact.data;
 
   return (
     <div>
       <PageHeader
-        title={a.name}
-        subtitle={a.version ? `${a.ecosystem} · v${a.version}` : a.ecosystem}
+        title={a?.name ?? params.name}
+        subtitle={
+          currentTag
+            ? `${params.ecosystem} · ${currentTag.tag}`
+            : a?.version
+              ? `${params.ecosystem} · v${a.version}`
+              : params.ecosystem
+        }
         action={
           <div className="flex items-center gap-2">
             <Button
@@ -381,11 +491,12 @@ export function PackageDetail({
               size="sm"
               variant="outline"
               onClick={handleDownload}
-              disabled={downloadArtifact.isPending}
+              disabled={downloadArtifact.isPending || !a}
+              title={!a ? "This image was pulled by tag and was never stored — nothing to download." : undefined}
             >
               {downloadArtifact.isPending ? "Preparing…" : "Download"}
             </Button>
-            <Badge>{a.ecosystem}</Badge>
+            <Badge>{params.ecosystem}</Badge>
           </div>
         }
       />
@@ -393,140 +504,222 @@ export function PackageDetail({
       {versionSelector}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardTitle className="mb-3">Metadata</CardTitle>
-          <dl className="grid grid-cols-2 gap-3 text-sm">
-            {/* Versionless ecosystems (npm/PyPI's version already lives
-                in the filename below; docker/helm have no version at
-                all) have nothing else identifying this exact row — Path
-                is a container image's manifest/blob digest, the one
-                thing that actually names what's on screen. Spans both
-                columns: it can run long (a "sha256:…" digest, a full
-                Terraform provider archive URL). */}
-            <div className="col-span-2">
-              <dt className="text-text-muted">Path</dt>
-              <dd className="break-all font-mono text-xs">{a.path ? displayPath(a.path) : "(none)"}</dd>
-            </div>
-            <div>
-              <dt className="text-text-muted">Size</dt>
-              <dd>{formatBytes(a.size_bytes)}</dd>
-            </div>
-            {a.platform && (
-              <div>
-                <dt className="text-text-muted">Platform</dt>
-                <dd className="font-mono">{a.platform}</dd>
-              </div>
-            )}
-            <div>
-              <dt className="text-text-muted">Downloads</dt>
-              <dd>{a.download_count.toLocaleString()}</dd>
-            </div>
-            <div>
-              <dt className="text-text-muted">Cached</dt>
-              <dd>{new Date(a.cached_at).toLocaleString()}</dd>
-            </div>
-            <div>
-              <dt className="text-text-muted">Last accessed</dt>
-              <dd>{new Date(a.last_accessed_at).toLocaleString()}</dd>
-            </div>
-          </dl>
+        <div className="space-y-4">
+          {/* Image identity (tag/digest/media type) and Metadata
+              (size/checksums/access stats) are independent, not
+              either/or: a manifest row shows Image always, but also
+              shows Metadata whenever `a` is defined — which happens
+              whenever this same digest was *also* separately cached
+              (a digest-addressed pull, or a push), on top of the more
+              common tag-only-pulled case where it's never populated. */}
+          {manifestDigest && (
+            <Card>
+              <CardTitle className="mb-3">Image</CardTitle>
+              <dl className="grid grid-cols-2 gap-3 text-sm">
+                <div className="col-span-2">
+                  <dt className="text-text-muted">Digest</dt>
+                  <dd className="break-all font-mono text-xs">{manifestDigest}</dd>
+                </div>
+                {currentTag && (
+                  <div>
+                    <dt className="text-text-muted">Resolved</dt>
+                    <dd>{new Date(currentTag.resolved_at).toLocaleString()}</dd>
+                  </div>
+                )}
+                {currentTag?.media_type && (
+                  <div>
+                    <dt className="text-text-muted">Media type</dt>
+                    <dd className="font-mono text-xs">{currentTag.media_type}</dd>
+                  </div>
+                )}
+              </dl>
+              {!a && (
+                <p className="mt-4 text-xs text-text-muted">
+                  This image was pulled by tag and relayed straight through — kurra never stored its
+                  own bytes, so there's no size/checksum/download history for it. Its layers below are
+                  cached independently.
+                </p>
+              )}
+            </Card>
+          )}
+          {a && (
+            <Card>
+              <CardTitle className="mb-3">Metadata</CardTitle>
+              <dl className="grid grid-cols-2 gap-3 text-sm">
+                {/* Versionless ecosystems (npm/PyPI's version already
+                    lives in the filename below; docker/helm have no
+                    version at all) have nothing else identifying this
+                    exact row — Path is a container image's manifest/
+                    blob digest, the one thing that actually names what's
+                    on screen. Spans both columns: it can run long (a
+                    "sha256:…" digest, a full Terraform provider archive
+                    URL). Redundant with the Image card's own Digest
+                    field above in manifest mode, but kept for every
+                    other ecosystem this card is the only identity shown
+                    for. */}
+                <div className="col-span-2">
+                  <dt className="text-text-muted">Path</dt>
+                  <dd className="break-all font-mono text-xs">{a.path ? displayPath(a.path) : "(none)"}</dd>
+                </div>
+                <div>
+                  <dt className="text-text-muted">Size</dt>
+                  <dd>{formatBytes(a.size_bytes)}</dd>
+                </div>
+                {a.platform && (
+                  <div>
+                    <dt className="text-text-muted">Platform</dt>
+                    <dd className="font-mono">{a.platform}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="text-text-muted">Downloads</dt>
+                  <dd>{a.download_count.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt className="text-text-muted">Cached</dt>
+                  <dd>{new Date(a.cached_at).toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt className="text-text-muted">Last accessed</dt>
+                  <dd>{new Date(a.last_accessed_at).toLocaleString()}</dd>
+                </div>
+              </dl>
 
-          <div className="mt-4 space-y-2">
-            <ChecksumRow label="sha256" value={a.checksums.sha256} />
-            <ChecksumRow label="sha1" value={a.checksums.sha1} />
-            <ChecksumRow label="sri" value={a.checksums.sri} />
-          </div>
-        </Card>
+              <div className="mt-4 space-y-2">
+                <ChecksumRow label="sha256" value={a.checksums.sha256} />
+                <ChecksumRow label="sha1" value={a.checksums.sha1} />
+                <ChecksumRow label="sri" value={a.checksums.sri} />
+              </div>
+            </Card>
+          )}
+        </div>
 
         <div className="space-y-4">
-          <Card>
-            <CardTitle className="mb-3">Vulnerabilities</CardTitle>
-            <NotAvailableBanner reason={a.vulnerabilities.reason} />
-          </Card>
-          <Card>
-            <CardTitle className="mb-3">Attestations</CardTitle>
-            <NotAvailableBanner reason={a.attestations.reason} />
-          </Card>
+          {manifestDigest && (
+            <Card>
+              <CardTitle className="mb-3">Layers</CardTitle>
+              {manifestEntries.length === 0 ? (
+                <NotAvailableBanner reason="kurra hasn't recorded this manifest's structure yet." />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Role</TableHead>
+                      <TableHead>Digest</TableHead>
+                      <TableHead>Size</TableHead>
+                      <TableHead>Vulnerabilities</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {manifestEntries.map((e: OCIManifestEntry) => (
+                      <TableRow key={`${e.role}-${e.position}`}>
+                        <TableCell className="whitespace-nowrap">
+                          {e.role === "manifest" ? e.platform || "manifest" : e.role}
+                        </TableCell>
+                        <TableCell className="break-all font-mono text-xs">{e.digest}</TableCell>
+                        <TableCell className="whitespace-nowrap">{formatBytes(e.size_bytes)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-text-muted">not scanned</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </Card>
+          )}
+          {a && (
+            <>
+              <Card>
+                <CardTitle className="mb-3">Vulnerabilities</CardTitle>
+                <NotAvailableBanner reason={a.vulnerabilities.reason} />
+              </Card>
+              <Card>
+                <CardTitle className="mb-3">Attestations</CardTitle>
+                <NotAvailableBanner reason={a.attestations.reason} />
+              </Card>
+            </>
+          )}
         </div>
       </div>
 
-      <div className="mt-4">
-        <EnterprisePanel
-          title="Governance"
-          description="Blacklist or isolate this artifact to stop it being served further."
-          unlocked={entitlements.data?.artifact_governance}
-          loading={entitlements.isLoading}
-          upsell="Upgrade to block or quarantine individual artifacts."
-        >
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-text-muted">Status:</span>
-            <Badge variant={GOVERNANCE_BADGE_VARIANT[a.governance.decision]}>
-              {a.governance.decision}
-            </Badge>
-            {a.governance.reasons && a.governance.reasons.length > 0 && (
-              <span className="text-sm text-text-muted">
-                — {a.governance.reasons.join("; ")}
-              </span>
-            )}
-          </div>
+      {a && (
+        <div className="mt-4">
+          <EnterprisePanel
+            title="Governance"
+            description="Blacklist or isolate this artifact to stop it being served further."
+            unlocked={entitlements.data?.artifact_governance}
+            loading={entitlements.isLoading}
+            upsell="Upgrade to block or quarantine individual artifacts."
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-text-muted">Status:</span>
+              <Badge variant={GOVERNANCE_BADGE_VARIANT[a.governance.decision]}>
+                {a.governance.decision}
+              </Badge>
+              {a.governance.reasons && a.governance.reasons.length > 0 && (
+                <span className="text-sm text-text-muted">
+                  — {a.governance.reasons.join("; ")}
+                </span>
+              )}
+            </div>
 
-          {a.governance.decision === "allow" ? (
-            <div className="mt-3 flex flex-wrap items-end gap-2">
-              <div className="min-w-[200px] flex-1">
-                <Label htmlFor="governance-reason" className="text-xs">
-                  Reason
-                </Label>
-                <Input
-                  id="governance-reason"
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Why is this being flagged?"
+            {a.governance.decision === "allow" ? (
+              <div className="mt-3 flex flex-wrap items-end gap-2">
+                <div className="min-w-[200px] flex-1">
+                  <Label htmlFor="governance-reason" className="text-xs">
+                    Reason
+                  </Label>
+                  <Input
+                    id="governance-reason"
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="Why is this being flagged?"
+                  />
+                </div>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={setOverride.isPending}
+                  onClick={() => applyDecision("block")}
+                >
+                  Blacklist
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={setOverride.isPending}
+                  onClick={() => applyDecision("quarantine")}
+                >
+                  Isolate
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-3">
+                <ConfirmDeleteDialog
+                  trigger={
+                    <Button variant="outline" size="sm">
+                      Clear override
+                    </Button>
+                  }
+                  title="Clear governance override"
+                  description={`This allows ${a.name} v${a.version} to be served again.`}
+                  confirmLabel="Clear"
+                  pending={clearOverride.isPending}
+                  onConfirm={() =>
+                    clearOverride.mutate(
+                      { ecosystem: params.ecosystem, name: params.name, version: selected.version },
+                      {
+                        onSuccess: () => toast.success("Governance override cleared"),
+                        onError: (err) =>
+                          toast.error(`Couldn't clear override: ${(err as Error).message}`),
+                      },
+                    )
+                  }
                 />
               </div>
-              <Button
-                variant="destructive"
-                size="sm"
-                disabled={setOverride.isPending}
-                onClick={() => applyDecision("block")}
-              >
-                Blacklist
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={setOverride.isPending}
-                onClick={() => applyDecision("quarantine")}
-              >
-                Isolate
-              </Button>
-            </div>
-          ) : (
-            <div className="mt-3">
-              <ConfirmDeleteDialog
-                trigger={
-                  <Button variant="outline" size="sm">
-                    Clear override
-                  </Button>
-                }
-                title="Clear governance override"
-                description={`This allows ${a.name} v${a.version} to be served again.`}
-                confirmLabel="Clear"
-                pending={clearOverride.isPending}
-                onConfirm={() =>
-                  clearOverride.mutate(
-                    { ecosystem: params.ecosystem, name: params.name, version: selected.version },
-                    {
-                      onSuccess: () => toast.success("Governance override cleared"),
-                      onError: (err) =>
-                        toast.error(`Couldn't clear override: ${(err as Error).message}`),
-                    },
-                  )
-                }
-              />
-            </div>
-          )}
-        </EnterprisePanel>
-      </div>
+            )}
+          </EnterprisePanel>
+        </div>
+      )}
     </div>
   );
 }
