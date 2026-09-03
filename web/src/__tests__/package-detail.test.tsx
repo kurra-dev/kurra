@@ -7,6 +7,7 @@ import {
   rowsForVersion,
   platformLabel,
   versionLabel,
+  displayPath,
 } from "@/screens/package-detail";
 import { renderWithProviders } from "@/test/render";
 import type { ArtifactSummary } from "@/lib/types";
@@ -273,6 +274,20 @@ describe("PackageDetail", () => {
 
     it("platformLabel falls back to the raw path when it has no filename-like segment", () => {
       expect(platformLabel({ ...older, platform: "", path: "" })).toBe("(unspecified)");
+    });
+  });
+
+  describe("displayPath", () => {
+    it("strips a leading http(s):// scheme from a raw upstream URL (Terraform's Path)", () => {
+      expect(displayPath("https://releases.hashicorp.com/terraform-provider-random/3.9.0/terraform-provider-random_3.9.0_darwin_amd64.zip")).toBe(
+        "releases.hashicorp.com/terraform-provider-random/3.9.0/terraform-provider-random_3.9.0_darwin_amd64.zip",
+      );
+      expect(displayPath("http://example.com/x.zip")).toBe("example.com/x.zip");
+    });
+
+    it("leaves a schemeless path untouched (every other ecosystem's Path — a filename, a digest)", () => {
+      expect(displayPath("left-pad-1.3.0.tgz")).toBe("left-pad-1.3.0.tgz");
+      expect(displayPath("manifests/sha256:aaaa")).toBe("manifests/sha256:aaaa");
     });
   });
 

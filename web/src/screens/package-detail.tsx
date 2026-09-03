@@ -139,6 +139,18 @@ export function platformLabel(v: ArtifactSummary): string {
   return segments[segments.length - 1] || v.path || "(unspecified)";
 }
 
+// displayPath strips a leading "http://"/"https://" for the Metadata
+// card's Path field. Terraform's Path is the full opaque upstream
+// download URL (see registry.Artifact.Path's doc) — the scheme is dead
+// weight for a human scanning the field, and every other ecosystem's
+// Path (a filename, a manifest/blob digest) never had one to strip
+// anyway. Display-only: the underlying path value used for version
+// selection/lookup (selectionKey, groupKey, the artifact query itself)
+// is never touched.
+export function displayPath(path: string): string {
+  return path.replace(/^https?:\/\//, "");
+}
+
 // versionLabel is what the Version selector displays — the real version
 // when there is one, never a blank string.
 export function versionLabel(v: ArtifactSummary): string {
@@ -354,7 +366,7 @@ export function PackageDetail({
                 Terraform provider archive URL). */}
             <div className="col-span-2">
               <dt className="text-text-muted">Path</dt>
-              <dd className="break-all font-mono text-xs">{a.path || "(none)"}</dd>
+              <dd className="break-all font-mono text-xs">{a.path ? displayPath(a.path) : "(none)"}</dd>
             </div>
             <div>
               <dt className="text-text-muted">Size</dt>
