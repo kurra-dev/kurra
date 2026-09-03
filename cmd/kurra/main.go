@@ -63,7 +63,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/pypi"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/storage"
-	"github.com/kurra-dev/kurra/internal/storage/localfs"
 	storages3 "github.com/kurra-dev/kurra/internal/storage/s3"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
@@ -141,46 +140,35 @@ func main() {
 		log.Fatalf("migrate database: %v", err)
 	}
 
-	// The deployment-default blob store: S3-compatible (local minio, or a
-	// single self-hosted bucket) if KURRA_S3_BUCKET is set, localfs
-	// otherwise — unchanged from before storage/s3 existed. A tenant with
-	// their own bucket configured (see internal/bucket) uses that
-	// instead, resolved per request; this is only what's used when a
-	// tenant hasn't configured one, or as the whole deployment's blob
-	// store when no tenant buckets exist at all (the self-hosted/VPC
-	// case — see the product scope doc's portability commitment).
-	var store storage.Store
-	var defaultStorageInfo api.DefaultStorageInfo
-	if cfg.S3Bucket != "" {
-		s3Store, err := storages3.New(ctx, storages3.Config{
-			Bucket:          cfg.S3Bucket,
-			Region:          cfg.S3Region,
-			Endpoint:        cfg.S3Endpoint,
-			ForcePathStyle:  cfg.S3ForcePathStyle,
-			AccessKeyID:     cfg.S3AccessKeyID,
-			SecretAccessKey: cfg.S3SecretAccessKey,
-			PresignTTL:      cfg.S3PresignTTL,
-		})
-		if err != nil {
-			log.Fatalf("init S3 storage: %v", err)
-		}
-		store = s3Store
-		defaultStorageInfo = api.DefaultStorageInfo{Kind: "s3", Bucket: cfg.S3Bucket, Endpoint: cfg.S3Endpoint, Region: cfg.S3Region}
-		slog.Info("blob storage is S3-compatible", "bucket", cfg.S3Bucket, "endpoint", cfg.S3Endpoint)
-	} else {
-		localStore, err := localfs.New(cfg.StorageRoot)
-		if err != nil {
-			log.Fatalf("init storage: %v", err)
-		}
-		store = localStore
-		defaultStorageInfo = api.DefaultStorageInfo{Kind: "local"}
+	// The deployment-default blob store: always S3-compatible (local
+	// minio, or a single self-hosted bucket) — KURRA_S3_BUCKET is
+	// required. A tenant with their own bucket configured (see
+	// internal/bucket) uses that instead, resolved per request; this is
+	// only what's used when a tenant hasn't configured one, or as the
+	// whole deployment's blob store when no tenant buckets exist at all
+	// (the self-hosted/VPC case — see the product scope doc's portability
+	// commitment).
+	if cfg.S3Bucket == "" {
+		log.Fatalf("KURRA_S3_BUCKET is required — kurra has no local-disk storage backend")
 	}
-	// Wraps whichever backend was just chosen, via the Store interface
-	// boundary — covers both without touching storage/s3 or
-	// storage/localfs. Only the shared default store; a tenant's own
-	// STS-resolved bucket (internal/bucket) is not instrumented in this
-	// pass — see the architecture doc.
-	store = storage.NewInstrumentedStore(store, providers.TracerProvider, providers.MeterProvider)
+	s3Store, err := storages3.New(ctx, storages3.Config{
+		Bucket:          cfg.S3Bucket,
+		Region:          cfg.S3Region,
+		Endpoint:        cfg.S3Endpoint,
+		ForcePathStyle:  cfg.S3ForcePathStyle,
+		AccessKeyID:     cfg.S3AccessKeyID,
+		SecretAccessKey: cfg.S3SecretAccessKey,
+		PresignTTL:      cfg.S3PresignTTL,
+	})
+	if err != nil {
+		log.Fatalf("init S3 storage: %v", err)
+	}
+	defaultStorageInfo := api.DefaultStorageInfo{Kind: "s3", Bucket: cfg.S3Bucket, Endpoint: cfg.S3Endpoint, Region: cfg.S3Region}
+	slog.Info("blob storage is S3-compatible", "bucket", cfg.S3Bucket, "endpoint", cfg.S3Endpoint)
+	// Wraps the store via the Store interface boundary. Only the shared
+	// default store; a tenant's own STS-resolved bucket (internal/bucket)
+	// is not instrumented in this pass — see the architecture doc.
+	store := storage.NewInstrumentedStore(s3Store, providers.TracerProvider, providers.MeterProvider)
 
 	reg := registry.NewManager()
 	reg.Register(npm.New())

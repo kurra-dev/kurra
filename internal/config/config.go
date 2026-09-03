@@ -13,9 +13,6 @@ type Config struct {
 	// Addr is the host:port the HTTP API listens on.
 	Addr string
 
-	// StorageRoot is the local blob store's root directory.
-	StorageRoot string
-
 	// Environment is a free-form deployment label (e.g. "dev", "staging",
 	// "prod") surfaced in logs and health checks.
 	Environment string
@@ -94,14 +91,14 @@ type Config struct {
 	// the enterprise build rather than through this struct — see
 	// the architecture doc's "Extending kurra" section.
 
-	// S3* configure the deployment-default blob store as S3-compatible
-	// (internal/storage/s3) instead of localfs — local minio, or a
-	// single self-hosted bucket. S3Bucket empty (the default) keeps
-	// using localfs at StorageRoot, unchanged from before this existed.
-	// S3AccessKeyID/S3SecretAccessKey empty means the AWS SDK's own
-	// default credential chain rather than static credentials — leave
-	// them unset for anything but minio or a static-credential
-	// deployment. S3ForcePathStyle is required for minio.
+	// S3* configure the deployment-default blob store (internal/storage/s3)
+	// — local minio, or a single self-hosted bucket. S3Bucket is
+	// required: kurra has no local-disk storage backend, so cmd/kurra
+	// fails to start if it's unset. S3AccessKeyID/S3SecretAccessKey
+	// empty means the AWS SDK's own default credential chain rather than
+	// static credentials — leave them unset for anything but minio or a
+	// static-credential deployment. S3ForcePathStyle is required for
+	// minio.
 	S3Endpoint        string
 	S3Bucket          string
 	S3Region          string
@@ -229,7 +226,6 @@ type Config struct {
 func Load() Config {
 	return Config{
 		Addr:          getEnv("KURRA_ADDR", ":8080"),
-		StorageRoot:   getEnv("KURRA_STORAGE_ROOT", "./data"),
 		Environment:   getEnv("KURRA_ENV", "dev"),
 		DatabaseURL:   getEnv("KURRA_DATABASE_URL", "postgres://kurra:kurra@localhost:5432/kurra?sslmode=disable"),
 		TLSCertFile:   getEnv("KURRA_TLS_CERT_FILE", ""),

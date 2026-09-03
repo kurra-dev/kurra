@@ -77,8 +77,8 @@ type artifactDetail struct {
 // for an artifact the catalog knows about (see lookupArtifactHandler's
 // identical 404 for one it doesn't). Status "ok" carries a presigned GET
 // URL and its expiry; "not_available" means the tenant's resolved
-// storage backend can't presign (localfs, or no S3-compatible bucket
-// configured — see storage.Presigner's doc) or the blob has been evicted
+// storage backend can't presign (no S3-compatible bucket configured —
+// see storage.Presigner's doc) or the blob has been evicted
 // from storage since it was catalogued, with Reason saying which. Modeled
 // on notAvailable above rather than a 4xx/5xx: an existing resource with
 // one currently-unavailable capability, not a request/server error.

@@ -191,31 +191,23 @@ export function BucketScreen() {
               <dl className="grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <dt className="text-text-muted">Kind</dt>
-                  <dd className="font-mono">
-                    {defaultStorage.data.kind === "s3"
-                      ? "S3-compatible"
-                      : "Local filesystem"}
+                  <dd className="font-mono">S3-compatible</dd>
+                </div>
+                <div>
+                  <dt className="text-text-muted">Bucket</dt>
+                  <dd className="font-mono">{defaultStorage.data.bucket}</dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-text-muted">Endpoint</dt>
+                  <dd className="break-all font-mono text-xs">
+                    {defaultStorage.data.endpoint ||
+                      "Amazon S3 (no custom endpoint)"}
                   </dd>
                 </div>
-                {defaultStorage.data.kind === "s3" && (
-                  <>
-                    <div>
-                      <dt className="text-text-muted">Bucket</dt>
-                      <dd className="font-mono">{defaultStorage.data.bucket}</dd>
-                    </div>
-                    <div className="col-span-2">
-                      <dt className="text-text-muted">Endpoint</dt>
-                      <dd className="break-all font-mono text-xs">
-                        {defaultStorage.data.endpoint ||
-                          "Amazon S3 (no custom endpoint)"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-text-muted">Region</dt>
-                      <dd className="font-mono">{defaultStorage.data.region}</dd>
-                    </div>
-                  </>
-                )}
+                <div>
+                  <dt className="text-text-muted">Region</dt>
+                  <dd className="font-mono">{defaultStorage.data.region}</dd>
+                </div>
               </dl>
             </Card>
           )}

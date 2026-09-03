@@ -13,11 +13,12 @@ import (
 )
 
 // maxCacheKeySegment bounds how long CacheKey lets Path stand as its own
-// (final) storage-key segment before hashing it down instead. Storage
-// backends built on a real filesystem (localfs) use each "/"-separated
-// segment of the returned key as one path component, and most filesystems
-// cap a single component at 255 bytes — Path is the one field an adapter
-// fills in with arbitrary upstream-derived content (a signed token, an
+// (final) storage-key segment before hashing it down instead. A
+// filesystem-backed S3-compatible backend (minio) stores each
+// "/"-separated segment of the returned key as one path component on
+// disk, and most filesystems cap a single component at 255 bytes — Path
+// is the one field an adapter fills in with arbitrary upstream-derived
+// content (a signed token, an
 // oddly long filename, ...), so it's the one that needs a safety valve.
 // Content-addressed either way; this only ever changes the on-disk name,
 // never correctness. See internal/registry/terraform's package doc for
@@ -69,8 +70,8 @@ type Artifact struct {
 // canonical URI (and therefore its SigV4 signature) covers, which a real
 // S3-compatible backend can reject outright — confirmed against minio, a
 // HeadObject on such a key 400s instead of the plain 404 a merely-uncached
-// key should produce. localfs never surfaced this: a POSIX path silently
-// collapses "//" like a single "/", so it went unnoticed until a real
+// key should produce. A plain POSIX path silently collapses "//" like a
+// single "/", which is why this went unnoticed until a real
 // S3-compatible backend (deploy/docker-compose.dev.yml's dev-up stack)
 // actually cached something through it.
 //

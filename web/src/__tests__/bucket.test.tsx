@@ -6,9 +6,9 @@ import { renderWithProviders } from "@/test/render";
 
 // Regression coverage for a real transparency gap: nothing surfaced the
 // deployment's own default blob store to the console before — only a
-// startup log line — so once dev-up started using minio instead of
-// localfs (see deploy/docker-compose.dev.yml), an admin looking at the
-// Bucket screen had no way to tell it had actually happened.
+// startup log line — so an admin looking at the Bucket screen had no way
+// to tell which bucket/endpoint (see deploy/docker-compose.dev.yml) was
+// actually in use.
 function stubFetch(bucketStatus: number, defaultStorage: unknown) {
   vi.stubGlobal(
     "fetch",
@@ -61,20 +61,5 @@ describe("BucketScreen", () => {
       screen.getByText("http://host.docker.internal:9000"),
     ).toBeInTheDocument();
     expect(screen.getByText("us-east-1")).toBeInTheDocument();
-  });
-
-  it("shows local filesystem, with no bucket/endpoint/region fields, when storage is local", async () => {
-    stubFetch(404, { kind: "local" });
-
-    renderWithProviders(<BucketScreen />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Local filesystem")).toBeInTheDocument();
-    });
-    // "Bucket"/"Region" also appear as the form's own field labels — the
-    // s3-only fields render only inside the default-storage info card,
-    // which local storage has nothing to put there but "Kind".
-    expect(screen.queryByText("kurra-dev")).not.toBeInTheDocument();
-    expect(screen.queryByText("Amazon S3 (no custom endpoint)")).not.toBeInTheDocument();
   });
 });

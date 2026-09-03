@@ -18,7 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage"
-	"github.com/kurra-dev/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
 	"github.com/kurra-dev/kurra/internal/usage"
@@ -324,10 +324,7 @@ func (f *fakeUpstreamStore) DeleteUpstream(ctx context.Context, tenantID, id str
 
 func newOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore, *fakeOCIUsageStore) {
 	t.Helper()
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 	reg := registry.NewManager()
 	usageStore := &fakeOCIUsageStore{}
 	upstreams := newFakeUpstreamStore()

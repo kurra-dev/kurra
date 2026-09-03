@@ -131,10 +131,10 @@ export interface Bucket {
 }
 
 // DefaultStorageInfo — the deployment's own default blob store, what a
-// tenant with no bucket of their own falls back to. bucket/endpoint/
-// region are only present when kind is "s3".
+// tenant with no bucket of their own falls back to. kind is always "s3"
+// — kurra has no other storage backend.
 export interface DefaultStorageInfo {
-  kind: "s3" | "local";
+  kind: "s3";
   bucket?: string;
   endpoint?: string;
   region?: string;

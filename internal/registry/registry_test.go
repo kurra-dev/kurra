@@ -24,12 +24,11 @@ func TestArtifactCacheKey_WithUpstreamID(t *testing.T) {
 // TestArtifactCacheKey_EmptyVersionOmitted is a regression test: every
 // real OCI artifact (internal/api/oci.go) leaves Version unset — the
 // manifest tag/digest already lives in Path — which used to leave a
-// blank segment (a literal "//" in the key). Harmless on localfs, but a
-// real S3-compatible backend (minio, confirmed live against
+// blank segment (a literal "//" in the key). A real S3-compatible
+// backend (minio, confirmed live against
 // deploy/docker-compose.dev.yml's dev-up stack) 400s a HeadObject
 // against a "//"-containing path-style key instead of the plain 404 an
-// uncached key should produce, breaking every OCI pull the moment
-// storage is S3-backed rather than local.
+// uncached key should produce, breaking every OCI pull.
 func TestArtifactCacheKey_EmptyVersionOmitted(t *testing.T) {
 	art := Artifact{Ecosystem: "docker", UpstreamID: "up1", Name: "library/alpine", Path: "manifests/sha256:aaaa"}
 	want := "docker/up1/library/alpine/manifests/sha256:aaaa"
@@ -68,9 +67,9 @@ func TestArtifactCacheKey_URLPathSlashesCollapsed(t *testing.T) {
 // TestArtifactCacheKey_LongPathIsHashed is a regression test: a real
 // `terraform init` against a signed archive token (tenant +
 // expiry + upstream URL, all base64url-encoded) produced a Path over
-// APFS's 255-byte path-component limit, and localfs.Store.Put failed with
-// "file name too long". CacheKey must never hand storage a segment long
-// enough to hit that.
+// a filesystem-backed S3-compatible backend's 255-byte path-component
+// limit, failing with "file name too long". CacheKey must never hand
+// storage a segment long enough to hit that.
 func TestArtifactCacheKey_LongPathIsHashed(t *testing.T) {
 	longPath := strings.Repeat("a", maxCacheKeySegment+50)
 	art := Artifact{Ecosystem: "terraform", Name: "providers/hashicorp/random", Version: "3.7.2", Path: longPath}

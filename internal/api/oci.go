@@ -403,10 +403,9 @@ func OCIRequirePush(c *gin.Context) bool {
 
 // ociBlobGetHandler serves a blob GET: redirected (307) to a presigned URL
 // when the resolved store supports presigning (a tenant's own bucket, or
-// an operator-configured default S3/minio backend), proxied fully through
-// kurra otherwise (localfs, or a tenant with no bucket configured) —
-// this is the actual mechanism behind kurra not wanting to be
-// financially responsible for a customer's blob egress. See
+// the operator-configured default S3/minio backend), proxied fully through
+// kurra otherwise — this is the actual mechanism behind kurra not wanting
+// to be financially responsible for a customer's blob egress. See
 // the architecture doc. Manifests are deliberately never presigned — see
 // the OCIKindManifests case's comment.
 func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath, adapter registry.Adapter) {
@@ -477,10 +476,10 @@ func OCIUploadFinalizeHandler(c *gin.Context, deps Deps, ecosystem, upstreamID s
 		return
 	}
 
-	// Fallback: no presigning store (localfs, or a tenant with no
-	// bucket) — kurra reads the body itself, verifying the digest as
-	// it goes (free: these bytes are already being read fully into the
-	// process), same posture as cache.Gateway.populate.
+	// Fallback: no presigning store — kurra reads the body itself,
+	// verifying the digest as it goes (free: these bytes are already
+	// being read fully into the process), same posture as
+	// cache.Gateway.populate.
 	h := sha256.New()
 	if _, err := deps.Gateway.PutDirect(c.Request.Context(), principal, art, io.TeeReader(c.Request.Body, h)); err != nil {
 		c.String(http.StatusInternalServerError, "upload failed")

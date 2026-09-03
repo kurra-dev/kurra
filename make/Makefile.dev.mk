@@ -88,7 +88,7 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	@echo ""
 	@echo "  Web UI: https://localhost:8080/dashboard/ (self-signed cert — trust it via 'make setup-dev' first)"
 	@echo ""
-	@echo "  Blob storage is minio, not localfs — console: http://localhost:9001 (kurra/kurra123),"
+	@echo "  Blob storage is minio — console: http://localhost:9001 (kurra/kurra123),"
 	@echo "  bucket: kurra-dev. A cached artifact (any ecosystem, not just OCI) lands there."
 	@echo ""
 	@echo "  cd tests/terraform && terraform login localhost:8080"

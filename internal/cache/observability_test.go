@@ -12,7 +12,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
 )
 
 // sumDataPoints returns the int64 Sum data points for the named metric, if
@@ -43,10 +43,7 @@ func attrString(dp metricdata.DataPoint[int64], key string) (string, bool) {
 }
 
 func TestGateway_RecordsCacheHitMissMetrics(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
@@ -102,10 +99,7 @@ func TestGateway_RecordsCacheHitMissMetrics(t *testing.T) {
 }
 
 func TestGateway_PopulateSpanLinksTriggeringCaller(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	recorder := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))

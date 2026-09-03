@@ -17,7 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -380,12 +380,9 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("not_available when the resolved store can't presign (e.g. localfs)", func(t *testing.T) {
+	t.Run("not_available when the resolved store can't presign (e.g. memstore)", func(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
-		store, err := localfs.New(t.TempDir())
-		if err != nil {
-			t.Fatalf("localfs.New: %v", err)
-		}
+		store := memstore.New()
 		key := "t1/" + registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz"}.CacheKey()
 		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
 			t.Fatalf("seed store: %v", err)

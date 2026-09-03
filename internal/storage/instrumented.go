@@ -17,8 +17,9 @@ import (
 // next also implements Presigner, the returned Store does too (each
 // PresignGet/PresignPut call spanned the same way) — the standard
 // optional-interface-passthrough idiom, so a storage/s3-backed deployment
-// keeps exposing Presigner exactly as before and a storage/localfs-backed
-// one correctly doesn't. See the architecture doc.
+// keeps exposing Presigner exactly as before and a backend with no
+// meaningful notion of a signed URL correctly doesn't. See
+// the architecture doc.
 //
 // tp/mp are never nil in practice — cmd/kurra always passes
 // internal/observability.Providers's fields, which are genuine no-ops when

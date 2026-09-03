@@ -131,10 +131,10 @@ func getBucketHandler(deps Deps) gin.HandlerFunc {
 // only makes them visible in the console too, instead of only in
 // kurra's own startup log line ("blob storage is S3-compatible").
 type DefaultStorageInfo struct {
-	Kind     string `json:"kind"`               // "s3" or "local"
-	Bucket   string `json:"bucket,omitempty"`   // s3 only
-	Endpoint string `json:"endpoint,omitempty"` // s3 only; empty means real AWS, not a custom/minio endpoint
-	Region   string `json:"region,omitempty"`   // s3 only
+	Kind     string `json:"kind"` // always "s3" — kurra has no other storage backend
+	Bucket   string `json:"bucket,omitempty"`
+	Endpoint string `json:"endpoint,omitempty"` // empty means real AWS, not a custom/minio endpoint
+	Region   string `json:"region,omitempty"`
 }
 
 // getDefaultStorageHandler reports the deployment's own default blob
@@ -143,7 +143,7 @@ type DefaultStorageInfo struct {
 // authenticated principal can see, not a tenant resource gated by role.
 //
 // @Summary		Get the deployment's default blob store
-// @Description	No secrets — bucket/endpoint/region only (s3), or just "local" (localfs). Every authenticated principal can see this, any role — it's deployment-wide config, not a tenant resource.
+// @Description	No secrets — bucket/endpoint/region only. Every authenticated principal can see this, any role — it's deployment-wide config, not a tenant resource.
 // @Tags			admin
 // @Security		BearerAuth
 // @Success		200	{object}	DefaultStorageInfo

@@ -530,7 +530,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "No secrets — bucket/endpoint/region only (s3), or just \"local\" (localfs). Every authenticated principal can see this, any role — it's deployment-wide config, not a tenant resource.",
+                "description": "No secrets — bucket/endpoint/region only. Every authenticated principal can see this, any role — it's deployment-wide config, not a tenant resource.",
                 "tags": [
                     "admin"
                 ],
@@ -1633,6 +1633,143 @@
                         "description": "internal_error",
                         "schema": {
                             "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/oci-images/manifest": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's Layers panel — the config/layer/child-manifest breakdown of one manifest digest, recorded the last time kurra actually saw that manifest's bytes (a tag-addressed pull, a digest-addressed pull, or a push). Empty (not 404) for a digest kurra has never seen.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get one manifest's structure",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Ecosystem",
+                        "name": "ecosystem",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Repository name",
+                        "name": "name",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Manifest digest (sha256:\u003chex\u003e)",
+                        "name": "digest",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/internal_api.ociManifestEntrySummary"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: missing ecosystem/name/digest",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/oci-images/tags": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's Version selector for a docker/helm repo — the tag a user actually pulled, not the raw manifest/blob digests internal/api/artifacts.go's /artifacts/versions returns for every other ecosystem. Most-recently-resolved first. Empty (not 404) for a repo that's only ever been pulled by explicit digest, or for any non-OCI ecosystem.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List one OCI repo's known tags",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Ecosystem",
+                        "name": "ecosystem",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Repository name",
+                        "name": "name",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/internal_api.ociTagSummary"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: missing ecosystem/name",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     }
                 }
@@ -4509,19 +4646,17 @@
             "type": "object",
             "properties": {
                 "bucket": {
-                    "description": "s3 only",
                     "type": "string"
                 },
                 "endpoint": {
-                    "description": "s3 only; empty means real AWS, not a custom/minio endpoint",
+                    "description": "empty means real AWS, not a custom/minio endpoint",
                     "type": "string"
                 },
                 "kind": {
-                    "description": "\"s3\" or \"local\"",
+                    "description": "always \"s3\" — kurra has no other storage backend",
                     "type": "string"
                 },
                 "region": {
-                    "description": "s3 only",
                     "type": "string"
                 }
             }
@@ -4858,6 +4993,46 @@
                     "type": "string"
                 },
                 "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.ociManifestEntrySummary": {
+            "type": "object",
+            "properties": {
+                "digest": {
+                    "type": "string"
+                },
+                "media_type": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string"
+                },
+                "position": {
+                    "type": "integer"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "size_bytes": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_api.ociTagSummary": {
+            "type": "object",
+            "properties": {
+                "manifest_digest": {
+                    "type": "string"
+                },
+                "media_type": {
+                    "type": "string"
+                },
+                "resolved_at": {
+                    "type": "string"
+                },
+                "tag": {
                     "type": "string"
                 }
             }

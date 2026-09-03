@@ -51,8 +51,7 @@ func (g *Gateway) PresignPut(ctx context.Context, principal auth.Principal, art 
 
 // PutDirect writes r to storage under art's key for principal's tenant,
 // bypassing the upstream-fetch path — used when the resolved store can't
-// presign (localfs, or a tenant with no bucket) and kurra must accept
-// an upload body itself.
+// presign and kurra must accept an upload body itself.
 func (g *Gateway) PutDirect(ctx context.Context, principal auth.Principal, art registry.Artifact, r io.Reader) (int64, error) {
 	store := g.storageFor(ctx, principal.TenantID)
 	key := storageKey(principal, art)

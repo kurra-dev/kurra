@@ -13,7 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
-	"github.com/kurra-dev/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
 )
 
 // fakeUsageStore, withTestPrincipal, and newTestContext are defined in
@@ -169,10 +169,7 @@ func TestTerraformProviderArchiveHandler_CachedThroughGateway(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}, RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter()}
 	handler := terraformProviderArchiveHandler(deps)
@@ -231,10 +228,7 @@ func TestTerraformProviderArchiveHandler_IndependentTokensShareCache(t *testing.
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}, RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter()}
 	handler := terraformProviderArchiveHandler(deps)
@@ -396,10 +390,7 @@ func TestTerraformModuleArchiveHandler_CachedThroughGateway(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}, RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter()}
 	handler := terraformModuleArchiveHandler(deps)

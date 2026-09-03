@@ -5,11 +5,9 @@
 # mounts below. Not for production use.
 #
 # minio backs internal/db and internal/storage/s3's own integration
-# tests *and* is kurra's actual blob store here (KURRA_S3_* below,
-# on the kurra service) — not localfs, so a cached OCI blob/manifest
-# really lands in minio, the same shape a real S3 bucket deployment
-# would use, rather than the container's own (ephemeral, unmounted)
-# filesystem.
+# tests *and* is kurra's actual blob store here (KURRA_S3_* below, on the
+# kurra service) — the same shape a real S3 bucket deployment would use;
+# kurra has no local-disk storage backend.
 services:
   postgres:
     image: postgres:16
@@ -125,7 +123,7 @@ services:
       # container hostname, not localhost) — see `make dev-otel` and
       # Config.TracingEnabled's doc comment.
       #
-      # Blob storage: minio, not localfs — see cmd/kurra/main.go's
+      # Blob storage: minio — required, see cmd/kurra/main.go's
       # cfg.S3Bucket check. host.docker.internal, not the compose
       # service name "minio": Config.S3Endpoint is the one host used
       # both for kurra's own direct S3 calls (made from inside this

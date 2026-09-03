@@ -13,7 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage"
-	"github.com/kurra-dev/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
 )
 
 // fakeBucketResolver is a minimal in-memory BucketResolver for tests.
@@ -97,10 +97,7 @@ var (
 
 func newTestGateway(t *testing.T) *Gateway {
 	t.Helper()
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 	adapter := &fakeAdapter{name: "npm", body: "tarball-bytes"}
 	reg := registry.NewManager()
 	reg.Register(adapter)
@@ -204,7 +201,7 @@ func TestGatewayPresignGet_ReturnsURLWhenCachedAndPresignerSupported(t *testing.
 }
 
 func TestGatewayPresignGet_FalseWhenStoreDoesNotPresign(t *testing.T) {
-	gw := newTestGateway(t) // Gateway.Storage is localfs — doesn't implement storage.Presigner
+	gw := newTestGateway(t) // Gateway.Storage is memstore — doesn't implement storage.Presigner
 
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
@@ -218,7 +215,7 @@ func TestGatewayPresignGet_FalseWhenStoreDoesNotPresign(t *testing.T) {
 		t.Fatalf("PresignGet: %v", err)
 	}
 	if ok {
-		t.Fatal("expected ok=false — localfs doesn't implement storage.Presigner")
+		t.Fatal("expected ok=false — memstore doesn't implement storage.Presigner")
 	}
 }
 

@@ -12,7 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registry"
 	mavenreg "github.com/kurra-dev/kurra/internal/registry/maven"
-	"github.com/kurra-dev/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
@@ -145,10 +145,7 @@ func TestMavenHandler_ArtifactCachedThroughGateway(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}}
 	handler := mavenHandler(deps)

@@ -31,9 +31,9 @@ type Store interface {
 // bytes through kurra itself — e.g. S3's presigned GET/PUT. Optional:
 // callers feature-detect it via a type assertion (see
 // cache.Gateway.PresignGet/PresignPut and internal/api/oci.go) rather
-// than it being part of Store itself, so storage/localfs — which has no
-// meaningful notion of a signed URL — stays a fully valid, unmodified
-// Store. See the architecture doc.
+// than it being part of Store itself, so a Store with no meaningful
+// notion of a signed URL stays a fully valid, unmodified Store. See
+// the architecture doc.
 type Presigner interface {
 	// PresignGet returns a URL a client can GET key from directly within
 	// ttl, bypassing kurra for the transfer. Does not check whether

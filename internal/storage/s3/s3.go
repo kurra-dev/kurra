@@ -148,8 +148,7 @@ func (c *countingReader) Read(p []byte) (int, error) {
 
 // Put implements storage.Store. S3's own atomicity — an object doesn't
 // exist under key until the (possibly multipart) upload completes — gives
-// the same "never observe a partial write" guarantee storage/localfs's
-// temp-file-rename trick provides by hand, for free.
+// a "never observe a partial write" guarantee for free.
 func (s *Store) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
 	cr := &countingReader{r: r}
 	_, err := s.uploader.Upload(ctx, &awss3.PutObjectInput{

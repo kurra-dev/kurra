@@ -13,7 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
-	"github.com/kurra-dev/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
 )
 
 // doNpmRequest is a small generic httptest helper — no npm-publish
@@ -35,7 +35,7 @@ func TestResolveNpmAdapter_DefaultsToRegisteredPublicAdapter(t *testing.T) {
 	reg := registry.NewManager()
 	def := npm.New()
 	reg.Register(def)
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, mustLocalfsForTest(t))}
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New())}
 
 	adapter, base := resolveNpmAdapter(context.Background(), deps, "t1")
 	if adapter != def {
@@ -52,7 +52,7 @@ func TestResolveNpmAdapter_DefaultsToRegisteredPublicAdapter(t *testing.T) {
 func TestResolveNpmAdapter_UsesTenantConfiguredUpstream(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(npm.New())
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, mustLocalfsForTest(t))}
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New())}
 	deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{
 		npmUpstreamSettingsKey: "https://npm.mycompany.com/",
 	}}
@@ -101,7 +101,7 @@ func TestNpmMetadataGET_UsesTenantConfiguredUpstream(t *testing.T) {
 	reg.Register(npm.New())
 	deps := Deps{
 		Registry: reg,
-		Gateway:  cache.New(reg, mustLocalfsForTest(t)),
+		Gateway:  cache.New(reg, memstore.New()),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
 			principal:  auth.Principal{TenantID: "t1"},
@@ -125,13 +125,4 @@ func TestNpmMetadataGET_UsesTenantConfiguredUpstream(t *testing.T) {
 	if want := "http://example.com/npm/left-pad/-/left-pad-1.0.0.tgz"; tarball != want {
 		t.Fatalf("tarball = %q, want %q (rewritten relative to the tenant's own upstream, not registry.npmjs.org)", tarball, want)
 	}
-}
-
-func mustLocalfsForTest(t *testing.T) *localfs.Store {
-	t.Helper()
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
-	return store
 }

@@ -17,7 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/scan"
-	"github.com/kurra-dev/kurra/internal/storage/localfs"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
 )
 
 // fakeAdapter counts how many times it's asked to fetch, so tests can
@@ -191,10 +191,7 @@ func (a *slowAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.Read
 }
 
 func TestGatewayFetch_MissThenHit(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	adapter := &fakeAdapter{name: "npm", body: "tarball-bytes"}
 	reg := registry.NewManager()
@@ -238,10 +235,7 @@ func TestGatewayFetch_MissThenHit(t *testing.T) {
 }
 
 func TestGatewayFetch_UnknownEcosystem(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	gw := New(registry.NewManager(), store)
 	principal := auth.Principal{TenantID: "t1"}
@@ -253,10 +247,7 @@ func TestGatewayFetch_UnknownEcosystem(t *testing.T) {
 }
 
 func TestGatewayFetch_TenantsAreIsolated(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	adapter := &fakeAdapter{name: "npm", body: "tarball-bytes"}
 	reg := registry.NewManager()
@@ -282,10 +273,7 @@ func TestGatewayFetch_TenantsAreIsolated(t *testing.T) {
 // simultaneous requests for the same cold artifact must result in exactly
 // one upstream fetch, with every caller still getting the artifact back.
 func TestGatewayFetch_CoalescesConcurrentMisses(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	adapter := &blockingAdapter{name: "npm", body: "tarball-bytes", release: make(chan struct{})}
 	reg := registry.NewManager()
@@ -353,10 +341,7 @@ func TestGatewayFetch_CoalescesConcurrentMisses(t *testing.T) {
 // from the same upstream are throttled by WithUpstreamRateLimit, rather
 // than each firing off to upstream unbounded.
 func TestGatewayFetch_RateLimitsUpstream(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	adapter := &fakeAdapter{name: "npm", body: "x"}
 	reg := registry.NewManager()
@@ -395,10 +380,7 @@ func TestGatewayFetch_RateLimitsUpstream(t *testing.T) {
 // a shared ecosystem label ("docker"/"helm") across different tenants'
 // different real registries.
 func TestGatewayFetch_RateLimitsPerUpstreamHost(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	// Same Name() ("docker"), different real upstream hosts — must not
 	// share a rate-limit bucket.
@@ -430,10 +412,7 @@ func TestGatewayFetch_RateLimitsPerUpstreamHost(t *testing.T) {
 // configured credential is attached to the upstream fetch instead of
 // going anonymous, when the adapter supports it.
 func TestGatewayFetch_UsesConfiguredCredential(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	adapter := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "npm", body: "tarball-bytes"}}
 	reg := registry.NewManager()
@@ -467,10 +446,7 @@ func TestGatewayFetch_UsesConfiguredCredential(t *testing.T) {
 // successfully, anonymously — a missing credential must never fail the
 // request.
 func TestGatewayFetch_NoCredentialConfiguredFallsBackToAnonymous(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	adapter := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "npm", body: "tarball-bytes"}}
 	reg := registry.NewManager()
@@ -499,10 +475,7 @@ func TestGatewayFetch_NoCredentialConfiguredFallsBackToAnonymous(t *testing.T) {
 // Gateway.Credentials being configured doesn't break adapters that don't
 // implement registry.CredentialedAdapter at all.
 func TestGatewayFetch_NonCredentialedAdapterAlwaysAnonymous(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	adapter := &fakeAdapter{name: "terraform", body: "archive-bytes"}
 	reg := registry.NewManager()
@@ -531,10 +504,7 @@ func TestGatewayFetch_NonCredentialedAdapterAlwaysAnonymous(t *testing.T) {
 // artifacts differing only in UpstreamID (the OCI multi-upstream case)
 // get separate cache entries and separate credential lookups.
 func TestGatewayFetch_UpstreamIDScopesCacheKeyAndCredential(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	dockerHub := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "dockerhub-bytes"}}
 	ghcr := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "ghcr-bytes"}}
@@ -582,10 +552,7 @@ func TestGatewayFetch_UpstreamIDScopesCacheKeyAndCredential(t *testing.T) {
 // consults Gateway.Settings to pick a mode, while Fetch (the original,
 // unconditional entry point) ignores it entirely.
 func TestGatewayFetch_ModeResolvedFromSettings(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	adapter := &slowAdapter{name: "npm", release: make(chan struct{})}
 	close(adapter.release) // don't actually exercise streaming here, just which path ran
@@ -625,10 +592,7 @@ func TestGatewayFetch_ModeResolvedFromSettings(t *testing.T) {
 // before the upstream response — and so the background storage write —
 // has finished.
 func TestGatewayFetch_DirectModeStreamsBeforeStorageCompletes(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	adapter := &slowAdapter{name: "npm", release: make(chan struct{})}
 	reg := registry.NewManager()
@@ -674,10 +638,7 @@ func TestGatewayFetch_DirectModeStreamsBeforeStorageCompletes(t *testing.T) {
 // disconnect) never leaves a truncated entry that a later Fetch would
 // serve as if it were the complete artifact.
 func TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	adapter := &slowAdapter{name: "npm", release: make(chan struct{})}
 	reg := registry.NewManager()
@@ -735,10 +696,7 @@ func TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact(t *testing.T)
 // TestGatewayFetch_ScanPolicyGate_Allows checks that a clean scan result
 // still serves the artifact normally.
 func TestGatewayFetch_ScanPolicyGate_Allows(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	adapter := &fakeAdapter{name: "npm", body: "clean-bytes"}
 	reg := registry.NewManager()
@@ -765,10 +723,7 @@ func TestGatewayFetch_ScanPolicyGate_Allows(t *testing.T) {
 // other than Allow prevents the artifact from being served, and doesn't
 // leave it cached for a later request either.
 func TestGatewayFetch_ScanPolicyGate_Blocks(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	adapter := &fakeAdapter{name: "npm", body: "malicious-bytes"}
 	reg := registry.NewManager()
@@ -782,7 +737,7 @@ func TestGatewayFetch_ScanPolicyGate_Blocks(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
-	_, _, err = gw.Fetch(context.Background(), principal, art)
+	_, _, err := gw.Fetch(context.Background(), principal, art)
 	var blocked *ErrArtifactBlocked
 	if !errors.As(err, &blocked) {
 		t.Fatalf("expected an ErrArtifactBlocked, got %v", err)
@@ -800,10 +755,7 @@ func TestGatewayFetch_ScanPolicyGate_Blocks(t *testing.T) {
 // TestGatewayFetch_DirectModeIgnoresPolicyGate checks that FetchModeDirect
 // never consults Scanner/Policy — the documented tradeoff of that mode.
 func TestGatewayFetch_DirectModeIgnoresPolicyGate(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 
 	adapter := &fakeAdapter{name: "npm", body: "would-be-blocked"}
 	reg := registry.NewManager()
@@ -839,10 +791,7 @@ func dockerHubHeaders(remaining int, window time.Duration) http.Header {
 }
 
 func TestGatewayFetch_QuotaNilByDefaultIsANoOp(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 	adapter := &quotaReportingFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}, headers: dockerHubHeaders(50, time.Hour)}
 	reg := registry.NewManager()
 	reg.Register(adapter)
@@ -887,10 +836,7 @@ func (m *memQuota) Check(_ context.Context, key string) (UpstreamQuotaSnapshot, 
 func (m *memQuota) Observe(context.Context, string, http.Header) {}
 
 func TestGatewayFetch_QuotaExhaustedShortCircuitsBeforeUpstream(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 	adapter := &upstreamHostQuotaAdapter{
 		quotaReportingFakeAdapter: quotaReportingFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}},
 		host:                      "registry-1.docker.io",
@@ -907,7 +853,7 @@ func TestGatewayFetch_QuotaExhaustedShortCircuitsBeforeUpstream(t *testing.T) {
 	key := quotaKey("t1", "registry-1.docker.io")
 	quotaStore.set(key, UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 
-	_, _, err = gw.Fetch(context.Background(), principal, art)
+	_, _, err := gw.Fetch(context.Background(), principal, art)
 	var quotaErr *ErrUpstreamQuotaExhausted
 	if !errors.As(err, &quotaErr) {
 		t.Fatalf("Fetch error = %v, want *ErrUpstreamQuotaExhausted", err)
@@ -918,10 +864,7 @@ func TestGatewayFetch_QuotaExhaustedShortCircuitsBeforeUpstream(t *testing.T) {
 }
 
 func TestGatewayFetch_QuotaNotYetExhaustedDoesNotBlock(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 	adapter := &upstreamHostQuotaAdapter{
 		quotaReportingFakeAdapter: quotaReportingFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}},
 		host:                      "registry-1.docker.io",
@@ -948,10 +891,7 @@ func TestGatewayFetch_QuotaNotYetExhaustedDoesNotBlock(t *testing.T) {
 }
 
 func TestGatewayFetch_QuotaKeyedPerTenant(t *testing.T) {
-	store, err := localfs.New(t.TempDir())
-	if err != nil {
-		t.Fatalf("localfs.New: %v", err)
-	}
+	store := memstore.New()
 	adapter := &upstreamHostQuotaAdapter{
 		quotaReportingFakeAdapter: quotaReportingFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}},
 		host:                      "registry-1.docker.io",
@@ -966,7 +906,7 @@ func TestGatewayFetch_QuotaKeyedPerTenant(t *testing.T) {
 
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
 	// tenant-a is exhausted...
-	_, _, err = gw.Fetch(context.Background(), auth.Principal{TenantID: "tenant-a"}, art)
+	_, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "tenant-a"}, art)
 	var quotaErr *ErrUpstreamQuotaExhausted
 	if !errors.As(err, &quotaErr) {
 		t.Fatalf("tenant-a Fetch error = %v, want *ErrUpstreamQuotaExhausted", err)
