@@ -523,6 +523,28 @@
                 }
             }
         },
+        "/api/v1/storage": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "No secrets — bucket/endpoint/region only (s3), or just \"local\" (localfs). Every authenticated principal can see this, any role — it's deployment-wide config, not a tenant resource.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get the deployment's default blob store",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.DefaultStorageInfo"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/artifacts": {
             "get": {
                 "security": [
@@ -530,11 +552,11 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. Cursor-paginated — see contributing/api.md §9.",
+                "description": "Requires RoleReadOnly on tenant_id. One row per (ecosystem, name), not per version — see version_count. Cursor-paginated — see contributing/api.md §9.",
                 "tags": [
                     "admin"
                 ],
-                "summary": "Search cached artifacts",
+                "summary": "Search cached packages",
                 "parameters": [
                     {
                         "type": "string",
@@ -577,7 +599,7 @@
                                 "data": {
                                     "type": "array",
                                     "items": {
-                                        "$ref": "#/definitions/internal_api.artifactSummary"
+                                        "$ref": "#/definitions/internal_api.packageSummary"
                                     }
                                 },
                                 "meta": {
@@ -764,7 +786,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. ecosystem/name/version/path are query parameters, not path segments — an artifact's name/path can itself contain \"/\" (scoped npm names, Maven groupId:artifactId, arbitrary upstream paths), which a URL-encoded path segment can't carry reliably through net/http's router. See enterprise/upstreamaccess/routes.go's identical reasoning for CIDR.",
+                "description": "Requires RoleReadOnly on tenant_id. ecosystem/name/version/path are query parameters, not path segments — an artifact's name/path can itself contain \"/\" (scoped npm names, Maven groupId:artifactId, arbitrary upstream paths), which a URL-encoded path segment can't carry reliably through net/http's router. See enterprise/upstreamaccess/routes.go's identical reasoning for CIDR. version is optional — empty for npm/PyPI (whose version already lives in the Path filename) and docker/helm (no version concept at all, only a manifest/blob digest in Path) — see registry.Artifact.Version's doc; path is the one field guaranteed non-empty for every ecosystem, so it's required instead.",
                 "tags": [
                     "admin"
                 ],
@@ -793,16 +815,16 @@
                     },
                     {
                         "type": "string",
-                        "description": "Version",
+                        "description": "Version — omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)",
                         "name": "version",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
                     },
                     {
                         "type": "string",
                         "description": "Remaining upstream-specific path",
                         "name": "path",
-                        "in": "query"
+                        "in": "query",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -813,13 +835,93 @@
                         }
                     },
                     "400": {
-                        "description": "bad_request: missing ecosystem/name/version",
+                        "description": "bad_request: missing ecosystem/name/path",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "404": {
                         "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/artifacts/versions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's version selector — most-recently-cached first. Cursor-paginated — see contributing/api.md §9.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List one package's cached versions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Ecosystem",
+                        "name": "ecosystem",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Package name",
+                        "name": "name",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/internal_api.artifactSummary"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.listArtifactsMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: missing ecosystem/name",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
                         }
@@ -4402,6 +4504,27 @@
                 }
             }
         },
+        "internal_api.DefaultStorageInfo": {
+            "type": "object",
+            "properties": {
+                "bucket": {
+                    "description": "s3 only",
+                    "type": "string"
+                },
+                "endpoint": {
+                    "description": "s3 only; empty means real AWS, not a custom/minio endpoint",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "\"s3\" or \"local\"",
+                    "type": "string"
+                },
+                "region": {
+                    "description": "s3 only",
+                    "type": "string"
+                }
+            }
+        },
         "internal_api.FieldError": {
             "type": "object",
             "properties": {
@@ -4443,6 +4566,10 @@
                 "path": {
                     "type": "string"
                 },
+                "platform": {
+                    "description": "Platform is a human-readable OS/arch label (\"linux_amd64\") — see\nregistry.Artifact.Platform's doc. Omitted for every ecosystem but\nTerraform's provider archives, where more than one cached row can\nshare ecosystem/name/version and differ only by platform.",
+                    "type": "string"
+                },
                 "size_bytes": {
                     "type": "integer"
                 },
@@ -4473,6 +4600,10 @@
                     "type": "string"
                 },
                 "path": {
+                    "type": "string"
+                },
+                "platform": {
+                    "description": "Platform is a human-readable OS/arch label (\"linux_amd64\") — see\nregistry.Artifact.Platform's doc. Omitted for every ecosystem but\nTerraform's provider archives, where more than one cached row can\nshare ecosystem/name/version and differ only by platform.",
                     "type": "string"
                 },
                 "size_bytes": {
@@ -4724,6 +4855,26 @@
                 },
                 "status": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_api.packageSummary": {
+            "type": "object",
+            "properties": {
+                "download_count": {
+                    "type": "integer"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "last_accessed_at": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "version_count": {
+                    "type": "integer"
                 }
             }
         },

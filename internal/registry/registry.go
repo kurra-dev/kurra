@@ -7,9 +7,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"io"
 	"net/http"
+	"strings"
 )
 
 // maxCacheKeySegment bounds how long CacheKey lets Path stand as its own
@@ -33,7 +33,12 @@ type Artifact struct {
 	// Name is the package name (npm package, PyPI project, Maven
 	// groupId:artifactId, ...).
 	Name string
-	// Version is the package version being requested.
+	// Version is the package version being requested. Empty for
+	// ecosystems with no separate version concept: npm/PyPI (the version
+	// already lives in Path's filename) and docker/helm (Path carries a
+	// manifest/blob digest instead, with no version at all — see
+	// internal/api/oci.go). CacheKey omits an empty Version rather than
+	// leaving a blank segment.
 	Version string
 	// Path is the remaining upstream-specific path (filename, etc.).
 	Path string
@@ -45,19 +50,48 @@ type Artifact struct {
 	// row; used to scope both the cache key (see cache.storageKey) and
 	// credential.Store lookups to the right upstream.
 	UpstreamID string
+	// Platform is a human-readable OS/arch label ("linux_amd64"), set
+	// only by an adapter whose own protocol hands it a real, structured
+	// OS/arch dimension rather than an opaque Path a human would have to
+	// parse to find it — Terraform's provider download route is the only
+	// one that does today (internal/api/terraform.go's
+	// terraformProviderArchiveHandler, from the route's own {os}/{arch}
+	// path params). Empty for every other ecosystem. Purely descriptive:
+	// CacheKey doesn't need it, since Path (the full upstream URL, for
+	// Terraform) already makes each platform's row unique on its own —
+	// this only exists so a catalog reader doesn't have to guess a
+	// platform back out of that URL.
+	Platform string
 }
 
 // CacheKey returns the storage key an Artifact should be cached under.
+// An empty Version (docker/helm — see its doc) is omitted from the key
+// entirely rather than left as a blank segment: a literal "//" in an S3
+// object key changes what a path-style request's canonical URI (and
+// therefore its SigV4 signature) covers, which a real S3-compatible
+// backend can reject outright — confirmed against minio, a HeadObject
+// on such a key 400s instead of the plain 404 a merely-uncached key
+// should produce. localfs never surfaced this: a POSIX path silently
+// collapses "//" like a single "/", so it went unnoticed until a real
+// S3-compatible backend (deploy/docker-compose.dev.yml's dev-up stack)
+// actually cached something through it.
 func (a Artifact) CacheKey() string {
 	path := a.Path
 	if len(path) > maxCacheKeySegment {
 		sum := sha256.Sum256([]byte(path))
 		path = hex.EncodeToString(sum[:])
 	}
+	segments := make([]string, 0, 5)
+	segments = append(segments, a.Ecosystem)
 	if a.UpstreamID != "" {
-		return fmt.Sprintf("%s/%s/%s/%s/%s", a.Ecosystem, a.UpstreamID, a.Name, a.Version, path)
+		segments = append(segments, a.UpstreamID)
 	}
-	return fmt.Sprintf("%s/%s/%s/%s", a.Ecosystem, a.Name, a.Version, path)
+	segments = append(segments, a.Name)
+	if a.Version != "" {
+		segments = append(segments, a.Version)
+	}
+	segments = append(segments, path)
+	return strings.Join(segments, "/")
 }
 
 // Adapter fetches artifacts from a single upstream package ecosystem.
@@ -112,6 +146,22 @@ func ApplyCredential(req *http.Request, cred Credential) {
 type CredentialedAdapter interface {
 	Adapter
 	FetchWithCredential(ctx context.Context, a Artifact, cred Credential) (io.ReadCloser, error)
+}
+
+// ResponseFetchingAdapter is implemented by an adapter (internal/registry/
+// oci, so far) whose caller needs upstream's raw *http.Response — status
+// code and headers, not just a successful body — because it's relaying a
+// live, uncached route rather than populating the cache:
+// internal/api/oci.go's tags/list and tag-addressed manifest GET are both
+// mutable upstream state that can 404 or otherwise fail just as validly
+// as it can 200, and the caller needs to relay that (plus headers like
+// Docker-Content-Digest) verbatim rather than treat it as an error. Runs
+// the exact same challenge-response/credential flow as Fetch/
+// FetchWithCredential — cred nil for an anonymous fetch. The caller must
+// close the returned response's Body.
+type ResponseFetchingAdapter interface {
+	Adapter
+	FetchResponse(ctx context.Context, a Artifact, cred *Credential) (*http.Response, error)
 }
 
 // MetadataResult is MetadataAdapter.FetchMetadata's return value: either

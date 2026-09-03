@@ -17,10 +17,16 @@ var ErrNotFound = errors.New("catalog: not found")
 
 // Record is one cached artifact's catalog entry.
 type Record struct {
-	Ecosystem      string
-	Name           string
-	Version        string
-	Path           string
+	Ecosystem string
+	Name      string
+	Version   string
+	Path      string
+	// Platform is a human-readable OS/arch label ("linux_amd64") — see
+	// registry.Artifact.Platform's doc. Empty for every ecosystem but
+	// Terraform's provider archives; when non-empty, it's the real
+	// dimension distinguishing rows that otherwise share Ecosystem/Name/
+	// Version, not something derived from Path.
+	Platform       string
 	UpstreamID     string
 	SizeBytes      int64
 	SHA256         string
@@ -47,6 +53,26 @@ type Page struct {
 	HasMore    bool
 }
 
+// PackageSummary aggregates every cached version of one (ecosystem, name)
+// into a single row — the browse page groups by package, not by version,
+// so a package with thousands of cached versions still shows one row
+// (see ListVersions for the exploded per-version list a detail page's
+// version selector needs).
+type PackageSummary struct {
+	Ecosystem      string
+	Name           string
+	VersionCount   int64
+	LastAccessedAt time.Time
+	DownloadCount  int64
+}
+
+// PackagePage is one page of ListPackages's results.
+type PackagePage struct {
+	Records    []PackageSummary
+	NextCursor string
+	HasMore    bool
+}
+
 // Recorder records cache-population and cache-access events.
 // Gateway.Catalog is nil by default (see internal/cache) — every call
 // site treats recording as best-effort, so a Recorder failing never
@@ -66,7 +92,19 @@ type Recorder interface {
 
 // Reader reads back the catalog for search/inspect.
 type Reader interface {
+	// List searches individual cached versions — kept for Get's sibling
+	// use elsewhere in this package; the search/browse API route now
+	// calls ListPackages instead (see internal/api/artifacts.go).
 	List(ctx context.Context, tenantID string, filter ListFilter) (Page, error)
+	// ListPackages searches grouped by (ecosystem, name) — one row per
+	// package regardless of how many versions are cached under it.
+	// filter.Name matches by substring, same as List.
+	ListPackages(ctx context.Context, tenantID string, filter ListFilter) (PackagePage, error)
+	// ListVersions keyset-paginates every cached version of one exact
+	// ecosystem+name pair, most-recently-cached first — this backs a
+	// package detail page's version selector, which can't assume there
+	// are only a handful of versions to choose from.
+	ListVersions(ctx context.Context, tenantID, ecosystem, name string, filter ListFilter) (Page, error)
 	Get(ctx context.Context, tenantID, ecosystem, name, version, path string) (Record, error)
 }
 

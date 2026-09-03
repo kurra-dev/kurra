@@ -205,6 +205,101 @@ func TestPlatformIntegration(t *testing.T) {
 		t.Fatalf("expected the two pages to cover distinct artifacts, both returned %q", page1.Records[0].Name)
 	}
 
+	// ListPackages groups left-pad's two RecordCache calls above into a
+	// single row with version_count 1 (both calls shared one
+	// ecosystem+name+version, i.e. one storage key) — right-pad is a
+	// second, distinct package.
+	pkgPage, err := catalogStore.ListPackages(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm", Limit: 1})
+	if err != nil {
+		t.Fatalf("ListPackages (page 1): %v", err)
+	}
+	if len(pkgPage.Records) != 1 || !pkgPage.HasMore || pkgPage.NextCursor == "" {
+		t.Fatalf("unexpected first package page: %+v", pkgPage)
+	}
+	pkgPage2, err := catalogStore.ListPackages(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm", Limit: 1, Cursor: pkgPage.NextCursor})
+	if err != nil {
+		t.Fatalf("ListPackages (page 2): %v", err)
+	}
+	if len(pkgPage2.Records) != 1 || pkgPage2.HasMore {
+		t.Fatalf("unexpected second package page: %+v", pkgPage2)
+	}
+	if pkgPage.Records[0].Name == pkgPage2.Records[0].Name {
+		t.Fatalf("expected the two package pages to cover distinct packages, both returned %q", pkgPage.Records[0].Name)
+	}
+
+	// Add a second version of left-pad and confirm ListPackages reports
+	// version_count 2 and download_count summed across both versions,
+	// while ListVersions returns both, most-recently-cached first.
+	art2 := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.4.0"}
+	key2 := tenant.ID + "/_/" + art2.CacheKey()
+	if err := catalogStore.RecordCache(ctx, tenant.ID, "", key2, art2, 4096, "sha256hex-v3", "sha1hex-v3", "sha512-sri-v3"); err != nil {
+		t.Fatalf("RecordCache (left-pad 1.4.0): %v", err)
+	}
+
+	leftPadPkg, err := catalogStore.ListPackages(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm", Name: "left-pad"})
+	if err != nil {
+		t.Fatalf("ListPackages (left-pad): %v", err)
+	}
+	if len(leftPadPkg.Records) != 1 || leftPadPkg.Records[0].VersionCount != 2 || leftPadPkg.Records[0].DownloadCount != 4 {
+		t.Fatalf("unexpected left-pad package summary: %+v", leftPadPkg.Records)
+	}
+
+	versions, err := catalogStore.ListVersions(ctx, tenant.ID, "npm", "left-pad", catalog.ListFilter{})
+	if err != nil {
+		t.Fatalf("ListVersions: %v", err)
+	}
+	if len(versions.Records) != 2 || versions.HasMore {
+		t.Fatalf("unexpected versions page: %+v", versions)
+	}
+	if versions.Records[0].Version != "1.4.0" || versions.Records[1].Version != "1.3.0" {
+		t.Fatalf("expected most-recently-cached version first, got %+v", versions.Records)
+	}
+
+	// A Terraform provider cached under two platforms for the same
+	// version — e.g. `terraform init` on Linux, then again on macOS —
+	// produces two distinct rows (different Path, since Path is the
+	// whole opaque per-platform upstream URL) that still share one
+	// version. ListPackages' version_count must count the version once,
+	// not once per platform; ListVersions must return both rows with
+	// their real Platform label, not require a reader to parse one out
+	// of Path.
+	linuxProvider := registry.Artifact{
+		Ecosystem: "terraform", Name: "providers/hashicorp/random", Version: "3.9.0",
+		Path:     "https://releases.hashicorp.com/terraform-provider-random/3.9.0/terraform-provider-random_3.9.0_linux_amd64.zip",
+		Platform: "linux_amd64",
+	}
+	darwinProvider := registry.Artifact{
+		Ecosystem: "terraform", Name: "providers/hashicorp/random", Version: "3.9.0",
+		Path:     "https://releases.hashicorp.com/terraform-provider-random/3.9.0/terraform-provider-random_3.9.0_darwin_arm64.zip",
+		Platform: "darwin_arm64",
+	}
+	if err := catalogStore.RecordCache(ctx, tenant.ID, "", tenant.ID+"/_/"+linuxProvider.CacheKey(), linuxProvider, 100, "s256-linux", "s1-linux", "sri-linux"); err != nil {
+		t.Fatalf("RecordCache (random, linux_amd64): %v", err)
+	}
+	if err := catalogStore.RecordCache(ctx, tenant.ID, "", tenant.ID+"/_/"+darwinProvider.CacheKey(), darwinProvider, 100, "s256-darwin", "s1-darwin", "sri-darwin"); err != nil {
+		t.Fatalf("RecordCache (random, darwin_arm64): %v", err)
+	}
+
+	randomPkg, err := catalogStore.ListPackages(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "terraform", Name: "providers/hashicorp/random"})
+	if err != nil {
+		t.Fatalf("ListPackages (random): %v", err)
+	}
+	if len(randomPkg.Records) != 1 || randomPkg.Records[0].VersionCount != 1 {
+		t.Fatalf("expected one package with version_count 1 (two platforms, one version), got %+v", randomPkg.Records)
+	}
+
+	randomVersions, err := catalogStore.ListVersions(ctx, tenant.ID, "terraform", "providers/hashicorp/random", catalog.ListFilter{})
+	if err != nil {
+		t.Fatalf("ListVersions (random): %v", err)
+	}
+	if len(randomVersions.Records) != 2 {
+		t.Fatalf("expected both platform rows, got %+v", randomVersions.Records)
+	}
+	gotPlatforms := map[string]bool{randomVersions.Records[0].Platform: true, randomVersions.Records[1].Platform: true}
+	if !gotPlatforms["linux_amd64"] || !gotPlatforms["darwin_arm64"] {
+		t.Fatalf("expected both platform labels present, got %+v", randomVersions.Records)
+	}
+
 	// Organization settings override the tenant's own on conflict.
 	if err := tenancyStore.SetTenantSettings(ctx, tenant.ID, map[string]any{"max_blob_mb": float64(500)}); err != nil {
 		t.Fatalf("SetTenantSettings: %v", err)

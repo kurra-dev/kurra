@@ -149,10 +149,15 @@ type Config struct {
 	// GitHubClientID/GitHubClientSecret/GitHubDefaultTenantID/
 	// GitHubDefaultRole configure "Sign in with GitHub" —
 	// internal/githubauth, kurra's OSS-baseline human login. Left with
-	// GitHubClientID/GitHubDefaultTenantID unset (the default) leaves
-	// the feature off entirely — see githubauth.Config.Enabled and
-	// cmd/kurra/github_auth.go. GitHubDefaultRole defaults to "member"
-	// (the same everyday role a manually-created tenant user gets).
+	// GitHubClientID unset (the default) leaves the feature off entirely
+	// — see githubauth.Config.Enabled and cmd/kurra/github_auth.go.
+	// GitHubDefaultTenantID is left unset in the common case too: a
+	// single-tenant (OSS) deployment auto-defaults to its one seeded
+	// tenant (see cmd/kurra/github_auth.go's resolveDefaultTenant) — only
+	// a deployment with more than one tenant, an enterprise-only
+	// capability, needs to set this explicitly. GitHubDefaultRole
+	// defaults to "member" (the same everyday role a manually-created
+	// tenant user gets).
 	GitHubClientID        string
 	GitHubClientSecret    string
 	GitHubDefaultTenantID string

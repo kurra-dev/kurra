@@ -2,7 +2,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
-import { useBucket, usePutBucket, useDeleteBucket } from "@/lib/queries/bucket";
+import {
+  useBucket,
+  usePutBucket,
+  useDeleteBucket,
+  useDefaultStorage,
+} from "@/lib/queries/bucket";
 import { APIError } from "@/lib/api";
 import { PageHeader } from "@/components/page-header";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
@@ -26,6 +31,10 @@ export function BucketScreen() {
   const notConfigured =
     bucketQuery.error instanceof APIError && bucketQuery.error.status === 404;
   const existing = bucketQuery.data;
+  // Only fetched once it's actually needed — no point asking when a
+  // tenant bucket is already configured and this fallback state won't
+  // render at all.
+  const defaultStorage = useDefaultStorage(notConfigured);
 
   const [bucket, setBucket] = useState("");
   const [region, setRegion] = useState("us-east-1");
@@ -171,10 +180,46 @@ export function BucketScreen() {
       </div>
 
       {notConfigured && !bucketQuery.isLoading && (
-        <p className="mt-4 text-sm text-text-muted">
-          No bucket configured yet — this tenant is using the deployment&apos;s
-          default blob store.
-        </p>
+        <div className="mt-4 max-w-md">
+          <p className="mb-3 text-sm text-text-muted">
+            No bucket configured yet — this tenant is using the
+            deployment&apos;s default blob store:
+          </p>
+          {defaultStorage.isLoading && <Skeleton className="h-24 w-full" />}
+          {defaultStorage.data && (
+            <Card>
+              <dl className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <dt className="text-text-muted">Kind</dt>
+                  <dd className="font-mono">
+                    {defaultStorage.data.kind === "s3"
+                      ? "S3-compatible"
+                      : "Local filesystem"}
+                  </dd>
+                </div>
+                {defaultStorage.data.kind === "s3" && (
+                  <>
+                    <div>
+                      <dt className="text-text-muted">Bucket</dt>
+                      <dd className="font-mono">{defaultStorage.data.bucket}</dd>
+                    </div>
+                    <div className="col-span-2">
+                      <dt className="text-text-muted">Endpoint</dt>
+                      <dd className="break-all font-mono text-xs">
+                        {defaultStorage.data.endpoint ||
+                          "Amazon S3 (no custom endpoint)"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-text-muted">Region</dt>
+                      <dd className="font-mono">{defaultStorage.data.region}</dd>
+                    </div>
+                  </>
+                )}
+              </dl>
+            </Card>
+          )}
+        </div>
       )}
     </div>
   );

@@ -2,13 +2,25 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>kurra</title>
+    <!-- Applies a saved theme choice before first paint, so switching
+         routes/reloading doesn't flash the other theme. Mirrors
+         src/lib/theme.ts, which owns the toggle after mount. -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("kurra-theme");
+          if (t === "light" || t === "dark") {
+            document.documentElement.setAttribute("data-theme", t);
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <script type="module" crossorigin src="/dashboard/assets/index-DAXCntW7.js"></script>
+    <link rel="stylesheet" crossorigin href="/dashboard/assets/index-DrKLh82Q.css">
   </head>
   <body>
-    <p>
-      The web console hasn't been built yet — run <code>make frontend-build</code>
-      (or <code>make build</code>, which does it for you) and restart the
-      server.
-    </p>
+    <div id="root"></div>
   </body>
 </html>

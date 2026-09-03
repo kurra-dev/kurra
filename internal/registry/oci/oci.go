@@ -74,6 +74,23 @@ func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadClos
 	return a.fetch(ctx, art, nil)
 }
 
+// FetchResponse implements registry.ResponseFetchingAdapter: the same
+// challenge-response pull flow as Fetch/FetchWithCredential (see
+// fetchResponse), but returns the raw *http.Response instead of treating
+// a non-200 as an error — for a caller relaying upstream's status code
+// and headers verbatim (Content-Type, Docker-Content-Digest, an
+// unresolved tag's own 404) rather than caching the body. cred is nil
+// for an anonymous fetch, same as Fetch. Caller must close the response
+// body. See internal/api/oci.go's live-proxied (uncached) routes —
+// tags/list and tag-addressed manifest GET are both mutable upstream
+// state, so never go through cache.Gateway at all, but still need this
+// same challenge-response dance: a real registry (Docker Hub, GHCR,
+// Quay, registry.k8s.io all confirmed live) 401s an anonymous request
+// here exactly as it does for a digest-addressed one.
+func (a *Adapter) FetchResponse(ctx context.Context, art registry.Artifact, cred *registry.Credential) (*http.Response, error) {
+	return a.fetchResponse(ctx, art, cred)
+}
+
 // FetchWithCredential implements registry.CredentialedAdapter, attaching
 // cred (per the distribution-spec token-auth flow — see fetch) rather
 // than sending it straight on the resource request the way a plain
@@ -84,24 +101,38 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 	return a.fetch(ctx, art, &cred)
 }
 
-// fetch implements the OCI distribution-spec pull flow: request the
-// resource; if that 401s with a Bearer WWW-Authenticate challenge,
+// fetch runs fetchResponse and, unlike FetchResponse, treats anything but
+// a 200 as an error — the contract Fetch/FetchWithCredential's
+// io.ReadCloser-only signature has always had.
+func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
+	resp, err := a.fetchResponse(ctx, art, cred)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("oci: upstream fetch %s: status %d", a.resourceURL(art), resp.StatusCode)
+	}
+	return resp.Body, nil
+}
+
+// fetchResponse implements the OCI distribution-spec pull flow: request
+// the resource; if that 401s with a Bearer WWW-Authenticate challenge,
 // exchange it for a token at the challenge's realm (attaching cred there,
 // not on the resource request — see FetchWithCredential) and retry once
-// with that token. cred is nil for Fetch's anonymous path, which still
-// runs the same exchange with no credential attached to the token
-// request — Docker Hub (and other public registries) hand back an
-// anonymous pull-scoped token for that case, which is what makes a public
-// image resolve at all. A registry that accepts cred directly on the
-// resource request without ever challenging (some private registries
-// gated by plain HTTP Basic) still works too, since cred is attached to
-// that first request as well — the retry only fires on an actual 401.
-func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
-	scheme := a.Scheme
-	if scheme == "" {
-		scheme = "https"
-	}
-	url := fmt.Sprintf("%s://%s/v2/%s/%s", scheme, a.Upstream, art.Name, art.Path)
+// with that token. cred is nil for the anonymous path, which still runs
+// the same exchange with no credential attached to the token request —
+// Docker Hub (and other public registries) hand back an anonymous
+// pull-scoped token for that case, which is what makes a public image
+// resolve at all. A registry that accepts cred directly on the resource
+// request without ever challenging (some private registries gated by
+// plain HTTP Basic) still works too, since cred is attached to that
+// first request as well — the retry only fires on an actual 401.
+// Returns whatever response it ends up with regardless of status —
+// callers decide what a non-200 means (fetch: an error; FetchResponse: a
+// status to relay as-is).
+func (a *Adapter) fetchResponse(ctx context.Context, art registry.Artifact, cred *registry.Credential) (*http.Response, error) {
+	url := a.resourceURL(art)
 	client := a.Client
 	if client == nil {
 		client = http.DefaultClient
@@ -122,9 +153,7 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 				}
 			}
 			// A failed/empty token exchange falls through with the
-			// original 401 response still in resp — reported to the
-			// quota observer and returned as an error below, same as
-			// any other non-200.
+			// original 401 response still in resp.
 		}
 	}
 
@@ -134,11 +163,18 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 	if observer, ok := registry.QuotaObserverFromContext(ctx); ok {
 		observer.ObserveQuota(resp.Header)
 	}
-	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
-		return nil, fmt.Errorf("oci: upstream fetch %s: status %d", url, resp.StatusCode)
+	return resp, nil
+}
+
+// resourceURL builds the upstream URL for art — the same shape fetch has
+// always used, factored out so FetchResponse's callers can report it in
+// error/log context without re-deriving it themselves.
+func (a *Adapter) resourceURL(art registry.Artifact) string {
+	scheme := a.Scheme
+	if scheme == "" {
+		scheme = "https"
 	}
-	return resp.Body, nil
+	return fmt.Sprintf("%s://%s/v2/%s/%s", scheme, a.Upstream, art.Name, art.Path)
 }
 
 // doResourceRequest issues one GET against a manifest/blob URL, attaching
@@ -275,6 +311,7 @@ const acceptManifests = "application/vnd.oci.image.manifest.v1+json, " +
 	"application/vnd.docker.distribution.manifest.list.v2+json, */*"
 
 var (
-	_ registry.Adapter             = (*Adapter)(nil)
-	_ registry.CredentialedAdapter = (*Adapter)(nil)
+	_ registry.Adapter                 = (*Adapter)(nil)
+	_ registry.CredentialedAdapter     = (*Adapter)(nil)
+	_ registry.ResponseFetchingAdapter = (*Adapter)(nil)
 )

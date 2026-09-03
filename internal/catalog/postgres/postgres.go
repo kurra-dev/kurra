@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/uptrace/bun"
 
@@ -50,6 +51,7 @@ func (s *Store) RecordCache(ctx context.Context, tenantID, projectID, storageKey
 		Name:       art.Name,
 		Version:    art.Version,
 		Path:       art.Path,
+		Platform:   strPtr(art.Platform),
 		UpstreamID: strPtr(art.UpstreamID),
 		SizeBytes:  sizeBytes,
 		SHA256:     sha256,
@@ -67,6 +69,7 @@ func (s *Store) RecordCache(ctx context.Context, tenantID, projectID, storageKey
 		Set("sha256 = EXCLUDED.sha256").
 		Set("sha1 = EXCLUDED.sha1").
 		Set("sri = EXCLUDED.sri").
+		Set("platform = EXCLUDED.platform").
 		Set("last_accessed_at = now()").
 		Set("download_count = c.download_count + 1").
 		Exec(ctx)
@@ -87,13 +90,7 @@ func (s *Store) RecordAccess(ctx context.Context, storageKey string) error {
 // alone isn't unique (multiple versions/paths share a name). filter.Cursor,
 // when set, is the opaque cursor a prior Page.NextCursor returned.
 func (s *Store) List(ctx context.Context, tenantID string, filter catalog.ListFilter) (catalog.Page, error) {
-	limit := filter.Limit
-	if limit <= 0 {
-		limit = defaultListLimit
-	}
-	if limit > maxListLimit {
-		limit = maxListLimit
-	}
+	limit := boundLimit(filter.Limit)
 
 	q := s.db.NewSelect().Model((*dbCachedArtifact)(nil)).Where("tenant_id = ?", tenantID)
 	if filter.Ecosystem != "" {
@@ -133,6 +130,106 @@ func (s *Store) List(ctx context.Context, tenantID string, filter catalog.ListFi
 	return page, nil
 }
 
+// ListPackages groups cached_artifacts by (ecosystem, name), one row per
+// package regardless of how many versions it has cached — the browse
+// page's search result, as opposed to List's per-version rows. filter's
+// tenant_id/ecosystem/name/cursor WHERE clauses are applied before
+// GROUP BY; that's equivalent to filtering the resulting groups since
+// ecosystem/name never vary within a single group.
+func (s *Store) ListPackages(ctx context.Context, tenantID string, filter catalog.ListFilter) (catalog.PackagePage, error) {
+	limit := boundLimit(filter.Limit)
+
+	q := s.db.NewSelect().
+		Model((*dbCachedArtifact)(nil)).
+		ColumnExpr("ecosystem").
+		ColumnExpr("name").
+		// DISTINCT, not count(*): a version cached under more than one
+		// platform (Terraform's provider archives — see
+		// registry.Artifact.Platform's doc) is still one version, not one
+		// row per platform.
+		ColumnExpr("count(DISTINCT version) AS version_count").
+		ColumnExpr("max(last_accessed_at) AS last_accessed_at").
+		ColumnExpr("sum(download_count) AS download_count").
+		Where("tenant_id = ?", tenantID).
+		GroupExpr("ecosystem, name")
+	if filter.Ecosystem != "" {
+		q = q.Where("ecosystem = ?", filter.Ecosystem)
+	}
+	if filter.Name != "" {
+		q = q.Where("name ILIKE ?", "%"+filter.Name+"%")
+	}
+	if filter.Cursor != "" {
+		name, ecosystem, err := decodePairCursor(filter.Cursor)
+		if err != nil {
+			return catalog.PackagePage{}, fmt.Errorf("catalog: %w", err)
+		}
+		q = q.Where("(name, ecosystem) > (?, ?)", name, ecosystem)
+	}
+
+	var rows []packageSummaryRow
+	// Fetch one extra row to learn whether there's a next page without a
+	// separate COUNT query — same trick List uses.
+	if err := q.OrderExpr("name ASC, ecosystem ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return catalog.PackagePage{}, err
+	}
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	page := catalog.PackagePage{Records: make([]catalog.PackageSummary, len(rows)), HasMore: hasMore}
+	for i, r := range rows {
+		page.Records[i] = r.toDomain()
+	}
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = encodePairCursor(last.Name, last.Ecosystem)
+	}
+	return page, nil
+}
+
+// ListVersions keyset-paginates every cached version of one exact
+// ecosystem+name pair, most-recently-cached first — a package can have
+// thousands of cached versions, so the detail page's version selector
+// needs the same cursor-paginated shape List/ListPackages use, not an
+// assumption that every version fits on screen at once.
+func (s *Store) ListVersions(ctx context.Context, tenantID, ecosystem, name string, filter catalog.ListFilter) (catalog.Page, error) {
+	limit := boundLimit(filter.Limit)
+
+	q := s.db.NewSelect().Model((*dbCachedArtifact)(nil)).
+		Where("tenant_id = ?", tenantID).
+		Where("ecosystem = ?", ecosystem).
+		Where("name = ?", name)
+	if filter.Cursor != "" {
+		cachedAt, id, err := decodeVersionCursor(filter.Cursor)
+		if err != nil {
+			return catalog.Page{}, fmt.Errorf("catalog: %w", err)
+		}
+		q = q.Where("(cached_at, id) < (?, ?)", cachedAt, id)
+	}
+
+	var rows []dbCachedArtifact
+	if err := q.OrderExpr("cached_at DESC, id DESC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return catalog.Page{}, err
+	}
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	page := catalog.Page{Records: make([]catalog.Record, len(rows)), HasMore: hasMore}
+	for i, r := range rows {
+		page.Records[i] = r.toDomain()
+	}
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = encodeVersionCursor(last.CachedAt, last.ID)
+	}
+	return page, nil
+}
+
 func (s *Store) Get(ctx context.Context, tenantID, ecosystem, name, version, path string) (catalog.Record, error) {
 	row := new(dbCachedArtifact)
 	err := s.db.NewSelect().Model(row).
@@ -149,6 +246,64 @@ func (s *Store) Get(ctx context.Context, tenantID, ecosystem, name, version, pat
 		return catalog.Record{}, err
 	}
 	return row.toDomain(), nil
+}
+
+// boundLimit clamps a caller-supplied page size to
+// [1, maxListLimit], defaulting to defaultListLimit when unset —
+// shared by every List*/ListPackages implementation in this file.
+func boundLimit(limit int) int {
+	if limit <= 0 {
+		return defaultListLimit
+	}
+	if limit > maxListLimit {
+		return maxListLimit
+	}
+	return limit
+}
+
+// encodePairCursor/decodePairCursor pack ListPackages's keyset cursor —
+// the (name, ecosystem) pair a GROUP BY row is uniquely identified by —
+// same opaque-base64 shape as encodeCursor/decodeCursor below.
+func encodePairCursor(a, b string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(a + "\x1f" + b))
+}
+
+func decodePairCursor(cursor string) (string, string, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil {
+		return "", "", fmt.Errorf("invalid cursor")
+	}
+	a, b, ok := strings.Cut(string(raw), "\x1f")
+	if !ok {
+		return "", "", fmt.Errorf("invalid cursor")
+	}
+	return a, b, nil
+}
+
+// encodeVersionCursor/decodeVersionCursor pack ListVersions's keyset
+// cursor — the (cached_at, id) pair its DESC ordering resumes from.
+func encodeVersionCursor(cachedAt time.Time, id int64) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(cachedAt.Format(time.RFC3339Nano) + "\x1f" + strconv.FormatInt(id, 10)))
+}
+
+func decodeVersionCursor(cursor string) (time.Time, int64, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil {
+		return time.Time{}, 0, fmt.Errorf("invalid cursor")
+	}
+	tsStr, idStr, ok := strings.Cut(string(raw), "\x1f")
+	if !ok {
+		return time.Time{}, 0, fmt.Errorf("invalid cursor")
+	}
+	ts, err := time.Parse(time.RFC3339Nano, tsStr)
+	if err != nil {
+		return time.Time{}, 0, fmt.Errorf("invalid cursor")
+	}
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		return time.Time{}, 0, fmt.Errorf("invalid cursor")
+	}
+	return ts, id, nil
 }
 
 // encodeCursor/decodeCursor pack a keyset cursor's (name, id) pair into

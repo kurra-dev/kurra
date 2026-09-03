@@ -50,10 +50,15 @@ type governanceStatus struct {
 }
 
 type artifactSummary struct {
-	Ecosystem      string    `json:"ecosystem"`
-	Name           string    `json:"name"`
-	Version        string    `json:"version"`
-	Path           string    `json:"path"`
+	Ecosystem string `json:"ecosystem"`
+	Name      string `json:"name"`
+	Version   string `json:"version"`
+	Path      string `json:"path"`
+	// Platform is a human-readable OS/arch label ("linux_amd64") — see
+	// registry.Artifact.Platform's doc. Omitted for every ecosystem but
+	// Terraform's provider archives, where more than one cached row can
+	// share ecosystem/name/version and differ only by platform.
+	Platform       string    `json:"platform,omitempty"`
 	SizeBytes      int64     `json:"size_bytes"`
 	CachedAt       time.Time `json:"cached_at"`
 	LastAccessedAt time.Time `json:"last_accessed_at"`
@@ -73,12 +78,37 @@ type listArtifactsMeta struct {
 	HasMore    bool   `json:"has_more"`
 }
 
+// packageSummary is one row of the browse/search page — one per
+// (ecosystem, name) regardless of how many versions are cached under it,
+// so a package with thousands of cached versions still shows a single
+// row. See artifactSummary for the exploded per-version shape
+// listArtifactVersionsHandler returns for a detail page's version
+// selector.
+type packageSummary struct {
+	Ecosystem      string    `json:"ecosystem"`
+	Name           string    `json:"name"`
+	VersionCount   int64     `json:"version_count"`
+	LastAccessedAt time.Time `json:"last_accessed_at"`
+	DownloadCount  int64     `json:"download_count"`
+}
+
+func packageRecordToSummary(r catalog.PackageSummary) packageSummary {
+	return packageSummary{
+		Ecosystem:      r.Ecosystem,
+		Name:           r.Name,
+		VersionCount:   r.VersionCount,
+		LastAccessedAt: r.LastAccessedAt,
+		DownloadCount:  r.DownloadCount,
+	}
+}
+
 func recordToSummary(r catalog.Record) artifactSummary {
 	return artifactSummary{
 		Ecosystem:      r.Ecosystem,
 		Name:           r.Name,
 		Version:        r.Version,
 		Path:           r.Path,
+		Platform:       r.Platform,
 		SizeBytes:      r.SizeBytes,
 		CachedAt:       r.CachedAt,
 		LastAccessedAt: r.LastAccessedAt,
@@ -86,8 +116,8 @@ func recordToSummary(r catalog.Record) artifactSummary {
 	}
 }
 
-// @Summary		Search cached artifacts
-// @Description	Requires RoleReadOnly on tenant_id. Cursor-paginated — see contributing/api.md §9.
+// @Summary		Search cached packages
+// @Description	Requires RoleReadOnly on tenant_id. One row per (ecosystem, name), not per version — see version_count. Cursor-paginated — see contributing/api.md §9.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
@@ -95,7 +125,7 @@ func recordToSummary(r catalog.Record) artifactSummary {
 // @Param			name		query	string	false	"Filter by name (substring match)"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
-// @Success		200	{object}	object{data=[]artifactSummary,meta=listArtifactsMeta}
+// @Success		200	{object}	object{data=[]packageSummary,meta=listArtifactsMeta}
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/artifacts [get]
 func listArtifactsHandler(deps Deps) gin.HandlerFunc {
@@ -108,20 +138,71 @@ func listArtifactsHandler(deps Deps) gin.HandlerFunc {
 		// an empty result rather than a 500, same posture other optional
 		// Deps fields take elsewhere in this package.
 		if deps.Catalog == nil {
-			c.JSON(http.StatusOK, gin.H{"data": []artifactSummary{}, "meta": listArtifactsMeta{}})
+			c.JSON(http.StatusOK, gin.H{"data": []packageSummary{}, "meta": listArtifactsMeta{}})
 			return
 		}
 
 		limit, _ := strconv.Atoi(c.Query("limit")) // 0 on a missing/invalid value — catalog.Reader treats that as "use the default"
 
-		page, err := deps.Catalog.List(c.Request.Context(), tenantID, catalog.ListFilter{
+		page, err := deps.Catalog.ListPackages(c.Request.Context(), tenantID, catalog.ListFilter{
 			Ecosystem: c.Query("ecosystem"),
 			Name:      c.Query("name"),
 			Cursor:    c.Query("cursor"),
 			Limit:     limit,
 		})
 		if err != nil {
-			WriteInternalError(c, err, "list artifacts")
+			WriteInternalError(c, err, "list packages")
+			return
+		}
+
+		summaries := make([]packageSummary, len(page.Records))
+		for i, r := range page.Records {
+			summaries[i] = packageRecordToSummary(r)
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"data": summaries,
+			"meta": listArtifactsMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+		})
+	}
+}
+
+// @Summary		List one package's cached versions
+// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's version selector — most-recently-cached first. Cursor-paginated — see contributing/api.md §9.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			ecosystem	query	string	true	"Ecosystem"
+// @Param			name		query	string	true	"Package name"
+// @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
+// @Param			limit		query	int		false	"Page size (default 50, max 200)"
+// @Success		200	{object}	object{data=[]artifactSummary,meta=listArtifactsMeta}
+// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/artifacts/versions [get]
+func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		ecosystem, name := c.Query("ecosystem"), c.Query("name")
+		if ecosystem == "" || name == "" {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem and name query parameters are required")
+			return
+		}
+		if deps.Catalog == nil {
+			c.JSON(http.StatusOK, gin.H{"data": []artifactSummary{}, "meta": listArtifactsMeta{}})
+			return
+		}
+
+		limit, _ := strconv.Atoi(c.Query("limit"))
+
+		page, err := deps.Catalog.ListVersions(c.Request.Context(), tenantID, ecosystem, name, catalog.ListFilter{
+			Cursor: c.Query("cursor"),
+			Limit:  limit,
+		})
+		if err != nil {
+			WriteInternalError(c, err, "list artifact versions")
 			return
 		}
 
@@ -137,16 +218,16 @@ func listArtifactsHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Look up one cached artifact's details
-// @Description	Requires RoleReadOnly on tenant_id. ecosystem/name/version/path are query parameters, not path segments — an artifact's name/path can itself contain "/" (scoped npm names, Maven groupId:artifactId, arbitrary upstream paths), which a URL-encoded path segment can't carry reliably through net/http's router. See enterprise/upstreamaccess/routes.go's identical reasoning for CIDR.
+// @Description	Requires RoleReadOnly on tenant_id. ecosystem/name/version/path are query parameters, not path segments — an artifact's name/path can itself contain "/" (scoped npm names, Maven groupId:artifactId, arbitrary upstream paths), which a URL-encoded path segment can't carry reliably through net/http's router. See enterprise/upstreamaccess/routes.go's identical reasoning for CIDR. version is optional — empty for npm/PyPI (whose version already lives in the Path filename) and docker/helm (no version concept at all, only a manifest/blob digest in Path) — see registry.Artifact.Version's doc; path is the one field guaranteed non-empty for every ecosystem, so it's required instead.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"
 // @Param			name		query	string	true	"Package name"
-// @Param			version		query	string	true	"Version"
-// @Param			path		query	string	false	"Remaining upstream-specific path"
+// @Param			version		query	string	false	"Version — omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)"
+// @Param			path		query	string	true	"Remaining upstream-specific path"
 // @Success		200	{object}	artifactDetail
-// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name/version"
+// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name/path"
 // @Failure		404	{object}	APIError	"not_found"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/artifacts/lookup [get]
@@ -162,8 +243,8 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ecosystem, name, version, path := c.Query("ecosystem"), c.Query("name"), c.Query("version"), c.Query("path")
-		if ecosystem == "" || name == "" || version == "" {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and version query parameters are required")
+		if ecosystem == "" || name == "" || path == "" {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and path query parameters are required")
 			return
 		}
 

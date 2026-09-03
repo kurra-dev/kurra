@@ -364,6 +364,21 @@ definitions:
       message:
         type: string
     type: object
+  internal_api.DefaultStorageInfo:
+    properties:
+      bucket:
+        description: s3 only
+        type: string
+      endpoint:
+        description: s3 only; empty means real AWS, not a custom/minio endpoint
+        type: string
+      kind:
+        description: '"s3" or "local"'
+        type: string
+      region:
+        description: s3 only
+        type: string
+    type: object
   internal_api.FieldError:
     properties:
       field:
@@ -391,6 +406,13 @@ definitions:
         type: string
       path:
         type: string
+      platform:
+        description: |-
+          Platform is a human-readable OS/arch label ("linux_amd64") — see
+          registry.Artifact.Platform's doc. Omitted for every ecosystem but
+          Terraform's provider archives, where more than one cached row can
+          share ecosystem/name/version and differ only by platform.
+        type: string
       size_bytes:
         type: integer
       version:
@@ -411,6 +433,13 @@ definitions:
       name:
         type: string
       path:
+        type: string
+      platform:
+        description: |-
+          Platform is a human-readable OS/arch label ("linux_amd64") — see
+          registry.Artifact.Platform's doc. Omitted for every ecosystem but
+          Terraform's provider archives, where more than one cached row can
+          share ecosystem/name/version and differ only by platform.
         type: string
       size_bytes:
         type: integer
@@ -593,6 +622,19 @@ definitions:
         type: string
       status:
         type: string
+    type: object
+  internal_api.packageSummary:
+    properties:
+      download_count:
+        type: integer
+      ecosystem:
+        type: string
+      last_accessed_at:
+        type: string
+      name:
+        type: string
+      version_count:
+        type: integer
     type: object
   internal_api.putBucketRequest:
     properties:
@@ -991,9 +1033,25 @@ paths:
       summary: Create a tenant
       tags:
       - admin
+  /api/v1/storage:
+    get:
+      description: No secrets — bucket/endpoint/region only (s3), or just "local"
+        (localfs). Every authenticated principal can see this, any role — it's deployment-wide
+        config, not a tenant resource.
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.DefaultStorageInfo'
+      security:
+      - BearerAuth: []
+      summary: Get the deployment's default blob store
+      tags:
+      - admin
   /api/v1/tenants/{tenant_id}/artifacts:
     get:
-      description: Requires RoleReadOnly on tenant_id. Cursor-paginated — see contributing/api.md
+      description: Requires RoleReadOnly on tenant_id. One row per (ecosystem, name),
+        not per version — see version_count. Cursor-paginated — see contributing/api.md
         §9.
       parameters:
       - description: Tenant ID
@@ -1024,7 +1082,7 @@ paths:
             properties:
               data:
                 items:
-                  $ref: '#/definitions/internal_api.artifactSummary'
+                  $ref: '#/definitions/internal_api.packageSummary'
                 type: array
               meta:
                 $ref: '#/definitions/internal_api.listArtifactsMeta'
@@ -1035,7 +1093,7 @@ paths:
             $ref: '#/definitions/internal_api.APIError'
       security:
       - BearerAuth: []
-      summary: Search cached artifacts
+      summary: Search cached packages
       tags:
       - admin
   /api/v1/tenants/{tenant_id}/artifacts/governance:
@@ -1155,7 +1213,10 @@ paths:
         contain "/" (scoped npm names, Maven groupId:artifactId, arbitrary upstream
         paths), which a URL-encoded path segment can't carry reliably through net/http's
         router. See enterprise/upstreamaccess/routes.go's identical reasoning for
-        CIDR.
+        CIDR. version is optional — empty for npm/PyPI (whose version already lives
+        in the Path filename) and docker/helm (no version concept at all, only a manifest/blob
+        digest in Path) — see registry.Artifact.Version's doc; path is the one field
+        guaranteed non-empty for every ecosystem, so it's required instead.
       parameters:
       - description: Tenant ID
         in: path
@@ -1172,14 +1233,15 @@ paths:
         name: name
         required: true
         type: string
-      - description: Version
+      - description: Version — omitted/empty for ecosystems with no version concept
+          (npm, PyPI, docker, helm)
         in: query
         name: version
-        required: true
         type: string
       - description: Remaining upstream-specific path
         in: query
         name: path
+        required: true
         type: string
       responses:
         "200":
@@ -1187,7 +1249,7 @@ paths:
           schema:
             $ref: '#/definitions/internal_api.artifactDetail'
         "400":
-          description: 'bad_request: missing ecosystem/name/version'
+          description: 'bad_request: missing ecosystem/name/path'
           schema:
             $ref: '#/definitions/internal_api.APIError'
         "404":
@@ -1201,6 +1263,60 @@ paths:
       security:
       - BearerAuth: []
       summary: Look up one cached artifact's details
+      tags:
+      - admin
+  /api/v1/tenants/{tenant_id}/artifacts/versions:
+    get:
+      description: Requires RoleReadOnly on tenant_id. Backs a package detail page's
+        version selector — most-recently-cached first. Cursor-paginated — see contributing/api.md
+        §9.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Ecosystem
+        in: query
+        name: ecosystem
+        required: true
+        type: string
+      - description: Package name
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/internal_api.artifactSummary'
+                type: array
+              meta:
+                $ref: '#/definitions/internal_api.listArtifactsMeta'
+            type: object
+        "400":
+          description: 'bad_request: missing ecosystem/name'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List one package's cached versions
       tags:
       - admin
   /api/v1/tenants/{tenant_id}/bucket:

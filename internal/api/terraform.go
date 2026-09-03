@@ -186,6 +186,11 @@ func terraformProviderArchiveHandler(deps Deps) gin.HandlerFunc {
 			Name:      fmt.Sprintf("providers/%s/%s", c.Param("namespace"), c.Param("type")),
 			Version:   c.Param("version"),
 			Path:      upstreamURL,
+			// The route already carries os/arch as real path params —
+			// see registry.Artifact.Platform's doc for why this is worth
+			// capturing here instead of leaving a catalog reader to guess
+			// it back out of upstreamURL.
+			Platform: fmt.Sprintf("%s_%s", c.Param("os"), c.Param("arch")),
 		})
 	}
 }

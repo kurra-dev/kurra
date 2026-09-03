@@ -84,6 +84,15 @@ func (f *fakeAdminTenancyStore) GetTenant(ctx context.Context, id string) (tenan
 	return t, nil
 }
 
+func (f *fakeAdminTenancyStore) GetTenantBySlug(ctx context.Context, slug string) (tenancy.Tenant, error) {
+	for _, t := range f.tenants {
+		if t.Slug == slug {
+			return t, nil
+		}
+	}
+	return tenancy.Tenant{}, tenancy.ErrNotFound
+}
+
 func (f *fakeAdminTenancyStore) CountTenants(ctx context.Context) (int, error) {
 	return len(f.tenants), nil
 }

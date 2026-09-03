@@ -120,6 +120,40 @@ func getBucketHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// DefaultStorageInfo describes the deployment's own default blob store —
+// what a tenant with no bucket of their own configured (PUT
+// .../tenants/{id}/bucket) actually falls back to. Populated once in
+// cmd/kurra/main.go from the same Config fields that chose the store
+// itself (see the S3Bucket check there), never re-derived from the
+// storage.Store instance — it has no "describe yourself" method and
+// shouldn't grow one just for this. No secrets: bucket/endpoint/region
+// are already visible in any deployment's own env/compose config; this
+// only makes them visible in the console too, instead of only in
+// kurra's own startup log line ("blob storage is S3-compatible").
+type DefaultStorageInfo struct {
+	Kind     string `json:"kind"`               // "s3" or "local"
+	Bucket   string `json:"bucket,omitempty"`   // s3 only
+	Endpoint string `json:"endpoint,omitempty"` // s3 only; empty means real AWS, not a custom/minio endpoint
+	Region   string `json:"region,omitempty"`   // s3 only
+}
+
+// getDefaultStorageHandler reports the deployment's own default blob
+// store — see DefaultStorageInfo's doc. No RequireAdminRole, same
+// posture as meHandler: deployment-wide, non-secret config every
+// authenticated principal can see, not a tenant resource gated by role.
+//
+// @Summary		Get the deployment's default blob store
+// @Description	No secrets — bucket/endpoint/region only (s3), or just "local" (localfs). Every authenticated principal can see this, any role — it's deployment-wide config, not a tenant resource.
+// @Tags			admin
+// @Security		BearerAuth
+// @Success		200	{object}	DefaultStorageInfo
+// @Router			/api/v1/storage [get]
+func getDefaultStorageHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.JSON(http.StatusOK, deps.DefaultStorage)
+	}
+}
+
 // deleteBucketHandler removes the tenant's configured S3 bucket.
 //
 // @Summary		Delete the tenant's S3 bucket

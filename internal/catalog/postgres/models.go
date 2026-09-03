@@ -20,6 +20,7 @@ type dbCachedArtifact struct {
 	Name           string    `bun:"name,notnull"`
 	Version        string    `bun:"version,notnull"`
 	Path           string    `bun:"path,notnull"`
+	Platform       *string   `bun:"platform"`
 	UpstreamID     *string   `bun:"upstream_id"`
 	SizeBytes      int64     `bun:"size_bytes,notnull"`
 	SHA256         string    `bun:"sha256,notnull"`
@@ -36,12 +37,33 @@ func (r dbCachedArtifact) toDomain() catalog.Record {
 		Name:           r.Name,
 		Version:        r.Version,
 		Path:           r.Path,
+		Platform:       strVal(r.Platform),
 		UpstreamID:     strVal(r.UpstreamID),
 		SizeBytes:      r.SizeBytes,
 		SHA256:         r.SHA256,
 		SHA1:           r.SHA1,
 		SRI:            r.SRI,
 		CachedAt:       r.CachedAt,
+		LastAccessedAt: r.LastAccessedAt,
+		DownloadCount:  r.DownloadCount,
+	}
+}
+
+// packageSummaryRow is ListPackages's GROUP BY read — no table of its
+// own, same shape as usage/postgres's usageAggregate.
+type packageSummaryRow struct {
+	Ecosystem      string    `bun:"ecosystem"`
+	Name           string    `bun:"name"`
+	VersionCount   int64     `bun:"version_count"`
+	LastAccessedAt time.Time `bun:"last_accessed_at"`
+	DownloadCount  int64     `bun:"download_count"`
+}
+
+func (r packageSummaryRow) toDomain() catalog.PackageSummary {
+	return catalog.PackageSummary{
+		Ecosystem:      r.Ecosystem,
+		Name:           r.Name,
+		VersionCount:   r.VersionCount,
 		LastAccessedAt: r.LastAccessedAt,
 		DownloadCount:  r.DownloadCount,
 	}

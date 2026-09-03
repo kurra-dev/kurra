@@ -40,7 +40,7 @@ describe("PackageBrowser", () => {
     });
   });
 
-  it("renders a row per cached artifact and links to its detail page", async () => {
+  it("renders a row per package (grouped, not per version) with its version count, and links to its detail page", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -49,12 +49,9 @@ describe("PackageBrowser", () => {
             {
               ecosystem: "npm",
               name: "left-pad",
-              version: "1.3.0",
-              path: "",
-              size_bytes: 1024,
-              cached_at: "2026-09-01T00:00:00Z",
+              version_count: 12,
               last_accessed_at: "2026-09-02T00:00:00Z",
-              download_count: 3,
+              download_count: 30,
             },
           ],
           meta: { has_more: false },
@@ -67,6 +64,7 @@ describe("PackageBrowser", () => {
     await waitFor(() => {
       expect(screen.getByText("left-pad")).toBeInTheDocument();
     });
+    expect(screen.getByText("12 versions")).toBeInTheDocument();
     const link = screen.getByText("left-pad").closest("a");
     expect(link?.getAttribute("href")).toBe("/packages/detail");
   });
@@ -80,10 +78,7 @@ describe("PackageBrowser", () => {
             {
               ecosystem: "npm",
               name: "left-pad",
-              version: "1.3.0",
-              path: "",
-              size_bytes: 1024,
-              cached_at: "2026-09-01T00:00:00Z",
+              version_count: 1,
               last_accessed_at: "2026-09-02T00:00:00Z",
               download_count: 3,
             },

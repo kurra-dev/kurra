@@ -24,10 +24,34 @@ export function usePackages(tenantID: string, filter: PackagesFilter) {
   });
 }
 
+export interface VersionsFilter {
+  ecosystem: string;
+  name: string;
+}
+
+export const versionsKey = (tenantID: string, filter: VersionsFilter) =>
+  ["package-versions", tenantID, filter] as const;
+
+// usePackageVersions backs a package detail page's version selector — a
+// package can have thousands of cached versions, so this is cursor-
+// paginated the same way usePackages is, not a plain array the UI
+// assumes is short.
+export function usePackageVersions(tenantID: string, filter: VersionsFilter) {
+  return useInfiniteQuery({
+    queryKey: versionsKey(tenantID, filter),
+    queryFn: ({ pageParam }) =>
+      api.tenants.artifactVersions(tenantID, { ...filter, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.meta.has_more ? lastPage.meta.next_cursor : undefined,
+    enabled: Boolean(filter.ecosystem && filter.name),
+  });
+}
+
 export interface ArtifactParams {
   ecosystem: string;
   name: string;
-  version: string;
+  version?: string;
   path?: string;
 }
 
@@ -39,9 +63,25 @@ export interface ArtifactParams {
 export const artifactKey = (tenantID: string, params: ArtifactParams) =>
   ["artifact", tenantID, params] as const;
 
-export function useArtifact(tenantID: string, params: ArtifactParams) {
+// useArtifact stays disabled until a specific cached row has been
+// chosen — a package detail page's version selector picks one only once
+// the versions list (usePackageVersions) has loaded, so the initial
+// render often has none yet. `enabled` is an explicit signal from the
+// caller ("has a row actually been selected"), not derived from
+// params.version/path being truthy: both can be legitimately empty for
+// a real row — version for npm/PyPI/docker/helm, which never set one at
+// all (registry.Artifact.Version's doc), path for an ecosystem whose
+// simplest cached row has nothing further to distinguish — so neither
+// field's mere presence can tell "no selection yet" apart from "selected
+// a row whose version/path happens to be empty."
+export function useArtifact(tenantID: string, params: ArtifactParams, enabled: boolean) {
   return useQuery({
     queryKey: artifactKey(tenantID, params),
-    queryFn: () => api.tenants.artifactLookup(tenantID, params),
+    queryFn: () =>
+      api.tenants.artifactLookup(tenantID, {
+        ...params,
+        path: params.path ?? "",
+      } as Required<ArtifactParams>),
+    enabled,
   });
 }

@@ -34,3 +34,20 @@ export function useDeleteBucket(tenantID: string) {
       queryClient.invalidateQueries({ queryKey: bucketKey(tenantID) }),
   });
 }
+
+// useDefaultStorage backs the Bucket screen's "no bucket configured"
+// fallback state — see getDefaultStorageHandler's doc. Deployment-wide,
+// not keyed by tenant: every tenant with no bucket of their own falls
+// back to the exact same store. enabled defaults to true; the Bucket
+// screen passes false while a tenant bucket is still configured, since
+// this fallback state won't render at all then.
+export const defaultStorageKey = ["default-storage"] as const;
+
+export function useDefaultStorage(enabled = true) {
+  return useQuery({
+    queryKey: defaultStorageKey,
+    queryFn: () => api.defaultStorage(),
+    staleTime: 5 * 60 * 1000, // deployment config, not something that changes mid-session
+    enabled,
+  });
+}

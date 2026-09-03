@@ -43,6 +43,18 @@ func (s *Store) GetTenant(ctx context.Context, id string) (tenancy.Tenant, error
 	return row.toDomain(), nil
 }
 
+func (s *Store) GetTenantBySlug(ctx context.Context, slug string) (tenancy.Tenant, error) {
+	row := new(dbTenant)
+	err := s.db.NewSelect().Model(row).Where("slug = ?", slug).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return tenancy.Tenant{}, tenancy.ErrNotFound
+	}
+	if err != nil {
+		return tenancy.Tenant{}, err
+	}
+	return row.toDomain(), nil
+}
+
 func (s *Store) CountTenants(ctx context.Context) (int, error) {
 	return s.db.NewSelect().Model((*dbTenant)(nil)).Count(ctx)
 }

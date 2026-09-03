@@ -1,9 +1,13 @@
 // Command devseed populates a fresh kurra database with a fixed,
 // known set of local-dev fixtures — a default org/tenant/project, an
 // admin token with a hardcoded plaintext (never a real secret; this only
-// ever runs against a throwaway local Postgres), and a "docker" OCI
+// ever runs against a throwaway local Postgres), a "docker" OCI
 // upstream pointing at the anonymous registry `make dev-up`'s
-// docker-compose stack runs alongside kurra. Exists so
+// docker-compose stack runs alongside kurra, and a handful of
+// well-known real OCI registries (Docker Hub, GHCR, Quay,
+// registry.k8s.io — see wellKnownOCIUpstreams) for exercising the real
+// outbound challenge-response fetch (internal/registry/oci) against
+// actual upstream traffic rather than the throwaway local one. Exists so
 // `terraform login localhost:8080` and `docker login localhost:8081`
 // (see kurra-oci in deploy/docker-compose.dev.yml and
 // Config.OCIAddr's doc comment) work immediately after `make dev-up`,
@@ -49,6 +53,37 @@ const DevToken = "cg_dev_local_only_never_use_in_prod" //nolint:gosec // dev-onl
 // already-verified pattern. deploy/docker-compose.dev.yml publishes the
 // registry service on this same host port.
 const devUpstreamHost = "host.docker.internal:5001"
+
+// wellKnownOCIUpstream is one row seeded alongside the local-dev-registry
+// upstream above, pointed at a real public OCI registry instead of the
+// throwaway local one — so exercising kurra's real outbound
+// challenge-response fetch (internal/registry/oci.Adapter.fetch,
+// docs/docker/auth.md) against actual upstream traffic doesn't need a
+// manual admin-API call first. Each needs a Hostname a real client can be
+// pointed at — docker/helm have no flag to send a Host header different
+// from the address they dial, so each uses a "*.local.kurra.dev"
+// subdomain: real, publicly-resolvable DNS we own, wildcarded to
+// 127.0.0.1, rather than a local /etc/hosts entry — /etc/hosts on the
+// macOS host isn't visible to dockerd, which (Docker Desktop) actually
+// runs inside its own Linux VM with a separate resolver; see
+// tests/docker/README.md.
+type wellKnownOCIUpstream struct {
+	name         string
+	hostname     string
+	upstreamHost string
+}
+
+// wellKnownOCIUpstreams are seeded with Ecosystem "docker" — a label,
+// not a routing key (see internal/registry.Artifact.UpstreamID's doc
+// comment) — even though registry.k8s.io and ghcr.io also serve Helm OCI
+// charts; nothing about the seeded row limits which OCI content actually
+// flows through it.
+var wellKnownOCIUpstreams = []wellKnownOCIUpstream{
+	{name: "docker-hub", hostname: "dockerhub.local.kurra.dev", upstreamHost: "registry-1.docker.io"},
+	{name: "ghcr", hostname: "ghcr.local.kurra.dev", upstreamHost: "ghcr.io"},
+	{name: "quay", hostname: "quay.local.kurra.dev", upstreamHost: "quay.io"},
+	{name: "registry-k8s-io", hostname: "registryk8s.local.kurra.dev", upstreamHost: "registry.k8s.io"},
+}
 
 func main() {
 	ctx := context.Background()
@@ -96,8 +131,13 @@ func main() {
 	if _, err := upstreamStore.CreateUpstream(ctx, tenant.ID, "local-dev-registry", "localhost", devUpstreamHost, "docker"); err != nil {
 		log.Fatalf("create docker upstream: %v", err)
 	}
+	for _, u := range wellKnownOCIUpstreams {
+		if _, err := upstreamStore.CreateUpstream(ctx, tenant.ID, u.name, u.hostname, u.upstreamHost, "docker"); err != nil {
+			log.Fatalf("create %s upstream: %v", u.name, err)
+		}
+	}
 
-	slog.Info("devseed: seeded default organization/tenant/project, admin token, and docker upstream",
+	slog.Info("devseed: seeded default organization/tenant/project, admin token, and docker upstreams",
 		"organization_id", organization.ID,
 		"tenant_id", tenant.ID,
 		"project_id", project.ID,

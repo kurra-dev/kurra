@@ -131,6 +131,16 @@ export interface Bucket {
   bucket_policy: string;
 }
 
+// DefaultStorageInfo — the deployment's own default blob store, what a
+// tenant with no bucket of their own falls back to. bucket/endpoint/
+// region are only present when kind is "s3".
+export interface DefaultStorageInfo {
+  kind: "s3" | "local";
+  bucket?: string;
+  endpoint?: string;
+  region?: string;
+}
+
 // usage.Counters
 export interface UsageCounters {
   ecosystem: string;
@@ -148,13 +158,32 @@ export interface Entitlements {
   artifact_governance: boolean;
 }
 
-// api.artifactSummary — one search-result row, and the shape ArtifactDetail
-// extends.
+// api.packageSummary — one browse/search-page row: one per (ecosystem,
+// name) regardless of how many versions are cached under it. See
+// ArtifactSummary for the exploded per-version shape the detail page's
+// version selector uses.
+export interface PackageSummary {
+  ecosystem: string;
+  name: string;
+  version_count: number;
+  last_accessed_at: string;
+  download_count: number;
+}
+
+// api.artifactSummary — one exploded per-version row (from
+// .../artifacts/versions), and the shape ArtifactDetail extends. platform
+// is a human-readable OS/arch label ("linux_amd64") set only by an
+// ecosystem whose protocol hands kurra a real OS/arch dimension —
+// Terraform's provider archives today (see
+// internal/registry/registry.go's Artifact.Platform doc) — where more
+// than one cached row can share ecosystem/name/version and differ only
+// by platform. Absent for every other ecosystem.
 export interface ArtifactSummary {
   ecosystem: string;
   name: string;
   version: string;
   path: string;
+  platform?: string;
   size_bytes: number;
   cached_at: string;
   last_accessed_at: string;

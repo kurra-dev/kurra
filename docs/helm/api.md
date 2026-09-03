@@ -39,7 +39,7 @@ live-proxied):
 
 | Method | Path | Cached? | Notes |
 |---|---|---|---|
-| `GET` | `/v2/` | no | Reachability probe. |
+| `GET` | `/v2/` | no | Reachability probe — answered by kurra itself once auth passes, never proxied upstream (see [auth.md](auth.md)). |
 | `GET`/`POST` | `/v2/token` | — | Distribution-spec token exchange; see [auth.md](auth.md). |
 | `GET` | `/v2/{repo}/tags/list` | no | Always live-proxied — mutable by nature. |
 | `GET` | `/v2/{repo}/manifests/{tag}` | no | Live-proxied; a tag can be repointed upstream at any time. |

@@ -149,6 +149,7 @@ func main() {
 	// store when no tenant buckets exist at all (the self-hosted/VPC
 	// case — see the product scope doc's portability commitment).
 	var store storage.Store
+	var defaultStorageInfo api.DefaultStorageInfo
 	if cfg.S3Bucket != "" {
 		s3Store, err := storages3.New(ctx, storages3.Config{
 			Bucket:          cfg.S3Bucket,
@@ -163,6 +164,7 @@ func main() {
 			log.Fatalf("init S3 storage: %v", err)
 		}
 		store = s3Store
+		defaultStorageInfo = api.DefaultStorageInfo{Kind: "s3", Bucket: cfg.S3Bucket, Endpoint: cfg.S3Endpoint, Region: cfg.S3Region}
 		slog.Info("blob storage is S3-compatible", "bucket", cfg.S3Bucket, "endpoint", cfg.S3Endpoint)
 	} else {
 		localStore, err := localfs.New(cfg.StorageRoot)
@@ -170,6 +172,7 @@ func main() {
 			log.Fatalf("init storage: %v", err)
 		}
 		store = localStore
+		defaultStorageInfo = api.DefaultStorageInfo{Kind: "local"}
 	}
 	// Wraps whichever backend was just chosen, via the Store interface
 	// boundary — covers both without touching storage/s3 or
@@ -228,6 +231,14 @@ func main() {
 	credentialStore := credentialpg.New(database)
 	bucketStore := bucketpg.New(database)
 	catalogStore := catalogpg.New(database)
+
+	// Run before newGitHubAuthExtension below: on a first run against an
+	// empty database, this is what creates the tenant that resolveDefaultTenant
+	// (cmd/kurra/github_auth.go) auto-defaults GitHub login to, so it has
+	// to exist before that lookup happens rather than after.
+	if err := bootstrap(ctx, orgStore, tenancyStore, tokenStore); err != nil {
+		log.Fatalf("bootstrap: %v", err)
+	}
 
 	// auditLogger is the first real wiring of internal/audit into a
 	// running server — see the session auth design D10, which asks
@@ -297,7 +308,9 @@ func main() {
 	// "Sign in with GitHub" is kurra's OSS-baseline human login — always
 	// compiled in (no _oss.go/_enterprise.go split, unlike everything
 	// else wired in this section), nil until
-	// KURRA_GITHUB_CLIENT_ID/_SECRET/_DEFAULT_TENANT_ID are set. See
+	// KURRA_GITHUB_CLIENT_ID/_SECRET are set. KURRA_GITHUB_DEFAULT_TENANT_ID
+	// is optional — left unset, it defaults to the seeded tenant in a
+	// single-tenant (OSS) deployment; see resolveDefaultTenant and
 	// newGitHubAuthExtension.
 	githubAuth := newGitHubAuthExtension(ctx, cfg, baseURL, database, sessionStore, tenancyStore, orgStore, auditLogger)
 
@@ -327,10 +340,6 @@ func main() {
 		clients := bucket.NewClientCache(stsClient, cfg.TenantBucketPresignTTL)
 		gateway.Buckets = bucket.NewResolver(bucketStore, clients)
 		slog.Info("tenant-owned S3 buckets enabled", "assumer_role_arn", cfg.AWSAssumerRoleARN)
-	}
-
-	if err := bootstrap(ctx, orgStore, tenancyStore, tokenStore); err != nil {
-		log.Fatalf("bootstrap: %v", err)
 	}
 
 	// rateLimitRejections backs internal/api's checkTenantRateLimit — see
@@ -371,6 +380,8 @@ func main() {
 		Credentials: credentialStore,
 		Usage:       usageStore,
 		Catalog:     catalogStore,
+
+		DefaultStorage: defaultStorageInfo,
 		// Blocklist is the same nil-until-licensed governance checker
 		// wired into gateway.Blocklist below — reused here for the
 		// detail endpoint's read-only status display rather than a
@@ -537,6 +548,13 @@ func startServer(server *http.Server, name, env string, tls bool, certFile, keyF
 	return errCh
 }
 
+// seededTenantSlug is the slug bootstrap gives the tenant it creates on
+// first run — resolveDefaultTenant (cmd/kurra/github_auth.go) looks it up
+// by this slug to auto-default GitHub login's tenant in a single-tenant
+// (OSS) deployment, without an operator having to configure
+// KURRA_GITHUB_DEFAULT_TENANT_ID to a generated id.
+const seededTenantSlug = "default"
+
 // bootstrap creates a default organization/tenant/project/admin token on
 // first run against an empty database. See the architecture doc.
 func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Store, tokenStore auth.TokenStore) error {
@@ -548,11 +566,11 @@ func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Sto
 		return nil
 	}
 
-	organization, err := orgStore.CreateOrganization(ctx, "Default", "default")
+	organization, err := orgStore.CreateOrganization(ctx, "Default", seededTenantSlug)
 	if err != nil {
 		return err
 	}
-	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Default", "default")
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Default", seededTenantSlug)
 	if err != nil {
 		return err
 	}

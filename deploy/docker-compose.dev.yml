@@ -1,9 +1,15 @@
-# Local PostgreSQL + minio for development and internal/db and
-# internal/storage/s3's integration tests, plus (further down) kurra
-# itself (API + web console, one process) + a throwaway OCI registry +
-# a fixture-seeding job — `make dev-up`/`dev-down` brings the whole
-# thing up/down as one unit; `make setup-dev` (once) generates and
-# trusts the TLS cert `kurra` mounts below. Not for production use.
+# Local PostgreSQL + minio, plus (further down) kurra itself (API + web
+# console, one process) + a throwaway OCI registry + a fixture-seeding
+# job — `make dev-up`/`dev-down` brings the whole thing up/down as one
+# unit; `make setup-dev` (once) generates and trusts the TLS cert `kurra`
+# mounts below. Not for production use.
+#
+# minio backs internal/db and internal/storage/s3's own integration
+# tests *and* is kurra's actual blob store here (KURRA_S3_* below,
+# on the kurra service) — not localfs, so a cached OCI blob/manifest
+# really lands in minio, the same shape a real S3 bucket deployment
+# would use, rather than the container's own (ephemeral, unmounted)
+# filesystem.
 services:
   postgres:
     image: postgres:16
@@ -118,12 +124,31 @@ services:
       # KURRA_OTEL_EXPORTER_ENDPOINT=http://jaeger:4318 (container-to-
       # container hostname, not localhost) — see `make dev-otel` and
       # Config.TracingEnabled's doc comment.
+      #
+      # Blob storage: minio, not localfs — see cmd/kurra/main.go's
+      # cfg.S3Bucket check. host.docker.internal, not the compose
+      # service name "minio": Config.S3Endpoint is the one host used
+      # both for kurra's own direct S3 calls (made from inside this
+      # container) *and* embedded in every presigned URL an OCI blob
+      # GET/PUT 307s a real client to (internal/api/oci.go) — and that
+      # client is `docker pull` itself, whose daemon (Docker Desktop)
+      # runs outside the compose network entirely, same reasoning as
+      # cmd/devseed's devUpstreamHost. minio's port is published below
+      # for exactly this reason, same as the throwaway registry's.
+      KURRA_S3_ENDPOINT: "http://host.docker.internal:9000"
+      KURRA_S3_BUCKET: "kurra-dev" # matches minio-init's `mc mb` below
+      KURRA_S3_REGION: "us-east-1"
+      KURRA_S3_ACCESS_KEY_ID: "kurra"
+      KURRA_S3_SECRET_ACCESS_KEY: "kurra123"
+      KURRA_S3_FORCE_PATH_STYLE: "true" # required for minio
     volumes:
       - ./dev-tls:/certs:ro
     depends_on:
       postgres:
         condition: service_healthy
       devseed:
+        condition: service_completed_successfully
+      minio-init:
         condition: service_completed_successfully
 
   # Anonymous OCI registry standing in for a real one (Docker Hub/ghcr.io),

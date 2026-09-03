@@ -44,7 +44,7 @@ export function PackageBrowser() {
     <div>
       <PageHeader
         title="Package browser"
-        subtitle="Is this package already mirrored, and which version?"
+        subtitle="Is this package already mirrored, and how many versions?"
       />
 
       <div className="mb-4 max-w-md">
@@ -91,31 +91,29 @@ export function PackageBrowser() {
               <TableRow>
                 <TableHead>Ecosystem</TableHead>
                 <TableHead>Name</TableHead>
-                <TableHead>Version</TableHead>
+                <TableHead>Versions</TableHead>
                 <TableHead>Last fetched</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {results.map((p) => (
-                <TableRow key={`${p.ecosystem}-${p.name}-${p.version}-${p.path}`}>
+                <TableRow key={`${p.ecosystem}-${p.name}`}>
                   <TableCell>
                     <Badge>{p.ecosystem}</Badge>
                   </TableCell>
                   <TableCell className="font-mono text-xs">
                     <Link
                       to="/packages/detail"
-                      search={{
-                        ecosystem: p.ecosystem,
-                        name: p.name,
-                        version: p.version,
-                        path: p.path || undefined,
-                      }}
+                      search={{ ecosystem: p.ecosystem, name: p.name }}
                       className="text-accent hover:underline"
                     >
                       {p.name}
                     </Link>
                   </TableCell>
-                  <TableCell>{p.version}</TableCell>
+                  <TableCell>
+                    {p.version_count.toLocaleString()}{" "}
+                    {p.version_count === 1 ? "version" : "versions"}
+                  </TableCell>
                   <TableCell className="text-text-muted">
                     {timeAgo(p.last_accessed_at)}
                   </TableCell>

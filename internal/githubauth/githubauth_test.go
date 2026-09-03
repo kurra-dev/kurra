@@ -111,6 +111,9 @@ func (fakeTenancy) CreateTenant(ctx context.Context, organizationID, name, slug 
 func (fakeTenancy) GetTenant(ctx context.Context, id string) (tenancy.Tenant, error) {
 	return tenancy.Tenant{}, errors.New("not found")
 }
+func (fakeTenancy) GetTenantBySlug(ctx context.Context, slug string) (tenancy.Tenant, error) {
+	return tenancy.Tenant{}, errors.New("not found")
+}
 func (fakeTenancy) CountTenants(ctx context.Context) (int, error) { return 0, nil }
 func (fakeTenancy) CountTenantsForOrg(ctx context.Context, organizationID string) (int, error) {
 	return 0, nil

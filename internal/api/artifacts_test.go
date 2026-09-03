@@ -21,8 +21,12 @@ import (
 // List/Get only, since Deps.Catalog is declared as catalog.Reader (the
 // API layer never writes the catalog itself).
 type fakeCatalogReader struct {
-	page    catalog.Page
-	listErr error
+	page        catalog.Page
+	listErr     error
+	packagePage catalog.PackagePage
+	listPkgErr  error
+	versionPage catalog.Page
+	listVerErr  error
 
 	records map[string]catalog.Record // keyed by ecosystem+"/"+name+"/"+version+"/"+path
 	getErr  error
@@ -33,6 +37,20 @@ func (f *fakeCatalogReader) List(ctx context.Context, tenantID string, filter ca
 		return catalog.Page{}, f.listErr
 	}
 	return f.page, nil
+}
+
+func (f *fakeCatalogReader) ListPackages(ctx context.Context, tenantID string, filter catalog.ListFilter) (catalog.PackagePage, error) {
+	if f.listPkgErr != nil {
+		return catalog.PackagePage{}, f.listPkgErr
+	}
+	return f.packagePage, nil
+}
+
+func (f *fakeCatalogReader) ListVersions(ctx context.Context, tenantID, ecosystem, name string, filter catalog.ListFilter) (catalog.Page, error) {
+	if f.listVerErr != nil {
+		return catalog.Page{}, f.listVerErr
+	}
+	return f.versionPage, nil
 }
 
 func (f *fakeCatalogReader) Get(ctx context.Context, tenantID, ecosystem, name, version, path string) (catalog.Record, error) {
@@ -60,10 +78,10 @@ func (f *fakeBlocklistChecker) Check(ctx context.Context, principal auth.Princip
 }
 
 func TestListArtifactsHandler(t *testing.T) {
-	t.Run("returns the data/meta envelope from a real page", func(t *testing.T) {
-		reader := &fakeCatalogReader{page: catalog.Page{
-			Records: []catalog.Record{
-				{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", SizeBytes: 1024, DownloadCount: 3},
+	t.Run("returns the data/meta envelope from a real page, grouped by package", func(t *testing.T) {
+		reader := &fakeCatalogReader{packagePage: catalog.PackagePage{
+			Records: []catalog.PackageSummary{
+				{Ecosystem: "npm", Name: "left-pad", VersionCount: 12, DownloadCount: 30},
 			},
 			NextCursor: "opaque-cursor",
 			HasMore:    true,
@@ -82,13 +100,13 @@ func TestListArtifactsHandler(t *testing.T) {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 		}
 		var body struct {
-			Data []artifactSummary `json:"data"`
+			Data []packageSummary  `json:"data"`
 			Meta listArtifactsMeta `json:"meta"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatalf("unmarshal response: %v", err)
 		}
-		if len(body.Data) != 1 || body.Data[0].Name != "left-pad" {
+		if len(body.Data) != 1 || body.Data[0].Name != "left-pad" || body.Data[0].VersionCount != 12 {
 			t.Fatalf("unexpected data: %+v", body.Data)
 		}
 		if !body.Meta.HasMore || body.Meta.NextCursor != "opaque-cursor" {
@@ -111,7 +129,7 @@ func TestListArtifactsHandler(t *testing.T) {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 		}
 		var body struct {
-			Data []artifactSummary `json:"data"`
+			Data []packageSummary `json:"data"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatalf("unmarshal response: %v", err)
@@ -138,9 +156,79 @@ func TestListArtifactsHandler(t *testing.T) {
 	})
 }
 
+func TestListArtifactVersionsHandler(t *testing.T) {
+	t.Run("returns the data/meta envelope from a real page", func(t *testing.T) {
+		reader := &fakeCatalogReader{versionPage: catalog.Page{
+			Records: []catalog.Record{
+				{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", SizeBytes: 1024, DownloadCount: 3},
+			},
+			NextCursor: "opaque-cursor",
+			HasMore:    true,
+		}}
+		deps := Deps{Catalog: reader}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/versions?ecosystem=npm&name=left-pad", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		listArtifactVersionsHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Data []artifactSummary `json:"data"`
+			Meta listArtifactsMeta `json:"meta"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if len(body.Data) != 1 || body.Data[0].Version != "1.3.0" {
+			t.Fatalf("unexpected data: %+v", body.Data)
+		}
+		if !body.Meta.HasMore || body.Meta.NextCursor != "opaque-cursor" {
+			t.Fatalf("unexpected meta: %+v", body.Meta)
+		}
+	})
+
+	t.Run("400s when ecosystem or name is missing", func(t *testing.T) {
+		deps := Deps{Catalog: &fakeCatalogReader{}}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/versions?ecosystem=npm", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		listArtifactVersionsHandler(deps)(c)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("degrades to an empty page when Catalog is unconfigured", func(t *testing.T) {
+		deps := Deps{}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/versions?ecosystem=npm&name=left-pad", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		listArtifactVersionsHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+}
+
 func TestLookupArtifactHandler(t *testing.T) {
 	rec := catalog.Record{
-		Ecosystem: "npm", Name: "left-pad", Version: "1.3.0",
+		Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz",
 		SizeBytes: 1024, SHA256: "sha256hex", SHA1: "sha1hex", SRI: "sha512-sri",
 	}
 
@@ -156,9 +244,9 @@ func TestLookupArtifactHandler(t *testing.T) {
 
 	t.Run("returns checksums and a placeholder vulnerabilities/attestations shape", func(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{
-			"npm/left-pad/1.3.0/": rec,
+			"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec,
 		}}
-		w := newRequest(Deps{Catalog: reader}, "ecosystem=npm&name=left-pad&version=1.3.0")
+		w := newRequest(Deps{Catalog: reader}, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
 
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
@@ -179,9 +267,9 @@ func TestLookupArtifactHandler(t *testing.T) {
 	})
 
 	t.Run("reports a Blocklist verdict when one is configured", func(t *testing.T) {
-		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/": rec}}
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
 		checker := &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"flagged by an admin"}}}
-		w := newRequest(Deps{Catalog: reader, Blocklist: checker}, "ecosystem=npm&name=left-pad&version=1.3.0")
+		w := newRequest(Deps{Catalog: reader, Blocklist: checker}, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
 
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
@@ -196,22 +284,51 @@ func TestLookupArtifactHandler(t *testing.T) {
 	})
 
 	t.Run("404s for an unknown artifact", func(t *testing.T) {
-		w := newRequest(Deps{Catalog: &fakeCatalogReader{}}, "ecosystem=npm&name=left-pad&version=1.3.0")
+		w := newRequest(Deps{Catalog: &fakeCatalogReader{}}, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
 		if w.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", w.Code, w.Body.String())
 		}
 	})
 
-	t.Run("400s when a required query parameter is missing", func(t *testing.T) {
-		w := newRequest(Deps{Catalog: &fakeCatalogReader{}}, "ecosystem=npm&name=left-pad")
+	t.Run("400s when path is missing — the one field required across every ecosystem, version isn't", func(t *testing.T) {
+		w := newRequest(Deps{Catalog: &fakeCatalogReader{}}, "ecosystem=npm&name=left-pad&version=1.3.0")
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want 400 (body: %s)", w.Code, w.Body.String())
 		}
 	})
 
+	// Regression test for a real bug: npm/PyPI/docker/helm artifacts
+	// never carry a Version at all (registry.Artifact.Version's doc) —
+	// requiring one 400ed every lookup for those ecosystems outright,
+	// even though the row genuinely exists (confirmed live: a real
+	// `docker pull` through the dev-up stack caches fine, but its
+	// package-detail page could never load). ecosystem/name/path are
+	// enough to identify a row on their own.
+	t.Run("looks up fine with no version — npm/PyPI/docker/helm never set one", func(t *testing.T) {
+		manifestRec := catalog.Record{
+			Ecosystem: "docker", Name: "library/nginx", Path: "manifests/sha256:aaaa",
+			SizeBytes: 2048, SHA256: "manifestsha256",
+		}
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{
+			"docker/library/nginx//manifests/sha256:aaaa": manifestRec,
+		}}
+		w := newRequest(Deps{Catalog: reader}, "ecosystem=docker&name=library%2Fnginx&path=manifests%2Fsha256%3Aaaaa")
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		var body artifactDetail
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Checksums.SHA256 != "manifestsha256" {
+			t.Fatalf("unexpected checksums: %+v", body.Checksums)
+		}
+	})
+
 	t.Run("surfaces a Catalog.Get error as a 500", func(t *testing.T) {
 		reader := &fakeCatalogReader{getErr: errors.New("boom")}
-		w := newRequest(Deps{Catalog: reader}, "ecosystem=npm&name=left-pad&version=1.3.0")
+		w := newRequest(Deps{Catalog: reader}, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
 		if w.Code != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want 500 (body: %s)", w.Code, w.Body.String())
 		}

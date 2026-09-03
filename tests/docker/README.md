@@ -26,6 +26,42 @@ scope boundary, see this file's "Push" section below, not a `dev-up`
 regression. `make dev-down` tears the stack down (keeps volumes — data
 persists across a down/up cycle, same as `make dev-db`).
 
+### Well-known upstreams (real Docker Hub/GHCR/Quay/registry.k8s.io traffic)
+
+`cmd/devseed` also seeds a `docker` upstream row per well-known public
+registry (`wellKnownOCIUpstreams`) alongside the throwaway-registry one
+above, pointed at real upstream traffic — useful for exercising kurra's
+real outbound challenge-response fetch
+(`internal/registry/oci.Adapter.fetch`, [auth.md](auth.md)) end-to-end
+rather than against the anonymous local registry:
+
+| Upstream | Hostname | Real registry |
+|---|---|---|
+| docker-hub | `dockerhub.local.kurra.dev` | `registry-1.docker.io` |
+| ghcr | `ghcr.local.kurra.dev` | `ghcr.io` |
+| quay | `quay.local.kurra.dev` | `quay.io` |
+| registry-k8s-io | `registryk8s.local.kurra.dev` | `registry.k8s.io` |
+
+`docker`/`helm` have no flag to send a `Host` header that differs from
+the address they actually dial, so each hostname has to genuinely
+resolve to kurra's container — but unlike the `localhost` upstream
+above, an `/etc/hosts` entry doesn't do that reliably: `docker pull`'s
+DNS lookup happens inside `dockerd`, which (Docker Desktop) runs in its
+own Linux VM with its own resolver, never the macOS host's
+`/etc/hosts`. `*.local.kurra.dev` is real, publicly-resolvable DNS
+kurra owns, wildcarded to `127.0.0.1`, so it resolves identically from
+either side with zero local setup:
+
+```sh
+echo "$KURRA_TOKEN" | docker login dockerhub.local.kurra.dev:8081 -u kurra --password-stdin
+docker pull dockerhub.local.kurra.dev:8081/library/alpine:latest
+```
+
+No credential is configured on any of these upstreams, so only their
+public/anonymous-pull surface works (see [auth.md](auth.md)'s anonymous
+branch) — enough to validate the pull-through cache path, not private
+image access.
+
 The rest of this file — the standalone `./example/run.sh` walkthrough and
 the `curl` walkthroughs below — still work independently of `dev-up`, and
 remain useful for CI or testing without the full compose stack.

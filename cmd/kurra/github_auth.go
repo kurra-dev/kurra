@@ -23,18 +23,22 @@ import (
 // _oss.go/_enterprise.go split: it's core behavior compiled into every
 // build (OSS and enterprise alike), not an enterprise-only capability —
 // it's nil only when it isn't configured (KURRA_GITHUB_CLIENT_ID/
-// KURRA_GITHUB_CLIENT_SECRET/KURRA_GITHUB_DEFAULT_TENANT_ID unset, the
-// default for a fresh deployment), misconfigured
-// (KURRA_GITHUB_DEFAULT_ROLE not a recognized role,
+// KURRA_GITHUB_CLIENT_SECRET unset, the default for a fresh deployment;
+// KURRA_GITHUB_DEFAULT_TENANT_ID is optional — see resolveDefaultTenant),
+// misconfigured (KURRA_GITHUB_DEFAULT_ROLE not a recognized role,
 // KURRA_GITHUB_DEFAULT_TENANT_ID not an existing tenant — see the
 // GetTenant check below), or sessions is nil — a login can no longer
 // complete without somewhere to create one, see
 // the session auth design D7.
 func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL string, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, auditLogger *audit.Logger) *githubauth.Handler {
+	defaultTenantID := cfg.GitHubDefaultTenantID
+	if defaultTenantID == "" {
+		defaultTenantID = resolveDefaultTenant(ctx, tenancyStore)
+	}
 	ghConfig := githubauth.Config{
 		ClientID:           cfg.GitHubClientID,
 		ClientSecret:       cfg.GitHubClientSecret,
-		DefaultTenantID:    cfg.GitHubDefaultTenantID,
+		DefaultTenantID:    defaultTenantID,
 		DefaultRole:        tenancy.Role(cfg.GitHubDefaultRole),
 		BaseURL:            baseURL,
 		SessionMaxLifetime: cfg.SessionMaxLifetime,
@@ -61,11 +65,13 @@ func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL stri
 	// existed to hide it, and even hidden, a login that can never succeed
 	// belongs caught here, at startup, with a log line naming the actual
 	// misconfiguration, not through end-user login attempts. Not a race
-	// against bootstrap() (main.go) creating its own default tenant: that
-	// tenant's id is generated fresh each time, so an operator can never
-	// have set KURRA_GITHUB_DEFAULT_TENANT_ID to it ahead of time — this
-	// only ever guards against a tenant id that was supposed to already
-	// exist and doesn't (wrong value, or a dev DB reset without it).
+	// against bootstrap() (main.go) creating its own default tenant: this
+	// runs after bootstrap(), which is called first in main() precisely so
+	// resolveDefaultTenant above can see the seeded tenant already exists.
+	// resolveDefaultTenant's own result always passes this (it already did
+	// its own lookup); this only ever catches an explicitly-configured
+	// KURRA_GITHUB_DEFAULT_TENANT_ID that's wrong (or a dev DB reset
+	// without it).
 	if _, err := tenancyStore.GetTenant(ctx, ghConfig.DefaultTenantID); err != nil {
 		slog.Error("KURRA_GITHUB_DEFAULT_TENANT_ID does not reference an existing tenant — GitHub login stays disabled until it does",
 			"tenant_id", ghConfig.DefaultTenantID, "error", err)
@@ -80,6 +86,30 @@ func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL stri
 		Sessions: sessions,
 		Audit:    auditLogger,
 	}
+}
+
+// resolveDefaultTenant fills in KURRA_GITHUB_DEFAULT_TENANT_ID when an
+// operator leaves it unset. More than one tenant is an enterprise-only
+// capability (Organization.MaxTenants, internal/entitlement — see
+// the architecture doc): the open-source edition only ever has the one
+// tenant bootstrap (main.go) seeds on first run, so there's nothing for
+// an operator to configure in that case — this looks that tenant up by
+// its known slug and uses it. Once a second tenant exists (only possible
+// under an enterprise license), which tenant new GitHub logins should
+// land in stops being unambiguous, so this backs off and returns "",
+// leaving KURRA_GITHUB_DEFAULT_TENANT_ID required, same as before this
+// existed.
+func resolveDefaultTenant(ctx context.Context, tenancyStore tenancy.Store) string {
+	if count, err := tenancyStore.CountTenants(ctx); err != nil || count != 1 {
+		return ""
+	}
+	tenant, err := tenancyStore.GetTenantBySlug(ctx, seededTenantSlug)
+	if err != nil {
+		return ""
+	}
+	slog.Info("KURRA_GITHUB_DEFAULT_TENANT_ID not set — defaulting GitHub login to the seeded tenant of this single-tenant deployment",
+		"tenant_id", tenant.ID)
+	return tenant.ID
 }
 
 // newGitHubProfileResolver wires up api.Deps.Profile's GitHub half —

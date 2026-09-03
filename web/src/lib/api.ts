@@ -17,6 +17,7 @@ import type {
   Credential,
   CredentialedEcosystem,
   CredentialScheme,
+  DefaultStorageInfo,
   Entitlements,
   GovernanceDecision,
   GovernanceOverride,
@@ -24,6 +25,7 @@ import type {
   Me,
   OrgMembership,
   OrgRole,
+  PackageSummary,
   Role,
   SettingsMap,
   SSOConnection,
@@ -126,6 +128,10 @@ function unwrap<T>(resp: { data: T }): T {
 
 export const api = {
   me: () => request<Me>("GET", "/api/v1/me"),
+  // The deployment's own default blob store — see
+  // getDefaultStorageHandler's doc. Deployment-wide, not tenant-scoped.
+  defaultStorage: () =>
+    request<DefaultStorageInfo>("GET", "/api/v1/storage"),
 
   terraform: {
     // Posted by routes/terraform-authorize.tsx once its visitor clicks
@@ -254,8 +260,10 @@ export const api = {
       }),
 
     // Search over what's actually cached — see internal/api/artifacts.go.
-    // Cursor-paginated (contributing/api.md §9); the envelope's `meta`
-    // is returned as-is, not unwrapped, since callers need has_more/
+    // One row per (ecosystem, name), not per version — see
+    // artifactVersions for the exploded per-version list. Cursor-
+    // paginated (contributing/api.md §9); the envelope's `meta` is
+    // returned as-is, not unwrapped, since callers need has_more/
     // next_cursor alongside data.
     artifacts: (
       tenantID: string,
@@ -266,24 +274,43 @@ export const api = {
       if (params.name) q.set("name", params.name);
       if (params.cursor) q.set("cursor", params.cursor);
       const qs = q.toString();
-      return request<{ data: ArtifactSummary[]; meta: ListArtifactsMeta }>(
+      return request<{ data: PackageSummary[]; meta: ListArtifactsMeta }>(
         "GET",
         `/api/v1/tenants/${tenantID}/artifacts${qs ? `?${qs}` : ""}`,
       );
     },
-    // ecosystem/name/version/path are query parameters, not path
-    // segments — see lookupArtifactHandler's doc comment for why (a
-    // name/path can itself contain "/").
-    artifactLookup: (
+    // One package's cached versions, most-recently-cached first — backs
+    // a detail page's version selector (a package can have thousands of
+    // cached versions, so this is cursor-paginated too).
+    artifactVersions: (
       tenantID: string,
-      params: { ecosystem: string; name: string; version: string; path?: string },
+      params: { ecosystem: string; name: string; cursor?: string },
     ) => {
       const q = new URLSearchParams({
         ecosystem: params.ecosystem,
         name: params.name,
-        version: params.version,
       });
-      if (params.path) q.set("path", params.path);
+      if (params.cursor) q.set("cursor", params.cursor);
+      return request<{ data: ArtifactSummary[]; meta: ListArtifactsMeta }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/artifacts/versions?${q.toString()}`,
+      );
+    },
+    // ecosystem/name/path are query parameters, not path segments — see
+    // lookupArtifactHandler's doc comment for why (a name/path can
+    // itself contain "/"). version is optional — npm/PyPI/docker/helm
+    // never set one at all (registry.Artifact.Version's doc); path is
+    // the field guaranteed non-empty across every ecosystem.
+    artifactLookup: (
+      tenantID: string,
+      params: { ecosystem: string; name: string; version?: string; path: string },
+    ) => {
+      const q = new URLSearchParams({
+        ecosystem: params.ecosystem,
+        name: params.name,
+        path: params.path,
+      });
+      if (params.version) q.set("version", params.version);
       return request<ArtifactDetail>(
         "GET",
         `/api/v1/tenants/${tenantID}/artifacts/lookup?${q.toString()}`,

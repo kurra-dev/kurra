@@ -169,13 +169,14 @@ type Deps struct {
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
 	// compiled into every build but only wired up when
-	// KURRA_GITHUB_CLIENT_ID/KURRA_GITHUB_CLIENT_SECRET/
-	// KURRA_GITHUB_DEFAULT_TENANT_ID are all set — see
-	// cmd/kurra/github_auth.go. nil (the default, e.g. an unconfigured
-	// deployment) means the /oauth/github/* routes below aren't
-	// registered at all. Unlike HelmRegistries/NpmPublish above, this
-	// isn't an enterprise-only capability — it's core OSS behavior that
-	// just happens to be off until configured.
+	// KURRA_GITHUB_CLIENT_ID/KURRA_GITHUB_CLIENT_SECRET are set (and a
+	// default tenant is resolved — explicitly configured or, in a
+	// single-tenant deployment, auto-resolved; see
+	// cmd/kurra/github_auth.go's resolveDefaultTenant). nil (the default,
+	// e.g. an unconfigured deployment) means the /oauth/github/* routes
+	// below aren't registered at all. Unlike HelmRegistries/NpmPublish
+	// above, this isn't an enterprise-only capability — it's core OSS
+	// behavior that just happens to be off until configured.
 	GitHubAuth *githubauth.Handler
 
 	// Sessions backs the browser-cookie half of withAdminAuth (see
@@ -203,6 +204,11 @@ type Deps struct {
 	// PresignTTL bounds an OCI blob GET/PUT presigned URL's lifetime —
 	// see internal/api/oci.go.
 	PresignTTL time.Duration
+	// DefaultStorage describes the deployment's own default blob store —
+	// what a tenant with no bucket of their own configured falls back
+	// to. Populated once in cmd/kurra/main.go from the same Config
+	// fields that chose the store itself — see getDefaultStorageHandler.
+	DefaultStorage DefaultStorageInfo
 
 	// RateLimitTokens/RateLimitConcurrency back TenantRateLimit — shared
 	// across every request, not per-route state, so they're built once in
@@ -443,6 +449,10 @@ func NewRouter(deps Deps) http.Handler {
 	// every authenticated principal, any role, needs this to render
 	// anything past sign-in.
 	admin.GET("/me", meHandler(deps))
+	// The deployment's own default blob store — see
+	// DefaultStorageInfo's doc. Same "no RequireAdminRole" posture as
+	// /me above: deployment-wide, non-secret config.
+	admin.GET("/storage", getDefaultStorageHandler(deps))
 
 	tenants := admin.Group("/tenants/:tenant_id")
 	tenants.POST("/projects", RequireAdminRole(tenancy.RoleAdmin), createProjectHandler(deps))
@@ -479,12 +489,16 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.DELETE("/credentials/:credential_id", RequireAdminRole(tenancy.RoleAdmin), deleteCredentialHandler(deps))
 
 	// Search/inspect what's actually cached — see internal/api/artifacts.go
-	// and internal/catalog. /artifacts/lookup is a fixed literal segment
-	// with ecosystem/name/version/path as query parameters, not a
-	// dynamic path segment — see lookupArtifactHandler's doc comment.
-	// Enterprise governance (blacklist/isolate) admin routes are
-	// registered via ExtendRoutes below, not here.
+	// and internal/catalog. /artifacts groups by package (one row per
+	// ecosystem+name, with a version_count); /artifacts/versions explodes
+	// one package's cached versions; /artifacts/lookup returns one
+	// version's full detail. All three are fixed literal segments with
+	// ecosystem/name/version/path as query parameters, not dynamic path
+	// segments — see lookupArtifactHandler's doc comment. Enterprise
+	// governance (blacklist/isolate) admin routes are registered via
+	// ExtendRoutes below, not here.
 	tenants.GET("/artifacts", RequireAdminRole(tenancy.RoleReadOnly), listArtifactsHandler(deps))
+	tenants.GET("/artifacts/versions", RequireAdminRole(tenancy.RoleReadOnly), listArtifactVersionsHandler(deps))
 	tenants.GET("/artifacts/lookup", RequireAdminRole(tenancy.RoleReadOnly), lookupArtifactHandler(deps))
 
 	// Tenant-hosted virtual Helm registries — CRUD + classic chart

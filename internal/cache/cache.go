@@ -647,21 +647,24 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 	if !ok {
 		return adapter.Fetch(ctx, art)
 	}
-	cred := g.resolveCredential(ctx, principal, art)
+	cred := g.ResolveCredential(ctx, principal, art)
 	if cred == nil {
 		return adapter.Fetch(ctx, art)
 	}
 	return credAdapter.FetchWithCredential(ctx, art, *cred)
 }
 
-// resolveCredential looks up principal's tenant credential for art's
+// ResolveCredential looks up principal's tenant credential for art's
 // upstream, if Gateway.Credentials is configured and one exists — nil (an
 // anonymous fetch) on any lookup error or if none is configured, same
 // fallback posture as fetchUpstream always had. Shared by fetchUpstream
 // and FetchMetadataLive so the two credential-attachment paths (binary
 // content vs. live-proxied metadata) resolve a tenant's credential
-// identically.
-func (g *Gateway) resolveCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) *registry.Credential {
+// identically. Exported so internal/api/oci.go's live-proxied
+// (uncached) OCI routes — tags/list, tag-addressed manifest GET — can
+// resolve a tenant's upstream credential the exact same way before
+// running registry/oci.Adapter's own challenge-response fetch.
+func (g *Gateway) ResolveCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) *registry.Credential {
 	if g.Credentials == nil {
 		return nil
 	}
@@ -679,7 +682,7 @@ func (g *Gateway) resolveCredential(ctx context.Context, principal auth.Principa
 
 // FetchMetadataLive fetches art's metadata document straight from adapter
 // — rate-limited against the same per-upstream budget as a cache miss and
-// credentialed the same way (see resolveCredential) — but never touches
+// credentialed the same way (see ResolveCredential) — but never touches
 // storage: for ecosystems whose metadata document is a live proxy rather
 // than a cached artifact because it's mutable upstream state (npm's
 // package doc — see the architecture doc's "Metadata is proxied live"
@@ -740,7 +743,7 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 			etag = cached.etag
 		}
 
-		cred := g.resolveCredential(ctx, principal, art)
+		cred := g.ResolveCredential(ctx, principal, art)
 		fetched, err := metaAdapter.FetchMetadata(ctx, art, cred, etag)
 		if err != nil {
 			return metaFetchResult{}, fmt.Errorf("cache: fetch metadata: %w", err)

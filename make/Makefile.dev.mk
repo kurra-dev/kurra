@@ -46,6 +46,7 @@ dev-tls-cert: ## Generate a self-signed cert for local TLS testing (deploy/dev-t
 # constant either way.
 kurraDevToken := cg_dev_local_only_never_use_in_prod
 
+
 .PHONY: setup-dev
 setup-dev: dev-tls-cert ## One-time local dev setup: generate + trust the TLS cert `make dev-up` serves kurra with
 	@case "$$(uname -s)" in \
@@ -87,11 +88,24 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	@echo ""
 	@echo "  Web UI: https://localhost:8080/dashboard/ (self-signed cert — trust it via 'make setup-dev' first)"
 	@echo ""
+	@echo "  Blob storage is minio, not localfs — console: http://localhost:9001 (kurra/kurra123),"
+	@echo "  bucket: kurra-dev. A cached artifact (any ecosystem, not just OCI) lands there."
+	@echo ""
 	@echo "  cd tests/terraform && terraform login localhost:8080"
 	@echo "  (paste the token above into the browser form)"
 	@echo ""
 	@echo "  cd tests/docker && echo '$(kurraDevToken)' | docker login localhost:8081 -u kurra --password-stdin"
 	@echo "  docker pull localhost:8081/library/hello-world:latest"
+	@echo ""
+	@echo "  devseed also seeded upstreams for Docker Hub/GHCR/Quay/registry.k8s.io"
+	@echo "  (real traffic, not the local registry above), each on its own"
+	@echo "  *.local.kurra.dev hostname — real DNS we own, wildcarded to 127.0.0.1,"
+	@echo "  so it resolves the same from your shell and from Docker Desktop's own"
+	@echo "  VM (unlike /etc/hosts, which the VM's dockerd never sees). No extra"
+	@echo "  setup needed:"
+	@echo ""
+	@echo "  echo '$(kurraDevToken)' | docker login dockerhub.local.kurra.dev:8081 -u kurra --password-stdin"
+	@echo "  docker pull dockerhub.local.kurra.dev:8081/library/alpine:latest"
 
 .PHONY: dev-down
 dev-down: ## Stop the full local dev stack (docker compose down — keeps volumes, so fixtures/data persist)

@@ -261,6 +261,20 @@ func (f *fakeOCIAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.R
 	return io.NopCloser(bytes.NewBufferString(f.body)), nil
 }
 
+// FetchResponse implements registry.ResponseFetchingAdapter, so a test
+// stubbing ociAdapterFactory with this still exercises
+// ociProxyGetAuthenticated's live-proxied (tags/list, tag-addressed
+// manifest GET) routes rather than hitting its no-such-interface 500.
+func (f *fakeOCIAdapter) FetchResponse(ctx context.Context, art registry.Artifact, cred *registry.Credential) (*http.Response, error) {
+	f.calls++
+	f.lastArt = art
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{},
+		Body:       io.NopCloser(bytes.NewBufferString(f.body)),
+	}, nil
+}
+
 // stubOCIAdapterFactory substitutes a fixed adapter for whatever
 // ociMirrorHandler would otherwise construct dynamically, so cached-path
 // tests don't need a real upstream registry. Returns a restore func.
@@ -446,7 +460,11 @@ func TestNewHostRouter_ManifestByDigestSetsContentTypeFromBody(t *testing.T) {
 
 func TestNewHostRouter_ProbeReachableAtRoot(t *testing.T) {
 	// The whole point of NewHostRouter: a real client addresses
-	// "<host>/v2/" directly, with no path prefix.
+	// "<host>/v2/" directly, with no path prefix. UpstreamHost points at
+	// an address nothing listens on — the probe must never actually
+	// depend on reaching it (see ociMirrorHandler's OCIKindProbe case
+	// doc): once kurra's own auth passes, 200 every time, regardless of
+	// whether the mirrored upstream is itself reachable right now.
 	deps, upstreams, _ := newOCITestDeps(t)
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "127.0.0.1:0"}
 
@@ -458,11 +476,8 @@ func TestNewHostRouter_ProbeReachableAtRoot(t *testing.T) {
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
-	// Expected to fail to actually reach 127.0.0.1:0 (not a real
-	// listener) — what matters is it's routed and attempted (502), not
-	// 404 (unrouted) or 401 (auth rejected before routing).
-	if rec.Code == http.StatusNotFound || rec.Code == http.StatusUnauthorized {
-		t.Fatalf("probe at /v2/ wasn't routed: status = %d", rec.Code)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("probe at /v2/ status = %d, want 200 regardless of upstream reachability", rec.Code)
 	}
 }
 
@@ -694,6 +709,89 @@ func TestOCIDockerLoginFlow_EndToEnd(t *testing.T) {
 	router.ServeHTTP(pullRec, pullReq)
 	if pullRec.Code != http.StatusOK || pullRec.Body.String() != "blob-bytes" {
 		t.Fatalf("pull status=%d body=%q, want 200 blob-bytes", pullRec.Code, pullRec.Body.String())
+	}
+
+	// 4. `docker login` itself re-probes /v2/ with the bearer token right
+	// after step 2, purely to confirm the exchange worked — this must
+	// succeed even though UpstreamHost above ("registry-1.docker.io", a
+	// real registry that 401s its own anonymous /v2/) is never actually
+	// contacted for it. Regression test for the real bug this fixed: the
+	// probe used to proxy to upstream and relay its unrelated anonymous
+	// 401 back as if kurra itself had rejected the already-valid token.
+	reprobeReq := httptest.NewRequest(http.MethodGet, "/v2/", nil)
+	reprobeReq.Host = "mirror.test"
+	reprobeReq.Header.Set("Authorization", "Bearer cg_test")
+	reprobeRec := httptest.NewRecorder()
+	router.ServeHTTP(reprobeRec, reprobeReq)
+	if reprobeRec.Code != http.StatusOK {
+		t.Fatalf("re-probe status = %d, want 200 — see ociMirrorHandler's OCIKindProbe case", reprobeRec.Code)
+	}
+}
+
+// TestOCILiveProxiedRoutes_RunAuthChallengeAgainstRealUpstream is the
+// direct regression test for the bug this fixed: tags/list and
+// tag-addressed manifest GET are live-proxied (mutable, never cached),
+// and used to relay a bare anonymous request via ociProxyGet. A real
+// registry — Docker Hub, GHCR, Quay, registry.k8s.io all confirmed live
+// — 401s that anonymous request exactly as it does for a digest-
+// addressed one, which made any tag-based `docker pull` fail outright
+// against every one of them regardless of how valid the caller's kurra
+// token was. ociProxyGetAuthenticated now runs the same
+// challenge-response dance registry/oci.Adapter already ran for the
+// cached path. Deliberately doesn't call stubOCIAdapterFactory: this
+// exercises the real production adapter (ociAdapterFactory) against a
+// real HTTP server standing in for upstream, not a test double.
+func TestOCILiveProxiedRoutes_RunAuthChallengeAgainstRealUpstream(t *testing.T) {
+	var upstreamSrv *httptest.Server
+	upstreamSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/token":
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"token":"anon-upstream-token"}`))
+		case r.Header.Get("Authorization") != "Bearer anon-upstream-token":
+			w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm=%q,service="test-upstream"`, upstreamSrv.URL+"/token"))
+			w.WriteHeader(http.StatusUnauthorized)
+		case r.URL.Path == "/v2/library/alpine/tags/list":
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"name":"library/alpine","tags":["latest"]}`))
+		case r.URL.Path == "/v2/library/alpine/manifests/latest":
+			w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
+			w.Header().Set("Docker-Content-Digest", "sha256:cccc")
+			w.Write([]byte(`{"schemaVersion":2}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstreamSrv.Close()
+
+	deps, upstreams, _ := newOCITestDeps(t)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{
+		TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(upstreamSrv.URL, "http://"),
+	}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	tagsReq := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/tags/list", nil)
+	tagsReq.Host = "mirror.test"
+	tagsReq.Header.Set("Authorization", "Bearer cg_test")
+	tagsRec := httptest.NewRecorder()
+	router.ServeHTTP(tagsRec, tagsReq)
+	if tagsRec.Code != http.StatusOK {
+		t.Fatalf("tags/list status = %d, want 200, body: %s", tagsRec.Code, tagsRec.Body.String())
+	}
+	if !strings.Contains(tagsRec.Body.String(), `"latest"`) {
+		t.Fatalf("tags/list body = %s", tagsRec.Body.String())
+	}
+
+	manReq := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
+	manReq.Host = "mirror.test"
+	manReq.Header.Set("Authorization", "Bearer cg_test")
+	manRec := httptest.NewRecorder()
+	router.ServeHTTP(manRec, manReq)
+	if manRec.Code != http.StatusOK {
+		t.Fatalf("tag-addressed manifest status = %d, want 200, body: %s", manRec.Code, manRec.Body.String())
+	}
+	if digest := manRec.Header().Get("Docker-Content-Digest"); digest != "sha256:cccc" {
+		t.Fatalf("Docker-Content-Digest = %q, want sha256:cccc", digest)
 	}
 }
 
