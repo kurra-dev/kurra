@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import {
   useArtifact,
+  useDownloadArtifact,
   usePackageVersions,
   type ArtifactParams,
 } from "@/lib/queries/packages";
@@ -225,6 +226,30 @@ export function PackageDetail({
   const setOverride = useSetGovernanceOverride(me.tenant.id);
   const clearOverride = useClearGovernanceOverride(me.tenant.id);
   const [reason, setReason] = useState("");
+  const downloadArtifact = useDownloadArtifact(me.tenant.id);
+
+  // Opens a fresh presigned url in a new tab rather than navigating the
+  // console itself away — minted on click, not preloaded alongside the
+  // rest of the detail page, so it's never stale by the time it's used.
+  // "not_available" (see ArtifactDownload) means this tenant has no
+  // S3-compatible bucket configured, or the store's copy of the blob was
+  // evicted since it was catalogued — either way, a toast, not a link.
+  function handleDownload() {
+    if (!selected) return;
+    downloadArtifact.mutate(
+      { ecosystem: params.ecosystem, name: params.name, version: selected.version, path: selected.path },
+      {
+        onSuccess: (result) => {
+          if (result.status === "ok") {
+            window.open(result.url, "_blank", "noopener,noreferrer");
+          } else {
+            toast.error(result.reason);
+          }
+        },
+        onError: (err) => toast.error(`Couldn't get a download link: ${(err as Error).message}`),
+      },
+    );
+  }
 
   function applyDecision(decision: GovernanceDecision) {
     if (!selected) return;
@@ -348,7 +373,20 @@ export function PackageDetail({
       <PageHeader
         title={a.name}
         subtitle={a.version ? `${a.ecosystem} · v${a.version}` : a.ecosystem}
-        action={<Badge>{a.ecosystem}</Badge>}
+        action={
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleDownload}
+              disabled={downloadArtifact.isPending}
+            >
+              {downloadArtifact.isPending ? "Preparing…" : "Download"}
+            </Button>
+            <Badge>{a.ecosystem}</Badge>
+          </div>
+        }
       />
 
       {versionSelector}

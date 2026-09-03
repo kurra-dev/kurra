@@ -491,7 +491,8 @@ func NewRouter(deps Deps) http.Handler {
 	// and internal/catalog. /artifacts groups by package (one row per
 	// ecosystem+name, with a version_count); /artifacts/versions explodes
 	// one package's cached versions; /artifacts/lookup returns one
-	// version's full detail. All three are fixed literal segments with
+	// version's full detail; /artifacts/download mints a presigned GET
+	// URL for it. All four are fixed literal segments with
 	// ecosystem/name/version/path as query parameters, not dynamic path
 	// segments — see lookupArtifactHandler's doc comment. Enterprise
 	// governance (blacklist/isolate) admin routes are registered via
@@ -499,6 +500,7 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/artifacts", RequireAdminRole(tenancy.RoleReadOnly), listArtifactsHandler(deps))
 	tenants.GET("/artifacts/versions", RequireAdminRole(tenancy.RoleReadOnly), listArtifactVersionsHandler(deps))
 	tenants.GET("/artifacts/lookup", RequireAdminRole(tenancy.RoleReadOnly), lookupArtifactHandler(deps))
+	tenants.GET("/artifacts/download", RequireAdminRole(tenancy.RoleReadOnly), downloadArtifactHandler(deps))
 
 	// Tenant-hosted virtual Helm registries — CRUD + classic chart
 	// catalog listing/upload — are an enterprise-only capability,

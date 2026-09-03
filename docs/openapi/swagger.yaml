@@ -405,6 +405,17 @@ definitions:
       vulnerabilities:
         $ref: '#/definitions/internal_api.notAvailable'
     type: object
+  internal_api.artifactDownloadResponse:
+    properties:
+      expires_at:
+        type: string
+      reason:
+        type: string
+      status:
+        type: string
+      url:
+        type: string
+    type: object
   internal_api.artifactSummary:
     properties:
       cached_at:
@@ -1070,6 +1081,61 @@ paths:
       security:
       - BearerAuth: []
       summary: Search cached packages
+      tags:
+      - admin
+  /api/v1/tenants/{tenant_id}/artifacts/download:
+    get:
+      description: Requires RoleReadOnly on tenant_id. Same ecosystem/name/version/path
+        query convention as .../artifacts/lookup — see that handler's doc. status
+        "not_available" (still 200, see artifactDownloadResponse's doc) means this
+        tenant's resolved storage backend can't mint a presigned URL — no S3-compatible
+        bucket configured, or the blob has since been evicted from storage.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Ecosystem
+        in: query
+        name: ecosystem
+        required: true
+        type: string
+      - description: Package name
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: Version — omitted/empty for ecosystems with no version concept
+          (npm, PyPI, docker, helm)
+        in: query
+        name: version
+        type: string
+      - description: Remaining upstream-specific path
+        in: query
+        name: path
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.artifactDownloadResponse'
+        "400":
+          description: 'bad_request: missing ecosystem/name/path'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Get a presigned download URL for a cached artifact
       tags:
       - admin
   /api/v1/tenants/{tenant_id}/artifacts/governance:

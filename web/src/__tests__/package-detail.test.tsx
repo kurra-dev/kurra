@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, fireEvent } from "@testing-library/react";
 
 import {
   PackageDetail,
@@ -11,6 +11,9 @@ import {
 } from "@/screens/package-detail";
 import { renderWithProviders } from "@/test/render";
 import type { ArtifactSummary } from "@/lib/types";
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 
 const params = { ecosystem: "npm", name: "left-pad", version: "1.3.0", path: "" };
 
@@ -47,7 +50,7 @@ const versionsBody = {
 
 function stubFetch(
   entitlements: Record<string, unknown>,
-  overrides?: { artifact?: unknown },
+  overrides?: { artifact?: unknown; download?: unknown },
 ) {
   vi.stubGlobal(
     "fetch",
@@ -57,9 +60,11 @@ function stubFetch(
         ? entitlements
         : url.includes("/artifacts/versions")
           ? versionsBody
-          : url.includes("/artifacts/lookup")
-            ? (overrides?.artifact ?? artifactBody)
-            : artifactBody;
+          : url.includes("/artifacts/download")
+            ? (overrides?.download ?? { status: "ok", url: "https://tenant-bucket.test/get/x", expires_at: "2026-09-03T12:00:00Z" })
+            : url.includes("/artifacts/lookup")
+              ? (overrides?.artifact ?? artifactBody)
+              : artifactBody;
       return Promise.resolve(
         new Response(JSON.stringify(body), {
           status: 200,
@@ -73,6 +78,8 @@ function stubFetch(
 describe("PackageDetail", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    toast.success.mockClear();
+    toast.error.mockClear();
   });
 
   it("renders checksums and the not-yet-available CVE/attestation placeholders", async () => {
@@ -84,6 +91,48 @@ describe("PackageDetail", () => {
       expect(screen.getByText("sha256hex")).toBeInTheDocument();
     });
     expect(screen.getAllByText(/Not yet available\./).length).toBe(2);
+  });
+
+  it("Download opens the presigned url returned by the download endpoint", async () => {
+    stubFetch({ max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false });
+    const openSpy = vi.fn();
+    vi.stubGlobal("open", openSpy);
+
+    renderWithProviders(<PackageDetail params={params} />);
+    await waitFor(() => {
+      expect(screen.getByText("sha256hex")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /download/i }));
+
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledWith(
+        "https://tenant-bucket.test/get/x",
+        "_blank",
+        "noopener,noreferrer",
+      );
+    });
+  });
+
+  it("Download shows the reason as a toast when a presigned url isn't available", async () => {
+    stubFetch(
+      { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false },
+      { download: { status: "not_available", reason: "no S3-compatible bucket configured" } },
+    );
+    const openSpy = vi.fn();
+    vi.stubGlobal("open", openSpy);
+
+    renderWithProviders(<PackageDetail params={params} />);
+    await waitFor(() => {
+      expect(screen.getByText("sha256hex")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /download/i }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith("no S3-compatible bucket configured");
+    });
+    expect(openSpy).not.toHaveBeenCalled();
   });
 
   it("locks the governance panel when artifact_governance isn't entitled", async () => {

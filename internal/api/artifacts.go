@@ -73,6 +73,22 @@ type artifactDetail struct {
 	Governance      governanceStatus `json:"governance"`
 }
 
+// artifactDownloadResponse is downloadArtifactHandler's body — always 200
+// for an artifact the catalog knows about (see lookupArtifactHandler's
+// identical 404 for one it doesn't). Status "ok" carries a presigned GET
+// URL and its expiry; "not_available" means the tenant's resolved
+// storage backend can't presign (localfs, or no S3-compatible bucket
+// configured — see storage.Presigner's doc) or the blob has been evicted
+// from storage since it was catalogued, with Reason saying which. Modeled
+// on notAvailable above rather than a 4xx/5xx: an existing resource with
+// one currently-unavailable capability, not a request/server error.
+type artifactDownloadResponse struct {
+	Status    string    `json:"status"`
+	URL       string    `json:"url,omitempty"`
+	ExpiresAt time.Time `json:"expires_at,omitempty"`
+	Reason    string    `json:"reason,omitempty"`
+}
+
 type listArtifactsMeta struct {
 	NextCursor string `json:"next_cursor,omitempty"`
 	HasMore    bool   `json:"has_more"`
@@ -277,5 +293,73 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		c.JSON(http.StatusOK, detail)
+	}
+}
+
+// @Summary		Get a presigned download URL for a cached artifact
+// @Description	Requires RoleReadOnly on tenant_id. Same ecosystem/name/version/path query convention as .../artifacts/lookup — see that handler's doc. status "not_available" (still 200, see artifactDownloadResponse's doc) means this tenant's resolved storage backend can't mint a presigned URL — no S3-compatible bucket configured, or the blob has since been evicted from storage.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			ecosystem	query	string	true	"Ecosystem"
+// @Param			name		query	string	true	"Package name"
+// @Param			version		query	string	false	"Version — omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)"
+// @Param			path		query	string	true	"Remaining upstream-specific path"
+// @Success		200	{object}	artifactDownloadResponse
+// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name/path"
+// @Failure		404	{object}	APIError	"not_found"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/artifacts/download [get]
+func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		if deps.Catalog == nil {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
+			return
+		}
+
+		ecosystem, name, version, path := c.Query("ecosystem"), c.Query("name"), c.Query("version"), c.Query("path")
+		if ecosystem == "" || name == "" || path == "" {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and path query parameters are required")
+			return
+		}
+
+		ctx := c.Request.Context()
+		rec, err := deps.Catalog.Get(ctx, tenantID, ecosystem, name, version, path)
+		if errors.Is(err, catalog.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "get artifact")
+			return
+		}
+
+		// rec.UpstreamID (docker/helm only) has to ride along: it's folded
+		// into registry.Artifact.CacheKey() (see its doc), so omitting it
+		// here would presign — or fail to find — the wrong storage key for
+		// a tenant with more than one OCI upstream configured.
+		art := registry.Artifact{Ecosystem: ecosystem, Name: name, Version: version, Path: path, UpstreamID: rec.UpstreamID}
+		url, ok, err := deps.Gateway.PresignGet(ctx, auth.Principal{TenantID: tenantID}, art, deps.PresignTTL)
+		if err != nil {
+			WriteInternalError(c, err, "presign artifact download")
+			return
+		}
+		if !ok {
+			c.JSON(http.StatusOK, artifactDownloadResponse{
+				Status: "not_available",
+				Reason: "this tenant's storage backend doesn't support direct downloads (no S3-compatible bucket configured), or the artifact is no longer in storage",
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, artifactDownloadResponse{
+			Status:    "ok",
+			URL:       url,
+			ExpiresAt: time.Now().Add(deps.PresignTTL),
+		})
 	}
 }

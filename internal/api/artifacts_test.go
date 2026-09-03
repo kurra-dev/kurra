@@ -1,19 +1,23 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/storage/localfs"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -323,6 +327,140 @@ func TestLookupArtifactHandler(t *testing.T) {
 		}
 		if body.Checksums.SHA256 != "manifestsha256" {
 			t.Fatalf("unexpected checksums: %+v", body.Checksums)
+		}
+	})
+
+	t.Run("surfaces a Catalog.Get error as a 500", func(t *testing.T) {
+		reader := &fakeCatalogReader{getErr: errors.New("boom")}
+		w := newRequest(Deps{Catalog: reader}, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+		if w.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+}
+
+func TestDownloadArtifactHandler(t *testing.T) {
+	rec := catalog.Record{
+		Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz",
+		SizeBytes: 1024, SHA256: "sha256hex",
+	}
+
+	newRequest := func(deps Deps, query string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/download?"+query, nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		downloadArtifactHandler(deps)(c)
+		return w
+	}
+
+	t.Run("returns a presigned URL when the artifact is cached in a presigning-capable store", func(t *testing.T) {
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
+		store := newPresigningMemStore()
+		key := "t1/" + registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz"}.CacheKey()
+		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
+			t.Fatalf("seed store: %v", err)
+		}
+		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), store), PresignTTL: time.Minute}
+
+		w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		var body artifactDownloadResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Status != "ok" || body.URL != "https://tenant-bucket.test/get/"+key {
+			t.Fatalf("unexpected response: %+v", body)
+		}
+		if body.ExpiresAt.IsZero() {
+			t.Fatal("expected a non-zero ExpiresAt")
+		}
+	})
+
+	t.Run("not_available when the resolved store can't presign (e.g. localfs)", func(t *testing.T) {
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
+		store, err := localfs.New(t.TempDir())
+		if err != nil {
+			t.Fatalf("localfs.New: %v", err)
+		}
+		key := "t1/" + registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz"}.CacheKey()
+		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
+			t.Fatalf("seed store: %v", err)
+		}
+		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), store), PresignTTL: time.Minute}
+
+		w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		var body artifactDownloadResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Status != "not_available" || body.URL != "" || body.Reason == "" {
+			t.Fatalf("unexpected response: %+v", body)
+		}
+	})
+
+	t.Run("not_available when the catalog knows the row but storage no longer does (evicted)", func(t *testing.T) {
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
+		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), newPresigningMemStore()), PresignTTL: time.Minute}
+
+		w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		var body artifactDownloadResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Status != "not_available" || body.URL != "" {
+			t.Fatalf("unexpected response: %+v", body)
+		}
+	})
+
+	// Regression test: rec.UpstreamID (docker/helm only — a tenant can
+	// configure more than one OCI upstream) has to fold into the
+	// presigned key the same way registry.Artifact.CacheKey() folds it
+	// in everywhere else, or this would presign the wrong object for a
+	// tenant with multiple upstreams.
+	t.Run("folds the catalog record's UpstreamID into the presigned key", func(t *testing.T) {
+		dockerRec := catalog.Record{Ecosystem: "docker", Name: "library/nginx", Path: "manifests/sha256:aaaa", UpstreamID: "up1"}
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"docker/library/nginx//manifests/sha256:aaaa": dockerRec}}
+		store := newPresigningMemStore()
+		key := "t1/" + registry.Artifact{Ecosystem: "docker", Name: "library/nginx", Path: "manifests/sha256:aaaa", UpstreamID: "up1"}.CacheKey()
+		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("manifest-bytes"))); err != nil {
+			t.Fatalf("seed store: %v", err)
+		}
+		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), store), PresignTTL: time.Minute}
+
+		w := newRequest(deps, "ecosystem=docker&name=library%2Fnginx&path=manifests%2Fsha256%3Aaaaa")
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		var body artifactDownloadResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Status != "ok" || body.URL != "https://tenant-bucket.test/get/"+key {
+			t.Fatalf("unexpected response: %+v", body)
+		}
+	})
+
+	t.Run("404s for an unknown artifact", func(t *testing.T) {
+		w := newRequest(Deps{Catalog: &fakeCatalogReader{}}, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("400s when path is missing", func(t *testing.T) {
+		w := newRequest(Deps{Catalog: &fakeCatalogReader{}}, "ecosystem=npm&name=left-pad&version=1.3.0")
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", w.Code, w.Body.String())
 		}
 	})
 

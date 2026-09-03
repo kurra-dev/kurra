@@ -12,6 +12,7 @@
 // cookie, never a token.
 import type {
   ArtifactDetail,
+  ArtifactDownload,
   ArtifactSummary,
   Bucket,
   Credential,
@@ -314,6 +315,26 @@ export const api = {
       return request<ArtifactDetail>(
         "GET",
         `/api/v1/tenants/${tenantID}/artifacts/lookup?${q.toString()}`,
+      );
+    },
+    // Mints a presigned GET url for the artifact's actual bytes in
+    // whatever S3-compatible store the tenant resolves to — see
+    // downloadArtifactHandler's doc. Same query-parameter convention as
+    // artifactLookup; status "not_available" is a normal 200 response
+    // (see ArtifactDownload), not an error this throws on.
+    artifactDownload: (
+      tenantID: string,
+      params: { ecosystem: string; name: string; version?: string; path: string },
+    ) => {
+      const q = new URLSearchParams({
+        ecosystem: params.ecosystem,
+        name: params.name,
+        path: params.path,
+      });
+      if (params.version) q.set("version", params.version);
+      return request<ArtifactDownload>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/artifacts/download?${q.toString()}`,
       );
     },
 

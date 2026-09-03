@@ -226,6 +226,15 @@ export interface ArtifactDetail extends ArtifactSummary {
   governance: GovernanceStatus;
 }
 
+// api.artifactDownloadResponse — status "ok" carries a presigned GET url
+// (expires_at is when it stops working); "not_available" means this
+// tenant's resolved storage backend can't presign (no S3-compatible
+// bucket configured) or the blob has since been evicted from storage —
+// still a 200, see the handler's doc — with reason explaining which.
+export type ArtifactDownload =
+  | { status: "ok"; url: string; expires_at: string }
+  | { status: "not_available"; reason: string };
+
 // --- Enterprise-only: artifactgovernance.Override (overrideResponse) ---
 // Manual "blacklist"/"isolate" admin overrides — see EnterprisePanel's
 // doc on OrgMembership/SSOConnection above for the same posture: this

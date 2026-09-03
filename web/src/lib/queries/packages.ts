@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 
 import { api } from "../api";
 
@@ -83,5 +83,19 @@ export function useArtifact(tenantID: string, params: ArtifactParams, enabled: b
         path: params.path ?? "",
       } as Required<ArtifactParams>),
     enabled,
+  });
+}
+
+// useDownloadArtifact is a mutation, not a query: minting a presigned url
+// is an on-demand action (the Download button click), not something to
+// fetch alongside the rest of the detail page — a URL sitting unused
+// would just count down toward its own expiry. The caller decides what
+// to do with a "not_available" result (see ArtifactDownload) — no S3-
+// compatible bucket configured for this tenant, or the store's copy of
+// the blob evicted since it was catalogued.
+export function useDownloadArtifact(tenantID: string) {
+  return useMutation({
+    mutationFn: (params: Required<ArtifactParams>) =>
+      api.tenants.artifactDownload(tenantID, params),
   });
 }
