@@ -686,6 +686,81 @@ describe("PackageDetail", () => {
       expect(screen.getByText("/bin/sh -c apt-get update")).toBeInTheDocument();
       expect(screen.queryByText(/CMD/)).not.toBeInTheDocument();
     });
+
+    // Covers the drill-down for the common real-world case: a tag
+    // resolves to a multi-arch index (redis:latest, nginx:latest, ...),
+    // whose own manifestEntries are role "manifest" child descriptors —
+    // no "config"/"layer" of their own, so there's nothing to show a
+    // Created-by command for until a specific platform's own manifest is
+    // fetched. Clicking that row should fetch and render *that* child's
+    // layers/history, not the index's.
+    it("clicking a multi-arch index's platform row drills into that child's own layers and Created-by", async () => {
+      const dockerParams = { ecosystem: "docker", name: "library/redis", path: "manifests/sha256:index" };
+      const dockerArtifact = {
+        ...artifactBody,
+        ecosystem: "docker",
+        name: "library/redis",
+        version: "",
+        path: "manifests/sha256:index",
+        checksums: { sha256: "manifestsha256", sha1: "sha1hex", sri: "sha512-sri" },
+      };
+      const indexEntries = {
+        data: [
+          { role: "manifest", position: 0, digest: "sha256:amd64", media_type: "application/vnd.oci.image.manifest.v1+json", size_bytes: 2287, platform: "linux/amd64" },
+        ],
+      };
+      const childEntries = {
+        data: [
+          { role: "config", position: 0, digest: "sha256:childcfg", media_type: "application/vnd.oci.image.config.v1+json", size_bytes: 100 },
+          { role: "layer", position: 0, digest: "sha256:childlayer0", media_type: "application/vnd.oci.image.layer.v1.tar+gzip", size_bytes: 200 },
+        ],
+      };
+      const childHistory = {
+        data: [
+          { position: 0, created: "2024-01-01T00:00:00Z", created_by: "/bin/sh -c #(nop) ADD file:xyz in /", author: "", comment: "", empty_layer: false },
+        ],
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((input: string | URL) => {
+          const url = String(input);
+          const digest = new URL(url, "http://test").searchParams.get("digest");
+          const body = url.includes("/entitlements")
+            ? { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false }
+            : url.includes("/artifacts/versions")
+              ? { data: [{ ...manifest, name: "library/redis" }], meta: { has_more: false } }
+              : url.includes("/oci-images/manifest")
+                ? digest === "sha256:amd64"
+                  ? childEntries
+                  : indexEntries
+                : url.includes("/oci-images/history")
+                  ? childHistory
+                  : dockerArtifact;
+          return Promise.resolve(
+            new Response(JSON.stringify(body), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }),
+      );
+
+      renderWithProviders(<PackageDetail params={dockerParams} />);
+
+      await waitFor(() => {
+        expect(screen.getByText("linux/amd64")).toBeInTheDocument();
+      });
+      // Not shown before expanding — this is the index's own row, which
+      // has no config/layers of its own to correlate history against.
+      expect(screen.queryByText("/bin/sh -c #(nop) ADD file:xyz in /")).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText("linux/amd64"));
+
+      await waitFor(() => {
+        expect(screen.getByText("/bin/sh -c #(nop) ADD file:xyz in /")).toBeInTheDocument();
+      });
+      expect(screen.getByText("sha256:childlayer0")).toBeInTheDocument();
+    });
   });
 
   // Regression coverage for the real PyPI grouping bug — see

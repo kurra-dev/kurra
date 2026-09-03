@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 
@@ -762,6 +763,34 @@ export function PackageDetail({
     .filter((h) => !h.empty_layer)
     .forEach((h, i) => layerHistoryByPosition.set(i, h.created_by));
 
+  // A multi-arch index's own manifestEntries are role "manifest" — one per
+  // platform, with no "config"/"layer" entries of their own to drive the
+  // history column above. Clicking one of those rows expands it inline
+  // by fetching *that* child's own structure+history, on the same digest-
+  // keyed hooks as the top-level manifest — only one expanded at a time,
+  // reset whenever the selected image itself changes so a stale child
+  // doesn't linger after switching tags/digests.
+  const [expandedChildDigest, setExpandedChildDigest] = useState<string | null>(null);
+  useEffect(() => {
+    setExpandedChildDigest(null);
+  }, [manifestDigest]);
+  const childManifest = useOCIManifest(
+    me.tenant.id,
+    { ecosystem: params.ecosystem, name: params.name, digest: expandedChildDigest ?? "" },
+    Boolean(expandedChildDigest),
+  );
+  const childEntries = childManifest.data?.data ?? [];
+  const childConfigDigest = childEntries.find((e) => e.role === "config")?.digest ?? "";
+  const childHistory = useOCIImageHistory(
+    me.tenant.id,
+    { ecosystem: params.ecosystem, name: params.name, config_digest: childConfigDigest },
+    Boolean(childConfigDigest) && params.ecosystem !== "helm",
+  );
+  const childLayerHistoryByPosition = new Map<number, string>();
+  (childHistory.data?.data ?? [])
+    .filter((h) => !h.empty_layer)
+    .forEach((h, i) => childLayerHistoryByPosition.set(i, h.created_by));
+
   const entitlements = useEntitlements(me.organization.id);
   const setOverride = useSetGovernanceOverride(me.tenant.id);
   const clearOverride = useClearGovernanceOverride(me.tenant.id);
@@ -1191,24 +1220,78 @@ export function PackageDetail({
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {manifestEntries.map((e: OCIManifestEntry) => (
-                          <TableRow key={`${e.role}-${e.position}`}>
-                            <TableCell className="whitespace-nowrap">
-                              {e.role === "manifest" ? e.platform || "manifest" : e.role}
-                            </TableCell>
-                            <TableCell className="break-all font-mono text-xs">{e.digest}</TableCell>
-                            <TableCell className="whitespace-nowrap">{formatBytes(e.size_bytes)}</TableCell>
-                            {params.ecosystem !== "helm" && (
-                              <TableCell
-                                className="max-w-xs truncate font-mono text-xs text-text-muted"
-                                title={e.role === "layer" ? layerHistoryByPosition.get(e.position) : undefined}
+                        {manifestEntries.map((e: OCIManifestEntry) => {
+                          const columnCount = params.ecosystem !== "helm" ? 5 : 4;
+                          const expanded = e.role === "manifest" && expandedChildDigest === e.digest;
+                          return (
+                            <Fragment key={`${e.role}-${e.position}`}>
+                              <TableRow
+                                className={e.role === "manifest" ? "cursor-pointer" : undefined}
+                                onClick={
+                                  e.role === "manifest"
+                                    ? () => setExpandedChildDigest(expanded ? null : e.digest)
+                                    : undefined
+                                }
                               >
-                                {e.role === "layer" ? layerHistoryByPosition.get(e.position) ?? "—" : "—"}
-                              </TableCell>
-                            )}
-                            <TableCell className="whitespace-nowrap text-text-muted">not scanned</TableCell>
-                          </TableRow>
-                        ))}
+                                <TableCell className="whitespace-nowrap">
+                                  <span className="inline-flex items-center gap-1">
+                                    {e.role === "manifest" && (
+                                      <ChevronRight
+                                        className={cn("h-3.5 w-3.5 text-text-muted transition-transform", expanded && "rotate-90")}
+                                      />
+                                    )}
+                                    {e.role === "manifest" ? e.platform || "manifest" : e.role}
+                                  </span>
+                                </TableCell>
+                                <TableCell className="break-all font-mono text-xs">{e.digest}</TableCell>
+                                <TableCell className="whitespace-nowrap">{formatBytes(e.size_bytes)}</TableCell>
+                                {params.ecosystem !== "helm" && (
+                                  <TableCell
+                                    className="max-w-xs truncate font-mono text-xs text-text-muted"
+                                    title={e.role === "layer" ? layerHistoryByPosition.get(e.position) : undefined}
+                                  >
+                                    {e.role === "layer" ? layerHistoryByPosition.get(e.position) ?? "—" : "—"}
+                                  </TableCell>
+                                )}
+                                <TableCell className="whitespace-nowrap text-text-muted">not scanned</TableCell>
+                              </TableRow>
+                              {expanded && (
+                                <TableRow key={`${e.digest}-expanded`} className="hover:bg-transparent">
+                                  <TableCell colSpan={columnCount} className="bg-surface-alt p-0">
+                                    {childManifest.isLoading ? (
+                                      <div className="px-4 py-3 text-xs text-text-muted">Loading {e.platform || "manifest"}'s layers…</div>
+                                    ) : childEntries.length === 0 ? (
+                                      <div className="px-4 py-3 text-xs text-text-muted">
+                                        kurra hasn't recorded this platform's manifest structure yet.
+                                      </div>
+                                    ) : (
+                                      <Table>
+                                        <TableBody>
+                                          {childEntries.map((ce: OCIManifestEntry) => (
+                                            <TableRow key={`${ce.role}-${ce.position}`}>
+                                              <TableCell className="whitespace-nowrap pl-8 text-text-muted">{ce.role}</TableCell>
+                                              <TableCell className="break-all font-mono text-xs">{ce.digest}</TableCell>
+                                              <TableCell className="whitespace-nowrap">{formatBytes(ce.size_bytes)}</TableCell>
+                                              {params.ecosystem !== "helm" && (
+                                                <TableCell
+                                                  className="max-w-xs truncate font-mono text-xs text-text-muted"
+                                                  title={ce.role === "layer" ? childLayerHistoryByPosition.get(ce.position) : undefined}
+                                                >
+                                                  {ce.role === "layer" ? childLayerHistoryByPosition.get(ce.position) ?? "—" : "—"}
+                                                </TableCell>
+                                              )}
+                                              <TableCell className="whitespace-nowrap text-text-muted">not scanned</TableCell>
+                                            </TableRow>
+                                          ))}
+                                        </TableBody>
+                                      </Table>
+                                    )}
+                                  </TableCell>
+                                </TableRow>
+                              )}
+                            </Fragment>
+                          );
+                        })}
                       </TableBody>
                     </Table>
                   )}
