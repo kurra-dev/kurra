@@ -41,8 +41,32 @@ func TestArtifactCacheKey_EmptyVersionOmitted(t *testing.T) {
 	}
 }
 
+// TestArtifactCacheKey_URLPathSlashesCollapsed is a regression test:
+// terraform's Path is a raw upstream URL (internal/registry/terraform's
+// package doc), so its own "://" scheme separator put a literal "//" in
+// the key before CacheKey ever joined a single segment onto it — the
+// same minio 400-vs-404 failure TestArtifactCacheKey_EmptyVersionOmitted
+// documents, just from a different source of the "//" (confirmed live
+// against a real `terraform init` for hashicorp/random once dev-up
+// switched to a real S3-compatible backend).
+func TestArtifactCacheKey_URLPathSlashesCollapsed(t *testing.T) {
+	art := Artifact{
+		Ecosystem: "terraform",
+		Name:      "providers/hashicorp/random",
+		Version:   "3.9.0",
+		Path:      "https://releases.hashicorp.com/terraform-provider-random/3.9.0/terraform-provider-random_3.9.0_darwin_amd64.zip",
+	}
+	want := "terraform/providers/hashicorp/random/3.9.0/https:/releases.hashicorp.com/terraform-provider-random/3.9.0/terraform-provider-random_3.9.0_darwin_amd64.zip"
+	if got := art.CacheKey(); got != want {
+		t.Fatalf("CacheKey() = %q, want %q", got, want)
+	}
+	if strings.Contains(art.CacheKey(), "//") {
+		t.Fatalf("CacheKey() = %q, contains a literal \"//\"", art.CacheKey())
+	}
+}
+
 // TestArtifactCacheKey_LongPathIsHashed is a regression test: a real
-// `terraform init` against a signed archive token (tenant + project +
+// `terraform init` against a signed archive token (tenant +
 // expiry + upstream URL, all base64url-encoded) produced a Path over
 // APFS's 255-byte path-component limit, and localfs.Store.Put failed with
 // "file name too long". CacheKey must never hand storage a segment long

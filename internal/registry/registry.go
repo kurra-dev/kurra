@@ -64,19 +64,27 @@ type Artifact struct {
 	Platform string
 }
 
-// CacheKey returns the storage key an Artifact should be cached under.
-// An empty Version (docker/helm — see its doc) is omitted from the key
-// entirely rather than left as a blank segment: a literal "//" in an S3
-// object key changes what a path-style request's canonical URI (and
-// therefore its SigV4 signature) covers, which a real S3-compatible
-// backend can reject outright — confirmed against minio, a HeadObject
-// on such a key 400s instead of the plain 404 a merely-uncached key
-// should produce. localfs never surfaced this: a POSIX path silently
+// CacheKey returns the storage key an Artifact should be cached under. A
+// literal "//" in an S3 object key changes what a path-style request's
+// canonical URI (and therefore its SigV4 signature) covers, which a real
+// S3-compatible backend can reject outright — confirmed against minio, a
+// HeadObject on such a key 400s instead of the plain 404 a merely-uncached
+// key should produce. localfs never surfaced this: a POSIX path silently
 // collapses "//" like a single "/", so it went unnoticed until a real
 // S3-compatible backend (deploy/docker-compose.dev.yml's dev-up stack)
 // actually cached something through it.
+//
+// Two independent things can produce that "//": an empty Version
+// (docker/helm — see its doc), handled below by omitting the segment
+// entirely rather than leaving it blank; and Path itself already
+// containing one, which happens for terraform — its Path is a raw
+// upstream URL (see internal/registry/terraform's package doc), and a
+// URL's own "://" scheme separator is a "//" before CacheKey ever joins
+// anything. collapseSlashes below normalizes that case by collapsing any
+// run of "/" in Path down to one, since Path is the only field here an
+// adapter fills in with arbitrary upstream-derived content.
 func (a Artifact) CacheKey() string {
-	path := a.Path
+	path := collapseSlashes(a.Path)
 	if len(path) > maxCacheKeySegment {
 		sum := sha256.Sum256([]byte(path))
 		path = hex.EncodeToString(sum[:])
@@ -92,6 +100,27 @@ func (a Artifact) CacheKey() string {
 	}
 	segments = append(segments, path)
 	return strings.Join(segments, "/")
+}
+
+// collapseSlashes replaces every run of one or more "/" in s with a
+// single "/" — see CacheKey's doc for why Path (the only field it's
+// applied to) can contain one.
+func collapseSlashes(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	prevSlash := false
+	for _, r := range s {
+		if r == '/' {
+			if prevSlash {
+				continue
+			}
+			prevSlash = true
+		} else {
+			prevSlash = false
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // Adapter fetches artifacts from a single upstream package ecosystem.
