@@ -2,6 +2,7 @@
 /data/
 *.test
 .DS_Store
+.playwright-mcp/
 /deploy/dev-tls/
 /.env
 
