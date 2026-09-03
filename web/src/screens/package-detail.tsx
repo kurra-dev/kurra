@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
+import { formatBytes } from "@/lib/utils";
 import {
   useArtifact,
   useDownloadArtifact,
@@ -408,7 +409,7 @@ export function PackageDetail({
             </div>
             <div>
               <dt className="text-text-muted">Size</dt>
-              <dd>{(a.size_bytes / 1024).toFixed(1)} KB</dd>
+              <dd>{formatBytes(a.size_bytes)}</dd>
             </div>
             {a.platform && (
               <div>
