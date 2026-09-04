@@ -426,7 +426,7 @@ func postResponseContext(ctx context.Context) (context.Context, context.CancelFu
 // Doesn't delegate to the generic serveArtifactWithAdapter once past the
 // presign check: a first-time download (!hit) is the one moment kurra
 // ever sees a config blob's bytes on the wire, so this inlines that call
-// to get at the hit flag and give maybeRecordOCIImageHistory a chance to
+// to get at the hit flag and give maybeRecordOCIConfigMetadata a chance to
 // intercept before the bytes are streamed out — see its doc comment.
 func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath, adapter registry.Adapter) {
 	principal := PrincipalFrom(c)
@@ -452,7 +452,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 	served := false
 	var n int64
 	if !hit {
-		if body, buffered := maybeRecordOCIImageHistory(ctx, deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref, rc); buffered {
+		if body, buffered := maybeRecordOCIConfigMetadata(ctx, deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref, rc); buffered {
 			c.Data(http.StatusOK, "", body)
 			n = int64(len(body))
 			served = true

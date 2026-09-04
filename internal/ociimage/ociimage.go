@@ -75,6 +75,34 @@ type HistoryEntry struct {
 	EmptyLayer bool
 }
 
+// ChartMaintainer is one Helm chart maintainer, straight off Chart.yaml's
+// maintainers array.
+type ChartMaintainer struct {
+	Name  string
+	Email string
+}
+
+// ChartDependency is one Helm chart dependency, straight off Chart.yaml's
+// dependencies array — just the fields worth showing on a package detail
+// page, not Helm's full chart.Dependency shape (condition/tags/alias/
+// import-values/enabled).
+type ChartDependency struct {
+	Name       string
+	Version    string
+	Repository string
+}
+
+// ChartMetadata is a Helm chart's Chart.yaml-derived fields, decoded from
+// its manifest's config blob — see internal/api/oci_helm_chart_metadata.go
+// for where these bytes actually get parsed.
+type ChartMetadata struct {
+	Version      string
+	AppVersion   string
+	Description  string
+	Maintainers  []ChartMaintainer
+	Dependencies []ChartDependency
+}
+
 // Store records and reads back tag/manifest-structure bookkeeping for
 // one tenant's OCI-family repos (docker, helm, or any other
 // distribution-spec mirror).
@@ -113,4 +141,15 @@ type Store interface {
 	// position. Same empty-not-error posture as GetManifest for a config
 	// digest kurra has never actually parsed.
 	GetImageHistory(ctx context.Context, tenantID, ecosystem, name, configDigest string) ([]HistoryEntry, error)
+	// RecordChartMetadata persists configDigest's parsed Chart.yaml
+	// fields — same content-addressed, write-once posture as
+	// RecordImageHistory, since a config blob's bytes (and therefore its
+	// metadata) can never legitimately change once digest-addressed.
+	RecordChartMetadata(ctx context.Context, tenantID, upstreamID, ecosystem, name, configDigest string, meta ChartMetadata) error
+	// GetChartMetadata returns configDigest's recorded Chart.yaml fields.
+	// found is false for a config digest kurra has never parsed — a
+	// chart pulled before this existed, one whose config blob was too
+	// large to buffer, or any non-Helm ecosystem, which never records
+	// this at all.
+	GetChartMetadata(ctx context.Context, tenantID, ecosystem, name, configDigest string) (meta ChartMetadata, found bool, err error)
 }

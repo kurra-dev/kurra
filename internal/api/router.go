@@ -539,10 +539,14 @@ func NewRouter(deps Deps) http.Handler {
 	// digest's config/layer/child-manifest breakdown; /oci-images/history
 	// backs the same panel's per-layer "created by" command, extracted
 	// from the image's config blob the first time it was pulled — see
-	// internal/api/oci_image_history.go.
+	// internal/api/oci_image_history.go. /oci-images/chart-metadata is
+	// history's Helm-only counterpart — a chart's Chart.yaml-derived
+	// fields, extracted from that same config blob the same way — see
+	// internal/api/oci_helm_chart_metadata.go.
 	tenants.GET("/oci-images/tags", RequireAdminRole(tenancy.RoleReadOnly), listOCITagsHandler(deps))
 	tenants.GET("/oci-images/manifest", RequireAdminRole(tenancy.RoleReadOnly), getOCIManifestHandler(deps))
 	tenants.GET("/oci-images/history", RequireAdminRole(tenancy.RoleReadOnly), getOCIImageHistoryHandler(deps))
+	tenants.GET("/oci-images/chart-metadata", RequireAdminRole(tenancy.RoleReadOnly), getOCIChartMetadataHandler(deps))
 
 	// Tenant-hosted virtual Helm registries — CRUD + classic chart
 	// catalog listing/upload — are an enterprise-only capability,

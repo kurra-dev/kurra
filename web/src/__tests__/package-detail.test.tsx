@@ -911,6 +911,77 @@ describe("PackageDetail", () => {
       });
       expect(screen.getByText("sha256:childlayer0")).toBeInTheDocument();
     });
+
+    // Covers the Chart metadata card — history's helm-only counterpart
+    // (internal/api/oci_helm_chart_metadata.go), sourced from GET
+    // .../oci-images/chart-metadata keyed by the same config digest.
+    it("shows a Helm chart's Chart.yaml-derived fields from GET .../oci-images/chart-metadata", async () => {
+      const helmParams = { ecosystem: "helm", name: "grafana/loki", path: "manifests/sha256:aaaa" };
+      const helmArtifact = {
+        ...artifactBody,
+        ecosystem: "helm",
+        name: "grafana/loki",
+        version: "",
+        path: "manifests/sha256:aaaa",
+        checksums: { sha256: "manifestsha256", sha1: "sha1hex", sri: "sha512-sri" },
+      };
+      const manifestEntries = {
+        data: [
+          { role: "config", position: 0, digest: "sha256:config", media_type: "application/vnd.cncf.helm.config.v1+json", size_bytes: 412 },
+          { role: "layer", position: 0, digest: "sha256:layer0", media_type: "application/vnd.cncf.helm.chart.content.v1.tar+gzip", size_bytes: 197134 },
+        ],
+      };
+      const chartMetadata = {
+        found: true,
+        data: {
+          version: "18.11.701+up18.11.7",
+          app_version: "3.1.0",
+          description: "Loki: like Prometheus, but for logs.",
+          maintainers: [{ name: "grafana-loki", email: "loki@grafana.com" }],
+          dependencies: [{ name: "minio", version: "4.x.x", repository: "https://charts.min.io/" }],
+        },
+      };
+      let requestedConfigDigest: string | null = null;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((input: string | URL) => {
+          const url = String(input);
+          const body = url.includes("/entitlements")
+            ? { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false }
+            : url.includes("/artifacts/versions")
+              ? { data: [{ ...manifest, name: "grafana/loki" }], meta: { has_more: false } }
+              : url.includes("/oci-images/manifest")
+                ? manifestEntries
+                : url.includes("/oci-images/chart-metadata")
+                  ? (() => {
+                      requestedConfigDigest = new URL(url, "http://test").searchParams.get("config_digest");
+                      return chartMetadata;
+                    })()
+                  : helmArtifact;
+          return Promise.resolve(
+            new Response(JSON.stringify(body), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }),
+      );
+
+      renderWithProviders(<PackageDetail params={helmParams} />);
+
+      await waitFor(() => {
+        expect(screen.getByText("18.11.701+up18.11.7")).toBeInTheDocument();
+      });
+      expect(requestedConfigDigest).toBe("sha256:config");
+      expect(screen.getByText("3.1.0")).toBeInTheDocument();
+      expect(screen.getByText("Loki: like Prometheus, but for logs.")).toBeInTheDocument();
+      expect(screen.getByText("minio 4.x.x")).toBeInTheDocument();
+      expect(screen.getByText("loki@grafana.com")).toBeInTheDocument();
+      // The Chart contents table (not "Layers" — helm-only heading) shows
+      // media type, not a per-row Digest/Vulnerabilities column.
+      expect(screen.getByText("Chart contents")).toBeInTheDocument();
+      expect(screen.getByText("application/vnd.cncf.helm.chart.content.v1.tar+gzip")).toBeInTheDocument();
+    });
   });
 
   // Regression coverage for the real PyPI grouping bug — see

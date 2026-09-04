@@ -80,6 +80,46 @@ func ociImageHistoryEntryToSummary(e ociimage.HistoryEntry) ociImageHistoryEntry
 	}
 }
 
+// ociChartMaintainerSummary/ociChartDependencySummary/ociChartMetadataSummary
+// are a Helm chart's Chart.yaml-derived fields — history's counterpart
+// for the helm ecosystem, see ociimage.ChartMetadata's doc.
+type ociChartMaintainerSummary struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+type ociChartDependencySummary struct {
+	Name       string `json:"name"`
+	Version    string `json:"version"`
+	Repository string `json:"repository"`
+}
+
+type ociChartMetadataSummary struct {
+	Version      string                      `json:"version"`
+	AppVersion   string                      `json:"app_version"`
+	Description  string                      `json:"description"`
+	Maintainers  []ociChartMaintainerSummary `json:"maintainers"`
+	Dependencies []ociChartDependencySummary `json:"dependencies"`
+}
+
+func ociChartMetadataToSummary(m ociimage.ChartMetadata) ociChartMetadataSummary {
+	maintainers := make([]ociChartMaintainerSummary, len(m.Maintainers))
+	for i, mn := range m.Maintainers {
+		maintainers[i] = ociChartMaintainerSummary{Name: mn.Name, Email: mn.Email}
+	}
+	dependencies := make([]ociChartDependencySummary, len(m.Dependencies))
+	for i, d := range m.Dependencies {
+		dependencies[i] = ociChartDependencySummary{Name: d.Name, Version: d.Version, Repository: d.Repository}
+	}
+	return ociChartMetadataSummary{
+		Version:      m.Version,
+		AppVersion:   m.AppVersion,
+		Description:  m.Description,
+		Maintainers:  maintainers,
+		Dependencies: dependencies,
+	}
+}
+
 // @Summary		List one OCI repo's known tags
 // @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Version selector for a docker/helm repo — the tag a user actually pulled, not the raw manifest/blob digests internal/api/artifacts.go's /artifacts/versions returns for every other ecosystem. Most-recently-resolved first. Empty (not 404) for a repo that's only ever been pulled by explicit digest, or for any non-OCI ecosystem.
 // @Tags			admin
@@ -202,5 +242,43 @@ func getOCIImageHistoryHandler(deps Deps) gin.HandlerFunc {
 			summaries[i] = ociImageHistoryEntryToSummary(e)
 		}
 		c.JSON(http.StatusOK, gin.H{"data": summaries})
+	}
+}
+
+// @Summary		Get one Helm chart's Chart.yaml-derived metadata
+// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Chart metadata card — chart/app version, description, dependencies, and maintainers, extracted from the chart config blob's own JSON body, transparently recorded the first time kurra downloaded that config blob from upstream (internal/api/oci_helm_chart_metadata.go). found is false (not 404) for a config digest kurra has never downloaded, downloaded before this recorded it, or that isn't a Helm chart config at all.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenant_id		path	string	true	"Tenant ID"
+// @Param			ecosystem		query	string	true	"Ecosystem"
+// @Param			name			query	string	true	"Repository name"
+// @Param			config_digest	query	string	true	"Chart config blob digest (sha256:<hex>)"
+// @Success		200	{object}	object{found=bool,data=ociChartMetadataSummary}
+// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name/config_digest"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/oci-images/chart-metadata [get]
+func getOCIChartMetadataHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		ecosystem, name, configDigest := c.Query("ecosystem"), c.Query("name"), c.Query("config_digest")
+		if ecosystem == "" || name == "" || configDigest == "" {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and config_digest query parameters are required")
+			return
+		}
+		if deps.OCIImages == nil {
+			c.JSON(http.StatusOK, gin.H{"found": false, "data": ociChartMetadataSummary{}})
+			return
+		}
+
+		meta, found, err := deps.OCIImages.GetChartMetadata(c.Request.Context(), tenantID, ecosystem, name, configDigest)
+		if err != nil {
+			WriteInternalError(c, err, "get oci chart metadata")
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"found": found, "data": ociChartMetadataToSummary(meta)})
 	}
 }

@@ -67,3 +67,20 @@ export function useOCIImageHistory(tenantID: string, filter: OCIImageHistoryFilt
     enabled,
   });
 }
+
+export type OCIChartMetadataFilter = OCIImageHistoryFilter;
+
+export const ociChartMetadataKey = (tenantID: string, filter: OCIChartMetadataFilter) =>
+  ["oci-chart-metadata", tenantID, filter] as const;
+
+// useOCIChartMetadata backs the Chart metadata card — history's
+// counterpart for the helm ecosystem, keyed by the same config digest
+// useOCIManifest already resolved. Stays disabled until that digest is
+// known, same posture as useOCIImageHistory.
+export function useOCIChartMetadata(tenantID: string, filter: OCIChartMetadataFilter, enabled: boolean) {
+  return useQuery({
+    queryKey: ociChartMetadataKey(tenantID, filter),
+    queryFn: () => api.tenants.ociChartMetadata(tenantID, filter),
+    enabled,
+  });
+}

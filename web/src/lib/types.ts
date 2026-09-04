@@ -309,6 +309,32 @@ export interface OCIImageHistoryEntry {
   empty_layer: boolean;
 }
 
+// api.ociChartMaintainerSummary/ociChartDependencySummary — straight off
+// a Helm chart's Chart.yaml, see ChartMetadata below.
+export interface ChartMaintainer {
+  name: string;
+  email: string;
+}
+
+export interface ChartDependency {
+  name: string;
+  version: string;
+  repository: string;
+}
+
+// api.ociChartMetadataSummary — a Helm chart's Chart.yaml-derived fields,
+// extracted from its manifest's config blob the first time kurra
+// downloaded it from upstream (internal/api/oci_helm_chart_metadata.go) —
+// history's counterpart for the helm ecosystem, see OCIImageHistoryEntry
+// above.
+export interface ChartMetadata {
+  version: string;
+  app_version: string;
+  description: string;
+  maintainers: ChartMaintainer[];
+  dependencies: ChartDependency[];
+}
+
 // --- Enterprise-only: artifactgovernance.Override (overrideResponse) ---
 // Manual "blacklist"/"isolate" admin overrides — see EnterprisePanel's
 // doc on OrgMembership/SSOConnection above for the same posture: this

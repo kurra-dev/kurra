@@ -12,7 +12,12 @@ import {
   usePackageVersions,
   type ArtifactParams,
 } from "@/lib/queries/packages";
-import { useOCIImageHistory, useOCIImageTags, useOCIManifest } from "@/lib/queries/oci-images";
+import {
+  useOCIChartMetadata,
+  useOCIImageHistory,
+  useOCIImageTags,
+  useOCIManifest,
+} from "@/lib/queries/oci-images";
 import type { ArtifactDetail, ArtifactSummary, OCIManifestEntry, SigningKey } from "@/lib/types";
 import {
   useSetGovernanceOverride,
@@ -78,6 +83,22 @@ const manifestPathPrefix = "manifests/";
 // tag a user happened to pick it through.
 function manifestDigestOf(path: string | undefined): string {
   return path?.startsWith(manifestPathPrefix) ? path.slice(manifestPathPrefix.length) : "";
+}
+
+// helmChartContentLabel names a Helm chart's Chart contents row the way
+// PackageDetailHelm.dc.html does — a chart has exactly two layers, its
+// config blob and its one content layer (see HelmMechanicsBanner) —
+// falling back to the raw role for anything else so this stays a no-op
+// for docker's Role column, which never calls it.
+function helmChartContentLabel(role: OCIManifestEntry["role"]): string {
+  switch (role) {
+    case "layer":
+      return "Chart archive";
+    case "config":
+      return "Chart config";
+    default:
+      return role;
+  }
 }
 
 function ChecksumRow({ label, value }: { label: string; value: string }) {
@@ -407,23 +428,23 @@ function SigningKeyPanel({ signingKey }: { signingKey: SigningKey }) {
       )}
       {signingKey.email && (
         <div>
-          <dt className="text-text-muted">Email</dt>
-          <dd className="break-all font-mono text-xs">{signingKey.email}</dd>
+          <dt className="text-text-muted">Created</dt>
+          <dd>
+            <LocalDate iso={signingKey.created_at} />
+          </dd>
         </div>
       )}
       <div>
-        <dt className="text-text-muted">Created</dt>
-        <dd>
-          <LocalDate iso={signingKey.created_at} />
-        </dd>
+        <dt className="text-text-muted">Key ID</dt>
+        <dd className="break-all font-mono text-xs">{signingKey.key_id}</dd>
+      </div>
+      <div>
+        <dt className="text-text-muted">Email</dt>
+        <dd className="break-all font-mono text-xs">{signingKey.email}</dd>
       </div>
       <div>
         <dt className="text-text-muted">Expires</dt>
         <dd>{signingKey.expires_at ? <LocalDate iso={signingKey.expires_at} /> : "Never"}</dd>
-      </div>
-      <div>
-        <dt className="text-text-muted">Key ID</dt>
-        <dd className="break-all font-mono text-xs">{signingKey.key_id}</dd>
       </div>
     </dl>
   );
@@ -690,7 +711,7 @@ function VersionSummaryCard({
 }) {
   return (
     <Card className="mb-4">
-      <CardTitle className="mb-3">Version summary</CardTitle>
+      <CardTitle className="mb-3">Version Summary</CardTitle>
       <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         {items.map((item) => (
           <div key={item.label}>
@@ -700,6 +721,30 @@ function VersionSummaryCard({
         ))}
       </dl>
     </Card>
+  );
+}
+
+// HelmMechanicsBanner explains, once per Helm package page, that this
+// is internal/api/oci.go's own Docker/OCI handlers under an
+// ecosystem:"helm" label (docs/helm/README.md) — same digest-addressed
+// manifest/blob caching, no separate Helm code path. See
+// PackageDetailHelm.dc.html's identical intro card.
+function HelmMechanicsBanner() {
+  return (
+    <Alert className="mb-4">
+      <AlertDescription>
+        <b className="text-text">Mechanically identical to Docker/OCI.</b> A Helm mirror is{" "}
+        <code className="rounded-[var(--radius)] bg-surface-alt px-1 py-0.5 font-mono text-xs">
+          internal/api/oci.go
+        </code>
+        &apos;s own handlers under an <code className="rounded-[var(--radius)] bg-surface-alt px-1 py-0.5 font-mono text-xs">ecosystem:&quot;helm&quot;</code>{" "}
+        label — same digest-addressed manifest/blob caching, no per-layer
+        history (a chart has exactly one content layer, the{" "}
+        <code className="rounded-[var(--radius)] bg-surface-alt px-1 py-0.5 font-mono text-xs">.tgz</code>). Chart.yaml-derived
+        fields (app version, description, maintainers, dependencies) are parsed straight off the
+        config layer below the first time kurra downloads it — see Chart metadata.
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -911,6 +956,14 @@ export function PackageDetail({
   (history.data?.data ?? [])
     .filter((h) => !h.empty_layer)
     .forEach((h, i) => layerHistoryByPosition.set(i, h.created_by));
+
+  // history's helm-only counterpart, keyed by the same config digest —
+  // see useOCIChartMetadata's doc.
+  const chartMetadata = useOCIChartMetadata(
+    me.tenant.id,
+    { ecosystem: params.ecosystem, name: params.name, config_digest: configDigest },
+    Boolean(configDigest) && params.ecosystem === "helm",
+  );
 
   // A multi-arch index's own manifestEntries are role "manifest" — one per
   // platform, with no "config"/"layer" entries of their own to drive the
@@ -1154,7 +1207,17 @@ export function PackageDetail({
     );
   }
 
-  if (!selected || artifact.isLoading || (manifestDigest && manifest.isLoading)) {
+  // A manifest row (tag or digest) only ever needs `manifest` to render
+  // — `artifact` legitimately 404s for a tag-addressed pull, since
+  // that's never cached, and React Query's own retry backoff otherwise
+  // left `artifact.isLoading` true for several seconds after `manifest`
+  // had already resolved, stranding the whole page on this skeleton the
+  // entire time (see the manifestDigest-degrades-gracefully comment
+  // below — `a` is already optional throughout that branch, so there's
+  // nothing further downstream actually waiting on `artifact` to
+  // settle). Every other row still gates on `artifact` exactly as
+  // before.
+  if (!selected || (!manifestDigest && artifact.isLoading) || (manifestDigest && manifest.isLoading)) {
     return (
       <div>
         <PageHeader title={params.name} subtitle={params.ecosystem} action={<Badge>{params.ecosystem}</Badge>} />
@@ -1194,9 +1257,9 @@ export function PackageDetail({
             ? `${params.ecosystem} · ${currentTag.tag}`
             : a?.version
               ? // Go modules' real Version already carries its own "v"
-                // prefix (e.g. "v0.9.1") — every other ecosystem that sets
-                // one doesn't, so only add it when it isn't there already.
-                `${params.ecosystem} · ${a.version.startsWith("v") ? a.version : `v${a.version}`}`
+              // prefix (e.g. "v0.9.1") — every other ecosystem that sets
+              // one doesn't, so only add it when it isn't there already.
+              `${params.ecosystem} · ${a.version.startsWith("v") ? a.version : `v${a.version}`}`
               : params.ecosystem
         }
         action={
@@ -1215,6 +1278,7 @@ export function PackageDetail({
       />
 
       {isPyPI && <GroupingGapBanner />}
+      {params.ecosystem === "helm" && <HelmMechanicsBanner />}
       {versionSelector}
 
       {/* Three distinct shapes below, one per set of wireframes — not a
@@ -1295,7 +1359,7 @@ export function PackageDetail({
           </Card>
           {params.ecosystem === "terraform" && a && (
             <Card>
-              <CardTitle className="mb-3">Signature verification</CardTitle>
+              <CardTitle className="mb-3">Signature Verification</CardTitle>
               {a.attestations.status === "verified" ? (
                 <>
                   <Alert>
@@ -1403,30 +1467,34 @@ export function PackageDetail({
                     </div>
                   ) : (
                     <p className="mt-4 text-xs text-text-muted">
-                      This image was pulled by tag and relayed straight through — kurra never stored
+                      This image was pulled by tag and relayed straight through to the client. As a result Kurra never stored
                       its own manifest bytes, so there's no checksum/download history for it. Its
                       layers below are cached independently.
                     </p>
                   )}
                 </Card>
                 <Card>
-                  <CardTitle className="mb-3">{params.ecosystem === "helm" ? "Chart contents" : "Layers"}</CardTitle>
+                  <CardTitle className="mb-3">{params.ecosystem === "helm" ? "Chart Contents" : "Layers"}</CardTitle>
                   {manifestEntries.length === 0 ? (
                     <NotAvailableBanner reason="kurra hasn't recorded this manifest's structure yet." />
                   ) : (
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Role</TableHead>
-                          <TableHead>Digest</TableHead>
+                          <TableHead>{params.ecosystem === "helm" ? "Layer" : "Role"}</TableHead>
+                          {params.ecosystem === "helm" ? (
+                            <TableHead>Media type</TableHead>
+                          ) : (
+                            <TableHead>Digest</TableHead>
+                          )}
                           <TableHead>Size</TableHead>
                           {params.ecosystem !== "helm" && <TableHead>Created by</TableHead>}
-                          <TableHead>Vulnerabilities</TableHead>
+                          {params.ecosystem !== "helm" && <TableHead>Vulnerabilities</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {manifestEntries.map((e: OCIManifestEntry) => {
-                          const columnCount = params.ecosystem !== "helm" ? 5 : 4;
+                          const columnCount = params.ecosystem !== "helm" ? 5 : 3;
                           const expanded = e.role === "manifest" && expandedChildDigest === e.digest;
                           return (
                             <Fragment key={`${e.role}-${e.position}`}>
@@ -1445,10 +1513,20 @@ export function PackageDetail({
                                         className={cn("h-3.5 w-3.5 text-text-muted transition-transform", expanded && "rotate-90")}
                                       />
                                     )}
-                                    {e.role === "manifest" ? e.platform || "manifest" : e.role}
+                                    {e.role === "manifest"
+                                      ? e.platform || "manifest"
+                                      : params.ecosystem === "helm"
+                                        ? helmChartContentLabel(e.role)
+                                        : e.role}
                                   </span>
                                 </TableCell>
-                                <TableCell className="break-all font-mono text-xs">{e.digest}</TableCell>
+                                {params.ecosystem === "helm" ? (
+                                  <TableCell className="whitespace-nowrap font-mono text-xs text-text-muted">
+                                    {e.media_type}
+                                  </TableCell>
+                                ) : (
+                                  <TableCell className="break-all font-mono text-xs">{e.digest}</TableCell>
+                                )}
                                 <TableCell className="whitespace-nowrap">{formatBytes(e.size_bytes)}</TableCell>
                                 {params.ecosystem !== "helm" && (
                                   <TableCell
@@ -1458,7 +1536,9 @@ export function PackageDetail({
                                     {e.role === "layer" ? layerHistoryByPosition.get(e.position) ?? "—" : "—"}
                                   </TableCell>
                                 )}
-                                <TableCell className="whitespace-nowrap text-text-muted">not scanned</TableCell>
+                                {params.ecosystem !== "helm" && (
+                                  <TableCell className="whitespace-nowrap text-text-muted">not scanned</TableCell>
+                                )}
                               </TableRow>
                               {expanded && (
                                 <TableRow key={`${e.digest}-expanded`} className="hover:bg-transparent">
@@ -1501,6 +1581,51 @@ export function PackageDetail({
                     </Table>
                   )}
                 </Card>
+                {params.ecosystem === "helm" && (
+                  <Card>
+                    <CardTitle className="mb-3">Chart metadata</CardTitle>
+                    {chartMetadata.isLoading ? (
+                      <Skeleton className="h-24 w-full" />
+                    ) : chartMetadata.data?.found ? (
+                      <dl className="grid grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <dt className="text-text-muted">Chart version</dt>
+                          <dd className="font-mono text-xs">{chartMetadata.data.data.version}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-text-muted">App version</dt>
+                          <dd className="font-mono text-xs">{chartMetadata.data.data.app_version || "—"}</dd>
+                        </div>
+                        {chartMetadata.data.data.description && (
+                          <div className="col-span-2">
+                            <dt className="text-text-muted">Description</dt>
+                            <dd>{chartMetadata.data.data.description}</dd>
+                          </div>
+                        )}
+                        {chartMetadata.data.data.dependencies.length > 0 && (
+                          <div className="col-span-2">
+                            <dt className="text-text-muted">Dependencies</dt>
+                            <dd className="font-mono text-xs">
+                              {chartMetadata.data.data.dependencies
+                                .map((d) => (d.version ? `${d.name} ${d.version}` : d.name))
+                                .join(", ")}
+                            </dd>
+                          </div>
+                        )}
+                        {chartMetadata.data.data.maintainers.length > 0 && (
+                          <div className="col-span-2">
+                            <dt className="text-text-muted">Maintainers</dt>
+                            <dd>
+                              {chartMetadata.data.data.maintainers.map((m) => m.email || m.name).join(", ")}
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+                    ) : (
+                      <NotAvailableBanner reason="kurra hasn't parsed this chart's Chart.yaml yet — pulled before this existed, or its config blob was never downloaded." />
+                    )}
+                  </Card>
+                )}
               </>
             ) : (
               a && (

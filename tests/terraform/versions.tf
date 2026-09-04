@@ -20,5 +20,9 @@ terraform {
       source  = "localhost:8080/hashicorp/dns"
       version = "3.6.1"
     }
+    onepassword = {
+      source = "localhost:8080/1password/onepassword"
+      version = "3.3.1"
+    }
   }
 }

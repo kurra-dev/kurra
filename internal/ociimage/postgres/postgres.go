@@ -228,4 +228,59 @@ func (s *Store) GetImageHistory(ctx context.Context, tenantID, ecosystem, name, 
 	return out, nil
 }
 
+// RecordChartMetadata persists configDigest's parsed Chart.yaml fields,
+// skipping entirely if a row already exists for it — same
+// content-addressed, write-once posture (and the same race-is-harmless
+// reasoning) as RecordManifest/RecordImageHistory.
+func (s *Store) RecordChartMetadata(ctx context.Context, tenantID, upstreamID, ecosystem, name, configDigest string, meta ociimage.ChartMetadata) error {
+	exists, err := s.db.NewSelect().
+		Model((*dbChartMetadata)(nil)).
+		Where("tenant_id = ?", tenantID).
+		Where("upstream_id = ?", upstreamID).
+		Where("ecosystem = ?", ecosystem).
+		Where("name = ?", name).
+		Where("config_digest = ?", configDigest).
+		Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+
+	row := &dbChartMetadata{
+		TenantID:     tenantID,
+		UpstreamID:   upstreamID,
+		Ecosystem:    ecosystem,
+		Name:         name,
+		ConfigDigest: configDigest,
+		ChartVersion: meta.Version,
+		AppVersion:   meta.AppVersion,
+		Description:  meta.Description,
+		Maintainers:  meta.Maintainers,
+		Dependencies: meta.Dependencies,
+	}
+	_, err = s.db.NewInsert().Model(row).On("CONFLICT DO NOTHING").Exec(ctx)
+	return err
+}
+
+func (s *Store) GetChartMetadata(ctx context.Context, tenantID, ecosystem, name, configDigest string) (ociimage.ChartMetadata, bool, error) {
+	row := new(dbChartMetadata)
+	err := s.db.NewSelect().
+		Model(row).
+		Where("tenant_id = ?", tenantID).
+		Where("ecosystem = ?", ecosystem).
+		Where("name = ?", name).
+		Where("config_digest = ?", configDigest).
+		Limit(1).
+		Scan(ctx)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ociimage.ChartMetadata{}, false, nil
+		}
+		return ociimage.ChartMetadata{}, false, err
+	}
+	return row.toDomain(), true, nil
+}
+
 var _ ociimage.Store = (*Store)(nil)

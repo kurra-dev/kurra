@@ -14,6 +14,73 @@ kurra's one shared listener, why that's necessary) and has the real
 live verification. Nothing here duplicates that; this file is just the
 Helm-specific upstream config and route paths.
 
+## Local dev stack (recommended)
+
+`make setup-dev` (once) then `make dev-up` seeds `cmd/devseed`'s
+well-known upstreams — `ghcr.local.kurra.dev` → `ghcr.io` among them (see
+`../docker/README.md`'s "Well-known upstreams" table for the full list)
+and a fixed, known admin token (`cg_dev_local_only_never_use_in_prod`).
+They're seeded with Ecosystem `"docker"`, but that's caching/metering
+metadata only, not a routing key (`wellKnownOCIUpstreams`'s doc comment)
+— a `helm` client authenticates and mirrors through one identically.
+`:8081` is kurra's dedicated OCI-only port, always plain HTTP (see
+`internal/config`'s `Config.OCIAddr` doc comment for why `helm login`
+needs its own port, separate from `terraform login`'s `:8080`, both on
+`localhost`):
+
+```sh
+echo "$KURRA_TOKEN" | helm registry login ghcr.local.kurra.dev:8081 \
+  -u kurra --password-stdin --plain-http
+```
+
+**`--plain-http`, not `--insecure`, is what matters here.** `--insecure`
+(`--insecure-skip-tls-verify` in newer Helm) only skips certificate
+verification on a connection that's still TLS — kurra's `:8081` listener
+never speaks TLS at all, so without `--plain-http` the login fails before
+ever reaching kurra: `server gave HTTP response to HTTPS client`. Unlike
+`docker`, Helm doesn't treat `localhost` as automatically insecure, so
+`--plain-http` is required even for `localhost:8081`, let alone a real
+hostname like `ghcr.local.kurra.dev`. Don't pass both flags together —
+Helm v4 silently drops `--plain-http` whenever
+`--insecure-skip-tls-verify` is also set, which breaks a plain-HTTP
+registry the same way omitting `--plain-http` does. The flag needs Helm
+3.13+; `helm registry login --help` shows whether your version has it.
+
+There's no `helm repo add` step for an OCI registry — that command only
+applies to the legacy index.yaml-style repos (see "Classic", under
+virtual registries below). An OCI chart is addressed directly by its
+`oci://` reference on pull/install, so login above is the entire setup:
+
+```sh
+helm pull oci://ghcr.local.kurra.dev:8081/therealgambo/k8s-charts/loki \
+  --version 18.11.701+up18.11.7 --plain-http
+```
+
+Downloads a packaged chart .tgz (the copy already in this
+directory came from exactly this command) — kurra served it by proxying
+`GET /v2/therealgambo/k8s-charts/loki/...` straight through to the real
+`ghcr.io/therealgambo/k8s-charts/loki`, the same digest-addressed
+manifest+blob path any OCI pull takes; no credential is configured on
+this upstream, so this only proves the public/anonymous-pull surface
+(same caveat as `../docker/README.md`'s well-known-upstreams table).
+
+Helm rewrites a `+` in a chart version to `_` for the OCI tag on push
+(OCI tags don't allow `+`) and back again on pull/show — `--version`
+above still takes the real chart version with the `+`; only a raw
+`curl`/`docker`-style request against the tag directly needs the
+`_`-encoded form (`.../manifests/18.11.701_up18.11.7`).
+
+```sh
+helm registry logout ghcr.local.kurra.dev:8081
+```
+
+tears the login back down, the same way `docker logout` does.
+
+The dev stack above is the fastest path to a real, working example; the
+rest of this file — a hand-created upstream and `curl` — still works
+independently of `dev-up`, and remains useful for CI or a hostname/
+upstream combination `cmd/devseed` doesn't seed.
+
 See `../README.md` first for how to start the server and get a token, then
 create an upstream under your tenant:
 
@@ -61,41 +128,17 @@ Confirm with `../README.md`'s usage check — `Ecosystem` will be `"helm"`
 `CacheHitCount` incrementing, for any request that reaches a real 200 from
 upstream.
 
-## `helm registry login`/`logout` — confirmed working live
-
-Against `make dev-up`'s stack (the seeded `docker` upstream on
-`localhost:8081` — ecosystem is metering/caching metadata only, not a
-routing key, so it authenticates a helm client identically):
-
-```sh
-helm registry login localhost:8081 -u kurra --password-stdin --plain-http <<< "$KURRA_TOKEN"
-helm registry logout localhost:8081
-```
-
-Both succeed (`Login Succeeded` / `Removing login credentials for
-localhost:8081`). `--plain-http` is required — unlike `docker`, `helm`
-doesn't treat `localhost` as insecure automatically, and without it login
-fails with `server gave HTTP response to HTTPS client` before ever
-reaching kurra. `--debug` on the login shows the real distribution-spec
+`--debug` on a `helm registry login` shows the real distribution-spec
 challenge round trip (`GET /v2/` → `401` +
 `WWW-Authenticate: Bearer realm=".../v2/token"` → `GET /v2/token` with
 Basic → `200` → `GET /v2/` with the Bearer token → `200`) — the same path
 `docker login` takes through `withOCIAuth`/`ociTokenHandler`
-(`internal/api/oci.go`), not a client-side no-op.
-
-## Run (`helm` CLI)
-
-Point `acme-helm.kurra.test` at wherever kurra actually listens
-(real DNS in a deployed environment; a local hosts-file entry here), then:
-
-```sh
-helm pull oci://acme-helm.kurra.test/someorg/somechart --plain-http --version 1.0.0
-```
-
-sends exactly the request the `curl --resolve` commands above construct —
-see `../docker/README.md` for what's been verified with that equivalent
-real-client-shaped request, and why hostname dispatch (not a per-mirror
-port) makes this reachable at all.
+(`internal/api/oci.go`), not a client-side no-op. A `helm pull
+oci://<tenant-host>/<repo> --plain-http --version <ver>` against a
+hand-created upstream sends exactly the request the `curl --resolve`
+commands above construct — see `../docker/README.md` for what's been
+verified with that equivalent real-client-shaped request, and why
+hostname dispatch (not a per-mirror port) makes this reachable at all.
 
 ## Virtual (tenant-hosted) Helm registries
 

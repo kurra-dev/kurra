@@ -15,6 +15,7 @@ import type {
   ArtifactDownload,
   ArtifactSummary,
   Bucket,
+  ChartMetadata,
   Credential,
   CredentialedEcosystem,
   CredentialScheme,
@@ -380,6 +381,21 @@ export const api = {
       return request<{ data: OCIImageHistoryEntry[] }>(
         "GET",
         `/api/v1/tenants/${tenantID}/oci-images/history?${q.toString()}`,
+      );
+    },
+    // A Helm chart's Chart.yaml-derived fields — history's counterpart
+    // for the helm ecosystem, extracted the first time kurra downloaded
+    // that same config blob from upstream. Backs the detail page's Chart
+    // metadata card. found is false for a config digest kurra hasn't
+    // downloaded (or downloaded before this was recorded).
+    ociChartMetadata: (
+      tenantID: string,
+      params: { ecosystem: string; name: string; config_digest: string },
+    ) => {
+      const q = new URLSearchParams(params);
+      return request<{ found: boolean; data: ChartMetadata }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/oci-images/chart-metadata?${q.toString()}`,
       );
     },
 

@@ -9,8 +9,10 @@
 //
 // Extraction is transparent and piggybacked on a real pull: it only ever
 // runs the moment kurra downloads a config blob from upstream for the
-// first time (see maybeRecordOCIImageHistory's caller, ociBlobGetHandler)
-// — never on a cache hit, and never as a proactive fetch of its own.
+// first time (see maybeRecordOCIConfigMetadata's caller, ociBlobGetHandler)
+// — never on a cache hit, and never as a proactive fetch of its own. Helm's
+// own config-blob metadata (Chart.yaml, not a "history" array) shares that
+// same entry point — see oci_helm_chart_metadata.go.
 package api
 
 import (
@@ -73,20 +75,22 @@ func parseOCIImageHistory(body []byte) (entries []ociimage.HistoryEntry, ok bool
 	return entries, true
 }
 
-// maybeRecordOCIImageHistory inspects a blob that's just been fetched from
-// upstream for the first time and, if it's a manifest's already-recorded
-// config blob (per deps.OCIImages.ConfigDigestSize — populated by an
-// earlier recordOCIManifest call for the manifest that references it)
-// within ociMaxConfigBytesForHistory, reads it fully, extracts+records its
-// history, and hands the bytes back for the caller to serve directly —
-// rc has already been drained in that case, so the caller must not stream
-// it again. buffered is false for every other blob (an ordinary layer, a
-// config kurra hasn't seen a manifest for yet, one that's too large, or
-// any lookup/read error along the way), in which case rc is untouched and
-// the caller should stream it as usual — this is always best-effort
-// bookkeeping piggybacked on a real pull, never something that should
-// change how the blob itself gets served.
-func maybeRecordOCIImageHistory(ctx context.Context, deps Deps, tenantID, upstreamID, ecosystem, repo, digest string, rc io.Reader) (body []byte, buffered bool) {
+// maybeRecordOCIConfigMetadata inspects a blob that's just been fetched
+// from upstream for the first time and, if it's a manifest's
+// already-recorded config blob (per deps.OCIImages.ConfigDigestSize —
+// populated by an earlier recordOCIManifest call for the manifest that
+// references it) within ociMaxConfigBytesForHistory, reads it fully,
+// extracts+records whatever that ecosystem's config blob actually carries
+// — a Docker/OCI image's build history, or a Helm chart's Chart.yaml
+// fields (see parseHelmChartMetadata) — and hands the bytes back for the
+// caller to serve directly — rc has already been drained in that case, so
+// the caller must not stream it again. buffered is false for every other
+// blob (an ordinary layer, a config kurra hasn't seen a manifest for yet,
+// one that's too large, or any lookup/read error along the way), in which
+// case rc is untouched and the caller should stream it as usual — this is
+// always best-effort bookkeeping piggybacked on a real pull, never
+// something that should change how the blob itself gets served.
+func maybeRecordOCIConfigMetadata(ctx context.Context, deps Deps, tenantID, upstreamID, ecosystem, repo, digest string, rc io.Reader) (body []byte, buffered bool) {
 	if deps.OCIImages == nil {
 		return nil, false
 	}
@@ -106,7 +110,13 @@ func maybeRecordOCIImageHistory(ctx context.Context, deps Deps, tenantID, upstre
 		return nil, false
 	}
 
-	if entries, ok := parseOCIImageHistory(body); ok {
+	if ecosystem == "helm" {
+		if meta, ok := parseHelmChartMetadata(body); ok {
+			if err := deps.OCIImages.RecordChartMetadata(ctx, tenantID, upstreamID, ecosystem, repo, digest, meta); err != nil {
+				slog.WarnContext(ctx, "record helm chart metadata failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)
+			}
+		}
+	} else if entries, ok := parseOCIImageHistory(body); ok {
 		if err := deps.OCIImages.RecordImageHistory(ctx, tenantID, upstreamID, ecosystem, repo, digest, entries); err != nil {
 			slog.WarnContext(ctx, "record oci image history failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)
 		}

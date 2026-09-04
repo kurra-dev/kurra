@@ -617,6 +617,39 @@ definitions:
       status:
         type: string
     type: object
+  internal_api.ociChartDependencySummary:
+    properties:
+      name:
+        type: string
+      repository:
+        type: string
+      version:
+        type: string
+    type: object
+  internal_api.ociChartMaintainerSummary:
+    properties:
+      email:
+        type: string
+      name:
+        type: string
+    type: object
+  internal_api.ociChartMetadataSummary:
+    properties:
+      app_version:
+        type: string
+      dependencies:
+        items:
+          $ref: '#/definitions/internal_api.ociChartDependencySummary'
+        type: array
+      description:
+        type: string
+      maintainers:
+        items:
+          $ref: '#/definitions/internal_api.ociChartMaintainerSummary'
+        type: array
+      version:
+        type: string
+    type: object
   internal_api.ociImageHistoryEntrySummary:
     properties:
       author:
@@ -1839,6 +1872,58 @@ paths:
       tags:
       - admin
       - enterprise
+  /api/v1/tenants/{tenant_id}/oci-images/chart-metadata:
+    get:
+      description: Requires RoleReadOnly on tenant_id. Backs a package detail page's
+        Chart metadata card — chart/app version, description, dependencies, and maintainers,
+        extracted from the chart config blob's own JSON body, transparently recorded
+        the first time kurra downloaded that config blob from upstream (internal/api/oci_helm_chart_metadata.go).
+        found is false (not 404) for a config digest kurra has never downloaded, downloaded
+        before this recorded it, or that isn't a Helm chart config at all.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Ecosystem
+        in: query
+        name: ecosystem
+        required: true
+        type: string
+      - description: Repository name
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: Chart config blob digest (sha256:<hex>)
+        in: query
+        name: config_digest
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                $ref: '#/definitions/internal_api.ociChartMetadataSummary'
+              found:
+                type: boolean
+            type: object
+        "400":
+          description: 'bad_request: missing ecosystem/name/config_digest'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Get one Helm chart's Chart.yaml-derived metadata
+      tags:
+      - admin
   /api/v1/tenants/{tenant_id}/oci-images/history:
     get:
       description: Requires RoleReadOnly on tenant_id. Backs a package detail page's

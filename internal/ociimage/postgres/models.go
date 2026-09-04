@@ -89,3 +89,33 @@ func (r dbHistoryEntry) toDomain() ociimage.HistoryEntry {
 		EmptyLayer: r.EmptyLayer,
 	}
 }
+
+// dbChartMetadata is the oci_helm_chart_metadata row model. Maintainers/
+// Dependencies are jsonb — bun marshals/unmarshals a tagged Go slice
+// automatically, the same way tenancy/postgres's Settings map does for
+// its own jsonb column.
+type dbChartMetadata struct {
+	bun.BaseModel `bun:"table:oci_helm_chart_metadata,alias:cm"`
+
+	ID           int64                      `bun:"id,pk,autoincrement"`
+	TenantID     string                     `bun:"tenant_id,notnull"`
+	UpstreamID   string                     `bun:"upstream_id,notnull"`
+	Ecosystem    string                     `bun:"ecosystem,notnull"`
+	Name         string                     `bun:"name,notnull"`
+	ConfigDigest string                     `bun:"config_digest,notnull"`
+	ChartVersion string                     `bun:"chart_version,notnull"`
+	AppVersion   string                     `bun:"app_version,notnull"`
+	Description  string                     `bun:"description,notnull"`
+	Maintainers  []ociimage.ChartMaintainer `bun:"maintainers,type:jsonb,notnull"`
+	Dependencies []ociimage.ChartDependency `bun:"dependencies,type:jsonb,notnull"`
+}
+
+func (r dbChartMetadata) toDomain() ociimage.ChartMetadata {
+	return ociimage.ChartMetadata{
+		Version:      r.ChartVersion,
+		AppVersion:   r.AppVersion,
+		Description:  r.Description,
+		Maintainers:  r.Maintainers,
+		Dependencies: r.Dependencies,
+	}
+}

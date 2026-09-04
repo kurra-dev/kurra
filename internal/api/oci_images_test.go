@@ -34,25 +34,35 @@ type ociImageHistoryCall struct {
 	entries                                             []ociimage.HistoryEntry
 }
 
+type ociChartMetadataCall struct {
+	tenantID, upstreamID, ecosystem, name, configDigest string
+	meta                                                ociimage.ChartMetadata
+}
+
 // fakeOCIImageStore is an in-memory ociimage.Store — canned ListTags/
 // GetManifest/GetImageHistory results for handler tests, canned
 // ConfigDigestSize results for oci_image_history.go's extraction hook,
 // and call-recording for RecordTag/RecordManifest/RecordImageHistory so
 // oci.go's recording hooks can be asserted on directly.
 type fakeOCIImageStore struct {
-	tags           []ociimage.Tag
-	listTagsErr    error
-	entries        []ociimage.ManifestEntry
-	getManifestErr error
-	history        []ociimage.HistoryEntry
-	getHistoryErr  error
+	tags            []ociimage.Tag
+	listTagsErr     error
+	entries         []ociimage.ManifestEntry
+	getManifestErr  error
+	history         []ociimage.HistoryEntry
+	getHistoryErr   error
+	chartMetadata   ociimage.ChartMetadata
+	chartMetaFound  bool
+	getChartMetaErr error
 
-	tagCalls          []ociImageTagCall
-	recordTagErr      error
-	manifestCalls     []ociImageManifestCall
-	recordManifestErr error
-	historyCalls      []ociImageHistoryCall
-	recordHistoryErr  error
+	tagCalls           []ociImageTagCall
+	recordTagErr       error
+	manifestCalls      []ociImageManifestCall
+	recordManifestErr  error
+	historyCalls       []ociImageHistoryCall
+	recordHistoryErr   error
+	chartMetaCalls     []ociChartMetadataCall
+	recordChartMetaErr error
 
 	configSizeBytes int64
 	configSizeOK    bool
@@ -88,6 +98,15 @@ func (f *fakeOCIImageStore) ConfigDigestSize(ctx context.Context, tenantID, upst
 
 func (f *fakeOCIImageStore) GetImageHistory(ctx context.Context, tenantID, ecosystem, name, configDigest string) ([]ociimage.HistoryEntry, error) {
 	return f.history, f.getHistoryErr
+}
+
+func (f *fakeOCIImageStore) RecordChartMetadata(ctx context.Context, tenantID, upstreamID, ecosystem, name, configDigest string, meta ociimage.ChartMetadata) error {
+	f.chartMetaCalls = append(f.chartMetaCalls, ociChartMetadataCall{tenantID, upstreamID, ecosystem, name, configDigest, meta})
+	return f.recordChartMetaErr
+}
+
+func (f *fakeOCIImageStore) GetChartMetadata(ctx context.Context, tenantID, ecosystem, name, configDigest string) (ociimage.ChartMetadata, bool, error) {
+	return f.chartMetadata, f.chartMetaFound, f.getChartMetaErr
 }
 
 var _ ociimage.Store = (*fakeOCIImageStore)(nil)
@@ -526,5 +545,143 @@ func TestOCIBlobGetHandler_SkipsHistoryExtractionWhenConfigTooLarge(t *testing.T
 	}
 	if len(images.historyCalls) != 0 {
 		t.Fatalf("expected no RecordImageHistory call when declared size exceeds the bound, got %+v", images.historyCalls)
+	}
+}
+
+// --- getOCIChartMetadataHandler / helm chart metadata extraction -----------
+
+func TestGetOCIChartMetadataHandler(t *testing.T) {
+	t.Run("returns the data envelope from real chart metadata", func(t *testing.T) {
+		store := &fakeOCIImageStore{
+			chartMetadata: ociimage.ChartMetadata{
+				Version:     "18.11.701+up18.11.7",
+				AppVersion:  "3.1.0",
+				Description: "Loki: like Prometheus, but for logs.",
+				Maintainers: []ociimage.ChartMaintainer{{Name: "grafana-loki", Email: "loki@grafana.com"}},
+			},
+			chartMetaFound: true,
+		}
+		deps := Deps{OCIImages: store}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/chart-metadata?ecosystem=helm&name=grafana/loki&config_digest=sha256:cfg", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		getOCIChartMetadataHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Found bool                    `json:"found"`
+			Data  ociChartMetadataSummary `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if !body.Found || body.Data.Version != "18.11.701+up18.11.7" || len(body.Data.Maintainers) != 1 {
+			t.Fatalf("unexpected data: %+v", body.Data)
+		}
+	})
+
+	t.Run("400s when ecosystem/name/config_digest is missing", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/chart-metadata?ecosystem=helm&name=grafana/loki", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		getOCIChartMetadataHandler(Deps{})(c)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("degrades to found=false when OCIImages is unconfigured", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/chart-metadata?ecosystem=helm&name=grafana/loki&config_digest=sha256:cfg", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		getOCIChartMetadataHandler(Deps{})(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Found bool `json:"found"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Found {
+			t.Fatal("expected found = false when OCIImages is unconfigured")
+		}
+	})
+}
+
+// ociHelmChartConfigBody is a minimal, realistic Helm chart config blob —
+// the JSON form of Chart.yaml the Helm OCI Support spec defines that blob's
+// content as — shared by the tests below.
+const ociHelmChartConfigBody = `{"name":"loki","version":"18.11.701+up18.11.7","appVersion":"3.1.0",` +
+	`"description":"Loki: like Prometheus, but for logs.",` +
+	`"maintainers":[{"name":"grafana-loki","email":"loki@grafana.com"}]}`
+
+// TestOCIBlobGetHandler_ExtractsChartMetadataOnFirstConfigDownload is
+// TestOCIBlobGetHandler_ExtractsImageHistoryOnFirstConfigDownload's
+// helm-ecosystem counterpart: the first time kurra downloads a blob it
+// already knows is a chart manifest's config, it transparently extracts
+// and records Chart.yaml's fields (RecordChartMetadata, not
+// RecordImageHistory) — and never both for the same blob.
+func TestOCIBlobGetHandler_ExtractsChartMetadataOnFirstConfigDownload(t *testing.T) {
+	deps, upstreams, usageStore := newOCITestDeps(t)
+	images := &fakeOCIImageStore{
+		configSizeBytes: int64(len(ociHelmChartConfigBody)),
+		configSizeOK:    true,
+	}
+	deps.OCIImages = images
+	adapter := &fakeOCIAdapter{ecosystem: "helm", body: ociHelmChartConfigBody}
+	stubOCIAdapterFactory(t, adapter)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "helm", UpstreamHost: "ghcr.io"}
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/sha256:cfg", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != ociHelmChartConfigBody {
+		t.Fatalf("first request: status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if len(images.chartMetaCalls) != 1 {
+		t.Fatalf("RecordChartMetadata calls = %d, want 1 (calls: %+v)", len(images.chartMetaCalls), images.chartMetaCalls)
+	}
+	call := images.chartMetaCalls[0]
+	if call.tenantID != "t1" || call.upstreamID != "u1" || call.ecosystem != "helm" ||
+		call.name != "grafana/loki" || call.configDigest != "sha256:cfg" {
+		t.Fatalf("unexpected RecordChartMetadata call: %+v", call)
+	}
+	if call.meta.Version != "18.11.701+up18.11.7" || call.meta.AppVersion != "3.1.0" || len(call.meta.Maintainers) != 1 {
+		t.Fatalf("unexpected recorded metadata: %+v", call.meta)
+	}
+	if len(images.historyCalls) != 0 {
+		t.Fatalf("expected no RecordImageHistory call for a helm config blob, got %+v", images.historyCalls)
+	}
+	if len(usageStore.calls) != 1 || usageStore.calls[0] != "helm" {
+		t.Fatalf("unexpected usage calls: %v", usageStore.calls)
+	}
+
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != ociHelmChartConfigBody {
+		t.Fatalf("second request: status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if len(images.chartMetaCalls) != 1 {
+		t.Fatalf("expected no additional RecordChartMetadata call on a cache hit, got %+v", images.chartMetaCalls)
 	}
 }
