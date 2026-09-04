@@ -416,6 +416,83 @@ describe("PackageDetail", () => {
     expect(screen.queryByText(/Not yet available\./)).not.toBeInTheDocument();
   });
 
+  // Regression test: a cached SHASUMS/signature file
+  // (terraformProviderVerificationFileHandler) shares its version group
+  // with the real platform archives but carries no Platform — it must
+  // show up in the Signature verification card, not get mistaken for an
+  // extra "platform" in the Platforms table or the version dropdown's
+  // "(N platforms)" count.
+  it("shows cached Terraform SHASUMS/signature files in the Signature verification card, not the Platforms table", async () => {
+    const zipURL = "https://releases.hashicorp.com/terraform-provider-random/3.9.0/terraform-provider-random_3.9.0_linux_amd64.zip";
+    const shasumsURL = "https://releases.hashicorp.com/terraform-provider-random/3.9.0/terraform-provider-random_3.9.0_SHA256SUMS";
+    const sigURL = `${shasumsURL}.sig`;
+
+    const versionsResponse = {
+      data: [
+        { ...versionsBody.data[0], ecosystem: "terraform", name: "providers/hashicorp/random", version: "3.9.0", path: zipURL, platform: "linux_amd64" },
+        { ...versionsBody.data[0], ecosystem: "terraform", name: "providers/hashicorp/random", version: "3.9.0", path: shasumsURL, platform: "" },
+        { ...versionsBody.data[0], ecosystem: "terraform", name: "providers/hashicorp/random", version: "3.9.0", path: sigURL, platform: "" },
+      ],
+      meta: { has_more: false },
+    };
+
+    function detailFor(path: string) {
+      return {
+        ...artifactBody,
+        ecosystem: "terraform",
+        name: "providers/hashicorp/random",
+        version: "3.9.0",
+        path,
+        platform: path === zipURL ? "linux_amd64" : "",
+        checksums: {
+          sha256: path === zipURL ? "zip-sha256" : path === shasumsURL ? "shasums-sha256" : "sig-sha256",
+          sha1: "sha1hex",
+          sri: "sha512-sri",
+        },
+      };
+    }
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: string | URL) => {
+        const u = String(input);
+        let body: unknown;
+        if (u.includes("/entitlements")) {
+          body = { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false };
+        } else if (u.includes("/artifacts/versions")) {
+          body = versionsResponse;
+        } else {
+          const path = new URL(u, "http://localhost").searchParams.get("path") ?? "";
+          body = detailFor(path);
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),
+        );
+      }),
+    );
+
+    renderWithProviders(
+      <PackageDetail params={{ ecosystem: "terraform", name: "providers/hashicorp/random" }} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("zip-sha256")).toBeInTheDocument();
+    });
+
+    // Only the real platform archive counts — the version dropdown never
+    // shows "(2 platforms)"/"(3 platforms)" from the two extra rows.
+    expect(screen.queryByText(/\(\d+ platforms\)/)).not.toBeInTheDocument();
+    expect(screen.getByText("linux_amd64")).toBeInTheDocument();
+
+    // The SHASUMS/signature files show up in the Signature verification
+    // card instead, each with its own filename and a Download action.
+    expect(screen.getByText("terraform-provider-random_3.9.0_SHA256SUMS")).toBeInTheDocument();
+    expect(screen.getByText("terraform-provider-random_3.9.0_SHA256SUMS.sig")).toBeInTheDocument();
+    // One "Download" per verification file, plus the (mocked) Actions
+    // menu's own Download button for the currently-selected zip row.
+    expect(screen.getAllByRole("button", { name: "Download" }).length).toBe(3);
+  });
+
   // Unit tests for the selection logic itself — deliberately not driven
   // through a rendered, opened <Select>: Radix's real open/close needs
   // more jsdom shims (ResizeObserver, scrollIntoView, layout

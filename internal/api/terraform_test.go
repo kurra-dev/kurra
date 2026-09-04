@@ -169,6 +169,7 @@ func TestTerraformProviderDownloadMetaHandler_RewritesDownloadURL(t *testing.T) 
 		w.Write([]byte(`{
 			"download_url": "https://releases.hashicorp.com/terraform-provider-random/3.7.2/terraform-provider-random_3.7.2_linux_amd64.zip",
 			"shasums_url": "https://releases.hashicorp.com/terraform-provider-random/3.7.2/terraform-provider-random_3.7.2_SHA256SUMS",
+			"shasums_signature_url": "https://releases.hashicorp.com/terraform-provider-random/3.7.2/terraform-provider-random_3.7.2_SHA256SUMS.sig",
 			"filename": "terraform-provider-random_3.7.2_linux_amd64.zip"
 		}`))
 	}))
@@ -219,9 +220,32 @@ func TestTerraformProviderDownloadMetaHandler_RewritesDownloadURL(t *testing.T) 
 		t.Fatalf("decoded tenant = %q, want %q", tenantID, "t1")
 	}
 
-	// shasums_url is deliberately left untouched — see the handler's doc.
-	if doc["shasums_url"] != "https://releases.hashicorp.com/terraform-provider-random/3.7.2/terraform-provider-random_3.7.2_SHA256SUMS" {
-		t.Fatalf("shasums_url was unexpectedly modified: %v", doc["shasums_url"])
+	// shasums_url is rewritten the same way download_url is — see the
+	// handler's doc — so it gets cached/served through kurra too.
+	shasumsURL, _ := doc["shasums_url"].(string)
+	wantShasumsPrefix := "http://" + req.Host + "/terraform/providers/v1/archive/hashicorp/random/3.7.2/shasums/"
+	if !strings.HasPrefix(shasumsURL, wantShasumsPrefix) {
+		t.Fatalf("shasums_url = %q, want prefix %q", shasumsURL, wantShasumsPrefix)
+	}
+	decodedShasums, _, err := tfregistry.DecodeUpstreamURL(strings.TrimPrefix(shasumsURL, wantShasumsPrefix))
+	if err != nil {
+		t.Fatalf("DecodeUpstreamURL(shasums_url): %v", err)
+	}
+	if decodedShasums != "https://releases.hashicorp.com/terraform-provider-random/3.7.2/terraform-provider-random_3.7.2_SHA256SUMS" {
+		t.Fatalf("decoded shasums_url = %q", decodedShasums)
+	}
+
+	sigURL, _ := doc["shasums_signature_url"].(string)
+	wantSigPrefix := "http://" + req.Host + "/terraform/providers/v1/archive/hashicorp/random/3.7.2/signature/"
+	if !strings.HasPrefix(sigURL, wantSigPrefix) {
+		t.Fatalf("shasums_signature_url = %q, want prefix %q", sigURL, wantSigPrefix)
+	}
+	decodedSig, _, err := tfregistry.DecodeUpstreamURL(strings.TrimPrefix(sigURL, wantSigPrefix))
+	if err != nil {
+		t.Fatalf("DecodeUpstreamURL(shasums_signature_url): %v", err)
+	}
+	if decodedSig != "https://releases.hashicorp.com/terraform-provider-random/3.7.2/terraform-provider-random_3.7.2_SHA256SUMS.sig" {
+		t.Fatalf("decoded shasums_signature_url = %q", decodedSig)
 	}
 }
 
@@ -344,6 +368,57 @@ func TestTerraformProviderArchiveHandler_RejectsTamperedToken(t *testing.T) {
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
+	}
+}
+
+// TestTerraformProviderVerificationFileHandler_CachedThroughGateway proves
+// a SHASUMS file caches through the Gateway exactly like a provider zip
+// does, via the adapter's plain (unverified) fetch path — Platform is
+// empty here, unlike the archive route's tests above, since one
+// SHASUMS/signature pair covers every platform of a version.
+func TestTerraformProviderVerificationFileHandler_CachedThroughGateway(t *testing.T) {
+	var upstreamCalls int
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalls++
+		w.Write([]byte("sha256sums-content"))
+	}))
+	defer upstream.Close()
+
+	adapter := &tfregistry.Adapter{Client: upstream.Client()}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	store := memstore.New()
+
+	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}, RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter()}
+	handler := terraformProviderVerificationFileHandler(deps)
+
+	encoded := tfregistry.EncodeUpstreamURL(upstream.URL+"/SHA256SUMS", "t1")
+
+	var lastBody string
+	for i := 0; i < 2; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/terraform/providers/v1/archive/acme/random/3.7.2/shasums/"+encoded, nil)
+		rec := httptest.NewRecorder()
+		c := newTestContext(rec, req)
+		c.Params = gin.Params{
+			{Key: "namespace", Value: "acme"},
+			{Key: "type", Value: "random"},
+			{Key: "version", Value: "3.7.2"},
+			{Key: "enc", Value: encoded},
+		}
+		handler(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
+		}
+		lastBody = rec.Body.String()
+	}
+
+	if lastBody != "sha256sums-content" {
+		t.Fatalf("unexpected body: %q", lastBody)
+	}
+	if upstreamCalls != 1 {
+		t.Fatalf("expected the second request to be a cache hit (1 upstream call), got %d", upstreamCalls)
 	}
 }
 

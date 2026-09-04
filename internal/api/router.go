@@ -447,6 +447,14 @@ func NewRouter(deps Deps) http.Handler {
 	// ordinary middleware (no principal exists until the handler decodes
 	// {enc}); the handler calls checkTenantRateLimit itself instead.
 	providersGroup.GET("/archive/:namespace/:type/:version/:os/:arch/:enc", terraformProviderArchiveHandler(deps))
+	// Literal "shasums"/"signature" siblings of the :os param above, at
+	// the same tree depth — registered after it, per the same
+	// param-before-literal ordering rule as nuget's routes (see
+	// router.go's own doc comment on gin's tree further down, and
+	// terraformProviderVerificationFileHandler's doc for why one handler
+	// covers both).
+	providersGroup.GET("/archive/:namespace/:type/:version/shasums/:enc", terraformProviderVerificationFileHandler(deps))
+	providersGroup.GET("/archive/:namespace/:type/:version/signature/:enc", terraformProviderVerificationFileHandler(deps))
 
 	modulesGroup := engine.Group("/terraform/modules/v1")
 	modulesGroup.GET("/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens), TenantRateLimit(deps), terraformModuleVersionsHandler)

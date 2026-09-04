@@ -184,9 +184,10 @@ curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
 
 curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
   http://localhost:8080/terraform/providers/v1/hashicorp/random/3.7.2/download/linux/amd64 \
-  | grep -o '"download_url":"[^"]*"'
-# -> rewritten to http://localhost:8080/terraform/providers/v1/archive/hashicorp/random/3.7.2/linux/amd64/<enc>
-# note shasums_url/shasums_signature_url are left pointing at releases.hashicorp.com — see terraform.go's doc
+  | grep -o '"download_url":"[^"]*"\|"shasums_url":"[^"]*"\|"shasums_signature_url":"[^"]*"'
+# -> download_url rewritten to http://localhost:8080/terraform/providers/v1/archive/hashicorp/random/3.7.2/linux/amd64/<enc>
+# -> shasums_url/shasums_signature_url rewritten the same way, to .../archive/hashicorp/random/3.7.2/shasums/<enc>
+#    and .../signature/<enc> respectively — both cache/serve through kurra now too
 
 # follow that download_url twice — second call should be a cache hit:
 DL_URL=$(curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
@@ -222,12 +223,6 @@ archive request above actually hit `archive/{enc}`.
 
 ## Known gaps
 
-- **Signature/checksum verification is not cached or rewritten.**
-  `shasums_url`/`shasums_signature_url` in the provider download-metadata
-  response point straight at upstream (`releases.hashicorp.com` for
-  HashiCorp-published providers). `terraform init`'s checksum/signature
-  verification would still work against a real client, just not through
-  kurra's cache.
 - **Only plain http(s) module sources are cached.** The module registry
   protocol's `X-Terraform-Get` header follows go-getter's module-source
   syntax, which also allows forced getters (`git::`, `hg::`, `s3::`, ...)

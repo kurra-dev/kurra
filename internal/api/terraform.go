@@ -33,6 +33,8 @@ var (
 //	GET /terraform/providers/v1/{namespace}/{type}/versions                             -> withTerraformAuth(terraformProviderVersionsHandler)
 //	GET /terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}       -> withTerraformAuth(terraformProviderDownloadMetaHandler)
 //	GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}  -> terraformProviderArchiveHandler(deps)  (self-authenticates off {enc} — see its doc)
+//	GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{enc}      -> terraformProviderVerificationFileHandler(deps) (self-authenticates off {enc} — same as above)
+//	GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{enc}    -> terraformProviderVerificationFileHandler(deps) (self-authenticates off {enc} — same as above)
 //	GET /terraform/modules/v1/{namespace}/{name}/{system}/versions                      -> withTerraformAuth(terraformModuleVersionsHandler)
 //	GET /terraform/modules/v1/{namespace}/{name}/{system}/{version}/download            -> withTerraformAuth(terraformModuleDownloadMetaHandler)
 //	GET /terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}       -> terraformModuleArchiveHandler(deps)    (self-authenticates off {enc} — see its doc)
@@ -107,15 +109,18 @@ func terraformProviderVersionsHandler(c *gin.Context) {
 }
 
 // terraformProviderDownloadMetaHandler live-proxies a provider's
-// download-metadata document, rewriting download_url to kurra's own
-// archive route. shasums_url/shasums_signature_url are left pointing at
-// upstream unrewritten — signature/checksum verification isn't cached, a
-// deliberate scope cut (see tests/terraform/README.md); `terraform init`
-// still works, those files just aren't served from kurra.
+// download-metadata document, rewriting download_url, shasums_url, and
+// shasums_signature_url to kurra's own archive routes — the SHASUMS file
+// and its detached signature get cached and served through kurra exactly
+// like the provider zip itself (registry.Artifact.Platform left empty
+// for these two, since they cover every platform of a version, not one —
+// see terraformProviderVerificationFileHandler's doc), not just consumed
+// internally for registry/terraform.Adapter's own signature verification.
 //
 // @Summary		Terraform provider download metadata
 // @Description	Live-proxies registry.terraform.io's download-metadata document, with
-// @Description	download_url rewritten to kurra's own archive route.
+// @Description	download_url/shasums_url/shasums_signature_url rewritten to kurra's own
+// @Description	archive routes.
 // @Tags			terraform
 // @Security		BearerAuth
 // @Param			namespace	path	string	true	"Provider namespace"
@@ -130,18 +135,26 @@ func terraformProviderDownloadMetaHandler(c *gin.Context) {
 	namespace, typ := c.Param("namespace"), c.Param("type")
 	version, os_, arch := c.Param("version"), c.Param("os"), c.Param("arch")
 	principal := PrincipalFrom(c)
+	base := SelfBaseURL(c)
 
 	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/download/%s/%s", terraformProvidersUpstream, namespace, typ, version, os_, arch)
 
 	terraformProxyJSON(c, upstreamURL, func(doc map[string]any) {
-		downloadURL, ok := doc["download_url"].(string)
-		if !ok {
-			return
+		if downloadURL, ok := doc["download_url"].(string); ok {
+			enc := tfregistry.EncodeUpstreamURL(downloadURL, principal.TenantID)
+			doc["download_url"] = base + fmt.Sprintf("/terraform/providers/v1/archive/%s/%s/%s/%s/%s/%s",
+				namespace, typ, version, os_, arch, enc)
 		}
-		enc := tfregistry.EncodeUpstreamURL(downloadURL, principal.TenantID)
-		archivePath := fmt.Sprintf("/terraform/providers/v1/archive/%s/%s/%s/%s/%s/%s",
-			namespace, typ, version, os_, arch, enc)
-		doc["download_url"] = SelfBaseURL(c) + archivePath
+		if shasumsURL, ok := doc["shasums_url"].(string); ok {
+			enc := tfregistry.EncodeUpstreamURL(shasumsURL, principal.TenantID)
+			doc["shasums_url"] = base + fmt.Sprintf("/terraform/providers/v1/archive/%s/%s/%s/shasums/%s",
+				namespace, typ, version, enc)
+		}
+		if sigURL, ok := doc["shasums_signature_url"].(string); ok {
+			enc := tfregistry.EncodeUpstreamURL(sigURL, principal.TenantID)
+			doc["shasums_signature_url"] = base + fmt.Sprintf("/terraform/providers/v1/archive/%s/%s/%s/signature/%s",
+				namespace, typ, version, enc)
+		}
 	})
 }
 
@@ -191,6 +204,55 @@ func terraformProviderArchiveHandler(deps Deps) gin.HandlerFunc {
 			// capturing here instead of leaving a catalog reader to guess
 			// it back out of upstreamURL.
 			Platform: fmt.Sprintf("%s_%s", c.Param("os"), c.Param("arch")),
+		})
+	}
+}
+
+// terraformProviderVerificationFileHandler serves a provider version's
+// SHASUMS file or its detached GPG signature through the cache — same
+// {enc}-self-authenticated, rate-limited shape as
+// terraformProviderArchiveHandler above (see its doc for why), registered
+// for both the "shasums" and "signature" literal route segments since
+// serving either is otherwise identical: the real distinguishing content
+// is entirely in {enc}'s decoded upstream URL, not anything this handler
+// needs to branch on itself.
+//
+// Platform is deliberately left empty, unlike the zip archive route:
+// one SHASUMS/signature pair covers every platform of a version, not
+// one — registry.Artifact.Platform's doc. registry/terraform.Adapter's
+// plain Fetch fallback (no signature verification of its own — these
+// files *are* the verification data) serves them, same as it already
+// does for anything that isn't a Platform-carrying provider archive.
+//
+// @Summary		Fetch a Terraform provider's SHASUMS file or its detached GPG signature
+// @Description	enc is a signed, expiring capability minted by the download-metadata
+// @Description	route above — not a bearer-token route like its siblings; {enc} itself
+// @Description	carries the requesting tenant. See withTerraformArchivePrincipal.
+// @Tags			terraform
+// @Param			namespace	path	string	true	"Provider namespace"
+// @Param			type		path	string	true	"Provider type"
+// @Param			version		path	string	true	"Provider version"
+// @Param			enc			path	string	true	"Signed upstream SHASUMS/signature URL"
+// @Success		200	{file}		binary
+// @Failure		401	{string}	string	"invalid or expired archive token"
+// @Router			/terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{enc} [get]
+// @Router			/terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{enc} [get]
+func terraformProviderVerificationFileHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		upstreamURL, ok := withTerraformArchivePrincipal(c)
+		if !ok {
+			return
+		}
+		allowed, release := checkTenantRateLimit(c, deps, PrincipalFrom(c).TenantID, writeRateLimited)
+		if !allowed {
+			return
+		}
+		defer release()
+		serveArtifact(c, deps, registry.Artifact{
+			Ecosystem: "terraform",
+			Name:      fmt.Sprintf("providers/%s/%s", c.Param("namespace"), c.Param("type")),
+			Version:   c.Param("version"),
+			Path:      upstreamURL,
 		})
 	}
 }
