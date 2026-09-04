@@ -33,10 +33,13 @@ import (
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+	"github.com/riverqueue/river"
 
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/uptrace/bun/extra/bunotel"
+
+	"riverqueue.com/riverui"
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
@@ -50,6 +53,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/credential"
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/observability"
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
@@ -139,6 +143,16 @@ func main() {
 	registerEnterpriseMigrations()
 	if err := db.Migrate(ctx, database); err != nil {
 		log.Fatalf("migrate database: %v", err)
+	}
+	// internal/jobqueue's own schema (river_job, river_leader, ...) — a
+	// second, disjoint migrator against the same database; see
+	// jobqueue.Migrate's doc. Unconditional, like db.Migrate above, even
+	// though nothing enqueues onto it yet in an OSS build: it's core
+	// infrastructure, not a feature toggle, so it gets no
+	// "only if some feature needs it" gate any other kurra table doesn't
+	// already get.
+	if err := jobqueue.Migrate(ctx, database.DB); err != nil {
+		log.Fatalf("migrate job queue: %v", err)
 	}
 
 	// The deployment-default blob store: always S3-compatible (local
@@ -474,6 +488,32 @@ func main() {
 		metricsServeErr = startServer(metricsServer, "kurra-metrics", cfg.Environment, false, "", "")
 	}
 
+	// riverUIServer/riverUIServeErr stay nil unless KURRA_RIVERUI_ADDR is
+	// set — see Config.RiverUIAddr's doc comment. Deliberately no auth
+	// wrapper: local-testing scaffolding, revisit before this goes
+	// anywhere near a shared/production deployment (see
+	// the SBOM design).
+	var riverUIServer *http.Server
+	var riverUIServeErr chan error
+	if cfg.RiverUIAddr != "" {
+		riverUIClient, err := jobqueue.New(database.DB, river.NewWorkers(), logger)
+		if err != nil {
+			log.Fatalf("build job queue client for riverui: %v", err)
+		}
+		riverUIHandler, err := riverui.NewHandler(&riverui.HandlerOpts{
+			Endpoints: riverui.NewEndpoints(riverUIClient, nil),
+			Logger:    logger,
+		})
+		if err != nil {
+			log.Fatalf("build riverui handler: %v", err)
+		}
+		if err := riverUIHandler.Start(ctx); err != nil {
+			log.Fatalf("start riverui handler: %v", err)
+		}
+		riverUIServer = &http.Server{Addr: cfg.RiverUIAddr, Handler: riverUIHandler, ReadHeaderTimeout: readHeaderTimeout}
+		riverUIServeErr = startServer(riverUIServer, "kurra-riverui", cfg.Environment, false, "", "")
+	}
+
 	select {
 	case err := <-serveErr:
 		if err != nil {
@@ -486,6 +526,10 @@ func main() {
 	case err := <-metricsServeErr: // nil channel when metricsServer isn't running — this case never fires
 		if err != nil {
 			log.Fatalf("serve (metrics): %v", err)
+		}
+	case err := <-riverUIServeErr: // nil channel when riverUIServer isn't running — this case never fires
+		if err != nil {
+			log.Fatalf("serve (riverui): %v", err)
 		}
 	case <-ctx.Done():
 		stop() // restore default signal handling — a second SIGINT/SIGTERM forces an immediate exit rather than waiting out the drain below.
@@ -515,6 +559,14 @@ func main() {
 				metricsServer.Close()
 			}
 			<-metricsServeErr
+		}
+
+		if riverUIServer != nil {
+			if err := riverUIServer.Shutdown(shutdownCtx); err != nil {
+				slog.Error("riverui listener shutdown timed out, forcing remaining connections closed", "err", err)
+				riverUIServer.Close()
+			}
+			<-riverUIServeErr
 		}
 	}
 }

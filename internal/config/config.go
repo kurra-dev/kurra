@@ -213,6 +213,18 @@ type Config struct {
 	// one. Empty (the default) disables both entirely; every existing
 	// deployment is unaffected.
 	MetricsAddr string
+
+	// RiverUIAddr, if set, starts a fourth listener (same off-by-default,
+	// dedicated-http.Server pattern as OCIAddr/MetricsAddr) serving
+	// riverui — https://github.com/riverqueue/riverui — unauthenticated,
+	// over internal/jobqueue's River-backed job queue. Local-dev/testing
+	// scaffolding only: unlike MetricsAddr (which at least only leaks
+	// operational detail), this exposes job args/results directly, and
+	// has no auth of its own — never bind it to anything but a loopback
+	// or otherwise private interface. Whether this stays past local
+	// testing (an auth wrapper, or dropping it) is still open — see
+	// the SBOM design. Empty (the default) disables it entirely.
+	RiverUIAddr string
 }
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -280,6 +292,7 @@ func Load() Config {
 		OTelExporterEndpoint: getEnv("KURRA_OTEL_EXPORTER_ENDPOINT", ""),
 		TraceSampleRatio:     getEnvFloat("KURRA_TRACE_SAMPLE_RATIO", 1.0),
 		MetricsAddr:          getEnv("KURRA_METRICS_ADDR", ""),
+		RiverUIAddr:          getEnv("KURRA_RIVERUI_ADDR", ""),
 	}
 }
 
