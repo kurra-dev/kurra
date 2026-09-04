@@ -10,14 +10,16 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM golang:1.25 AS build
+FROM golang:1.25-alpine AS build
+RUN apk add --no-cache gcc musl-dev
 WORKDIR /src
 COPY go.mod ./
 COPY . .
 COPY --from=webbuild /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 go build -o /out/kurra ./cmd/kurra
+RUN CGO_ENABLED=1 go build -o /out/kurra ./cmd/kurra
 
-FROM gcr.io/distroless/static-debian12
+# FROM gcr.io/distroless/static-debian12
+FROM alpine
 COPY --from=build /out/kurra /kurra
 EXPOSE 8080
 ENTRYPOINT ["/kurra"]

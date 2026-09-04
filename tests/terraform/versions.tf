@@ -7,5 +7,10 @@ terraform {
       source  = "localhost:8080/hashicorp/random"
       version = "3.9.0"
     }
+
+    external = {
+      source  = "localhost:8080/hashicorp/external"
+      version = "2.4.1"
+    }
   }
 }
