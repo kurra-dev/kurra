@@ -155,6 +155,7 @@ export interface Entitlements {
   sso: boolean;
   advanced_rbac: boolean;
   artifact_governance: boolean;
+  sbom: boolean;
 }
 
 // api.packageSummary — one browse/search-page row: one per (ecosystem,
@@ -264,6 +265,25 @@ export interface ArtifactDetail extends ArtifactSummary {
 // bucket configured) or the blob has since been evicted from storage —
 // still a 200, see the handler's doc — with reason explaining which.
 export type ArtifactDownload =
+  | { status: "ok"; url: string; expires_at: string }
+  | { status: "not_available"; reason: string };
+
+// --- Enterprise-only: enterprise/sbom (docker/helm SBOM generation) ---
+// Same posture as GovernanceOverride above: these routes only exist on a
+// licensed enterprise build — see EnterprisePanel.
+
+export type SBOMDocumentStatus = "pending" | "ready" | "failed" | "not_available";
+
+export interface SBOMStatus {
+  status: SBOMDocumentStatus;
+  format?: string;
+  syft_version?: string;
+  size_bytes?: number;
+  error?: string;
+  generated_at?: string;
+}
+
+export type SBOMDownload =
   | { status: "ok"; url: string; expires_at: string }
   | { status: "not_available"; reason: string };
 

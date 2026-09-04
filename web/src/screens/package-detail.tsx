@@ -18,6 +18,7 @@ import {
   useOCIImageTags,
   useOCIManifest,
 } from "@/lib/queries/oci-images";
+import { useSBOMStatus, useDownloadSBOM, useRetrySBOM } from "@/lib/queries/sbom";
 import type { ArtifactDetail, ArtifactSummary, OCIManifestEntry, SigningKey } from "@/lib/types";
 import {
   useSetGovernanceOverride,
@@ -984,6 +985,18 @@ export function PackageDetail({
     Boolean(configDigest) && isHelmChart,
   );
 
+  // Enterprise-only automatic SBOM generation — keyed by the manifest
+  // digest itself, not configDigest: an SBOM covers the whole image/
+  // chart, not just its config blob. See enterprise/sbom.Trigger's doc.
+  // ecosystem is params.ecosystem (the upstream's raw label), matching
+  // how the backend's Trigger records it — the same choice
+  // configDigest/history above already make, not displayEcosystem.
+  const sbomFilter = { ecosystem: params.ecosystem, name: params.name, digest: manifestDigest };
+  const sbomStatus = useSBOMStatus(me.tenant.id, sbomFilter, Boolean(manifestDigest));
+  const downloadSBOM = useDownloadSBOM(me.tenant.id);
+  const retrySBOM = useRetrySBOM(me.tenant.id);
+  const canRetrySBOM = me.role === "admin" || me.role === "security_manager";
+
   // A multi-arch index's own manifestEntries are role "manifest" — one per
   // platform, with no "config"/"layer" entries of their own to drive the
   // history column above. Clicking one of those rows expands it inline
@@ -1651,6 +1664,81 @@ export function PackageDetail({
                       <NotAvailableBanner reason="kurra hasn't parsed this chart's Chart.yaml yet — pulled before this existed, or its config blob was never downloaded." />
                     )}
                   </Card>
+                )}
+                {manifestDigest && (
+                  <EnterprisePanel
+                    title="SBOM"
+                    description="Automatically generated CycloneDX bill of materials for this image/chart."
+                    unlocked={entitlements.data?.sbom}
+                    loading={entitlements.isLoading}
+                    upsell="Upgrade to auto-generate an SBOM for every image and chart you pull."
+                  >
+                    {sbomStatus.isLoading ? (
+                      <Skeleton className="h-16 w-full" />
+                    ) : sbomStatus.data?.status === "ready" ? (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Badge variant="success">Ready</Badge>
+                        <span className="text-sm text-text-muted">
+                          {sbomStatus.data.format}
+                          {sbomStatus.data.size_bytes ? ` · ${formatBytes(sbomStatus.data.size_bytes)}` : ""}
+                          {sbomStatus.data.generated_at && (
+                            <> · <LocalDateTime iso={sbomStatus.data.generated_at} /></>
+                          )}
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={downloadSBOM.isPending}
+                          onClick={() =>
+                            downloadSBOM.mutate(sbomFilter, {
+                              onSuccess: (result) => {
+                                if (result.status === "ok") {
+                                  window.open(result.url, "_blank", "noopener,noreferrer");
+                                } else {
+                                  toast.error(result.reason);
+                                }
+                              },
+                              onError: (err) => toast.error(`Couldn't get a download link: ${(err as Error).message}`),
+                            })
+                          }
+                        >
+                          Download
+                        </Button>
+                      </div>
+                    ) : sbomStatus.data?.status === "failed" ? (
+                      canRetrySBOM ? (
+                        <div className="flex flex-wrap items-center gap-3">
+                          <Badge variant="danger">Failed</Badge>
+                          {sbomStatus.data.error && (
+                            <span className="text-sm text-text-muted">{sbomStatus.data.error}</span>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={retrySBOM.isPending}
+                            onClick={() =>
+                              retrySBOM.mutate(sbomFilter, {
+                                onSuccess: () => toast.success("SBOM generation retried"),
+                                onError: (err) => toast.error(`Couldn't retry: ${(err as Error).message}`),
+                              })
+                            }
+                          >
+                            Retry
+                          </Button>
+                        </div>
+                      ) : (
+                        // An ordinary member has no actionable next step for
+                        // a failed generation — see the SBOM design's
+                        // "Failed generation" section — so the panel just
+                        // renders nothing rather than a dead-end error.
+                        <NotAvailableBanner reason="SBOM generation hasn't completed for this artifact yet." />
+                      )
+                    ) : sbomStatus.data?.status === "pending" ? (
+                      <span className="text-sm text-text-muted">Generating…</span>
+                    ) : (
+                      <NotAvailableBanner reason="SBOM generation hasn't been triggered for this artifact yet." />
+                    )}
+                  </EnterprisePanel>
                 )}
               </>
             ) : (

@@ -32,6 +32,8 @@ import type {
   OrgRole,
   PackageSummary,
   Role,
+  SBOMDownload,
+  SBOMStatus,
   SettingsMap,
   SSOConnection,
   SSOProtocol,
@@ -397,6 +399,26 @@ export const api = {
         "GET",
         `/api/v1/tenants/${tenantID}/oci-images/chart-metadata?${q.toString()}`,
       );
+    },
+
+    // Enterprise-only — automatic docker/helm SBOM generation (see
+    // enterprise/sbom/routes.go). Same posture as ociChartMetadata's
+    // "found: false" convention: status "not_available" is a normal 200,
+    // not an error this throws on. digest is a manifest digest — see
+    // enterprise/sbom.Trigger's doc for why only a manifest (not a blob)
+    // ever has an SBOM.
+    sbomStatus: (tenantID: string, params: { ecosystem: string; name: string; digest: string }) => {
+      const q = new URLSearchParams(params);
+      return request<SBOMStatus>("GET", `/api/v1/tenants/${tenantID}/sbom?${q.toString()}`);
+    },
+    sbomDownload: (tenantID: string, params: { ecosystem: string; name: string; digest: string }) => {
+      const q = new URLSearchParams(params);
+      return request<SBOMDownload>("GET", `/api/v1/tenants/${tenantID}/sbom/download?${q.toString()}`);
+    },
+    // RoleSecurityManager/RoleAdmin only — see retryHandler's doc.
+    sbomRetry: (tenantID: string, params: { ecosystem: string; name: string; digest: string }) => {
+      const q = new URLSearchParams(params);
+      return request<SBOMStatus>("POST", `/api/v1/tenants/${tenantID}/sbom/retry?${q.toString()}`);
     },
 
     // Enterprise-only — manual artifact block/quarantine overrides (see
