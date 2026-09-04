@@ -401,6 +401,20 @@ func OCIRequirePush(c *gin.Context) bool {
 	return true
 }
 
+// postResponseContext returns a context for best-effort bookkeeping (usage
+// recording, recordOCIManifest/recordOCITag) that runs after a response
+// has already been written to the client. c.Request.Context() is tied to
+// the client's connection and net/http cancels it the moment that
+// connection closes — which can (and, for a multi-arch index's larger
+// body, reliably does) race a slower write against a client that
+// disconnects as soon as it has read what it needs, silently dropping the
+// bookkeeping with a "context canceled" error. Detached via
+// context.WithoutCancel so the client's disconnect can't cancel it, but
+// still bounded so a write that's genuinely stuck can't leak forever.
+func postResponseContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+}
+
 // ociBlobGetHandler serves a blob GET: redirected (307) to a presigned URL
 // when the resolved store supports presigning (a tenant's own bucket, or
 // the operator-configured default S3/minio backend), proxied fully through
@@ -452,8 +466,10 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 		}
 	}
 
-	if err := deps.Usage.RecordRequest(ctx, principal.TenantID, ecosystem, n, hit); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
+	usageCtx, cancel := postResponseContext(ctx)
+	defer cancel()
+	if err := deps.Usage.RecordRequest(usageCtx, principal.TenantID, ecosystem, n, hit); err != nil {
+		slog.WarnContext(usageCtx, "usage record failed", "err", err)
 	}
 }
 
@@ -610,11 +626,16 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 	c.Header("Docker-Content-Digest", parsed.Ref)
 	c.Data(http.StatusOK, "", body)
 
-	// Digest-addressed, so no tag to record — see recordOCIManifest's doc.
-	recordOCIManifest(c.Request.Context(), deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref, body)
+	// Response already written — see postResponseContext's doc for why
+	// this can't reuse c.Request.Context() below.
+	bgCtx, cancel := postResponseContext(c.Request.Context())
+	defer cancel()
 
-	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, ecosystem, int64(len(body)), hit); err != nil {
-		slog.WarnContext(c.Request.Context(), "usage record failed", "err", err)
+	// Digest-addressed, so no tag to record — see recordOCIManifest's doc.
+	recordOCIManifest(bgCtx, deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref, body)
+
+	if err := deps.Usage.RecordRequest(bgCtx, principal.TenantID, ecosystem, int64(len(body)), hit); err != nil {
+		slog.WarnContext(bgCtx, "usage record failed", "err", err)
 	}
 }
 
@@ -829,7 +850,11 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 	// (ociMirrorHandler never actually does that — digests go through
 	// the cached path — but nothing else here enforces it).
 	if tag, isManifest := strings.CutPrefix(artPath, "manifests/"); isManifest && resp.StatusCode == http.StatusOK && !OCIIsDigest(tag) {
-		ctx := c.Request.Context()
+		// Response already relayed to the client above — see
+		// postResponseContext's doc for why recording below can't reuse
+		// c.Request.Context().
+		ctx, cancel := postResponseContext(c.Request.Context())
+		defer cancel()
 		digest := resp.Header.Get("Docker-Content-Digest")
 		if digest == "" {
 			// Not every registry echoes the digest back on a tag-addressed
