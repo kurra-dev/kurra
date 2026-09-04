@@ -69,6 +69,21 @@ type BlocklistChecker interface {
 	Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error)
 }
 
+// SBOMTrigger optionally requests SBOM generation for a freshly-cached
+// docker/helm artifact — see the SBOM design. Structural, not typed
+// against internal/jobqueue.Enqueuer directly, so this package never
+// needs to construct an enterprise-only job-args value itself (which
+// would force enterprise/sbom to always compile): art is handed back
+// as-is, and the enterprise implementation decides what (if anything) to
+// enqueue — including filtering out blob-only populate calls, since a
+// docker/helm miss populates one blob or manifest at a time and only a
+// manifest represents a whole image/chart worth generating an SBOM for.
+// Trigger must never fail or block the fetch it's called alongside — same
+// best-effort posture as Catalog, so it has no error return.
+type SBOMTrigger interface {
+	Trigger(ctx context.Context, principal auth.Principal, art registry.Artifact)
+}
+
 // UpstreamQuotaSnapshot is a point-in-time upstream-reported quota state,
 // generic enough for any upstream-quota-tracking scheme to report through
 // — see UpstreamQuota. Docker Hub is the motivating case (see
@@ -181,6 +196,11 @@ type Gateway struct {
 	// hit (fetchMode), since "prevent further downloads" has to also
 	// stop an artifact that was already cached before it was blocked.
 	Blocklist BlocklistChecker
+
+	// Jobs optionally requests SBOM generation after a docker/helm miss
+	// clears the Scanner/Policy gate — see SBOMTrigger's doc. Nil by
+	// default (no-op), an enterprise-only capability like Blocklist.
+	Jobs SBOMTrigger
 
 	// Catalog optionally records per-artifact cache metadata (checksums,
 	// size, access stats) for search/inspect — see catalog.Recorder. Nil
@@ -445,6 +465,16 @@ func (g *Gateway) populate(callerSpanCtx trace.SpanContext, store storage.Store,
 		if err := g.gate(ctx, store, key, art); err != nil {
 			return err
 		}
+	}
+
+	// Only docker/helm ever warrant an SBOM — every other ecosystem's
+	// adapter never sets g.Jobs to anything but nil in the first place,
+	// but the ecosystem check is cheap enough to keep here too rather
+	// than trust that alone. See SBOMTrigger's doc for why art's own
+	// content (a blob vs. a manifest) is enterprise/sbom's call, not
+	// this package's.
+	if g.Jobs != nil && (art.Ecosystem == "docker" || art.Ecosystem == "helm") {
+		g.Jobs.Trigger(ctx, principal, art)
 	}
 
 	if g.Catalog != nil {

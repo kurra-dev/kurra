@@ -42,7 +42,7 @@ func TestMigrateAndClient(t *testing.T) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &testWorker{})
 
-	client, err := jobqueue.New(database.DB, workers, nil)
+	client, err := jobqueue.New(database.DB, workers, nil, nil)
 	if err != nil {
 		t.Fatalf("new client: %v", err)
 	}

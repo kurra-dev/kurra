@@ -22,7 +22,19 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverdatabasesql"
 	"github.com/riverqueue/river/rivermigrate"
+	"github.com/riverqueue/river/rivertype"
 )
+
+// Enqueuer is the narrow seam a job-enqueueing caller needs — satisfied
+// structurally by *river.Client[*sql.Tx] (see New) with no import of
+// this package's own concrete type required. Exists so a caller like
+// cache.Gateway's optional job-trigger seam (see enterprise/sbom, kurra's
+// first consumer) can depend on "something that can insert a River job"
+// without depending on jobqueue or river's Client type directly — same
+// reasoning as cache.BlocklistChecker's structural-interface pattern.
+type Enqueuer interface {
+	Insert(ctx context.Context, args river.JobArgs, opts *river.InsertOpts) (*rivertype.JobInsertResult, error)
+}
 
 // migrationLockKey is the pg_advisory_lock key rivermigrate's own
 // migration run is wrapped in, so concurrent kurra instances starting up
@@ -79,10 +91,18 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 // workers may be empty (river.NewWorkers()) for a client that only ever
 // enqueues/inspects jobs and never runs any — e.g. wiring up riverui with
 // no job kinds registered yet.
-func New(db *sql.DB, workers *river.Workers, logger *slog.Logger) (*river.Client[*sql.Tx], error) {
+//
+// errorHandler is optional (nil is fine — River's own default retry
+// behavior applies with nothing else invoked on error/panic). A job kind
+// that needs to distinguish a terminal failure from an in-progress retry
+// (e.g. enterprise/sbom's ErrorHandler, which only writes a document's
+// status to "failed" once River itself has given up — see
+// the SBOM design's "Failed generation" section) supplies one here.
+func New(db *sql.DB, workers *river.Workers, logger *slog.Logger, errorHandler river.ErrorHandler) (*river.Client[*sql.Tx], error) {
 	client, err := river.NewClient(riverdatabasesql.New(db), &river.Config{
-		Logger:  logger,
-		Workers: workers,
+		Logger:       logger,
+		Workers:      workers,
+		ErrorHandler: errorHandler,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("jobqueue: build client: %w", err)
