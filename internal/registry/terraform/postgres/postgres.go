@@ -32,14 +32,20 @@ func New(database *bun.DB) *Store {
 // second tenant's first request for it, since verification is keyed by
 // art identity, not tenant, but recorded per tenant for RBAC-scoped
 // reads) overwrites rather than duplicating.
-func (s *Store) RecordVerification(ctx context.Context, tenantID, namespace, typ, version, platform, keyFingerprint string, verifiedAt time.Time) error {
+func (s *Store) RecordVerification(ctx context.Context, tenantID, namespace, typ, version, platform string, key terraform.SigningKeyInfo, verifiedAt time.Time) error {
+	createdAt := key.CreatedAt
 	row := &dbAttestation{
 		TenantID:       tenantID,
 		Namespace:      namespace,
 		Type:           typ,
 		Version:        version,
 		Platform:       platform,
-		KeyFingerprint: keyFingerprint,
+		KeyFingerprint: key.Fingerprint,
+		KeyID:          key.KeyID,
+		KeyName:        key.Name,
+		KeyEmail:       key.Email,
+		KeyCreatedAt:   &createdAt,
+		KeyExpiresAt:   key.ExpiresAt,
 		VerifiedAt:     verifiedAt,
 	}
 	// "a" is the model's bun alias (dbAttestation's bun.BaseModel tag),
@@ -51,6 +57,11 @@ func (s *Store) RecordVerification(ctx context.Context, tenantID, namespace, typ
 		On("CONFLICT (tenant_id, namespace, type, version, platform) DO UPDATE").
 		Set("status = EXCLUDED.status").
 		Set("key_fingerprint = EXCLUDED.key_fingerprint").
+		Set("key_id = EXCLUDED.key_id").
+		Set("key_name = EXCLUDED.key_name").
+		Set("key_email = EXCLUDED.key_email").
+		Set("key_created_at = EXCLUDED.key_created_at").
+		Set("key_expires_at = EXCLUDED.key_expires_at").
 		Set("verified_at = EXCLUDED.verified_at").
 		Exec(ctx)
 	return err
@@ -74,7 +85,17 @@ func (s *Store) GetVerification(ctx context.Context, tenantID, namespace, typ, v
 		}
 		return terraform.AttestationResult{}, false, err
 	}
-	return terraform.AttestationResult{KeyFingerprint: row.KeyFingerprint, VerifiedAt: row.VerifiedAt}, true, nil
+	key := terraform.SigningKeyInfo{
+		KeyID:       row.KeyID,
+		Fingerprint: row.KeyFingerprint,
+		Name:        row.KeyName,
+		Email:       row.KeyEmail,
+		ExpiresAt:   row.KeyExpiresAt,
+	}
+	if row.KeyCreatedAt != nil {
+		key.CreatedAt = *row.KeyCreatedAt
+	}
+	return terraform.AttestationResult{Key: key, VerifiedAt: row.VerifiedAt}, true, nil
 }
 
 var (

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 
@@ -13,7 +13,7 @@ import {
   type ArtifactParams,
 } from "@/lib/queries/packages";
 import { useOCIImageHistory, useOCIImageTags, useOCIManifest } from "@/lib/queries/oci-images";
-import type { ArtifactDetail, ArtifactSummary, OCIManifestEntry } from "@/lib/types";
+import type { ArtifactDetail, ArtifactSummary, OCIManifestEntry, SigningKey } from "@/lib/types";
 import {
   useSetGovernanceOverride,
   useClearGovernanceOverride,
@@ -47,6 +47,7 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { LocalDate, LocalDateTime } from "@/components/local-time";
 
 // Ecosystems whose cached rows are docker/helm-style digest-addressed
 // manifests/blobs (see manifestDigestOf) — share the same "only sha256
@@ -90,14 +91,16 @@ function ChecksumRow({ label, value }: { label: string; value: string }) {
       </div>
       <Button
         type="button"
-        size="sm"
+        size="icon"
         variant="outline"
+        aria-label="Copy"
+        title="Copy"
         onClick={() => {
           navigator.clipboard?.writeText(value);
           toast.success("Copied to clipboard");
         }}
       >
-        Copy
+        <Copy />
       </Button>
     </div>
   );
@@ -310,16 +313,52 @@ function Sha256Cell({ query }: { query: { data?: ArtifactDetail; isLoading: bool
       <code className="font-mono text-xs">{truncateHash(sha256)}</code>
       <Button
         type="button"
-        size="sm"
+        size="icon"
         variant="outline"
+        aria-label="Copy"
+        title="Copy"
         onClick={() => {
           navigator.clipboard?.writeText(sha256);
           toast.success("Copied to clipboard");
         }}
       >
-        Copy
+        <Copy />
       </Button>
     </div>
+  );
+}
+
+// attestationReasonPattern picks the GPG key fingerprint and verification
+// timestamp out of a "verified" attestations.reason string — matches
+// terraformAttestationStatus's Sprintf exactly (internal/api/
+// terraform_attestation.go): "SHA256SUMS + GPG signature verified against
+// key <fingerprint> at <RFC3339 timestamp>". reason is otherwise
+// free-text/not machine-parsed (see types.ts's VerifiedAttestation doc),
+// so a backend wording change just falls back to the plain string below —
+// this only styles the two dynamic pieces, never blocks on parsing them.
+const attestationReasonPattern = /^(.*\bkey )([0-9A-Fa-f]+)(\s+at\s+)(\S+)$/;
+
+// renderAttestationReason re-renders attestations.reason with the key
+// fingerprint in an inline code block (it's illegible as running prose)
+// and the timestamp through LocalDateTime (local time, UTC on hover) —
+// see attestationReasonPattern's doc for why a plain string still ends up
+// here on a parse miss.
+function renderAttestationReason(reason: string): ReactNode {
+  const match = attestationReasonPattern.exec(reason);
+  if (!match) return reason;
+  // Every group is mandatory in attestationReasonPattern (no "?"), so a
+  // successful match guarantees all four are set — TS's
+  // noUncheckedIndexedAccess just can't see that through a capture array.
+  const [prefix, key, middle, timestamp] = [match[1]!, match[2]!, match[3]!, match[4]!];
+  return (
+    <>
+      {prefix}
+      <code className="rounded-[var(--radius)] bg-surface-alt px-1 py-0.5 font-mono text-xs">
+        {key}
+      </code>
+      {middle}
+      <LocalDateTime iso={timestamp} />
+    </>
   );
 }
 
@@ -346,6 +385,47 @@ function AttestationCell({ query }: { query: { data?: ArtifactDetail; isLoading:
     <span className="text-xs text-text-muted" title={attestations?.reason}>
       Not verified
     </span>
+  );
+}
+
+// SigningKeyPanel shows the public identity of the PGP key that verified
+// a Terraform provider archive's SHASUMS file (api.signingKey, alongside
+// renderAttestationReason's fingerprint/timestamp) — the same fields
+// `gpg --list-keys` would show for that key, so a viewer can tell who
+// they're trusting rather than just a bare fingerprint. Name/Email are
+// absent when the key's primary user ID doesn't carry them; Expires
+// reads "Never" rather than "—" since a missing expires_at is a real,
+// meaningful fact about the key (no expiration set), not missing data.
+function SigningKeyPanel({ signingKey }: { signingKey: SigningKey }) {
+  return (
+    <dl className="mt-3 grid grid-cols-2 gap-3 rounded-[var(--radius)] border border-border-strong bg-surface-alt p-3 text-sm sm:grid-cols-3">
+      {signingKey.name && (
+        <div>
+          <dt className="text-text-muted">Name</dt>
+          <dd>{signingKey.name}</dd>
+        </div>
+      )}
+      {signingKey.email && (
+        <div>
+          <dt className="text-text-muted">Email</dt>
+          <dd className="break-all font-mono text-xs">{signingKey.email}</dd>
+        </div>
+      )}
+      <div>
+        <dt className="text-text-muted">Created</dt>
+        <dd>
+          <LocalDate iso={signingKey.created_at} />
+        </dd>
+      </div>
+      <div>
+        <dt className="text-text-muted">Expires</dt>
+        <dd>{signingKey.expires_at ? <LocalDate iso={signingKey.expires_at} /> : "Never"}</dd>
+      </div>
+      <div>
+        <dt className="text-text-muted">Key ID</dt>
+        <dd className="break-all font-mono text-xs">{signingKey.key_id}</dd>
+      </div>
+    </dl>
   );
 }
 
@@ -1169,11 +1249,16 @@ export function PackageDetail({
               },
               {
                 label: "Most recently cached",
-                value: platformRows.length
-                  ? new Date(
-                      platformRows.reduce((latest, r) => (r.cached_at > latest ? r.cached_at : latest), ""),
-                    ).toLocaleString()
-                  : "—",
+                value: platformRows.length ? (
+                  <LocalDateTime
+                    iso={platformRows.reduce(
+                      (latest, r) => (r.cached_at > latest ? r.cached_at : latest),
+                      "",
+                    )}
+                  />
+                ) : (
+                  "—"
+                ),
               },
               {
                 label: "Total downloads",
@@ -1212,14 +1297,21 @@ export function PackageDetail({
             <Card>
               <CardTitle className="mb-3">Signature verification</CardTitle>
               {a.attestations.status === "verified" ? (
-                <Alert>
-                  <AlertDescription>
-                    <div className="flex items-center gap-2">
-                      <Badge variant="success">Verified</Badge>
-                      <span className="text-text-muted">{a.attestations.reason}</span>
-                    </div>
-                  </AlertDescription>
-                </Alert>
+                <>
+                  <Alert>
+                    <AlertDescription>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="success">Verified</Badge>
+                        <span className="text-text-muted">
+                          {renderAttestationReason(a.attestations.reason)}
+                        </span>
+                      </div>
+                    </AlertDescription>
+                  </Alert>
+                  {a.attestations.signing_key && (
+                    <SigningKeyPanel signingKey={a.attestations.signing_key} />
+                  )}
+                </>
               ) : (
                 <NotAvailableBanner reason={a.attestations.reason} />
               )}
@@ -1281,11 +1373,11 @@ export function PackageDetail({
                         </div>
                         <div>
                           <dt className="text-text-muted">Cached</dt>
-                          <dd>{new Date(a.cached_at).toLocaleString()}</dd>
+                          <dd><LocalDateTime iso={a.cached_at} /></dd>
                         </div>
                         <div>
                           <dt className="text-text-muted">Last accessed</dt>
-                          <dd>{new Date(a.last_accessed_at).toLocaleString()}</dd>
+                          <dd><LocalDateTime iso={a.last_accessed_at} /></dd>
                         </div>
                       </>
                     ) : (
@@ -1293,7 +1385,7 @@ export function PackageDetail({
                         {currentTag && (
                           <div>
                             <dt className="text-text-muted">Resolved</dt>
-                            <dd>{new Date(currentTag.resolved_at).toLocaleString()}</dd>
+                            <dd><LocalDateTime iso={currentTag.resolved_at} /></dd>
                           </div>
                         )}
                         {currentTag?.media_type && (
@@ -1434,11 +1526,11 @@ export function PackageDetail({
                     </div>
                     <div>
                       <dt className="text-text-muted">Cached</dt>
-                      <dd>{new Date(a.cached_at).toLocaleString()}</dd>
+                      <dd><LocalDateTime iso={a.cached_at} /></dd>
                     </div>
                     <div>
                       <dt className="text-text-muted">Last accessed</dt>
-                      <dd>{new Date(a.last_accessed_at).toLocaleString()}</dd>
+                      <dd><LocalDateTime iso={a.last_accessed_at} /></dd>
                     </div>
                   </dl>
                   <div className="mt-4">
@@ -1509,11 +1601,11 @@ export function PackageDetail({
                   </div>
                   <div>
                     <dt className="text-text-muted">Cached</dt>
-                    <dd>{new Date(a.cached_at).toLocaleString()}</dd>
+                    <dd><LocalDateTime iso={a.cached_at} /></dd>
                   </div>
                   <div>
                     <dt className="text-text-muted">Last accessed</dt>
-                    <dd>{new Date(a.last_accessed_at).toLocaleString()}</dd>
+                    <dd><LocalDateTime iso={a.last_accessed_at} /></dd>
                   </div>
                 </dl>
 

@@ -170,6 +170,18 @@ func TestFetchVerifiedProviderArchive_ThirdPartyNamespaceSuccess(t *testing.T) {
 	if recorder.tenantID != "tenant-1" {
 		t.Fatalf("recorded tenantID = %q, want tenant-1", recorder.tenantID)
 	}
+	// The recorded key's public identity comes from the verified
+	// openpgp.Entity itself (extractSigningKeyInfo), not anything the
+	// server claims — newTestEntity sets exactly this name/email.
+	if recorder.key.Name != "Test Signer" || recorder.key.Email != "test@example.com" {
+		t.Fatalf("recorded key name/email = %q/%q, want \"Test Signer\"/\"test@example.com\"", recorder.key.Name, recorder.key.Email)
+	}
+	if recorder.key.KeyID == "" || recorder.key.Fingerprint == "" {
+		t.Fatalf("recorded key = %+v, want a non-empty key ID and fingerprint", recorder.key)
+	}
+	if recorder.key.CreatedAt.IsZero() {
+		t.Fatalf("recorded key CreatedAt is zero, want the key's creation time")
+	}
 }
 
 func TestFetchVerifiedProviderArchive_HashMismatchRejected(t *testing.T) {
@@ -286,14 +298,14 @@ func TestVerifyProviderArchive_CachesShasumsAcrossPlatforms(t *testing.T) {
 }
 
 type fakeRecorder struct {
-	calls          int
-	tenantID       string
-	keyFingerprint string
+	calls    int
+	tenantID string
+	key      SigningKeyInfo
 }
 
-func (f *fakeRecorder) RecordVerification(ctx context.Context, tenantID, namespace, typ, version, platform, keyFingerprint string, verifiedAt time.Time) error {
+func (f *fakeRecorder) RecordVerification(ctx context.Context, tenantID, namespace, typ, version, platform string, key SigningKeyInfo, verifiedAt time.Time) error {
 	f.calls++
 	f.tenantID = tenantID
-	f.keyFingerprint = keyFingerprint
+	f.key = key
 	return nil
 }

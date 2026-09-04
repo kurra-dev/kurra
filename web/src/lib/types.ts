@@ -212,14 +212,29 @@ export interface NotAvailable {
   reason: string;
 }
 
+// api.signingKey — the public identity of the PGP key that verified a
+// signature, mirroring internal/registry/terraform.SigningKeyInfo.
+// name/email come from the key's primary user ID and are absent if it
+// has none; expires_at is absent for a key with no expiration set.
+export interface SigningKey {
+  key_id: string;
+  fingerprint: string;
+  name?: string;
+  email?: string;
+  created_at: string;
+  expires_at?: string;
+}
+
 // api.artifactDetail's "verified" attestations shape — currently only a
 // Terraform provider archive kurra has checked against its SHA256SUMS +
 // GPG signature (internal/registry/terraform's package doc); reason is
 // human-readable text naming the signing key fingerprint and when it was
-// verified, not machine-parsed.
+// verified, not machine-parsed. signing_key is that same key's public
+// identity, for display alongside the reason text.
 export interface VerifiedAttestation {
   status: "verified";
   reason: string;
+  signing_key?: SigningKey;
 }
 
 // attestations is NotAvailable for every ecosystem kurra has no

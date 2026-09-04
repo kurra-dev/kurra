@@ -34,6 +34,29 @@ type notAvailable struct {
 	Reason string `json:"reason"`
 }
 
+// signingKey is the public identity of the PGP key that verified an
+// artifact's signature — see terraform.SigningKeyInfo, which this
+// mirrors field-for-field. Only ever set on a "verified"
+// attestationStatus; there's no key to show for "not_available".
+type signingKey struct {
+	KeyID       string     `json:"key_id"`
+	Fingerprint string     `json:"fingerprint"`
+	Name        string     `json:"name,omitempty"`
+	Email       string     `json:"email,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+}
+
+// attestationStatus is artifactDetail.Attestations' shape — notAvailable's
+// status/reason, plus, once a real verification backend has actually
+// checked a signature (currently only Terraform provider archives — see
+// terraformAttestationStatus), the signing key that verification trusted.
+// Vulnerabilities has no such backend yet, so it stays plain notAvailable.
+type attestationStatus struct {
+	notAvailable
+	SigningKey *signingKey `json:"signing_key,omitempty"`
+}
+
 type checksums struct {
 	SHA256 string `json:"sha256"`
 	SHA1   string `json:"sha1"`
@@ -67,10 +90,10 @@ type artifactSummary struct {
 
 type artifactDetail struct {
 	artifactSummary
-	Checksums       checksums        `json:"checksums"`
-	Vulnerabilities notAvailable     `json:"vulnerabilities"`
-	Attestations    notAvailable     `json:"attestations"`
-	Governance      governanceStatus `json:"governance"`
+	Checksums       checksums         `json:"checksums"`
+	Vulnerabilities notAvailable      `json:"vulnerabilities"`
+	Attestations    attestationStatus `json:"attestations"`
+	Governance      governanceStatus  `json:"governance"`
 }
 
 // artifactDownloadResponse is downloadArtifactHandler's body — always 200

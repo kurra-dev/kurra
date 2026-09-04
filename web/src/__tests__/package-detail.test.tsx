@@ -381,6 +381,14 @@ describe("PackageDetail", () => {
       attestations: {
         status: "verified",
         reason: "SHA256SUMS + GPG signature verified against key C874011F0AB405110D0210553436 5D9472D7468F at 2026-09-03T12:00:00Z",
+        signing_key: {
+          key_id: "34365D9472D7468F",
+          fingerprint: "C874011F0AB405110D02105534365D9472D7468F",
+          name: "HashiCorp Security",
+          email: "security@hashicorp.com",
+          created_at: "2021-04-06T00:00:00Z",
+          expires_at: "2026-04-06T00:00:00Z",
+        },
       },
     };
     vi.stubGlobal(
@@ -414,6 +422,12 @@ describe("PackageDetail", () => {
     expect(screen.getAllByText("Verified", { selector: "span" }).length).toBe(2);
     expect(screen.getByText(/SHA256SUMS \+ GPG signature verified/)).toBeInTheDocument();
     expect(screen.queryByText(/Not yet available\./)).not.toBeInTheDocument();
+
+    // The signing key's public identity shows alongside the verification
+    // status — see SigningKeyPanel.
+    expect(screen.getByText("HashiCorp Security")).toBeInTheDocument();
+    expect(screen.getByText("security@hashicorp.com")).toBeInTheDocument();
+    expect(screen.getByText("34365D9472D7468F")).toBeInTheDocument();
   });
 
   // Regression test: a cached SHASUMS/signature file

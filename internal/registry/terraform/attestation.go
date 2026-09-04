@@ -61,14 +61,30 @@ func loadHashicorpKeyring() (openpgp.EntityList, error) {
 // record of a passing one for internal/api/artifacts.go's Attestations
 // field to read back.
 type AttestationRecorder interface {
-	RecordVerification(ctx context.Context, tenantID, namespace, typ, version, platform, keyFingerprint string, verifiedAt time.Time) error
+	RecordVerification(ctx context.Context, tenantID, namespace, typ, version, platform string, key SigningKeyInfo, verifiedAt time.Time) error
+}
+
+// SigningKeyInfo is the public identity of the PGP key that verified a
+// SHASUMS file — extracted from the verified openpgp.Entity itself
+// (extractSigningKeyInfo), never from anything upstream merely claims,
+// so a consumer can see who they're trusting, not just a bare
+// fingerprint. Name/Email/ExpiresAt come from the key's primary user ID
+// and its self-signature — a key with no user ID packet, or no
+// expiration set, leaves those fields their zero value.
+type SigningKeyInfo struct {
+	KeyID       string // long-form hex key ID, e.g. "6C7EE1B8621CC013" (packet.PublicKey.KeyIdString())
+	Fingerprint string
+	Name        string
+	Email       string
+	CreatedAt   time.Time
+	ExpiresAt   *time.Time // nil if the key's self-signature sets no expiration
 }
 
 // AttestationResult is one previously recorded, successful verification —
 // AttestationReader's return shape.
 type AttestationResult struct {
-	KeyFingerprint string
-	VerifiedAt     time.Time
+	Key        SigningKeyInfo
+	VerifiedAt time.Time
 }
 
 // AttestationReader looks up a previously recorded verification — the
@@ -101,8 +117,8 @@ type providerDownloadMeta struct {
 // content, cached across every platform archive of that version — see
 // shasumsCache's doc.
 type verifiedShasums struct {
-	sums           map[string]string // filename -> lowercase hex sha256
-	keyFingerprint string
+	sums map[string]string // filename -> lowercase hex sha256
+	key  SigningKeyInfo
 }
 
 // shasumsCache holds one verifiedShasums per {namespace/type/version},
@@ -135,20 +151,20 @@ func ParseProviderName(name string) (namespace, typ string, ok bool) {
 
 // verifyProviderArchive fetches (or reuses a cached) verified SHASUMS for
 // namespace/typ/version, and returns the expected filename and sha256 for
-// the requested platform plus the fingerprint of the key that verified
-// the SHASUMS file. It never returns the archive's bytes itself — that's
+// the requested platform plus the identity of the key that verified the
+// SHASUMS file. It never returns the archive's bytes itself — that's
 // still Fetch's own upstream request, checked against the sha256
 // returned here.
-func (a *Adapter) verifyProviderArchive(ctx context.Context, namespace, typ, version, platform string) (filename, expectedSHA256, keyFingerprint string, err error) {
+func (a *Adapter) verifyProviderArchive(ctx context.Context, namespace, typ, version, platform string) (filename, expectedSHA256 string, key SigningKeyInfo, err error) {
 	os_, arch, ok := strings.Cut(platform, "_")
 	if !ok {
-		return "", "", "", fmt.Errorf("terraform: malformed platform %q", platform)
+		return "", "", SigningKeyInfo{}, fmt.Errorf("terraform: malformed platform %q", platform)
 	}
 
 	metaURL := fmt.Sprintf("%s/%s/%s/%s/download/%s/%s", a.providersUpstream(), namespace, typ, version, os_, arch)
 	meta, err := a.fetchProviderDownloadMeta(ctx, metaURL)
 	if err != nil {
-		return "", "", "", fmt.Errorf("terraform: fetch download metadata: %w", err)
+		return "", "", SigningKeyInfo{}, fmt.Errorf("terraform: fetch download metadata: %w", err)
 	}
 
 	cacheKey := shasumsCacheKey(namespace, typ, version)
@@ -156,7 +172,7 @@ func (a *Adapter) verifyProviderArchive(ctx context.Context, namespace, typ, ver
 	if !ok {
 		verified, err := a.fetchAndVerifyShasums(ctx, namespace, meta)
 		if err != nil {
-			return "", "", "", err
+			return "", "", SigningKeyInfo{}, err
 		}
 		cached, _ = shasumsCache.LoadOrStore(cacheKey, verified)
 	}
@@ -164,9 +180,9 @@ func (a *Adapter) verifyProviderArchive(ctx context.Context, namespace, typ, ver
 
 	sha256Hex, ok := entry.sums[meta.Filename]
 	if !ok {
-		return "", "", "", fmt.Errorf("terraform: %s not listed in verified SHASUMS for %s/%s %s", meta.Filename, namespace, typ, version)
+		return "", "", SigningKeyInfo{}, fmt.Errorf("terraform: %s not listed in verified SHASUMS for %s/%s %s", meta.Filename, namespace, typ, version)
 	}
-	return meta.Filename, sha256Hex, entry.keyFingerprint, nil
+	return meta.Filename, sha256Hex, entry.key, nil
 }
 
 func (a *Adapter) fetchProviderDownloadMeta(ctx context.Context, metaURL string) (providerDownloadMeta, error) {
@@ -211,8 +227,35 @@ func (a *Adapter) fetchAndVerifyShasums(ctx context.Context, namespace string, m
 	}
 
 	out.sums = parseShasums(sums)
-	out.keyFingerprint = strings.ToUpper(hex.EncodeToString(signer.PrimaryKey.Fingerprint))
+	out.key = extractSigningKeyInfo(signer)
 	return out, nil
+}
+
+// extractSigningKeyInfo reads the public identity fields off signer — the
+// openpgp.Entity checkDetachedSignature already proved signed the SHASUMS
+// file — for display alongside the verification result. Name/Email come
+// from the entity's best user ID (PrimaryIdentity, the same one gpg
+// would show); ExpiresAt is nil unless that identity's self-signature
+// sets a key lifetime.
+func extractSigningKeyInfo(signer *openpgp.Entity) SigningKeyInfo {
+	info := SigningKeyInfo{
+		KeyID:       signer.PrimaryKey.KeyIdString(),
+		Fingerprint: strings.ToUpper(hex.EncodeToString(signer.PrimaryKey.Fingerprint)),
+		CreatedAt:   signer.PrimaryKey.CreationTime,
+	}
+	ident := signer.PrimaryIdentity()
+	if ident == nil {
+		return info
+	}
+	if ident.UserId != nil {
+		info.Name = ident.UserId.Name
+		info.Email = ident.UserId.Email
+	}
+	if sig := ident.SelfSignature; sig != nil && sig.KeyLifetimeSecs != nil && *sig.KeyLifetimeSecs > 0 {
+		expiresAt := info.CreatedAt.Add(time.Duration(*sig.KeyLifetimeSecs) * time.Second)
+		info.ExpiresAt = &expiresAt
+	}
+	return info
 }
 
 // trustedKeyring returns the key(s) a SHASUMS signature must verify
@@ -313,7 +356,7 @@ const defaultProvidersUpstream = "https://registry.terraform.io/v1/providers"
 // the client — see this package's doc and cache.Gateway.populate, which
 // treats any Fetch error as fatal before writing anything).
 func (a *Adapter) fetchVerifiedProviderArchive(ctx context.Context, art registry.Artifact, namespace, typ string) (io.ReadCloser, error) {
-	filename, expectedSHA256, keyFingerprint, err := a.verifyProviderArchive(ctx, namespace, typ, art.Version, art.Platform)
+	filename, expectedSHA256, key, err := a.verifyProviderArchive(ctx, namespace, typ, art.Version, art.Platform)
 	if err != nil {
 		return nil, err
 	}
@@ -357,7 +400,7 @@ func (a *Adapter) fetchVerifiedProviderArchive(ctx context.Context, art registry
 
 	if a.Attestations != nil {
 		tenantID, _ := registry.TenantIDFromContext(ctx)
-		if err := a.Attestations.RecordVerification(ctx, tenantID, namespace, typ, art.Version, art.Platform, keyFingerprint, time.Now()); err != nil {
+		if err := a.Attestations.RecordVerification(ctx, tenantID, namespace, typ, art.Version, art.Platform, key, time.Now()); err != nil {
 			recordBestEffortAttestationError(ctx, err)
 		}
 	}

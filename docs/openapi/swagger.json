@@ -1638,6 +1638,78 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/oci-images/history": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's Layers panel — the per-layer \"created by\" command extracted from the image config blob's own \"history\" array, transparently recorded the first time kurra downloaded that config blob from upstream (internal/api/oci_image_history.go). Empty (not 404) for a config digest kurra has never downloaded, or downloaded before this recorded it.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get one image config's build history",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Ecosystem",
+                        "name": "ecosystem",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Repository name",
+                        "name": "name",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Image config blob digest (sha256:\u003chex\u003e)",
+                        "name": "config_digest",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/internal_api.ociImageHistoryEntrySummary"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: missing ecosystem/name/config_digest",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/oci-images/manifest": {
             "get": {
                 "security": [
@@ -3707,6 +3779,112 @@
                 }
             }
         },
+        "/terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{enc}": {
+            "get": {
+                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above — not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant. See withTerraformArchivePrincipal.",
+                "tags": [
+                    "terraform"
+                ],
+                "summary": "Fetch a Terraform provider's SHASUMS file or its detached GPG signature",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Provider namespace",
+                        "name": "namespace",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Provider type",
+                        "name": "type",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Provider version",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Signed upstream SHASUMS/signature URL",
+                        "name": "enc",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "401": {
+                        "description": "invalid or expired archive token",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{enc}": {
+            "get": {
+                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above — not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant. See withTerraformArchivePrincipal.",
+                "tags": [
+                    "terraform"
+                ],
+                "summary": "Fetch a Terraform provider's SHASUMS file or its detached GPG signature",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Provider namespace",
+                        "name": "namespace",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Provider type",
+                        "name": "type",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Provider version",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Signed upstream SHASUMS/signature URL",
+                        "name": "enc",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "401": {
+                        "description": "invalid or expired archive token",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}": {
             "get": {
                 "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above — not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant. See withTerraformArchivePrincipal.",
@@ -3825,7 +4003,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies registry.terraform.io's download-metadata document, with\ndownload_url rewritten to kurra's own archive route.",
+                "description": "Live-proxies registry.terraform.io's download-metadata document, with\ndownload_url/shasums_url/shasums_signature_url rewritten to kurra's own\narchive routes.",
                 "tags": [
                     "terraform"
                 ],
@@ -4676,7 +4854,7 @@
             "type": "object",
             "properties": {
                 "attestations": {
-                    "$ref": "#/definitions/internal_api.notAvailable"
+                    "$ref": "#/definitions/internal_api.attestationStatus"
                 },
                 "cached_at": {
                     "type": "string"
@@ -4763,6 +4941,20 @@
                     "type": "integer"
                 },
                 "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.attestationStatus": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string"
+                },
+                "signing_key": {
+                    "$ref": "#/definitions/internal_api.signingKey"
+                },
+                "status": {
                     "type": "string"
                 }
             }
@@ -4997,6 +5189,29 @@
                 }
             }
         },
+        "internal_api.ociImageHistoryEntrySummary": {
+            "type": "object",
+            "properties": {
+                "author": {
+                    "type": "string"
+                },
+                "comment": {
+                    "type": "string"
+                },
+                "created": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "empty_layer": {
+                    "type": "boolean"
+                },
+                "position": {
+                    "type": "integer"
+                }
+            }
+        },
         "internal_api.ociManifestEntrySummary": {
             "type": "object",
             "properties": {
@@ -5086,6 +5301,29 @@
                 "settings": {
                     "type": "object",
                     "additionalProperties": {}
+                }
+            }
+        },
+        "internal_api.signingKey": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "fingerprint": {
+                    "type": "string"
+                },
+                "key_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
                 }
             }
         },

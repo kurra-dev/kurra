@@ -18,24 +18,35 @@ import (
 // terraform.ParseProviderName's doc), a build with no
 // deps.TerraformAttestations wired, or an archive kurra hasn't verified
 // (recorded before this feature existed, or platform not yet cached).
-func terraformAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosystem, name, version, platform string) notAvailable {
+func terraformAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosystem, name, version, platform string) attestationStatus {
+	notAvailableStatus := attestationStatus{notAvailable: notAvailableAttestations}
 	if ecosystem != "terraform" || deps.TerraformAttestations == nil || platform == "" {
-		return notAvailableAttestations
+		return notAvailableStatus
 	}
 	namespace, typ, ok := terraform.ParseProviderName(name)
 	if !ok {
-		return notAvailableAttestations
+		return notAvailableStatus
 	}
 	result, found, err := deps.TerraformAttestations.GetVerification(ctx, tenantID, namespace, typ, version, platform)
 	if err != nil {
 		slog.WarnContext(ctx, "get terraform attestation failed", "namespace", namespace, "type", typ, "version", version, "err", err)
-		return notAvailableAttestations
+		return notAvailableStatus
 	}
 	if !found {
-		return notAvailableAttestations
+		return notAvailableStatus
 	}
-	return notAvailable{
-		Status: "verified",
-		Reason: fmt.Sprintf("SHA256SUMS + GPG signature verified against key %s at %s", result.KeyFingerprint, result.VerifiedAt.Format("2006-01-02T15:04:05Z07:00")),
+	return attestationStatus{
+		notAvailable: notAvailable{
+			Status: "verified",
+			Reason: fmt.Sprintf("SHA256SUMS + GPG signature verified against key %s at %s", result.Key.Fingerprint, result.VerifiedAt.Format("2006-01-02T15:04:05Z07:00")),
+		},
+		SigningKey: &signingKey{
+			KeyID:       result.Key.KeyID,
+			Fingerprint: result.Key.Fingerprint,
+			Name:        result.Key.Name,
+			Email:       result.Key.Email,
+			CreatedAt:   result.Key.CreatedAt,
+			ExpiresAt:   result.Key.ExpiresAt,
+		},
 	}
 }

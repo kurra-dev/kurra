@@ -372,7 +372,7 @@ definitions:
   internal_api.artifactDetail:
     properties:
       attestations:
-        $ref: '#/definitions/internal_api.notAvailable'
+        $ref: '#/definitions/internal_api.attestationStatus'
       cached_at:
         type: string
       checksums:
@@ -438,6 +438,15 @@ definitions:
       size_bytes:
         type: integer
       version:
+        type: string
+    type: object
+  internal_api.attestationStatus:
+    properties:
+      reason:
+        type: string
+      signing_key:
+        $ref: '#/definitions/internal_api.signingKey'
+      status:
         type: string
     type: object
   internal_api.bucketResponse:
@@ -608,6 +617,21 @@ definitions:
       status:
         type: string
     type: object
+  internal_api.ociImageHistoryEntrySummary:
+    properties:
+      author:
+        type: string
+      comment:
+        type: string
+      created:
+        type: string
+      created_by:
+        type: string
+      empty_layer:
+        type: boolean
+      position:
+        type: integer
+    type: object
   internal_api.ociManifestEntrySummary:
     properties:
       digest:
@@ -668,6 +692,21 @@ definitions:
       settings:
         additionalProperties: {}
         type: object
+    type: object
+  internal_api.signingKey:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      expires_at:
+        type: string
+      fingerprint:
+        type: string
+      key_id:
+        type: string
+      name:
+        type: string
     type: object
   internal_api.tenantUserResponse:
     properties:
@@ -1800,6 +1839,58 @@ paths:
       tags:
       - admin
       - enterprise
+  /api/v1/tenants/{tenant_id}/oci-images/history:
+    get:
+      description: Requires RoleReadOnly on tenant_id. Backs a package detail page's
+        Layers panel — the per-layer "created by" command extracted from the image
+        config blob's own "history" array, transparently recorded the first time kurra
+        downloaded that config blob from upstream (internal/api/oci_image_history.go).
+        Empty (not 404) for a config digest kurra has never downloaded, or downloaded
+        before this recorded it.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Ecosystem
+        in: query
+        name: ecosystem
+        required: true
+        type: string
+      - description: Repository name
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: Image config blob digest (sha256:<hex>)
+        in: query
+        name: config_digest
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/internal_api.ociImageHistoryEntrySummary'
+                type: array
+            type: object
+        "400":
+          description: 'bad_request: missing ecosystem/name/config_digest'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Get one image config's build history
+      tags:
+      - admin
   /api/v1/tenants/{tenant_id}/oci-images/manifest:
     get:
       description: Requires RoleReadOnly on tenant_id. Backs a package detail page's
@@ -3237,7 +3328,8 @@ paths:
     get:
       description: |-
         Live-proxies registry.terraform.io's download-metadata document, with
-        download_url rewritten to kurra's own archive route.
+        download_url/shasums_url/shasums_signature_url rewritten to kurra's own
+        archive routes.
       parameters:
       - description: Provider namespace
         in: path
@@ -3355,6 +3447,84 @@ paths:
           schema:
             type: string
       summary: Fetch a Terraform provider archive
+      tags:
+      - terraform
+  /terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{enc}:
+    get:
+      description: |-
+        enc is a signed, expiring capability minted by the download-metadata
+        route above — not a bearer-token route like its siblings; {enc} itself
+        carries the requesting tenant. See withTerraformArchivePrincipal.
+      parameters:
+      - description: Provider namespace
+        in: path
+        name: namespace
+        required: true
+        type: string
+      - description: Provider type
+        in: path
+        name: type
+        required: true
+        type: string
+      - description: Provider version
+        in: path
+        name: version
+        required: true
+        type: string
+      - description: Signed upstream SHASUMS/signature URL
+        in: path
+        name: enc
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "401":
+          description: invalid or expired archive token
+          schema:
+            type: string
+      summary: Fetch a Terraform provider's SHASUMS file or its detached GPG signature
+      tags:
+      - terraform
+  /terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{enc}:
+    get:
+      description: |-
+        enc is a signed, expiring capability minted by the download-metadata
+        route above — not a bearer-token route like its siblings; {enc} itself
+        carries the requesting tenant. See withTerraformArchivePrincipal.
+      parameters:
+      - description: Provider namespace
+        in: path
+        name: namespace
+        required: true
+        type: string
+      - description: Provider type
+        in: path
+        name: type
+        required: true
+        type: string
+      - description: Provider version
+        in: path
+        name: version
+        required: true
+        type: string
+      - description: Signed upstream SHASUMS/signature URL
+        in: path
+        name: enc
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "401":
+          description: invalid or expired archive token
+          schema:
+            type: string
+      summary: Fetch a Terraform provider's SHASUMS file or its detached GPG signature
       tags:
       - terraform
   /v2/:
