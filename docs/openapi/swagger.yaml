@@ -75,6 +75,32 @@ definitions:
       user_id:
         type: string
     type: object
+  enterprise_sbom.downloadResponse:
+    properties:
+      expires_at:
+        type: string
+      reason:
+        type: string
+      status:
+        type: string
+      url:
+        type: string
+    type: object
+  enterprise_sbom.statusResponse:
+    properties:
+      error:
+        type: string
+      format:
+        type: string
+      generated_at:
+        type: string
+      size_bytes:
+        type: integer
+      status:
+        type: string
+      syft_version:
+        type: string
+    type: object
   enterprise_sso.connectionResponse:
     properties:
       created_at:
@@ -548,6 +574,8 @@ definitions:
         type: integer
       max_upstreams:
         type: integer
+      sbom:
+        type: boolean
       sso:
         type: boolean
     type: object
@@ -2074,6 +2102,148 @@ paths:
       summary: List one OCI repo's known tags
       tags:
       - admin
+  /api/v1/tenants/{tenant_id}/sbom:
+    get:
+      description: Requires RoleReadOnly on tenant_id. digest is a manifest digest
+        (docker/helm only, per the SBOM design v1 scope) — the same value returned
+        in the package detail page's manifest lookup. status "not_available" (a 200,
+        not a 404 — same convention as artifactDownloadResponse in the kurra repo)
+        means generation was never triggered for this artifact at all.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Ecosystem — docker or helm
+        in: query
+        name: ecosystem
+        required: true
+        type: string
+      - description: Repository name
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: Manifest digest
+        in: query
+        name: digest
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/enterprise_sbom.statusResponse'
+        "400":
+          description: 'bad_request: missing ecosystem/name/digest'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Get an artifact's SBOM status
+      tags:
+      - admin
+      - enterprise
+  /api/v1/tenants/{tenant_id}/sbom/download:
+    get:
+      description: Requires RoleReadOnly on tenant_id. Same query convention as GET
+        /sbom. status "not_available" covers both "not ready yet" and "no presignable
+        storage backend configured" — see downloadResponse's doc.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Ecosystem — docker or helm
+        in: query
+        name: ecosystem
+        required: true
+        type: string
+      - description: Repository name
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: Manifest digest
+        in: query
+        name: digest
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/enterprise_sbom.downloadResponse'
+        "400":
+          description: 'bad_request: missing ecosystem/name/digest'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Get a presigned download URL for a generated SBOM
+      tags:
+      - admin
+      - enterprise
+  /api/v1/tenants/{tenant_id}/sbom/retry:
+    post:
+      description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id. Re-enqueues
+        generation for a document currently in status "failed" — a no-op (still 200)
+        for any other status, since River's own unique-job ByState already treats
+        a fresh insert as safe once the prior job reached a terminal state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Ecosystem — docker or helm
+        in: query
+        name: ecosystem
+        required: true
+        type: string
+      - description: Repository name
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: Manifest digest
+        in: query
+        name: digest
+        required: true
+        type: string
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/enterprise_sbom.statusResponse'
+        "400":
+          description: 'bad_request: missing ecosystem/name/digest'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "404":
+          description: 'not_found: no sbom document for this artifact'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Retry a failed SBOM generation
+      tags:
+      - admin
+      - enterprise
   /api/v1/tenants/{tenant_id}/settings:
     get:
       description: |-

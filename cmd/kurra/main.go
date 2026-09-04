@@ -333,6 +333,27 @@ func main() {
 	// this is the seam only — the gate is a no-op until one is wired in.
 	gateway.Settings = tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
 
+	// Automatic SBOM generation for docker/helm artifacts is an
+	// enterprise-only capability — nil in the OSS build, same
+	// degrade-gracefully posture as the other checkers above. See
+	// newSBOMExtension's _oss.go/_enterprise.go twins and
+	// the SBOM design. Needs gateway.Settings (just above) already
+	// set, and must run before deps.ExtendRoutes is composed below.
+	sbomTrigger, stopSBOM, extendSBOMRoutes, err := newSBOMExtension(ctx, database, gateway, ociImageStore, upstreamStore, entitlementChecker, logger)
+	if err != nil {
+		log.Fatalf("wire sbom generation: %v", err)
+	}
+	gateway.Jobs = sbomTrigger
+	if stopSBOM != nil {
+		defer func() {
+			stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+			defer cancel()
+			if err := stopSBOM(stopCtx); err != nil {
+				slog.Error("sbom job queue client stop timed out", "err", err)
+			}
+		}()
+	}
+
 	// A tenant's own S3 bucket (internal/bucket), reached via STS
 	// AssumeRole, is only resolved when KURRA_AWS_ASSUMER_ROLE_ARN is
 	// set — this is kurra's own AWS identity, needed before it can
@@ -419,6 +440,7 @@ func main() {
 			extendUpstreamAccessRoutes,
 			extendArtifactGovernanceRoutes,
 			extendSSORoutes,
+			extendSBOMRoutes,
 		),
 
 		Buckets:           bucketStore,
@@ -496,7 +518,7 @@ func main() {
 	var riverUIServer *http.Server
 	var riverUIServeErr chan error
 	if cfg.RiverUIAddr != "" {
-		riverUIClient, err := jobqueue.New(database.DB, river.NewWorkers(), logger)
+		riverUIClient, err := jobqueue.New(database.DB, river.NewWorkers(), logger, nil)
 		if err != nil {
 			log.Fatalf("build job queue client for riverui: %v", err)
 		}
