@@ -75,6 +75,18 @@ type HistoryEntry struct {
 	EmptyLayer bool
 }
 
+// HelmConfigMediaType is a manifest's config blob media type for a Helm
+// OCI chart, per the Helm OCI Support spec — the one reliable signal for
+// "is this actually a Helm chart," independent of which ecosystem label
+// the upstream serving it was configured with. A single upstream (e.g.
+// ghcr.io) can serve both container images and Helm charts under
+// different repo paths on the same hostname, so the upstream/tenant's
+// static Ecosystem ("docker"/"helm" — see upstream.Upstream's doc) is
+// only ever a routing/rate-limit/storage-partition label, never proof of
+// what a specific manifest's config blob actually contains. See
+// maybeRecordOCIConfigMetadata, the one place this decides anything.
+const HelmConfigMediaType = "application/vnd.cncf.helm.config.v1+json"
+
 // ChartMaintainer is one Helm chart maintainer, straight off Chart.yaml's
 // maintainers array.
 type ChartMaintainer struct {
@@ -121,12 +133,13 @@ type Store interface {
 	// ConfigDigestSize reports whether digest is already known to be a
 	// manifest's config blob for (ecosystem, name) — recorded by an
 	// earlier RecordManifest call's RoleConfig entry — and its declared
-	// size. ok is false for a digest kurra has never recorded as a
-	// config (an ordinary layer blob, or a config blob whose manifest was
-	// never itself recorded) — the signal a first-time blob download uses
-	// to decide whether it's looking at an image config worth parsing for
-	// history at all.
-	ConfigDigestSize(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string) (sizeBytes int64, ok bool, err error)
+	// size and media type. ok is false for a digest kurra has never
+	// recorded as a config (an ordinary layer blob, or a config blob
+	// whose manifest was never itself recorded) — the signal a
+	// first-time blob download uses to decide whether it's looking at a
+	// config worth parsing at all; mediaType is what then decides
+	// *which* parser (see HelmConfigMediaType).
+	ConfigDigestSize(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string) (sizeBytes int64, mediaType string, ok bool, err error)
 	// ListTags returns every known tag for one repo, most-recently
 	// resolved first.
 	ListTags(ctx context.Context, tenantID, ecosystem, name string) ([]Tag, error)
@@ -152,4 +165,19 @@ type Store interface {
 	// large to buffer, or any non-Helm ecosystem, which never records
 	// this at all.
 	GetChartMetadata(ctx context.Context, tenantID, ecosystem, name, configDigest string) (meta ChartMetadata, found bool, err error)
+	// ResolveEcosystem reports which ecosystem digest was actually
+	// recorded under for (tenant, upstream, name) — the value an earlier
+	// RecordManifest call resolved to, which can differ from ecosystem
+	// (the upstream's own static label, tried first as the fast,
+	// common-case path) since a registry like ghcr.io can serve both
+	// container images and Helm charts under the same hostname/upstream
+	// — see HelmConfigMediaType's doc. ok is false only when digest has
+	// never been recorded under any ecosystem for this (tenant,
+	// upstream, name) at all, in which case ecosystem itself is the only
+	// signal a caller has left. A blob GET must resolve through this
+	// before building its own cache key (registry.Artifact.Ecosystem) —
+	// otherwise it would read/write a different partition than whatever
+	// RecordManifest actually filed the digest's structure under,
+	// breaking caching for the mislabeled repo entirely.
+	ResolveEcosystem(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string) (resolved string, ok bool, err error)
 }

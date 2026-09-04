@@ -64,9 +64,18 @@ type fakeOCIImageStore struct {
 	chartMetaCalls     []ociChartMetadataCall
 	recordChartMetaErr error
 
-	configSizeBytes int64
-	configSizeOK    bool
-	configSizeErr   error
+	configSizeBytes     int64
+	configSizeMediaType string
+	configSizeOK        bool
+	configSizeErr       error
+
+	// resolveEcosystemOK false (the zero value) makes ResolveEcosystem
+	// behave as "never seen this digest" — the caller's own ecosystem
+	// passes through unchanged, matching every test below that doesn't
+	// care about ecosystem resolution.
+	resolveEcosystem    string
+	resolveEcosystemOK  bool
+	resolveEcosystemErr error
 }
 
 func (f *fakeOCIImageStore) RecordTag(ctx context.Context, tenantID, upstreamID, ecosystem, name, tag, digest, mediaType string) error {
@@ -92,8 +101,8 @@ func (f *fakeOCIImageStore) RecordImageHistory(ctx context.Context, tenantID, up
 	return f.recordHistoryErr
 }
 
-func (f *fakeOCIImageStore) ConfigDigestSize(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string) (int64, bool, error) {
-	return f.configSizeBytes, f.configSizeOK, f.configSizeErr
+func (f *fakeOCIImageStore) ConfigDigestSize(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string) (int64, string, bool, error) {
+	return f.configSizeBytes, f.configSizeMediaType, f.configSizeOK, f.configSizeErr
 }
 
 func (f *fakeOCIImageStore) GetImageHistory(ctx context.Context, tenantID, ecosystem, name, configDigest string) ([]ociimage.HistoryEntry, error) {
@@ -107,6 +116,16 @@ func (f *fakeOCIImageStore) RecordChartMetadata(ctx context.Context, tenantID, u
 
 func (f *fakeOCIImageStore) GetChartMetadata(ctx context.Context, tenantID, ecosystem, name, configDigest string) (ociimage.ChartMetadata, bool, error) {
 	return f.chartMetadata, f.chartMetaFound, f.getChartMetaErr
+}
+
+func (f *fakeOCIImageStore) ResolveEcosystem(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string) (string, bool, error) {
+	if f.resolveEcosystemErr != nil {
+		return "", false, f.resolveEcosystemErr
+	}
+	if !f.resolveEcosystemOK {
+		return "", false, nil
+	}
+	return f.resolveEcosystem, true, nil
 }
 
 var _ ociimage.Store = (*fakeOCIImageStore)(nil)
@@ -446,8 +465,9 @@ const ociImageConfigBodyWithHistory = `{"created":"2024-01-01T00:00:00Z","histor
 func TestOCIBlobGetHandler_ExtractsImageHistoryOnFirstConfigDownload(t *testing.T) {
 	deps, upstreams, usageStore := newOCITestDeps(t)
 	images := &fakeOCIImageStore{
-		configSizeBytes: int64(len(ociImageConfigBodyWithHistory)),
-		configSizeOK:    true,
+		configSizeBytes:     int64(len(ociImageConfigBodyWithHistory)),
+		configSizeMediaType: "application/vnd.oci.image.config.v1+json",
+		configSizeOK:        true,
 	}
 	deps.OCIImages = images
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: ociImageConfigBodyWithHistory}
@@ -640,8 +660,9 @@ const ociHelmChartConfigBody = `{"name":"loki","version":"18.11.701+up18.11.7","
 func TestOCIBlobGetHandler_ExtractsChartMetadataOnFirstConfigDownload(t *testing.T) {
 	deps, upstreams, usageStore := newOCITestDeps(t)
 	images := &fakeOCIImageStore{
-		configSizeBytes: int64(len(ociHelmChartConfigBody)),
-		configSizeOK:    true,
+		configSizeBytes:     int64(len(ociHelmChartConfigBody)),
+		configSizeMediaType: ociimage.HelmConfigMediaType,
+		configSizeOK:        true,
 	}
 	deps.OCIImages = images
 	adapter := &fakeOCIAdapter{ecosystem: "helm", body: ociHelmChartConfigBody}
@@ -683,5 +704,91 @@ func TestOCIBlobGetHandler_ExtractsChartMetadataOnFirstConfigDownload(t *testing
 	}
 	if len(images.chartMetaCalls) != 1 {
 		t.Fatalf("expected no additional RecordChartMetadata call on a cache hit, got %+v", images.chartMetaCalls)
+	}
+}
+
+// TestOCIBlobGetHandler_ExtractsChartMetadataThroughDockerLabeledUpstream
+// guards the actual bug end to end: a registry like ghcr.io can serve
+// both container images and Helm charts under the same hostname, so a
+// tenant's upstream row commonly stays labeled Ecosystem "docker" (the
+// common case) even while fronting a repo whose config blob is genuinely
+// a Chart.yaml. resolveEcosystem/resolveEcosystemOK simulate what an
+// earlier tag-addressed manifest fetch (ociProxyGetAuthenticated) would
+// already have recorded this digest's owning manifest under —
+// resolvedOCIEcosystem's "helm" — a real client always fetches the
+// manifest before any of its blobs, so this is the state ociBlobGetHandler
+// actually sees. Both the parse decision (ConfigDigestSize's media type)
+// and every downstream record/usage call must land under the *resolved*
+// "helm", never the upstream's raw "docker" label — otherwise a chart
+// pulled through a "docker" upstream keeps splitting its bookkeeping
+// across two mismatched partitions forever.
+func TestOCIBlobGetHandler_ExtractsChartMetadataThroughDockerLabeledUpstream(t *testing.T) {
+	deps, upstreams, usageStore := newOCITestDeps(t)
+	images := &fakeOCIImageStore{
+		configSizeBytes:     int64(len(ociHelmChartConfigBody)),
+		configSizeMediaType: ociimage.HelmConfigMediaType,
+		configSizeOK:        true,
+		resolveEcosystem:    "helm",
+		resolveEcosystemOK:  true,
+	}
+	deps.OCIImages = images
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: ociHelmChartConfigBody}
+	stubOCIAdapterFactory(t, adapter)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "ghcr.io"}
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/sha256:cfg", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != ociHelmChartConfigBody {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if len(images.chartMetaCalls) != 1 {
+		t.Fatalf("RecordChartMetadata calls = %d, want 1 (calls: %+v)", len(images.chartMetaCalls), images.chartMetaCalls)
+	}
+	if call := images.chartMetaCalls[0]; call.ecosystem != "helm" || call.meta.Version != "18.11.701+up18.11.7" {
+		t.Fatalf("unexpected RecordChartMetadata call: %+v", call)
+	}
+	if len(images.historyCalls) != 0 {
+		t.Fatalf("expected no RecordImageHistory call for a chart's config blob, got %+v", images.historyCalls)
+	}
+	// The blob's own cache key (registry.Artifact.Ecosystem, via
+	// Usage.RecordRequest using that same resolved value) must resolve
+	// to "helm" too — not the upstream's raw "docker" label — or a
+	// second GET would land on a different partition than this first
+	// one wrote to.
+	if len(usageStore.calls) != 1 || usageStore.calls[0] != "helm" {
+		t.Fatalf("unexpected usage calls: %v", usageStore.calls)
+	}
+}
+
+// TestOCIBlobGetHandler_FallsBackToUpstreamLabelForAnUnresolvedDigest
+// covers ResolveEcosystem's ok=false case — a digest kurra has never
+// seen a manifest reference for yet (the fake's zero value) — where the
+// upstream's own raw ecosystem label is the only signal available and
+// must pass through unchanged, exactly today's pre-fix behavior.
+func TestOCIBlobGetHandler_FallsBackToUpstreamLabelForAnUnresolvedDigest(t *testing.T) {
+	deps, upstreams, usageStore := newOCITestDeps(t)
+	images := &fakeOCIImageStore{configSizeOK: false}
+	deps.OCIImages = images
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "layer-bytes"}
+	stubOCIAdapterFactory(t, adapter)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:layer1", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK || rec.Body.String() != "layer-bytes" {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if len(usageStore.calls) != 1 || usageStore.calls[0] != "docker" {
+		t.Fatalf("unexpected usage calls: %v", usageStore.calls)
 	}
 }

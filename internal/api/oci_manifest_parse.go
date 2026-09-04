@@ -90,23 +90,46 @@ func parseOCIManifestEntries(body []byte) (entries []ociimage.ManifestEntry, ok 
 	return entries, true
 }
 
+// resolvedOCIEcosystem detects a chart from entries' own config media
+// type (ociimage.HelmConfigMediaType), falling back to the upstream's
+// static Ecosystem label (fallback) when entries don't say otherwise. A
+// registry like ghcr.io can serve both container images and Helm charts
+// under the same hostname, so an upstream's own label is never
+// authoritative once its actual manifest content has been seen — see
+// HelmConfigMediaType's doc.
+func resolvedOCIEcosystem(fallback string, entries []ociimage.ManifestEntry) string {
+	for _, e := range entries {
+		if e.Role == ociimage.RoleConfig && e.MediaType == ociimage.HelmConfigMediaType {
+			return "helm"
+		}
+	}
+	return fallback
+}
+
 // recordOCIManifest best-effort persists digest's structure via
 // deps.OCIImages (see ociimage.Store.RecordManifest's doc) — a no-op
 // when OCIImages isn't wired up, when body doesn't parse, or when the
 // store call itself fails, logged and swallowed rather than returned:
 // this is always bookkeeping piggybacked on a real pull/push, and must
-// never fail the request it's attached to.
-func recordOCIManifest(ctx context.Context, deps Deps, tenantID, upstreamID, ecosystem, repo, digest string, body []byte) {
+// never fail the request it's attached to. Returns the ecosystem it
+// actually recorded under (resolvedOCIEcosystem's result) — ecosystem
+// unchanged for every early-return case, since there's nothing to detect
+// from body in either — so a caller that also records a tag or caches a
+// blob under the same manifest uses the same resolved value, not the
+// raw upstream label it was called with.
+func recordOCIManifest(ctx context.Context, deps Deps, tenantID, upstreamID, ecosystem, repo, digest string, body []byte) string {
 	if deps.OCIImages == nil {
-		return
+		return ecosystem
 	}
 	entries, ok := parseOCIManifestEntries(body)
 	if !ok {
-		return
+		return ecosystem
 	}
-	if err := deps.OCIImages.RecordManifest(ctx, tenantID, upstreamID, ecosystem, repo, digest, entries); err != nil {
-		slog.WarnContext(ctx, "record oci manifest structure failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)
+	resolved := resolvedOCIEcosystem(ecosystem, entries)
+	if err := deps.OCIImages.RecordManifest(ctx, tenantID, upstreamID, resolved, repo, digest, entries); err != nil {
+		slog.WarnContext(ctx, "record oci manifest structure failed", "ecosystem", resolved, "name", repo, "digest", digest, "err", err)
 	}
+	return resolved
 }
 
 // recordOCITag best-effort persists tag's resolution to digest via

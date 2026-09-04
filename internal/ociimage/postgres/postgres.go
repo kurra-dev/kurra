@@ -151,7 +151,7 @@ func (s *Store) RecordImageHistory(ctx context.Context, tenantID, upstreamID, ec
 // via oci_manifest_entries_digest_idx (added alongside
 // oci_image_config_history), so this stays a single indexed lookup rather
 // than a scan keyed by manifest_digest the way GetManifest is.
-func (s *Store) ConfigDigestSize(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string) (int64, bool, error) {
+func (s *Store) ConfigDigestSize(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string) (int64, string, bool, error) {
 	row := new(dbManifestEntry)
 	err := s.db.NewSelect().
 		Model(row).
@@ -165,11 +165,11 @@ func (s *Store) ConfigDigestSize(ctx context.Context, tenantID, upstreamID, ecos
 		Scan(ctx)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return 0, false, nil
+			return 0, "", false, nil
 		}
-		return 0, false, err
+		return 0, "", false, err
 	}
-	return row.SizeBytes, true, nil
+	return row.SizeBytes, row.MediaType, true, nil
 }
 
 func (s *Store) ListTags(ctx context.Context, tenantID, ecosystem, name string) ([]ociimage.Tag, error) {
@@ -281,6 +281,49 @@ func (s *Store) GetChartMetadata(ctx context.Context, tenantID, ecosystem, name,
 		return ociimage.ChartMetadata{}, false, err
 	}
 	return row.toDomain(), true, nil
+}
+
+// ResolveEcosystem tries ecosystem (the caller's assumed/fallback value)
+// first — one indexed lookup via oci_manifest_entries_digest_idx, same
+// as ConfigDigestSize, so the common case (an upstream correctly labeled
+// for what it serves) resolves without any extra cost. Only falls
+// through to a second, ecosystem-unfiltered lookup — still narrowed to
+// one tenant's one upstream, so a small filtered scan rather than a
+// table scan — when that misses, which happens only for a repo whose
+// content doesn't match its upstream's static label (see
+// ociimage.HelmConfigMediaType's doc).
+func (s *Store) ResolveEcosystem(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string) (string, bool, error) {
+	exists, err := s.db.NewSelect().
+		Model((*dbManifestEntry)(nil)).
+		Where("tenant_id = ?", tenantID).
+		Where("upstream_id = ?", upstreamID).
+		Where("ecosystem = ?", ecosystem).
+		Where("name = ?", name).
+		Where("digest = ?", digest).
+		Exists(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	if exists {
+		return ecosystem, true, nil
+	}
+
+	row := new(dbManifestEntry)
+	err = s.db.NewSelect().
+		Model(row).
+		Where("tenant_id = ?", tenantID).
+		Where("upstream_id = ?", upstreamID).
+		Where("name = ?", name).
+		Where("digest = ?", digest).
+		Limit(1).
+		Scan(ctx)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	return row.Ecosystem, true, nil
 }
 
 var _ ociimage.Store = (*Store)(nil)

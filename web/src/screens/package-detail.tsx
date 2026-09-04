@@ -943,10 +943,29 @@ export function PackageDetail({
   // OCI config schema has no "history" field, so there's nothing to show
   // in the Chart contents table.
   const configDigest = manifestEntries.find((e) => e.role === "config")?.digest ?? "";
+  // Whether this specific manifest is a Helm chart, not whether the
+  // upstream's Ecosystem happens to say "helm" (params.ecosystem) — a
+  // registry like ghcr.io serves both container images and Helm charts
+  // under the same hostname, so an upstream commonly stays labeled
+  // "docker" while still fronting real charts (see backend counterpart,
+  // internal/api/oci_image_history.go's maybeRecordOCIConfigMetadata).
+  // The config entry's own media type is the one signal that actually
+  // tells them apart. Stays false until the manifest itself has loaded,
+  // same posture as configDigest above.
+  const isHelmChart = manifestEntries.some(
+    (e) => e.role === "config" && e.media_type === "application/vnd.cncf.helm.config.v1+json",
+  );
+  // What the page actually shows as this artifact's ecosystem — usually
+  // params.ecosystem (the route/upstream label), except a real Helm
+  // chart pulled through a "docker"-labeled upstream, where showing
+  // "docker" next to a Chart metadata card would be its own visible
+  // inconsistency. No effect for any non-OCI ecosystem (isHelmChart is
+  // always false there).
+  const displayEcosystem = isHelmChart ? "helm" : params.ecosystem;
   const history = useOCIImageHistory(
     me.tenant.id,
     { ecosystem: params.ecosystem, name: params.name, config_digest: configDigest },
-    Boolean(configDigest) && params.ecosystem !== "helm",
+    Boolean(configDigest) && !isHelmChart,
   );
   // The history array's non-empty-layer entries line up 1:1, in order,
   // with the manifest's own layer entries (see OCIImageHistoryEntry's
@@ -962,7 +981,7 @@ export function PackageDetail({
   const chartMetadata = useOCIChartMetadata(
     me.tenant.id,
     { ecosystem: params.ecosystem, name: params.name, config_digest: configDigest },
-    Boolean(configDigest) && params.ecosystem === "helm",
+    Boolean(configDigest) && isHelmChart,
   );
 
   // A multi-arch index's own manifestEntries are role "manifest" — one per
@@ -983,10 +1002,17 @@ export function PackageDetail({
   );
   const childEntries = childManifest.data?.data ?? [];
   const childConfigDigest = childEntries.find((e) => e.role === "config")?.digest ?? "";
+  // Same content-derived signal as isHelmChart above, applied to the
+  // expanded child manifest — a multi-arch index's children are always
+  // container images in practice (Helm charts don't have per-platform
+  // child manifests), but this stays correct rather than assumed.
+  const childIsHelmChart = childEntries.some(
+    (e) => e.role === "config" && e.media_type === "application/vnd.cncf.helm.config.v1+json",
+  );
   const childHistory = useOCIImageHistory(
     me.tenant.id,
     { ecosystem: params.ecosystem, name: params.name, config_digest: childConfigDigest },
-    Boolean(childConfigDigest) && params.ecosystem !== "helm",
+    Boolean(childConfigDigest) && !childIsHelmChart,
   );
   const childLayerHistoryByPosition = new Map<number, string>();
   (childHistory.data?.data ?? [])
@@ -1254,13 +1280,13 @@ export function PackageDetail({
         title={a?.name ?? params.name}
         subtitle={
           currentTag
-            ? `${params.ecosystem} · ${currentTag.tag}`
+            ? `${displayEcosystem} · ${currentTag.tag}`
             : a?.version
               ? // Go modules' real Version already carries its own "v"
               // prefix (e.g. "v0.9.1") — every other ecosystem that sets
               // one doesn't, so only add it when it isn't there already.
-              `${params.ecosystem} · ${a.version.startsWith("v") ? a.version : `v${a.version}`}`
-              : params.ecosystem
+              `${displayEcosystem} · ${a.version.startsWith("v") ? a.version : `v${a.version}`}`
+              : displayEcosystem
         }
         action={
           <div className="flex items-center gap-2">
@@ -1272,13 +1298,13 @@ export function PackageDetail({
               onIsolate={focusGovernance}
               onBlacklist={focusGovernance}
             />
-            <Badge>{params.ecosystem}</Badge>
+            <Badge>{displayEcosystem}</Badge>
           </div>
         }
       />
 
       {isPyPI && <GroupingGapBanner />}
-      {params.ecosystem === "helm" && <HelmMechanicsBanner />}
+      {isHelmChart && <HelmMechanicsBanner />}
       {versionSelector}
 
       {/* Three distinct shapes below, one per set of wireframes — not a
@@ -1474,27 +1500,27 @@ export function PackageDetail({
                   )}
                 </Card>
                 <Card>
-                  <CardTitle className="mb-3">{params.ecosystem === "helm" ? "Chart Contents" : "Layers"}</CardTitle>
+                  <CardTitle className="mb-3">{isHelmChart ? "Chart contents" : "Layers"}</CardTitle>
                   {manifestEntries.length === 0 ? (
                     <NotAvailableBanner reason="kurra hasn't recorded this manifest's structure yet." />
                   ) : (
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>{params.ecosystem === "helm" ? "Layer" : "Role"}</TableHead>
-                          {params.ecosystem === "helm" ? (
+                          <TableHead>{isHelmChart ? "Layer" : "Role"}</TableHead>
+                          {isHelmChart ? (
                             <TableHead>Media type</TableHead>
                           ) : (
                             <TableHead>Digest</TableHead>
                           )}
                           <TableHead>Size</TableHead>
-                          {params.ecosystem !== "helm" && <TableHead>Created by</TableHead>}
-                          {params.ecosystem !== "helm" && <TableHead>Vulnerabilities</TableHead>}
+                          {!isHelmChart && <TableHead>Created by</TableHead>}
+                          {!isHelmChart && <TableHead>Vulnerabilities</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {manifestEntries.map((e: OCIManifestEntry) => {
-                          const columnCount = params.ecosystem !== "helm" ? 5 : 3;
+                          const columnCount = !isHelmChart ? 5 : 3;
                           const expanded = e.role === "manifest" && expandedChildDigest === e.digest;
                           return (
                             <Fragment key={`${e.role}-${e.position}`}>
@@ -1515,12 +1541,12 @@ export function PackageDetail({
                                     )}
                                     {e.role === "manifest"
                                       ? e.platform || "manifest"
-                                      : params.ecosystem === "helm"
+                                      : isHelmChart
                                         ? helmChartContentLabel(e.role)
                                         : e.role}
                                   </span>
                                 </TableCell>
-                                {params.ecosystem === "helm" ? (
+                                {isHelmChart ? (
                                   <TableCell className="whitespace-nowrap font-mono text-xs text-text-muted">
                                     {e.media_type}
                                   </TableCell>
@@ -1528,7 +1554,7 @@ export function PackageDetail({
                                   <TableCell className="break-all font-mono text-xs">{e.digest}</TableCell>
                                 )}
                                 <TableCell className="whitespace-nowrap">{formatBytes(e.size_bytes)}</TableCell>
-                                {params.ecosystem !== "helm" && (
+                                {!isHelmChart && (
                                   <TableCell
                                     className="max-w-xs truncate font-mono text-xs text-text-muted"
                                     title={e.role === "layer" ? layerHistoryByPosition.get(e.position) : undefined}
@@ -1536,7 +1562,7 @@ export function PackageDetail({
                                     {e.role === "layer" ? layerHistoryByPosition.get(e.position) ?? "—" : "—"}
                                   </TableCell>
                                 )}
-                                {params.ecosystem !== "helm" && (
+                                {!isHelmChart && (
                                   <TableCell className="whitespace-nowrap text-text-muted">not scanned</TableCell>
                                 )}
                               </TableRow>
@@ -1557,7 +1583,7 @@ export function PackageDetail({
                                               <TableCell className="whitespace-nowrap pl-8 text-text-muted">{ce.role}</TableCell>
                                               <TableCell className="break-all font-mono text-xs">{ce.digest}</TableCell>
                                               <TableCell className="whitespace-nowrap">{formatBytes(ce.size_bytes)}</TableCell>
-                                              {params.ecosystem !== "helm" && (
+                                              {!childIsHelmChart && (
                                                 <TableCell
                                                   className="max-w-xs truncate font-mono text-xs text-text-muted"
                                                   title={ce.role === "layer" ? childLayerHistoryByPosition.get(ce.position) : undefined}
@@ -1581,7 +1607,7 @@ export function PackageDetail({
                     </Table>
                   )}
                 </Card>
-                {params.ecosystem === "helm" && (
+                {isHelmChart && (
                   <Card>
                     <CardTitle className="mb-3">Chart metadata</CardTitle>
                     {chartMetadata.isLoading ? (

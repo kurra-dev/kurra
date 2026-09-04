@@ -982,6 +982,73 @@ describe("PackageDetail", () => {
       expect(screen.getByText("Chart contents")).toBeInTheDocument();
       expect(screen.getByText("application/vnd.cncf.helm.chart.content.v1.tar+gzip")).toBeInTheDocument();
     });
+
+    // Regression coverage for the real bug: a registry like ghcr.io serves
+    // both container images and Helm charts under the same hostname, so a
+    // tenant's upstream (and therefore this route's own params.ecosystem)
+    // commonly stays "docker" even for a repo that's genuinely a chart.
+    // The page must still render the Helm layout — driven by the
+    // manifest's own config media type, not params.ecosystem — see
+    // isHelmChart's doc.
+    it("shows the Helm layout for a chart served through a 'docker'-labeled upstream", async () => {
+      const dockerParams = { ecosystem: "docker", name: "grafana/loki", path: "manifests/sha256:aaaa" };
+      const dockerLabeledChartArtifact = {
+        ...artifactBody,
+        ecosystem: "docker",
+        name: "grafana/loki",
+        version: "",
+        path: "manifests/sha256:aaaa",
+        checksums: { sha256: "manifestsha256", sha1: "sha1hex", sri: "sha512-sri" },
+      };
+      const manifestEntries = {
+        data: [
+          { role: "config", position: 0, digest: "sha256:config", media_type: "application/vnd.cncf.helm.config.v1+json", size_bytes: 412 },
+          { role: "layer", position: 0, digest: "sha256:layer0", media_type: "application/vnd.cncf.helm.chart.content.v1.tar+gzip", size_bytes: 197134 },
+        ],
+      };
+      const chartMetadata = {
+        found: true,
+        data: {
+          version: "18.11.701+up18.11.7",
+          app_version: "3.1.0",
+          description: "Loki: like Prometheus, but for logs.",
+          maintainers: [],
+          dependencies: [],
+        },
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((input: string | URL) => {
+          const url = String(input);
+          const body = url.includes("/entitlements")
+            ? { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false }
+            : url.includes("/artifacts/versions")
+              ? { data: [{ ...manifest, name: "grafana/loki" }], meta: { has_more: false } }
+              : url.includes("/oci-images/manifest")
+                ? manifestEntries
+                : url.includes("/oci-images/chart-metadata")
+                  ? chartMetadata
+                  : dockerLabeledChartArtifact;
+          return Promise.resolve(
+            new Response(JSON.stringify(body), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }),
+      );
+
+      renderWithProviders(<PackageDetail params={dockerParams} />);
+
+      await waitFor(() => {
+        expect(screen.getByText("18.11.701+up18.11.7")).toBeInTheDocument();
+      });
+      // Helm-only heading and columns, not "Layers"/Digest — despite
+      // params.ecosystem being "docker".
+      expect(screen.getByText("Chart contents")).toBeInTheDocument();
+      expect(screen.getByText("application/vnd.cncf.helm.chart.content.v1.tar+gzip")).toBeInTheDocument();
+      expect(screen.queryByText("Layers")).not.toBeInTheDocument();
+    });
   });
 
   // Regression coverage for the real PyPI grouping bug — see

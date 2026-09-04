@@ -80,22 +80,28 @@ func parseOCIImageHistory(body []byte) (entries []ociimage.HistoryEntry, ok bool
 // already-recorded config blob (per deps.OCIImages.ConfigDigestSize —
 // populated by an earlier recordOCIManifest call for the manifest that
 // references it) within ociMaxConfigBytesForHistory, reads it fully,
-// extracts+records whatever that ecosystem's config blob actually carries
-// — a Docker/OCI image's build history, or a Helm chart's Chart.yaml
-// fields (see parseHelmChartMetadata) — and hands the bytes back for the
-// caller to serve directly — rc has already been drained in that case, so
-// the caller must not stream it again. buffered is false for every other
-// blob (an ordinary layer, a config kurra hasn't seen a manifest for yet,
-// one that's too large, or any lookup/read error along the way), in which
-// case rc is untouched and the caller should stream it as usual — this is
-// always best-effort bookkeeping piggybacked on a real pull, never
-// something that should change how the blob itself gets served.
+// extracts+records whatever that config blob actually carries — a
+// Docker/OCI image's build history, or a Helm chart's Chart.yaml fields
+// (see parseHelmChartMetadata) — and hands the bytes back for the caller
+// to serve directly — rc has already been drained in that case, so the
+// caller must not stream it again. Which parser runs is decided by the
+// config blob's own recorded media type (ociimage.HelmConfigMediaType),
+// never by the upstream's Ecosystem label: a registry like ghcr.io can
+// serve both container images and Helm charts under the same hostname,
+// so an upstream configured as "docker" can still front a repo whose
+// config blob is genuinely a Chart.yaml. buffered is false for every
+// other blob (an ordinary layer, a config kurra hasn't seen a manifest
+// for yet, one that's too large, or any lookup/read error along the
+// way), in which case rc is untouched and the caller should stream it as
+// usual — this is always best-effort bookkeeping piggybacked on a real
+// pull, never something that should change how the blob itself gets
+// served.
 func maybeRecordOCIConfigMetadata(ctx context.Context, deps Deps, tenantID, upstreamID, ecosystem, repo, digest string, rc io.Reader) (body []byte, buffered bool) {
 	if deps.OCIImages == nil {
 		return nil, false
 	}
 
-	sizeBytes, ok, err := deps.OCIImages.ConfigDigestSize(ctx, tenantID, upstreamID, ecosystem, repo, digest)
+	sizeBytes, configMediaType, ok, err := deps.OCIImages.ConfigDigestSize(ctx, tenantID, upstreamID, ecosystem, repo, digest)
 	if err != nil {
 		slog.WarnContext(ctx, "oci config digest lookup failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)
 		return nil, false
@@ -110,7 +116,7 @@ func maybeRecordOCIConfigMetadata(ctx context.Context, deps Deps, tenantID, upst
 		return nil, false
 	}
 
-	if ecosystem == "helm" {
+	if configMediaType == ociimage.HelmConfigMediaType {
 		if meta, ok := parseHelmChartMetadata(body); ok {
 			if err := deps.OCIImages.RecordChartMetadata(ctx, tenantID, upstreamID, ecosystem, repo, digest, meta); err != nil {
 				slog.WarnContext(ctx, "record helm chart metadata failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)

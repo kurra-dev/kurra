@@ -428,8 +428,27 @@ func postResponseContext(ctx context.Context) (context.Context, context.CancelFu
 // ever sees a config blob's bytes on the wire, so this inlines that call
 // to get at the hit flag and give maybeRecordOCIConfigMetadata a chance to
 // intercept before the bytes are streamed out — see its doc comment.
+//
+// Resolves ecosystem through deps.OCIImages.ResolveEcosystem before
+// building its own cache key: a manifest referencing this digest was
+// necessarily fetched first (the distribution spec requires it), so if
+// that manifest turned out to be a Helm chart served through a
+// "docker"-labeled upstream, recordOCIManifest/recordOCITag already
+// filed its structure under "helm" — this blob's own cache row, and its
+// own history/chart-metadata extraction below, must land in that same
+// partition or every read here misses the write those calls made,
+// breaking caching for the mislabeled repo. A digest kurra has never
+// seen a manifest reference for (ok false) falls back to ecosystem
+// unchanged — nothing to resolve against yet.
 func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath, adapter registry.Adapter) {
 	principal := PrincipalFrom(c)
+	if deps.OCIImages != nil {
+		if resolved, ok, err := deps.OCIImages.ResolveEcosystem(c.Request.Context(), principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref); err == nil && ok {
+			ecosystem = resolved
+		} else if err != nil {
+			slog.WarnContext(c.Request.Context(), "oci ecosystem resolution failed", "ecosystem", ecosystem, "name", parsed.Repo, "digest", parsed.Ref, "err", err)
+		}
+	}
 	art := registry.Artifact{
 		Ecosystem:  ecosystem,
 		Name:       parsed.Repo,
@@ -632,9 +651,15 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 	defer cancel()
 
 	// Digest-addressed, so no tag to record — see recordOCIManifest's doc.
-	recordOCIManifest(bgCtx, deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref, body)
+	// The manifest's own cache row above stays keyed by ecosystem (the
+	// raw upstream label) — unlike a push, fetching is what produces
+	// body here, so there's nothing to detect from it until after that
+	// row is already written. resolved only affects usage metering below
+	// (a rare path in practice — real pulls resolve tag->digest through
+	// ociProxyGetAuthenticated first, which does get this right).
+	resolved := recordOCIManifest(bgCtx, deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref, body)
 
-	if err := deps.Usage.RecordRequest(bgCtx, principal.TenantID, ecosystem, int64(len(body)), hit); err != nil {
+	if err := deps.Usage.RecordRequest(bgCtx, principal.TenantID, resolved, int64(len(body)), hit); err != nil {
 		slog.WarnContext(bgCtx, "usage record failed", "err", err)
 	}
 }
@@ -679,13 +704,25 @@ func ociManifestPutHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 
 	sum := sha256.Sum256(body)
 	digest := "sha256:" + hex.EncodeToString(sum[:])
-	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "manifests/" + digest, UpstreamID: upstreamID}
+	// The whole body is already in hand (unlike a GET, where fetching is
+	// what produces it), so detection can run before the manifest's own
+	// bytes are cached — see resolvedOCIEcosystem's doc. A body that
+	// doesn't parse falls back to ecosystem unchanged, same as
+	// recordOCIManifest's own early-return below. The blobs it
+	// references above were necessarily pushed earlier and stay filed
+	// under the upstream's raw label from that push; only the manifest
+	// row itself benefits from resolving here.
+	resolved := ecosystem
+	if entries, ok := parseOCIManifestEntries(body); ok {
+		resolved = resolvedOCIEcosystem(ecosystem, entries)
+	}
+	art := registry.Artifact{Ecosystem: resolved, Name: parsed.Repo, Path: "manifests/" + digest, UpstreamID: upstreamID}
 	if _, err := deps.Gateway.PutDirect(ctx, principal, art, bytes.NewReader(body)); err != nil {
 		c.String(http.StatusInternalServerError, "manifest write failed")
 		return
 	}
 	// Digest-addressed, so no tag to record — see recordOCIManifest's doc.
-	recordOCIManifest(ctx, deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, digest, body)
+	recordOCIManifest(ctx, deps, principal.TenantID, upstreamID, resolved, parsed.Repo, digest, body)
 
 	c.Header("Docker-Content-Digest", digest)
 	c.Header("Location", fmt.Sprintf("/v2/%s/manifests/%s", parsed.Repo, digest))
@@ -865,8 +902,14 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 			digest = "sha256:" + hex.EncodeToString(sum[:])
 		}
 		mediaType := OCIManifestMediaType(body)
-		recordOCITag(ctx, deps, principal.TenantID, upstreamID, ecosystem, repo, tag, digest, mediaType)
-		recordOCIManifest(ctx, deps, principal.TenantID, upstreamID, ecosystem, repo, digest, body)
+		// recordOCIManifest first — its return is the ecosystem this tag
+		// pointer must be filed under too, not the raw upstream label
+		// (see its doc): a chart pulled by tag through a "docker"-labeled
+		// upstream must resolve to the same "helm" partition both rows
+		// end up in, or a later blob GET's ResolveEcosystem lookup and
+		// this repo's own tag listing would disagree with each other.
+		resolved := recordOCIManifest(ctx, deps, principal.TenantID, upstreamID, ecosystem, repo, digest, body)
+		recordOCITag(ctx, deps, principal.TenantID, upstreamID, resolved, repo, tag, digest, mediaType)
 	}
 }
 
