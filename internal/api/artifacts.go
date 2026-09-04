@@ -279,7 +279,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 			artifactSummary: recordToSummary(rec),
 			Checksums:       checksums{SHA256: rec.SHA256, SHA1: rec.SHA1, SRI: rec.SRI},
 			Vulnerabilities: notAvailableVulnerabilities,
-			Attestations:    notAvailableAttestations,
+			Attestations:    terraformAttestationStatus(ctx, deps, tenantID, ecosystem, name, version, rec.Platform),
 			Governance:      governanceStatus{Decision: policy.Allow.String()},
 		}
 		if deps.Blocklist != nil {

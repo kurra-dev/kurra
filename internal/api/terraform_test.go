@@ -1,12 +1,19 @@
 package api
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/ProtonMail/go-crypto/openpgp"
+	"github.com/ProtonMail/go-crypto/openpgp/armor"
+	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
@@ -15,6 +22,67 @@ import (
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 )
+
+// newVerifiableProviderUpstream serves everything
+// registry/terraform.Adapter's attestation check needs (download
+// metadata, SHASUMS, its detached signature) alongside the plain zip
+// body every pre-existing test here already served — see attestation.go.
+// namespace deliberately isn't "hashicorp": that namespace is pinned to
+// the real embedded HashiCorp key (see hashicorp_pubkey.asc), which this
+// helper has no private half for, so it signs with a throwaway test key
+// and relies on the TOFU path any other namespace takes instead.
+func newVerifiableProviderUpstream(t *testing.T, namespace, typ, version, platform string, zipContent []byte) (*httptest.Server, *int) {
+	t.Helper()
+	cfg := &packet.Config{RSABits: 1024}
+	signer, err := openpgp.NewEntity("Test Signer", "", "test@example.com", cfg)
+	if err != nil {
+		t.Fatalf("NewEntity: %v", err)
+	}
+	var pubKey bytes.Buffer
+	w, err := armor.Encode(&pubKey, openpgp.PublicKeyType, nil)
+	if err != nil {
+		t.Fatalf("armor.Encode: %v", err)
+	}
+	if err := signer.Serialize(w); err != nil {
+		t.Fatalf("Serialize: %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("close armor writer: %v", err)
+	}
+
+	sum := sha256.Sum256(zipContent)
+	filename := fmt.Sprintf("terraform-provider-%s_%s_%s.zip", typ, version, platform)
+	sums := fmt.Sprintf("%s  %s\n", hex.EncodeToString(sum[:]), filename)
+
+	var sig bytes.Buffer
+	if err := openpgp.DetachSign(&sig, signer, strings.NewReader(sums), cfg); err != nil {
+		t.Fatalf("DetachSign: %v", err)
+	}
+
+	upstreamCalls := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("/zip", func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalls++
+		w.Write(zipContent)
+	})
+	mux.HandleFunc("/shasums", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(sums)) })
+	mux.HandleFunc("/sig", func(w http.ResponseWriter, r *http.Request) { w.Write(sig.Bytes()) })
+
+	srv := httptest.NewServer(mux)
+	os_, arch, _ := strings.Cut(platform, "_")
+	mux.HandleFunc(fmt.Sprintf("/v1/providers/%s/%s/%s/download/%s/%s", namespace, typ, version, os_, arch), func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"filename":              filename,
+			"download_url":          srv.URL + "/zip",
+			"shasums_url":           srv.URL + "/shasums",
+			"shasums_signature_url": srv.URL + "/sig",
+			"signing_keys": map[string]any{
+				"gpg_public_keys": []map[string]string{{"key_id": "test", "ascii_armor": pubKey.String()}},
+			},
+		})
+	})
+	return srv, &upstreamCalls
+}
 
 // fakeUsageStore, withTestPrincipal, and newTestContext are defined in
 // maven_test.go and shared across this package's test files.
@@ -158,14 +226,10 @@ func TestTerraformProviderDownloadMetaHandler_RewritesDownloadURL(t *testing.T) 
 }
 
 func TestTerraformProviderArchiveHandler_CachedThroughGateway(t *testing.T) {
-	var upstreamCalls int
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		upstreamCalls++
-		w.Write([]byte("zip-bytes"))
-	}))
+	upstream, upstreamCalls := newVerifiableProviderUpstream(t, "acme", "random", "3.7.2", "linux_amd64", []byte("zip-bytes"))
 	defer upstream.Close()
 
-	adapter := &tfregistry.Adapter{Client: upstream.Client()}
+	adapter := &tfregistry.Adapter{Client: upstream.Client(), ProvidersUpstream: upstream.URL + "/v1/providers"}
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
@@ -174,7 +238,7 @@ func TestTerraformProviderArchiveHandler_CachedThroughGateway(t *testing.T) {
 	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}, RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter()}
 	handler := terraformProviderArchiveHandler(deps)
 
-	encoded := tfregistry.EncodeUpstreamURL(upstream.URL+"/terraform-provider-random_3.7.2_linux_amd64.zip", "t1")
+	encoded := tfregistry.EncodeUpstreamURL(upstream.URL+"/zip", "t1")
 
 	var lastBody string
 	for i := 0; i < 2; i++ {
@@ -182,13 +246,15 @@ func TestTerraformProviderArchiveHandler_CachedThroughGateway(t *testing.T) {
 		// route self-authenticates off {enc}'s signed tenant — see
 		// terraformProviderArchiveHandler's doc — matching what a real
 		// `terraform init` actually sends here.
-		req := httptest.NewRequest(http.MethodGet, "/terraform/providers/v1/archive/hashicorp/random/3.7.2/linux/amd64/"+encoded, nil)
+		req := httptest.NewRequest(http.MethodGet, "/terraform/providers/v1/archive/acme/random/3.7.2/linux/amd64/"+encoded, nil)
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, req)
 		c.Params = gin.Params{
-			{Key: "namespace", Value: "hashicorp"},
+			{Key: "namespace", Value: "acme"},
 			{Key: "type", Value: "random"},
 			{Key: "version", Value: "3.7.2"},
+			{Key: "os", Value: "linux"},
+			{Key: "arch", Value: "amd64"},
 			{Key: "enc", Value: encoded},
 		}
 		handler(c)
@@ -202,8 +268,8 @@ func TestTerraformProviderArchiveHandler_CachedThroughGateway(t *testing.T) {
 	if lastBody != "zip-bytes" {
 		t.Fatalf("unexpected body: %q", lastBody)
 	}
-	if upstreamCalls != 1 {
-		t.Fatalf("expected the second request to be a cache hit (1 upstream call), got %d", upstreamCalls)
+	if *upstreamCalls != 1 {
+		t.Fatalf("expected the second request to be a cache hit (1 upstream call), got %d", *upstreamCalls)
 	}
 }
 
@@ -217,14 +283,10 @@ func TestTerraformProviderArchiveHandler_CachedThroughGateway(t *testing.T) {
 // instead of the decoded URL, this would always miss — defeating caching
 // for every real terraform init, not just an edge case.
 func TestTerraformProviderArchiveHandler_IndependentTokensShareCache(t *testing.T) {
-	var upstreamCalls int
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		upstreamCalls++
-		w.Write([]byte("zip-bytes"))
-	}))
+	upstream, upstreamCalls := newVerifiableProviderUpstream(t, "acme", "random", "3.7.3", "linux_amd64", []byte("zip-bytes"))
 	defer upstream.Close()
 
-	adapter := &tfregistry.Adapter{Client: upstream.Client()}
+	adapter := &tfregistry.Adapter{Client: upstream.Client(), ProvidersUpstream: upstream.URL + "/v1/providers"}
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
@@ -233,7 +295,7 @@ func TestTerraformProviderArchiveHandler_IndependentTokensShareCache(t *testing.
 	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}, RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter()}
 	handler := terraformProviderArchiveHandler(deps)
 
-	url := upstream.URL + "/terraform-provider-random_3.7.2_linux_amd64.zip"
+	url := upstream.URL + "/zip"
 
 	var lastBody string
 	for i := 0; i < 2; i++ {
@@ -241,13 +303,15 @@ func TestTerraformProviderArchiveHandler_IndependentTokensShareCache(t *testing.
 		// download-metadata responses would produce for the same URL —
 		// different tokens (different expiry), same underlying artifact.
 		encoded := tfregistry.EncodeUpstreamURL(url, "t1")
-		req := httptest.NewRequest(http.MethodGet, "/terraform/providers/v1/archive/hashicorp/random/3.7.2/linux/amd64/"+encoded, nil)
+		req := httptest.NewRequest(http.MethodGet, "/terraform/providers/v1/archive/acme/random/3.7.3/linux/amd64/"+encoded, nil)
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, req)
 		c.Params = gin.Params{
-			{Key: "namespace", Value: "hashicorp"},
+			{Key: "namespace", Value: "acme"},
 			{Key: "type", Value: "random"},
-			{Key: "version", Value: "3.7.2"},
+			{Key: "version", Value: "3.7.3"},
+			{Key: "os", Value: "linux"},
+			{Key: "arch", Value: "amd64"},
 			{Key: "enc", Value: encoded},
 		}
 		handler(c)
@@ -261,8 +325,8 @@ func TestTerraformProviderArchiveHandler_IndependentTokensShareCache(t *testing.
 	if lastBody != "zip-bytes" {
 		t.Fatalf("unexpected body: %q", lastBody)
 	}
-	if upstreamCalls != 1 {
-		t.Fatalf("expected two independently-encoded requests for the same URL to share a cache entry (1 upstream call), got %d", upstreamCalls)
+	if *upstreamCalls != 1 {
+		t.Fatalf("expected two independently-encoded requests for the same URL to share a cache entry (1 upstream call), got %d", *upstreamCalls)
 	}
 }
 

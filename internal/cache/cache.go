@@ -635,6 +635,8 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 		span.End()
 	}()
 
+	ctx = registry.WithTenantID(ctx, principal.TenantID)
+
 	if g.Quota != nil {
 		key := quotaKey(principal.TenantID, g.upstreamRateKey(art, adapter))
 		if snap, ok, err := g.Quota.Check(ctx, key); err == nil && ok && snap.Exhausted {

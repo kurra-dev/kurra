@@ -57,6 +57,19 @@ const archiveTokenTTL = 5 * time.Minute
 // encoded into an Artifact's Path.
 type Adapter struct {
 	Client *http.Client
+
+	// ProvidersUpstream overrides where a provider archive's signature
+	// verification re-fetches download-metadata from (see attestation.go)
+	// — a var, not a const, so tests can point it at a fake server, same
+	// reason internal/api/terraform.go's terraformProvidersUpstream is a
+	// var. Empty means defaultProvidersUpstream.
+	ProvidersUpstream string
+
+	// Attestations records a successful provider-archive signature
+	// verification, if set — see AttestationRecorder's doc. nil in every
+	// build until cmd/kurra wires a concrete recorder; a provider archive
+	// still verifies and still blocks a failed check either way.
+	Attestations AttestationRecorder
 }
 
 // New returns an Adapter using http.DefaultClient. There's no single
@@ -192,7 +205,19 @@ func sign(payload string) []byte {
 // expiry, which would make every independent request for the same
 // upstream URL mint a different Path — and therefore a different
 // registry.Artifact.CacheKey() — defeating the whole point of caching it.
+//
+// A provider archive (art.Name "providers/{namespace}/{type}", art.Platform
+// set — see terraformProviderArchiveHandler's construction of art) is
+// verified against its SHA256SUMS+signature before being returned at all;
+// see attestation.go's package doc for why, and
+// fetchVerifiedProviderArchive for how. A module archive has no such
+// scheme to verify against and falls through to the plain fetch below,
+// same as before.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	if namespace, typ, ok := ParseProviderName(art.Name); ok && art.Platform != "" {
+		return a.fetchVerifiedProviderArchive(ctx, art, namespace, typ)
+	}
+
 	upstreamURL := art.Path
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, upstreamURL, nil)

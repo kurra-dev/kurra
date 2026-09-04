@@ -26,6 +26,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
@@ -146,6 +147,16 @@ type Deps struct {
 	// recording is skipped and the oci-images endpoints degrade to an
 	// empty result, same posture as Catalog above.
 	OCIImages ociimage.Store
+
+	// TerraformAttestations backs the Terraform-specific signature
+	// verification result artifacts.go's lookupArtifactHandler reads back
+	// into artifactDetail.Attestations — see
+	// internal/registry/terraform's package doc for where the write side
+	// (registry/terraform.Adapter.Fetch) records it. nil until
+	// cmd/kurra wires a postgres-backed store, in which case Attestations
+	// always reports notAvailableAttestations, same posture as Catalog
+	// above.
+	TerraformAttestations terraform.AttestationReader
 
 	// Blocklist optionally reports an artifact's current manual
 	// governance status (blacklist/isolate) on the detail response — see

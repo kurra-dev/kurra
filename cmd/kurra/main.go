@@ -62,6 +62,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/nuget"
 	"github.com/kurra-dev/kurra/internal/registry/pypi"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
+	terraformpg "github.com/kurra-dev/kurra/internal/registry/terraform/postgres"
 	"github.com/kurra-dev/kurra/internal/storage"
 	storages3 "github.com/kurra-dev/kurra/internal/storage/s3"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -177,7 +178,10 @@ func main() {
 	reg.Register(gomod.New())
 	reg.Register(cargo.New())
 	reg.Register(maven.New())
-	reg.Register(terraform.New())
+	terraformAdapter := terraform.New()
+	terraformAttestationStore := terraformpg.New(database)
+	terraformAdapter.Attestations = terraformAttestationStore
+	reg.Register(terraformAdapter)
 	registerEnterpriseFeatures(reg)
 	// Docker/OCI + Helm are NOT registered here — each tenant defines its
 	// own upstream via the admin API, dispatched by hostname at request
@@ -361,16 +365,17 @@ func main() {
 	}
 
 	deps := api.Deps{
-		Registry:    reg,
-		Gateway:     gateway,
-		Tokens:      tokenStore,
-		Tenancy:     tenancyStore,
-		Org:         orgStore,
-		Upstreams:   upstreamStore,
-		Credentials: credentialStore,
-		Usage:       usageStore,
-		Catalog:     catalogStore,
-		OCIImages:   ociImageStore,
+		Registry:              reg,
+		Gateway:               gateway,
+		Tokens:                tokenStore,
+		Tenancy:               tenancyStore,
+		Org:                   orgStore,
+		Upstreams:             upstreamStore,
+		Credentials:           credentialStore,
+		Usage:                 usageStore,
+		Catalog:               catalogStore,
+		OCIImages:             ociImageStore,
+		TerraformAttestations: terraformAttestationStore,
 
 		DefaultStorage: defaultStorageInfo,
 		// Blocklist is the same nil-until-licensed governance checker
