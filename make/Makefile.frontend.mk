@@ -9,7 +9,8 @@ frontend-install: ## Install web/ dependencies
 	cd web && npm install
 
 .PHONY: frontend-dev
-frontend-dev: ## Run the web/ dev server with hot reload, against a locally running `make run` API (or `make dev-up`'s kurra container — set VITE_PROXY_TARGET, see vite.config.ts). `make dev-up` serves the built UI itself at :8080/dashboard/ and doesn't need this.
+frontend-dev: dev-tls-cert ## Run the web/ dev server with hot reload, against a locally running `make run` API (or `make dev-up`'s kurra container — set VITE_PROXY_TARGET, see vite.config.ts). `make dev-up` serves the built UI itself at :8080/dashboard/ and doesn't need this. Served over HTTPS using the same self-signed cert `make dev-up` uses (see vite.config.ts) — run `make setup-dev` once to trust it, same as `make dev-up`.
+	@echo "  Web UI: https://localhost:5173/dashboard/ (self-signed cert — trust it via 'make setup-dev' first)"
 	cd web && npm run dev
 
 .PHONY: frontend-build
