@@ -26,6 +26,10 @@ const (
 	// overrides (enterprise/artifactgovernance) — see
 	// cache.BlocklistChecker's doc.
 	FeatureArtifactGovernance Feature = "artifact_governance"
+	// FeatureSBOM gates automatic SBOM generation for docker/helm
+	// artifacts (enterprise/sbom) — see the SBOM design and
+	// cache.SBOMTrigger's doc.
+	FeatureSBOM Feature = "sbom"
 )
 
 // Limits are ceilings a license offers, overriding the Organization/

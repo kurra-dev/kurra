@@ -583,6 +583,7 @@ type entitlementsResponse struct {
 	MaxUpstreams int  `json:"max_upstreams"`
 	SSO          bool `json:"sso"`
 	AdvancedRBAC bool `json:"advanced_rbac"`
+	SBOM         bool `json:"sbom"`
 }
 
 // getEntitlementsHandler returns what organizationID is currently
@@ -629,6 +630,13 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			resp.AdvancedRBAC = advancedRBAC
+
+			sbom, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureSBOM)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.SBOM = sbom
 		}
 		c.JSON(http.StatusOK, resp)
 	}
