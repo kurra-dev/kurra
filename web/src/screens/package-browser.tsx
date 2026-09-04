@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 
 import { usePackages } from "@/lib/queries/packages";
 import { useAuth } from "@/lib/auth";
+import { utcTitle } from "@/components/local-time";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +22,9 @@ import {
 
 // timeAgo renders a relative timestamp for the "last fetched" column —
 // coarse (minutes/hours/days), matching the wireframe's "2 minutes ago"
-// style rather than a locale-formatted absolute time.
+// style rather than a locale-formatted absolute time. The exact instant
+// (UTC) is still available on hover — see the <time title=...> wrapper
+// where this is used.
 function timeAgo(iso: string): string {
   const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   if (seconds < 60) return "just now";
@@ -115,7 +118,12 @@ export function PackageBrowser() {
                     {p.version_count === 1 ? "version" : "versions"}
                   </TableCell>
                   <TableCell className="text-text-muted">
-                    {timeAgo(p.last_accessed_at)}
+                    <time
+                      dateTime={p.last_accessed_at}
+                      title={utcTitle(p.last_accessed_at, { dateStyle: "medium", timeStyle: "short" })}
+                    >
+                      {timeAgo(p.last_accessed_at)}
+                    </time>
                   </TableCell>
                 </TableRow>
               ))}

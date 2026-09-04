@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Copy } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
@@ -14,6 +15,7 @@ import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { Pagination, paginate } from "@/components/pagination";
+import { LocalDate } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -116,10 +118,10 @@ export function Tokens() {
                     <Badge>{tok.role}</Badge>
                   </TableCell>
                   <TableCell className="text-text-muted">
-                    {formatDate(tok.created_at)}
+                    <LocalDate iso={tok.created_at} />
                   </TableCell>
                   <TableCell className="text-text-muted">
-                    {tok.last_used_at ? formatDate(tok.last_used_at) : "Never"}
+                    {tok.last_used_at ? <LocalDate iso={tok.last_used_at} /> : "Never"}
                   </TableCell>
                   <TableCell className="text-right">
                     <ConfirmDeleteDialog
@@ -160,14 +162,6 @@ export function Tokens() {
       )}
     </div>
   );
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
 }
 
 function CreateTokenDialog({
@@ -298,14 +292,16 @@ function MintedTokenDialog({
         </code>
         <Button
           type="button"
-          size="sm"
+          size="icon"
           variant="outline"
+          aria-label="Copy"
+          title="Copy"
           onClick={() => {
             navigator.clipboard?.writeText(token.plaintext ?? "");
             toast.success("Copied to clipboard");
           }}
         >
-          Copy
+          <Copy />
         </Button>
       </div>
       <DialogFooter>
