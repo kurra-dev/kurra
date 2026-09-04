@@ -357,6 +357,65 @@ describe("PackageDetail", () => {
     expect(screen.getByText("linux_amd64")).toBeInTheDocument();
   });
 
+  // Regression test: a Terraform provider archive kurra has actually
+  // verified (internal/registry/terraform's Adapter.Fetch,
+  // terraform_provider_attestations) must show as verified in both the
+  // per-platform table and the Signature verification card below it —
+  // not the fixed "not verified"/not-available placeholders those two
+  // spots used to render unconditionally.
+  it("shows a Terraform provider archive as verified once kurra has recorded a signature check", async () => {
+    const url = "https://releases.hashicorp.com/terraform-provider-random/3.9.0/terraform-provider-random_3.9.0_linux_amd64.zip";
+    const verifiedRow = {
+      data: [
+        { ...versionsBody.data[0], ecosystem: "terraform", name: "providers/hashicorp/random", version: "3.9.0", path: url, platform: "linux_amd64" },
+      ],
+      meta: { has_more: false },
+    };
+    const verifiedArtifact = {
+      ...artifactBody,
+      ecosystem: "terraform",
+      name: "providers/hashicorp/random",
+      version: "3.9.0",
+      path: url,
+      platform: "linux_amd64",
+      attestations: {
+        status: "verified",
+        reason: "SHA256SUMS + GPG signature verified against key C874011F0AB405110D0210553436 5D9472D7468F at 2026-09-03T12:00:00Z",
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: string | URL) => {
+        const u = String(input);
+        const body = u.includes("/entitlements")
+          ? { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false }
+          : u.includes("/artifacts/versions")
+            ? verifiedRow
+            : verifiedArtifact;
+        return Promise.resolve(
+          new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),
+        );
+      }),
+    );
+
+    renderWithProviders(
+      <PackageDetail params={{ ecosystem: "terraform", name: "providers/hashicorp/random" }} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("sha256hex")).toBeInTheDocument();
+    });
+
+    // The Platforms table's per-row column and the Signature verification
+    // card both read the same attestations field, so both show "Verified".
+    // The "Verified" column header is always present regardless of
+    // data; the two badges (one per-row, one in the Signature
+    // verification card) are what actually prove the fix.
+    expect(screen.getAllByText("Verified", { selector: "span" }).length).toBe(2);
+    expect(screen.getByText(/SHA256SUMS \+ GPG signature verified/)).toBeInTheDocument();
+    expect(screen.queryByText(/Not yet available\./)).not.toBeInTheDocument();
+  });
+
   // Unit tests for the selection logic itself — deliberately not driven
   // through a rendered, opened <Select>: Radix's real open/close needs
   // more jsdom shims (ResizeObserver, scrollIntoView, layout

@@ -323,6 +323,32 @@ function Sha256Cell({ query }: { query: { data?: ArtifactDetail; isLoading: bool
   );
 }
 
+// AttestationCell renders one multi-file table row's signature-
+// verification status — same per-row lookup as Sha256Cell, since
+// ArtifactSummary never carries it either. "Not verified" covers both a
+// row kurra genuinely hasn't checked (every non-Terraform ecosystem, or
+// a Terraform archive cached before this feature existed) and one still
+// loading its detail — the tooltip (query.data's real reason, once
+// loaded) is what distinguishes them.
+function AttestationCell({ query }: { query: { data?: ArtifactDetail; isLoading: boolean } }) {
+  if (query.isLoading) {
+    return <span className="text-xs text-text-muted">Loading…</span>;
+  }
+  const attestations = query.data?.attestations;
+  if (attestations?.status === "verified") {
+    return (
+      <span title={attestations.reason}>
+        <Badge variant="success">Verified</Badge>
+      </span>
+    );
+  }
+  return (
+    <span className="text-xs text-text-muted" title={attestations?.reason}>
+      Not verified
+    </span>
+  );
+}
+
 // selectableRowProps is the click-to-select + highlight behavior every
 // multi-file table row shares — selecting a row targets it for Download
 // (via ActionsMenu) and Governance exactly the way the Version/Platform
@@ -385,12 +411,7 @@ function TerraformPlatformsTable({
             </TableCell>
             <TableCell className="whitespace-nowrap">{row.download_count.toLocaleString()}</TableCell>
             <TableCell>
-              <span
-                className="text-xs text-text-muted"
-                title="GPG verification against the provider's public key isn't implemented yet."
-              >
-                Not verified
-              </span>
+              <AttestationCell query={details[i] ?? { isLoading: true }} />
             </TableCell>
           </TableRow>
         ))}
@@ -1125,10 +1146,21 @@ export function PackageDetail({
               />
             )}
           </Card>
-          {params.ecosystem === "terraform" && (
+          {params.ecosystem === "terraform" && a && (
             <Card>
               <CardTitle className="mb-3">Signature verification</CardTitle>
-              <NotAvailableBanner reason="kurra checksums the bytes it cached but doesn't fetch or verify the provider's GPG-signed SHASUMS file against their public key yet." />
+              {a.attestations.status === "verified" ? (
+                <Alert>
+                  <AlertDescription>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="success">Verified</Badge>
+                      <span className="text-text-muted">{a.attestations.reason}</span>
+                    </div>
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <NotAvailableBanner reason={a.attestations.reason} />
+              )}
             </Card>
           )}
         </div>

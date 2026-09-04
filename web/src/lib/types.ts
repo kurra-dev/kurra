@@ -202,13 +202,30 @@ export interface Checksums {
   sri: string;
 }
 
-// api.notAvailable — CVE scanning and attestation verification have no
-// backend yet (the product scope doc Phase 2/3); this is the honest "not yet
-// built" shape those two fields always carry, not fabricated data.
+// api.notAvailable — CVE scanning has no backend yet (the product scope doc
+// Phase 2/3); this is the honest "not yet built" shape vulnerabilities
+// always carries, not fabricated data. attestations used to be this
+// shape unconditionally too, but a Terraform provider archive now has a
+// real backend — see AttestationStatus below.
 export interface NotAvailable {
   status: "not_available";
   reason: string;
 }
+
+// api.artifactDetail's "verified" attestations shape — currently only a
+// Terraform provider archive kurra has checked against its SHA256SUMS +
+// GPG signature (internal/registry/terraform's package doc); reason is
+// human-readable text naming the signing key fingerprint and when it was
+// verified, not machine-parsed.
+export interface VerifiedAttestation {
+  status: "verified";
+  reason: string;
+}
+
+// attestations is NotAvailable for every ecosystem kurra has no
+// verification backend for, or once real support like Terraform's above
+// exists.
+export type AttestationStatus = NotAvailable | VerifiedAttestation;
 
 // api.governanceStatus — mirrors policy.Verdict; "allow" is every
 // artifact's status on an OSS/unlicensed build, since
@@ -222,7 +239,7 @@ export interface GovernanceStatus {
 export interface ArtifactDetail extends ArtifactSummary {
   checksums: Checksums;
   vulnerabilities: NotAvailable;
-  attestations: NotAvailable;
+  attestations: AttestationStatus;
   governance: GovernanceStatus;
 }
 
