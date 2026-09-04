@@ -102,6 +102,28 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// auditLogger only wraps logger — no DB or other dependency — so it's
+	// built this early specifically to give the license checks below (and
+	// verifyLicensePostDB, further down) a durable record of every
+	// license decision kurra makes, not just a startup log line an
+	// operator may never look at. See the licensing design's "Defensive
+	// mechanisms" section. Originally constructed much later in this
+	// function (see the session auth design D10 for why it exists at
+	// all); moving it up cost nothing.
+	auditLogger := audit.NewLogger(logger)
+
+	// License verification is one of the very first things this process
+	// does — before observability, before the database, before anything
+	// a bad license would otherwise leave half-initialized. entitlement.Static{}
+	// in the OSS build (nothing to check, never fails); in the enterprise
+	// build, a *configured* license that's missing/corrupt/expired/
+	// unverifiable exits here rather than degrading — see
+	// newEntitlementChecker's _oss.go/_enterprise.go twins and
+	// the licensing design. The two checks that need a real database
+	// (clock-rollback detection, cached revocation status) can't run this
+	// early — see verifyLicensePostDB, called right after db.Migrate below.
+	entitlementChecker := newEntitlementChecker(ctx, cfg, auditLogger)
+
 	// Tracing/metrics providers — both genuine no-ops (see
 	// observability.Setup) unless KURRA_TRACING_ENABLED/KURRA_METRICS_ADDR
 	// are set, so every instrumented call site everywhere below is
@@ -144,6 +166,15 @@ func main() {
 	if err := db.Migrate(ctx, database); err != nil {
 		log.Fatalf("migrate database: %v", err)
 	}
+
+	// The two license checks that need a real database — clock-rollback
+	// detection and the cached revocation status — run here, right after
+	// the schema they depend on (license_state) exists. A no-op in the
+	// OSS build and whenever entitlementChecker has no license loaded.
+	// Exits the process on failure, same as the pre-DB check above. See
+	// verifyLicensePostDB's doc and the licensing design.
+	verifyLicensePostDB(ctx, database, entitlementChecker, auditLogger)
+
 	// internal/jobqueue's own schema (river_job, river_leader, ...) — a
 	// second, disjoint migrator against the same database; see
 	// jobqueue.Migrate's doc. Unconditional, like db.Migrate above, even
@@ -248,11 +279,18 @@ func main() {
 		log.Fatalf("bootstrap: %v", err)
 	}
 
-	// auditLogger is the first real wiring of internal/audit into a
-	// running server — see the session auth design D10, which asks
-	// for login/logout/session-creation events specifically, not a
-	// general audit-everything retrofit.
-	auditLogger := audit.NewLogger(logger)
+	// auditLogger was already built near the top of main, ahead of the
+	// license checks — see the comment there.
+
+	// Optional, non-air-gapped license usage/entitlement check-in — off
+	// by default (KURRA_LICENSE_TELEMETRY=enabled to turn on), nil in the
+	// OSS build. Never blocks startup or a request on a failed check-in —
+	// see newLicenseTelemetryRunner's _oss.go/_enterprise.go twins,
+	// enterprise/licensetelemetry's package doc, and
+	// the licensing design.
+	if runTelemetry := newLicenseTelemetryRunner(cfg, database, entitlementChecker, logger, auditLogger); runTelemetry != nil {
+		go runTelemetry(ctx)
+	}
 
 	// Rate limiting, quota tracking, and session storage: in-process/
 	// Postgres by default; HA/shared-state across replicas (Valkey-
@@ -280,11 +318,9 @@ func main() {
 	// _oss.go/_enterprise.go twins and api.NpmPublishExtension's doc.
 	npmPublish := newNpmPublishExtension(database, gateway, usageStore)
 
-	// Entitlement resolves what this deployment is actually licensed for
-	// — entitlement.Static{} (never overrides anything) in the OSS
-	// build, a real license-key-checked Checker in the enterprise build.
-	// See newEntitlementChecker's _oss.go/_enterprise.go twins.
-	entitlementChecker := newEntitlementChecker(cfg)
+	// entitlementChecker (what this deployment is actually licensed for)
+	// was already resolved and verified at the very top of main — see the
+	// comment there and the licensing design.
 
 	// Org-level RBAC and per-upstream RBAC/IP allowlisting are both
 	// enterprise-only capabilities — nil in the OSS build. Each
