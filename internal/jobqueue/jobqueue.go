@@ -98,14 +98,37 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 // (e.g. enterprise/sbom's ErrorHandler, which only writes a document's
 // status to "failed" once River itself has given up — see
 // the SBOM design's "Failed generation" section) supplies one here.
+//
+// Queues always names River's own "default" queue (river.QueueDefault),
+// with room for defaultQueueMaxWorkers concurrent jobs — every job kind
+// registered anywhere in this codebase today (just enterprise/sbom's
+// sbom.generate so far) runs on it implicitly, since none set a custom
+// Queue in their InsertOpts. Configured unconditionally, including for a
+// query-only client with no Workers (e.g. riverui's): harmless there —
+// nothing to dequeue without a matching Worker registered — but load-
+// bearing the moment a real Worker is: river.Client.Start refuses to
+// start if a client has Workers registered but no matching Queues, which
+// enterprise/sbom's Start call (cmd/kurra/sbom_enterprise.go) actually
+// exercises, unlike this package's own client-with-Workers test, which
+// only Inserts.
 func New(db *sql.DB, workers *river.Workers, logger *slog.Logger, errorHandler river.ErrorHandler) (*river.Client[*sql.Tx], error) {
 	client, err := river.NewClient(riverdatabasesql.New(db), &river.Config{
 		Logger:       logger,
 		Workers:      workers,
 		ErrorHandler: errorHandler,
+		Queues: map[string]river.QueueConfig{
+			river.QueueDefault: {MaxWorkers: defaultQueueMaxWorkers},
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("jobqueue: build client: %w", err)
 	}
 	return client, nil
 }
+
+// defaultQueueMaxWorkers bounds how many jobs this process runs
+// concurrently off the default queue. No load data to size this against
+// yet (enterprise/sbom is the only real consumer) — picked as a
+// reasonable single-instance default, not a measured one; revisit once
+// there's a second job kind or real production volume to size against.
+const defaultQueueMaxWorkers = 10
