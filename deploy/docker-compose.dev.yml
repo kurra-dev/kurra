@@ -175,7 +175,7 @@ services:
   # image: this is dev-only tooling, never shipped in deploy/Dockerfile's
   # production image.
   devseed:
-    image: golang:1.25
+    image: golang:1.26
     working_dir: /src
     volumes:
       - ..:/src
