@@ -12,5 +12,13 @@ terraform {
       source  = "localhost:8080/hashicorp/external"
       version = "2.4.1"
     }
+    http = {
+      source  = "localhost:8080/hashicorp/http"
+      version = "3.6.1"
+    }
+    dns = {
+      source  = "localhost:8080/hashicorp/dns"
+      version = "3.6.1"
+    }
   }
 }

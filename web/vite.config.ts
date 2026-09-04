@@ -28,8 +28,8 @@ const hasDevTLS = fs.existsSync(devTLSCertFile) && fs.existsSync(devTLSKeyFile);
 if (!hasDevTLS) {
   console.warn(
     "[vite] deploy/dev-tls/{cert,key}.pem not found — serving frontend-dev over plain HTTP.\n" +
-      "        Run `make setup-dev` once (generates + trusts a shared self-signed cert,\n" +
-      "        the same one `make dev-up` uses) to serve this over HTTPS instead.",
+    "        Run `make setup-dev` once (generates + trusts a shared self-signed cert,\n" +
+    "        the same one `make dev-up` uses) to serve this over HTTPS instead.",
   );
 }
 
@@ -61,7 +61,7 @@ export default defineConfig({
       // stack's TLS'd kurra container (self-signed cert, hence
       // secure: false).
       "/api": {
-        target: process.env.VITE_PROXY_TARGET ?? "http://localhost:8080",
+        target: process.env.VITE_PROXY_TARGET ?? "https://localhost:8080",
         changeOrigin: true,
         secure: false,
       },
@@ -69,7 +69,7 @@ export default defineConfig({
       // the root, same origin as /api in production, so it needs the
       // same dev-only proxy.
       "/oauth": {
-        target: process.env.VITE_PROXY_TARGET ?? "http://localhost:8080",
+        target: process.env.VITE_PROXY_TARGET ?? "https://localhost:8080",
         changeOrigin: true,
         secure: false,
       },

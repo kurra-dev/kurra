@@ -9,8 +9,9 @@ frontend-install: ## Install web/ dependencies
 	cd web && npm install
 
 .PHONY: frontend-dev
-frontend-dev: dev-tls-cert ## Run the web/ dev server with hot reload, against a locally running `make run` API (or `make dev-up`'s kurra container — set VITE_PROXY_TARGET, see vite.config.ts). `make dev-up` serves the built UI itself at :8080/dashboard/ and doesn't need this. Served over HTTPS using the same self-signed cert `make dev-up` uses (see vite.config.ts) — run `make setup-dev` once to trust it, same as `make dev-up`.
+frontend-dev: dev-tls-cert ## Run the web/ dev server with hot reload. Served over HTTPS using the shared dev-tls cert (see vite.config.ts) — run `make setup-dev` once to trust it. Proxies to a `make run` API started with KURRA_TLS_CERT_FILE/KURRA_TLS_KEY_FILE set (see .env.example) by default — a plain-HTTP `make run` or `make dev-up`'s container needs VITE_PROXY_TARGET overridden instead. `make dev-up` serves the built UI itself at :8080/dashboard/ and doesn't need this at all.
 	@echo "  Web UI: https://localhost:5173/dashboard/ (self-signed cert — trust it via 'make setup-dev' first)"
+	@echo "  Proxying to $${VITE_PROXY_TARGET:-https://localhost:8080} — start 'make run' with the dev-tls cert set (see .env.example) if that's a plain-HTTP or nonexistent server"
 	cd web && npm run dev
 
 .PHONY: frontend-build
