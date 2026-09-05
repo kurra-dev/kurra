@@ -8,6 +8,40 @@
 # tests *and* is kurra's actual blob store here (KURRA_S3_* below, on the
 # kurra service) — the same shape a real S3 bucket deployment would use;
 # kurra has no local-disk storage backend.
+#
+# x-kurra-common-env is shared between the "kurra" (OSS) and "kurra-ee"
+# (enterprise, make dev-up-ee) services below via YAML merge (<<:) — same
+# database/storage/TLS config either way, since they're the same stack
+# with a different build. kurra-ee's own block only adds what actually
+# differs (KURRA_LICENSE_FILE).
+x-kurra-common-env: &kurra-common-env
+  KURRA_ADDR: ":8080"
+  KURRA_OCI_ADDR: ":8081"
+  KURRA_DATABASE_URL: "postgres://kurra:kurra@postgres:5432/kurra?sslmode=disable"
+  KURRA_TLS_CERT_FILE: "/certs/cert.pem"
+  KURRA_TLS_KEY_FILE: "/certs/key.pem"
+  KURRA_WEB_UI_ENABLED: "true"
+  # /metrics + /debug/pprof/* — no extra infra needed, so on
+  # unconditionally here (unlike tracing below, which needs `make
+  # dev-otel` actually running). See Config.MetricsAddr's doc comment.
+  KURRA_METRICS_ADDR: ":9090"
+  # Blob storage: minio — required, see cmd/kurra/main.go's
+  # cfg.S3Bucket check. host.docker.internal, not the compose service
+  # name "minio": Config.S3Endpoint is the one host used both for
+  # kurra's own direct S3 calls (made from inside this container) *and*
+  # embedded in every presigned URL an OCI blob GET/PUT 307s a real
+  # client to (internal/api/oci.go) — and that client is `docker pull`
+  # itself, whose daemon (Docker Desktop) runs outside the compose
+  # network entirely, same reasoning as cmd/devseed's devUpstreamHost.
+  # minio's port is published below for exactly this reason, same as
+  # the throwaway registry's.
+  KURRA_S3_ENDPOINT: "http://host.docker.internal:9000"
+  KURRA_S3_BUCKET: "kurra-dev" # matches minio-init's `mc mb` below
+  KURRA_S3_REGION: "us-east-1"
+  KURRA_S3_ACCESS_KEY_ID: "kurra"
+  KURRA_S3_SECRET_ACCESS_KEY: "kurra123"
+  KURRA_S3_FORCE_PATH_STYLE: "true" # required for minio
+
 services:
   postgres:
     image: postgres:16
@@ -108,39 +142,64 @@ services:
       - path: ../.env
         required: false
     environment:
-      KURRA_ADDR: ":8080"
-      KURRA_OCI_ADDR: ":8081"
-      KURRA_DATABASE_URL: "postgres://kurra:kurra@postgres:5432/kurra?sslmode=disable"
-      KURRA_TLS_CERT_FILE: "/certs/cert.pem"
-      KURRA_TLS_KEY_FILE: "/certs/key.pem"
-      KURRA_WEB_UI_ENABLED: "true"
-      # /metrics + /debug/pprof/* — no extra infra needed, so on
-      # unconditionally here (unlike tracing below, which needs `make
-      # dev-otel` actually running). See Config.MetricsAddr's doc comment.
-      KURRA_METRICS_ADDR: ":9090"
+      <<: *kurra-common-env
       # Off unless your .env sets KURRA_TRACING_ENABLED=true and
       # KURRA_OTEL_EXPORTER_ENDPOINT=http://jaeger:4318 (container-to-
       # container hostname, not localhost) — see `make dev-otel` and
       # Config.TracingEnabled's doc comment.
-      #
-      # Blob storage: minio — required, see cmd/kurra/main.go's
-      # cfg.S3Bucket check. host.docker.internal, not the compose
-      # service name "minio": Config.S3Endpoint is the one host used
-      # both for kurra's own direct S3 calls (made from inside this
-      # container) *and* embedded in every presigned URL an OCI blob
-      # GET/PUT 307s a real client to (internal/api/oci.go) — and that
-      # client is `docker pull` itself, whose daemon (Docker Desktop)
-      # runs outside the compose network entirely, same reasoning as
-      # cmd/devseed's devUpstreamHost. minio's port is published below
-      # for exactly this reason, same as the throwaway registry's.
-      KURRA_S3_ENDPOINT: "http://host.docker.internal:9000"
-      KURRA_S3_BUCKET: "kurra-dev" # matches minio-init's `mc mb` below
-      KURRA_S3_REGION: "us-east-1"
-      KURRA_S3_ACCESS_KEY_ID: "kurra"
-      KURRA_S3_SECRET_ACCESS_KEY: "kurra123"
-      KURRA_S3_FORCE_PATH_STYLE: "true" # required for minio
     volumes:
       - ./dev-tls:/certs:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      devseed:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+
+  # Enterprise build of the same stack, with a dynamically minted, fully
+  # featured local dev license — `make dev-up-ee`. Not part of default
+  # `make dev-up`/`docker compose up` (the `profiles` key below is what
+  # excludes it), since it needs enterprise/ checked out and produces a
+  # second, separate image. See the licensing design's "Local dev
+  # enterprise stack" section and make/Makefile.enterprise.mk's
+  # license-keypair/license-generate/dev-up-ee targets, which drive the
+  # GO_BUILD_TAGS/GO_LDFLAGS build args and KURRA_LICENSE_FILE below.
+  # Same ports as "kurra" — the two are alternatives, not meant to run
+  # at once.
+  kurra-ee:
+    profiles: ["enterprise"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        # devlicense (only ever combined with enterprise here) compiles
+        # in exactly one extra trust anchor —
+        # enterprise/license/devkey.go, gated on that tag pair alone —
+        # whose public half is this build's own freshly-generated
+        # throwaway keypair (make license-keypair), injected at link
+        # time so no private key material, dev or otherwise, is ever
+        # checked into either repo. No real release build passes
+        # devlicense, so this trust anchor is compiled out of, and
+        # unreachable from, every binary actually shipped to a
+        # customer — see devkey.go's doc for why that's not just a
+        # convention but structurally true.
+        GO_BUILD_TAGS: "enterprise devlicense"
+        GO_LDFLAGS: "-X github.com/kurra-dev/kurra/enterprise/license.devPublicKeyBase64=${KURRA_DEV_LICENSE_PUBLIC_KEY}"
+    image: kurra:dev-ee
+    ports:
+      - "8080:8080"
+      - "8081:8081"
+      - "9090:9090"
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      <<: *kurra-common-env
+      KURRA_LICENSE_FILE: "/dev-license/license"
+    volumes:
+      - ./dev-tls:/certs:ro
+      - ./dev-license:/dev-license:ro
     depends_on:
       postgres:
         condition: service_healthy

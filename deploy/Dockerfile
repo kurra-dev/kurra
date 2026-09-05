@@ -16,7 +16,18 @@ WORKDIR /src
 COPY go.mod ./
 COPY . .
 COPY --from=webbuild /src/web/dist ./web/dist
-RUN CGO_ENABLED=1 go build -o /out/kurra ./cmd/kurra
+# Both empty by default — this is what makes the plain, no-args `docker
+# build`/`docker compose build kurra` path (deploy/docker-compose.dev.yml's
+# "kurra" service, and any real production build) an ordinary OSS build,
+# unchanged from before these args existed. Only
+# docker-compose.dev.yml's "kurra-ee" service (`make dev-up-ee`)
+# overrides them, to `-tags enterprise devlicense` — see
+# the licensing design's "Local dev enterprise stack" section and
+# enterprise/license/devkey.go's doc for why devlicense is safe to build
+# only there and nowhere else.
+ARG GO_BUILD_TAGS=""
+ARG GO_LDFLAGS=""
+RUN CGO_ENABLED=1 go build -tags "${GO_BUILD_TAGS}" -ldflags "${GO_LDFLAGS}" -o /out/kurra ./cmd/kurra
 
 # FROM gcr.io/distroless/static-debian12
 FROM alpine
