@@ -286,24 +286,26 @@ definitions:
     enum:
     - owner
     - auditor
-    - member
+    - viewer
     type: string
     x-enum-varnames:
     - OrgRoleOwner
     - OrgRoleAuditor
-    - OrgRoleMember
+    - OrgRoleViewer
   github_com_kurra-dev_kurra_internal_tenancy.Role:
     enum:
     - admin
     - security_manager
     - member
     - read_only
+    - auditor
     type: string
     x-enum-varnames:
     - RoleAdmin
     - RoleSecurityManager
     - RoleMember
     - RoleReadOnly
+    - RoleAuditor
   github_com_kurra-dev_kurra_internal_tenancy.Tenant:
     properties:
       created_at:

@@ -5003,12 +5003,12 @@
             "enum": [
                 "owner",
                 "auditor",
-                "member"
+                "viewer"
             ],
             "x-enum-varnames": [
                 "OrgRoleOwner",
                 "OrgRoleAuditor",
-                "OrgRoleMember"
+                "OrgRoleViewer"
             ]
         },
         "github_com_kurra-dev_kurra_internal_tenancy.Role": {
@@ -5017,13 +5017,15 @@
                 "admin",
                 "security_manager",
                 "member",
-                "read_only"
+                "read_only",
+                "auditor"
             ],
             "x-enum-varnames": [
                 "RoleAdmin",
                 "RoleSecurityManager",
                 "RoleMember",
-                "RoleReadOnly"
+                "RoleReadOnly",
+                "RoleAuditor"
             ]
         },
         "github_com_kurra-dev_kurra_internal_tenancy.Tenant": {
