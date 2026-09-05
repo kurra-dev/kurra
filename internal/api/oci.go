@@ -21,6 +21,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -869,6 +871,34 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 
 	art := registry.Artifact{Ecosystem: ecosystem, Name: repo, Path: artPath, UpstreamID: upstreamID}
 	principal := PrincipalFrom(c)
+
+	// Checked before this ever reaches the upstream, not after — unlike
+	// the digest-addressed path (ociManifestGetHandler, via
+	// Gateway.FetchWithAdapterAndMode's own checkBlocklist), this
+	// function relays the response to the client live as it's read (see
+	// relayOCIResponse below), so by the time a tag-addressed manifest's
+	// digest is known there is nothing left to refuse — the body's
+	// already gone out. Version is always empty for docker/helm (see
+	// registry.Artifact.Version's doc), so a manual override only ever
+	// exists at this whole-name grain anyway — the same grain
+	// Blocklist.Check resolves to for the digest-addressed path too, and
+	// the reason this can run before repo's content is even known to be
+	// a chart or an image (see recordOCIManifest's doc on ecosystem vs.
+	// resolved). handleFetchError gives this the identical 451 response
+	// (and logging) a blocked digest-addressed fetch already gets.
+	if deps.Blocklist != nil {
+		verdict, err := deps.Blocklist.Check(c.Request.Context(), principal, art)
+		if err != nil {
+			// Same "degrade to allow" posture as cache.checkBlocklist's own
+			// doc: a governance-store hiccup must never turn into "every
+			// tag pull fails."
+			slog.WarnContext(c.Request.Context(), "governance check failed, allowing", "ecosystem", ecosystem, "name", repo, "err", err)
+		} else if verdict.Decision != policy.Allow {
+			handleFetchError(c, art, &cache.ErrArtifactBlocked{Artifact: art, Verdict: verdict})
+			return
+		}
+	}
+
 	cred := deps.Gateway.ResolveCredential(c.Request.Context(), principal, art)
 
 	resp, err := respAdapter.FetchResponse(c.Request.Context(), art, cred)
@@ -910,6 +940,21 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		// this repo's own tag listing would disagree with each other.
 		resolved := recordOCIManifest(ctx, deps, principal.TenantID, upstreamID, ecosystem, repo, digest, body)
 		recordOCITag(ctx, deps, principal.TenantID, upstreamID, resolved, repo, tag, digest, mediaType)
+
+		// Files this exact manifest under its own digest — the same
+		// storage key and catalog row a subsequent digest-addressed GET
+		// (ociManifestGetHandler) would produce, filed under resolved
+		// (not the raw ecosystem param) for the same reason recordOCITag
+		// just above is: everything downstream (the console's package
+		// browser and artifact-detail lookup) keys off resolved, not the
+		// upstream's own label. Without this, a tag-only-resolved
+		// manifest is visible in the tags list and Chart-metadata parsing
+		// (both ociimage/manifesttag-backed) but 404s on
+		// artifacts/lookup — see PopulateFromBytes's doc.
+		manifestArt := registry.Artifact{Ecosystem: resolved, Name: repo, Path: "manifests/" + digest, UpstreamID: upstreamID}
+		if err := deps.Gateway.PopulateFromBytes(ctx, principal, manifestArt, body); err != nil {
+			slog.WarnContext(ctx, "populate tag-resolved manifest failed", "ecosystem", resolved, "name", repo, "digest", digest, "err", err)
+		}
 	}
 }
 

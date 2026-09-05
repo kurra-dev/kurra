@@ -13,8 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -789,6 +793,134 @@ func TestOCILiveProxiedRoutes_RunAuthChallengeAgainstRealUpstream(t *testing.T) 
 	}
 	if digest := manRec.Header().Get("Docker-Content-Digest"); digest != "sha256:cccc" {
 		t.Fatalf("Docker-Content-Digest = %q, want sha256:cccc", digest)
+	}
+}
+
+// fakeOCICatalog combines fakeCatalogReader (artifacts_test.go, same
+// package) with catalog.Recorder, so one fake can back both Deps.Catalog
+// (the admin lookup) and Gateway.Catalog (populate's/PopulateFromBytes's
+// own RecordCache) — letting a test drive a real tag-addressed manifest
+// fetch through NewHostRouter and then verify the resulting catalog row
+// through the real lookupArtifactHandler, not a Gateway-internal
+// assertion.
+type fakeOCICatalog struct {
+	*fakeCatalogReader
+}
+
+func newFakeOCICatalog() *fakeOCICatalog {
+	return &fakeOCICatalog{fakeCatalogReader: &fakeCatalogReader{records: make(map[string]catalog.Record)}}
+}
+
+func (f *fakeOCICatalog) RecordCache(ctx context.Context, tenantID, storageKey string, art registry.Artifact, sizeBytes int64, sha256Hex, sha1Hex, sri string) error {
+	f.records[art.Ecosystem+"/"+art.Name+"/"+art.Version+"/"+art.Path] = catalog.Record{
+		Ecosystem: art.Ecosystem, Name: art.Name, Version: art.Version, Path: art.Path,
+		UpstreamID: art.UpstreamID, SizeBytes: sizeBytes, SHA256: sha256Hex, SHA1: sha1Hex, SRI: sri,
+	}
+	return nil
+}
+
+func (f *fakeOCICatalog) RecordAccess(ctx context.Context, storageKey string) error { return nil }
+
+var _ catalog.Recorder = (*fakeOCICatalog)(nil)
+
+// TestOCIProxyGetAuthenticated_BlocklistDeniesBeforeReachingUpstream is
+// the enforcement half of the tag-addressed-manifest gap: a tag-
+// addressed request relays the upstream response live (see
+// ociProxyGetAuthenticated's doc), so it must refuse a blacklisted/
+// isolated artifact before ever contacting upstream, not after — there's
+// no "after" to refuse from once the body's already gone out. Backs the
+// product answer to "does Isolate/Blacklist actually stop a real
+// docker/helm pull": for a tag-addressed pull, yes, and only because
+// this check runs first.
+func TestOCIProxyGetAuthenticated_BlocklistDeniesBeforeReachingUpstream(t *testing.T) {
+	var upstreamHits int
+	upstreamSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamHits++
+		w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
+		w.Header().Set("Docker-Content-Digest", "sha256:cccc")
+		w.Write([]byte(`{"schemaVersion":2}`))
+	}))
+	defer upstreamSrv.Close()
+
+	deps, upstreams, _ := newOCITestDeps(t)
+	deps.Blocklist = &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"flagged by an admin"}}}
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{
+		TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(upstreamSrv.URL, "http://"),
+	}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnavailableForLegalReasons {
+		t.Fatalf("status = %d, want 451 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if upstreamHits != 0 {
+		t.Fatalf("expected upstream never contacted once Blocklist denied it, got %d hits", upstreamHits)
+	}
+}
+
+// TestOCIProxyGetAuthenticated_TagAddressedManifestPopulatesCatalog is
+// the regression test for the actual bug report this fixes: a Helm
+// chart's (or any tag-only-resolved OCI artifact's) package-detail page
+// had no Governance section because artifacts/lookup 404ed for it —
+// ociProxyGetAuthenticated's tag-resolution branch recorded the tag/
+// manifest-tag store rows but never wrote a catalog row at all. Drives a
+// real tag-addressed manifest GET through NewHostRouter, then calls the
+// real lookupArtifactHandler the console's artifact-detail page actually
+// hits, exactly the way a browser would after the pull.
+func TestOCIProxyGetAuthenticated_TagAddressedManifestPopulatesCatalog(t *testing.T) {
+	manifestBody := `{"schemaVersion":2}`
+	upstreamSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/library/alpine/manifests/latest":
+			w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
+			w.Header().Set("Docker-Content-Digest", "sha256:cccc")
+			w.Write([]byte(manifestBody))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstreamSrv.Close()
+
+	deps, upstreams, _ := newOCITestDeps(t)
+	fakeCatalog := newFakeOCICatalog()
+	deps.Catalog = fakeCatalog
+	deps.Gateway.Catalog = fakeCatalog
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{
+		TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(upstreamSrv.URL, "http://"),
+	}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("tag-addressed manifest status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+
+	// Same lookup the console's package-detail page (artifact.lookup)
+	// issues, addressed at the digest the tag just resolved to — the
+	// exact field the frontend's default version-selector picks (see
+	// package-detail.tsx's applySelection/manifestPathPrefix).
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?ecosystem=docker&name=library%2Falpine&path=manifests%2Fsha256%3Acccc", nil)
+	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+	lookupArtifactHandler(deps)(c)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("artifacts/lookup status = %d, want 200 (body: %s) — the catalog row this needs was never written", w.Code, w.Body.String())
+	}
+	wantSHA256 := sha256.Sum256([]byte(manifestBody))
+	if got := hex.EncodeToString(wantSHA256[:]); !strings.Contains(w.Body.String(), got) {
+		t.Fatalf("artifacts/lookup body = %s, want it to carry sha256 %s of the manifest just fetched", w.Body.String(), got)
 	}
 }
 

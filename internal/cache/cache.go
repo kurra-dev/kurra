@@ -5,6 +5,7 @@
 package cache
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha1" //nolint:gosec // legacy checksum display alongside sha256/sri, not used for anything security-sensitive — see enterprise/npmpublish's identical justification
 	"crypto/sha256"
@@ -481,6 +482,66 @@ func (g *Gateway) populate(callerSpanCtx trace.SpanContext, store storage.Store,
 		sha256Hex := hex.EncodeToString(h256.Sum(nil))
 		sha1Hex := hex.EncodeToString(h1.Sum(nil))
 		sri := "sha512-" + base64.StdEncoding.EncodeToString(h512.Sum(nil))
+		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, art, size, sha256Hex, sha1Hex, sri); err != nil {
+			recordBestEffortError(ctx, err)
+		}
+	}
+	return nil
+}
+
+// PopulateFromBytes is populate's tail (store, hash, RecordCache) for a
+// caller that already has art's full body in hand rather than an
+// io.Reader to fetch from an adapter — the only caller today is
+// internal/api's ociProxyGetAuthenticated, for its tag-addressed
+// manifest branch. A tag-addressed OCI/Helm manifest has to be relayed
+// to the client live as it's read from upstream, since the digest it
+// resolves to (and therefore whether it's even cacheable, or blocked)
+// isn't known until the body has already arrived — see that function's
+// doc — so it can't go through Fetch/FetchWithMode the way every
+// digest-addressed manifest and every blob already does. Without this,
+// a tag-only-resolved manifest never gets a catalog row at all, which
+// silently starves everything keyed on one: the console's artifact
+// detail lookup (checksums, Download, Governance, Vulnerabilities/
+// Attestations placeholders) 404s for it even though the manifest is
+// sitting right there in storage under its own digest.
+//
+// Idempotent — a no-op once key already exists, since a concurrent
+// digest-addressed fetch of the very same manifest (or a second tag
+// pointing at it) may have already populated it; re-hashing and
+// re-writing an identical blob would be redundant work, not a
+// correctness fix. Same graceful-degradation posture as populate's own
+// Catalog.RecordCache call: a Catalog error here is recorded on the
+// span, never returned to the caller, since a bookkeeping failure must
+// never turn an already-relayed-to-the-client response into a visible
+// error somewhere else. Does not itself check Blocklist — by the time
+// body is in hand it has already been streamed to the client, so
+// there's nothing left to refuse; the caller checks Blocklist before
+// ever requesting it (see ociProxyGetAuthenticated).
+func (g *Gateway) PopulateFromBytes(ctx context.Context, principal auth.Principal, art registry.Artifact, body []byte) error {
+	store := g.storageFor(ctx, principal.TenantID)
+	key := storageKey(principal, art)
+
+	exists, err := store.Exists(ctx, key)
+	if err != nil {
+		return fmt.Errorf("cache: check storage: %w", err)
+	}
+	if exists {
+		return nil
+	}
+
+	size, err := store.Put(ctx, key, bytes.NewReader(body))
+	if err != nil {
+		_ = store.Delete(ctx, key) // best-effort: don't leave a truncated entry behind, masquerading as a valid hit
+		return fmt.Errorf("cache: write storage: %w", err)
+	}
+
+	if g.Catalog != nil {
+		sum256 := sha256.Sum256(body)
+		sum1 := sha1.Sum(body) //nolint:gosec // same posture as populate's own sha1 use above — checksum display parity, not a security boundary
+		sum512 := sha512.Sum512(body)
+		sha256Hex := hex.EncodeToString(sum256[:])
+		sha1Hex := hex.EncodeToString(sum1[:])
+		sri := "sha512-" + base64.StdEncoding.EncodeToString(sum512[:])
 		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, art, size, sha256Hex, sha1Hex, sri); err != nil {
 			recordBestEffortError(ctx, err)
 		}

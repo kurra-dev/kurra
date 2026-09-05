@@ -1,0 +1,164 @@
+package cache
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"sync"
+	"testing"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
+)
+
+// fakeCatalogRecorder is a minimal catalog.Recorder for exercising
+// Gateway.Catalog call sites (populate/PopulateFromBytes) without a real
+// database — records every RecordCache call for tests to inspect.
+type fakeCatalogRecorder struct {
+	mu      sync.Mutex
+	calls   int
+	tenant  string
+	key     string
+	art     registry.Artifact
+	size    int64
+	sha256  string
+	sha1    string
+	sri     string
+	recErr  error
+	accessN int
+}
+
+func (f *fakeCatalogRecorder) RecordCache(ctx context.Context, tenantID, storageKey string, art registry.Artifact, sizeBytes int64, sha256, sha1, sri string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	f.tenant, f.key, f.art, f.size, f.sha256, f.sha1, f.sri = tenantID, storageKey, art, sizeBytes, sha256, sha1, sri
+	return f.recErr
+}
+
+func (f *fakeCatalogRecorder) RecordAccess(ctx context.Context, storageKey string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.accessN++
+	return nil
+}
+
+func TestGatewayPopulateFromBytes_WritesStorageAndCatalog(t *testing.T) {
+	store := memstore.New()
+	gw := New(registry.NewManager(), store)
+	recorder := &fakeCatalogRecorder{}
+	gw.Catalog = recorder
+
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "helm", Name: "charts/nginx", Path: "manifests/sha256:aaaa"}
+	body := []byte("manifest-json-bytes")
+
+	if err := gw.PopulateFromBytes(context.Background(), principal, art, body); err != nil {
+		t.Fatalf("PopulateFromBytes: %v", err)
+	}
+
+	rc, err := store.Get(context.Background(), storageKey(principal, art))
+	if err != nil {
+		t.Fatalf("store.Get: %v", err)
+	}
+	defer rc.Close()
+	got, _ := io.ReadAll(rc)
+	if string(got) != string(body) {
+		t.Fatalf("stored body = %q, want %q", got, body)
+	}
+
+	if recorder.calls != 1 {
+		t.Fatalf("expected 1 RecordCache call, got %d", recorder.calls)
+	}
+	if recorder.tenant != "t1" || recorder.art != art || recorder.size != int64(len(body)) {
+		t.Fatalf("unexpected RecordCache args: tenant=%q art=%+v size=%d", recorder.tenant, recorder.art, recorder.size)
+	}
+	wantSHA256 := sha256.Sum256(body)
+	if recorder.sha256 != hex.EncodeToString(wantSHA256[:]) {
+		t.Fatalf("sha256 = %q, want %q", recorder.sha256, hex.EncodeToString(wantSHA256[:]))
+	}
+}
+
+// Regression test: this is exactly the gap that left tag-resolved
+// docker/helm manifests with no catalog row at all — see
+// internal/api.ociProxyGetAuthenticated's doc.
+func TestGatewayPopulateFromBytes_IdempotentWhenAlreadyPopulated(t *testing.T) {
+	store := memstore.New()
+	gw := New(registry.NewManager(), store)
+	recorder := &fakeCatalogRecorder{}
+	gw.Catalog = recorder
+
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/nginx", Path: "manifests/sha256:aaaa"}
+
+	if err := gw.PopulateFromBytes(context.Background(), principal, art, []byte("first")); err != nil {
+		t.Fatalf("first PopulateFromBytes: %v", err)
+	}
+	// A second call for the same key (e.g. a second tag pointing at the
+	// same digest, or a race with a concurrent digest-addressed fetch)
+	// must not re-write storage or double-record the catalog.
+	if err := gw.PopulateFromBytes(context.Background(), principal, art, []byte("second")); err != nil {
+		t.Fatalf("second PopulateFromBytes: %v", err)
+	}
+
+	if recorder.calls != 1 {
+		t.Fatalf("expected exactly 1 RecordCache call across both, got %d", recorder.calls)
+	}
+	rc, err := store.Get(context.Background(), storageKey(principal, art))
+	if err != nil {
+		t.Fatalf("store.Get: %v", err)
+	}
+	defer rc.Close()
+	got, _ := io.ReadAll(rc)
+	if string(got) != "first" {
+		t.Fatalf("stored body = %q, want the original %q (second call must be a no-op)", got, "first")
+	}
+}
+
+func TestGatewayPopulateFromBytes_NilCatalogStillWritesStorage(t *testing.T) {
+	store := memstore.New()
+	gw := New(registry.NewManager(), store) // Catalog left nil — OSS default
+
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "helm", Name: "charts/nginx", Path: "manifests/sha256:bbbb"}
+
+	if err := gw.PopulateFromBytes(context.Background(), principal, art, []byte("chart-manifest")); err != nil {
+		t.Fatalf("PopulateFromBytes: %v", err)
+	}
+	rc, err := store.Get(context.Background(), storageKey(principal, art))
+	if err != nil {
+		t.Fatalf("store.Get: %v", err)
+	}
+	rc.Close()
+}
+
+// A Catalog.RecordCache failure must never surface as a PopulateFromBytes
+// error — same graceful-degradation posture as populate's own
+// RecordCache call (recordBestEffortError, not a returned error): the
+// body is already relayed to the client by the time the caller
+// (ociProxyGetAuthenticated) even reaches this, so failing here would
+// have nothing left to undo, only a bookkeeping gap to note.
+func TestGatewayPopulateFromBytes_CatalogErrorDoesNotFailThePopulate(t *testing.T) {
+	store := memstore.New()
+	gw := New(registry.NewManager(), store)
+	recorder := &fakeCatalogRecorder{recErr: errors.New("db unavailable")}
+	gw.Catalog = recorder
+
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/nginx", Path: "manifests/sha256:cccc"}
+
+	if err := gw.PopulateFromBytes(context.Background(), principal, art, []byte("manifest")); err != nil {
+		t.Fatalf("PopulateFromBytes: %v, want nil despite Catalog.RecordCache failing", err)
+	}
+	if recorder.calls != 1 {
+		t.Fatalf("expected RecordCache to still have been attempted once, got %d", recorder.calls)
+	}
+	rc, err := store.Get(context.Background(), storageKey(principal, art))
+	if err != nil {
+		t.Fatalf("store.Get: %v, want the storage write to have succeeded regardless", err)
+	}
+	rc.Close()
+}

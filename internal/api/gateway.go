@@ -73,7 +73,7 @@ func handleFetchError(c *gin.Context, art registry.Artifact, err error) bool {
 	var blocked *cache.ErrArtifactBlocked
 	if errors.As(err, &blocked) {
 		slog.WarnContext(c.Request.Context(), "artifact blocked by policy", "ecosystem", art.Ecosystem, "name", art.Name, "decision", blocked.Verdict.Decision, "reasons", blocked.Verdict.Reasons)
-		c.String(http.StatusForbidden, blocked.Error())
+		c.String(http.StatusUnavailableForLegalReasons, blocked.Error())
 		return false
 	}
 	var quotaErr *cache.ErrUpstreamQuotaExhausted
