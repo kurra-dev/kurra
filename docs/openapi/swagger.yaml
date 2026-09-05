@@ -570,6 +570,8 @@ definitions:
     properties:
       advanced_rbac:
         type: boolean
+      artifact_governance:
+        type: boolean
       max_tenants:
         type: integer
       max_upstreams:
@@ -1263,10 +1265,10 @@ paths:
       - admin
   /api/v1/tenants/{tenant_id}/artifacts/governance:
     delete:
-      description: Requires RoleAdmin on tenant_id. ecosystem/name/version are query
-        parameters — see lookupArtifactHandler's identical reasoning in the kurra
-        repo for why (names/paths can contain "/"). version omitted clears the whole-name
-        override, not any version-specific one underneath it.
+      description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id. ecosystem/name/version
+        are query parameters — see lookupArtifactHandler's identical reasoning in
+        the kurra repo for why (names/paths can contain "/"). version omitted clears
+        the whole-name override, not any version-specific one underneath it.
       parameters:
       - description: Tenant ID
         in: path
@@ -1305,7 +1307,7 @@ paths:
       - admin
       - enterprise
     get:
-      description: Requires RoleAdmin on tenant_id.
+      description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id.
       parameters:
       - description: Tenant ID
         in: path
@@ -1333,9 +1335,9 @@ paths:
       - admin
       - enterprise
     post:
-      description: Requires RoleAdmin on tenant_id. decision is "block" (blacklist
-        — permanent deny) or "quarantine" (isolate — deny pending review); re-setting
-        an existing override replaces it.
+      description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id. decision
+        is "block" (blacklist — permanent deny) or "quarantine" (isolate — deny pending
+        review); re-setting an existing override replaces it.
       parameters:
       - description: Tenant ID
         in: path

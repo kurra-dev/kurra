@@ -579,17 +579,19 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // (defer to the organization/tenant row's own configured value — see
 // entitlement.Limits' doc) and every feature is false.
 type entitlementsResponse struct {
-	MaxTenants   int  `json:"max_tenants"`
-	MaxUpstreams int  `json:"max_upstreams"`
-	SSO          bool `json:"sso"`
-	AdvancedRBAC bool `json:"advanced_rbac"`
-	SBOM         bool `json:"sbom"`
+	MaxTenants         int  `json:"max_tenants"`
+	MaxUpstreams       int  `json:"max_upstreams"`
+	SSO                bool `json:"sso"`
+	AdvancedRBAC       bool `json:"advanced_rbac"`
+	SBOM               bool `json:"sbom"`
+	ArtifactGovernance bool `json:"artifact_governance"`
 }
 
 // getEntitlementsHandler returns what organizationID is currently
 // licensed for — what drives the web console's locked/upsell rendering
-// on the Org RBAC and SSO panels (see OrgAccessChecker's doc and
-// the functional design §3.5's "licensed" toggle).
+// on the Org RBAC, SSO, and package-detail/Governance panels (see
+// OrgAccessChecker's doc and the functional design §3.5's "licensed"
+// toggle).
 //
 // @Summary		Get an organization's entitlements
 // @Description	Requires RoleReadOnly on org_id.
@@ -637,6 +639,13 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			resp.SBOM = sbom
+
+			artifactGovernance, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureArtifactGovernance)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.ArtifactGovernance = artifactGovernance
 		}
 		c.JSON(http.StatusOK, resp)
 	}

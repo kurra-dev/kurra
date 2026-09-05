@@ -1926,7 +1926,43 @@ export function PackageDetail({
                 </Button>
               </div>
             ) : (
-              <div className="mt-3">
+              <div className="mt-3 flex flex-wrap gap-2">
+                {/* Isolated stays reversible/reviewable — Escalate turns a
+                    pending quarantine into a permanent blacklist once
+                    review confirms it's bad. A blacklisted artifact only
+                    ever offers Clear (undoing a mistaken call), since
+                    Block is already the permanent decision. See
+                    screens/governance.tsx, the tenant-wide version of
+                    this same pair of actions. */}
+                {a.governance.decision === "quarantine" && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={setOverride.isPending}
+                    onClick={() =>
+                      setOverride.mutate(
+                        {
+                          ecosystem: params.ecosystem,
+                          name: params.name,
+                          version: selected.version,
+                          decision: "block",
+                          // Carries the original isolate reason forward
+                          // rather than the (empty, not rendered in this
+                          // branch) reason input — applyDecision's reason
+                          // state is for the initial set only.
+                          reason: a.governance.reasons?.join("; ") ?? "",
+                        },
+                        {
+                          onSuccess: () => toast.success("Artifact escalated to blacklist"),
+                          onError: (err) =>
+                            toast.error(`Couldn't escalate: ${(err as Error).message}`),
+                        },
+                      )
+                    }
+                  >
+                    Escalate to blacklist
+                  </Button>
+                )}
                 <ConfirmDeleteDialog
                   trigger={
                     <Button variant="outline" size="sm">

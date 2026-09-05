@@ -455,6 +455,13 @@ export const api = {
         `/api/v1/tenants/${tenantID}/artifacts/governance?${q.toString()}`,
       );
     },
+    // Backs the Governance queue screen (screens/governance.tsx) — every
+    // override for the tenant, not scoped to one artifact.
+    listArtifactGovernance: (tenantID: string) =>
+      request<{ data: GovernanceOverride[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/artifacts/governance`,
+      ).then(unwrap),
   },
 
   organizations: {

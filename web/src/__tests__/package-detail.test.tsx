@@ -235,6 +235,48 @@ describe("PackageDetail", () => {
       expect(screen.getByText("Clear override")).toBeInTheDocument();
     });
     expect(screen.getByText(/known malicious/)).toBeInTheDocument();
+    // Block is already the permanent decision — no Escalate action for it.
+    expect(screen.queryByText("Escalate to blacklist")).not.toBeInTheDocument();
+  });
+
+  it("shows an Escalate to blacklist action, alongside Clear override, when the artifact is quarantined", async () => {
+    stubFetch(
+      { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true },
+      { artifact: { ...artifactBody, governance: { decision: "quarantine", reasons: ["flagged for review"] } } },
+    );
+
+    renderWithProviders(<PackageDetail params={params} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Escalate to blacklist")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Clear override")).toBeInTheDocument();
+  });
+
+  it("Escalate to blacklist re-sets the override to block, carrying the existing reason forward", async () => {
+    stubFetch(
+      { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true },
+      { artifact: { ...artifactBody, governance: { decision: "quarantine", reasons: ["flagged for review"] } } },
+    );
+
+    renderWithProviders(<PackageDetail params={params} />);
+    await waitFor(() => {
+      expect(screen.getByText("Escalate to blacklist")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText("Escalate to blacklist"));
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith("Artifact escalated to blacklist");
+    });
+    const postCall = (fetch as ReturnType<typeof vi.fn>).mock.calls.find(
+      (call) => (call[1] as RequestInit | undefined)?.method === "POST",
+    );
+    expect(postCall).toBeTruthy();
+    expect(JSON.parse(postCall![1].body as string)).toMatchObject({
+      decision: "block",
+      reason: "flagged for review",
+    });
   });
 
   it("defaults the version selector to the most-recently-cached version when the URL names none, and reports the change", async () => {

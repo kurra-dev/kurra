@@ -700,7 +700,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id.",
+                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -744,7 +744,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. decision is \"block\" (blacklist — permanent deny) or \"quarantine\" (isolate — deny pending review); re-setting an existing override replaces it.",
+                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. decision is \"block\" (blacklist — permanent deny) or \"quarantine\" (isolate — deny pending review); re-setting an existing override replaces it.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -801,7 +801,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. ecosystem/name/version are query parameters — see lookupArtifactHandler's identical reasoning in the kurra repo for why (names/paths can contain \"/\"). version omitted clears the whole-name override, not any version-specific one underneath it.",
+                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. ecosystem/name/version are query parameters — see lookupArtifactHandler's identical reasoning in the kurra repo for why (names/paths can contain \"/\"). version omitted clears the whole-name override, not any version-specific one underneath it.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -5395,6 +5395,9 @@
             "type": "object",
             "properties": {
                 "advanced_rbac": {
+                    "type": "boolean"
+                },
+                "artifact_governance": {
                     "type": "boolean"
                 },
                 "max_tenants": {

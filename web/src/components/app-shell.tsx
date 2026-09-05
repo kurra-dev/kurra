@@ -107,6 +107,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             {item.label}
           </Link>
         ))}
+        {(me.role === "admin" || me.role === "security_manager") && (
+          <Link
+            to="/governance"
+            onClick={() => setNavOpen(false)}
+            className={navLinkClass}
+            activeProps={{ className: navLinkActiveClass }}
+          >
+            Governance
+          </Link>
+        )}
         {me.role === "admin" && (
           <Link
             to="/org"

@@ -1,0 +1,206 @@
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { screen, within, waitFor, fireEvent } from "@testing-library/react";
+
+import { Governance } from "@/screens/governance";
+import { renderWithProviders } from "@/test/render";
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+      <a href={to}>{children}</a>
+    ),
+  };
+});
+
+const overrides = [
+  {
+    ecosystem: "npm",
+    name: "left-pad",
+    version: "1.3.0",
+    decision: "quarantine",
+    reason: "flagged for review",
+    set_by: "u1",
+    set_at: "2026-09-01T00:00:00Z",
+  },
+  {
+    ecosystem: "pypi",
+    name: "evil-pkg",
+    decision: "block",
+    reason: "known malicious",
+    set_by: "u2",
+    set_at: "2026-08-01T00:00:00Z",
+  },
+];
+
+function jsonResponse(body: unknown) {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function stubFetch(entitlements: Record<string, unknown>, data = overrides) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation((input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/entitlements"))
+        return Promise.resolve(jsonResponse(entitlements));
+      if (url.includes("/artifacts/governance")) {
+        if (init?.method === "DELETE" || init?.method === "POST") {
+          return Promise.resolve(jsonResponse({}));
+        }
+        return Promise.resolve(jsonResponse({ data }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    }),
+  );
+}
+
+describe("Governance", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    toast.success.mockClear();
+    toast.error.mockClear();
+  });
+
+  it("locks the panel when artifact_governance isn't entitled", async () => {
+    stubFetch({
+      max_tenants: 0,
+      max_upstreams: 0,
+      sso: false,
+      advanced_rbac: false,
+      artifact_governance: false,
+    });
+
+    renderWithProviders(<Governance />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Enterprise feature\./)).toBeInTheDocument();
+    });
+  });
+
+  it("defaults to the Isolated tab and lists quarantined artifacts", async () => {
+    stubFetch({
+      max_tenants: 0,
+      max_upstreams: 0,
+      sso: false,
+      advanced_rbac: false,
+      artifact_governance: true,
+    });
+
+    renderWithProviders(<Governance />);
+
+    await waitFor(() => {
+      expect(screen.getByText("left-pad")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("evil-pkg")).not.toBeInTheDocument();
+    expect(screen.getByText("Escalate")).toBeInTheDocument();
+  });
+
+  it("switches to the Blacklisted tab", async () => {
+    stubFetch({
+      max_tenants: 0,
+      max_upstreams: 0,
+      sso: false,
+      advanced_rbac: false,
+      artifact_governance: true,
+    });
+
+    renderWithProviders(<Governance />);
+    await waitFor(() => {
+      expect(screen.getByText("left-pad")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: /Blacklisted/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText("evil-pkg")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("left-pad")).not.toBeInTheDocument();
+    // Blacklisted rows have no Escalate action — Block is already permanent.
+    expect(screen.queryByText("Escalate")).not.toBeInTheDocument();
+  });
+
+  it("shows the empty state for a tab with nothing in it", async () => {
+    stubFetch(
+      {
+        max_tenants: 0,
+        max_upstreams: 0,
+        sso: false,
+        advanced_rbac: false,
+        artifact_governance: true,
+      },
+      [],
+    );
+
+    renderWithProviders(<Governance />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Nothing isolated")).toBeInTheDocument();
+    });
+  });
+
+  it("Escalate re-sets the override to block", async () => {
+    stubFetch({
+      max_tenants: 0,
+      max_upstreams: 0,
+      sso: false,
+      advanced_rbac: false,
+      artifact_governance: true,
+    });
+
+    renderWithProviders(<Governance />);
+    await waitFor(() => {
+      expect(screen.getByText("left-pad")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText("Escalate"));
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith(
+        "left-pad escalated to blacklist",
+      );
+    });
+    const postCall = (fetch as ReturnType<typeof vi.fn>).mock.calls.find(
+      (call) => (call[1] as RequestInit | undefined)?.method === "POST",
+    );
+    expect(postCall).toBeTruthy();
+    expect(JSON.parse(postCall![1].body as string)).toMatchObject({
+      ecosystem: "npm",
+      name: "left-pad",
+      decision: "block",
+    });
+  });
+
+  it("Release clears the override after confirmation", async () => {
+    stubFetch({
+      max_tenants: 0,
+      max_upstreams: 0,
+      sso: false,
+      advanced_rbac: false,
+      artifact_governance: true,
+    });
+
+    renderWithProviders(<Governance />);
+    await waitFor(() => {
+      expect(screen.getByText("left-pad")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Release" }));
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Release" }));
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith(
+        "left-pad released back to allow",
+      );
+    });
+  });
+});

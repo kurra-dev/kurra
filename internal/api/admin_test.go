@@ -29,9 +29,13 @@ func adminJSONBody(v any) *bytes.Reader {
 
 // fakeEntitlementChecker is a minimal entitlement.Checker for exercising
 // the MaxTenants/MaxUpstreams override call sites without a real license.
+// features is nil-safe (a nil map reports every feature false), matching
+// entitlement.Static{}'s own always-false posture when a test doesn't
+// care about feature gating specifically.
 type fakeEntitlementChecker struct {
-	limits entitlement.Limits
-	err    error
+	limits   entitlement.Limits
+	features map[entitlement.Feature]bool
+	err      error
 }
 
 func (f *fakeEntitlementChecker) LimitsFor(ctx context.Context, organizationID string) (entitlement.Limits, error) {
@@ -39,7 +43,7 @@ func (f *fakeEntitlementChecker) LimitsFor(ctx context.Context, organizationID s
 }
 
 func (f *fakeEntitlementChecker) HasFeature(ctx context.Context, organizationID string, feature entitlement.Feature) (bool, error) {
-	return false, nil
+	return f.features[feature], nil
 }
 
 // fakeAdminOrgStore is a minimal org.Store backing createOrgTenantHandler's
@@ -600,6 +604,39 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		}
 		if got.SSO || got.AdvancedRBAC || got.MaxTenants != 0 || got.MaxUpstreams != 0 {
 			t.Fatalf("got %+v, want every field zero/false under a Static-shaped checker", got)
+		}
+	})
+
+	// Regression test: entitlementsResponse never carried an
+	// artifact_governance field at all, so the console's Governance
+	// panels (screens/package-detail.tsx, screens/governance.tsx) showed
+	// locked/upsell state no matter what a license actually granted —
+	// entitlements.data?.artifact_governance was always undefined.
+	t.Run("reports artifact_governance when the license grants it", func(t *testing.T) {
+		deps := Deps{Entitlement: &fakeEntitlementChecker{
+			features: map[entitlement.Feature]bool{entitlement.FeatureArtifactGovernance: true},
+		}}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
+		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReadOnly})
+
+		getEntitlementsHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got entitlementsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if !got.ArtifactGovernance {
+			t.Fatalf("got %+v, want ArtifactGovernance true", got)
+		}
+		if got.SSO || got.AdvancedRBAC || got.SBOM {
+			t.Fatalf("got %+v, want every other feature still false", got)
 		}
 	})
 
