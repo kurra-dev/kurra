@@ -53,8 +53,8 @@ var (
 // static `credentials` blocks in .terraformrc send. Confirmed live against
 // a real `terraform init` for the routes it guards; the two archive routes
 // deliberately don't use it — see terraformProviderArchiveHandler's doc.
-func withTerraformAuth(tokens auth.TokenStore) gin.HandlerFunc {
-	return withToken(tokens, bearerToken)
+func withTerraformAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
+	return withToken(tokens, resolver, bearerToken)
 }
 
 // terraformDiscoveryHandler serves /.well-known/terraform.json, pointing

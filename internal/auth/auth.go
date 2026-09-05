@@ -35,6 +35,17 @@ type Principal struct {
 	// rather than the user, since a service-account token often has no
 	// UserID at all.
 	TokenID string
+	// Permissions is this principal's resolved permission set — see
+	// the RBAC model review (Phase 2). nil means it was
+	// never resolved (no rbac permission resolver wired into the with*Auth
+	// path that authenticated this principal); non-nil, even if empty,
+	// means a resolver actually ran. internal/api's HasPermission treats
+	// these two states differently — see its doc for why that distinction
+	// matters during the roll-out. Role above remains authoritative for
+	// display purposes (audit logs, the /me response) and for every
+	// existing RequireRole/RequireAdminRole check, which this field
+	// doesn't replace.
+	Permissions map[string]struct{}
 }
 
 // Token is an issued API token. Plaintext is only ever populated by

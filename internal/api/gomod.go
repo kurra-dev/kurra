@@ -22,8 +22,8 @@ var gomodUpstream = "https://proxy.golang.org"
 // rejects a URL-embedded user:pass outright, and cmd/go/internal/auth.
 // AddCredentials panics if the scheme isn't https). Bearer only actually
 // reaches `go` once kurra sits behind TLS.
-func withGoAuth(tokens auth.TokenStore) gin.HandlerFunc {
-	return withToken(tokens, bearerToken)
+func withGoAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
+	return withToken(tokens, resolver, bearerToken)
 }
 
 // goModHandler serves the GOPROXY protocol under one catch-all route —

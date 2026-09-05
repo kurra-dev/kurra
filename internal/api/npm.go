@@ -24,8 +24,8 @@ const npmUpstream = "https://registry.npmjs.org"
 const npmUpstreamSettingsKey = "npm_upstream_url"
 
 // withNpmAuth requires a bearer token — npm's own _authToken convention.
-func withNpmAuth(tokens auth.TokenStore) gin.HandlerFunc {
-	return withToken(tokens, bearerToken)
+func withNpmAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
+	return withToken(tokens, resolver, bearerToken)
 }
 
 // npmHandler serves the npm registry protocol's read side. See

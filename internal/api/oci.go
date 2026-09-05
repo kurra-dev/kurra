@@ -45,7 +45,7 @@ import (
 // why. kurra's own *upstream* fetch is still always anonymous
 // regardless — see internal/registry/oci's Fetch doc comment for that
 // separate, still real limitation.
-func WithOCIAuth(tokens auth.TokenStore) gin.HandlerFunc {
+func WithOCIAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, ok := bearerToken(c.Request)
 		if !ok || token == "" {
@@ -65,6 +65,7 @@ func WithOCIAuth(tokens auth.TokenStore) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+		resolvePrincipalPermissions(c.Request.Context(), resolver, &principal)
 		setPrincipal(c, principal)
 		c.Next()
 	}
@@ -223,7 +224,7 @@ func ociEngine(deps Deps, up upstream.Upstream) *gin.Engine {
 	// Same chain/ordering as the main engine (router.go's NewRouter) — OCI-
 	// mirrored traffic gets traced/logged the same way as everything else.
 	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery())
-	engine.Any("/*rest", WithOCIAuth(deps.Tokens), RequireHostTenant(up.TenantID), RequireUpstreamAccess(deps, up.ID), TenantRateLimit(deps), ociMirrorHandler(up.ID, up.Ecosystem, up.UpstreamHost, deps))
+	engine.Any("/*rest", WithOCIAuth(deps.Tokens, deps.PermissionResolver), RequireHostTenant(up.TenantID), RequireUpstreamAccess(deps, up.ID), TenantRateLimit(deps), ociMirrorHandler(up.ID, up.Ecosystem, up.UpstreamHost, deps))
 	return engine
 }
 
@@ -395,9 +396,20 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 // RequireRole's middleware form, since this file's single wildcard route
 // can't apply different middleware per HTTP method the way router.go's
 // per-route registrations can.
+//
+// Checks both roleRank and HasPermission(principal, "oci:push") — not a
+// replacement of the roleRank check, chained after it, same "run old and
+// new mechanisms side by side" posture as every migrated router.go call
+// site (see RequireAdminPermission's doc and
+// the RBAC model review's Phase 2).
 func OCIRequirePush(c *gin.Context) bool {
-	if roleRank[PrincipalFrom(c).Role] < roleRank[tenancy.RoleMember] {
+	principal := PrincipalFrom(c)
+	if roleRank[principal.Role] < roleRank[tenancy.RoleMember] {
 		c.String(http.StatusForbidden, "read-only token cannot push")
+		return false
+	}
+	if !HasPermission(principal, "oci:push") {
+		c.String(http.StatusForbidden, "insufficient permission")
 		return false
 	}
 	return true

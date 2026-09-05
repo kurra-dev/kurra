@@ -19,8 +19,8 @@ const (
 
 // withNugetAuth requires a bearer token — how `dotnet`/`nuget` clients send
 // an API key via the Authorization header.
-func withNugetAuth(tokens auth.TokenStore) gin.HandlerFunc {
-	return withToken(tokens, bearerToken)
+func withNugetAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
+	return withToken(tokens, resolver, bearerToken)
 }
 
 // nugetIndexHandler proxies NuGet's v3 service index, rewriting only the

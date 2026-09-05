@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -16,6 +17,36 @@ import (
 	"github.com/kurra-dev/kurra/internal/upstream"
 	_ "github.com/kurra-dev/kurra/internal/usage" // for swag's @Success usage.Counters annotation only
 )
+
+// validateRoleName resolves a `role` request field against deps.RBAC's
+// system roles, returning the equivalent tenancy.Role and true when it
+// names one — see the RBAC model review's "Admin API
+// compatibility note": createTokenHandler/putTenantUserRoleHandler keep
+// accepting a role *name* exactly as before (not a role_id), now
+// validated against the roles table instead of a hardcoded switch,
+// leaving room for Phase 4 to add role_id-based custom-role selection
+// later without removing this name-based path.
+//
+// Falls back to the original hardcoded four-role check when deps.RBAC is
+// nil (most existing tests, and any deployment that hasn't wired one) —
+// extended here to also accept "auditor", the one role name this
+// redesign adds, so the fallback path doesn't regress behind the
+// RBAC-backed one.
+func validateRoleName(ctx context.Context, deps Deps, roleName string) (tenancy.Role, bool) {
+	if deps.RBAC != nil {
+		if _, err := deps.RBAC.GetSystemRoleByName(ctx, roleName); err != nil {
+			return "", false
+		}
+		return tenancy.Role(roleName), true
+	}
+	role := tenancy.Role(roleName)
+	switch role {
+	case tenancy.RoleAdmin, tenancy.RoleSecurityManager, tenancy.RoleMember, tenancy.RoleReadOnly, tenancy.RoleAuditor:
+		return role, true
+	default:
+		return "", false
+	}
+}
 
 type createTenantRequest struct {
 	Name string `json:"name"`
@@ -99,14 +130,14 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		role := tenancy.Role(req.Role)
-		if role != tenancy.RoleAdmin && role != tenancy.RoleSecurityManager && role != tenancy.RoleMember && role != tenancy.RoleReadOnly {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "role must be admin, security_manager, member, or read_only",
-				FieldError{Field: "role", Message: "must be one of: admin, security_manager, member, read_only"})
+		ctx := c.Request.Context()
+		role, ok := validateRoleName(ctx, deps, req.Role)
+		if !ok {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "role must be admin, security_manager, member, read_only, or auditor",
+				FieldError{Field: "role", Message: "must be one of: admin, security_manager, member, read_only, auditor"})
 			return
 		}
 
-		ctx := c.Request.Context()
 		createdBy := PrincipalFrom(c).UserID
 		if req.UserID != "" {
 			user, err := deps.Tenancy.GetUser(ctx, req.UserID)
@@ -274,14 +305,14 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		role := tenancy.Role(req.Role)
-		if role != tenancy.RoleAdmin && role != tenancy.RoleSecurityManager && role != tenancy.RoleMember && role != tenancy.RoleReadOnly {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "role must be admin, security_manager, member, or read_only",
-				FieldError{Field: "role", Message: "must be one of: admin, security_manager, member, read_only"})
+		ctx := c.Request.Context()
+		role, ok := validateRoleName(ctx, deps, req.Role)
+		if !ok {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "role must be admin, security_manager, member, read_only, or auditor",
+				FieldError{Field: "role", Message: "must be one of: admin, security_manager, member, read_only, auditor"})
 			return
 		}
 
-		ctx := c.Request.Context()
 		userID := c.Param("user_id")
 		user, err := deps.Tenancy.GetUser(ctx, userID)
 		if errors.Is(err, tenancy.ErrNotFound) {
@@ -528,7 +559,7 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleMember) {
+		if !sameOrg(c, deps, orgID, tenancy.OrgRoleViewer) {
 			return
 		}
 
@@ -604,7 +635,7 @@ type entitlementsResponse struct {
 func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleMember) {
+		if !sameOrg(c, deps, orgID, tenancy.OrgRoleViewer) {
 			return
 		}
 

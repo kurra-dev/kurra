@@ -25,6 +25,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/ociimage"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -273,7 +274,7 @@ type Deps struct {
 
 	// OrgAccess optionally replaces sameOrg's default "any admin token
 	// for a tenant within the organization" check with a real org-level
-	// role (Owner/Auditor/Member) — see internal/api/rbac.go's sameOrg.
+	// role (Owner/Auditor/Viewer) — see internal/api/rbac.go's sameOrg.
 	// nil (the OSS default) keeps today's behavior exactly. A real
 	// implementation is an enterprise-only capability — see
 	// OrgAccessChecker's doc.
@@ -284,6 +285,26 @@ type Deps struct {
 	// ProfileResolver's doc. nil means meResponse just omits those
 	// fields, same as a resolver that found nothing.
 	Profile ProfileResolver
+
+	// PermissionResolver resolves a principal's role to its permission
+	// set at token-verification time — see PermissionResolver's doc and
+	// the RBAC model review (Phase 2). nil (e.g. most
+	// existing tests) means every RequirePermission/RequireAdminPermission
+	// check on a route reached through this Deps defers entirely to
+	// whatever RequireRole/RequireAdminRole check still runs alongside it
+	// — see HasPermission's doc. cmd/kurra wires a real, Postgres-backed
+	// one.
+	PermissionResolver *PermissionResolver
+
+	// RBAC resolves role names against the roles table — used by
+	// createTokenHandler/putTenantUserRoleHandler to validate a `role`
+	// request field the same way PermissionResolver resolves one for
+	// enforcement, without switching either handler's wire contract to a
+	// role_id (see the RBAC model review's "Admin API
+	// compatibility note"). nil (the default, e.g. most existing tests)
+	// falls back to the old hardcoded four-role check — see
+	// validateRoleName's doc.
+	RBAC rbac.Store
 
 	// WebUI, if non-nil, is the built web console's dist/ contents (see
 	// web/embed.go) — served at /dashboard/* by registerSPARoutes. nil
@@ -353,7 +374,7 @@ func NewRouter(deps Deps) http.Handler {
 	// Grouped by path prefix where an ecosystem has more than one route;
 	// a single-route ecosystem (npm, go, cargo, maven) stays a direct
 	// registration — a group of one buys nothing.
-	engine.GET("/npm/*pkg", withNpmAuth(deps.Tokens), TenantRateLimit(deps), npmHandler(deps))
+	engine.GET("/npm/*pkg", withNpmAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), npmHandler(deps))
 	// PUT/DELETE back a tenant's own published packages (publish,
 	// deprecate, dist-tags, unpublish) — an enterprise-only capability
 	// (see NpmPublishExtension), so only registered at all when
@@ -361,34 +382,38 @@ func NewRouter(deps Deps) http.Handler {
 	// RoleMember+ gate: npm's fetch path (GET, above) stays gated purely
 	// by token validity, matching every other ecosystem, but writing a
 	// tenant's own package namespace is a write action like OCI push,
-	// not a read.
+	// not a read. RequirePermission("npm:publish") is chained after
+	// RequireRole, not in place of it — see
+	// the RBAC model review's Phase 2 and
+	// RequireAdminPermission's doc for why both stay live together
+	// during this rollout.
 	if deps.NpmPublish != nil {
-		engine.PUT("/npm/*pkg", withNpmAuth(deps.Tokens), TenantRateLimit(deps), RequireRole(tenancy.RoleMember), deps.NpmPublish.HandlePublish)
-		engine.DELETE("/npm/*pkg", withNpmAuth(deps.Tokens), TenantRateLimit(deps), RequireRole(tenancy.RoleMember), deps.NpmPublish.HandleDelete)
+		engine.PUT("/npm/*pkg", withNpmAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequireRole(tenancy.RoleMember), RequirePermission("npm:publish"), deps.NpmPublish.HandlePublish)
+		engine.DELETE("/npm/*pkg", withNpmAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequireRole(tenancy.RoleMember), RequirePermission("npm:publish"), deps.NpmPublish.HandleDelete)
 	}
 
 	pypiGroup := engine.Group("/pypi")
-	pypiGroup.GET("/simple/:name/", withPypiAuth(deps.Tokens), TenantRateLimit(deps), pypiSimpleHandler(deps))
-	pypiGroup.GET("/files/:name/*path", withPypiAuth(deps.Tokens), TenantRateLimit(deps), pypiFileHandler(deps))
+	pypiGroup.GET("/simple/:name/", withPypiAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), pypiSimpleHandler(deps))
+	pypiGroup.GET("/files/:name/*path", withPypiAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), pypiFileHandler(deps))
 
 	nugetGroup := engine.Group("/nuget")
-	nugetGroup.GET("/v3/index.json", withNugetAuth(deps.Tokens), TenantRateLimit(deps), nugetIndexHandler)
+	nugetGroup.GET("/v3/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetIndexHandler)
 	// :version/:filename registered before the static index.json sibling
 	// below — gin's route tree only resolves a static-vs-param conflict
 	// under the same parent correctly when the param route is inserted
 	// first (verified empirically; reversed order 404s the param route).
-	nugetGroup.GET("/v3-flatcontainer/:id/:version/:filename", withNugetAuth(deps.Tokens), TenantRateLimit(deps), nugetPackageHandler(deps))
-	nugetGroup.GET("/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens), TenantRateLimit(deps), nugetVersionsHandler)
+	nugetGroup.GET("/v3-flatcontainer/:id/:version/:filename", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetPackageHandler(deps))
+	nugetGroup.GET("/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetVersionsHandler)
 
 	// Go modules — see gomod.go's doc comment.
-	engine.GET("/go/*module", withGoAuth(deps.Tokens), TenantRateLimit(deps), goModHandler(deps))
+	engine.GET("/go/*module", withGoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), goModHandler(deps))
 
 	// Cargo (Rust) — see cargo.go's cargoHandler doc for why this is one
 	// route rather than three.
-	engine.GET("/cargo/*path", withCargoAuth(deps.Tokens), TenantRateLimit(deps), cargoHandler(deps))
+	engine.GET("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), cargoHandler(deps))
 
 	// Maven — see maven.go.
-	engine.GET("/maven/*path", withMavenAuth(deps.Tokens), TenantRateLimit(deps), mavenHandler(deps))
+	engine.GET("/maven/*path", withMavenAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), mavenHandler(deps))
 
 	// Docker/OCI + Helm are NOT here — see oci.go's NewHostRouter doc
 	// comment. Real OCI clients only ever address "<host>/v2/..." with no
@@ -414,7 +439,7 @@ func NewRouter(deps Deps) http.Handler {
 	// not registered inside oauthGroup's spec-facing pair below it.
 	oauthGroup := engine.Group("/oauth/terraform")
 	oauthGroup.GET("/authz", terraformAuthzHandler)
-	oauthGroup.POST("/authorize", withAdminAuth(deps.Tokens, deps.Sessions), terraformAuthorizeHandler)
+	oauthGroup.POST("/authorize", withAdminAuth(deps.Tokens, deps.Sessions, deps.PermissionResolver), terraformAuthorizeHandler)
 	oauthGroup.POST("/token", terraformTokenHandler(deps))
 
 	// "Sign in with GitHub" — kurra's OSS-baseline human login, only
@@ -436,8 +461,8 @@ func NewRouter(deps Deps) http.Handler {
 	}
 
 	providersGroup := engine.Group("/terraform/providers/v1")
-	providersGroup.GET("/:namespace/:type/versions", withTerraformAuth(deps.Tokens), TenantRateLimit(deps), terraformProviderVersionsHandler)
-	providersGroup.GET("/:namespace/:type/:version/download/:os/:arch", withTerraformAuth(deps.Tokens), TenantRateLimit(deps), terraformProviderDownloadMetaHandler)
+	providersGroup.GET("/:namespace/:type/versions", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformProviderVersionsHandler)
+	providersGroup.GET("/:namespace/:type/:version/download/:os/:arch", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformProviderDownloadMetaHandler)
 	// The archive route below is deliberately NOT withTerraformAuth, and
 	// registered after the :namespace-based routes above for the same
 	// route-tree-ordering reason as nuget's group: it self-authenticates
@@ -457,8 +482,8 @@ func NewRouter(deps Deps) http.Handler {
 	providersGroup.GET("/archive/:namespace/:type/:version/signature/:enc", terraformProviderVerificationFileHandler(deps))
 
 	modulesGroup := engine.Group("/terraform/modules/v1")
-	modulesGroup.GET("/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens), TenantRateLimit(deps), terraformModuleVersionsHandler)
-	modulesGroup.GET("/:namespace/:name/:system/:version/download", withTerraformAuth(deps.Tokens), TenantRateLimit(deps), terraformModuleDownloadMetaHandler)
+	modulesGroup.GET("/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformModuleVersionsHandler)
+	modulesGroup.GET("/:namespace/:name/:system/:version/download", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformModuleDownloadMetaHandler)
 	// Not withTerraformAuth / TenantRateLimit — see the provider archive
 	// route's comment above; same self-authenticating shape.
 	modulesGroup.GET("/archive/:namespace/:name/:system/:version/:enc", terraformModuleArchiveHandler(deps))
@@ -473,7 +498,7 @@ func NewRouter(deps Deps) http.Handler {
 	// see contributing/api.md §4 for why the two can't be the same
 	// function: ecosystem adapter routes must never see kurra's own
 	// APIError envelope.
-	admin := engine.Group("/api/v1", withAdminAuth(deps.Tokens, deps.Sessions), AdminTenantRateLimit(deps))
+	admin := engine.Group("/api/v1", withAdminAuth(deps.Tokens, deps.Sessions, deps.PermissionResolver), AdminTenantRateLimit(deps))
 
 	// The caller's own identity — see meHandler's doc. No RequireAdminRole:
 	// every authenticated principal, any role, needs this to render
@@ -484,38 +509,47 @@ func NewRouter(deps Deps) http.Handler {
 	// /me above: deployment-wide, non-secret config.
 	admin.GET("/storage", getDefaultStorageHandler(deps))
 
+	// Every RequireAdminRole below is immediately followed by a
+	// RequireAdminPermission chained onto the same route — not a
+	// replacement of it. Both stay live together through this rollout
+	// (see the RBAC model review's Phase 2 and
+	// RequireAdminPermission's doc for why): RequireAdminRole keeps
+	// gating exactly as it does today regardless of whether
+	// deps.PermissionResolver is wired, and RequireAdminPermission adds
+	// real enforcement once it is, using the permission string 1.4's
+	// audited catalog assigns this route.
 	tenants := admin.Group("/tenants/:tenant_id")
-	tenants.POST("/users", RequireAdminRole(tenancy.RoleAdmin), createTenantUserHandler(deps))
-	tenants.GET("/users", RequireAdminRole(tenancy.RoleReadOnly), listTenantUsersHandler(deps))
-	tenants.PUT("/users/:user_id/role", RequireAdminRole(tenancy.RoleAdmin), putTenantUserRoleHandler(deps))
+	tenants.POST("/users", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("users:write"), createTenantUserHandler(deps))
+	tenants.GET("/users", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("users:read"), listTenantUsersHandler(deps))
+	tenants.PUT("/users/:user_id/role", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("users:write"), putTenantUserRoleHandler(deps))
 	// Force-logout — see revokeUserSessionsHandler's doc. Only meaningful
 	// (and only registered) once Sessions is configured; nothing to
 	// revoke otherwise.
 	if deps.Sessions != nil {
-		tenants.DELETE("/users/:user_id/sessions", RequireAdminRole(tenancy.RoleAdmin), revokeUserSessionsHandler(deps))
+		tenants.DELETE("/users/:user_id/sessions", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("sessions:revoke"), revokeUserSessionsHandler(deps))
 	}
-	tenants.POST("/tokens", RequireAdminRole(tenancy.RoleAdmin), createTokenHandler(deps))
-	tenants.GET("/tokens", RequireAdminRole(tenancy.RoleReadOnly), listTokensHandler(deps))
-	tenants.DELETE("/tokens/:token_id", RequireAdminRole(tenancy.RoleAdmin), revokeTokenHandler(deps))
-	tenants.GET("/usage", RequireAdminRole(tenancy.RoleReadOnly), tenantUsageHandler(deps))
+	tenants.POST("/tokens", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("tokens:write"), createTokenHandler(deps))
+	tenants.GET("/tokens", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("tokens:read"), listTokensHandler(deps))
+	tenants.DELETE("/tokens/:token_id", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("tokens:write"), revokeTokenHandler(deps))
+	tenants.GET("/usage", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("usage:read"), tenantUsageHandler(deps))
 
 	// Settings overrides — see tenancy.EffectiveSettings and
 	// the architecture doc.
-	tenants.GET("/settings", RequireAdminRole(tenancy.RoleReadOnly), getTenantSettingsHandler(deps))
-	tenants.PUT("/settings", RequireAdminRole(tenancy.RoleAdmin), putTenantSettingsHandler(deps))
+	tenants.GET("/settings", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("settings:read"), getTenantSettingsHandler(deps))
+	tenants.PUT("/settings", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("settings:write"), putTenantSettingsHandler(deps))
 
 	// Tenant-configured OCI upstreams — CRUD only; dispatch is
 	// hostname-based via NewHostRouter, not a route on this engine.
-	tenants.POST("/upstreams", RequireAdminRole(tenancy.RoleAdmin), createUpstreamHandler(deps))
-	tenants.GET("/upstreams", RequireAdminRole(tenancy.RoleReadOnly), listUpstreamsHandler(deps))
-	tenants.DELETE("/upstreams/:upstream_id", RequireAdminRole(tenancy.RoleAdmin), deleteUpstreamHandler(deps))
+	tenants.POST("/upstreams", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("upstreams:write"), createUpstreamHandler(deps))
+	tenants.GET("/upstreams", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("upstreams:read"), listUpstreamsHandler(deps))
+	tenants.DELETE("/upstreams/:upstream_id", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("upstreams:write"), deleteUpstreamHandler(deps))
 
 	// Tenant-configured upstream credentials — outbound auth kurra
 	// attaches to a fetch instead of always going anonymous. See
 	// internal/credential and the architecture doc.
-	tenants.POST("/credentials", RequireAdminRole(tenancy.RoleAdmin), createCredentialHandler(deps))
-	tenants.GET("/credentials", RequireAdminRole(tenancy.RoleReadOnly), listCredentialsHandler(deps))
-	tenants.DELETE("/credentials/:credential_id", RequireAdminRole(tenancy.RoleAdmin), deleteCredentialHandler(deps))
+	tenants.POST("/credentials", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("credentials:write"), createCredentialHandler(deps))
+	tenants.GET("/credentials", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("credentials:read"), listCredentialsHandler(deps))
+	tenants.DELETE("/credentials/:credential_id", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("credentials:write"), deleteCredentialHandler(deps))
 
 	// Search/inspect what's actually cached — see internal/api/artifacts.go
 	// and internal/catalog. /artifacts groups by package (one row per
@@ -527,10 +561,10 @@ func NewRouter(deps Deps) http.Handler {
 	// segments — see lookupArtifactHandler's doc comment. Enterprise
 	// governance (blacklist/isolate) admin routes are registered via
 	// ExtendRoutes below, not here.
-	tenants.GET("/artifacts", RequireAdminRole(tenancy.RoleReadOnly), listArtifactsHandler(deps))
-	tenants.GET("/artifacts/versions", RequireAdminRole(tenancy.RoleReadOnly), listArtifactVersionsHandler(deps))
-	tenants.GET("/artifacts/lookup", RequireAdminRole(tenancy.RoleReadOnly), lookupArtifactHandler(deps))
-	tenants.GET("/artifacts/download", RequireAdminRole(tenancy.RoleReadOnly), downloadArtifactHandler(deps))
+	tenants.GET("/artifacts", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("artifacts:read"), listArtifactsHandler(deps))
+	tenants.GET("/artifacts/versions", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("artifacts:read"), listArtifactVersionsHandler(deps))
+	tenants.GET("/artifacts/lookup", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("artifacts:read"), lookupArtifactHandler(deps))
+	tenants.GET("/artifacts/download", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("artifacts:read"), downloadArtifactHandler(deps))
 
 	// OCI-specific tag/layer structure — see internal/api/oci_images.go
 	// and internal/ociimage. /oci-images/tags backs the package detail
@@ -543,10 +577,10 @@ func NewRouter(deps Deps) http.Handler {
 	// history's Helm-only counterpart — a chart's Chart.yaml-derived
 	// fields, extracted from that same config blob the same way — see
 	// internal/api/oci_helm_chart_metadata.go.
-	tenants.GET("/oci-images/tags", RequireAdminRole(tenancy.RoleReadOnly), listOCITagsHandler(deps))
-	tenants.GET("/oci-images/manifest", RequireAdminRole(tenancy.RoleReadOnly), getOCIManifestHandler(deps))
-	tenants.GET("/oci-images/history", RequireAdminRole(tenancy.RoleReadOnly), getOCIImageHistoryHandler(deps))
-	tenants.GET("/oci-images/chart-metadata", RequireAdminRole(tenancy.RoleReadOnly), getOCIChartMetadataHandler(deps))
+	tenants.GET("/oci-images/tags", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("oci_images:read"), listOCITagsHandler(deps))
+	tenants.GET("/oci-images/manifest", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("oci_images:read"), getOCIManifestHandler(deps))
+	tenants.GET("/oci-images/history", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("oci_images:read"), getOCIImageHistoryHandler(deps))
+	tenants.GET("/oci-images/chart-metadata", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("oci_images:read"), getOCIChartMetadataHandler(deps))
 
 	// Tenant-hosted virtual Helm registries — CRUD + classic chart
 	// catalog listing/upload — are an enterprise-only capability,
@@ -560,19 +594,19 @@ func NewRouter(deps Deps) http.Handler {
 	// resource (PUT, like .../settings), not a POST-collection like
 	// upstreams/credentials, since it's "the" bucket. See internal/bucket
 	// and the architecture doc.
-	tenants.PUT("/bucket", RequireAdminRole(tenancy.RoleAdmin), putBucketHandler(deps))
-	tenants.GET("/bucket", RequireAdminRole(tenancy.RoleReadOnly), getBucketHandler(deps))
-	tenants.DELETE("/bucket", RequireAdminRole(tenancy.RoleAdmin), deleteBucketHandler(deps))
+	tenants.PUT("/bucket", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("bucket:write"), putBucketHandler(deps))
+	tenants.GET("/bucket", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("bucket:read"), getBucketHandler(deps))
+	tenants.DELETE("/bucket", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("bucket:write"), deleteBucketHandler(deps))
 
 	// Organization/tenant hierarchy — see internal/org and
 	// the architecture doc. Organization creation itself stays
 	// bootstrap-only, same as tenant creation was before organizations
 	// existed — see cmd/kurra/main.go's bootstrap.
 	orgs := admin.Group("/organizations/:org_id")
-	orgs.POST("/tenants", RequireAdminRole(tenancy.RoleAdmin), createOrgTenantHandler(deps))
-	orgs.GET("/settings", RequireAdminRole(tenancy.RoleReadOnly), getOrgSettingsHandler(deps))
-	orgs.PUT("/settings", RequireAdminRole(tenancy.RoleAdmin), putOrgSettingsHandler(deps))
-	orgs.GET("/entitlements", RequireAdminRole(tenancy.RoleReadOnly), getEntitlementsHandler(deps))
+	orgs.POST("/tenants", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("org_tenants:write"), createOrgTenantHandler(deps))
+	orgs.GET("/settings", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("org_settings:read"), getOrgSettingsHandler(deps))
+	orgs.PUT("/settings", RequireAdminRole(tenancy.RoleAdmin), RequireAdminPermission("org_settings:write"), putOrgSettingsHandler(deps))
+	orgs.GET("/entitlements", RequireAdminRole(tenancy.RoleReadOnly), RequireAdminPermission("entitlements:read"), getEntitlementsHandler(deps))
 
 	if deps.ExtendRoutes != nil {
 		deps.ExtendRoutes(engine, admin, deps)

@@ -177,7 +177,7 @@ function AddOrgRoleDialog({
 }) {
   const addMembership = useAddOrgMembership(orgID);
   const [userID, setUserID] = useState("");
-  const [role, setRole] = useState<OrgRole>("member");
+  const [role, setRole] = useState<OrgRole>("viewer");
   const [error, setError] = useState<string | null>(null);
 
   function handleSubmit(e: React.FormEvent) {
@@ -240,8 +240,8 @@ function AddOrgRoleDialog({
               <SelectItem value="auditor">
                 Auditor — read-only, cross-tenant
               </SelectItem>
-              <SelectItem value="member">
-                Member — same as an ordinary tenant admin
+              <SelectItem value="viewer">
+                Viewer — same as an ordinary tenant admin, read-only
               </SelectItem>
             </SelectContent>
           </Select>

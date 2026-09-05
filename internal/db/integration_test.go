@@ -20,6 +20,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	githubauthpg "github.com/kurra-dev/kurra/internal/githubauth/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/session"
 	sessionpg "github.com/kurra-dev/kurra/internal/session/postgres"
@@ -501,6 +502,146 @@ func TestPlatformIntegration(t *testing.T) {
 	// registry_hostname_claims cross-table assertion (a mirror upstream
 	// can't claim a hostname a helm registry already holds), since that
 	// needs a real helm_registries row to exist first.
+}
+
+// TestRBACSystemRoles_AssignableThroughStore is the regression test for
+// the exact bug class the RBAC model review's RBAC
+// redesign exists to close (see 3.1, superseded by 1.4): Go-level
+// validation accepting a role name the database then rejected at insert
+// time, because memberships.role/api_tokens.role's `membership_role`
+// enum didn't carry every role name the admin API's own switch statement
+// claimed to accept. security_manager hit this before; auditor is new
+// with this redesign and would have hit it too without the enum
+// expansion in this migration. Every one of the five seeded system
+// roles must round-trip through both CreateToken and AddMembership.
+func TestRBACSystemRoles_AssignableThroughStore(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	orgStore := orgpg.New(database)
+	tenancyStore := tenancypg.New(database)
+	tokenStore := authpg.New(database)
+
+	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug())
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Acme", uniqueSlug())
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+
+	roles := []tenancy.Role{
+		tenancy.RoleAdmin,
+		tenancy.RoleMember,
+		tenancy.RoleReadOnly,
+		tenancy.RoleAuditor,
+		tenancy.RoleSecurityManager,
+	}
+	for _, role := range roles {
+		role := role
+		t.Run(string(role), func(t *testing.T) {
+			user, err := tenancyStore.CreateUser(ctx, tenant.ID, string(role)+"@example.com")
+			if err != nil {
+				t.Fatalf("CreateUser: %v", err)
+			}
+
+			membership, err := tenancyStore.AddMembership(ctx, user.ID, tenant.ID, role)
+			if err != nil {
+				t.Fatalf("AddMembership(%s): %v", role, err)
+			}
+			if membership.Role != role {
+				t.Fatalf("AddMembership(%s): got role %s", role, membership.Role)
+			}
+			got, err := tenancyStore.GetMembership(ctx, user.ID, tenant.ID)
+			if err != nil || got.Role != role {
+				t.Fatalf("GetMembership(%s): %v, %+v", role, err, got)
+			}
+
+			token, err := tokenStore.CreateToken(ctx, tenant.ID, "ci-"+string(role), role, user.ID)
+			if err != nil {
+				t.Fatalf("CreateToken(%s): %v", role, err)
+			}
+			if token.Role != role {
+				t.Fatalf("CreateToken(%s): got role %s", role, token.Role)
+			}
+			principal, err := tokenStore.VerifyToken(ctx, token.Plaintext)
+			if err != nil {
+				t.Fatalf("VerifyToken(%s): %v", role, err)
+			}
+			if principal.Role != role {
+				t.Fatalf("VerifyToken(%s): got role %s", role, principal.Role)
+			}
+		})
+	}
+}
+
+// TestRBACPermissionCatalog_SeededAndBundled checks Phase 1's migration
+// actually seeded the permission catalog and every system role's
+// permission bundle — not just that the tables exist.
+func TestRBACPermissionCatalog_SeededAndBundled(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	rbacStore := rbacpg.New(database)
+
+	cases := []struct {
+		role        tenancy.Role
+		mustContain []string
+		mustNotHave []string
+	}{
+		{role: tenancy.RoleAdmin, mustContain: []string{"users:write", "oci:push", "governance:manage"}},
+		{role: tenancy.RoleReadOnly, mustContain: []string{"artifacts:read", "settings:read"}, mustNotHave: []string{"upstreams:write", "oci:push"}},
+		{role: tenancy.RoleMember, mustContain: []string{"artifacts:read", "oci:push", "npm:publish", "upstreams:write"}, mustNotHave: []string{"users:write", "settings:write"}},
+		{role: tenancy.RoleAuditor, mustContain: []string{"usage:read", "sbom:read"}, mustNotHave: []string{"upstreams:read", "credentials:read", "governance:manage"}},
+		{role: tenancy.RoleSecurityManager, mustContain: []string{"governance:manage", "sbom:retry", "settings:read"}, mustNotHave: []string{"upstreams:write"}},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.role), func(t *testing.T) {
+			role, err := rbacStore.GetSystemRoleByName(ctx, string(tc.role))
+			if err != nil {
+				t.Fatalf("GetSystemRoleByName(%s): %v", tc.role, err)
+			}
+			perms, err := rbacStore.PermissionsForRole(ctx, role.ID)
+			if err != nil {
+				t.Fatalf("PermissionsForRole(%s): %v", tc.role, err)
+			}
+			for _, want := range tc.mustContain {
+				if _, ok := perms[want]; !ok {
+					t.Errorf("%s: expected permission %q, got %v", tc.role, want, perms)
+				}
+			}
+			for _, unwanted := range tc.mustNotHave {
+				if _, ok := perms[unwanted]; ok {
+					t.Errorf("%s: unexpected permission %q", tc.role, unwanted)
+				}
+			}
+		})
+	}
 }
 
 func uniqueSlug() string {

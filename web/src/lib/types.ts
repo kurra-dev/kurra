@@ -386,7 +386,11 @@ export type SettingsMap = Record<string, unknown>;
 // unlicensed org they 404 / are never reached, matching Entitlements'
 // advanced_rbac/sso flags.
 
-export type OrgRole = "owner" | "auditor" | "member";
+// "viewer", not "member" — see the role naming fix:
+// the wire value "member" used to mean an org-scope read-only tier here
+// while also meaning a genuine tenant-scope write role (Role's own
+// "member"), an ambiguous collision renamed away from rather than kept.
+export type OrgRole = "owner" | "auditor" | "viewer";
 
 export interface OrgMembership {
   UserID: string;

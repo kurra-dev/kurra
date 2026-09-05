@@ -51,10 +51,18 @@ func (u dbUser) toDomain() tenancy.User {
 type dbMembership struct {
 	bun.BaseModel `bun:"table:memberships,alias:m"`
 
-	UserID    string       `bun:"user_id,pk"`
-	TenantID  string       `bun:"tenant_id,pk"`
-	Role      tenancy.Role `bun:"role,notnull"`
-	CreatedAt time.Time    `bun:"created_at,notnull,default:now()"`
+	UserID   string       `bun:"user_id,pk"`
+	TenantID string       `bun:"tenant_id,pk"`
+	Role     tenancy.Role `bun:"role,notnull"`
+	// RoleID is Phase 1's nullable role_id column (see
+	// the RBAC model review) — not read or written by
+	// any Store method yet (Phase 2 resolves permissions by Role's name
+	// against the system-roles table instead, see internal/rbac), but
+	// AddMembership's `Returning("*")` needs a matching struct field to
+	// scan the column back into, or bun errors on every insert now that
+	// it exists.
+	RoleID    *string   `bun:"role_id"`
+	CreatedAt time.Time `bun:"created_at,notnull,default:now()"`
 }
 
 func (m dbMembership) toDomain() tenancy.Membership {

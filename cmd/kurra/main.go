@@ -58,6 +58,7 @@ import (
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/cargo"
 	"github.com/kurra-dev/kurra/internal/registry/gomod"
@@ -270,6 +271,11 @@ func main() {
 	bucketStore := bucketpg.New(database)
 	catalogStore := catalogpg.New(database)
 	ociImageStore := ociimagepg.New(database)
+	// rbacStore backs both role-name validation (createTokenHandler/
+	// putTenantUserRoleHandler) and permissionResolver's cache below —
+	// see the RBAC model review (Phase 2).
+	rbacStore := rbacpg.New(database)
+	permissionResolver := api.NewPermissionResolver(rbacStore)
 
 	// Run before newGitHubAuthExtension below: on a first run against an
 	// empty database, this is what creates the tenant that resolveDefaultTenant
@@ -447,6 +453,11 @@ func main() {
 		Catalog:               catalogStore,
 		OCIImages:             ociImageStore,
 		TerraformAttestations: terraformAttestationStore,
+
+		// RBAC/PermissionResolver back the fine-grained permission
+		// engine — see the RBAC model review (Phase 2).
+		RBAC:               rbacStore,
+		PermissionResolver: permissionResolver,
 
 		DefaultStorage: defaultStorageInfo,
 		// Blocklist is the same nil-until-licensed governance checker

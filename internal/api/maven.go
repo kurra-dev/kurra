@@ -21,8 +21,8 @@ var mavenUpstream = "https://repo1.maven.org/maven2"
 // nuget.go's bearer choice (see tests/nuget/README.md's caveat), this one
 // is a well-established convention; still unverified against a real `mvn`
 // in this environment (see tests/maven/README.md).
-func withMavenAuth(tokens auth.TokenStore) gin.HandlerFunc {
-	return withToken(tokens, basicPasswordToken)
+func withMavenAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
+	return withToken(tokens, resolver, basicPasswordToken)
 }
 
 // mavenIsMetadataPath reports whether path's filename is maven-metadata.xml

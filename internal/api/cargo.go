@@ -16,8 +16,8 @@ const cargoIndexUpstream = "https://index.crates.io"
 
 // withCargoAuth requires a token as cargo's raw Authorization header value
 // — see cargoAuthToken for why this isn't bearerToken.
-func withCargoAuth(tokens auth.TokenStore) gin.HandlerFunc {
-	return withToken(tokens, cargoAuthToken)
+func withCargoAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
+	return withToken(tokens, resolver, cargoAuthToken)
 }
 
 // cargoAuthToken extracts cargo's Authorization header verbatim, with no

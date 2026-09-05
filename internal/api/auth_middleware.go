@@ -42,7 +42,11 @@ type tokenExtractor func(r *http.Request) (string, bool)
 
 // withToken returns middleware that requires a token extract can find and
 // verify, attaching the resulting auth.Principal to the gin context.
-func withToken(tokens auth.TokenStore, extract tokenExtractor) gin.HandlerFunc {
+// resolver populates the principal's resolved permission set (see
+// resolvePrincipalPermissions's doc) — nil is fine, meaning no permission
+// check on any route reached through this path can yet enforce for real
+// (see HasPermission's doc).
+func withToken(tokens auth.TokenStore, resolver *PermissionResolver, extract tokenExtractor) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, ok := extract(c.Request)
 		if !ok || token == "" {
@@ -58,6 +62,7 @@ func withToken(tokens auth.TokenStore, extract tokenExtractor) gin.HandlerFunc {
 			return
 		}
 
+		resolvePrincipalPermissions(c.Request.Context(), resolver, &principal)
 		setPrincipal(c, principal)
 		c.Next()
 	}
@@ -85,8 +90,8 @@ func basicPasswordToken(r *http.Request) (string, bool) {
 // enterprise-only virtual Helm registry (enterprise/helmvirtual) can use
 // the same wrapper pypi.go does — see the architecture doc's "Extending
 // kurra" section.
-func WithBasicAuth(tokens auth.TokenStore) gin.HandlerFunc {
-	return withToken(tokens, basicPasswordToken)
+func WithBasicAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
+	return withToken(tokens, resolver, basicPasswordToken)
 }
 
 // withAdminAuth requires either a bearer token (the CLI/CI/API-client
@@ -102,7 +107,7 @@ func WithBasicAuth(tokens auth.TokenStore) gin.HandlerFunc {
 // the same context key — see the session auth design D5:
 // RequireAdminRole/SameTenant/etc. downstream need zero changes to
 // support either.
-func withAdminAuth(tokens auth.TokenStore, sessions session.Store) gin.HandlerFunc {
+func withAdminAuth(tokens auth.TokenStore, sessions session.Store, resolver *PermissionResolver) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if token, ok := bearerToken(c.Request); ok && token != "" {
 			principal, err := tokens.VerifyToken(c.Request.Context(), token)
@@ -110,6 +115,7 @@ func withAdminAuth(tokens auth.TokenStore, sessions session.Store) gin.HandlerFu
 				WriteError(c, http.StatusUnauthorized, CodeUnauthorized, "invalid or revoked token")
 				return
 			}
+			resolvePrincipalPermissions(c.Request.Context(), resolver, &principal)
 			setPrincipal(c, principal)
 			c.Next()
 			return
@@ -143,6 +149,7 @@ func withAdminAuth(tokens auth.TokenStore, sessions session.Store) gin.HandlerFu
 			return
 		}
 
+		resolvePrincipalPermissions(c.Request.Context(), resolver, &principal)
 		setPrincipal(c, principal)
 		c.Next()
 	}

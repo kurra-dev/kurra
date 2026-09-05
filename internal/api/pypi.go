@@ -19,8 +19,8 @@ const (
 
 // withPypiAuth requires a token as the HTTP Basic password — pip's
 // user:token@host index-url syntax; pip has no native bearer support.
-func withPypiAuth(tokens auth.TokenStore) gin.HandlerFunc {
-	return withToken(tokens, basicPasswordToken)
+func withPypiAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
+	return withToken(tokens, resolver, basicPasswordToken)
 }
 
 // pypiSimpleHandler proxies PyPI's PEP 691 JSON simple-index protocol.

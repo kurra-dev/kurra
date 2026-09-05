@@ -9,8 +9,22 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
+// roleRank ranks tenancy.Role for a >= comparison. RoleAuditor is tied
+// with RoleReadOnly (0), not given a tier of its own: no route was ever
+// gated at RoleAuditor before this redesign (it's new, added alongside
+// permissions/roles — see the RBAC model review), so
+// there's no existing roleRank-based gate for it to slot into cleanly —
+// it's a narrower, differently-shaped grant than RoleReadOnly (compliance
+// surfaces, not upstreams/credentials), not a strictly bigger or smaller
+// one. Tying it with RoleReadOnly here means an auditor token keeps
+// passing every RequireRole/RequireAdminRole(RoleReadOnly) check exactly
+// as a read_only token does — the real restriction (no
+// upstreams:read/credentials:read) comes entirely from the
+// RequireAdminPermission check chained after it on each such route, once
+// a PermissionResolver is wired (see HasPermission's doc).
 var roleRank = map[tenancy.Role]int{
 	tenancy.RoleReadOnly:        0,
+	tenancy.RoleAuditor:         0,
 	tenancy.RoleMember:          1,
 	tenancy.RoleSecurityManager: 2,
 	tenancy.RoleAdmin:           3,
