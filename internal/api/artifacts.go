@@ -12,6 +12,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -366,6 +367,32 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 		// here would presign — or fail to find — the wrong storage key for
 		// a tenant with more than one OCI upstream configured.
 		art := registry.Artifact{Ecosystem: ecosystem, Name: name, Version: version, Path: path, UpstreamID: rec.UpstreamID}
+
+		// A blacklisted/isolated artifact must not be downloadable through
+		// the console either — PresignGet itself carries no governance
+		// check (it's a direct-to-storage read, same posture as
+		// GetDirect/ExistsDirect), so this is the only place a manual
+		// override can stop the console's own Download button from handing
+		// out a live URL for it. Same "not_available, not an error" shape
+		// as every other reason this response already has for refusing a
+		// URL — checked before presigning, not after, so a decision to
+		// refuse never pays for a presign call it's about to discard.
+		if deps.Blocklist != nil {
+			verdict, err := deps.Blocklist.Check(ctx, auth.Principal{TenantID: tenantID}, art)
+			if err != nil {
+				WriteInternalError(c, err, "governance check")
+				return
+			}
+			if verdict.Decision != policy.Allow {
+				reason := "this artifact has been isolated or blacklisted"
+				if len(verdict.Reasons) > 0 {
+					reason = strings.Join(verdict.Reasons, "; ")
+				}
+				c.JSON(http.StatusOK, artifactDownloadResponse{Status: "not_available", Reason: reason})
+				return
+			}
+		}
+
 		url, ok, err := deps.Gateway.PresignGet(ctx, auth.Principal{TenantID: tenantID}, art, deps.PresignTTL)
 		if err != nil {
 			WriteInternalError(c, err, "presign artifact download")
