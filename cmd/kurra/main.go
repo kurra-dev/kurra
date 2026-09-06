@@ -315,6 +315,11 @@ func main() {
 	gateway.Quota = rl.Quota
 	gateway.Catalog = catalogStore
 
+	// Typo-squatting / name-abuse detection is an enterprise-only
+	// capability — nil in the OSS build. See newTyposquatChecker's
+	// _oss.go/_enterprise.go twins and the typosquatting design.
+	gateway.Reputation = newTyposquatChecker(entitlementChecker)
+
 	// Tenant-hosted virtual Helm registries are an enterprise-only
 	// capability — nil/no-op in the OSS build. See
 	// newHelmRegistryExtension's _oss.go/_enterprise.go twins and

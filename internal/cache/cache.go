@@ -57,6 +57,39 @@ func (e *ErrArtifactBlocked) Error() string {
 	return fmt.Sprintf("cache: artifact %s blocked by policy: %s", e.Artifact.CacheKey(), reason)
 }
 
+// ReputationChecker evaluates a not-yet-fetched artifact's name for
+// typo-squatting/name-abuse risk — see the typosquatting design. Distinct from
+// BlocklistChecker (a manual admin decision) and from Scanner/Policy
+// (post-fetch content scanning, needs the bytes): this runs pre-fetch,
+// on the name alone, at the same two call sites BlocklistChecker does —
+// checkReputation is what enforces it, with an explicitly different
+// (fail-secure) error posture than checkBlocklist's. The real
+// implementation is internal/typosquat.Checker; nil here (the default)
+// disables the gate entirely.
+type ReputationChecker interface {
+	Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error)
+}
+
+// ErrReputationBlocked is returned when Gateway.Reputation flags art as
+// Malicious before it's ever fetched from or served out of storage — see
+// the typosquatting design. Deliberately a distinct type from ErrArtifactBlocked:
+// internal/api maps this to 403 Forbidden with a security-specific
+// message, not the generic 451 governance-block response ErrArtifactBlocked
+// gets, since typo-squat/name-abuse detection is "this request looks like
+// an attack," not "this content is blocked by policy."
+type ErrReputationBlocked struct {
+	Artifact registry.Artifact
+	Verdict  policy.Verdict
+}
+
+func (e *ErrReputationBlocked) Error() string {
+	reason := strings.Join(e.Verdict.Reasons, "; ")
+	if reason == "" {
+		reason = e.Verdict.Decision.String()
+	}
+	return fmt.Sprintf("cache: artifact %s blocked: potential typosquat/name-abuse risk: %s", e.Artifact.CacheKey(), reason)
+}
+
 // BlocklistChecker resolves a manual admin override for an artifact — the
 // enterprise-only "blacklist"/"isolate" governance capability (see
 // the architecture doc's "Extending kurra" section). Distinct from the
@@ -197,6 +230,16 @@ type Gateway struct {
 	// hit (fetchMode), since "prevent further downloads" has to also
 	// stop an artifact that was already cached before it was blocked.
 	Blocklist BlocklistChecker
+
+	// Reputation optionally gates a not-yet-fetched artifact's name for
+	// typo-squatting/name-abuse risk — see ReputationChecker's doc and
+	// the typosquatting design. Nil by default (no-op); checked before
+	// Blocklist at both call sites since it's pure in-memory string
+	// comparison, cheaper than any BlocklistChecker implementation.
+	// Unlike Blocklist/Scanner/Policy's fail-open error handling
+	// elsewhere in this file, a Reputation.Check error fails secure —
+	// see checkReputation's doc comment.
+	Reputation ReputationChecker
 
 	// Jobs optionally requests SBOM generation after a docker/helm miss
 	// clears the Scanner/Policy gate — see SBOMTrigger's doc. Nil by
@@ -351,6 +394,9 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 	}
 	if exists {
 		recordCacheResult(ctx, g, art.Ecosystem, true)
+		if err := g.checkReputation(ctx, principal, art); err != nil {
+			return nil, false, err
+		}
 		if err := g.checkBlocklist(ctx, principal, art); err != nil {
 			return nil, false, err
 		}
@@ -434,7 +480,12 @@ func (g *Gateway) populate(callerSpanCtx trace.SpanContext, store storage.Store,
 
 	// Checked before spending an upstream fetch on an artifact that's
 	// just going to be rejected anyway — unlike the Scanner+Policy gate
-	// below, a manual block doesn't depend on the artifact's content.
+	// below, neither of these depends on the artifact's content.
+	// Reputation runs first: it's pure in-memory string comparison,
+	// cheaper than any BlocklistChecker implementation.
+	if err := g.checkReputation(ctx, principal, art); err != nil {
+		return err
+	}
 	if err := g.checkBlocklist(ctx, principal, art); err != nil {
 		return err
 	}
@@ -545,6 +596,52 @@ func (g *Gateway) PopulateFromBytes(ctx context.Context, principal auth.Principa
 		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, art, size, sha256Hex, sha1Hex, sri); err != nil {
 			recordBestEffortError(ctx, err)
 		}
+	}
+	return nil
+}
+
+// CheckReputation runs art's name through Gateway.Reputation, if
+// configured, and returns the full Verdict — including a Quarantine
+// ("suspicious") decision, which internal/api surfaces as a response
+// header rather than a hard block (see the typosquatting design). This is the
+// entry point internal/api's ecosystem handlers call directly, before
+// Fetch/FetchWithMode ever runs, so they have the full Verdict to act
+// on; checkReputation (below) is the same check applied internally, as
+// defense-in-depth, but only ever treats Block as fatal. Returns
+// policy.Allow, nil when Reputation is nil.
+func (g *Gateway) CheckReputation(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error) {
+	if g.Reputation == nil {
+		return policy.Verdict{Decision: policy.Allow}, nil
+	}
+	return g.Reputation.Check(ctx, principal, art)
+}
+
+// checkReputation runs art through Gateway.Reputation, if configured,
+// before art is ever fetched from or served out of storage, returning
+// ErrReputationBlocked on a Block verdict or a Check error alike.
+//
+// Deliberately fail-secure — the opposite of checkBlocklist's fail-open
+// posture just below, and of every other optional-gate error handling in
+// this file (Catalog, credential/settings lookups in fetchUpstream): a
+// typo-squat detector that silently disables itself on error is worse
+// than one that never existed. See the typosquatting design's "Fail-secure is a
+// deliberate deviation from this repo's norm" section before changing
+// this to match checkBlocklist for consistency's sake — that would
+// silently reopen the exact hole this gate exists to close. A Quarantine
+// verdict is not fatal here (see CheckReputation's doc for where that's
+// handled) since there's no HTTP context at this layer to attach a
+// warning to, and no reason to fail a request policy says should still
+// be served.
+func (g *Gateway) checkReputation(ctx context.Context, principal auth.Principal, art registry.Artifact) error {
+	if g.Reputation == nil {
+		return nil
+	}
+	verdict, err := g.Reputation.Check(ctx, principal, art)
+	if err != nil {
+		return &ErrReputationBlocked{Artifact: art, Verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"reputation check failed: " + err.Error()}}}
+	}
+	if verdict.Decision == policy.Block {
+		return &ErrReputationBlocked{Artifact: art, Verdict: verdict}
 	}
 	return nil
 }

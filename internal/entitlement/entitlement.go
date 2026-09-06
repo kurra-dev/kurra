@@ -38,6 +38,18 @@ const (
 	// tenant-defined permission bundles), and starting as two
 	// independently-licensable flags is the reversible direction.
 	FeatureCustomRoles Feature = "custom_roles"
+	// FeatureTyposquatDetection gates fast-path typo-squatting/name-abuse
+	// detection on package requests (enterprise/typosquat) — see
+	// the typosquatting design. Unlike FeatureAdvancedRBAC's (used by
+	// enterprise/upstreamaccess.Checker) "always wired in, gate lives
+	// inside the Checker" posture, this one
+	// also decides whether cmd/kurra wires cache.Gateway.Reputation in at
+	// all (see cmd/kurra/typosquat_enterprise.go) — but the same
+	// per-organization HasFeature check still runs inside
+	// enterprise/typosquat.Checker.Check on every request, since a single
+	// process serves many organizations and only some may be licensed for
+	// it.
+	FeatureTyposquatDetection Feature = "typosquat_detection"
 )
 
 // Limits are ceilings a license offers, overriding the Organization/
