@@ -23,9 +23,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registry"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
-	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
 )
 
@@ -391,24 +391,14 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 // the upload/manifest routes), writing a 403 and returning false
 // otherwise. The first (and, deliberately, only) place RBAC gates the
 // ecosystem fetch path — see the architecture doc's note on
-// RequireRole's usual admin-API-only scope. Reuses roleRank/
-// PrincipalFrom directly (internal/api/rbac.go) rather than
-// RequireRole's middleware form, since this file's single wildcard route
-// can't apply different middleware per HTTP method the way router.go's
-// per-route registrations can.
-//
-// Checks both roleRank and HasPermission(principal, "oci:push") — not a
-// replacement of the roleRank check, chained after it, same "run old and
-// new mechanisms side by side" posture as every migrated router.go call
-// site (see RequireAdminPermission's doc and
-// the RBAC model review's Phase 2).
+// RequirePermission's usual admin-API-only scope. Calls HasPermission/
+// PrincipalFrom directly rather than RequirePermission's middleware
+// form, since this file's single wildcard route can't apply different
+// middleware per HTTP method the way router.go's per-route registrations
+// can.
 func OCIRequirePush(c *gin.Context) bool {
 	principal := PrincipalFrom(c)
-	if roleRank[principal.Role] < roleRank[tenancy.RoleMember] {
-		c.String(http.StatusForbidden, "read-only token cannot push")
-		return false
-	}
-	if !HasPermission(principal, "oci:push") {
+	if !HasPermission(principal, rbac.PermissionOCIPush) {
 		c.String(http.StatusForbidden, "insufficient permission")
 		return false
 	}

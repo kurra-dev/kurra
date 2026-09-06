@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -240,7 +241,7 @@ func (f *fakeAdminTokenStore) ListTokens(ctx context.Context, tenantID string) (
 
 func TestCreateTenantUserHandler(t *testing.T) {
 	tenancyStore := &fakeAdminTenancyStore{}
-	deps := Deps{Tenancy: tenancyStore}
+	deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -266,7 +267,7 @@ func TestCreateTenantUserHandler(t *testing.T) {
 func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 	t.Run("defaults to the calling principal when user_id is empty", func(t *testing.T) {
 		tokens := &fakeAdminTokenStore{}
-		deps := Deps{Tokens: tokens, Tenancy: &fakeAdminTenancyStore{}}
+		deps := Deps{Tokens: tokens, Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore()}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -290,7 +291,7 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
 			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
 		}}
-		deps := Deps{Tokens: tokens, Tenancy: tenancyStore}
+		deps := Deps{Tokens: tokens, Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -314,7 +315,7 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
 			"u1": {ID: "u1", TenantID: "other-tenant", Email: "person@example.com"},
 		}}
-		deps := Deps{Tokens: tokens, Tenancy: tenancyStore}
+		deps := Deps{Tokens: tokens, Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -332,7 +333,7 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 
 	t.Run("rejects an unknown user_id", func(t *testing.T) {
 		tokens := &fakeAdminTokenStore{}
-		deps := Deps{Tokens: tokens, Tenancy: &fakeAdminTenancyStore{}}
+		deps := Deps{Tokens: tokens, Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore()}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -451,7 +452,7 @@ func TestListTenantUsersHandler(t *testing.T) {
 			"u2": {ID: "u2", TenantID: "t1", Email: "no-role-yet@example.com"},
 			"u3": {ID: "u3", TenantID: "other-tenant", Email: "wrong-tenant@example.com"},
 		}}
-		deps := Deps{Tenancy: tenancyStore}
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -481,7 +482,7 @@ func TestPutTenantUserRoleHandler(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
 			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
 		}}
-		deps := Deps{Tenancy: tenancyStore}
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -501,7 +502,7 @@ func TestPutTenantUserRoleHandler(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
 			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
 		}}
-		deps := Deps{Tenancy: tenancyStore}
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -521,7 +522,7 @@ func TestPutTenantUserRoleHandler(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
 			"u1": {ID: "u1", TenantID: "other-tenant", Email: "person@example.com"},
 		}}
-		deps := Deps{Tenancy: tenancyStore}
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)

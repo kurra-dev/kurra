@@ -9,56 +9,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-// roleRank ranks tenancy.Role for a >= comparison. RoleAuditor is tied
-// with RoleReadOnly (0), not given a tier of its own: no route was ever
-// gated at RoleAuditor before this redesign (it's new, added alongside
-// permissions/roles — see the RBAC model review), so
-// there's no existing roleRank-based gate for it to slot into cleanly —
-// it's a narrower, differently-shaped grant than RoleReadOnly (compliance
-// surfaces, not upstreams/credentials), not a strictly bigger or smaller
-// one. Tying it with RoleReadOnly here means an auditor token keeps
-// passing every RequireRole/RequireAdminRole(RoleReadOnly) check exactly
-// as a read_only token does — the real restriction (no
-// upstreams:read/credentials:read) comes entirely from the
-// RequireAdminPermission check chained after it on each such route, once
-// a PermissionResolver is wired (see HasPermission's doc).
-var roleRank = map[tenancy.Role]int{
-	tenancy.RoleReadOnly:        0,
-	tenancy.RoleAuditor:         0,
-	tenancy.RoleMember:          1,
-	tenancy.RoleSecurityManager: 2,
-	tenancy.RoleAdmin:           3,
-}
-
-// RequireRole returns middleware rejecting requests whose principal's role
-// ranks below min. Shared with npm publish's own RoleMember+ gate (see
-// router.go) as well as every admin route — that shared use is exactly
-// why this keeps c.String rather than the admin API's structured APIError
-// envelope, which must never leak into an ecosystem protocol response.
-// Admin routes use RequireAdminRole (below) instead.
-func RequireRole(min tenancy.Role) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if roleRank[PrincipalFrom(c).Role] < roleRank[min] {
-			c.String(http.StatusForbidden, "insufficient role")
-			c.Abort()
-			return
-		}
-		c.Next()
-	}
-}
-
-// RequireAdminRole is RequireRole for the admin API only — see
-// contributing/api.md §4. Never registered on an ecosystem route.
-func RequireAdminRole(min tenancy.Role) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if roleRank[PrincipalFrom(c).Role] < roleRank[min] {
-			WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient role")
-			return
-		}
-		c.Next()
-	}
-}
-
 // SameTenant reports whether the principal belongs to tenantID, writing a
 // 403 and returning false if not. Shared with RequireHostTenant below,
 // which gates the OCI mirror's ecosystem-protocol route — that shared use

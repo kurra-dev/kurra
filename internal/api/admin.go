@@ -27,25 +27,21 @@ import (
 // leaving room for Phase 4 to add role_id-based custom-role selection
 // later without removing this name-based path.
 //
-// Falls back to the original hardcoded four-role check when deps.RBAC is
-// nil (most existing tests, and any deployment that hasn't wired one) —
-// extended here to also accept "auditor", the one role name this
-// redesign adds, so the fallback path doesn't regress behind the
-// RBAC-backed one.
+// Since Phase 3's cutover, deps.RBAC is mandatory infrastructure, not
+// nil-checked-optional the way it was alongside Phase 2's old
+// hardcoded-switch fallback: cmd/kurra/main.go always wires a real one,
+// and any test exercising this must wire a real (fake/in-memory)
+// rbac.Store — see internal/rbac/rbactest. A nil deps.RBAC denies every
+// role name rather than falling back to a hardcoded list or panicking —
+// fail closed, consistent with HasPermission's own no-resolver posture.
 func validateRoleName(ctx context.Context, deps Deps, roleName string) (tenancy.Role, bool) {
-	if deps.RBAC != nil {
-		if _, err := deps.RBAC.GetSystemRoleByName(ctx, roleName); err != nil {
-			return "", false
-		}
-		return tenancy.Role(roleName), true
-	}
-	role := tenancy.Role(roleName)
-	switch role {
-	case tenancy.RoleAdmin, tenancy.RoleSecurityManager, tenancy.RoleMember, tenancy.RoleReadOnly, tenancy.RoleAuditor:
-		return role, true
-	default:
+	if deps.RBAC == nil {
 		return "", false
 	}
+	if _, err := deps.RBAC.GetSystemRoleByName(ctx, roleName); err != nil {
+		return "", false
+	}
+	return tenancy.Role(roleName), true
 }
 
 type createTenantRequest struct {

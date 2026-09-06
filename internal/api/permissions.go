@@ -99,30 +99,24 @@ func resolvePrincipalPermissions(ctx context.Context, resolver *PermissionResolv
 //
 // A principal with no resolved set at all (Permissions == nil — no
 // PermissionResolver wired into the with*Auth path that authenticated
-// it, true of most of today's tests and any deployment mid-rollout)
-// reports true unconditionally, deferring entirely to whatever
-// RequireRole/RequireAdminRole check still runs alongside this one on
-// the same route. That's deliberate: see
-// the RBAC model review's Phase 2 "run old and new
-// mechanisms side by side" directive — every migrated call site keeps
-// its RequireRole/RequireAdminRole check and gains a RequirePermission/
-// RequireAdminPermission check chained after it (decision recorded in
-// this repo's rbac-1-4-phase2 work), not a replacement of it. With that
-// pairing in place, a resolver that isn't wired (or a role the resolver
-// doesn't yet recognize) can never widen access — the pre-existing role
-// check still gates the request — while a permission-string typo can
-// break a route without an emergency rollback: just stop wiring the
-// resolver, or fix the catalog mapping, and the old check alone keeps
-// serving traffic in the meantime.
+// it) is denied — fail closed. This used to defer to whatever
+// RequireRole/RequireAdminRole check ran alongside it during Phase 2's
+// "run old and new mechanisms side by side" rollout (see
+// the RBAC model review), but Phase 3's cutover deletes
+// those checks entirely — once this is the only enforcement mechanism
+// left, undecidable must not mean allowed. Every deployment and test
+// exercising an RBAC-gated route must wire a real (or fake/in-memory)
+// PermissionResolver now; see internal/rbac/rbactest for the shared test
+// fixture mirroring the seeded system-role catalog.
 //
 // Once a real resolver has populated Permissions (even to a
 // resolved-but-empty, non-nil set), this enforces for real: an
 // authenticated principal whose role doesn't grant perm is denied.
-func HasPermission(principal auth.Principal, perm string) bool {
+func HasPermission(principal auth.Principal, perm rbac.Permission) bool {
 	if principal.Permissions == nil {
-		return true
+		return false
 	}
-	_, ok := principal.Permissions[perm]
+	_, ok := principal.Permissions[string(perm)]
 	return ok
 }
 
@@ -131,7 +125,7 @@ func HasPermission(principal auth.Principal, perm string) bool {
 // the same reason: this must never leak the admin API's structured
 // envelope into an ecosystem protocol response. Admin routes use
 // RequireAdminPermission instead.
-func RequirePermission(perm string) gin.HandlerFunc {
+func RequirePermission(perm rbac.Permission) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !HasPermission(PrincipalFrom(c), perm) {
 			c.String(http.StatusForbidden, "insufficient permission")
@@ -144,7 +138,7 @@ func RequirePermission(perm string) gin.HandlerFunc {
 
 // RequireAdminPermission is RequirePermission for the admin API only —
 // see contributing/api.md §4. Never registered on an ecosystem route.
-func RequireAdminPermission(perm string) gin.HandlerFunc {
+func RequireAdminPermission(perm rbac.Permission) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !HasPermission(PrincipalFrom(c), perm) {
 			WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission")

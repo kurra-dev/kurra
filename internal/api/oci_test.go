@@ -20,6 +20,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -988,6 +989,11 @@ func (f fakeOCIBucketResolver) ResolveStore(ctx context.Context, tenantID string
 
 // pushPrincipalDeps builds newOCITestDeps but with a token that resolves
 // to a tenancy.RoleMember principal, so push-gated requests succeed.
+// Wires a real PermissionResolver (rbactest's fixture, mirroring the
+// seeded system-role catalog) — since Phase 3's cutover
+// (the RBAC model review), HasPermission fails closed
+// with no resolver, so OCIRequirePush's oci:push check would otherwise
+// deny every push request here regardless of the token's role.
 func pushOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore) {
 	t.Helper()
 	deps, upstreams, _ := newOCITestDeps(t)
@@ -995,6 +1001,7 @@ func pushOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore) {
 		validToken: "cg_test",
 		principal:  auth.Principal{TenantID: "t1", Role: tenancy.RoleMember},
 	}
+	deps.PermissionResolver = NewPermissionResolver(rbactest.NewStore())
 	deps.PresignTTL = time.Minute
 	return deps, upstreams
 }

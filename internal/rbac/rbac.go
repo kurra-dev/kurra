@@ -1,13 +1,16 @@
 // Package rbac is the fine-grained permission/role model — see
 // the RBAC model review. Distinct from tenancy.Role
-// (the enum-backed role a membership/token still carries — see
-// internal/api/rbac.go's roleRank), which stays live "side by side"
-// with this package through Phase 2 and is only retired in Phase 3.
+// (the display-name a membership/token still carries for UI/audit
+// purposes — see auth.Principal.Role's doc); since Phase 3's cutover,
+// this package's resolved permission set is the only enforcement
+// mechanism (internal/api's HasPermission/RequirePermission/
+// RequireAdminPermission), not a fallback running alongside a role-rank
+// check.
 //
-// Only the read paths Phase 2 needs live here: resolving a role's
-// permission bundle, and validating a role name from the admin API
-// against the seeded system roles. Phase 4's custom-role CRUD admin API
-// adds the write side (create/update/delete a tenant's own role) later.
+// The read paths live here: resolving a role's permission bundle, and
+// validating a role name from the admin API against the seeded system
+// roles. Phase 4's custom-role CRUD admin API adds the write side
+// (create/update/delete a tenant's own role) later.
 package rbac
 
 import (
@@ -19,12 +22,15 @@ import (
 // ErrNotFound is returned when a requested role doesn't exist.
 var ErrNotFound = errors.New("rbac: not found")
 
-// Permission is a fine-grained, fixed action grant a role can bundle —
-// e.g. "upstreams:write". The catalog of permissions is fixed by kurra
-// (seeded by migration), not tenant-definable; what varies per tenant
-// (once FeatureCustomRoles is licensed, Phase 4) is which permissions a
-// given role bundles together.
-type Permission struct {
+// PermissionInfo is a catalog entry's full wire shape (key + description)
+// — Phase 4's `GET /permissions` DTO. Distinct from the typed Permission
+// string constants in permissions.go (decision 15): those are for
+// Go-side call sites checking one specific permission, this is for
+// listing the whole catalog with its human-readable descriptions. The
+// catalog of permissions is fixed by kurra (seeded by migration), not
+// tenant-definable; what varies per tenant (once FeatureCustomRoles is
+// licensed, Phase 4) is which permissions a given role bundles together.
+type PermissionInfo struct {
 	Key         string `json:"key"`
 	Description string `json:"description"`
 }

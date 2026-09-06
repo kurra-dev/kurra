@@ -10,17 +10,16 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
-// TestHasPermission_UnresolvedDefersToOtherChecks covers the deliberate
-// "run old and new mechanisms side by side" behavior documented on
-// HasPermission: a principal whose permission set was never resolved
-// (Permissions == nil — no PermissionResolver wired) must never be
-// denied by HasPermission itself, since the RequireRole/RequireAdminRole
-// check chained alongside it on the same route is what's still expected
-// to gate the request in that case.
-func TestHasPermission_UnresolvedDefersToOtherChecks(t *testing.T) {
+// TestHasPermission_UnresolvedFailsClosed covers Phase 3 cutover's
+// decision (the RBAC model review, task step 3): once
+// RequireRole/RequireAdminRole are gone, there is nothing left for an
+// unresolved permission set to defer to, so HasPermission must deny
+// rather than allow when Permissions is nil (no PermissionResolver
+// wired) — undecidable must not mean allowed.
+func TestHasPermission_UnresolvedFailsClosed(t *testing.T) {
 	principal := auth.Principal{Role: "read_only"} // Permissions left nil
-	if !HasPermission(principal, "upstreams:write") {
-		t.Fatal("expected HasPermission to report true for an unresolved permission set, regardless of the permission asked for")
+	if HasPermission(principal, rbac.PermissionUpstreamsWrite) {
+		t.Fatal("expected HasPermission to deny for an unresolved (nil) permission set")
 	}
 }
 
@@ -34,10 +33,10 @@ func TestHasPermission_ResolvedAllowsAndDenies(t *testing.T) {
 		Role:        "member",
 		Permissions: map[string]struct{}{"upstreams:write": {}, "artifacts:read": {}},
 	}
-	if !HasPermission(principal, "upstreams:write") {
+	if !HasPermission(principal, rbac.PermissionUpstreamsWrite) {
 		t.Fatal("expected upstreams:write to be granted")
 	}
-	if HasPermission(principal, "users:write") {
+	if HasPermission(principal, rbac.PermissionUsersWrite) {
 		t.Fatal("expected users:write to be denied — not in this principal's resolved set")
 	}
 
@@ -45,7 +44,7 @@ func TestHasPermission_ResolvedAllowsAndDenies(t *testing.T) {
 	// obscure permission would look) must still deny — nil and "empty
 	// non-nil" are different states, see HasPermission's doc.
 	empty := auth.Principal{Role: "read_only", Permissions: map[string]struct{}{}}
-	if HasPermission(empty, "artifacts:read") {
+	if HasPermission(empty, rbac.PermissionArtifactsRead) {
 		t.Fatal("expected a resolved-but-empty permission set to deny every permission")
 	}
 }
@@ -53,14 +52,14 @@ func TestHasPermission_ResolvedAllowsAndDenies(t *testing.T) {
 func TestRequirePermission_AllowAndDeny(t *testing.T) {
 	allowed := auth.Principal{Permissions: map[string]struct{}{"npm:publish": {}}}
 	c, rec := newRBACTestContext(allowed)
-	RequirePermission("npm:publish")(c)
+	RequirePermission(rbac.PermissionNPMPublish)(c)
 	if c.IsAborted() {
 		t.Fatalf("expected the gate to pass, got status %d", rec.Code)
 	}
 
 	denied := auth.Principal{Permissions: map[string]struct{}{}}
 	c, rec = newRBACTestContext(denied)
-	RequirePermission("npm:publish")(c)
+	RequirePermission(rbac.PermissionNPMPublish)(c)
 	if !c.IsAborted() || rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, aborted = %v, want 403 aborted", rec.Code, c.IsAborted())
 	}
@@ -69,14 +68,14 @@ func TestRequirePermission_AllowAndDeny(t *testing.T) {
 func TestRequireAdminPermission_AllowAndDeny(t *testing.T) {
 	allowed := auth.Principal{Permissions: map[string]struct{}{"settings:write": {}}}
 	c, rec := newRBACTestContext(allowed)
-	RequireAdminPermission("settings:write")(c)
+	RequireAdminPermission(rbac.PermissionSettingsWrite)(c)
 	if c.IsAborted() {
 		t.Fatalf("expected the gate to pass, got status %d", rec.Code)
 	}
 
 	denied := auth.Principal{Permissions: map[string]struct{}{}}
 	c, rec = newRBACTestContext(denied)
-	RequireAdminPermission("settings:write")(c)
+	RequireAdminPermission(rbac.PermissionSettingsWrite)(c)
 	if !c.IsAborted() || rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, aborted = %v, want 403 aborted", rec.Code, c.IsAborted())
 	}

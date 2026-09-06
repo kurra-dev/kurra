@@ -89,12 +89,17 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 
 	// Resolved live, not cached on the session row — see
 	// session.Store.Verify's doc for why. A removed membership (no row
-	// at all) invalidates the session the same as an expired one.
+	// at all) invalidates the session the same as an expired one. Joined
+	// against roles via role_id, not memberships.role directly — see
+	// the RBAC model review's Phase 3 task step 5: the
+	// display role name must come from the role_id join, since the
+	// legacy enum column is dropped in the cutover migration.
 	var role tenancy.Role
 	err = s.db.NewSelect().Table("memberships").
-		Column("role").
-		Where("user_id = ?", row.UserID).
-		Where("tenant_id = ?", row.TenantID).
+		Join("JOIN roles ON roles.id = memberships.role_id").
+		ColumnExpr("roles.name").
+		Where("memberships.user_id = ?", row.UserID).
+		Where("memberships.tenant_id = ?", row.TenantID).
 		Scan(ctx, &role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return auth.Principal{}, session.ErrInvalidSession

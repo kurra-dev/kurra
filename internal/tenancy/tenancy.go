@@ -15,37 +15,36 @@ import (
 // exist.
 var ErrNotFound = errors.New("tenancy: not found")
 
-// Role is a membership's permission level, checked only against the admin
-// API — see the architecture doc.
+// Role names a membership/token's system role — one of the five bundles
+// internal/rbac's migration seeds. Since the RBAC model review's
+// Phase 3 cutover, this is a display/lookup name only: enforcement is
+// entirely via the resolved permission set internal/api's
+// RequirePermission/RequireAdminPermission/HasPermission check, not a
+// comparison against this value or any rank derived from it (Phase 4
+// custom roles won't have a Role value at all, only a role_id). Still
+// used for the admin API's create/role-change request field, the `/me`
+// response, and audit logging — see the architecture doc.
 type Role string
 
 const (
 	RoleAdmin Role = "admin"
-	// RoleSecurityManager sits between RoleMember and RoleAdmin: it's for
-	// a tenant's risk-decision owner (policy configuration, quarantine
-	// review/approval — see the product scope doc's Phase 2/3 scanning work) as
-	// distinct from its infrastructure owner (upstreams, credentials,
-	// tokens — RoleAdmin). No route is gated on this yet — it's landed
-	// ahead of the Phase 2/3 policy/quarantine routes that will use it, so
-	// that work doesn't have to retrofit a role split onto an
-	// already-shipped RoleAdmin-gated surface later. See
-	// internal/api/rbac.go's roleRank for how it ranks relative to the
-	// other three.
+	// RoleSecurityManager is a tenant's risk-decision owner (policy
+	// configuration, quarantine review/approval — see the product scope doc's
+	// Phase 2/3 scanning work), distinct from its infrastructure owner
+	// (upstreams, credentials, tokens — RoleAdmin). Bundles the
+	// governance/SBOM-policy permissions — see this system role's seed in
+	// the RBAC model review.
 	RoleSecurityManager Role = "security_manager"
 	RoleMember          Role = "member"
 	RoleReadOnly        Role = "read_only"
 	// RoleAuditor is read access across compliance-relevant surfaces
-	// (usage, settings, SBOM, artifacts, OCI images) without operational
-	// config visibility (upstreams, credentials) — distinct from
-	// RoleReadOnly, which does grant that visibility. Added by the RBAC
-	// redesign (see the RBAC model review) to close the
-	// "read_only serves two personas" gap it named: a human compliance
-	// auditor and a CI/machine token both used RoleReadOnly before this,
-	// despite needing different visibility. No route is gated on this
-	// literal role name — enforcement is via internal/api/rbac.go's
-	// RequirePermission/HasPermission against the permission set the
-	// `auditor` system role seeds, not a roleRank comparison; see
-	// roleRank's own doc for why it still carries an entry.
+	// (usage, settings, SBOM, artifacts, OCI images, governance) without
+	// operational config visibility (upstreams, credentials) — distinct
+	// from RoleReadOnly, which does grant that visibility. Added by the
+	// RBAC redesign (see the RBAC model review) to close
+	// the "read_only serves two personas" gap it named: a human
+	// compliance auditor and a CI/machine token both used RoleReadOnly
+	// before this, despite needing different visibility.
 	RoleAuditor Role = "auditor"
 )
 

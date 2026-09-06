@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"github.com/uptrace/bun"
 
@@ -108,16 +109,63 @@ func (s *Store) ListUsers(ctx context.Context, tenantID string) ([]tenancy.User,
 // key: it's called both for a brand-new grant and for an existing user's
 // role change.
 func (s *Store) AddMembership(ctx context.Context, userID, tenantID string, role tenancy.Role) (tenancy.Membership, error) {
-	row := &dbMembership{UserID: userID, TenantID: tenantID, Role: role}
-	_, err := s.db.NewInsert().Model(row).
+	roleID, err := systemRoleID(ctx, s.db, role)
+	if err != nil {
+		return tenancy.Membership{}, err
+	}
+
+	row := &dbMembership{UserID: userID, TenantID: tenantID, RoleID: roleID}
+	_, err = s.db.NewInsert().Model(row).
 		On("CONFLICT (user_id, tenant_id) DO UPDATE").
-		Set("role = EXCLUDED.role").
+		Set("role_id = EXCLUDED.role_id").
 		Returning("*").
 		Exec(ctx)
 	if err != nil {
 		return tenancy.Membership{}, err
 	}
-	return row.toDomain(), nil
+	m := row.toDomain()
+	m.Role = role // the validated input, not a re-read of the row
+	return m, nil
+}
+
+// roleNameByID resolves roleID's name in the roles table — the display
+// name for a membership, sourced from the role_id join rather than a
+// stored enum value (see the RBAC model review's Phase
+// 3 task step 5: GetMembership/ListUsers's role display must come from
+// here). A role_id the roles table doesn't recognize (shouldn't happen —
+// the FK constraint prevents it) is an error, not a silent "" — unlike
+// pre-cutover, there's no enum column left to fall back to.
+func roleNameByID(ctx context.Context, database *bun.DB, roleID string) (tenancy.Role, error) {
+	var name string
+	err := database.NewSelect().Table("roles").Column("name").Where("id = ?", roleID).Scan(ctx, &name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("role_id %q: %w", roleID, sql.ErrNoRows)
+	}
+	if err != nil {
+		return "", err
+	}
+	return tenancy.Role(name), nil
+}
+
+// systemRoleID resolves role's id in the roles table (tenant_id IS NULL
+// — see the RBAC model review) so AddMembership can
+// populate memberships.role_id on every insert/update. role_id is NOT
+// NULL since Phase 3's cutover migration, so a role name the roles table
+// doesn't recognize (shouldn't happen — validateRoleName already checked
+// it) fails the write outright rather than leaving a null.
+func systemRoleID(ctx context.Context, database *bun.DB, role tenancy.Role) (string, error) {
+	var id string
+	err := database.NewSelect().Table("roles").Column("id").
+		Where("tenant_id IS NULL").
+		Where("name = ?", string(role)).
+		Scan(ctx, &id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("unknown system role %q", role)
+	}
+	if err != nil {
+		return "", err
+	}
+	return id, nil
 }
 
 func (s *Store) GetMembership(ctx context.Context, userID, tenantID string) (tenancy.Membership, error) {
@@ -132,7 +180,13 @@ func (s *Store) GetMembership(ctx context.Context, userID, tenantID string) (ten
 	if err != nil {
 		return tenancy.Membership{}, err
 	}
-	return row.toDomain(), nil
+	roleName, err := roleNameByID(ctx, s.db, row.RoleID)
+	if err != nil {
+		return tenancy.Membership{}, err
+	}
+	m := row.toDomain()
+	m.Role = roleName
+	return m, nil
 }
 
 var _ tenancy.Store = (*Store)(nil)

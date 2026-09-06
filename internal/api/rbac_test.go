@@ -10,6 +10,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -21,23 +23,31 @@ func newRBACTestContext(principal auth.Principal) (*gin.Context, *httptest.Respo
 	return c, rec
 }
 
-func TestRoleRank_SecurityManagerBetweenMemberAndAdmin(t *testing.T) {
+// TestRequirePermission_RoleDistinctions is the Phase 3 cutover
+// replacement for the old roleRank-based RequireRole/RequireAdminRole
+// coverage (the RBAC model review, task step 4) — same
+// role pairs, now exercised through the permission-resolved path via
+// rbactest's fixture instead of a rank comparison.
+func TestRequirePermission_RoleDistinctions(t *testing.T) {
 	cases := []struct {
 		name string
 		role tenancy.Role
-		min  tenancy.Role
+		perm rbac.Permission
 		want int // expected status if it fails, or 200 if it should pass
 	}{
-		{"admin passes security_manager gate", tenancy.RoleAdmin, tenancy.RoleSecurityManager, http.StatusOK},
-		{"security_manager passes security_manager gate", tenancy.RoleSecurityManager, tenancy.RoleSecurityManager, http.StatusOK},
-		{"member fails security_manager gate", tenancy.RoleMember, tenancy.RoleSecurityManager, http.StatusForbidden},
-		{"security_manager fails admin gate", tenancy.RoleSecurityManager, tenancy.RoleAdmin, http.StatusForbidden},
-		{"read_only fails member gate", tenancy.RoleReadOnly, tenancy.RoleMember, http.StatusForbidden},
+		{"admin passes a governance:write gate", tenancy.RoleAdmin, rbac.PermissionGovernanceWrite, http.StatusOK},
+		{"security_manager passes a governance:write gate", tenancy.RoleSecurityManager, rbac.PermissionGovernanceWrite, http.StatusOK},
+		{"member fails a governance:write gate", tenancy.RoleMember, rbac.PermissionGovernanceWrite, http.StatusForbidden},
+		{"security_manager fails a users:write gate", tenancy.RoleSecurityManager, rbac.PermissionUsersWrite, http.StatusForbidden},
+		{"read_only fails an upstreams:write gate", tenancy.RoleReadOnly, rbac.PermissionUpstreamsWrite, http.StatusForbidden},
 	}
+	resolver := NewPermissionResolver(rbactest.NewStore())
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c, rec := newRBACTestContext(auth.Principal{Role: tc.role})
-			RequireRole(tc.min)(c)
+			principal := auth.Principal{Role: tc.role}
+			resolvePrincipalPermissions(context.Background(), resolver, &principal)
+			c, rec := newRBACTestContext(principal)
+			RequireAdminPermission(tc.perm)(c)
 			if tc.want == http.StatusOK {
 				if c.IsAborted() {
 					t.Fatalf("expected the gate to pass (no abort), got status %d", rec.Code)

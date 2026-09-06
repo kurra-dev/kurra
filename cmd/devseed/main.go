@@ -144,22 +144,33 @@ func main() {
 // internal/auth/postgres's unexported model — the schema is small and
 // this is the one place kurra ever needs to insert a token with a
 // caller-chosen plaintext instead of auth.TokenStore.CreateToken's
-// always-random one.
+// always-random one. No Role field: the legacy `role`
+// membership_role-enum column was dropped by
+// the RBAC model review's Phase 3 cutover migration —
+// role_id (resolved below against the roles table) is the only role a
+// row carries now.
 type devTokenRow struct {
 	bun.BaseModel `bun:"table:api_tokens"`
 
-	TenantID  string       `bun:"tenant_id,notnull"`
-	Name      string       `bun:"name,notnull"`
-	TokenHash []byte       `bun:"token_hash,notnull"`
-	Role      tenancy.Role `bun:"role,notnull"`
+	TenantID  string `bun:"tenant_id,notnull"`
+	Name      string `bun:"name,notnull"`
+	TokenHash []byte `bun:"token_hash,notnull"`
+	RoleID    string `bun:"role_id,notnull"`
 }
 
 func seedToken(ctx context.Context, database *bun.DB, tenantID string) error {
+	var roleID string
+	if err := database.NewSelect().Table("roles").Column("id").
+		Where("tenant_id IS NULL").Where("name = ?", string(tenancy.RoleAdmin)).
+		Scan(ctx, &roleID); err != nil {
+		return err
+	}
+
 	row := &devTokenRow{
 		TenantID:  tenantID,
 		Name:      "devseed-admin",
 		TokenHash: auth.HashToken(DevToken),
-		Role:      tenancy.RoleAdmin,
+		RoleID:    roleID,
 	}
 	_, err := database.NewInsert().Model(row).Exec(ctx)
 	return err

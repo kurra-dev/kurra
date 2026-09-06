@@ -20,6 +20,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	githubauthpg "github.com/kurra-dev/kurra/internal/githubauth/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -28,6 +29,7 @@ import (
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
+	"github.com/uptrace/bun"
 )
 
 // TestPlatformIntegration exercises the migrated schema plus the
@@ -569,6 +571,7 @@ func TestRBACSystemRoles_AssignableThroughStore(t *testing.T) {
 			if err != nil || got.Role != role {
 				t.Fatalf("GetMembership(%s): %v, %+v", role, err, got)
 			}
+			assertRoleIDWired(ctx, t, database, "memberships", "user_id = ? AND tenant_id = ?", []any{user.ID, tenant.ID}, role)
 
 			token, err := tokenStore.CreateToken(ctx, tenant.ID, "ci-"+string(role), role, user.ID)
 			if err != nil {
@@ -584,6 +587,7 @@ func TestRBACSystemRoles_AssignableThroughStore(t *testing.T) {
 			if principal.Role != role {
 				t.Fatalf("VerifyToken(%s): got role %s", role, principal.Role)
 			}
+			assertRoleIDWired(ctx, t, database, "api_tokens", "id = ?", []any{token.ID}, role)
 		})
 	}
 }
@@ -641,6 +645,87 @@ func TestRBACPermissionCatalog_SeededAndBundled(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestRBACPermissions_GoConstantsMatchSeededCatalog is decision 15's
+// mechanical drift check: rbac.AllPermissions() (the typed Go constants
+// in internal/rbac) must name exactly the same set of keys as the
+// migration's seeded permissions table — both directions, so neither a
+// constant with no matching DB row nor a DB row with no matching
+// constant can slip in unnoticed.
+func TestRBACPermissions_GoConstantsMatchSeededCatalog(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	var seeded []string
+	if err := database.NewSelect().Table("permissions").Column("key").Scan(ctx, &seeded); err != nil {
+		t.Fatalf("select permissions.key: %v", err)
+	}
+	seededSet := make(map[string]struct{}, len(seeded))
+	for _, k := range seeded {
+		seededSet[k] = struct{}{}
+	}
+
+	constants := rbac.AllPermissions()
+	constantSet := make(map[string]struct{}, len(constants))
+	for _, p := range constants {
+		constantSet[string(p)] = struct{}{}
+	}
+
+	for k := range seededSet {
+		if _, ok := constantSet[k]; !ok {
+			t.Errorf("seeded permission %q has no matching rbac.Permission constant", k)
+		}
+	}
+	for k := range constantSet {
+		if _, ok := seededSet[k]; !ok {
+			t.Errorf("rbac.Permission constant %q has no matching seeded permissions.key row", k)
+		}
+	}
+	if len(seeded) != len(constants) {
+		t.Errorf("seeded %d permissions, rbac.AllPermissions() has %d — duplicate constant or duplicate seed row", len(seeded), len(constants))
+	}
+}
+
+// assertRoleIDWired confirms table's role_id column, for the row matched
+// by whereClause/args, is non-null and points at role's system-role row
+// — the regression test for
+// the RBAC model review's Phase 3 risk #1:
+// CreateToken/AddMembership must populate role_id on every new row, not
+// just leave it for Phase 1's one-time backfill to have covered.
+func assertRoleIDWired(ctx context.Context, t *testing.T, database *bun.DB, table, whereClause string, args []any, role tenancy.Role) {
+	t.Helper()
+
+	var roleID *string
+	q := database.NewSelect().Table(table).Column("role_id").Where(whereClause, args...)
+	if err := q.Scan(ctx, &roleID); err != nil {
+		t.Fatalf("select %s.role_id: %v", table, err)
+	}
+	if roleID == nil {
+		t.Fatalf("%s.role_id is null for role %s — not wired on create", table, role)
+	}
+
+	var wantID string
+	if err := database.NewSelect().Table("roles").Column("id").
+		Where("tenant_id IS NULL").Where("name = ?", string(role)).
+		Scan(ctx, &wantID); err != nil {
+		t.Fatalf("select roles.id for %s: %v", role, err)
+	}
+	if *roleID != wantID {
+		t.Fatalf("%s.role_id = %s, want %s (the %s system role)", table, *roleID, wantID, role)
 	}
 }
 

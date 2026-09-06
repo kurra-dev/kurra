@@ -48,23 +48,25 @@ func (u dbUser) toDomain() tenancy.User {
 	return tenancy.User{ID: u.ID, TenantID: u.TenantID, Email: u.Email, CreatedAt: u.CreatedAt}
 }
 
+// dbMembership carries no Role field: the legacy `role`
+// membership_role-enum column was dropped by
+// the RBAC model review's Phase 3 cutover migration.
+// RoleID (the roles table FK) is the only role a row carries now —
+// AddMembership resolves and sets it on every insert/update
+// (systemRoleID, in postgres.go); GetMembership resolves the display
+// role name from it via roleNameByID, not a stored enum value.
 type dbMembership struct {
 	bun.BaseModel `bun:"table:memberships,alias:m"`
 
-	UserID   string       `bun:"user_id,pk"`
-	TenantID string       `bun:"tenant_id,pk"`
-	Role     tenancy.Role `bun:"role,notnull"`
-	// RoleID is Phase 1's nullable role_id column (see
-	// the RBAC model review) — not read or written by
-	// any Store method yet (Phase 2 resolves permissions by Role's name
-	// against the system-roles table instead, see internal/rbac), but
-	// AddMembership's `Returning("*")` needs a matching struct field to
-	// scan the column back into, or bun errors on every insert now that
-	// it exists.
-	RoleID    *string   `bun:"role_id"`
+	UserID    string    `bun:"user_id,pk"`
+	TenantID  string    `bun:"tenant_id,pk"`
+	RoleID    string    `bun:"role_id,notnull"`
 	CreatedAt time.Time `bun:"created_at,notnull,default:now()"`
 }
 
+// toDomain leaves Role unset — the caller (AddMembership/GetMembership)
+// fills it in from the validated input or a roleNameByID lookup, since
+// this row alone (post-cutover) only carries role_id.
 func (m dbMembership) toDomain() tenancy.Membership {
-	return tenancy.Membership{UserID: m.UserID, TenantID: m.TenantID, Role: m.Role, CreatedAt: m.CreatedAt}
+	return tenancy.Membership{UserID: m.UserID, TenantID: m.TenantID, CreatedAt: m.CreatedAt}
 }
