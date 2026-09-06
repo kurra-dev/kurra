@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/uptrace/bun"
+
 	"github.com/kurra-dev/kurra/internal/auth"
 	authpg "github.com/kurra-dev/kurra/internal/auth/postgres"
 	"github.com/kurra-dev/kurra/internal/bucket"
@@ -29,7 +31,6 @@ import (
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
-	"github.com/uptrace/bun"
 )
 
 // TestPlatformIntegration exercises the migrated schema plus the
