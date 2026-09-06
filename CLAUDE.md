@@ -34,9 +34,13 @@ about how to work in the repo.
   intentional, not a bug. See `docs/ARCHITECTURE.md`'s "Extending kurra"
   section for the build-tag mechanism, and `make submodule-init` /
   `make build-enterprise` if you have access.
-- **Never put a migration and application code in the same commit/PR.**
-  `make check-migration-isolation` (part of `make ci`) enforces this — a
-  migration has to be able to ship, and roll back, independently.
+- **Never put a migration and application code in the same commit/PR —
+  or the same branch.** `make check-migration-isolation` (part of
+  `make ci`) diffs the whole branch against its base, not commit-by-
+  commit — putting the migration and the code in separate *commits* on
+  one branch does not satisfy it (confirmed empirically). A schema
+  change ships on its own branch, merged before the code that depends on
+  it, so it can ship — and roll back — independently.
 
 ## Commands
 
