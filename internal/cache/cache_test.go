@@ -780,6 +780,159 @@ func TestGatewayFetch_DirectModeIgnoresPolicyGate(t *testing.T) {
 	}
 }
 
+// --- Gateway.Reputation (typo-squat/name-abuse detection gate) --------
+//
+// Every test below uses fakeReputationChecker/fakeAdapter instead of a
+// real detection engine or a real upstream registry — that's the whole
+// point: these tests exist specifically so kurra's typo-squat handling
+// can be exercised (including a "this name is Malicious" case) without
+// ever making a real network call to npm/PyPI/etc., which is the only
+// way to be certain a test never actually downloads a real, possibly
+// still-live malicious package. See the typosquatting design's "Licensing"
+// section for where the real engine (enterprise/typosquat) lives — none
+// of it is imported here, on purpose: this package's own tests only need
+// to prove the *gate*, not the detection heuristics themselves (those
+// have their own offline, network-free tests in enterprise/typosquat).
+
+// fakeReputationChecker returns a fixed policy.Verdict/error regardless
+// of the artifact asked about — enough to drive checkReputation/
+// CheckReputation through each branch without any real detection logic.
+type fakeReputationChecker struct {
+	verdict policy.Verdict
+	err     error
+}
+
+func (f fakeReputationChecker) Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error) {
+	return f.verdict, f.err
+}
+
+// TestGatewayFetch_ReputationBlocked_NeverCallsUpstream is the core
+// safety property this gate exists for: a Block verdict must stop the
+// request before adapter.Fetch is ever invoked. If this test passed with
+// adapter.calls > 0, that would mean kurra had actually reached out to
+// register a real HTTP request for a name it had already judged
+// malicious — exactly what must never happen.
+func TestGatewayFetch_ReputationBlocked_NeverCallsUpstream(t *testing.T) {
+	store := memstore.New()
+
+	adapter := &fakeAdapter{name: "pypi", body: "should-never-be-fetched"}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"synthetic test verdict"}}}
+	principal := auth.Principal{TenantID: "t1"}
+	// A deliberately fake, non-existent name — this test would still be
+	// safe even against a real name (Block never reaches upstream
+	// either way), but there's no reason to use one.
+	art := registry.Artifact{Ecosystem: "pypi", Name: "totally-fake-test-package-xyz123", Version: "1.0.0", Path: "x-1.0.0.tar.gz"}
+
+	_, _, err := gw.Fetch(context.Background(), principal, art)
+	var blocked *ErrReputationBlocked
+	if !errors.As(err, &blocked) {
+		t.Fatalf("expected an ErrReputationBlocked, got %v", err)
+	}
+	if adapter.calls != 0 {
+		t.Fatalf("expected adapter never called, got %d calls", adapter.calls)
+	}
+
+	key := storageKey(principal, art)
+	if exists, _ := store.Exists(context.Background(), key); exists {
+		t.Fatal("expected the blocked artifact to not be left in storage")
+	}
+}
+
+// TestGatewayFetch_ReputationBlocked_BlocksAnAlreadyCachedHitToo checks
+// the hit-path half of checkReputation (fetchMode's hit branch) — an
+// artifact that was cached before Reputation flagged it must stop being
+// served, the same "quarantine already-cached content" property
+// checkBlocklist has.
+func TestGatewayFetch_ReputationBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T) {
+	store := memstore.New()
+
+	adapter := &fakeAdapter{name: "pypi", body: "cached-before-flagged"}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "pypi", Name: "totally-fake-test-package-xyz123", Version: "1.0.0", Path: "x-1.0.0.tar.gz"}
+
+	// Populate the cache while Reputation is still nil (unconfigured) —
+	// simulating an artifact that was cached before this feature ever
+	// flagged it.
+	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+		t.Fatalf("initial populate: %v", err)
+	}
+
+	// Now "detect" it as malicious and confirm the cached hit is refused,
+	// not silently served.
+	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"synthetic test verdict"}}}
+	_, _, err := gw.Fetch(context.Background(), principal, art)
+	var blocked *ErrReputationBlocked
+	if !errors.As(err, &blocked) {
+		t.Fatalf("expected an ErrReputationBlocked on the now-flagged cached hit, got %v", err)
+	}
+}
+
+// TestGatewayFetch_ReputationSuspicious_StillFetches checks that a
+// Quarantine ("Suspicious") verdict is not fatal at this layer — only
+// internal/api's checkReputationGate turns Quarantine into a warning
+// header; Gateway.checkReputation only ever treats Block as fatal. See
+// the typosquatting design's "Suspicious survives the existing
+// Quarantine==Block posture" section.
+func TestGatewayFetch_ReputationSuspicious_StillFetches(t *testing.T) {
+	store := memstore.New()
+
+	adapter := &fakeAdapter{name: "pypi", body: "suspicious-but-served"}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"synthetic test verdict"}}}
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "pypi", Name: "totally-fake-test-package-xyz123", Version: "1.0.0", Path: "x-1.0.0.tar.gz"}
+
+	rc, _, err := gw.Fetch(context.Background(), principal, art)
+	if err != nil {
+		t.Fatalf("expected Quarantine not to block at this layer, got %v", err)
+	}
+	body, _ := io.ReadAll(rc)
+	rc.Close()
+	if string(body) != "suspicious-but-served" {
+		t.Fatalf("unexpected body: %q", body)
+	}
+	if adapter.calls != 1 {
+		t.Fatalf("expected exactly 1 adapter call, got %d", adapter.calls)
+	}
+}
+
+// TestGatewayFetch_ReputationCheckErrors_FailsSecure checks the
+// deliberate deviation from this file's usual fail-open posture: a
+// Reputation.Check error must block the request, not let it through. See
+// the typosquatting design's "Fail-secure is a deliberate deviation" section.
+func TestGatewayFetch_ReputationCheckErrors_FailsSecure(t *testing.T) {
+	store := memstore.New()
+
+	adapter := &fakeAdapter{name: "pypi", body: "should-never-be-fetched"}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw.Reputation = fakeReputationChecker{err: errors.New("detection engine unavailable")}
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "pypi", Name: "totally-fake-test-package-xyz123", Version: "1.0.0", Path: "x-1.0.0.tar.gz"}
+
+	_, _, err := gw.Fetch(context.Background(), principal, art)
+	var blocked *ErrReputationBlocked
+	if !errors.As(err, &blocked) {
+		t.Fatalf("expected a Check error to fail secure as ErrReputationBlocked, got %v", err)
+	}
+	if adapter.calls != 0 {
+		t.Fatalf("expected adapter never called, got %d calls", adapter.calls)
+	}
+}
+
 // --- Gateway.Quota (D6/D7) --------------------------------------------
 
 func dockerHubHeaders(remaining int, window time.Duration) http.Header {
