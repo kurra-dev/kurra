@@ -28,6 +28,15 @@ type Principal struct {
 	OrganizationID string // resolved via a join at VerifyToken time, not stored on the token itself
 	UserID         string // empty for tokens not attributed to a user (e.g. the bootstrap token)
 	Role           tenancy.Role
+	// RoleID is the verified membership's/token's actual roles.id — the
+	// only thing permission resolution keys off since Phase 4 (see
+	// the RBAC model review's Phase 4 task list, item 1).
+	// Role above stays authoritative for *display* purposes (audit logs,
+	// the /me response) — a role's name, unlike its id, isn't necessarily
+	// unique once a tenant's custom role can share a name with a system
+	// role (see rbac.Store.ResolveRoleForTenant's doc), so RoleID is what
+	// every lookup must use instead.
+	RoleID string
 	// TokenID is the verified token's own ID — distinct from UserID
 	// (which identifies the person the token was issued to, and can be
 	// empty). Lets enterprise-only per-token scoping (e.g.
@@ -41,10 +50,9 @@ type Principal struct {
 	// path that authenticated this principal); non-nil, even if empty,
 	// means a resolver actually ran. internal/api's HasPermission treats
 	// these two states differently — see its doc for why that distinction
-	// matters during the roll-out. Role above remains authoritative for
-	// display purposes (audit logs, the /me response) and for every
-	// existing RequireRole/RequireAdminRole check, which this field
-	// doesn't replace.
+	// matters. Since Phase 3's cutover this is the only enforcement
+	// mechanism (RequireRole/RequireAdminRole are gone); Role/RoleID above
+	// are for display and resolution, not enforcement.
 	Permissions map[string]struct{}
 }
 

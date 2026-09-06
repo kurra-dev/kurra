@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/driver/pgdriver"
 
 	"github.com/kurra-dev/kurra/internal/rbac"
 )
@@ -49,6 +50,20 @@ func (r dbRole) toDomain() rbac.Role {
 	}
 }
 
+type dbPermission struct {
+	bun.BaseModel `bun:"table:permissions,alias:p"`
+
+	Key         string `bun:"key,pk"`
+	Description string `bun:"description,notnull"`
+}
+
+type dbRolePermission struct {
+	bun.BaseModel `bun:"table:role_permissions,alias:rp"`
+
+	RoleID        string `bun:"role_id,pk"`
+	PermissionKey string `bun:"permission_key,pk"`
+}
+
 func (s *Store) GetSystemRoleByName(ctx context.Context, name string) (rbac.Role, error) {
 	row := new(dbRole)
 	err := s.db.NewSelect().Model(row).
@@ -62,6 +77,27 @@ func (s *Store) GetSystemRoleByName(ctx context.Context, name string) (rbac.Role
 		return rbac.Role{}, err
 	}
 	return row.toDomain(), nil
+}
+
+// ResolveRoleForTenant resolves name against tenantID's own custom roles
+// first, falling back to the system roles — see rbac.Store's doc. Custom
+// takes precedence on a name collision (CreateRole/UpdateRole already
+// refuse to create one, but nothing in the schema itself prevents it —
+// see those methods' doc) since a tenant explicitly chose that name for
+// their own role.
+func (s *Store) ResolveRoleForTenant(ctx context.Context, tenantID, name string) (rbac.Role, error) {
+	row := new(dbRole)
+	err := s.db.NewSelect().Model(row).
+		Where("tenant_id = ?", tenantID).
+		Where("name = ?", name).
+		Scan(ctx)
+	if err == nil {
+		return row.toDomain(), nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return rbac.Role{}, err
+	}
+	return s.GetSystemRoleByName(ctx, name)
 }
 
 func (s *Store) PermissionsForRole(ctx context.Context, roleID string) (map[string]struct{}, error) {
@@ -78,6 +114,210 @@ func (s *Store) PermissionsForRole(ctx context.Context, roleID string) (map[stri
 		perms[k] = struct{}{}
 	}
 	return perms, nil
+}
+
+func (s *Store) ListPermissions(ctx context.Context) ([]rbac.PermissionInfo, error) {
+	var rows []dbPermission
+	if err := s.db.NewSelect().Model(&rows).Order("key").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]rbac.PermissionInfo, len(rows))
+	for i, r := range rows {
+		out[i] = rbac.PermissionInfo{Key: r.Key, Description: r.Description}
+	}
+	return out, nil
+}
+
+func (s *Store) ListRoles(ctx context.Context, tenantID string) ([]rbac.Role, error) {
+	var rows []dbRole
+	if err := s.db.NewSelect().Model(&rows).
+		Where("tenant_id IS NULL OR tenant_id = ?", tenantID).
+		Order("is_system DESC", "name").
+		Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]rbac.Role, len(rows))
+	for i, r := range rows {
+		out[i] = r.toDomain()
+	}
+	return out, nil
+}
+
+func (s *Store) GetRole(ctx context.Context, id string) (rbac.Role, error) {
+	row := new(dbRole)
+	err := s.db.NewSelect().Model(row).Where("id = ?", id).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return rbac.Role{}, rbac.ErrNotFound
+	}
+	if err != nil {
+		return rbac.Role{}, err
+	}
+	return row.toDomain(), nil
+}
+
+// CreateRole inserts a new custom role and its permission bundle in one
+// transaction — a partially-created role (row present, no permissions, or
+// vice versa) must never be observable. See rbac.Store's doc for the
+// error-translation contract.
+func (s *Store) CreateRole(ctx context.Context, tenantID, name, description string, permissionKeys []string) (rbac.Role, error) {
+	var out rbac.Role
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// Explicit collision check against the system roles: the
+		// roles_name_key unique index scopes uniqueness per
+		// COALESCE(tenant_id, zero-uuid), so a tenant's custom role and a
+		// system role of the same name don't collide at the DB level —
+		// checked here instead, so ResolveRoleForTenant's "which one did
+		// they mean" ambiguity (see its doc) never actually arises for a
+		// role created through this API.
+		exists, err := tx.NewSelect().Model((*dbRole)(nil)).
+			Where("tenant_id IS NULL").Where("name = ?", name).Exists(ctx)
+		if err != nil {
+			return err
+		}
+		if exists {
+			return rbac.ErrDuplicateName
+		}
+
+		row := &dbRole{TenantID: &tenantID, Name: name, Description: description, IsSystem: false}
+		if _, err := tx.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
+			if isUniqueViolation(err) {
+				return rbac.ErrDuplicateName
+			}
+			return err
+		}
+
+		if len(permissionKeys) > 0 {
+			bundle := make([]dbRolePermission, len(permissionKeys))
+			for i, key := range permissionKeys {
+				bundle[i] = dbRolePermission{RoleID: row.ID, PermissionKey: key}
+			}
+			if _, err := tx.NewInsert().Model(&bundle).Exec(ctx); err != nil {
+				if isForeignKeyViolation(err) {
+					return rbac.ErrInvalidPermissionKey
+				}
+				return err
+			}
+		}
+
+		out = row.toDomain()
+		return nil
+	})
+	if err != nil {
+		return rbac.Role{}, err
+	}
+	return out, nil
+}
+
+// UpdateRole replaces name, description, and the full permission bundle
+// in one transaction (PUT semantics, not a merge — see rbac.Store's doc).
+func (s *Store) UpdateRole(ctx context.Context, id, name, description string, permissionKeys []string) (rbac.Role, error) {
+	var out rbac.Role
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		existing := new(dbRole)
+		err := tx.NewSelect().Model(existing).Where("id = ?", id).Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return rbac.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if existing.IsSystem {
+			return rbac.ErrImmutable
+		}
+
+		if name != existing.Name {
+			exists, err := tx.NewSelect().Model((*dbRole)(nil)).
+				Where("tenant_id IS NULL").Where("name = ?", name).Exists(ctx)
+			if err != nil {
+				return err
+			}
+			if exists {
+				return rbac.ErrDuplicateName
+			}
+		}
+
+		row := &dbRole{ID: id, Name: name, Description: description, UpdatedAt: time.Now()}
+		if _, err := tx.NewUpdate().Model(row).
+			Column("name", "description", "updated_at").
+			WherePK().Returning("*").Exec(ctx); err != nil {
+			if isUniqueViolation(err) {
+				return rbac.ErrDuplicateName
+			}
+			return err
+		}
+
+		if _, err := tx.NewDelete().Model((*dbRolePermission)(nil)).Where("role_id = ?", id).Exec(ctx); err != nil {
+			return err
+		}
+		if len(permissionKeys) > 0 {
+			bundle := make([]dbRolePermission, len(permissionKeys))
+			for i, key := range permissionKeys {
+				bundle[i] = dbRolePermission{RoleID: id, PermissionKey: key}
+			}
+			if _, err := tx.NewInsert().Model(&bundle).Exec(ctx); err != nil {
+				if isForeignKeyViolation(err) {
+					return rbac.ErrInvalidPermissionKey
+				}
+				return err
+			}
+		}
+
+		out = row.toDomain()
+		out.TenantID = existing.TenantID
+		out.IsSystem = existing.IsSystem
+		out.CreatedAt = existing.CreatedAt
+		return nil
+	})
+	if err != nil {
+		return rbac.Role{}, err
+	}
+	return out, nil
+}
+
+// DeleteRole deletes a custom role. role_permissions rows cascade
+// (ON DELETE CASCADE); a membership/token still holding this role_id
+// blocks the delete instead (ON DELETE RESTRICT, decision 8) — that
+// foreign_key_violation is translated to rbac.ErrRoleInUse.
+func (s *Store) DeleteRole(ctx context.Context, id string) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		existing := new(dbRole)
+		err := tx.NewSelect().Model(existing).Where("id = ?", id).Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return rbac.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if existing.IsSystem {
+			return rbac.ErrImmutable
+		}
+
+		_, err = tx.NewDelete().Model((*dbRole)(nil)).Where("id = ?", id).Exec(ctx)
+		if err != nil {
+			if isForeignKeyViolation(err) {
+				return rbac.ErrRoleInUse
+			}
+			return err
+		}
+		return nil
+	})
+}
+
+// isUniqueViolation reports whether err is a Postgres unique-violation
+// (SQLSTATE 23505) — mirrors internal/upstream/postgres's helper of the
+// same name/shape.
+func isUniqueViolation(err error) bool {
+	var pgErr pgdriver.Error
+	return errors.As(err, &pgErr) && pgErr.Field('C') == "23505"
+}
+
+// isForeignKeyViolation reports whether err is a Postgres
+// foreign-key-violation (SQLSTATE 23503) — covers both DeleteRole's
+// role_id-still-referenced case and CreateRole/UpdateRole's
+// unknown-permission-key case.
+func isForeignKeyViolation(err error) bool {
+	var pgErr pgdriver.Error
+	return errors.As(err, &pgErr) && pgErr.Field('C') == "23503"
 }
 
 var _ rbac.Store = (*Store)(nil)

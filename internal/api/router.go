@@ -508,6 +508,14 @@ func NewRouter(deps Deps) http.Handler {
 	// DefaultStorageInfo's doc. Same "no RequireAdminPermission" posture
 	// as /me above: deployment-wide, non-secret config.
 	admin.GET("/storage", getDefaultStorageHandler(deps))
+	// The full permission catalog — see listPermissionsHandler's doc.
+	// Same "no RequireAdminPermission" posture as /me: available to any
+	// authenticated principal, any role, any license tier (decision 9 in
+	// the RBAC model review) — it's non-sensitive, and
+	// the web console needs it even when FeatureCustomRoles isn't
+	// licensed, to render the "these are the permissions you could
+	// compose — upgrade to build your own roles" upsell panel.
+	admin.GET("/permissions", listPermissionsHandler(deps))
 
 	// Each RequireAdminPermission below uses the permission string 1.4's
 	// audited catalog assigns this route (see

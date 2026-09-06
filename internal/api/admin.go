@@ -18,14 +18,15 @@ import (
 	_ "github.com/kurra-dev/kurra/internal/usage" // for swag's @Success usage.Counters annotation only
 )
 
-// validateRoleName resolves a `role` request field against deps.RBAC's
-// system roles, returning the equivalent tenancy.Role and true when it
-// names one — see the RBAC model review's "Admin API
-// compatibility note": createTokenHandler/putTenantUserRoleHandler keep
-// accepting a role *name* exactly as before (not a role_id), now
-// validated against the roles table instead of a hardcoded switch,
-// leaving room for Phase 4 to add role_id-based custom-role selection
-// later without removing this name-based path.
+// validateRoleName resolves a `role` request field against deps.RBAC,
+// returning the equivalent tenancy.Role and true when it names either a
+// system role or (Phase 4) one of tenantID's own custom roles — see
+// rbac.Store.ResolveRoleForTenant's doc. createTokenHandler/
+// putTenantUserRoleHandler keep accepting a role *name* exactly as
+// before, not a role_id; it's the Store call underneath, not this
+// signature, that changed to become tenant-aware (task list item 1 in
+// the RBAC model review's Phase 4 section) — a
+// system-role-only lookup could never find a tenant's own custom role.
 //
 // Since Phase 3's cutover, deps.RBAC is mandatory infrastructure, not
 // nil-checked-optional the way it was alongside Phase 2's old
@@ -34,11 +35,22 @@ import (
 // rbac.Store — see internal/rbac/rbactest. A nil deps.RBAC denies every
 // role name rather than falling back to a hardcoded list or panicking —
 // fail closed, consistent with HasPermission's own no-resolver posture.
-func validateRoleName(ctx context.Context, deps Deps, roleName string) (tenancy.Role, bool) {
+// roleValidationMessage/roleValidationFieldMessage are validateRoleName's
+// 422 response text — general enough to cover both a mistyped system
+// role name and (Phase 4, once entitlement.FeatureCustomRoles is
+// licensed) a mistyped or nonexistent custom role name, rather than
+// naming only the five fixed roles as if they were still the only valid
+// values.
+const (
+	roleValidationMessage      = "role must be a system role (admin, security_manager, member, read_only, auditor) or one of this tenant's own custom roles"
+	roleValidationFieldMessage = "must be admin, security_manager, member, read_only, auditor, or an existing custom role for this tenant"
+)
+
+func validateRoleName(ctx context.Context, deps Deps, tenantID, roleName string) (tenancy.Role, bool) {
 	if deps.RBAC == nil {
 		return "", false
 	}
-	if _, err := deps.RBAC.GetSystemRoleByName(ctx, roleName); err != nil {
+	if _, err := deps.RBAC.ResolveRoleForTenant(ctx, tenantID, roleName); err != nil {
 		return "", false
 	}
 	return tenancy.Role(roleName), true
@@ -127,10 +139,10 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		ctx := c.Request.Context()
-		role, ok := validateRoleName(ctx, deps, req.Role)
+		role, ok := validateRoleName(ctx, deps, tenantID, req.Role)
 		if !ok {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "role must be admin, security_manager, member, read_only, or auditor",
-				FieldError{Field: "role", Message: "must be one of: admin, security_manager, member, read_only, auditor"})
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, roleValidationMessage,
+				FieldError{Field: "role", Message: roleValidationFieldMessage})
 			return
 		}
 
@@ -302,10 +314,10 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		ctx := c.Request.Context()
-		role, ok := validateRoleName(ctx, deps, req.Role)
+		role, ok := validateRoleName(ctx, deps, tenantID, req.Role)
 		if !ok {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "role must be admin, security_manager, member, read_only, or auditor",
-				FieldError{Field: "role", Message: "must be one of: admin, security_manager, member, read_only, auditor"})
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, roleValidationMessage,
+				FieldError{Field: "role", Message: roleValidationFieldMessage})
 			return
 		}
 
@@ -612,6 +624,7 @@ type entitlementsResponse struct {
 	AdvancedRBAC       bool `json:"advanced_rbac"`
 	SBOM               bool `json:"sbom"`
 	ArtifactGovernance bool `json:"artifact_governance"`
+	CustomRoles        bool `json:"custom_roles"`
 }
 
 // getEntitlementsHandler returns what organizationID is currently
@@ -673,6 +686,13 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			resp.ArtifactGovernance = artifactGovernance
+
+			customRoles, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureCustomRoles)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.CustomRoles = customRoles
 		}
 		c.JSON(http.StatusOK, resp)
 	}

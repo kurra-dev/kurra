@@ -32,6 +32,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/db"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
@@ -99,7 +100,7 @@ func main() {
 		log.Fatalf("migrate database: %v", err)
 	}
 
-	tenancyStore := tenancypg.New(database)
+	tenancyStore := tenancypg.New(database, rbacpg.New(database))
 	count, err := tenancyStore.CountTenants(ctx)
 	if err != nil {
 		log.Fatalf("count tenants: %v", err)

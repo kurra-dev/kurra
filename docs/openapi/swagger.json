@@ -523,6 +523,42 @@
                 }
             }
         },
+        "/api/v1/permissions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every fine-grained permission a role (system or, once FeatureCustomRoles is\nlicensed, custom) can be built from. Available to any authenticated principal,\nany role, any license tier.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List the permission catalog",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_rbac.PermissionInfo"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/storage": {
             "get": {
                 "security": [
@@ -1914,6 +1950,312 @@
                         "description": "internal_error",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/roles": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every system role plus tenant_id's own custom roles. Requires roles:read.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "List a tenant's roles",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/enterprise_customroles.roleResponse"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires roles:write and a FeatureCustomRoles license (decision 2 — a stronger\ngate than most enterprise features get: an unlicensed tenant creating a working\ncustom role would otherwise be a real bypass, not just inert configuration).",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Create a custom role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Role",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_customroles.roleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_customroles.roleResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: custom roles not licensed for this organization",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: a role with this name already exists for this tenant",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: missing name, or an unknown permission key",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/roles/{role_id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "role_id may be a system role or one of tenant_id's own custom roles. Requires roles:read.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Get a tenant's role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Role ID",
+                        "name": "role_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_customroles.roleResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: role_id doesn't exist, or belongs to another tenant",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Full replace, not a merge — permissions omitted from the body are removed.\nRequires roles:write and a FeatureCustomRoles license. role_id must be one of\ntenant_id's own custom roles — a system role's own copy can never be edited,\nat any license tier (decision 12).",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Replace a custom role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Role ID",
+                        "name": "role_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Role",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_customroles.roleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_customroles.roleResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: custom roles not licensed for this organization",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: role_id doesn't exist, or belongs to another tenant",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: role_id is a system role (immutable), or the new name collides",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: missing name, or an unknown permission key",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires roles:write and a FeatureCustomRoles license. Refused (409) for a\nsystem role (immutable, decision 12) or a custom role still assigned to a\nmembership or token (decision 8 — the role_id FK stays RESTRICT).",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Delete a custom role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Role ID",
+                        "name": "role_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden: custom roles not licensed for this organization",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: role_id doesn't exist, or belongs to another tenant",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: role_id is a system role, or still assigned to a membership/token",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     }
                 }
@@ -4636,6 +4978,55 @@
                 }
             }
         },
+        "enterprise_customroles.roleRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "enterprise_customroles.roleResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_system": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
         "enterprise_helmvirtual.createHelmRegistryRequest": {
             "type": "object",
             "properties": {
@@ -4977,6 +5368,17 @@
                 },
                 "username": {
                     "description": "basic only; not secret",
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_kurra-dev_kurra_internal_rbac.PermissionInfo": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "key": {
                     "type": "string"
                 }
             }
@@ -5400,6 +5802,9 @@
                     "type": "boolean"
                 },
                 "artifact_governance": {
+                    "type": "boolean"
+                },
+                "custom_roles": {
                     "type": "boolean"
                 },
                 "max_tenants": {

@@ -44,7 +44,10 @@ func TestRequirePermission_RoleDistinctions(t *testing.T) {
 	resolver := NewPermissionResolver(rbactest.NewStore())
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			principal := auth.Principal{Role: tc.role}
+			// rbactest's system-role "id" is just the role's name — see
+			// its doc — so RoleID doubles as the role name here, unlike a
+			// real deployment's opaque UUID.
+			principal := auth.Principal{Role: tc.role, RoleID: string(tc.role)}
 			resolvePrincipalPermissions(context.Background(), resolver, &principal)
 			c, rec := newRBACTestContext(principal)
 			RequireAdminPermission(tc.perm)(c)

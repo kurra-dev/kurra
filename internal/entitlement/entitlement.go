@@ -30,6 +30,14 @@ const (
 	// artifacts (enterprise/sbom) — see the SBOM design and
 	// cache.SBOMTrigger's doc.
 	FeatureSBOM Feature = "sbom"
+	// FeatureCustomRoles gates a tenant creating, editing, or deleting its
+	// own custom RBAC role (enterprise/customroles) — see
+	// the RBAC model review's decision 11. Deliberately
+	// separate from FeatureAdvancedRBAC: they gate genuinely different
+	// capabilities (org-level roles + per-upstream IP/token scoping, vs.
+	// tenant-defined permission bundles), and starting as two
+	// independently-licensable flags is the reversible direction.
+	FeatureCustomRoles Feature = "custom_roles"
 )
 
 // Limits are ceilings a license offers, overriding the Organization/
