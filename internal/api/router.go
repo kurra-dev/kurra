@@ -298,15 +298,17 @@ type Deps struct {
 	PermissionResolver *PermissionResolver
 
 	// RBAC resolves role names against the roles table — used by
-	// createTokenHandler/putTenantUserRoleHandler to validate a `role`
-	// request field the same way PermissionResolver resolves one for
-	// enforcement, without switching either handler's wire contract to a
-	// role_id (see the RBAC model review's "Admin API
-	// compatibility note"). Mandatory since Phase 3's cutover — nil denies
-	// every role name rather than falling back to a hardcoded list; see
-	// validateRoleName's doc. cmd/kurra wires a real, Postgres-backed one;
-	// a test exercising createTokenHandler/putTenantUserRoleHandler must
-	// wire internal/rbac/rbactest's fixture.
+	// createTokenHandler/putTenantUserRoleHandler (and, via the exported
+	// ValidateRoleName, enterprise/sso's createConnectionHandler) to
+	// validate a `role`/`default_role` request field the same way
+	// PermissionResolver resolves one for enforcement, without switching
+	// any of them to a role_id-based wire contract (see
+	// the RBAC model review's "Admin API compatibility
+	// note"). Mandatory since Phase 3's cutover — nil denies every role
+	// name rather than falling back to a hardcoded list; see
+	// ValidateRoleName's doc. cmd/kurra wires a real, Postgres-backed one;
+	// a test exercising any of the above must wire internal/rbac/rbactest's
+	// fixture.
 	RBAC rbac.Store
 
 	// WebUI, if non-nil, is the built web console's dist/ contents (see

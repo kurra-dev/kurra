@@ -995,7 +995,12 @@ export function PackageDetail({
   const sbomStatus = useSBOMStatus(me.tenant.id, sbomFilter, Boolean(manifestDigest));
   const downloadSBOM = useDownloadSBOM(me.tenant.id);
   const retrySBOM = useRetrySBOM(me.tenant.id);
-  const canRetrySBOM = me.role === "admin" || me.role === "security_manager";
+  // Gated on the real resolved permission, not the display-only role
+  // name — matches retryHandler's actual RequireAdminPermission check
+  // (see api.ts's sbomRetry doc) exactly, including for a tenant's own
+  // custom role that happens to bundle sbom:retry, not just the two
+  // system roles that have it today (admin, security_manager).
+  const canRetrySBOM = me.permissions.includes("sbom:retry");
 
   // A multi-arch index's own manifestEntries are role "manifest" — one per
   // platform, with no "config"/"layer" entries of their own to drive the

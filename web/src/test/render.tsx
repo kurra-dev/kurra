@@ -8,6 +8,11 @@ import type { Me } from "@/lib/types";
 export const mockMe: Me = {
   user_id: "u1",
   role: "admin",
+  // A real admin has every permission; only the handful gating
+  // something a test might exercise (app-shell.tsx's nav,
+  // package-detail.tsx's SBOM retry button) are listed here rather than
+  // the full 34-key catalog.
+  permissions: ["governance:read", "org_memberships:write", "sbom:retry"],
   tenant: {
     id: "t1",
     name: "Production",

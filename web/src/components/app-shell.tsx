@@ -107,7 +107,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             {item.label}
           </Link>
         ))}
-        {(me.role === "admin" || me.role === "security_manager") && (
+        {/* Gated on the real resolved permission (me.permissions, from
+            GET /me), not the display-only role name — a tenant's own
+            custom role shows this exactly when its bundle actually
+            grants governance:read, the same way the server enforces
+            reading the Governance queue, rather than only ever matching
+            "admin"/"security_manager" by name. Among the five system
+            roles this is unchanged from before except one real fix:
+            auditor (which also has governance:read, decision 14) now
+            correctly sees this link too — the old role-name check
+            excluded it, even though the GET routes it needs never did. */}
+        {me.permissions.includes("governance:read") && (
           <Link
             to="/governance"
             onClick={() => setNavOpen(false)}
@@ -117,7 +127,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             Governance
           </Link>
         )}
-        {me.role === "admin" && (
+        {/* org_memberships:write is the org-level permission only
+            "admin" carries among the five system roles today — same
+            visibility as the old me.role === "admin" check for every
+            existing deployment, but a custom role that bundles it (or a
+            future system role that does) now correctly sees this link
+            too. This is a UX convenience only, like every check in this
+            component — the real gate is server-side. */}
+        {me.permissions.includes("org_memberships:write") && (
           <Link
             to="/org"
             onClick={() => setNavOpen(false)}

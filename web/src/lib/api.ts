@@ -32,7 +32,6 @@ import type {
   OrgRole,
   PackageSummary,
   PermissionInfo,
-  Role,
   RoleRecord,
   SBOMDownload,
   SBOMStatus,
@@ -555,12 +554,13 @@ export const api = {
         "GET",
         `/api/v1/organizations/${orgID}/sso-connections`,
       ),
+    // default_role is a plain string — see SSOConnection.DefaultRole's doc.
     createSSOConnection: (
       orgID: string,
       body: {
         protocol: SSOProtocol;
         default_tenant_id: string;
-        default_role: Role;
+        default_role: string;
         oidc_issuer?: string;
         oidc_client_id?: string;
         oidc_client_secret?: string;

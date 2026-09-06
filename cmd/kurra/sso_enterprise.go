@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -35,7 +36,7 @@ import (
 // newGitHubAuthExtension already enforces for GitHub login, mirrored
 // here rather than silently registering routes that would fail every
 // request.
-func newSSOExtension(cfg config.Config, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, entitlementChecker entitlement.Checker, auditLogger *audit.Logger, baseURL string) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+func newSSOExtension(cfg config.Config, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, entitlementChecker entitlement.Checker, auditLogger *audit.Logger, baseURL string, rbacStore rbac.Store) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 	if sessions == nil {
 		return nil
 	}
@@ -48,6 +49,7 @@ func newSSOExtension(cfg config.Config, database *bun.DB, sessions session.Store
 		SessionMaxLifetime: cfg.SessionMaxLifetime,
 		SessionIdleTimeout: cfg.SessionIdleTimeout,
 		Audit:              auditLogger,
+		RBAC:               rbacStore,
 	}
 	return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 		sso.RegisterRoutes(engine, admin, h, baseURL)

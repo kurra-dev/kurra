@@ -52,6 +52,42 @@ func TestMeHandler(t *testing.T) {
 	if got.Login != "" || got.Name != "" || got.AvatarURL != "" {
 		t.Fatalf("expected no profile fields with deps.Profile unset, got %+v", got)
 	}
+	if len(got.Permissions) != 0 {
+		t.Fatalf("expected no permissions with principal.Permissions unset, got %v", got.Permissions)
+	}
+}
+
+// TestMeHandler_IncludesResolvedPermissions covers the web console's
+// permission-based nav gating (app-shell.tsx, package-detail.tsx) — it
+// reads this field instead of Role, so a tenant's own custom role shows
+// exactly what its bundle actually grants.
+func TestMeHandler_IncludesResolvedPermissions(t *testing.T) {
+	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+		"t1": {ID: "t1", OrganizationID: "org1", Name: "Production", Slug: "production"},
+	}}
+	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{
+		"org1": {ID: "org1", Name: "Acme Corp", Slug: "acme"},
+	}}
+	deps := Deps{Tenancy: tenancyStore, Org: orgStore}
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	c.Set(principalContextKey, auth.Principal{
+		TenantID: "t1", OrganizationID: "org1", UserID: "u1", Role: "Deploy Bot",
+		Permissions: map[string]struct{}{"oci:push": {}, "npm:publish": {}},
+	})
+
+	meHandler(deps)(c)
+
+	var got meResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	want := []string{"npm:publish", "oci:push"} // sorted
+	if len(got.Permissions) != len(want) || got.Permissions[0] != want[0] || got.Permissions[1] != want[1] {
+		t.Fatalf("got permissions %v, want %v (sorted)", got.Permissions, want)
+	}
 }
 
 // fakeProfileResolver is a minimal ProfileResolver — ResolveProfile

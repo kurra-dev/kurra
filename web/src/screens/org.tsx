@@ -12,7 +12,8 @@ import {
   useCreateSSOConnection,
   useDeleteSSOConnection,
 } from "@/lib/queries/org";
-import type { OrgRole, Role, SSOProtocol } from "@/lib/types";
+import { useRoles } from "@/lib/queries/roles";
+import type { OrgRole, SSOProtocol } from "@/lib/types";
 import { ROLES } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
@@ -343,10 +344,21 @@ function AddSSOConnectionDialog({
   orgID: string;
   onDone: () => void;
 }) {
+  const { me } = useAuth();
   const createConnection = useCreateSSOConnection(orgID);
+  const entitlements = useEntitlements(orgID);
+  // This admin's own current tenant's custom roles — the only tenant a
+  // session can list roles for (listRolesHandler's SameAdminTenant
+  // check), regardless of which tenant Default tenant ID above actually
+  // names. See the Select's own hint text.
+  const roles = useRoles(me.tenant.id, !!entitlements.data?.custom_roles);
+  const customRoleNames = (roles.data ?? [])
+    .filter((r) => !r.is_system)
+    .map((r) => r.name)
+    .sort((a, b) => a.localeCompare(b));
   const [protocol, setProtocol] = useState<SSOProtocol>("oidc");
   const [defaultTenantID, setDefaultTenantID] = useState("");
-  const [defaultRole, setDefaultRole] = useState<Role>("member");
+  const [defaultRole, setDefaultRole] = useState<string>("member");
   const [oidcIssuer, setOidcIssuer] = useState("");
   const [oidcClientID, setOidcClientID] = useState("");
   const [oidcClientSecret, setOidcClientSecret] = useState("");
@@ -439,22 +451,38 @@ function AddSSOConnectionDialog({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="sso-default-role">Default role</Label>
-          <Select
+          <Label htmlFor="sso-default-role">
+            Default role{" "}
+            <span className="font-normal text-text-muted">Required</span>
+          </Label>
+          {/* A free-text input with suggestions, not a closed Select: a
+              custom role only resolves within its own tenant (see
+              ValidateRoleName), and Default tenant ID above can name any
+              tenant in the org, not just this admin's own — so the
+              suggestion list (this tenant's roles, the only ones this
+              session can list) can't be the only thing typeable here. */}
+          <Input
+            id="sso-default-role"
+            list="sso-default-role-suggestions"
             value={defaultRole}
-            onValueChange={(v) => setDefaultRole(v as Role)}
-          >
-            <SelectTrigger id="sso-default-role">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {ROLES.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {r}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onChange={(e) => setDefaultRole(e.target.value)}
+            placeholder="e.g. member"
+          />
+          <datalist id="sso-default-role-suggestions">
+            {ROLES.map((r) => (
+              <option key={r} value={r} />
+            ))}
+            {customRoleNames.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+          <p className="text-xs text-text-muted">
+            One of the five system roles, or a custom role belonging to{" "}
+            <em>Default tenant ID</em> above — suggestions here are only
+            {" "}{me.tenant.name}&apos;s own custom roles, the one tenant
+            this session can list; typing a different tenant&apos;s
+            custom role by its exact name still works.
+          </p>
         </div>
 
         {protocol === "oidc" ? (

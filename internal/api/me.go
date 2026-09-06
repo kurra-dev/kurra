@@ -3,6 +3,7 @@ package api
 import (
 	"log/slog"
 	"net/http"
+	"sort"
 
 	"github.com/gin-gonic/gin"
 )
@@ -28,6 +29,18 @@ type meResponse struct {
 	Role         string         `json:"role"`
 	Tenant       meTenant       `json:"tenant"`
 	Organization meOrganization `json:"organization"`
+
+	// Permissions is this principal's resolved permission set (see
+	// auth.Principal.Permissions), sorted for a stable response — the web
+	// console gates real UI (nav items, action buttons) on membership in
+	// this list instead of the display-only Role name above, so a tenant's
+	// own custom role shows/hides exactly what its actual permission
+	// bundle allows, not just what the five system role *names* would
+	// have. Empty, not omitted, for a principal no resolver ran for
+	// (Permissions == nil on the principal — see its own doc) so the web
+	// console can tell "resolved to nothing" from "field missing" the same
+	// way HasPermission does server-side.
+	Permissions []string `json:"permissions"`
 
 	// Login/Name/AvatarURL are display-only, resolved via deps.Profile —
 	// see Deps.Profile's doc. Omitted entirely for a principal no
@@ -85,10 +98,17 @@ func meHandler(deps Deps) gin.HandlerFunc {
 			}
 		}
 
+		permissions := make([]string, 0, len(principal.Permissions))
+		for p := range principal.Permissions {
+			permissions = append(permissions, p)
+		}
+		sort.Strings(permissions)
+
 		c.JSON(http.StatusOK, meResponse{
-			UserID: principal.UserID,
-			Role:   string(principal.Role),
-			Tenant: meTenant{ID: tenant.ID, Name: tenant.Name, Slug: tenant.Slug, MaxUpstreams: tenant.MaxUpstreams},
+			UserID:      principal.UserID,
+			Role:        string(principal.Role),
+			Permissions: permissions,
+			Tenant:      meTenant{ID: tenant.ID, Name: tenant.Name, Slug: tenant.Slug, MaxUpstreams: tenant.MaxUpstreams},
 			Organization: meOrganization{
 				ID:   organization.ID,
 				Name: organization.Name,

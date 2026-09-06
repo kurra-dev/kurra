@@ -375,7 +375,7 @@ func main() {
 	// Arbitrary non-GitHub IdP SSO (SAML/OIDC) is an enterprise-only
 	// capability — nil in the OSS build. See newSSOExtension's
 	// _oss.go/_enterprise.go twins.
-	extendSSORoutes := newSSOExtension(cfg, database, sessionStore, tenancyStore, orgStore, entitlementChecker, auditLogger, baseURL)
+	extendSSORoutes := newSSOExtension(cfg, database, sessionStore, tenancyStore, orgStore, entitlementChecker, auditLogger, baseURL, rbacStore)
 	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
 	// from EffectiveSettings — see cache.ResolveFetchMode and
 	// the architecture doc. Gateway.Scanner/Gateway.Policy are left unset:

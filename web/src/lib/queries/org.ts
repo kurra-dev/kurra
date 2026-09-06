@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../api";
-import type { OrgRole, SettingsMap, SSOProtocol, Role } from "../types";
+import type { OrgRole, SettingsMap, SSOProtocol } from "../types";
 
 export const orgSettingsKey = (orgID: string) =>
   ["org-settings", orgID] as const;
@@ -80,10 +80,11 @@ export function useSSOConnections(orgID: string, enabled: boolean) {
 export function useCreateSSOConnection(orgID: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    // default_role is a plain string — see SSOConnection.DefaultRole's doc.
     mutationFn: (body: {
       protocol: SSOProtocol;
       default_tenant_id: string;
-      default_role: Role;
+      default_role: string;
       oidc_issuer?: string;
       oidc_client_id?: string;
       oidc_client_secret?: string;

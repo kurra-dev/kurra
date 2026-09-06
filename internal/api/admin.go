@@ -13,44 +13,49 @@ import (
 	_ "github.com/kurra-dev/kurra/internal/auth" // for swag's @Success auth.Token annotation only
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
 	_ "github.com/kurra-dev/kurra/internal/usage" // for swag's @Success usage.Counters annotation only
 )
 
-// validateRoleName resolves a `role` request field against deps.RBAC,
-// returning the equivalent tenancy.Role and true when it names either a
-// system role or (Phase 4) one of tenantID's own custom roles — see
-// rbac.Store.ResolveRoleForTenant's doc. createTokenHandler/
-// putTenantUserRoleHandler keep accepting a role *name* exactly as
-// before, not a role_id; it's the Store call underneath, not this
-// signature, that changed to become tenant-aware (task list item 1 in
-// the RBAC model review's Phase 4 section) — a
+// ValidateRoleName resolves a `role`/`default_role` request field
+// against rbacStore, returning the equivalent tenancy.Role and true when
+// it names either a system role or (Phase 4) one of tenantID's own
+// custom roles — see rbac.Store.ResolveRoleForTenant's doc.
+// createTokenHandler/putTenantUserRoleHandler (below) and
+// enterprise/sso's createConnectionHandler all keep accepting a role
+// *name* exactly as before, not a role_id; it's the Store call
+// underneath, not this signature, that's tenant-aware (task list item 1
+// in the RBAC model review's Phase 4 section) — a
 // system-role-only lookup could never find a tenant's own custom role.
+// Exported (not admin.go-local) so enterprise/sso can share the same
+// resolution and error text rather than keeping its own hardcoded
+// four-role list out of sync with whatever this catalog actually allows
+// — see the RBAC model review's Phase 5 gap list.
 //
-// Since Phase 3's cutover, deps.RBAC is mandatory infrastructure, not
-// nil-checked-optional the way it was alongside Phase 2's old
-// hardcoded-switch fallback: cmd/kurra/main.go always wires a real one,
-// and any test exercising this must wire a real (fake/in-memory)
-// rbac.Store — see internal/rbac/rbactest. A nil deps.RBAC denies every
-// role name rather than falling back to a hardcoded list or panicking —
-// fail closed, consistent with HasPermission's own no-resolver posture.
-// roleValidationMessage/roleValidationFieldMessage are validateRoleName's
+// A nil rbacStore denies every role name rather than falling back to a
+// hardcoded list or panicking — fail closed, consistent with
+// HasPermission's own no-resolver posture. Since Phase 3's cutover, a
+// real one is mandatory infrastructure in production (cmd/kurra/main.go
+// always wires one), but any test exercising this must still wire a
+// real (fake/in-memory) rbac.Store — see internal/rbac/rbactest.
+//
+// RoleValidationMessage/RoleValidationFieldMessage are this function's
 // 422 response text — general enough to cover both a mistyped system
-// role name and (Phase 4, once entitlement.FeatureCustomRoles is
-// licensed) a mistyped or nonexistent custom role name, rather than
-// naming only the five fixed roles as if they were still the only valid
-// values.
+// role name and a mistyped or unlicensed-tenant's custom role name,
+// rather than naming only the five fixed roles as if they were still the
+// only valid values.
 const (
-	roleValidationMessage      = "role must be a system role (admin, security_manager, member, read_only, auditor) or one of this tenant's own custom roles"
-	roleValidationFieldMessage = "must be admin, security_manager, member, read_only, auditor, or an existing custom role for this tenant"
+	RoleValidationMessage      = "role must be a system role (admin, security_manager, member, read_only, auditor) or one of this tenant's own custom roles"
+	RoleValidationFieldMessage = "must be admin, security_manager, member, read_only, auditor, or an existing custom role for this tenant"
 )
 
-func validateRoleName(ctx context.Context, deps Deps, tenantID, roleName string) (tenancy.Role, bool) {
-	if deps.RBAC == nil {
+func ValidateRoleName(ctx context.Context, rbacStore rbac.Store, tenantID, roleName string) (tenancy.Role, bool) {
+	if rbacStore == nil {
 		return "", false
 	}
-	if _, err := deps.RBAC.ResolveRoleForTenant(ctx, tenantID, roleName); err != nil {
+	if _, err := rbacStore.ResolveRoleForTenant(ctx, tenantID, roleName); err != nil {
 		return "", false
 	}
 	return tenancy.Role(roleName), true
@@ -139,10 +144,10 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		ctx := c.Request.Context()
-		role, ok := validateRoleName(ctx, deps, tenantID, req.Role)
+		role, ok := ValidateRoleName(ctx, deps.RBAC, tenantID, req.Role)
 		if !ok {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, roleValidationMessage,
-				FieldError{Field: "role", Message: roleValidationFieldMessage})
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, RoleValidationMessage,
+				FieldError{Field: "role", Message: RoleValidationFieldMessage})
 			return
 		}
 
@@ -314,10 +319,10 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		ctx := c.Request.Context()
-		role, ok := validateRoleName(ctx, deps, tenantID, req.Role)
+		role, ok := ValidateRoleName(ctx, deps.RBAC, tenantID, req.Role)
 		if !ok {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, roleValidationMessage,
-				FieldError{Field: "role", Message: roleValidationFieldMessage})
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, RoleValidationMessage,
+				FieldError{Field: "role", Message: RoleValidationFieldMessage})
 			return
 		}
 

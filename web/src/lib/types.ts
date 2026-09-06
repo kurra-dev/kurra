@@ -43,7 +43,17 @@ export const ROLE_LABELS: Record<Role, string> = {
 // api.meResponse
 export interface Me {
   user_id: string;
-  role: Role;
+  // Plain string, not Role — display-only (the Avatar tooltip); a
+  // custom-role principal's own role here is that role's name, not one
+  // of the fixed five. Gate real UI on permissions below, not this.
+  role: string;
+  // This principal's resolved permission set (internal/auth.Principal.
+  // Permissions, sorted) — gate nav items/action buttons on membership
+  // here, e.g. `me.permissions.includes("governance:read")`, not on
+  // `role` above: a tenant's own custom role shows exactly what its
+  // bundle actually grants, the same way the server enforces it, rather
+  // than only ever matching one of the five system role names.
+  permissions: string[];
   tenant: { id: string; name: string; slug: string; max_upstreams: number };
   organization: { id: string; name: string; slug: string };
   // Display-only, resolved from whichever login mechanism provisioned
@@ -453,7 +463,10 @@ export interface SSOConnection {
   OrganizationID: string;
   Protocol: SSOProtocol;
   DefaultTenantID: string;
-  DefaultRole: Role;
+  // Plain string, not Role — createConnectionHandler resolves it via
+  // ValidateRoleName, same as TenantUser.role/Token.role, so it can name
+  // either a system role or one of DefaultTenantID's own custom roles.
+  DefaultRole: string;
   OIDCIssuer?: string;
   OIDCClientID?: string;
   // OIDCClientSecret is never echoed back by the API — always empty in

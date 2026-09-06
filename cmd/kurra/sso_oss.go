@@ -11,6 +11,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -20,7 +21,7 @@ import (
 // file); the OSS build's own human login is internal/githubauth's
 // "Sign in with GitHub", wired unconditionally in main.go regardless of
 // this file's build tag — see github_auth.go.
-func newSSOExtension(cfg config.Config, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, entitlementChecker entitlement.Checker, auditLogger *audit.Logger, baseURL string) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+func newSSOExtension(cfg config.Config, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, entitlementChecker entitlement.Checker, auditLogger *audit.Logger, baseURL string, rbacStore rbac.Store) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 	return nil
 }
 
