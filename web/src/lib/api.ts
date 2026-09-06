@@ -31,7 +31,9 @@ import type {
   OrgMembership,
   OrgRole,
   PackageSummary,
+  PermissionInfo,
   Role,
+  RoleRecord,
   SBOMDownload,
   SBOMStatus,
   SettingsMap,
@@ -139,6 +141,15 @@ export const api = {
   // getDefaultStorageHandler's doc. Deployment-wide, not tenant-scoped.
   defaultStorage: () =>
     request<DefaultStorageInfo>("GET", "/api/v1/storage"),
+  // The fine-grained permission catalog every role (system or custom) is
+  // built from — see internal/api/permissions.go's listPermissionsHandler.
+  // Not tenant-scoped, ungated by license or role (decision 9): the web
+  // console needs the full catalog to render even an unlicensed tenant's
+  // custom-roles upsell panel.
+  permissions: () =>
+    request<{ data: PermissionInfo[] }>("GET", "/api/v1/permissions").then(
+      unwrap,
+    ),
 
   terraform: {
     // Posted by routes/terraform-authorize.tsx once its visitor clicks
@@ -173,7 +184,10 @@ export const api = {
         `/api/v1/tenants/${tenantID}/users`,
         { email },
       ),
-    setUserRole: (tenantID: string, userID: string, role: Role) =>
+    // role is a plain string, not Role — validateRoleName (server-side)
+    // resolves either a system role or one of this tenant's own Phase 4
+    // custom roles; see TenantUser.role's doc.
+    setUserRole: (tenantID: string, userID: string, role: string) =>
       request<unknown>(
         "PUT",
         `/api/v1/tenants/${tenantID}/users/${userID}/role`,
@@ -185,14 +199,49 @@ export const api = {
         `/api/v1/tenants/${tenantID}/users/${userID}/sessions`,
       ),
 
+    // Phase 4 custom-role CRUD (enterprise/customroles/routes.go). GET
+    // routes work at any license tier — the five system roles plus this
+    // tenant's own custom roles, read-only visibility is harmless; the
+    // write routes 403 with a licensing message unless FeatureCustomRoles
+    // is on, same posture as the SSO/org-RBAC routes above.
+    roles: (tenantID: string) =>
+      request<{ data: RoleRecord[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/roles`,
+      ).then(unwrap),
+    role: (tenantID: string, roleID: string) =>
+      request<RoleRecord>("GET", `/api/v1/tenants/${tenantID}/roles/${roleID}`),
+    createRole: (
+      tenantID: string,
+      body: { name: string; description?: string; permissions: string[] },
+    ) => request<RoleRecord>("POST", `/api/v1/tenants/${tenantID}/roles`, body),
+    // Full replace, not a merge — permissions omitted from body are
+    // removed. role_id must be one of this tenant's own custom roles; a
+    // system role 409s (immutable at any license tier).
+    updateRole: (
+      tenantID: string,
+      roleID: string,
+      body: { name: string; description?: string; permissions: string[] },
+    ) =>
+      request<RoleRecord>(
+        "PUT",
+        `/api/v1/tenants/${tenantID}/roles/${roleID}`,
+        body,
+      ),
+    // 409s if role_id is a system role, or still assigned to a membership
+    // or token — see rbac.ErrRoleInUse.
+    deleteRole: (tenantID: string, roleID: string) =>
+      request<void>("DELETE", `/api/v1/tenants/${tenantID}/roles/${roleID}`),
+
     tokens: (tenantID: string) =>
       request<{ data: Token[] }>(
         "GET",
         `/api/v1/tenants/${tenantID}/tokens`,
       ).then(unwrap),
+    // role is a plain string — see setUserRole's doc.
     createToken: (
       tenantID: string,
-      body: { name: string; role: Role; user_id?: string },
+      body: { name: string; role: string; user_id?: string },
     ) => request<Token>("POST", `/api/v1/tenants/${tenantID}/tokens`, body),
     revokeToken: (tenantID: string, tokenID: string) =>
       request<void>("DELETE", `/api/v1/tenants/${tenantID}/tokens/${tokenID}`),

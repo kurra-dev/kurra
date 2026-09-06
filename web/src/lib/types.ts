@@ -12,8 +12,11 @@
 
 // tenancy.Role — note read_only uses an underscore, not a hyphen. These
 // are the five system roles seeded by the RBAC model review's
-// Phase 1; Phase 4 (tenant-custom roles, not yet built) will add
-// role_id-addressed roles beyond this fixed set.
+// Phase 1. Phase 4 added tenant-custom roles on top of this fixed set —
+// see RoleRecord below — but a membership/token's display role stays one
+// of these five strings for a system role, or a custom role's own name
+// for a custom one (both are just `Role.Name` server-side — see
+// api.tenantUserResponse's doc).
 export type Role =
   | "admin"
   | "security_manager"
@@ -63,22 +66,28 @@ export interface Tenant {
   created_at: string;
 }
 
-// api.tenantUserResponse (tenancy.User + resolved role)
+// api.tenantUserResponse (tenancy.User + resolved role). role is a plain
+// string, not the fixed Role union: tenancy.Membership.Role is itself
+// just a string type server-side, and since Phase 4 it can name either
+// one of the five system roles or one of this tenant's own custom roles
+// — see validateRoleName's doc. Empty for a user created but not yet
+// assigned a role.
 export interface TenantUser {
   id: string;
   tenant_id: string;
   email: string;
   created_at: string;
-  role: Role | "";
+  role: string;
 }
 
 // auth.Token — plaintext is only ever present exactly once, on the
-// create response.
+// create response. role is a plain string for the same reason
+// TenantUser.role is — see its doc.
 export interface Token {
   id: string;
   tenant_id: string;
   name: string;
-  role: Role;
+  role: string;
   plaintext?: string;
   created_at: string;
   last_used_at?: string;
@@ -166,6 +175,34 @@ export interface Entitlements {
   advanced_rbac: boolean;
   artifact_governance: boolean;
   sbom: boolean;
+  custom_roles: boolean;
+}
+
+// rbac.PermissionInfo — one GET /permissions catalog entry. Available to
+// any authenticated principal regardless of license (decision 9), since
+// the web console renders the full catalog even in a custom-roles
+// upsell panel.
+export interface PermissionInfo {
+  key: string;
+  description: string;
+}
+
+// enterprise/customroles's roleResponse (rbac.Role + its permission
+// bundle) — GET/POST/PUT .../tenants/{id}/roles. Named RoleRecord, not
+// Role, to keep this distinct from the fixed five-value Role string type
+// above: a RoleRecord is either one of those five system roles
+// (is_system true, tenant_id omitted) or one of this tenant's own
+// Phase 4 custom roles (is_system false, tenant_id set). tenant_id is
+// omitted (not null) for a system role, per contributing/api.md §6.
+export interface RoleRecord {
+  id: string;
+  tenant_id?: string;
+  name: string;
+  description?: string;
+  is_system: boolean;
+  permissions: string[];
+  created_at: string;
+  updated_at: string;
 }
 
 // api.packageSummary — one browse/search-page row: one per (ecosystem,

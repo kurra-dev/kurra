@@ -9,8 +9,10 @@ import {
   useRevokeToken,
 } from "@/lib/queries/tokens";
 import { useTenantUsers } from "@/lib/queries/users";
+import { useEntitlements } from "@/lib/queries/org";
+import { useRoles } from "@/lib/queries/roles";
 import { APIError } from "@/lib/api";
-import { ROLES, ROLE_LABELS, type Role, type Token } from "@/lib/types";
+import { ROLES, ROLE_LABELS, type Token } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
@@ -171,10 +173,19 @@ function CreateTokenDialog({
   tenantID: string;
   onMinted: (token: Token) => void;
 }) {
+  const { me } = useAuth();
   const createToken = useCreateToken(tenantID);
   const users = useTenantUsers(tenantID);
+  const entitlements = useEntitlements(me.organization.id);
+  // Same "don't fetch until entitlements say unlocked" posture as
+  // rbac.tsx — see useRoles' doc.
+  const roles = useRoles(tenantID, !!entitlements.data?.custom_roles);
+  const customRoleNames = (roles.data ?? [])
+    .filter((r) => !r.is_system)
+    .map((r) => r.name)
+    .sort((a, b) => a.localeCompare(b));
   const [name, setName] = useState("");
-  const [role, setRole] = useState<Role>("member");
+  const [role, setRole] = useState<string>("member");
   const [userID, setUserID] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
 
@@ -224,7 +235,7 @@ function CreateTokenDialog({
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="token-role">Role</Label>
-          <Select value={role} onValueChange={(v) => setRole(v as Role)}>
+          <Select value={role} onValueChange={setRole}>
             <SelectTrigger id="token-role">
               <SelectValue />
             </SelectTrigger>
@@ -232,6 +243,11 @@ function CreateTokenDialog({
               {ROLES.map((r) => (
                 <SelectItem key={r} value={r}>
                   {ROLE_LABELS[r]}
+                </SelectItem>
+              ))}
+              {customRoleNames.map((roleName) => (
+                <SelectItem key={roleName} value={roleName}>
+                  {roleName} (custom)
                 </SelectItem>
               ))}
             </SelectContent>
