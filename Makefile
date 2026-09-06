@@ -18,6 +18,7 @@ DEV_S3_ACCESS_KEY_ID     := kurra
 DEV_S3_SECRET_ACCESS_KEY := kurra123
 
 include $(wildcard make/*.mk)
+include $(wildcard enterprise/make/*.mk)
 
 ##@ General
 
