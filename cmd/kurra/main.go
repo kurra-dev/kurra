@@ -263,18 +263,20 @@ func main() {
 	}
 
 	orgStore := orgpg.New(database)
-	tenancyStore := tenancypg.New(database)
-	tokenStore := authpg.New(database)
+	// rbacStore is constructed before tenancyStore/tokenStore below: both
+	// need it to resolve a `role` request field to a role_id (a system
+	// role, or since Phase 4 one of the tenant's own custom roles — see
+	// rbac.Store.ResolveRoleForTenant's doc), on top of backing
+	// permissionResolver's cache — see the RBAC model review.
+	rbacStore := rbacpg.New(database)
+	tenancyStore := tenancypg.New(database, rbacStore)
+	tokenStore := authpg.New(database, rbacStore)
 	usageStore := usagepg.New(database)
 	upstreamStore := upstreampg.New(database)
 	credentialStore := credentialpg.New(database)
 	bucketStore := bucketpg.New(database)
 	catalogStore := catalogpg.New(database)
 	ociImageStore := ociimagepg.New(database)
-	// rbacStore backs both role-name validation (createTokenHandler/
-	// putTenantUserRoleHandler) and permissionResolver's cache below —
-	// see the RBAC model review (Phase 2).
-	rbacStore := rbacpg.New(database)
 	permissionResolver := api.NewPermissionResolver(rbacStore)
 
 	// Run before newGitHubAuthExtension below: on a first run against an
@@ -344,6 +346,12 @@ func main() {
 	// from it further down) and into ExtendRoutes here.
 	artifactGovernanceChecker, extendArtifactGovernanceRoutes := newArtifactGovernanceChecker(database, entitlementChecker)
 	gateway.Blocklist = artifactGovernanceChecker
+
+	// Phase 4's tenant-custom-role admin API — see
+	// the RBAC model review. No store of its own (CRUDs
+	// directly against rbacStore, constructed above); nil in the OSS
+	// build, same posture as the checkers above.
+	extendCustomRolesRoutes := newCustomRolesExtension(rbacStore, entitlementChecker)
 
 	// baseURL is needed by any login flow that has to register a fixed
 	// redirect_uri/callback ahead of time with a third party — GitHub's
@@ -488,6 +496,7 @@ func main() {
 			extendArtifactGovernanceRoutes,
 			extendSSORoutes,
 			extendSBOMRoutes,
+			extendCustomRolesRoutes,
 		),
 
 		Buckets:           bucketStore,

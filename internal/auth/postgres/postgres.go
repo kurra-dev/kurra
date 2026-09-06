@@ -11,18 +11,23 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // Store implements auth.TokenStore against a *bun.DB opened with
 // internal/db.Connect, after internal/db.Migrate has applied the schema.
 type Store struct {
-	db *bun.DB
+	db   *bun.DB
+	rbac rbac.Store
 }
 
-// New wraps an already-connected, already-migrated database.
-func New(database *bun.DB) *Store {
-	return &Store{db: database}
+// New wraps an already-connected, already-migrated database. rbacStore
+// resolves a `role` request field to a role_id — a system role, or
+// (Phase 4) one of tenantID's own custom roles — see
+// rbac.Store.ResolveRoleForTenant's doc.
+func New(database *bun.DB, rbacStore rbac.Store) *Store {
+	return &Store{db: database, rbac: rbacStore}
 }
 
 func (s *Store) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
@@ -31,10 +36,11 @@ func (s *Store) CreateToken(ctx context.Context, tenantID, name string, role ten
 		return auth.Token{}, err
 	}
 
-	roleID, err := systemRoleID(ctx, s.db, role)
+	resolved, err := s.rbac.ResolveRoleForTenant(ctx, tenantID, string(role))
 	if err != nil {
-		return auth.Token{}, err
+		return auth.Token{}, fmt.Errorf("resolve role %q for tenant %q: %w", role, tenantID, err)
 	}
+	roleID := resolved.ID
 
 	row := &apiToken{
 		TenantID:  tenantID,
@@ -74,27 +80,6 @@ func roleNameByID(ctx context.Context, database *bun.DB, roleID string) (tenancy
 		return "", err
 	}
 	return tenancy.Role(name), nil
-}
-
-// systemRoleID resolves role's id in the roles table (tenant_id IS NULL
-// — see the RBAC model review) so CreateToken can
-// populate api_tokens.role_id on every new row. role_id is NOT NULL
-// since Phase 3's cutover migration, so a role name the roles table
-// doesn't recognize (shouldn't happen — validateRoleName already checked
-// it) fails the create outright rather than leaving a null.
-func systemRoleID(ctx context.Context, database *bun.DB, role tenancy.Role) (string, error) {
-	var id string
-	err := database.NewSelect().Table("roles").Column("id").
-		Where("tenant_id IS NULL").
-		Where("name = ?", string(role)).
-		Scan(ctx, &id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("unknown system role %q", role)
-	}
-	if err != nil {
-		return "", err
-	}
-	return id, nil
 }
 
 func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
@@ -140,6 +125,7 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 		OrganizationID: organizationID,
 		UserID:         strVal(row.CreatedBy),
 		Role:           roleName,
+		RoleID:         row.RoleID,
 		TokenID:        row.ID,
 	}, nil
 }

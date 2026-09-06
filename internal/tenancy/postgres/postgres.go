@@ -10,18 +10,23 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // Store implements tenancy.Store against a *bun.DB opened with
 // internal/db.Connect, after internal/db.Migrate has applied the schema.
 type Store struct {
-	db *bun.DB
+	db   *bun.DB
+	rbac rbac.Store
 }
 
-// New wraps an already-connected, already-migrated database.
-func New(database *bun.DB) *Store {
-	return &Store{db: database}
+// New wraps an already-connected, already-migrated database. rbacStore
+// resolves a `role` request field to a role_id — a system role, or
+// (Phase 4) one of tenantID's own custom roles — see
+// rbac.Store.ResolveRoleForTenant's doc.
+func New(database *bun.DB, rbacStore rbac.Store) *Store {
+	return &Store{db: database, rbac: rbacStore}
 }
 
 func (s *Store) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
@@ -109,12 +114,12 @@ func (s *Store) ListUsers(ctx context.Context, tenantID string) ([]tenancy.User,
 // key: it's called both for a brand-new grant and for an existing user's
 // role change.
 func (s *Store) AddMembership(ctx context.Context, userID, tenantID string, role tenancy.Role) (tenancy.Membership, error) {
-	roleID, err := systemRoleID(ctx, s.db, role)
+	resolved, err := s.rbac.ResolveRoleForTenant(ctx, tenantID, string(role))
 	if err != nil {
-		return tenancy.Membership{}, err
+		return tenancy.Membership{}, fmt.Errorf("resolve role %q for tenant %q: %w", role, tenantID, err)
 	}
 
-	row := &dbMembership{UserID: userID, TenantID: tenantID, RoleID: roleID}
+	row := &dbMembership{UserID: userID, TenantID: tenantID, RoleID: resolved.ID}
 	_, err = s.db.NewInsert().Model(row).
 		On("CONFLICT (user_id, tenant_id) DO UPDATE").
 		Set("role_id = EXCLUDED.role_id").
@@ -145,27 +150,6 @@ func roleNameByID(ctx context.Context, database *bun.DB, roleID string) (tenancy
 		return "", err
 	}
 	return tenancy.Role(name), nil
-}
-
-// systemRoleID resolves role's id in the roles table (tenant_id IS NULL
-// — see the RBAC model review) so AddMembership can
-// populate memberships.role_id on every insert/update. role_id is NOT
-// NULL since Phase 3's cutover migration, so a role name the roles table
-// doesn't recognize (shouldn't happen — validateRoleName already checked
-// it) fails the write outright rather than leaving a null.
-func systemRoleID(ctx context.Context, database *bun.DB, role tenancy.Role) (string, error) {
-	var id string
-	err := database.NewSelect().Table("roles").Column("id").
-		Where("tenant_id IS NULL").
-		Where("name = ?", string(role)).
-		Scan(ctx, &id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("unknown system role %q", role)
-	}
-	if err != nil {
-		return "", err
-	}
-	return id, nil
 }
 
 func (s *Store) GetMembership(ctx context.Context, userID, tenantID string) (tenancy.Membership, error) {

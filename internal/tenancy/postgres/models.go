@@ -52,9 +52,10 @@ func (u dbUser) toDomain() tenancy.User {
 // membership_role-enum column was dropped by
 // the RBAC model review's Phase 3 cutover migration.
 // RoleID (the roles table FK) is the only role a row carries now —
-// AddMembership resolves and sets it on every insert/update
-// (systemRoleID, in postgres.go); GetMembership resolves the display
-// role name from it via roleNameByID, not a stored enum value.
+// AddMembership resolves and sets it on every insert/update via
+// rbac.Store.ResolveRoleForTenant (Phase 4 — a system role or one of the
+// tenant's own custom roles); GetMembership resolves the display role
+// name from it via roleNameByID, not a stored enum value.
 type dbMembership struct {
 	bun.BaseModel `bun:"table:memberships,alias:m"`
 
@@ -64,9 +65,10 @@ type dbMembership struct {
 	CreatedAt time.Time `bun:"created_at,notnull,default:now()"`
 }
 
-// toDomain leaves Role unset — the caller (AddMembership/GetMembership)
-// fills it in from the validated input or a roleNameByID lookup, since
-// this row alone (post-cutover) only carries role_id.
+// toDomain leaves Role (the display name) unset — the caller
+// (AddMembership/GetMembership) fills it in from the validated input or a
+// roleNameByID lookup. RoleID is set directly from the row: it's the raw
+// FK value, no lookup needed.
 func (m dbMembership) toDomain() tenancy.Membership {
-	return tenancy.Membership{UserID: m.UserID, TenantID: m.TenantID, CreatedAt: m.CreatedAt}
+	return tenancy.Membership{UserID: m.UserID, TenantID: m.TenantID, RoleID: m.RoleID, CreatedAt: m.CreatedAt}
 }

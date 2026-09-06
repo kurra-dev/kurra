@@ -31,6 +31,38 @@ definitions:
         description: '"" = every version'
         type: string
     type: object
+  enterprise_customroles.roleRequest:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+    type: object
+  enterprise_customroles.roleResponse:
+    properties:
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      is_system:
+        type: boolean
+      name:
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+      tenant_id:
+        type: string
+      updated_at:
+        type: string
+    type: object
   enterprise_helmvirtual.createHelmRegistryRequest:
     properties:
       hostname:
@@ -269,6 +301,13 @@ definitions:
         type: string
       username:
         description: basic only; not secret
+        type: string
+    type: object
+  github_com_kurra-dev_kurra_internal_rbac.PermissionInfo:
+    properties:
+      description:
+        type: string
+      key:
         type: string
     type: object
   github_com_kurra-dev_kurra_internal_tenancy.Membership:
@@ -573,6 +612,8 @@ definitions:
       advanced_rbac:
         type: boolean
       artifact_governance:
+        type: boolean
+      custom_roles:
         type: boolean
       max_tenants:
         type: integer
@@ -1146,6 +1187,31 @@ paths:
       security:
       - BearerAuth: []
       summary: Create a tenant
+      tags:
+      - admin
+  /api/v1/permissions:
+    get:
+      description: |-
+        Every fine-grained permission a role (system or, once FeatureCustomRoles is
+        licensed, custom) can be built from. Available to any authenticated principal,
+        any role, any license tier.
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/github_com_kurra-dev_kurra_internal_rbac.PermissionInfo'
+                type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List the permission catalog
       tags:
       - admin
   /api/v1/storage:
@@ -2106,6 +2172,218 @@ paths:
       summary: List one OCI repo's known tags
       tags:
       - admin
+  /api/v1/tenants/{tenant_id}/roles:
+    get:
+      description: Every system role plus tenant_id's own custom roles. Requires roles:read.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/enterprise_customroles.roleResponse'
+                type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List a tenant's roles
+      tags:
+      - admin
+      - enterprise
+    post:
+      description: |-
+        Requires roles:write and a FeatureCustomRoles license (decision 2 — a stronger
+        gate than most enterprise features get: an unlicensed tenant creating a working
+        custom role would otherwise be a real bypass, not just inert configuration).
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Role
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/enterprise_customroles.roleRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/enterprise_customroles.roleResponse'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "403":
+          description: 'forbidden: custom roles not licensed for this organization'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "409":
+          description: 'conflict: a role with this name already exists for this tenant'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "422":
+          description: 'validation_error: missing name, or an unknown permission key'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Create a custom role
+      tags:
+      - admin
+      - enterprise
+  /api/v1/tenants/{tenant_id}/roles/{role_id}:
+    delete:
+      description: |-
+        Requires roles:write and a FeatureCustomRoles license. Refused (409) for a
+        system role (immutable, decision 12) or a custom role still assigned to a
+        membership or token (decision 8 — the role_id FK stays RESTRICT).
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Role ID
+        in: path
+        name: role_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: 'forbidden: custom roles not licensed for this organization'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "404":
+          description: 'not_found: role_id doesn''t exist, or belongs to another tenant'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "409":
+          description: 'conflict: role_id is a system role, or still assigned to a
+            membership/token'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Delete a custom role
+      tags:
+      - admin
+      - enterprise
+    get:
+      description: role_id may be a system role or one of tenant_id's own custom roles.
+        Requires roles:read.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Role ID
+        in: path
+        name: role_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/enterprise_customroles.roleResponse'
+        "404":
+          description: 'not_found: role_id doesn''t exist, or belongs to another tenant'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Get a tenant's role
+      tags:
+      - admin
+      - enterprise
+    put:
+      description: |-
+        Full replace, not a merge — permissions omitted from the body are removed.
+        Requires roles:write and a FeatureCustomRoles license. role_id must be one of
+        tenant_id's own custom roles — a system role's own copy can never be edited,
+        at any license tier (decision 12).
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Role ID
+        in: path
+        name: role_id
+        required: true
+        type: string
+      - description: Role
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/enterprise_customroles.roleRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/enterprise_customroles.roleResponse'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "403":
+          description: 'forbidden: custom roles not licensed for this organization'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "404":
+          description: 'not_found: role_id doesn''t exist, or belongs to another tenant'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "409":
+          description: 'conflict: role_id is a system role (immutable), or the new
+            name collides'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "422":
+          description: 'validation_error: missing name, or an unknown permission key'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Replace a custom role
+      tags:
+      - admin
+      - enterprise
   /api/v1/tenants/{tenant_id}/sbom:
     get:
       description: Requires RoleReadOnly on tenant_id. digest is a manifest digest

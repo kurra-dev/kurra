@@ -110,9 +110,15 @@ type User struct {
 
 // Membership is a user's role within a tenant.
 type Membership struct {
-	UserID    string    `json:"user_id"`
-	TenantID  string    `json:"tenant_id"`
-	Role      Role      `json:"role"`
+	UserID   string `json:"user_id"`
+	TenantID string `json:"tenant_id"`
+	Role     Role   `json:"role"`
+	// RoleID is the resolved roles.id backing Role — an internal wiring
+	// detail (never serialized: session stores need it to populate
+	// auth.Principal.RoleID for permission resolution, see
+	// the RBAC model review's Phase 4 task list item 1),
+	// not part of this type's wire shape.
+	RoleID    string    `json:"-"`
 	CreatedAt time.Time `json:"created_at"`
 }
 

@@ -21,13 +21,16 @@ import (
 // tenant settings and upstream lookups.
 const permissionCacheTTL = 30 * time.Second
 
-// PermissionResolver resolves a role name to its permission set, backed
-// by rbac.Store, cached with a permissionCacheTTL TTL — same short-TTL
+// PermissionResolver resolves a role_id to its permission set, backed by
+// rbac.Store, cached with a permissionCacheTTL TTL — same short-TTL
 // read-through shape as tenancy.CachedEffectiveSettings/oci.go's
-// upstreamCache. Only resolves system roles (tenant_id IS NULL): a
-// principal's Role field never names a tenant-custom role today (Phase
-// 4's custom-role selection by name isn't wired onto auth.Principal
-// yet), so that's the only lookup this needs.
+// upstreamCache. Keyed by role_id, not role name (Phase 4,
+// the RBAC model review's task list item 1): a role's
+// name alone doesn't identify it uniquely once a tenant's own custom role
+// can share a name with a system role (see
+// rbac.Store.ResolveRoleForTenant's doc) — role_id, already present on
+// every membership/token row since Phase 3's cutover, is the only
+// identifier that works for a system role and a custom role alike.
 type PermissionResolver struct {
 	store rbac.Store
 
@@ -45,27 +48,25 @@ func NewPermissionResolver(store rbac.Store) *PermissionResolver {
 	return &PermissionResolver{store: store, entries: make(map[string]cachedPermissions)}
 }
 
-// PermissionsForRoleName returns roleName's resolved permission set,
-// serving a cached value when one hasn't expired yet.
-func (r *PermissionResolver) PermissionsForRoleName(ctx context.Context, roleName string) (map[string]struct{}, error) {
+// PermissionsForRoleID returns roleID's resolved permission set, serving
+// a cached value when one hasn't expired yet. Works for a system role's
+// id or a custom role's id alike — rbac.Store.PermissionsForRole doesn't
+// distinguish the two.
+func (r *PermissionResolver) PermissionsForRoleID(ctx context.Context, roleID string) (map[string]struct{}, error) {
 	r.mu.Lock()
-	entry, ok := r.entries[roleName]
+	entry, ok := r.entries[roleID]
 	r.mu.Unlock()
 	if ok && time.Now().Before(entry.expiresAt) {
 		return entry.perms, nil
 	}
 
-	role, err := r.store.GetSystemRoleByName(ctx, roleName)
-	if err != nil {
-		return nil, err
-	}
-	perms, err := r.store.PermissionsForRole(ctx, role.ID)
+	perms, err := r.store.PermissionsForRole(ctx, roleID)
 	if err != nil {
 		return nil, err
 	}
 
 	r.mu.Lock()
-	r.entries[roleName] = cachedPermissions{perms: perms, expiresAt: time.Now().Add(permissionCacheTTL)}
+	r.entries[roleID] = cachedPermissions{perms: perms, expiresAt: time.Now().Add(permissionCacheTTL)}
 	r.mu.Unlock()
 
 	return perms, nil
@@ -78,17 +79,17 @@ func (r *PermissionResolver) PermissionsForRoleName(ctx context.Context, roleNam
 // tenant_id. A no-op (leaving Permissions nil) when resolver is nil — no
 // PermissionResolver wired into this deployment/test at all — or when
 // the lookup fails: a transient DB error here shouldn't take down every
-// authenticated request, and leaving Permissions nil just means this
-// principal falls back entirely to whatever RequireRole/RequireAdminRole
-// check still runs alongside the new permission check on the same route
-// (see HasPermission's doc).
+// authenticated request, and leaving Permissions nil just means
+// HasPermission fails closed for this principal (see its doc). Resolves
+// by principal.RoleID, not principal.Role's name (Phase 4) — see
+// PermissionResolver's doc.
 func resolvePrincipalPermissions(ctx context.Context, resolver *PermissionResolver, principal *auth.Principal) {
 	if resolver == nil {
 		return
 	}
-	perms, err := resolver.PermissionsForRoleName(ctx, string(principal.Role))
+	perms, err := resolver.PermissionsForRoleID(ctx, principal.RoleID)
 	if err != nil {
-		slog.ErrorContext(ctx, "permission resolution failed", "role", principal.Role, "err", err)
+		slog.ErrorContext(ctx, "permission resolution failed", "role", principal.Role, "role_id", principal.RoleID, "err", err)
 		return
 	}
 	principal.Permissions = perms
@@ -145,5 +146,36 @@ func RequireAdminPermission(perm rbac.Permission) gin.HandlerFunc {
 			return
 		}
 		c.Next()
+	}
+}
+
+// listPermissionsHandler returns the full permission catalog — Phase 4
+// (the RBAC model review). GET /permissions is
+// registered with no RequireAdminPermission (see router.go's comment at
+// the call site) — the catalog itself is non-sensitive and, per decision
+// 9, available regardless of license so the web console can render it
+// even for an unlicensed tenant's upsell panel.
+//
+// @Summary		List the permission catalog
+// @Description	Every fine-grained permission a role (system or, once FeatureCustomRoles is
+// @Description	licensed, custom) can be built from. Available to any authenticated principal,
+// @Description	any role, any license tier.
+// @Tags			admin
+// @Security		BearerAuth
+// @Success		200	{object}	object{data=[]rbac.PermissionInfo}
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/permissions [get]
+func listPermissionsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if deps.RBAC == nil {
+			c.JSON(http.StatusOK, gin.H{"data": []rbac.PermissionInfo{}})
+			return
+		}
+		perms, err := deps.RBAC.ListPermissions(c.Request.Context())
+		if err != nil {
+			WriteInternalError(c, err, "list permissions")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"data": perms})
 	}
 }

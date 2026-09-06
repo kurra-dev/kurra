@@ -999,7 +999,10 @@ func pushOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	deps.Tokens = &fakeOCITokenStore{
 		validToken: "cg_test",
-		principal:  auth.Principal{TenantID: "t1", Role: tenancy.RoleMember},
+		// RoleID set too — resolvePrincipalPermissions resolves by
+		// RoleID now (Phase 4), and rbactest's system-role "id" is just
+		// the role's name (see its doc).
+		principal: auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 	}
 	deps.PermissionResolver = NewPermissionResolver(rbactest.NewStore())
 	deps.PresignTTL = time.Minute

@@ -24,6 +24,9 @@ package rbactest
 
 import (
 	"context"
+	"fmt"
+	"sync"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/rbac"
 )
@@ -78,7 +81,8 @@ var catalog = map[string][]rbac.Permission{
 	},
 
 	// auditor: read access across compliance-relevant surfaces, including
-	// governance:read — see decision 14.
+	// governance:read — see decision 14 — and, since Phase 4, roles:read
+	// (a role's definition is compliance-relevant, editing it is not).
 	"auditor": {
 		rbac.PermissionUsageRead,
 		rbac.PermissionSettingsRead,
@@ -86,6 +90,7 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionArtifactsRead,
 		rbac.PermissionOCIImagesRead,
 		rbac.PermissionGovernanceRead,
+		rbac.PermissionRolesRead,
 	},
 
 	// security_manager: read_only's full *:read set (including
@@ -110,14 +115,29 @@ var catalog = map[string][]rbac.Permission{
 	},
 }
 
-// Store is a fake rbac.Store backed by catalog — every "role ID" is just
-// the role's name, since this fixture never needs the real UUIDs a
-// Postgres-backed rbac.Store assigns.
-type Store struct{}
+// customRole is a Phase 4 custom role held in memory — the fake-store
+// equivalent of a `roles` row plus its `role_permissions` bundle.
+type customRole struct {
+	role  rbac.Role
+	perms map[string]struct{}
+}
+
+// Store is a fake rbac.Store backed by catalog for the five system roles
+// — every system "role ID" is just the role's name, since this fixture
+// never needs the real UUIDs a Postgres-backed rbac.Store assigns — plus
+// an in-memory map of Phase 4 custom roles created through CreateRole, so
+// a test can exercise a full create-role → assign-it → request-succeeds
+// flow (see the RBAC model review's Phase 4 task list,
+// item 8) without a real Postgres connection.
+type Store struct {
+	mu     sync.Mutex
+	custom map[string]customRole // by id
+	nextID int
+}
 
 // NewStore returns a Store seeded with every built-in system role's real
-// permission bundle.
-func NewStore() *Store { return &Store{} }
+// permission bundle and no custom roles.
+func NewStore() *Store { return &Store{custom: make(map[string]customRole)} }
 
 func (s *Store) GetSystemRoleByName(ctx context.Context, name string) (rbac.Role, error) {
 	if _, ok := catalog[name]; !ok {
@@ -126,14 +146,182 @@ func (s *Store) GetSystemRoleByName(ctx context.Context, name string) (rbac.Role
 	return rbac.Role{ID: name, Name: name, IsSystem: true}, nil
 }
 
-func (s *Store) PermissionsForRole(ctx context.Context, roleID string) (map[string]struct{}, error) {
-	perms, ok := catalog[roleID]
-	if !ok {
-		return nil, rbac.ErrNotFound
+// ResolveRoleForTenant mirrors the Postgres store's precedence: tenantID's
+// own custom roles first, falling back to the system roles.
+func (s *Store) ResolveRoleForTenant(ctx context.Context, tenantID, name string) (rbac.Role, error) {
+	s.mu.Lock()
+	for _, cr := range s.custom {
+		if cr.role.TenantID != nil && *cr.role.TenantID == tenantID && cr.role.Name == name {
+			role := cr.role
+			s.mu.Unlock()
+			return role, nil
+		}
 	}
-	out := make(map[string]struct{}, len(perms))
-	for _, p := range perms {
-		out[string(p)] = struct{}{}
+	s.mu.Unlock()
+	return s.GetSystemRoleByName(ctx, name)
+}
+
+func (s *Store) PermissionsForRole(ctx context.Context, roleID string) (map[string]struct{}, error) {
+	if perms, ok := catalog[roleID]; ok {
+		out := make(map[string]struct{}, len(perms))
+		for _, p := range perms {
+			out[string(p)] = struct{}{}
+		}
+		return out, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cr, ok := s.custom[roleID]; ok {
+		out := make(map[string]struct{}, len(cr.perms))
+		for k := range cr.perms {
+			out[k] = struct{}{}
+		}
+		return out, nil
+	}
+	return nil, rbac.ErrNotFound
+}
+
+// ListPermissions returns every catalog entry — descriptions here are
+// just the key itself (this fixture never needs to match the DB's
+// human-readable wording, only completeness — see
+// TestCatalog_CoversEveryPermission below).
+func (s *Store) ListPermissions(ctx context.Context) ([]rbac.PermissionInfo, error) {
+	all := rbac.AllPermissions()
+	out := make([]rbac.PermissionInfo, len(all))
+	for i, p := range all {
+		out[i] = rbac.PermissionInfo{Key: string(p), Description: string(p)}
+	}
+	return out, nil
+}
+
+func (s *Store) ListRoles(ctx context.Context, tenantID string) ([]rbac.Role, error) {
+	var out []rbac.Role
+	for name := range catalog {
+		out = append(out, rbac.Role{ID: name, Name: name, IsSystem: true})
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, cr := range s.custom {
+		if cr.role.TenantID != nil && *cr.role.TenantID == tenantID {
+			out = append(out, cr.role)
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) GetRole(ctx context.Context, id string) (rbac.Role, error) {
+	if _, ok := catalog[id]; ok {
+		return rbac.Role{ID: id, Name: id, IsSystem: true}, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cr, ok := s.custom[id]; ok {
+		return cr.role, nil
+	}
+	return rbac.Role{}, rbac.ErrNotFound
+}
+
+// CreateRole mirrors the Postgres store's validation: reject a name
+// already used by a system role, or an unknown permission key.
+func (s *Store) CreateRole(ctx context.Context, tenantID, name, description string, permissionKeys []string) (rbac.Role, error) {
+	if _, ok := catalog[name]; ok {
+		return rbac.Role{}, rbac.ErrDuplicateName
+	}
+	perms, err := validatePermissionKeys(permissionKeys)
+	if err != nil {
+		return rbac.Role{}, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, cr := range s.custom {
+		if cr.role.TenantID != nil && *cr.role.TenantID == tenantID && cr.role.Name == name {
+			return rbac.Role{}, rbac.ErrDuplicateName
+		}
+	}
+
+	s.nextID++
+	id := fmt.Sprintf("custom-role-%d", s.nextID)
+	now := time.Now()
+	role := rbac.Role{
+		ID: id, TenantID: &tenantID, Name: name, Description: description,
+		IsSystem: false, CreatedAt: now, UpdatedAt: now,
+	}
+	s.custom[id] = customRole{role: role, perms: perms}
+	return role, nil
+}
+
+// UpdateRole replaces name, description, and the permission bundle
+// wholesale — PUT semantics, matching the Postgres store.
+func (s *Store) UpdateRole(ctx context.Context, id, name, description string, permissionKeys []string) (rbac.Role, error) {
+	if _, ok := catalog[id]; ok {
+		return rbac.Role{}, rbac.ErrImmutable
+	}
+	perms, err := validatePermissionKeys(permissionKeys)
+	if err != nil {
+		return rbac.Role{}, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cr, ok := s.custom[id]
+	if !ok {
+		return rbac.Role{}, rbac.ErrNotFound
+	}
+	if name != cr.role.Name {
+		if _, ok := catalog[name]; ok {
+			return rbac.Role{}, rbac.ErrDuplicateName
+		}
+		for otherID, other := range s.custom {
+			if otherID != id && other.role.TenantID != nil && cr.role.TenantID != nil &&
+				*other.role.TenantID == *cr.role.TenantID && other.role.Name == name {
+				return rbac.Role{}, rbac.ErrDuplicateName
+			}
+		}
+	}
+
+	cr.role.Name = name
+	cr.role.Description = description
+	cr.role.UpdatedAt = time.Now()
+	cr.perms = perms
+	s.custom[id] = cr
+	return cr.role, nil
+}
+
+// DeleteRole refuses a system role (ErrImmutable) — this fixture has no
+// notion of a membership/token still holding a custom role_id (ErrRoleInUse
+// is a real-Postgres-only case, driven by the role_id FK), so it always
+// succeeds for a known custom role.
+func (s *Store) DeleteRole(ctx context.Context, id string) error {
+	if _, ok := catalog[id]; ok {
+		return rbac.ErrImmutable
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.custom[id]; !ok {
+		return rbac.ErrNotFound
+	}
+	delete(s.custom, id)
+	return nil
+}
+
+// validatePermissionKeys mirrors the Postgres store's
+// role_permissions.permission_key FK: every key must be a real catalog
+// entry.
+func validatePermissionKeys(keys []string) (map[string]struct{}, error) {
+	out := make(map[string]struct{}, len(keys))
+	for _, k := range keys {
+		valid := false
+		for _, p := range rbac.AllPermissions() {
+			if string(p) == k {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			return nil, rbac.ErrInvalidPermissionKey
+		}
+		out[k] = struct{}{}
 	}
 	return out, nil
 }

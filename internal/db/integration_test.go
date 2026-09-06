@@ -55,8 +55,9 @@ func TestPlatformIntegration(t *testing.T) {
 	}
 
 	orgStore := orgpg.New(database)
-	tenancyStore := tenancypg.New(database)
-	tokenStore := authpg.New(database)
+	rbacStore := rbacpg.New(database)
+	tenancyStore := tenancypg.New(database, rbacStore)
+	tokenStore := authpg.New(database, rbacStore)
 	usageStore := usagepg.New(database)
 	upstreamStore := upstreampg.New(database)
 	credentialStore := credentialpg.New(database)
@@ -534,8 +535,9 @@ func TestRBACSystemRoles_AssignableThroughStore(t *testing.T) {
 	}
 
 	orgStore := orgpg.New(database)
-	tenancyStore := tenancypg.New(database)
-	tokenStore := authpg.New(database)
+	rbacStore := rbacpg.New(database)
+	tenancyStore := tenancypg.New(database, rbacStore)
+	tokenStore := authpg.New(database, rbacStore)
 
 	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug())
 	if err != nil {
@@ -619,11 +621,11 @@ func TestRBACPermissionCatalog_SeededAndBundled(t *testing.T) {
 		mustContain []string
 		mustNotHave []string
 	}{
-		{role: tenancy.RoleAdmin, mustContain: []string{"users:write", "oci:push", "governance:read", "governance:write"}},
-		{role: tenancy.RoleReadOnly, mustContain: []string{"artifacts:read", "settings:read"}, mustNotHave: []string{"upstreams:write", "oci:push", "governance:read", "governance:write"}},
-		{role: tenancy.RoleMember, mustContain: []string{"artifacts:read", "oci:push", "npm:publish", "upstreams:write"}, mustNotHave: []string{"users:write", "settings:write", "governance:read", "governance:write"}},
-		{role: tenancy.RoleAuditor, mustContain: []string{"usage:read", "sbom:read", "governance:read"}, mustNotHave: []string{"upstreams:read", "credentials:read", "governance:write"}},
-		{role: tenancy.RoleSecurityManager, mustContain: []string{"governance:read", "governance:write", "sbom:retry", "settings:read"}, mustNotHave: []string{"upstreams:write"}},
+		{role: tenancy.RoleAdmin, mustContain: []string{"users:write", "oci:push", "governance:read", "governance:write", "roles:read", "roles:write"}},
+		{role: tenancy.RoleReadOnly, mustContain: []string{"artifacts:read", "settings:read"}, mustNotHave: []string{"upstreams:write", "oci:push", "governance:read", "governance:write", "roles:read", "roles:write"}},
+		{role: tenancy.RoleMember, mustContain: []string{"artifacts:read", "oci:push", "npm:publish", "upstreams:write"}, mustNotHave: []string{"users:write", "settings:write", "governance:read", "governance:write", "roles:read", "roles:write"}},
+		{role: tenancy.RoleAuditor, mustContain: []string{"usage:read", "sbom:read", "governance:read", "roles:read"}, mustNotHave: []string{"upstreams:read", "credentials:read", "governance:write", "roles:write"}},
+		{role: tenancy.RoleSecurityManager, mustContain: []string{"governance:read", "governance:write", "sbom:retry", "settings:read"}, mustNotHave: []string{"upstreams:write", "roles:read", "roles:write"}},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.role), func(t *testing.T) {
@@ -698,6 +700,247 @@ func TestRBACPermissions_GoConstantsMatchSeededCatalog(t *testing.T) {
 	}
 	if len(seeded) != len(constants) {
 		t.Errorf("seeded %d permissions, rbac.AllPermissions() has %d — duplicate constant or duplicate seed row", len(seeded), len(constants))
+	}
+}
+
+// TestRBACCustomRoles_CRUD is Phase 4's own coverage (task list item 8,
+// the RBAC model review): CreateRole/UpdateRole/
+// DeleteRole/ListRoles/GetRole/ResolveRoleForTenant against a real
+// Postgres, including the error-translation contract (immutability, the
+// FK-RESTRICT-on-delete-while-assigned case, duplicate names, an unknown
+// permission key, and cross-tenant visibility) — not just that the
+// happy path compiles.
+func TestRBACCustomRoles_CRUD(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	rbacStore := rbacpg.New(database)
+	orgStore := orgpg.New(database)
+	tenancyStore := tenancypg.New(database, rbacStore)
+	authStore := authpg.New(database, rbacStore)
+
+	org, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug())
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenantA, err := tenancyStore.CreateTenant(ctx, org.ID, "Acme A", uniqueSlug())
+	if err != nil {
+		t.Fatalf("CreateTenant (a): %v", err)
+	}
+	tenantB, err := tenancyStore.CreateTenant(ctx, org.ID, "Acme B", uniqueSlug())
+	if err != nil {
+		t.Fatalf("CreateTenant (b): %v", err)
+	}
+
+	// ListPermissions: the full catalog, not just a subset.
+	perms, err := rbacStore.ListPermissions(ctx)
+	if err != nil {
+		t.Fatalf("ListPermissions: %v", err)
+	}
+	if len(perms) != len(rbac.AllPermissions()) {
+		t.Fatalf("ListPermissions returned %d entries, want %d", len(perms), len(rbac.AllPermissions()))
+	}
+
+	// CreateRole, then confirm it round-trips through GetRole/ListRoles
+	// and its permission bundle is exactly what was asked for.
+	role, err := rbacStore.CreateRole(ctx, tenantA.ID, "deploy-bot", "CI deploy identity", []string{"oci:push", "artifacts:read"})
+	if err != nil {
+		t.Fatalf("CreateRole: %v", err)
+	}
+	if role.IsSystem {
+		t.Fatal("CreateRole: a custom role must not come back is_system")
+	}
+	if role.TenantID == nil || *role.TenantID != tenantA.ID {
+		t.Fatalf("CreateRole: tenant_id = %v, want %s", role.TenantID, tenantA.ID)
+	}
+	got, err := rbacStore.GetRole(ctx, role.ID)
+	if err != nil {
+		t.Fatalf("GetRole: %v", err)
+	}
+	if got.Name != "deploy-bot" {
+		t.Fatalf("GetRole: name = %q, want deploy-bot", got.Name)
+	}
+	bundle, err := rbacStore.PermissionsForRole(ctx, role.ID)
+	if err != nil {
+		t.Fatalf("PermissionsForRole: %v", err)
+	}
+	if len(bundle) != 2 {
+		t.Fatalf("PermissionsForRole = %v, want exactly {oci:push, artifacts:read}", bundle)
+	}
+
+	roles, err := rbacStore.ListRoles(ctx, tenantA.ID)
+	if err != nil {
+		t.Fatalf("ListRoles: %v", err)
+	}
+	foundCustom := false
+	for _, r := range roles {
+		if r.ID == role.ID {
+			foundCustom = true
+		}
+	}
+	if !foundCustom {
+		t.Fatal("ListRoles(tenantA) doesn't include the role just created for it")
+	}
+	if len(roles) < 6 { // 5 system roles + this one custom role
+		t.Fatalf("ListRoles(tenantA) = %d roles, want at least 6 (5 system + 1 custom)", len(roles))
+	}
+
+	// ResolveRoleForTenant: the tenant-aware lookup task list item 1
+	// added — must find the custom role by name for its own tenant, and
+	// still resolve a system role name for any tenant.
+	resolved, err := rbacStore.ResolveRoleForTenant(ctx, tenantA.ID, "deploy-bot")
+	if err != nil || resolved.ID != role.ID {
+		t.Fatalf("ResolveRoleForTenant(tenantA, deploy-bot) = %+v, %v, want role %s", resolved, err, role.ID)
+	}
+	if _, err := rbacStore.ResolveRoleForTenant(ctx, tenantB.ID, "deploy-bot"); !errors.Is(err, rbac.ErrNotFound) {
+		t.Fatalf("ResolveRoleForTenant(tenantB, deploy-bot) = %v, want ErrNotFound — tenantB doesn't own this role", err)
+	}
+	resolvedSystem, err := rbacStore.ResolveRoleForTenant(ctx, tenantA.ID, "member")
+	if err != nil || !resolvedSystem.IsSystem {
+		t.Fatalf("ResolveRoleForTenant(tenantA, member) = %+v, %v, want the system role", resolvedSystem, err)
+	}
+
+	// Cross-tenant visibility: tenantB's own ListRoles must not include
+	// tenantA's custom role (contributing/api.md's "never leak
+	// cross-tenant existence" rule — enforced by the caller/handler in
+	// production, but ListRoles' own tenant filter is the first line of
+	// defense).
+	rolesB, err := rbacStore.ListRoles(ctx, tenantB.ID)
+	if err != nil {
+		t.Fatalf("ListRoles(tenantB): %v", err)
+	}
+	for _, r := range rolesB {
+		if r.ID == role.ID {
+			t.Fatal("ListRoles(tenantB) leaked tenantA's custom role")
+		}
+	}
+
+	// Duplicate name within the same tenant.
+	if _, err := rbacStore.CreateRole(ctx, tenantA.ID, "deploy-bot", "", nil); !errors.Is(err, rbac.ErrDuplicateName) {
+		t.Fatalf("CreateRole with a name already used in this tenant = %v, want ErrDuplicateName", err)
+	}
+	// A tenant *can* reuse a name another tenant already used for its own
+	// custom role — uniqueness is per-tenant, not global.
+	if _, err := rbacStore.CreateRole(ctx, tenantB.ID, "deploy-bot", "", nil); err != nil {
+		t.Fatalf("CreateRole in a different tenant with the same name: %v, want success", err)
+	}
+	// Colliding with a *system* role name is refused regardless of
+	// tenant — see CreateRole's doc for why.
+	if _, err := rbacStore.CreateRole(ctx, tenantA.ID, "admin", "", nil); !errors.Is(err, rbac.ErrDuplicateName) {
+		t.Fatalf("CreateRole named after a system role = %v, want ErrDuplicateName", err)
+	}
+
+	// Unknown permission key — the role_permissions FK, translated.
+	if _, err := rbacStore.CreateRole(ctx, tenantA.ID, "bad-role", "", []string{"not:a-real-key"}); !errors.Is(err, rbac.ErrInvalidPermissionKey) {
+		t.Fatalf("CreateRole with an unknown permission key = %v, want ErrInvalidPermissionKey", err)
+	}
+	// And the role itself must not have been left behind by the failed
+	// create — the whole thing is one transaction.
+	if _, err := rbacStore.ResolveRoleForTenant(ctx, tenantA.ID, "bad-role"); !errors.Is(err, rbac.ErrNotFound) {
+		t.Fatalf("a role from a failed CreateRole leaked into the table: err = %v, want ErrNotFound", err)
+	}
+
+	// System roles are immutable (decision 12) — UpdateRole/DeleteRole
+	// both refuse, at any tier, for either handle.
+	systemAdmin, err := rbacStore.GetSystemRoleByName(ctx, "admin")
+	if err != nil {
+		t.Fatalf("GetSystemRoleByName(admin): %v", err)
+	}
+	if _, err := rbacStore.UpdateRole(ctx, systemAdmin.ID, "admin", "renamed", nil); !errors.Is(err, rbac.ErrImmutable) {
+		t.Fatalf("UpdateRole(admin) = %v, want ErrImmutable", err)
+	}
+	if err := rbacStore.DeleteRole(ctx, systemAdmin.ID); !errors.Is(err, rbac.ErrImmutable) {
+		t.Fatalf("DeleteRole(admin) = %v, want ErrImmutable", err)
+	}
+
+	// UpdateRole: full replace, not a merge — the old bundle must be
+	// gone, only the new one present.
+	updated, err := rbacStore.UpdateRole(ctx, role.ID, "deploy-bot", "renamed", []string{"npm:publish"})
+	if err != nil {
+		t.Fatalf("UpdateRole: %v", err)
+	}
+	if updated.Description != "renamed" {
+		t.Fatalf("UpdateRole: description = %q, want renamed", updated.Description)
+	}
+	bundle, err = rbacStore.PermissionsForRole(ctx, role.ID)
+	if err != nil {
+		t.Fatalf("PermissionsForRole after update: %v", err)
+	}
+	if _, ok := bundle["npm:publish"]; !ok || len(bundle) != 1 {
+		t.Fatalf("PermissionsForRole after UpdateRole = %v, want exactly {npm:publish}", bundle)
+	}
+
+	// DeleteRole while still assigned (role_id FK, RESTRICT — decision 8)
+	// must fail with ErrRoleInUse, not a raw 500-shaped error, and must
+	// not have deleted the row. A membership is enough to prove this —
+	// RevokeToken only sets revoked_at (the row, and its role_id FK
+	// reference, stays), so a token can't be used to test "freed up
+	// again" the way reassigning a membership's role_id can.
+	user, err := tenancyStore.CreateUser(ctx, tenantA.ID, "deploybot-holder@example.com")
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	if _, err := tenancyStore.AddMembership(ctx, user.ID, tenantA.ID, tenancy.Role("deploy-bot")); err != nil {
+		t.Fatalf("AddMembership with a custom role: %v", err)
+	}
+	if err := rbacStore.DeleteRole(ctx, role.ID); !errors.Is(err, rbac.ErrRoleInUse) {
+		t.Fatalf("DeleteRole while assigned = %v, want ErrRoleInUse", err)
+	}
+	if _, err := rbacStore.GetRole(ctx, role.ID); err != nil {
+		t.Fatalf("GetRole after a refused delete: %v, want the role to still exist", err)
+	}
+
+	// Once nothing holds it any more, DeleteRole succeeds — reassign the
+	// membership off it first (AddMembership's upsert), then delete.
+	if _, err := tenancyStore.AddMembership(ctx, user.ID, tenantA.ID, tenancy.RoleReadOnly); err != nil {
+		t.Fatalf("AddMembership reassign off the custom role: %v", err)
+	}
+	if err := rbacStore.DeleteRole(ctx, role.ID); err != nil {
+		t.Fatalf("DeleteRole once unassigned: %v", err)
+	}
+
+	// The same RESTRICT applies via api_tokens.role_id, a distinct FK
+	// from memberships.role_id — a separate custom role, since the one
+	// above is already gone. RevokeToken only sets revoked_at (the row,
+	// and its role_id reference, stays), so there's no way to free this
+	// one back up through the public Store surface — this only proves
+	// the block, not a subsequent successful delete (already proven via
+	// the membership case above).
+	tokenRole, err := rbacStore.CreateRole(ctx, tenantA.ID, "deploy-bot-token", "", []string{"oci:push"})
+	if err != nil {
+		t.Fatalf("CreateRole (tokenRole): %v", err)
+	}
+	if _, err := authStore.CreateToken(ctx, tenantA.ID, "deploy-token", tenancy.Role("deploy-bot-token"), user.ID); err != nil {
+		t.Fatalf("CreateToken with a custom role: %v", err)
+	}
+	if err := rbacStore.DeleteRole(ctx, tokenRole.ID); !errors.Is(err, rbac.ErrRoleInUse) {
+		t.Fatalf("DeleteRole while a token holds it = %v, want ErrRoleInUse", err)
+	}
+	if _, err := rbacStore.GetRole(ctx, role.ID); !errors.Is(err, rbac.ErrNotFound) {
+		t.Fatalf("GetRole after delete = %v, want ErrNotFound", err)
+	}
+
+	// GetRole/UpdateRole/DeleteRole on a nonexistent id.
+	if _, err := rbacStore.GetRole(ctx, "00000000-0000-0000-0000-000000000000"); !errors.Is(err, rbac.ErrNotFound) {
+		t.Fatalf("GetRole(nonexistent) = %v, want ErrNotFound", err)
+	}
+	if _, err := rbacStore.UpdateRole(ctx, "00000000-0000-0000-0000-000000000000", "x", "", nil); !errors.Is(err, rbac.ErrNotFound) {
+		t.Fatalf("UpdateRole(nonexistent) = %v, want ErrNotFound", err)
+	}
+	if err := rbacStore.DeleteRole(ctx, "00000000-0000-0000-0000-000000000000"); !errors.Is(err, rbac.ErrNotFound) {
+		t.Fatalf("DeleteRole(nonexistent) = %v, want ErrNotFound", err)
 	}
 }
 

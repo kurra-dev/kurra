@@ -13,9 +13,10 @@ import (
 // No Role field: the legacy `role` membership_role-enum column was
 // dropped by the RBAC model review's Phase 3 cutover
 // migration. RoleID (the roles table FK) is the only role a row carries
-// now — CreateToken resolves and sets it on every new row (systemRoleID,
-// in postgres.go); VerifyToken/ListTokens resolve the display role name
-// from it via roleNameByID, not a stored enum value.
+// now — CreateToken resolves and sets it on every new row via
+// rbac.Store.ResolveRoleForTenant (Phase 4 — a system role or one of the
+// tenant's own custom roles); VerifyToken/ListTokens resolve the display
+// role name from it via roleNameByID, not a stored enum value.
 type apiToken struct {
 	bun.BaseModel `bun:"table:api_tokens,alias:tok"`
 

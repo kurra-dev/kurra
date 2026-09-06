@@ -50,6 +50,18 @@ const (
 	PermissionOrgMembershipsWrite       Permission = "org_memberships:write"
 	PermissionSSOConnectionsWrite       Permission = "sso_connections:write"
 	PermissionUpstreamAccessWrite       Permission = "upstream_access:write"
+
+	// Phase 4 (the RBAC model review) — gates
+	// enterprise/customroles' /tenants/:tenant_id/roles admin API (list
+	// vs. create/edit/delete a tenant's own custom role); a separate
+	// concern from entitlement.FeatureCustomRoles, which gates whether
+	// the write half of that API is *licensed*, checked inline in the
+	// handler on top of this permission check (see decision 2 — a
+	// deliberately stronger gate than most enterprise features get, since
+	// an unlicensed tenant creating a working custom role is a real
+	// bypass, not just an inert configuration).
+	PermissionRolesRead  Permission = "roles:read"
+	PermissionRolesWrite Permission = "roles:write"
 )
 
 // AllPermissions returns every catalog entry — see
@@ -90,5 +102,7 @@ func AllPermissions() []Permission {
 		PermissionOrgMembershipsWrite,
 		PermissionSSOConnectionsWrite,
 		PermissionUpstreamAccessWrite,
+		PermissionRolesRead,
+		PermissionRolesWrite,
 	}
 }

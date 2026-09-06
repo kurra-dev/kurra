@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	sessionpg "github.com/kurra-dev/kurra/internal/session/postgres"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 )
@@ -40,7 +41,7 @@ import (
 // (cfg, database) rather than growing an enterprise-only parameter the
 // OSS twin would have to ignore.
 func newRateLimitBackends(cfg config.Config, database *bun.DB) rateLimitBackends {
-	tenancyStore := tenancypg.New(database)
+	tenancyStore := tenancypg.New(database, rbacpg.New(database))
 
 	addr := os.Getenv("KURRA_VALKEY_ADDR")
 	if addr == "" {

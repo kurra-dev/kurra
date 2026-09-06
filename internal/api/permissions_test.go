@@ -81,18 +81,12 @@ func TestRequireAdminPermission_AllowAndDeny(t *testing.T) {
 	}
 }
 
-// countingRBACStore wraps an rbac.Store and counts calls to each method —
-// backs the PermissionResolver caching test below.
+// countingRBACStore wraps an rbac.Store and counts calls to
+// PermissionsForRole — backs the PermissionResolver caching test below.
 type countingRBACStore struct {
 	rbac.Store
-	getRoleCalls  int
 	permsCalls    int
 	permsToReturn map[string]struct{}
-}
-
-func (s *countingRBACStore) GetSystemRoleByName(ctx context.Context, name string) (rbac.Role, error) {
-	s.getRoleCalls++
-	return rbac.Role{ID: "role-" + name, Name: name}, nil
 }
 
 func (s *countingRBACStore) PermissionsForRole(ctx context.Context, roleID string) (map[string]struct{}, error) {
@@ -103,39 +97,40 @@ func (s *countingRBACStore) PermissionsForRole(ctx context.Context, roleID strin
 // TestPermissionResolver_CachesWithinTTL is the regression test for
 // decision 10 in the RBAC model review: a role's
 // permission set is cached for permissionCacheTTL (30s), not re-resolved
-// on every call.
+// on every call. Keyed by role_id (Phase 4, task list item 1), not role
+// name — "role-read-only" stands in for a real roles.id here.
 func TestPermissionResolver_CachesWithinTTL(t *testing.T) {
 	store := &countingRBACStore{permsToReturn: map[string]struct{}{"artifacts:read": {}}}
 	resolver := NewPermissionResolver(store)
 	ctx := context.Background()
 
 	for i := 0; i < 5; i++ {
-		perms, err := resolver.PermissionsForRoleName(ctx, "read_only")
+		perms, err := resolver.PermissionsForRoleID(ctx, "role-read-only")
 		if err != nil {
-			t.Fatalf("PermissionsForRoleName: %v", err)
+			t.Fatalf("PermissionsForRoleID: %v", err)
 		}
 		if _, ok := perms["artifacts:read"]; !ok {
 			t.Fatalf("expected artifacts:read in resolved set, got %v", perms)
 		}
 	}
-	if store.getRoleCalls != 1 || store.permsCalls != 1 {
-		t.Fatalf("expected exactly 1 underlying store call per method within the TTL, got GetSystemRoleByName=%d PermissionsForRole=%d", store.getRoleCalls, store.permsCalls)
+	if store.permsCalls != 1 {
+		t.Fatalf("expected exactly 1 underlying PermissionsForRole call within the TTL, got %d", store.permsCalls)
 	}
 
 	// Force the cached entry to look expired (same technique as testing
 	// tenancy.CachedEffectiveSettings would use) and confirm a re-query
 	// happens — caching within the TTL, not forever.
 	resolver.mu.Lock()
-	entry := resolver.entries["read_only"]
+	entry := resolver.entries["role-read-only"]
 	entry.expiresAt = time.Now().Add(-time.Second)
-	resolver.entries["read_only"] = entry
+	resolver.entries["role-read-only"] = entry
 	resolver.mu.Unlock()
 
-	if _, err := resolver.PermissionsForRoleName(ctx, "read_only"); err != nil {
-		t.Fatalf("PermissionsForRoleName after expiry: %v", err)
+	if _, err := resolver.PermissionsForRoleID(ctx, "role-read-only"); err != nil {
+		t.Fatalf("PermissionsForRoleID after expiry: %v", err)
 	}
-	if store.getRoleCalls != 2 || store.permsCalls != 2 {
-		t.Fatalf("expected a second underlying store call after the cached entry expired, got GetSystemRoleByName=%d PermissionsForRole=%d", store.getRoleCalls, store.permsCalls)
+	if store.permsCalls != 2 {
+		t.Fatalf("expected a second underlying PermissionsForRole call after the cached entry expired, got %d", store.permsCalls)
 	}
 }
 
