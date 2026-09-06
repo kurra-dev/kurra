@@ -10,21 +10,31 @@
 // app imports. Keep these in sync with the Go structs they name in each
 // comment.
 
-// tenancy.Role — note read_only uses an underscore, not a hyphen.
-export type Role = "admin" | "security_manager" | "member" | "read_only";
+// tenancy.Role — note read_only uses an underscore, not a hyphen. These
+// are the five system roles seeded by the RBAC model review's
+// Phase 1; Phase 4 (tenant-custom roles, not yet built) will add
+// role_id-addressed roles beyond this fixed set.
+export type Role =
+  | "admin"
+  | "security_manager"
+  | "member"
+  | "read_only"
+  | "auditor";
 
 export const ROLES: Role[] = [
   "admin",
   "security_manager",
   "member",
   "read_only",
+  "auditor",
 ];
 
 export const ROLE_LABELS: Record<Role, string> = {
   admin: "Admin — full tenant config",
-  security_manager: "Security manager — reserved, no gated screens yet",
+  security_manager: "Security manager — governance overrides and SBOM retry",
   member: "Member — day-to-day use, can self-serve a token",
   read_only: "Read-only — view everything, change nothing",
+  auditor: "Auditor — compliance visibility, including governance history",
 };
 
 // api.meResponse
