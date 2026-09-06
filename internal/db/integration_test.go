@@ -614,11 +614,11 @@ func TestRBACPermissionCatalog_SeededAndBundled(t *testing.T) {
 		mustContain []string
 		mustNotHave []string
 	}{
-		{role: tenancy.RoleAdmin, mustContain: []string{"users:write", "oci:push", "governance:manage"}},
-		{role: tenancy.RoleReadOnly, mustContain: []string{"artifacts:read", "settings:read"}, mustNotHave: []string{"upstreams:write", "oci:push"}},
-		{role: tenancy.RoleMember, mustContain: []string{"artifacts:read", "oci:push", "npm:publish", "upstreams:write"}, mustNotHave: []string{"users:write", "settings:write"}},
-		{role: tenancy.RoleAuditor, mustContain: []string{"usage:read", "sbom:read"}, mustNotHave: []string{"upstreams:read", "credentials:read", "governance:manage"}},
-		{role: tenancy.RoleSecurityManager, mustContain: []string{"governance:manage", "sbom:retry", "settings:read"}, mustNotHave: []string{"upstreams:write"}},
+		{role: tenancy.RoleAdmin, mustContain: []string{"users:write", "oci:push", "governance:read", "governance:write"}},
+		{role: tenancy.RoleReadOnly, mustContain: []string{"artifacts:read", "settings:read"}, mustNotHave: []string{"upstreams:write", "oci:push", "governance:read", "governance:write"}},
+		{role: tenancy.RoleMember, mustContain: []string{"artifacts:read", "oci:push", "npm:publish", "upstreams:write"}, mustNotHave: []string{"users:write", "settings:write", "governance:read", "governance:write"}},
+		{role: tenancy.RoleAuditor, mustContain: []string{"usage:read", "sbom:read", "governance:read"}, mustNotHave: []string{"upstreams:read", "credentials:read", "governance:write"}},
+		{role: tenancy.RoleSecurityManager, mustContain: []string{"governance:read", "governance:write", "sbom:retry", "settings:read"}, mustNotHave: []string{"upstreams:write"}},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.role), func(t *testing.T) {
