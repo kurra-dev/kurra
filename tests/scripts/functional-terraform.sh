@@ -18,13 +18,21 @@ sudo cp deploy/dev-tls/cert.pem /usr/local/share/ca-certificates/kurra-dev-tls.c
 sudo update-ca-certificates
 
 cd tests/terraform
+
+echo "1. Configuring terraform credentials.tfrc.json"
 rm -rf .terraform .terraform.lock.hcl credentials.tfrc.json
 sed "s/KURRA_TOKEN_PLACEHOLDER/${KURRA_TOKEN}/" credentials.tfrc.json.tmpl >credentials.tfrc.json
 export TF_CLI_CONFIG_FILE="$PWD/credentials.tfrc.json"
 trap 'rm -f "$PWD/credentials.tfrc.json"' EXIT
 
+echo "2. Terraform init - cache miss"
 terraform init # cache miss
+
+echo "3. Purging .terraform and .terraform.lock.hcl"
 rm -rf .terraform .terraform.lock.hcl
+
+echo "4. Terraform init - cache hit"
 terraform init # cache hit — fresh download-metadata call, same underlying archive
 
+echo "5. Asserting cache hit"
 assert_cache_hit terraform

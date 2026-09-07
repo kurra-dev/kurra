@@ -462,6 +462,21 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 	if url, ok, err := deps.Gateway.PresignGet(c.Request.Context(), principal, art, deps.PresignTTL); err == nil && ok {
 		c.Header("Location", url)
 		c.AbortWithStatus(http.StatusTemporaryRedirect)
+		// PresignGet only succeeds when art already exists in storage (see
+		// its doc comment), so reaching here is itself a cache hit — record
+		// it, or a tenant whose blobs are always presigned (the common
+		// case once anything's cached) never shows a hit at all. bytes is
+		// 0, not the real transfer size: the whole point of presigning is
+		// that kurra never sees these bytes, so it can't count them
+		// without paying for a HEAD request purely to make this number
+		// right — see the architecture doc. Detached context: the
+		// response is already fully written, same reasoning as
+		// postResponseContext's other callers in this file.
+		usageCtx, cancel := postResponseContext(c.Request.Context())
+		defer cancel()
+		if err := deps.Usage.RecordRequest(usageCtx, principal.TenantID, ecosystem, 0, true); err != nil {
+			slog.WarnContext(usageCtx, "usage record failed", "err", err)
+		}
 		return
 	}
 

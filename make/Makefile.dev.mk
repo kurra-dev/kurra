@@ -48,12 +48,12 @@ kurraDevToken := cg_dev_local_only_never_use_in_prod
 
 
 .PHONY: setup-dev
-setup-dev: dev-tls-cert ## One-time local dev setup: generate + trust the TLS cert `make dev-up` serves kurra with
+setup-dev: dev-tls-cert ## One-time local dev setup: trust the TLS cert `make dev-up` serves kurra with, and map host.docker.internal for the host itself
 	@case "$$(uname -s)" in \
 		Darwin) \
 			echo "==> Trusting deploy/dev-tls/cert.pem in your login keychain (macOS 'security', SSL policy only, this one cert)"; \
 			security add-trusted-cert -d -r trustRoot -p ssl -k "$${HOME}/Library/Keychains/login.keychain-db" deploy/dev-tls/cert.pem; \
-			echo "==> Done. Run 'make dev-up' next."; \
+			echo "==> Done."; \
 			echo "    Undo the trust later with: security remove-trusted-cert -d deploy/dev-tls/cert.pem"; \
 			;; \
 		*) \
@@ -61,6 +61,20 @@ setup-dev: dev-tls-cert ## One-time local dev setup: generate + trust the TLS ce
 			echo "    manually before 'terraform login' will work — see tests/terraform/README.md."; \
 			;; \
 	esac
+	@if ping -c 1 -q host.docker.internal >/dev/null 2>&1; then \
+		echo "==> host.docker.internal already resolves here, leaving /etc/hosts alone"; \
+	else \
+		echo "==> Mapping host.docker.internal -> 127.0.0.1 in /etc/hosts (needs sudo)"; \
+		echo "    Docker Desktop (Mac/Windows) resolves this name for containers and its"; \
+		echo "    own VM — dockerd included, so 'docker pull' itself is fine — but NOT for"; \
+		echo "    a plain process on the host, like 'helm pull' or 'terraform'; native"; \
+		echo "    Linux Docker Engine (a Linux dev box, or GitHub Actions' ubuntu-latest CI"; \
+		echo "    runners) doesn't resolve it anywhere at all, dockerd included. Either way,"; \
+		echo "    a real client that gets redirected here follows kurra's cache-hit"; \
+		echo "    redirect straight to this host's own minio by that name. See"; \
+		echo "    deploy/docker-compose.dev.yml's KURRA_S3_ENDPOINT comment."; \
+		echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts >/dev/null; \
+	fi
 
 # DEV_UP_BUILD defaults to --build so a plain `make dev-up` always
 # reflects local source changes. ci.yml's functional job overrides this

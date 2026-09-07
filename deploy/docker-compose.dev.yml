@@ -30,11 +30,22 @@ x-kurra-common-env: &kurra-common-env
   # name "minio": Config.S3Endpoint is the one host used both for
   # kurra's own direct S3 calls (made from inside this container) *and*
   # embedded in every presigned URL an OCI blob GET/PUT 307s a real
-  # client to (internal/api/oci.go) — and that client is `docker pull`
-  # itself, whose daemon (Docker Desktop) runs outside the compose
-  # network entirely, same reasoning as cmd/devseed's devUpstreamHost.
-  # minio's port is published below for exactly this reason, same as
-  # the throwaway registry's.
+  # client to (internal/api/oci.go) — and that client is `docker pull`/
+  # `helm pull` itself, running outside the compose network entirely,
+  # same reasoning as cmd/devseed's devUpstreamHost. minio's port is
+  # published below for exactly this reason, same as the throwaway
+  # registry's.
+  #
+  # That redirected client also needs host.docker.internal to resolve.
+  # Docker Desktop (Mac/Windows) gives that to containers and its own VM
+  # (dockerd included, so `docker pull` itself is fine) but *not* to a
+  # plain process on the host, like `helm pull` or `terraform` — and
+  # native Linux Docker Engine (a Linux dev box, or CI's ubuntu-latest
+  # runners) doesn't resolve it anywhere at all, dockerd included. Hence
+  # both fixes: extra_hosts below (for kurra's own server-side calls,
+  # made from inside this container) *and* `make setup-dev`'s /etc/hosts
+  # mapping (for a real client on the host following the redirect back
+  # out, on every platform).
   KURRA_S3_ENDPOINT: "http://host.docker.internal:9000"
   KURRA_S3_BUCKET: "kurra-dev" # matches minio-init's `mc mb` below
   KURRA_S3_REGION: "us-east-1"
@@ -149,6 +160,20 @@ services:
       # Config.TracingEnabled's doc comment.
     volumes:
       - ./dev-tls:/certs:ro
+    # host.docker.internal resolves automatically on Docker Desktop (Mac/
+    # Windows) but not on native Linux Docker Engine — e.g. GitHub
+    # Actions' ubuntu-latest runners, which is what CI's functional.yml
+    # runs `make dev-up` on. Without this, every KURRA_S3_ENDPOINT call
+    # (any storage-touching fetch — a cache miss's populate, an OCI blob
+    # GET/PUT presign) fails DNS resolution outright: fast, not a hang,
+    # and only on the paths that actually touch storage — a live-proxied
+    # metadata endpoint (npm's package doc, etc.) never does, so it kept
+    # working and masked this. `host-gateway` is the Docker-reserved
+    # value that resolves to the host's own gateway IP; supported since
+    # Docker Engine 20.10 on Linux, and a no-op alongside Docker
+    # Desktop's own automatic mapping.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy
@@ -200,6 +225,10 @@ services:
     volumes:
       - ./dev-tls:/certs:ro
       - ./dev-license:/dev-license:ro
+    # See "kurra" service's extra_hosts comment above — same fix needed
+    # here for the same reason.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy

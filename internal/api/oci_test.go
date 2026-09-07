@@ -234,13 +234,18 @@ func (f *fakeOCITokenStore) ListTokens(ctx context.Context, tenantID string) ([]
 	return nil, nil
 }
 
-// fakeOCIUsageStore records RecordRequest calls in memory.
+// fakeOCIUsageStore records RecordRequest calls in memory. hits is kept
+// alongside the pre-existing calls (ecosystem-only) rather than folded
+// into a single richer slice, so the tests already asserting on calls
+// don't need to change shape too.
 type fakeOCIUsageStore struct {
 	calls []string
+	hits  []bool
 }
 
 func (f *fakeOCIUsageStore) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
 	f.calls = append(f.calls, ecosystem)
+	f.hits = append(f.hits, hit)
 	return nil
 }
 
@@ -1035,6 +1040,19 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 	loc := rec.Header().Get("Location")
 	if !strings.HasPrefix(loc, "https://tenant-bucket.test/get/") {
 		t.Fatalf("unexpected Location: %q", loc)
+	}
+
+	// A presigned redirect never streams a byte through kurra, but it
+	// still has to count as a cache hit — PresignGet only ever succeeds
+	// once the blob is already in storage — or a tenant whose blobs are
+	// always presigned (the common case once anything's cached) never
+	// shows a hit in usage at all. Regression coverage for that gap.
+	usageStore, ok := deps.Usage.(*fakeOCIUsageStore)
+	if !ok {
+		t.Fatalf("deps.Usage is %T, want *fakeOCIUsageStore", deps.Usage)
+	}
+	if len(usageStore.calls) != 1 || usageStore.calls[0] != "docker" || !usageStore.hits[0] {
+		t.Fatalf("expected exactly one recorded docker cache hit, got calls=%v hits=%v", usageStore.calls, usageStore.hits)
 	}
 }
 

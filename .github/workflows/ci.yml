@@ -267,7 +267,7 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-          KURRA_WEB_BASE_URL=https://localhost:8080 npx playwright test --ignore-https-errors
+          KURRA_WEB_BASE_URL=https://localhost:8080 npx playwright test
 
       - name: dev-down (cleanup)
         if: always()

@@ -31,17 +31,23 @@ curl -sk -f -H "Authorization: Bearer ${KURRA_TOKEN}" -H "Content-Type: applicat
   -X POST "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/upstreams" \
   -d "{\"name\":\"ci-helm\",\"hostname\":\"${HELM_HOST}\",\"upstream_host\":\"ghcr.io\",\"ecosystem\":\"helm\"}" >/dev/null
 
+echo "1. Authenticating with Kurra OCI registry"
 echo "$KURRA_TOKEN" | helm registry login "${HELM_HOST}:8081" -u kurra --password-stdin --plain-http
 
 WORKDIR="$(mktemp -d)"
 trap 'rm -rf "$WORKDIR"' EXIT
 
+echo "2. Pulling helm chart - cache miss"
 helm pull "oci://${HELM_HOST}:8081/therealgambo/k8s-charts/loki" \
   --version 18.11.701+up18.11.7 --plain-http -d "$WORKDIR" # cache miss
 rm -f "$WORKDIR"/loki-*.tgz
+
+echo "3. Pulling helm chart - cache hit"
 helm pull "oci://${HELM_HOST}:8081/therealgambo/k8s-charts/loki" \
   --version 18.11.701+up18.11.7 --plain-http -d "$WORKDIR" # cache hit
 
+echo "4. Asserting cache hit"
 assert_cache_hit helm
 
+echo "5. helm registry logout"
 helm registry logout "${HELM_HOST}:8081"

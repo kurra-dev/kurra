@@ -16,6 +16,12 @@ export default defineConfig({
   use: {
     baseURL: process.env.KURRA_WEB_BASE_URL ?? "http://localhost:5173",
     trace: "on-first-retry",
+    // Both targets this points at are dev-only, self-signed TLS: `make
+    // run`/`make frontend-dev`'s dev-tls cert, or `make dev-up`'s same
+    // cert served by kurra itself. `playwright test` (unlike the
+    // codegen/open CLI) has no --ignore-https-errors flag — this is the
+    // actual place to turn that off.
+    ignoreHTTPSErrors: true,
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   // No webServer entry — `make frontend-e2e` documents what has to
