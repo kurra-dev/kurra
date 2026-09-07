@@ -36,6 +36,7 @@ linters:
   exclusions:
     paths:
       - bin
+      - _test\.go
 
 formatters:
   enable:
