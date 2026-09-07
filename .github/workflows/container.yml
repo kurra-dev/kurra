@@ -1,0 +1,113 @@
+name: Container
+
+# Builds deploy/Dockerfile. Two jobs, deliberately asymmetric:
+#
+# - `build` (pull_request + push): build-only, no registry auth, no
+#   push. Proves the Dockerfile still builds.
+#
+# - `publish` (push to main, or a v* tag — never pull_request): builds
+#   the same image, generates an SBOM, scans it, signs it, and pushes it
+#   to GHCR.
+#
+# HARD RULE for both jobs, and for anyone extending this file: never pass
+# `-tags enterprise` (deploy/Dockerfile's GO_BUILD_TAGS build-arg) to any
+# build step whose image gets pushed anywhere. The OSS image is the only
+# one this workflow — or any public registry — ever sees. `make
+# build-enterprise` (run in ci-enterprise.yml) exists only to prove the
+# enterprise build compiles; it has never been and must never become a
+# published artifact here. If an enterprise-tagged image is ever needed
+# for a customer, it ships through a separate, access-controlled channel
+# (private registry or download portal), not GHCR and not this file —
+# same boundary the architecture doc's "Extending kurra" section draws
+# for the rest of the enterprise/ split.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAME: ghcr.io/kurra-dev/kurra
+
+jobs:
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker build (no push)
+        run: docker build -f deploy/Dockerfile -t kurra:pr-check .
+
+  publish:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+      id-token: write # cosign keyless signing (OIDC)
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Derive tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # No build-args here — GO_BUILD_TAGS/GO_LDFLAGS stay at
+          # deploy/Dockerfile's empty defaults, i.e. an ordinary OSS
+          # build. See this file's header comment.
+
+      - name: Generate SBOM (syft)
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+
+      - name: Scan image (grype) — fail on High/Critical
+        uses: anchore/scan-action@v6
+        with:
+          image: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+          sbom: sbom.cdx.json
+          fail-build: true
+          severity-cutoff: high
+
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Sign image (cosign, keyless OIDC)
+        run: cosign sign --yes "${IMAGE_NAME}@${DIGEST}"
+        env:
+          IMAGE_NAME: ${{ env.IMAGE_NAME }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+
+      - name: Attach SBOM attestation
+        run: cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "${IMAGE_NAME}@${DIGEST}"
+        env:
+          IMAGE_NAME: ${{ env.IMAGE_NAME }}
+          DIGEST: ${{ steps.build.outputs.digest }}

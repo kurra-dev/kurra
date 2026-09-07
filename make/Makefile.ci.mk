@@ -47,3 +47,6 @@ check-migration-isolation: ## Fail if a migration and application code changed i
 
 .PHONY: ci
 ci: fmt-check vet lint test check-migration-isolation frontend-build frontend-lint frontend-test ## Run the full suite CI runs. openapi-check needs enterprise/ — see ci-enterprise.
+
+.PHONY: ci-full
+ci-full: ci test-db test-s3 ## ci, plus Postgres/minio-backed integration tests (needs dev-db/dev-minio, or ci.yml's own service containers, already up)

@@ -4,6 +4,17 @@ Manual, per-ecosystem smoke tests for kurra's caching proxy, run with
 real package-manager clients against a locally running server. One folder
 per supported ecosystem — see its own README for exact steps.
 
+Scripted equivalents of these — real clients (or, where one is
+unverified/unavailable, the same curl steps below) driven against `make
+dev-up`, asserting a cache hit via the usage API instead of a human
+reading it off — live in [`scripts/`](scripts) and run as `make
+test-functional` (or `make test-functional-<ecosystem>` for one at a
+time). CI runs the full suite on every PR/push via
+`.github/workflows/functional.yml`. The manual walkthroughs below stay
+the source of truth for what each ecosystem's protocol/auth shape
+actually is — the scripts just automate the "does it still work"
+follow-through.
+
 ## Prerequisites
 
 ```sh

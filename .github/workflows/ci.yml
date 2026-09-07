@@ -1,12 +1,19 @@
 name: CI
 
 # Public track: never checks out enterprise/, never holds a credential for
-# the private kurra-enterprise repo. Safe to run on fork PRs. See
-# the architecture doc's "Extending kurra" section and
-# .github/workflows/ci-enterprise.yml for the private counterpart.
+# the private kurra-enterprise repo. Safe to run on fork PRs.
+#
+# OpenAPI drift on an OSS-only route from a fork PR isn't caught here —
+# openapi-gen/openapi-check need the enterprise build tag (the merged
+# spec covers OSS + enterprise routes together) and so, transitively, the
+# private enterprise/ submodule this track deliberately never checks out.
+# It's caught once the PR lands and ci-enterprise.yml runs instead — an
+# accepted tradeoff of the deploy-key isolation above, not an oversight.
+# See make/Makefile.enterprise.mk's openapi-gen/openapi-check comment and
+# the architecture doc's OpenAPI design-decision bullet.
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -15,6 +22,21 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: kurra
+          POSTGRES_PASSWORD: kurra
+          POSTGRES_DB: kurra
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
         # Deliberately no `submodules:` option — enterprise/ stays an
@@ -24,6 +46,13 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20" # matches deploy/Dockerfile's webbuild stage
+          cache: npm
+          cache-dependency-path: web/package-lock.json
 
       - name: Install swag (openapi-check)
         run: go install github.com/swaggo/swag/cmd/swag@latest
@@ -31,5 +60,17 @@ jobs:
       - name: Install golangci-lint
         run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.0
 
-      - name: make ci
-        run: make ci
+      - name: Start minio (test-s3 needs this — see make/Makefile.test.mk)
+        run: |
+          docker run -d --name kurra-ci-minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=kurra -e MINIO_ROOT_PASSWORD=kurra123 \
+            minio/minio:latest server /data --console-address ":9001"
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:9000/minio/health/live >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker run --rm --network host minio/mc:latest \
+            sh -c "mc alias set local http://localhost:9000 kurra kurra123 && mc mb -p local/kurra-dev"
+
+      - name: make ci-full
+        run: make ci-full
