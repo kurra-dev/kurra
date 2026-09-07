@@ -75,19 +75,14 @@ type tfTestServer struct {
 	hits map[string]*int64
 }
 
-func newTFTestServer(t *testing.T, namespace, typ, version string, signingKeyASCII string, zipContent []byte, sums map[string]string, sigBytes []byte) *tfTestServer {
+func newTFTestServer(t *testing.T, namespace, typ, version string, signingKeyASCII string, zipContent []byte, sumsContent []byte, sigBytes []byte) *tfTestServer {
 	t.Helper()
 	hits := map[string]*int64{"meta": new(int64), "shasums": new(int64), "sig": new(int64), "zip": new(int64)}
 	mux := http.NewServeMux()
 
-	var sumsBuf bytes.Buffer
-	for name, sum := range sums {
-		fmt.Fprintf(&sumsBuf, "%s  %s\n", sum, name)
-	}
-
 	mux.HandleFunc("/shasums", func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt64(hits["shasums"], 1)
-		_, _ = w.Write(sumsBuf.Bytes())
+		_, _ = w.Write(sumsContent)
 	})
 	mux.HandleFunc("/sig", func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt64(hits["sig"], 1)
@@ -141,7 +136,7 @@ func TestFetchVerifiedProviderArchive_ThirdPartyNamespaceSuccess(t *testing.T) {
 	var sumsBuf bytes.Buffer
 	fmt.Fprintf(&sumsBuf, "%s  %s\n", sha, filename)
 	sig := detachSign(t, signer, sumsBuf.Bytes())
-	srv := newTFTestServer(t, "acme", "widget", "1.0.0", pubKey, zip, map[string]string{filename: sha}, sig)
+	srv := newTFTestServer(t, "acme", "widget", "1.0.0", pubKey, zip, sumsBuf.Bytes(), sig)
 	defer srv.Close()
 
 	recorder := &fakeRecorder{}
@@ -195,7 +190,7 @@ func TestFetchVerifiedProviderArchive_HashMismatchRejected(t *testing.T) {
 	fmt.Fprintf(&sumsBuf, "%s  %s\n", wrongSum, filename)
 	sig := detachSign(t, signer, sumsBuf.Bytes())
 
-	srv := newTFTestServer(t, "acme", "widget", "2.0.0-hashmismatch", pubKey, zip, map[string]string{filename: wrongSum}, sig)
+	srv := newTFTestServer(t, "acme", "widget", "2.0.0-hashmismatch", pubKey, zip, sumsBuf.Bytes(), sig)
 	defer srv.Close()
 
 	a := &Adapter{Client: http.DefaultClient, ProvidersUpstream: srv.URL + "/v1/providers"}
@@ -217,7 +212,7 @@ func TestFetchVerifiedProviderArchive_UntrustedSignatureRejected(t *testing.T) {
 	fmt.Fprintf(&sumsBuf, "%s  %s\n", sha, filename)
 	sig := detachSign(t, attacker, sumsBuf.Bytes()) // signed by the wrong key
 
-	srv := newTFTestServer(t, "acme", "widget", "3.0.0-untrusted", pubKey, zip, map[string]string{filename: sha}, sig)
+	srv := newTFTestServer(t, "acme", "widget", "3.0.0-untrusted", pubKey, zip, sumsBuf.Bytes(), sig)
 	defer srv.Close()
 
 	a := &Adapter{Client: http.DefaultClient, ProvidersUpstream: srv.URL + "/v1/providers"}
@@ -244,7 +239,7 @@ func TestFetchVerifiedProviderArchive_HashicorpNamespaceIgnoresEmbeddedKey(t *te
 	fmt.Fprintf(&sumsBuf, "%s  %s\n", sha, filename)
 	sig := detachSign(t, attacker, sumsBuf.Bytes())
 
-	srv := newTFTestServer(t, "hashicorp", "random", "1.0.0", attackerPubKey, zip, map[string]string{filename: sha}, sig)
+	srv := newTFTestServer(t, "hashicorp", "random", "1.0.0", attackerPubKey, zip, sumsBuf.Bytes(), sig)
 	defer srv.Close()
 
 	a := &Adapter{Client: http.DefaultClient, ProvidersUpstream: srv.URL + "/v1/providers"}
@@ -264,7 +259,6 @@ func TestVerifyProviderArchive_CachesShasumsAcrossPlatforms(t *testing.T) {
 	linuxFilename := "terraform-provider-widget_5.0.0-caching_linux_amd64.zip"
 	darwinFilename := "terraform-provider-widget_5.0.0-caching_darwin_arm64.zip"
 	sha := sha256Hex(zip)
-	sums := map[string]string{linuxFilename: sha, darwinFilename: sha}
 
 	var sumsBuf bytes.Buffer
 	for _, name := range []string{linuxFilename, darwinFilename} {
@@ -272,7 +266,7 @@ func TestVerifyProviderArchive_CachesShasumsAcrossPlatforms(t *testing.T) {
 	}
 	sig := detachSign(t, signer, sumsBuf.Bytes())
 
-	srv := newTFTestServer(t, "acme", "widget", "5.0.0-caching", pubKey, zip, sums, sig)
+	srv := newTFTestServer(t, "acme", "widget", "5.0.0-caching", pubKey, zip, sumsBuf.Bytes(), sig)
 	defer srv.Close()
 
 	a := &Adapter{Client: http.DefaultClient, ProvidersUpstream: srv.URL + "/v1/providers"}
