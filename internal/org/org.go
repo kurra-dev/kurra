@@ -15,14 +15,16 @@ import (
 var ErrNotFound = errors.New("org: not found")
 
 // Organization is the payable entity and settings-override authority
-// above tenancy.Tenant.
+// above tenancy.Tenant. Never returned whole today (getOrgSettingsHandler
+// only serializes .Settings) — tagged defensively per
+// contributing/api.md §1 in case that changes.
 type Organization struct {
-	ID         string
-	Name       string
-	Slug       string
-	MaxTenants int
-	Settings   map[string]any
-	CreatedAt  time.Time
+	ID         string         `json:"id"`
+	Name       string         `json:"name"`
+	Slug       string         `json:"slug"`
+	MaxTenants int            `json:"max_tenants"`
+	Settings   map[string]any `json:"settings,omitempty"`
+	CreatedAt  time.Time      `json:"created_at"`
 }
 
 // Store persists organizations.

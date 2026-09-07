@@ -122,26 +122,28 @@ function OrgRBACPanel({ orgID }: { orgID: string }) {
           </TableHeader>
           <TableBody>
             {memberships.data.map((m) => (
-              <TableRow key={m.UserID}>
-                <TableCell className="font-mono text-xs">{m.UserID}</TableCell>
-                <TableCell className="capitalize">{m.Role}</TableCell>
+              <TableRow key={m.user_id}>
+                <TableCell className="font-mono text-xs">
+                  {m.user_id}
+                </TableCell>
+                <TableCell className="capitalize">{m.role}</TableCell>
                 <TableCell className="text-right">
                   <ConfirmDeleteDialog
                     trigger={
                       <Button
                         variant="destructive"
                         size="sm"
-                        aria-label={`Remove org role for ${m.UserID}`}
+                        aria-label={`Remove org role for ${m.user_id}`}
                       >
                         Remove
                       </Button>
                     }
                     title="Remove org-level role"
-                    description={`This removes ${m.UserID}'s org-wide ${m.Role} role. Their tenant-level roles are untouched.`}
+                    description={`This removes ${m.user_id}'s org-wide ${m.role} role. Their tenant-level roles are untouched.`}
                     confirmLabel="Remove"
                     pending={removeMembership.isPending}
                     onConfirm={() =>
-                      removeMembership.mutate(m.UserID, {
+                      removeMembership.mutate(m.user_id, {
                         onSuccess: () => toast.success("Org role removed"),
                         onError: (err) =>
                           toast.error(
@@ -286,26 +288,26 @@ function SSOPanel({ orgID }: { orgID: string }) {
           </TableHeader>
           <TableBody>
             {connections.data.map((c) => (
-              <TableRow key={c.ID}>
-                <TableCell className="uppercase">{c.Protocol}</TableCell>
-                <TableCell>{c.DefaultRole}</TableCell>
+              <TableRow key={c.id}>
+                <TableCell className="uppercase">{c.protocol}</TableCell>
+                <TableCell>{c.default_role}</TableCell>
                 <TableCell className="text-right">
                   <ConfirmDeleteDialog
                     trigger={
                       <Button
                         variant="destructive"
                         size="sm"
-                        aria-label={`Delete ${c.Protocol} connection`}
+                        aria-label={`Delete ${c.protocol} connection`}
                       >
                         Delete
                       </Button>
                     }
                     title="Delete SSO connection"
-                    description={`This removes the ${c.Protocol.toUpperCase()} connection. Anyone who signs in through it won't be able to until it's reconfigured.`}
+                    description={`This removes the ${c.protocol.toUpperCase()} connection. Anyone who signs in through it won't be able to until it's reconfigured.`}
                     confirmLabel="Delete"
                     pending={deleteConnection.isPending}
                     onConfirm={() =>
-                      deleteConnection.mutate(c.ID, {
+                      deleteConnection.mutate(c.id, {
                         onSuccess: () =>
                           toast.success("SSO connection deleted"),
                         onError: (err) =>

@@ -462,14 +462,14 @@ export interface GovernanceOverride {
 export type SettingsMap = Record<string, unknown>;
 
 // --- Enterprise-only: orgrbac.Membership / sso.Connection ---
-// Both structs (enterprise/orgrbac/orgrbac.go, enterprise/sso/sso.go)
-// have no json tags, so encoding/json falls back to the bare Go field
-// name — PascalCase, unlike every OSS response above. Not a typo.
-// These routes only exist on an enterprise-tagged build with
-// enterprise/orgrbac + enterprise/sso wired in (see cmd/kurra/
-// orgaccess_enterprise.go, sso_enterprise.go); on an OSS build or an
-// unlicensed org they 404 / are never reached, matching Entitlements'
-// advanced_rbac/sso flags.
+// Both structs (enterprise/orgrbac/orgrbac.go, enterprise/sso/sso.go) now
+// carry full json:"snake_case" tags and their list routes wrap in
+// {"data": [...]}, same as every OSS response — brought into
+// contributing/api.md compliance in enterprise commit f3291f0. These
+// routes only exist on an enterprise-tagged build with enterprise/orgrbac
+// + enterprise/sso wired in (see cmd/kurra/orgaccess_enterprise.go,
+// sso_enterprise.go); on an OSS build or an unlicensed org they 404 / are
+// never reached, matching Entitlements' advanced_rbac/sso flags.
 
 // "viewer", not "member" — see the role naming fix:
 // the wire value "member" used to mean an org-scope read-only tier here
@@ -478,31 +478,31 @@ export type SettingsMap = Record<string, unknown>;
 export type OrgRole = "owner" | "auditor" | "viewer";
 
 export interface OrgMembership {
-  UserID: string;
-  OrganizationID: string;
-  Role: OrgRole;
-  CreatedAt: string;
+  user_id: string;
+  organization_id: string;
+  role: OrgRole;
+  created_at: string;
 }
 
 export type SSOProtocol = "oidc" | "saml";
 
 export interface SSOConnection {
-  ID: string;
-  OrganizationID: string;
-  Protocol: SSOProtocol;
-  DefaultTenantID: string;
+  id: string;
+  organization_id: string;
+  protocol: SSOProtocol;
+  default_tenant_id: string;
   // Plain string, not Role — createConnectionHandler resolves it via
   // ValidateRoleName, same as TenantUser.role/Token.role, so it can name
-  // either a system role or one of DefaultTenantID's own custom roles.
-  DefaultRole: string;
-  OIDCIssuer?: string;
-  OIDCClientID?: string;
-  // OIDCClientSecret is never echoed back by the API — always empty in
-  // a response.
-  OIDCClientSecret?: string;
-  SAMLIdPSSOURL?: string;
-  SAMLIdPEntityID?: string;
-  SAMLIdPCertPEM?: string;
-  SAMLSPEntityID?: string;
-  CreatedAt: string;
+  // either a system role or one of default_tenant_id's own custom roles.
+  default_role: string;
+  oidc_issuer?: string;
+  oidc_client_id?: string;
+  // oidc_client_secret is never echoed back by the API — always absent
+  // (omitempty) in a response.
+  oidc_client_secret?: string;
+  saml_idp_sso_url?: string;
+  saml_idp_entity_id?: string;
+  saml_idp_cert_pem?: string;
+  saml_sp_entity_id?: string;
+  created_at: string;
 }

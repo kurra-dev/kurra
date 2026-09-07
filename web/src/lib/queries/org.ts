@@ -38,8 +38,8 @@ export function useEntitlements(orgID: string) {
 
 // The four hooks below back the enterprise Org RBAC/SSO panels
 // (screens/org.tsx) — only ever queried once entitlements say unlocked,
-// see enabled below. See lib/types.ts's doc on why these two resources
-// alone use PascalCase JSON keys.
+// see enabled below. See lib/types.ts's doc on these two resources'
+// enterprise-only build gating.
 
 export function useOrgMemberships(orgID: string, enabled: boolean) {
   return useQuery({
@@ -80,7 +80,7 @@ export function useSSOConnections(orgID: string, enabled: boolean) {
 export function useCreateSSOConnection(orgID: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    // default_role is a plain string — see SSOConnection.DefaultRole's doc.
+    // default_role is a plain string — see SSOConnection.default_role's doc.
     mutationFn: (body: {
       protocol: SSOProtocol;
       default_tenant_id: string;

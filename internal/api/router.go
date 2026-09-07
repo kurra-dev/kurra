@@ -446,7 +446,7 @@ func NewRouter(deps Deps) http.Handler {
 
 	// "Sign in with GitHub" — kurra's OSS-baseline human login, only
 	// registered once configured (see Deps.GitHubAuth's doc). Arbitrary
-	// non-GitHub IdPs (enterprise/sso, /sso/:connectionID/...) are an
+	// non-GitHub IdPs (enterprise/sso, /sso/:connection_id/...) are an
 	// enterprise-only capability registered via ExtendRoutes below.
 	if deps.GitHubAuth != nil {
 		githubGroup := engine.Group("/oauth/github")

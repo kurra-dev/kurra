@@ -99,6 +99,10 @@ func RequireHostTenant(resourceTenantID string) gin.HandlerFunc {
 // RequireHostTenant in the chain, so a principal has already been
 // confirmed to belong to the resource's own tenant before this asks
 // whether they specifically may reach it.
+//
+// Like SameTenant above, this gates the OCI mirror's ecosystem-protocol
+// route, never an admin route — that's why it keeps c.String rather than
+// the admin API's APIError envelope.
 func RequireUpstreamAccess(deps Deps, upstreamID string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if deps.UpstreamAccess == nil {

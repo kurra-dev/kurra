@@ -526,14 +526,12 @@ export const api = {
       ),
 
     // Enterprise-only — see types.ts's doc on OrgMembership/SSOConnection.
-    // Unlike every OSS list route, these return a bare JSON array, not a
-    // {"data": [...]} envelope (enterprise/orgrbac, enterprise/sso
-    // predate contributing/api.md §4's envelope convention).
+    // Same {"data": [...]} envelope as every OSS list route.
     memberships: (orgID: string) =>
-      request<OrgMembership[]>(
+      request<{ data: OrgMembership[] }>(
         "GET",
         `/api/v1/organizations/${orgID}/memberships`,
-      ),
+      ).then(unwrap),
     addMembership: (orgID: string, userID: string, role: OrgRole) =>
       request<OrgMembership>(
         "POST",
@@ -550,11 +548,11 @@ export const api = {
       ),
 
     ssoConnections: (orgID: string) =>
-      request<SSOConnection[]>(
+      request<{ data: SSOConnection[] }>(
         "GET",
         `/api/v1/organizations/${orgID}/sso-connections`,
-      ),
-    // default_role is a plain string — see SSOConnection.DefaultRole's doc.
+      ).then(unwrap),
+    // default_role is a plain string — see SSOConnection.default_role's doc.
     createSSOConnection: (
       orgID: string,
       body: {
