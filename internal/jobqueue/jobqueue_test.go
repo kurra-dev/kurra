@@ -25,24 +25,22 @@ func TestMigrateAndClient(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	database, err := db.Connect(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	// Registered before the client.Stop cleanup below, so t.Cleanup's
-	// LIFO order runs Stop first and closes the database second — Stop
-	// needs a live connection to flush in-flight job completion, and a
-	// plain `defer database.Close()` here would instead run before
-	// t.Cleanup callbacks fire at all (defers unwind on return, before
-	// Cleanup runs), closing the database out from under Stop.
-	t.Cleanup(func() { database.Close() })
 
-	if err := jobqueue.Migrate(ctx, database.DB); err != nil {
+	// jobqueue.Migrate/New take a dedicated pgx pool, not bun's *sql.DB —
+	// see internal/db.ConnectPGX's doc for why River needs pgx rather
+	// than bun's own pgdriver.
+	pool, err := db.ConnectPGX(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect pgx: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	if err := jobqueue.Migrate(ctx, pool); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	// Re-running against an already-migrated database must be a no-op,
 	// not an error — same expectation db.Migrate's own tests hold it to.
-	if err := jobqueue.Migrate(ctx, database.DB); err != nil {
+	if err := jobqueue.Migrate(ctx, pool); err != nil {
 		t.Fatalf("re-migrate: %v", err)
 	}
 
@@ -50,7 +48,7 @@ func TestMigrateAndClient(t *testing.T) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &testWorker{worked: worked})
 
-	client, err := jobqueue.New(database.DB, workers, nil, nil)
+	client, err := jobqueue.New(pool, workers, nil, nil)
 	if err != nil {
 		t.Fatalf("new client: %v", err)
 	}
@@ -83,6 +81,26 @@ func TestMigrateAndClient(t *testing.T) {
 	case <-worked:
 	case <-time.After(5 * time.Second):
 		t.Fatal("job was inserted but never worked — Start() didn't actually pick it up")
+	}
+
+	// Regression check for the leader-election bug this test wouldn't
+	// otherwise catch: dequeuing a job (above) doesn't need leadership,
+	// only River's periodic maintenance services (scheduler, rescuer,
+	// queue cleanup) do — see internal/db.ConnectPGX's doc. A client
+	// alone against the database should win the lease within a couple of
+	// election intervals; if it never does, river_leader stays empty
+	// forever and the elector's background goroutine just logs and
+	// retries silently, which is exactly what shipped unnoticed before.
+	var leaderID string
+	hasLeader := func() bool {
+		return pool.QueryRow(ctx, "SELECT leader_id FROM river_leader").Scan(&leaderID) == nil
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for !hasLeader() && time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if leaderID != client.ID() {
+		t.Fatalf("client never won leadership (river_leader.leader_id=%q, want %q) — see the elector's own error log for why", leaderID, client.ID())
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/api"
@@ -22,6 +23,7 @@ import (
 func newSBOMExtension(
 	ctx context.Context,
 	database *bun.DB,
+	jobqueuePool *pgxpool.Pool,
 	gateway *cache.Gateway,
 	ociImages ociimage.Store,
 	upstreams upstream.Store,

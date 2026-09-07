@@ -154,6 +154,14 @@ func main() {
 		log.Fatalf("connect database: %v", err)
 	}
 	defer func() { _ = database.Close() }()
+
+	// internal/jobqueue (River) gets its own pgx pool rather than reusing
+	// database's *sql.DB above — see db.ConnectPGX's doc for why.
+	jobqueuePool, err := db.ConnectPGX(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("connect job queue database: %v", err)
+	}
+	defer jobqueuePool.Close()
 	// bunotel is bun's own OTel integration (same maintainers) — every
 	// query gets a span + duration histogram, and (via its Init hook)
 	// connection-pool stats. A genuine no-op when tracing/metrics are
@@ -184,7 +192,7 @@ func main() {
 	// infrastructure, not a feature toggle, so it gets no
 	// "only if some feature needs it" gate any other kurra table doesn't
 	// already get.
-	if err := jobqueue.Migrate(ctx, database.DB); err != nil {
+	if err := jobqueue.Migrate(ctx, jobqueuePool); err != nil {
 		log.Fatalf("migrate job queue: %v", err)
 	}
 
@@ -395,7 +403,7 @@ func main() {
 	// newSBOMExtension's _oss.go/_enterprise.go twins and
 	// the SBOM design. Needs gateway.Settings (just above) already
 	// set, and must run before deps.ExtendRoutes is composed below.
-	sbomTrigger, stopSBOM, extendSBOMRoutes, err := newSBOMExtension(ctx, database, gateway, ociImageStore, upstreamStore, entitlementChecker, logger)
+	sbomTrigger, stopSBOM, extendSBOMRoutes, err := newSBOMExtension(ctx, database, jobqueuePool, gateway, ociImageStore, upstreamStore, entitlementChecker, logger)
 	if err != nil {
 		log.Fatalf("wire sbom generation: %v", err)
 	}
@@ -580,7 +588,7 @@ func main() {
 	var riverUIServer *http.Server
 	var riverUIServeErr chan error
 	if cfg.RiverUIAddr != "" {
-		riverUIClient, err := jobqueue.New(database.DB, river.NewWorkers(), logger, nil)
+		riverUIClient, err := jobqueue.New(jobqueuePool, river.NewWorkers(), logger, nil)
 		if err != nil {
 			log.Fatalf("build job queue client for riverui: %v", err)
 		}

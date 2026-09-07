@@ -8,6 +8,7 @@ import (
 	"log/slog"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/uptrace/bun"
 
@@ -41,6 +42,7 @@ import (
 func newSBOMExtension(
 	ctx context.Context,
 	database *bun.DB,
+	jobqueuePool *pgxpool.Pool,
 	gateway *cache.Gateway,
 	ociImages ociimage.Store,
 	upstreams upstream.Store,
@@ -57,7 +59,7 @@ func newSBOMExtension(
 		Gateway:   gateway,
 	})
 
-	client, err := jobqueue.New(database.DB, workers, logger, &sbom.ErrorHandler{Store: store})
+	client, err := jobqueue.New(jobqueuePool, workers, logger, &sbom.ErrorHandler{Store: store})
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("build sbom job queue client: %w", err)
 	}

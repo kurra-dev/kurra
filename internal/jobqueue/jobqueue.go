@@ -15,19 +15,20 @@ package jobqueue
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/riverdriver/riverdatabasesql"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
 	"github.com/riverqueue/river/rivertype"
 )
 
 // Enqueuer is the narrow seam a job-enqueueing caller needs — satisfied
-// structurally by *river.Client[*sql.Tx] (see New) with no import of
-// this package's own concrete type required. Exists so a caller like
+// structurally by *river.Client[pgx.Tx] (see New) with no import of this
+// package's own concrete type required. Exists so a caller like
 // cache.Gateway's optional job-trigger seam (see enterprise/sbom, kurra's
 // first consumer) can depend on "something that can insert a River job"
 // without depending on jobqueue or river's Client type directly — same
@@ -46,32 +47,36 @@ type Enqueuer interface {
 const migrationLockKey = 0x6b757272615f6a71 // "kurra_jq" in ASCII, as a lock key rather than a meaningful value
 
 // Migrate applies River's own schema (river_job, river_leader,
-// river_migration, ...) against db. Call this alongside db.Migrate, not
+// river_migration, ...) against pool. Call this alongside db.Migrate, not
 // instead of it: the two migrators own disjoint sets of tables in the
 // same database and neither knows about the other. River's migrations are
 // embedded in the river module itself, not checked-in SQL — there's
 // nothing here for make check-migration-isolation to see, since that rule
 // only governs kurra's own hand-written files under
 // internal/db/migrations/.
-func Migrate(ctx context.Context, db *sql.DB) error {
-	conn, err := db.Conn(ctx)
+//
+// pool is a dedicated pgx pool (internal/db.ConnectPGX), not the *sql.DB
+// bun's Connect returns — see ConnectPGX's doc for why River needs pgx
+// rather than bun's own pgdriver.
+func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	conn, err := pool.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("jobqueue: acquire connection for migration lock: %w", err)
 	}
-	defer func() { _ = conn.Close() }()
+	defer conn.Release()
 
-	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", migrationLockKey); err != nil {
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", migrationLockKey); err != nil {
 		return fmt.Errorf("jobqueue: acquire migration advisory lock: %w", err)
 	}
 	defer func() {
 		// Best-effort: releasing this session's advisory lock, not
 		// applying it — nothing useful to do with an error here, and the
-		// lock is released anyway the moment conn.Close() above runs if
+		// lock is released anyway the moment conn.Release() above runs if
 		// this somehow fails.
-		_, _ = conn.ExecContext(ctx, "SELECT pg_advisory_unlock($1)", migrationLockKey)
+		_, _ = conn.Exec(ctx, "SELECT pg_advisory_unlock($1)", migrationLockKey)
 	}()
 
-	driver := riverdatabasesql.New(db)
+	driver := riverpgxv5.New(pool)
 	migrator, err := rivermigrate.New(driver, nil)
 	if err != nil {
 		return fmt.Errorf("jobqueue: build migrator: %w", err)
@@ -82,11 +87,18 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-// New builds a River client over db via riverdatabasesql — the same
-// *sql.DB bun already holds (see internal/db.Connect), not a separate pgx
-// pool: nothing queued here is latency-sensitive enough to need River's
-// pgx-only LISTEN/NOTIFY fast path, so there's no reason to add pgx as a
-// second driver dependency alongside bun's own pgdriver.
+// New builds a River client over pool via riverpgxv5 — a dedicated pgx
+// pool (internal/db.ConnectPGX), not the *sql.DB bun's Connect returns.
+// River originally shared bun's pool through riverdatabasesql
+// (database/sql), on the reasoning that nothing queued here is
+// latency-sensitive enough to need pgx's LISTEN/NOTIFY fast path. That
+// reasoning still holds, but it turned out not to matter: bun's pgdriver
+// formats query args client-side and mishandles a stray `'` inside a `--`
+// comment in one of River's own leader-election queries, corrupting it
+// into an unusable statement — see internal/db.ConnectPGX's doc for the
+// full mechanism. riverpgxv5 uses Postgres's real extended query
+// protocol instead, which doesn't have that failure mode, so the switch
+// is for correctness, not performance.
 //
 // workers may be empty (river.NewWorkers()) for a client that only ever
 // enqueues/inspects jobs and never runs any — e.g. wiring up riverui with
@@ -111,8 +123,8 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 // enterprise/sbom's Start call (cmd/kurra/sbom_enterprise.go) actually
 // exercises, unlike this package's own client-with-Workers test, which
 // only Inserts.
-func New(db *sql.DB, workers *river.Workers, logger *slog.Logger, errorHandler river.ErrorHandler) (*river.Client[*sql.Tx], error) {
-	client, err := river.NewClient(riverdatabasesql.New(db), &river.Config{
+func New(pool *pgxpool.Pool, workers *river.Workers, logger *slog.Logger, errorHandler river.ErrorHandler) (*river.Client[pgx.Tx], error) {
+	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger:       logger,
 		Workers:      workers,
 		ErrorHandler: errorHandler,
