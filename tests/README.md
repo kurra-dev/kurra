@@ -9,8 +9,9 @@ unverified/unavailable, the same curl steps below) driven against `make
 dev-up`, asserting a cache hit via the usage API instead of a human
 reading it off — live in [`scripts/`](scripts) and run as `make
 test-functional` (or `make test-functional-<ecosystem>` for one at a
-time). CI runs the full suite on every PR/push via
-`.github/workflows/functional.yml`. The manual walkthroughs below stay
+time). CI runs the full suite on every PR/push as `ci.yml`'s
+`functional` job, against the same image `build-image` already built —
+see that file's header comment for the job graph. The manual walkthroughs below stay
 the source of truth for what each ecosystem's protocol/auth shape
 actually is — the scripts just automate the "does it still work"
 follow-through.
