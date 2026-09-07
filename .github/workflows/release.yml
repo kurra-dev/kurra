@@ -102,7 +102,6 @@ jobs:
       - name: Scan image (grype) — fail on High/Critical, before this ever gets pushed
         uses: anchore/scan-action@v6
         with:
-          image: kurra:release-${{ github.sha }}
           sbom: sbom.cdx.json
           fail-build: true
           severity-cutoff: high
