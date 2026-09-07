@@ -5601,6 +5601,14 @@
                     "description": "Platform is a human-readable OS/arch label (\"linux_amd64\") — see\nregistry.Artifact.Platform's doc. Omitted for every ecosystem but\nTerraform's provider archives, where more than one cached row can\nshare ecosystem/name/version and differ only by platform.",
                     "type": "string"
                 },
+                "reputation": {
+                    "description": "Reputation is nil (omitted entirely, not merely empty) for a\ncaller without PermissionGovernanceRead — see lookupArtifactHandler\nand the reputation verdict plan's\nDecision 6. Unlike Governance, this field is gated: it discloses\neven more security-detector detail than Governance already does,\nand Governance's own ungated exposure to every artifacts:read\ncaller is a known, separate, pre-existing gap this field does not\nrepeat.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_api.reputationStatus"
+                        }
+                    ]
+                },
                 "size_bytes": {
                     "type": "integer"
                 },
@@ -5818,6 +5826,9 @@
                 },
                 "sso": {
                     "type": "boolean"
+                },
+                "typosquat_detection": {
+                    "type": "boolean"
                 }
             }
         },
@@ -5875,6 +5886,13 @@
                 },
                 "organization": {
                     "$ref": "#/definitions/internal_api.meOrganization"
+                },
+                "permissions": {
+                    "description": "Permissions is this principal's resolved permission set (see\nauth.Principal.Permissions), sorted for a stable response — the web\nconsole gates real UI (nav items, action buttons) on membership in\nthis list instead of the display-only Role name above, so a tenant's\nown custom role shows/hides exactly what its actual permission\nbundle allows, not just what the five system role *names* would\nhave. Empty, not omitted, for a principal no resolver ran for\n(Permissions == nil on the principal — see its own doc) so the web\nconsole can tell \"resolved to nothing\" from \"field missing\" the same\nway HasPermission does server-side.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "role": {
                     "type": "string"
@@ -6068,6 +6086,34 @@
             "type": "object",
             "properties": {
                 "role": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.reputationStatus": {
+            "type": "object",
+            "properties": {
+                "decision": {
+                    "description": "set when Status == \"evaluated\": \"allow\" | \"block\" | \"quarantine\"",
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "set when Status != \"evaluated\"",
+                    "type": "string"
+                },
+                "reasons": {
+                    "description": "set when Status == \"evaluated\" and Decision != \"allow\"; redacted, see redactReputationReasons",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "source": {
+                    "description": "\"automated_detector\"; set when Status == \"evaluated\"",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "\"evaluated\" | \"not_available\" | \"error\"",
                     "type": "string"
                 }
             }

@@ -630,6 +630,7 @@ type entitlementsResponse struct {
 	SBOM               bool `json:"sbom"`
 	ArtifactGovernance bool `json:"artifact_governance"`
 	CustomRoles        bool `json:"custom_roles"`
+	TyposquatDetection bool `json:"typosquat_detection"`
 }
 
 // getEntitlementsHandler returns what organizationID is currently
@@ -698,6 +699,13 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			resp.CustomRoles = customRoles
+
+			typosquatDetection, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureTyposquatDetection)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.TyposquatDetection = typosquatDetection
 		}
 		c.JSON(http.StatusOK, resp)
 	}

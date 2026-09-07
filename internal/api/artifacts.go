@@ -5,7 +5,12 @@
 // 2/3): both fields always render the fixed "not available" shape below,
 // honest about the gap rather than fabricated. Governance status
 // (Deps.Blocklist) is enterprise-only and nil in OSS builds — the detail
-// response then always reports "allow".
+// response then always reports "allow". Reputation status
+// (Deps.Gateway.Reputation, see reputation_status.go) is also
+// enterprise-only, but unlike Governance it reports an explicit
+// not_available rather than "allow" when unconfigured/unlicensed, and is
+// only populated for a caller holding rbac.PermissionGovernanceRead —
+// see the reputation verdict plan.
 package api
 
 import (
@@ -20,6 +25,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -95,6 +101,15 @@ type artifactDetail struct {
 	Vulnerabilities notAvailable      `json:"vulnerabilities"`
 	Attestations    attestationStatus `json:"attestations"`
 	Governance      governanceStatus  `json:"governance"`
+	// Reputation is nil (omitted entirely, not merely empty) for a
+	// caller without PermissionGovernanceRead — see lookupArtifactHandler
+	// and the reputation verdict plan's
+	// Decision 6. Unlike Governance, this field is gated: it discloses
+	// even more security-detector detail than Governance already does,
+	// and Governance's own ungated exposure to every artifacts:read
+	// caller is a known, separate, pre-existing gap this field does not
+	// repeat.
+	Reputation *reputationStatus `json:"reputation,omitempty"`
 }
 
 // artifactDownloadResponse is downloadArtifactHandler's body — always 200
@@ -314,6 +329,20 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			detail.Governance = governanceStatus{Decision: verdict.Decision.String(), Reasons: verdict.Reasons}
+		}
+
+		// Reputation is gated behind the same permission Governance
+		// should already require but doesn't — see
+		// the reputation verdict plan's
+		// Decision 6. A caller without governance:read never triggers
+		// reputationForDetail at all (no wasted fuzzy-match work), and
+		// the field stays nil/omitted rather than 403ing the whole
+		// response — read-only visibility into plain artifact metadata
+		// stays intact for read_only callers; only this compliance-
+		// flavored sub-field is hidden.
+		principal := PrincipalFrom(c)
+		if HasPermission(principal, rbac.PermissionGovernanceRead) {
+			detail.Reputation = reputationForDetail(ctx, deps, principal, ecosystem, name, version, path)
 		}
 
 		c.JSON(http.StatusOK, detail)

@@ -134,6 +134,15 @@ const GOVERNANCE_BADGE_VARIANT = {
   quarantine: "outline",
 } as const;
 
+// Same decision vocabulary as Governance, since both wrap policy.Verdict
+// server-side — but see the Reputation panel below for why it's a
+// separate, read-only card rather than GovernanceStatus reused.
+const REPUTATION_BADGE_VARIANT = {
+  allow: "success",
+  block: "danger",
+  quarantine: "outline",
+} as const;
+
 // selectionKey/parseSelectionKey pack a version+path pair into the single
 // string value Radix's Select needs — version alone isn't a unique row
 // identity. Terraform's adapter is the sharpest example of why: its
@@ -1990,6 +1999,58 @@ export function PackageDetail({
                   }
                 />
               </div>
+            )}
+          </EnterprisePanel>
+        </div>
+      )}
+
+      {/* Read-only, unlike Governance above — reputation is a live,
+          unreviewed heuristic guess with no persisted row and no
+          override endpoint (see
+          the reputation verdict plan), so
+          there's nothing here to Blacklist/Isolate/Clear the way
+          Governance's own stored decision has. Absent entirely (not
+          just empty) for a caller without governance:read — see
+          lookupArtifactHandler — so no separate permission check is
+          needed here. */}
+      {a?.reputation && (
+        <div id="reputation-panel" className="mt-4">
+          <EnterprisePanel
+            title="Reputation"
+            description="Automated name-similarity check against well-known package names."
+            unlocked={entitlements.data?.typosquat_detection}
+            loading={entitlements.isLoading}
+            upsell="Upgrade to detect typosquatting and name-abuse risk automatically."
+          >
+            {a.reputation.status === "evaluated" ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-text-muted">Status:</span>
+                <Badge variant={REPUTATION_BADGE_VARIANT[a.reputation.decision]}>
+                  {a.reputation.decision}
+                </Badge>
+                {/* Not a confirmed verdict, deliberately: the detector
+                    has a real false-positive rate and no manual
+                    review/appeal path exists yet — see the plan's
+                    "What this plan does not decide" for why this exact
+                    copy is a product/legal call, not an engineering
+                    one, and why "allow" still shouldn't read as
+                    "confirmed clean" (some ecosystems have no
+                    popularity data to compare against at all). */}
+                <span className="text-xs text-text-muted">
+                  Automated flag — not a confirmed verdict
+                </span>
+                {a.reputation.reasons && a.reputation.reasons.length > 0 && (
+                  <span className="text-sm text-text-muted">
+                    — {a.reputation.reasons.join("; ")}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <span className="text-sm text-text-muted">
+                {a.reputation.status === "error"
+                  ? "Reputation check temporarily unavailable."
+                  : a.reputation.reason}
+              </span>
             )}
           </EnterprisePanel>
         </div>

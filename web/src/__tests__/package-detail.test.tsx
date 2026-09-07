@@ -279,6 +279,83 @@ describe("PackageDetail", () => {
     });
   });
 
+  // See the reputation verdict plan: reputation
+  // is absent (not merely empty) on the API response for a caller without
+  // governance:read — artifactBody's default shape (no `reputation` key
+  // at all) is exactly that case, so no separate permission mock is
+  // needed on the frontend to exercise it.
+  it("renders no Reputation panel when the field is absent from the response", async () => {
+    stubFetch({ max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false, typosquat_detection: false });
+
+    renderWithProviders(<PackageDetail params={params} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("sha256hex")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Reputation")).not.toBeInTheDocument();
+  });
+
+  it("locks the reputation panel when typosquat_detection isn't entitled", async () => {
+    stubFetch(
+      { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true, typosquat_detection: false },
+      { artifact: { ...artifactBody, reputation: { status: "evaluated", decision: "allow", source: "automated_detector" } } },
+    );
+
+    renderWithProviders(<PackageDetail params={params} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Reputation")).toBeInTheDocument();
+    });
+    // artifact_governance: true above keeps the Governance panel unlocked,
+    // so this single match is unambiguously the Reputation panel's own
+    // lock state.
+    expect(screen.getByText(/Enterprise feature\./)).toBeInTheDocument();
+  });
+
+  it("shows the evaluated decision and its (already-redacted) reasons when licensed", async () => {
+    stubFetch(
+      { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false, typosquat_detection: true },
+      {
+        artifact: {
+          ...artifactBody,
+          reputation: {
+            status: "evaluated",
+            decision: "quarantine",
+            reasons: ["name closely resembles a well-known package; flagged for review (automated similarity check)"],
+            source: "automated_detector",
+          },
+        },
+      },
+    );
+
+    renderWithProviders(<PackageDetail params={params} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("quarantine")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Automated flag — not a confirmed verdict")).toBeInTheDocument();
+    expect(screen.getByText(/flagged for review/)).toBeInTheDocument();
+  });
+
+  it("shows the not_available reason, with no decision badge, when licensed but the org isn't evaluated", async () => {
+    stubFetch(
+      { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false, typosquat_detection: true },
+      {
+        artifact: {
+          ...artifactBody,
+          reputation: { status: "not_available", reason: "typosquat detection not licensed for this organization" },
+        },
+      },
+    );
+
+    renderWithProviders(<PackageDetail params={params} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("typosquat detection not licensed for this organization")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Automated flag — not a confirmed verdict")).not.toBeInTheDocument();
+  });
+
   it("defaults the version selector to the most-recently-cached version when the URL names none, and reports the change", async () => {
     const twoVersions = {
       data: [

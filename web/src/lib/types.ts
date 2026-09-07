@@ -186,6 +186,7 @@ export interface Entitlements {
   artifact_governance: boolean;
   sbom: boolean;
   custom_roles: boolean;
+  typosquat_detection: boolean;
 }
 
 // rbac.PermissionInfo — one GET /permissions catalog entry. Available to
@@ -308,12 +309,39 @@ export interface GovernanceStatus {
   reasons?: string[];
 }
 
-// api.artifactDetail
+// api.reputationStatus — see the reputation verdict plan.
+// Deliberately not GovernanceStatus reused: Governance is a persisted,
+// admin-authored decision; reputation/typosquat is a live, unreviewed
+// heuristic guess with no persisted row and no override path.
+// not_available/error cover "nothing was really evaluated" (no checker
+// wired, org not licensed, ecosystem has no popularity seed data, or a
+// transient check error) — deliberately never collapsed into a silent
+// "allow" the way GovernanceStatus's own nil-Blocklist default is.
+// reasons (when present) is already redacted server-side to a generic
+// category string — enterprise/typosquat's exact match reason (edit
+// distance, algorithm, matched candidate) never reaches this client.
+export interface ReputationNotAvailable {
+  status: "not_available" | "error";
+  reason: string;
+}
+
+export interface ReputationEvaluated {
+  status: "evaluated";
+  decision: "allow" | "block" | "quarantine";
+  reasons?: string[];
+  source: "automated_detector";
+}
+
+export type ReputationStatus = ReputationNotAvailable | ReputationEvaluated;
+
+// api.artifactDetail. reputation is absent (not merely null) for a
+// caller without governance:read — see lookupArtifactHandler.
 export interface ArtifactDetail extends ArtifactSummary {
   checksums: Checksums;
   vulnerabilities: NotAvailable;
   attestations: AttestationStatus;
   governance: GovernanceStatus;
+  reputation?: ReputationStatus;
 }
 
 // api.artifactDownloadResponse — status "ok" carries a presigned GET url

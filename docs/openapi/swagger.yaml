@@ -463,6 +463,18 @@ definitions:
           Terraform's provider archives, where more than one cached row can
           share ecosystem/name/version and differ only by platform.
         type: string
+      reputation:
+        allOf:
+        - $ref: '#/definitions/internal_api.reputationStatus'
+        description: |-
+          Reputation is nil (omitted entirely, not merely empty) for a
+          caller without PermissionGovernanceRead — see lookupArtifactHandler
+          and the reputation verdict plan's
+          Decision 6. Unlike Governance, this field is gated: it discloses
+          even more security-detector detail than Governance already does,
+          and Governance's own ungated exposure to every artifacts:read
+          caller is a known, separate, pre-existing gap this field does not
+          repeat.
       size_bytes:
         type: integer
       version:
@@ -623,6 +635,8 @@ definitions:
         type: boolean
       sso:
         type: boolean
+      typosquat_detection:
+        type: boolean
     type: object
   internal_api.governanceStatus:
     properties:
@@ -665,6 +679,21 @@ definitions:
         type: string
       organization:
         $ref: '#/definitions/internal_api.meOrganization'
+      permissions:
+        description: |-
+          Permissions is this principal's resolved permission set (see
+          auth.Principal.Permissions), sorted for a stable response — the web
+          console gates real UI (nav items, action buttons) on membership in
+          this list instead of the display-only Role name above, so a tenant's
+          own custom role shows/hides exactly what its actual permission
+          bundle allows, not just what the five system role *names* would
+          have. Empty, not omitted, for a principal no resolver ran for
+          (Permissions == nil on the principal — see its own doc) so the web
+          console can tell "resolved to nothing" from "field missing" the same
+          way HasPermission does server-side.
+        items:
+          type: string
+        type: array
       role:
         type: string
       tenant:
@@ -791,6 +820,27 @@ definitions:
   internal_api.putTenantUserRoleRequest:
     properties:
       role:
+        type: string
+    type: object
+  internal_api.reputationStatus:
+    properties:
+      decision:
+        description: 'set when Status == "evaluated": "allow" | "block" | "quarantine"'
+        type: string
+      reason:
+        description: set when Status != "evaluated"
+        type: string
+      reasons:
+        description: set when Status == "evaluated" and Decision != "allow"; redacted,
+          see redactReputationReasons
+        items:
+          type: string
+        type: array
+      source:
+        description: '"automated_detector"; set when Status == "evaluated"'
+        type: string
+      status:
+        description: '"evaluated" | "not_available" | "error"'
         type: string
     type: object
   internal_api.settingsRequest:

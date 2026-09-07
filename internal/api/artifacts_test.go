@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +16,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -335,6 +338,76 @@ func TestLookupArtifactHandler(t *testing.T) {
 		w := newRequest(Deps{Catalog: reader}, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
 		if w.Code != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want 500 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+
+	// The two subtests below exercise the reputation verdict plan's
+	// Decision 6 directly: reputation is gated behind governance:read,
+	// checked inside the handler, and omitted (not merely null) for a
+	// caller without it — unlike newRequest's default principal above
+	// (Permissions left nil, so HasPermission already fails closed for
+	// every existing subtest in this function), these build a principal
+	// with an explicit resolved permission set.
+	newRequestWithPermissions := func(deps Deps, query string, perms map[string]struct{}) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?"+query, nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleReadOnly, Permissions: perms})
+		lookupArtifactHandler(deps)(c)
+		return w
+	}
+
+	t.Run("omits reputation entirely for a caller without governance:read", func(t *testing.T) {
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
+		reg := registry.NewManager()
+		gw := cache.New(reg, memstore.New())
+		gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
+		deps := Deps{
+			Catalog:     reader,
+			Gateway:     gw,
+			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}},
+		}
+		// A resolved-but-empty set (read_only's real intended shape per
+		// the RBAC migration's decision 14 — every *:read permission
+		// except governance:read) must still omit the field, not just a
+		// nil Permissions map.
+		w := newRequestWithPermissions(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz",
+			map[string]struct{}{string(rbac.PermissionArtifactsRead): {}})
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		if strings.Contains(w.Body.String(), "reputation") {
+			t.Fatalf("expected no \"reputation\" key at all for a caller without governance:read, got: %s", w.Body.String())
+		}
+	})
+
+	t.Run("reports reputation for a caller with governance:read", func(t *testing.T) {
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
+		reg := registry.NewManager()
+		gw := cache.New(reg, memstore.New())
+		gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
+		deps := Deps{
+			Catalog:     reader,
+			Gateway:     gw,
+			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}},
+		}
+		w := newRequestWithPermissions(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz",
+			map[string]struct{}{string(rbac.PermissionArtifactsRead): {}, string(rbac.PermissionGovernanceRead): {}})
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		var body artifactDetail
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Reputation == nil {
+			t.Fatalf("expected a populated Reputation field, got nil (body: %s)", w.Body.String())
+		}
+		if body.Reputation.Status != "evaluated" || body.Reputation.Decision != "allow" {
+			t.Fatalf("unexpected reputation: %+v", body.Reputation)
 		}
 	})
 }

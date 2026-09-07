@@ -44,6 +44,9 @@ func (f *fakeEntitlementChecker) LimitsFor(ctx context.Context, organizationID s
 }
 
 func (f *fakeEntitlementChecker) HasFeature(ctx context.Context, organizationID string, feature entitlement.Feature) (bool, error) {
+	if f.err != nil {
+		return false, f.err
+	}
 	return f.features[feature], nil
 }
 
@@ -654,6 +657,39 @@ func TestGetEntitlementsHandler(t *testing.T) {
 
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	// See the reputation verdict plan's
+	// Decision 8: entitlementsResponse must carry typosquat_detection or
+	// the web console's Reputation panel has nothing to gate its
+	// locked/upsell state on, the same regression artifact_governance
+	// hit above.
+	t.Run("reports typosquat_detection when the license grants it", func(t *testing.T) {
+		deps := Deps{Entitlement: &fakeEntitlementChecker{
+			features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true},
+		}}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
+		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReadOnly})
+
+		getEntitlementsHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got entitlementsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if !got.TyposquatDetection {
+			t.Fatalf("got %+v, want TyposquatDetection true", got)
+		}
+		if got.SSO || got.AdvancedRBAC || got.SBOM || got.ArtifactGovernance || got.CustomRoles {
+			t.Fatalf("got %+v, want every other feature still false", got)
 		}
 	})
 }
