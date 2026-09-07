@@ -71,7 +71,7 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotModified {
 		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
@@ -100,7 +100,7 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		return nil, fmt.Errorf("maven: upstream fetch %s: status %d", url, resp.StatusCode)
 	}
 	return resp.Body, nil

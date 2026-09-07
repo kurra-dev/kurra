@@ -498,7 +498,7 @@ func (g *Gateway) populate(callerSpanCtx trace.SpanContext, store storage.Store,
 	if err != nil {
 		return fmt.Errorf("cache: fetch upstream: %w", err)
 	}
-	defer upstream.Close()
+	defer func() { _ = upstream.Close() }()
 
 	// Hashed once, uniformly, regardless of ecosystem — every fetched
 	// artifact already streams through here on its way to storage, so
@@ -690,7 +690,7 @@ func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art
 	if err != nil {
 		return fmt.Errorf("cache: read back for scan: %w", err)
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 
 	report, err := g.Scanner.Scan(ctx, rc)
 	if err != nil {

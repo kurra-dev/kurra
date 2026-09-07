@@ -21,7 +21,7 @@ func Connect(ctx context.Context, dsn string) (*bun.DB, error) {
 	sqldb := sql.OpenDB(pgdriver.NewConnector(pgdriver.WithDSN(dsn)))
 	database := bun.NewDB(sqldb, pgdialect.New())
 	if _, err := database.ExecContext(ctx, "SELECT 1"); err != nil {
-		database.Close()
+		_ = database.Close()
 		return nil, err
 	}
 	return database, nil

@@ -81,7 +81,7 @@ func runUp(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer database.Close()
+	defer func() { _ = database.Close() }()
 
 	return db.Migrate(ctx, database)
 }
@@ -91,7 +91,7 @@ func runDown(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer database.Close()
+	defer func() { _ = database.Close() }()
 
 	return db.Rollback(ctx, database)
 }
@@ -101,7 +101,7 @@ func runStatus(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer database.Close()
+	defer func() { _ = database.Close() }()
 
 	migrations, err := db.Status(ctx, database)
 	if err != nil {

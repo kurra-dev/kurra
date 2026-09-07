@@ -405,7 +405,7 @@ func (h *Handler) exchangeCode(ctx context.Context, code string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	var body githubTokenResponse
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
@@ -497,7 +497,7 @@ func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s: unexpected status %d", rawURL, resp.StatusCode)
 	}

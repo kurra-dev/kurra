@@ -325,7 +325,7 @@ func (a *Adapter) get(ctx context.Context, url string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s: status %d", url, resp.StatusCode)
 	}
@@ -369,7 +369,7 @@ func (a *Adapter) fetchVerifiedProviderArchive(ctx context.Context, art registry
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("terraform: upstream fetch %s: status %d", art.Path, resp.StatusCode)
 	}

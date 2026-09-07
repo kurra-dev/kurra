@@ -153,7 +153,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("connect database: %v", err)
 	}
-	defer database.Close()
+	defer func() { _ = database.Close() }()
 	// bunotel is bun's own OTel integration (same maintainers) — every
 	// query gets a span + duration histogram, and (via its Init hook)
 	// connection-pool stats. A genuine no-op when tracing/metrics are
@@ -623,7 +623,7 @@ func main() {
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {
 			slog.Error("graceful shutdown timed out, forcing remaining connections closed", "err", err)
-			server.Close()
+			_ = server.Close()
 		} else {
 			slog.Info("kurra stopped cleanly")
 		}
@@ -632,7 +632,7 @@ func main() {
 		if ociServer != nil {
 			if err := ociServer.Shutdown(shutdownCtx); err != nil {
 				slog.Error("oci listener shutdown timed out, forcing remaining connections closed", "err", err)
-				ociServer.Close()
+				_ = ociServer.Close()
 			}
 			<-ociServeErr
 		}
@@ -640,7 +640,7 @@ func main() {
 		if metricsServer != nil {
 			if err := metricsServer.Shutdown(shutdownCtx); err != nil {
 				slog.Error("metrics listener shutdown timed out, forcing remaining connections closed", "err", err)
-				metricsServer.Close()
+				_ = metricsServer.Close()
 			}
 			<-metricsServeErr
 		}
@@ -648,7 +648,7 @@ func main() {
 		if riverUIServer != nil {
 			if err := riverUIServer.Shutdown(shutdownCtx); err != nil {
 				slog.Error("riverui listener shutdown timed out, forcing remaining connections closed", "err", err)
-				riverUIServer.Close()
+				_ = riverUIServer.Close()
 			}
 			<-riverUIServeErr
 		}

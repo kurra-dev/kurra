@@ -30,7 +30,7 @@ func serveArtifact(c *gin.Context, deps Deps, art registry.Artifact) {
 	if !handleFetchError(c, art, err) {
 		return
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 
 	n, copyErr := io.Copy(c.Writer, rc)
 	if copyErr != nil {
@@ -55,7 +55,7 @@ func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, 
 	if !handleFetchError(c, art, err) {
 		return
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 
 	n, copyErr := io.Copy(c.Writer, rc)
 	if copyErr != nil {

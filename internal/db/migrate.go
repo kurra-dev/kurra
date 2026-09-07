@@ -68,7 +68,7 @@ func Migrate(ctx context.Context, database *bun.DB) error {
 	if err := lockWithRetry(ctx, migrator); err != nil {
 		return err
 	}
-	defer migrator.Unlock(ctx)
+	defer func() { _ = migrator.Unlock(ctx) }()
 
 	if _, err := migrator.Migrate(ctx); err != nil {
 		return fmt.Errorf("db: apply migrations: %w", err)
@@ -129,7 +129,7 @@ func Rollback(ctx context.Context, database *bun.DB) error {
 	if err := lockWithRetry(ctx, migrator); err != nil {
 		return err
 	}
-	defer migrator.Unlock(ctx)
+	defer func() { _ = migrator.Unlock(ctx) }()
 
 	if _, err := migrator.Rollback(ctx); err != nil {
 		return fmt.Errorf("db: rollback migration: %w", err)

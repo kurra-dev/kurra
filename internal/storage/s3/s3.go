@@ -36,7 +36,7 @@ const defaultPresignTTL = 15 * time.Minute
 type Store struct {
 	client        *awss3.Client
 	presignClient *awss3.PresignClient
-	uploader      *manager.Uploader
+	uploader      *manager.Uploader //nolint:staticcheck // deprecated but deliberate — see New's doc comment above the constructor call below
 	bucket        string
 	presignTTL    time.Duration
 }
@@ -119,7 +119,7 @@ func newStore(bucket, region, endpoint string, forcePathStyle bool, creds aws.Cr
 		// Put needs without buffering a whole artifact in memory, and
 		// transfermanager isn't yet as battle-tested. Revisit if/when
 		// transfermanager stabilizes.
-		uploader:   manager.NewUploader(client),
+		uploader:   manager.NewUploader(client), //nolint:staticcheck // deprecated but deliberate — see comment above
 		bucket:     bucket,
 		presignTTL: presignTTL,
 	}
@@ -151,7 +151,7 @@ func (c *countingReader) Read(p []byte) (int, error) {
 // a "never observe a partial write" guarantee for free.
 func (s *Store) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
 	cr := &countingReader{r: r}
-	_, err := s.uploader.Upload(ctx, &awss3.PutObjectInput{
+	_, err := s.uploader.Upload(ctx, &awss3.PutObjectInput{ //nolint:staticcheck // deprecated but deliberate — see New's doc comment
 		Bucket: aws.String(s.bucket),
 		Key:    aws.String(key),
 		Body:   cr,
