@@ -43,7 +43,7 @@ jobs:
           git submodule sync
           git submodule update --init --recursive enterprise
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -114,7 +114,7 @@ jobs:
           git submodule sync
           git submodule update --init --recursive enterprise
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -151,7 +151,7 @@ jobs:
           git submodule sync
           git submodule update --init --recursive enterprise
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -185,7 +185,7 @@ jobs:
           git submodule sync
           git submodule update --init --recursive enterprise
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
