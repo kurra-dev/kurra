@@ -77,8 +77,8 @@ export function TerraformAuthorize({
         ) : (
           <>
             <p className="mb-6 text-sm text-text-muted">
-              A CLI on this machine is requesting a Kurra access token, signed
-              in to the{" "}
+              A CLI on this machine (client &quot;{search.client_id}&quot;) is
+              requesting a Kurra access token, signed in to the{" "}
               <span className="font-semibold text-text">{me.tenant.name}</span>{" "}
               tenant.
             </p>

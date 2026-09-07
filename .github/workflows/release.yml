@@ -1,0 +1,142 @@
+name: Release
+
+# Tag-triggered OSS release: cross-platform binaries + a signed, scanned
+# container image, both published under this repo. Push-context only
+# (a v* tag push), never pull_request — same isolation posture as every
+# other workflow in this repo.
+#
+# Enterprise packaging/release is explicitly out of scope here and
+# always will be: it belongs in kurra-dev/kurra-enterprise's own
+# pipeline, or a separate access-controlled channel for paying
+# customers — never a GitHub Release on this public-facing repo, and
+# never a build with -tags enterprise feeding anything this workflow
+# publishes. See .github/workflows/container.yml's header comment for
+# the same rule applied to the image side, and the architecture doc's
+# "Extending kurra" section for the underlying boundary.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  binaries:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to attach binaries to the GitHub Release
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build cross-platform binaries (OSS only — no enterprise tag)
+        run: |
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os="${target%/*}"; arch="${target#*/}"
+            out="dist/kurra-${GITHUB_REF_NAME}-${os}-${arch}"
+            GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 \
+              go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o "$out" ./cmd/kurra
+          done
+          ( cd dist && sha256sum kurra-* > checksums.txt )
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/kurra-*
+            dist/checksums.txt
+          generate_release_notes: true
+
+  # Re-runs ci.yml's build-image+publish jobs, tagged with the release
+  # version instead of `latest`/`sha-*`. Kept as a separate, explicit job
+  # here (rather than a reusable workflow call) so this file reads
+  # standalone — see ci.yml's build-image/publish jobs for the pattern
+  # this mirrors and the enterprise-tag safeguard both files share.
+  # cache-from: type=gha reuses the same GitHub Actions layer cache
+  # ci.yml's build-image job already warmed for this commit (a tag push
+  # normally follows a branch push that already ran ci.yml), so this is
+  # usually a near-instant rebuild, not a cold one.
+  container:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      IMAGE_NAME: ghcr.io/kurra-dev/kurra
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build (load locally — SBOM/scan run before this ever gets pushed)
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          load: true
+          tags: kurra:release-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Generate SBOM (syft)
+        uses: anchore/sbom-action@v0
+        with:
+          image: kurra:release-${{ github.sha }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+
+      - name: Scan image (grype) — fail on High/Critical, before this ever gets pushed
+        uses: anchore/scan-action@v6
+        with:
+          sbom: sbom.cdx.json
+          fail-build: true
+          severity-cutoff: high
+          # See ci.yml's grype step: table over the sarif default, since
+          # nothing here uploads the sarif file — sarif output means a
+          # failure prints nothing but the bare error line.
+          output-format: table
+
+      - name: Push
+        run: |
+          docker tag kurra:release-${{ github.sha }} "${IMAGE_NAME}:${{ github.ref_name }}"
+          docker tag kurra:release-${{ github.sha }} "${IMAGE_NAME}:latest"
+          docker push "${IMAGE_NAME}:${{ github.ref_name }}"
+          docker push "${IMAGE_NAME}:latest"
+        env:
+          IMAGE_NAME: ${{ env.IMAGE_NAME }}
+
+      - name: Resolve pushed digest
+        id: pushed
+        run: |
+          digest="$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_NAME}:latest" | cut -d'@' -f2)"
+          echo "digest=${digest}" >>"$GITHUB_OUTPUT"
+        env:
+          IMAGE_NAME: ${{ env.IMAGE_NAME }}
+
+      - uses: sigstore/cosign-installer@v4
+
+      - name: Sign image (cosign, keyless OIDC)
+        run: cosign sign --yes "${IMAGE_NAME}@${DIGEST}"
+        env:
+          IMAGE_NAME: ${{ env.IMAGE_NAME }}
+          DIGEST: ${{ steps.pushed.outputs.digest }}
+
+      - name: Attach SBOM attestation
+        run: cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "${IMAGE_NAME}@${DIGEST}"
+        env:
+          IMAGE_NAME: ${{ env.IMAGE_NAME }}
+          DIGEST: ${{ steps.pushed.outputs.digest }}

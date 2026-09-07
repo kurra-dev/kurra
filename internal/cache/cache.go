@@ -498,13 +498,13 @@ func (g *Gateway) populate(callerSpanCtx trace.SpanContext, store storage.Store,
 	if err != nil {
 		return fmt.Errorf("cache: fetch upstream: %w", err)
 	}
-	defer upstream.Close()
+	defer func() { _ = upstream.Close() }()
 
 	// Hashed once, uniformly, regardless of ecosystem — every fetched
 	// artifact already streams through here on its way to storage, so
 	// there's nothing ecosystem-specific to key the hashing off of. Only
 	// meaningful once store.Put has read tee to completion below.
-	h256, h1, h512 := sha256.New(), sha1.New(), sha512.New() //nolint:gosec // see the crypto/sha1 import comment
+	h256, h1, h512 := sha256.New(), sha1.New(), sha512.New() //nolint:gosec // see the crypto/sha1 import comment // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
 	tee := io.TeeReader(upstream, io.MultiWriter(h256, h1, h512))
 
 	size, err := store.Put(ctx, key, tee)
@@ -588,7 +588,7 @@ func (g *Gateway) PopulateFromBytes(ctx context.Context, principal auth.Principa
 
 	if g.Catalog != nil {
 		sum256 := sha256.Sum256(body)
-		sum1 := sha1.Sum(body) //nolint:gosec // same posture as populate's own sha1 use above — checksum display parity, not a security boundary
+		sum1 := sha1.Sum(body) //nolint:gosec // same posture as populate's own sha1 use above — checksum display parity, not a security boundary // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
 		sum512 := sha512.Sum512(body)
 		sha256Hex := hex.EncodeToString(sum256[:])
 		sha1Hex := hex.EncodeToString(sum1[:])
@@ -690,7 +690,7 @@ func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art
 	if err != nil {
 		return fmt.Errorf("cache: read back for scan: %w", err)
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 
 	report, err := g.Scanner.Scan(ctx, rc)
 	if err != nil {

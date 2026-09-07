@@ -17,7 +17,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 describe("NotFound", () => {
   it("renders a branded 404 with a way back", () => {
     render(<NotFound />);
-    expect(screen.getByText("kurra")).toBeInTheDocument();
+    expect(screen.getByText("KURRA")).toBeInTheDocument();
     expect(screen.getByText("404")).toBeInTheDocument();
     expect(screen.getByText("Page not found")).toBeInTheDocument();
     const link = screen.getByRole("link", { name: /back to kurra/i });

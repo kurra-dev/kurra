@@ -94,7 +94,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("connect database: %v", err)
 	}
-	defer database.Close()
+	defer func() { _ = database.Close() }()
 
 	if err := db.Migrate(ctx, database); err != nil {
 		log.Fatalf("migrate database: %v", err)

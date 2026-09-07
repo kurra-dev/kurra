@@ -15,7 +15,7 @@ describe("SignIn", () => {
 
   it("renders the brand mark", () => {
     render(<SignIn />);
-    expect(screen.getByText("kurra")).toBeInTheDocument();
+    expect(screen.getByText("Kurra")).toBeInTheDocument();
   });
 
   it("sends the browser to the real GitHub OAuth login route", () => {

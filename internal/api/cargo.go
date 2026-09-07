@@ -117,11 +117,11 @@ func cargoConfigHandler(c *gin.Context) {
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		c.AbortWithStatus(resp.StatusCode)
-		io.Copy(c.Writer, resp.Body)
+		_, _ = io.Copy(c.Writer, resp.Body) // best-effort relay of the upstream error body — the client already has the real status code
 		return
 	}
 

@@ -1,0 +1,22 @@
+# Dependency-update automation for this repo only. enterprise/ is a
+# separate private repo (kurra-dev/kurra-enterprise, checked out here as
+# a git submodule) with its own module graph — its dependency updates
+# belong in *that* repo's own dependabot.yml, not here. Dependabot has no
+# concept of "update a dependency inside a submodule" from the outer
+# repo either way.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

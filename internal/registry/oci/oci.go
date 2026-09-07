@@ -110,7 +110,7 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		return nil, fmt.Errorf("oci: upstream fetch %s: status %d", a.resourceURL(art), resp.StatusCode)
 	}
 	return resp.Body, nil
@@ -144,7 +144,7 @@ func (a *Adapter) fetchResponse(ctx context.Context, art registry.Artifact, cred
 	}
 	if resp.StatusCode == http.StatusUnauthorized {
 		if challenge, ok := parseBearerChallenge(resp.Header.Get("WWW-Authenticate")); ok {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			if token, tokErr := a.exchangeBearerToken(ctx, client, challenge, art, cred); tokErr == nil && token != "" {
 				bearerCred := registry.Credential{Scheme: "bearer", Token: token}
 				resp, err = a.doResourceRequest(ctx, client, url, art, &bearerCred)
@@ -287,7 +287,7 @@ func (a *Adapter) exchangeBearerToken(ctx context.Context, client *http.Client, 
 	if err != nil {
 		return "", fmt.Errorf("oci: token request to %s: %w", c.realm, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("oci: token request to %s: status %d", c.realm, resp.StatusCode)
 	}

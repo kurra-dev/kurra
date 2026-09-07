@@ -31,6 +31,12 @@ RUN CGO_ENABLED=1 go build -tags "${GO_BUILD_TAGS}" -ldflags "${GO_LDFLAGS}" -o 
 
 # FROM gcr.io/distroless/static-debian12
 FROM alpine
+# Alpine's own image tag can lag its apk repo by a point release — pull
+# the latest packages (libssl3/libcrypto3 in particular) at build time
+# rather than trusting whatever snapshot the base layer happened to
+# freeze, so a stale base image doesn't fail grype's high/critical gate
+# in ci.yml/release.yml on CVEs Alpine has already patched upstream.
+RUN apk upgrade --no-cache
 COPY --from=build /out/kurra /kurra
 EXPOSE 8080
 ENTRYPOINT ["/kurra"]

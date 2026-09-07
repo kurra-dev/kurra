@@ -230,7 +230,7 @@ func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadClos
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		return nil, fmt.Errorf("terraform: upstream fetch %s: status %d", upstreamURL, resp.StatusCode)
 	}
 	return resp.Body, nil

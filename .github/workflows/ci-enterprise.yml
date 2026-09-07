@@ -4,15 +4,20 @@ name: CI (enterprise)
 # only runs where the actor already has repo access — never on
 # pull_request/pull_request_target from forks. The cron trigger exists so
 # enterprise/OSS drift (an OSS change that breaks enterprise/'s build) is
-# caught even with no active pushes to either repo — see
-# the architecture doc's "Extending kurra" section.
+# caught even with no active pushes to either repo.
+#
+# Same cost-ordering as ci.yml's public track:
+#
+#   fast-checks-enterprise ─┬─► test-enterprise
+#                           ├─► security-enterprise
+#                           └─► build-enterprise
 #
 # Requires a repo secret KURRA_ENTERPRISE_DEPLOY_KEY: an SSH private key
 # whose public half is registered as a (read-only) deploy key on
 # kurra-dev/kurra-enterprise.
 on:
   push:
-    branches: [master]
+    branches: [main]
   schedule:
     - cron: "17 6 * * *"
   workflow_dispatch: {}
@@ -21,10 +26,10 @@ permissions:
   contents: read
 
 jobs:
-  ci-enterprise:
+  fast-checks-enterprise:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Load kurra-enterprise deploy key
         uses: webfactory/ssh-agent@v0.9.0
@@ -38,21 +43,151 @@ jobs:
           git submodule sync
           git submodule update --init --recursive enterprise
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: make fmt-check
+      - run: make vet
+
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12.0
+          args: --build-tags=enterprise
 
       - name: Install swag (openapi-check)
         run: go install github.com/swaggo/swag/cmd/swag@latest
-
-      - name: Install golangci-lint
-        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.0
+      - run: make openapi-check
 
       - name: make ci (OSS path must still pass with enterprise/ present)
         run: make ci
 
-      - name: make ci-enterprise
-        run: make ci-enterprise
+  test-enterprise:
+    needs: fast-checks-enterprise
+    runs-on: ubuntu-latest
+    # Same fixed credentials as ci.yml's public track — see that file's
+    # comment. Valkey backs enterprise/*/valkey's KURRA_TEST_VALKEY_ADDR-
+    # gated live tests (ratelimit, quota, session), which only ever run
+    # here — the public track never builds with the enterprise tag.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: kurra
+          POSTGRES_PASSWORD: kurra
+          POSTGRES_DB: kurra
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      valkey:
+        image: valkey/valkey:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
 
-      - name: make build-enterprise
-        run: make build-enterprise
+      - name: Load kurra-enterprise deploy key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.KURRA_ENTERPRISE_DEPLOY_KEY }}
+
+      - name: Init enterprise/ submodule
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          git submodule sync
+          git submodule update --init --recursive enterprise
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Start minio (test-enterprise-full needs this — see enterprise/make/Makefile.enterprise.mk)
+        run: |
+          docker run -d --name kurra-ci-minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=kurra -e MINIO_ROOT_PASSWORD=kurra123 \
+            minio/minio:latest server /data --console-address ":9001"
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:9000/minio/health/live >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker run --rm --network host --entrypoint=/bin/sh minio/mc:latest \
+            -c "mc alias set local http://localhost:9000 kurra kurra123 && mc mb -p local/kurra-dev"
+
+      - run: make test-enterprise-full
+
+  security-enterprise:
+    needs: fast-checks-enterprise
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Load kurra-enterprise deploy key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.KURRA_ENTERPRISE_DEPLOY_KEY }}
+
+      - name: Init enterprise/ submodule
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          git submodule sync
+          git submodule update --init --recursive enterprise
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: govulncheck (enterprise build tag — no official action supports a custom tag, so installed directly)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck -tags enterprise ./...
+
+      - name: Semgrep (enterprise/ only — ci.yml's security job already covers everything else)
+        run: |
+          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.176.1 \
+            semgrep --config p/golang --config p/secrets \
+            --error --metrics off /src/enterprise
+
+  build-enterprise:
+    needs: fast-checks-enterprise
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Load kurra-enterprise deploy key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.KURRA_ENTERPRISE_DEPLOY_KEY }}
+
+      - name: Init enterprise/ submodule
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          git submodule sync
+          git submodule update --init --recursive enterprise
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - run: make build-enterprise

@@ -470,7 +470,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 	if !handleFetchError(c, art, err) {
 		return
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 
 	served := false
 	var n int64
@@ -634,7 +634,7 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 	if !handleFetchError(c, art, err) {
 		return
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 
 	body, err := io.ReadAll(rc)
 	if err != nil {
@@ -841,7 +841,7 @@ func ociProxyGet(c *gin.Context, base, path, accept string) {
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	relayOCIResponse(c, resp)
 }
 
@@ -908,7 +908,7 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body := relayOCIResponse(c, resp)
 
 	// This is the *only* place a tag ever resolves to a digest anywhere
