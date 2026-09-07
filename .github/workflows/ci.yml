@@ -206,7 +206,7 @@ jobs:
           output-file: sbom.cdx.json
 
       - name: Scan (grype) — fail on High/Critical, before this image is used by anything downstream
-        uses: anchore/scan-action@v6
+        uses: anchore/scan-action@v7
         with:
           sbom: sbom.cdx.json
           fail-build: true
