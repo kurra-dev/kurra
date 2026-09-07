@@ -105,6 +105,10 @@ jobs:
           sbom: sbom.cdx.json
           fail-build: true
           severity-cutoff: high
+          # See ci.yml's grype step: table over the sarif default, since
+          # nothing here uploads the sarif file — sarif output means a
+          # failure prints nothing but the bare error line.
+          output-format: table
 
       - name: Push
         run: |

@@ -211,6 +211,13 @@ jobs:
           sbom: sbom.cdx.json
           fail-build: true
           severity-cutoff: high
+          # table, not the sarif default: nothing in this workflow uploads
+          # the sarif file (no Security-tab step), so sarif output just
+          # writes to a file the log never shows — a failure printed
+          # nothing but "discovered vulnerabilities at or above the
+          # severity threshold". table prints the actual package/CVE
+          # list straight to the job log.
+          output-format: table
 
       - name: Save image + SBOM for functional/publish (neither rebuilds or re-scans it)
         run: |
