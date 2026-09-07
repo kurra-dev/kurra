@@ -91,6 +91,106 @@ func TestAdapterFetch_UpstreamError(t *testing.T) {
 	}
 }
 
+func TestAdapterFetchMetadata_OK(t *testing.T) {
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("ETag", `"abc123"`)
+		w.Write([]byte(`{"Version":"v0.9.1"}`))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	art := registry.Artifact{Ecosystem: "go", Name: "github.com/pkg/errors", Path: "@latest"}
+	res, err := a.FetchMetadata(context.Background(), art, nil, "")
+	if err != nil {
+		t.Fatalf("FetchMetadata: %v", err)
+	}
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("StatusCode = %d, want 200", res.StatusCode)
+	}
+	if string(res.Body) != `{"Version":"v0.9.1"}` {
+		t.Fatalf("unexpected body: %q", res.Body)
+	}
+	if res.ContentType != "application/json" {
+		t.Fatalf("ContentType = %q, want application/json", res.ContentType)
+	}
+	if res.ETag != `"abc123"` {
+		t.Fatalf("ETag = %q, want %q", res.ETag, `"abc123"`)
+	}
+	if want := "/github.com/pkg/errors/@latest"; gotPath != want {
+		t.Fatalf("upstream path = %q, want %q", gotPath, want)
+	}
+}
+
+func TestAdapterFetchMetadata_VList(t *testing.T) {
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.Write([]byte("v0.8.0\nv0.9.0\nv0.9.1\n"))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	art := registry.Artifact{Ecosystem: "go", Name: "github.com/pkg/errors", Path: "@v/list"}
+	res, err := a.FetchMetadata(context.Background(), art, nil, "")
+	if err != nil {
+		t.Fatalf("FetchMetadata: %v", err)
+	}
+	if string(res.Body) != "v0.8.0\nv0.9.0\nv0.9.1\n" {
+		t.Fatalf("unexpected body: %q", res.Body)
+	}
+	if want := "/github.com/pkg/errors/@v/list"; gotPath != want {
+		t.Fatalf("upstream path = %q, want %q", gotPath, want)
+	}
+}
+
+func TestAdapterFetchMetadata_AttachesCredentialAndConditionalHeader(t *testing.T) {
+	var gotUser, gotPass, gotIfNoneMatch string
+	var gotOK bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUser, gotPass, gotOK = r.BasicAuth()
+		gotIfNoneMatch = r.Header.Get("If-None-Match")
+		w.WriteHeader(http.StatusNotModified)
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	art := registry.Artifact{Ecosystem: "go", Name: "github.com/pkg/errors", Path: "@latest"}
+	res, err := a.FetchMetadata(context.Background(), art,
+		&registry.Credential{Scheme: "basic", Username: "ci", Password: "gomod-token"}, `"abc123"`)
+	if err != nil {
+		t.Fatalf("FetchMetadata: %v", err)
+	}
+	if !gotOK || gotUser != "ci" || gotPass != "gomod-token" {
+		t.Fatalf("unexpected basic auth: user=%q pass=%q ok=%v", gotUser, gotPass, gotOK)
+	}
+	if gotIfNoneMatch != `"abc123"` {
+		t.Fatalf("If-None-Match = %q, want %q", gotIfNoneMatch, `"abc123"`)
+	}
+	if !res.NotModified || res.StatusCode != http.StatusNotModified {
+		t.Fatalf("expected a NotModified result, got %+v", res)
+	}
+}
+
+func TestAdapterFetchMetadata_NonOKPassedThroughWithoutError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	art := registry.Artifact{Ecosystem: "go", Name: "does-not-exist", Path: "@latest"}
+	res, err := a.FetchMetadata(context.Background(), art, nil, "")
+	if err != nil {
+		t.Fatalf("FetchMetadata: unexpected error for a non-200 status: %v", err)
+	}
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("StatusCode = %d, want 404", res.StatusCode)
+	}
+}
+
 func TestName(t *testing.T) {
 	if (&Adapter{}).Name() != "go" {
 		t.Fatal(`expected ecosystem name "go"`)

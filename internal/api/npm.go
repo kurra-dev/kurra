@@ -125,6 +125,9 @@ func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, name, 
 // package's packument if one exists by this name (Deps.NpmPublish),
 // otherwise the mirror's (Gateway.FetchMetadataLive), through whichever
 // upstream this tenant is configured to use — see resolveNpmAdapter.
+// checkReputationGate runs before the live fetch, same as every
+// download path (serveArtifact/serveArtifactWithAdapter) — see
+// the typosquatting design.
 func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, name string) {
 	if deps.NpmPublish != nil && deps.NpmPublish.ServeMetadata(c, principal, name) {
 		return
@@ -137,7 +140,11 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, name 
 	}
 
 	art := registry.Artifact{Ecosystem: "npm", Name: name}
-	statusCode, body, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
+	if !checkReputationGate(c, deps, principal, art) {
+		return
+	}
+
+	statusCode, body, _, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "npm metadata fetch failed", "name", name, "err", err)
 		c.String(http.StatusBadGateway, "upstream unavailable")

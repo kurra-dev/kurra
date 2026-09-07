@@ -207,6 +207,17 @@ type MetadataResult struct {
 	// this existed.
 	StatusCode int
 	Body       []byte
+	// ContentType is upstream's response Content-Type, when it sent one.
+	// Only meaningful when NotModified is false — a caller relaying a 304
+	// already has the original response's Content-Type from whichever
+	// prior fetch it cached the body under. Some ecosystems' live-proxied
+	// metadata documents have a caller-known, fixed content type (npm's
+	// package doc, pypi's PEP 691 JSON) and just ignore this; others
+	// (Maven's maven-metadata.xml, Cargo's sparse-index lines, the Go
+	// proxy's @latest/@v/list) only know their content type by relaying
+	// whatever upstream actually sent, so this has to survive the trip
+	// through cache.Gateway.FetchMetadataLive rather than being dropped.
+	ContentType string
 	// ETag is upstream's response ETag, when it sent one. Only
 	// meaningful when NotModified is false.
 	ETag string

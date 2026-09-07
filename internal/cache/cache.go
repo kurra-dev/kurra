@@ -876,10 +876,15 @@ func (g *Gateway) ResolveCredential(ctx context.Context, principal auth.Principa
 // storage: for ecosystems whose metadata document is a live proxy rather
 // than a cached artifact because it's mutable upstream state (npm's
 // package doc — see the architecture doc's "Metadata is proxied live"
-// decision and docs/npm/README.md). Returns the same status code and body
-// the caller should relay: upstream's own on a fresh 200 (or a non-200,
-// relayed as-is), or a synthesized 200 with the last body FetchMetadataLive
-// cached for this key when upstream confirms a 304.
+// decision and docs/npm/README.md). Returns the same status code, body,
+// and content type the caller should relay: upstream's own on a fresh 200
+// (or a non-200, relayed as-is), or a synthesized 200 with the last
+// body+content-type FetchMetadataLive cached for this key when upstream
+// confirms a 304. contentType is "" when adapter's FetchMetadata didn't
+// report one (or none is cached yet on a 304 with nothing to fall back to)
+// — callers with a fixed, known content type for their document (npm,
+// PyPI) can ignore it; callers relaying whatever upstream actually sent
+// (Maven, Cargo, the Go proxy) need it.
 //
 // Concurrent identical requests (same principal+art) are coalesced via
 // metaGroup: the whole response is read into memory here anyway, so unlike
@@ -889,10 +894,10 @@ func (g *Gateway) ResolveCredential(ctx context.Context, principal auth.Principa
 // Runs on context.Background() once past this point, same reasoning as
 // populate: it may be serving several coalesced callers at once, so one
 // of them disconnecting shouldn't abort it for the rest.
-func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (statusCode int, body []byte, err error) {
+func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (statusCode int, body []byte, contentType string, err error) {
 	metaAdapter, ok := adapter.(registry.MetadataAdapter)
 	if !ok {
-		return 0, nil, fmt.Errorf("cache: adapter %s does not support live metadata fetch", adapter.Name())
+		return 0, nil, "", fmt.Errorf("cache: adapter %s does not support live metadata fetch", adapter.Name())
 	}
 
 	key := principal.TenantID + ":" + art.CacheKey()
@@ -941,7 +946,7 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 
 		if fetched.NotModified {
 			if hasCached {
-				return metaFetchResult{statusCode: http.StatusOK, body: cached.body}, nil
+				return metaFetchResult{statusCode: http.StatusOK, body: cached.body, contentType: cached.contentType}, nil
 			}
 			// Upstream shouldn't 304 an unconditional request, but if it
 			// does and there's nothing cached to fall back to, treat it
@@ -950,21 +955,22 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 		}
 
 		if fetched.StatusCode == http.StatusOK && fetched.ETag != "" {
-			g.metaCache.set(key, cachedMetadata{etag: fetched.ETag, body: fetched.Body})
+			g.metaCache.set(key, cachedMetadata{etag: fetched.ETag, body: fetched.Body, contentType: fetched.ContentType})
 		}
-		return metaFetchResult{statusCode: fetched.StatusCode, body: fetched.Body}, nil
+		return metaFetchResult{statusCode: fetched.StatusCode, body: fetched.Body, contentType: fetched.ContentType}, nil
 	})
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, "", err
 	}
-	return res.statusCode, res.body, nil
+	return res.statusCode, res.body, res.contentType, nil
 }
 
 // metaFetchResult is FetchMetadataLive's singleflight-coalesced value —
 // see its doc comment.
 type metaFetchResult struct {
-	statusCode int
-	body       []byte
+	statusCode  int
+	body        []byte
+	contentType string
 }
 
 // quotaKey scopes an upstream quota observation to one tenant+upstream —

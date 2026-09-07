@@ -7,23 +7,6 @@ import (
 	"testing"
 )
 
-func TestCargoIndexPath(t *testing.T) {
-	cases := map[string]string{
-		"a":      "1/a",
-		"io":     "2/io",
-		"foo":    "3/f/foo",
-		"libc":   "li/bc/libc",
-		"cfg-if": "cf/g-/cfg-if",
-		"LibC":   "li/bc/libc", // always lowercased, regardless of input case
-		"":       "",
-	}
-	for name, want := range cases {
-		if got := cargoIndexPath(name); got != want {
-			t.Errorf("cargoIndexPath(%q) = %q, want %q", name, got, want)
-		}
-	}
-}
-
 func TestCargoAuthToken(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/cargo/config.json", nil)
 	if _, ok := cargoAuthToken(req); ok {

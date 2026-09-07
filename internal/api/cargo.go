@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/registry/cargo"
 )
 
 const cargoIndexUpstream = "https://index.crates.io"
@@ -74,7 +76,7 @@ func cargoHandler(deps Deps) gin.HandlerFunc {
 			})
 			return
 		}
-		cargoIndexHandler(c, path)
+		cargoIndexHandler(c, deps, path)
 	}
 }
 
@@ -153,59 +155,41 @@ func rewriteCargoConfig(body []byte, c *gin.Context) ([]byte, error) {
 	return json.Marshal(doc)
 }
 
-// cargoIndexHandler live-proxies a per-crate sparse-index file. Treated as
-// mutable — new versions get appended over time — same reasoning as npm's
-// package doc: never cached. Index lines carry no upstream URLs (verified
-// against real index.crates.io data), so there's nothing to rewrite. path
-// is already trimmed of its leading slash — see cargoHandler's dispatch.
-func cargoIndexHandler(c *gin.Context, path string) {
+// cargoIndexHandler live-proxies a per-crate sparse-index file through
+// cache.Gateway.FetchMetadataLive — credentialed, rate-limited against the
+// same per-upstream budget as a .crate download, coalesced, and
+// reputation-checked, same as every other ecosystem's metadata path (see
+// the gateway standardisation plan). Treated as mutable — new
+// versions get appended over time — same reasoning as npm's package doc:
+// never cached. Index lines carry no upstream URLs (verified against real
+// index.crates.io data), so there's nothing to rewrite. path is already
+// trimmed of its leading slash — see cargoHandler's dispatch.
+func cargoIndexHandler(c *gin.Context, deps Deps, path string) {
 	segments := strings.Split(path, "/")
 	name := segments[len(segments)-1]
-	if name == "" || cargoIndexPath(name) != path {
+	if name == "" || cargo.IndexPath(name) != path {
 		c.AbortWithStatus(http.StatusNotFound)
 		return
 	}
 
-	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, cargoIndexUpstream+"/"+path, nil)
-	if err != nil {
-		c.String(http.StatusInternalServerError, "bad upstream request")
+	principal := PrincipalFrom(c)
+	art := registry.Artifact{Ecosystem: "cargo", Name: name}
+	if !checkReputationGate(c, deps, principal, art) {
 		return
 	}
-	resp, err := http.DefaultClient.Do(req)
+
+	adapter, ok := deps.Registry.Adapter("cargo")
+	if !ok {
+		c.String(http.StatusNotFound, "unknown ecosystem")
+		return
+	}
+
+	statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
 	if err != nil {
+		slog.WarnContext(c.Request.Context(), "cargo index fetch failed", "name", name, "err", err)
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
-	defer resp.Body.Close()
 
-	if ct := resp.Header.Get("Content-Type"); ct != "" {
-		c.Header("Content-Type", ct)
-	}
-	c.AbortWithStatus(resp.StatusCode)
-	io.Copy(c.Writer, resp.Body)
-}
-
-// cargoIndexPath computes a crate's sparse-index path from its name, per
-// https://doc.rust-lang.org/cargo/reference/registry-index.html: 1- and
-// 2-character names sit directly under a directory named for their
-// length, 3-character names get an extra directory for their first
-// character, and longer names nest under their first four characters
-// split into two two-character directories. Always lowercase, regardless
-// of the crate's own (case-sensitive) name. Verified against real
-// index.crates.io paths for "libc" (li/bc/libc), "cfg-if" (cf/g-/cfg-if),
-// and "io" (2/io).
-func cargoIndexPath(name string) string {
-	lower := strings.ToLower(name)
-	switch len(lower) {
-	case 0:
-		return ""
-	case 1:
-		return "1/" + lower
-	case 2:
-		return "2/" + lower
-	case 3:
-		return "3/" + lower[:1] + "/" + lower
-	default:
-		return lower[:2] + "/" + lower[2:4] + "/" + lower
-	}
+	c.Data(statusCode, contentType, body)
 }

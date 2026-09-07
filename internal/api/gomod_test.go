@@ -67,11 +67,11 @@ func TestGoModHandler_LatestAndListLiveProxied(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	orig := gomodUpstream
-	gomodUpstream = upstream.URL
-	defer func() { gomodUpstream = orig }()
+	adapter := &gomodreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()}
+	reg := registry.NewManager()
+	reg.Register(adapter)
 
-	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: gomodFakeUsageStore{}}
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: gomodFakeUsageStore{}}
 	handler := goModHandler(deps)
 
 	for i := 0; i < 2; i++ {

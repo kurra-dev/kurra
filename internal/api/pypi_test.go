@@ -1,0 +1,142 @@
+package api
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/registry"
+	pypireg "github.com/kurra-dev/kurra/internal/registry/pypi"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
+)
+
+func TestPypiSimpleHandler_LiveProxiedAndRewritten(t *testing.T) {
+	var upstreamCalls int
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalls++
+		if r.URL.Path != "/simple/left-pad/" {
+			t.Errorf("unexpected upstream path: %s", r.URL.Path)
+		}
+		if got := r.Header.Get("Accept"); got != "application/vnd.pypi.simple.v1+json" {
+			t.Errorf("Accept header = %q", got)
+		}
+		w.Write([]byte(`{"files":[{"url":"https://files.pythonhosted.org/packages/left-pad-1.0.0.tar.gz"}]}`))
+	}))
+	defer upstream.Close()
+
+	adapter := &pypireg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}}
+	handler := pypiSimpleHandler(deps)
+
+	for i := range 2 {
+		req := httptest.NewRequest(http.MethodGet, "/pypi/simple/left-pad/", nil)
+		req.Host = "kurra.example"
+		rec := httptest.NewRecorder()
+		c := newTestContext(rec, req)
+		c.Params = gin.Params{{Key: "name", Value: "left-pad"}}
+		withTestPrincipal(c)
+		callHandler(c, handler)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), "http://kurra.example/pypi/files/left-pad/") {
+			t.Fatalf("request %d: file url not rewritten: %s", i, rec.Body.String())
+		}
+	}
+
+	if upstreamCalls != 2 {
+		t.Fatalf("expected the simple index to be live-proxied on every request, got %d upstream calls", upstreamCalls)
+	}
+}
+
+func TestPypiSimpleHandler_UsesConfiguredCredential(t *testing.T) {
+	var gotUser, gotPass string
+	var gotOK bool
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUser, gotPass, gotOK = r.BasicAuth()
+		w.Write([]byte(`{"files":[]}`))
+	}))
+	defer upstream.Close()
+
+	adapter := &pypireg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := cache.New(reg, nil)
+	creds := newFakeCredentialStore()
+	creds.set("t1", "pypi", "", credential.Resolved{Credential: credential.Credential{Scheme: "basic", Username: "deploy"}, Secret: "pypi-token"})
+	gw.Credentials = creds
+
+	deps := Deps{Registry: reg, Gateway: gw, Usage: fakeUsageStore{}}
+	handler := pypiSimpleHandler(deps)
+
+	req := httptest.NewRequest(http.MethodGet, "/pypi/simple/left-pad/", nil)
+	rec := httptest.NewRecorder()
+	c := newTestContext(rec, req)
+	c.Params = gin.Params{{Key: "name", Value: "left-pad"}}
+	withTestPrincipal(c)
+	callHandler(c, handler)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+	if !gotOK || gotUser != "deploy" || gotPass != "pypi-token" {
+		t.Fatalf("expected the configured credential to be attached, got user=%q pass=%q ok=%v", gotUser, gotPass, gotOK)
+	}
+}
+
+func TestPypiSimpleHandler_RateLimitsUpstream(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"files":[]}`))
+	}))
+	defer upstream.Close()
+
+	adapter := &pypireg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	// burst 1: the second request (a different package, so it can't be
+	// served by pypiSimpleHandler's own per-name coalescing) must wait for
+	// a new token from the same per-upstream ("pypi") bucket a file
+	// download would use.
+	gw := cache.New(reg, memstore.New(), cache.WithUpstreamRateLimit(10, 1))
+	deps := Deps{Registry: reg, Gateway: gw, Usage: fakeUsageStore{}}
+	handler := pypiSimpleHandler(deps)
+
+	start := time.Now()
+	req1 := httptest.NewRequest(http.MethodGet, "/pypi/simple/left-pad/", nil)
+	rec1 := httptest.NewRecorder()
+	c1 := newTestContext(rec1, req1)
+	c1.Params = gin.Params{{Key: "name", Value: "left-pad"}}
+	withTestPrincipal(c1)
+	callHandler(c1, handler)
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("request 1: status = %d, body = %q", rec1.Code, rec1.Body.String())
+	}
+	if elapsed := time.Since(start); elapsed > 30*time.Millisecond {
+		t.Fatalf("first (burst) request took %v, want near-instant", elapsed)
+	}
+
+	req2 := httptest.NewRequest(http.MethodGet, "/pypi/simple/requests/", nil)
+	rec2 := httptest.NewRecorder()
+	c2 := newTestContext(rec2, req2)
+	c2.Params = gin.Params{{Key: "name", Value: "requests"}}
+	withTestPrincipal(c2)
+	callHandler(c2, handler)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("request 2: status = %d, body = %q", rec2.Code, rec2.Body.String())
+	}
+	if elapsed := time.Since(start); elapsed < 60*time.Millisecond {
+		t.Fatalf("second (rate-limited) request took only %v, want to have waited for a new token", elapsed)
+	}
+}

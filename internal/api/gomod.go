@@ -1,7 +1,7 @@
 package api
 
 import (
-	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -10,10 +10,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
-
-// gomodUpstream is a var, not a const, so tests can point it at a stub
-// server — see gomod_test.go.
-var gomodUpstream = "https://proxy.golang.org"
 
 // withGoAuth requires a bearer token, matching npm/NuGet's convention.
 // Verified against the real `go` CLI (see tests/gomod/README.md): the go
@@ -54,8 +50,12 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		modPath := strings.TrimPrefix(c.Param("module"), "/")
 
-		if strings.HasSuffix(modPath, "/@latest") || strings.HasSuffix(modPath, "/@v/list") {
-			proxyGoModuleMeta(c, modPath)
+		if module, ok := strings.CutSuffix(modPath, "/@latest"); ok {
+			proxyGoModuleMeta(c, deps, module, "@latest")
+			return
+		}
+		if module, ok := strings.CutSuffix(modPath, "/@v/list"); ok {
+			proxyGoModuleMeta(c, deps, module, "@v/list")
 			return
 		}
 
@@ -93,25 +93,33 @@ func splitGoModFile(file string) (version, ext string, ok bool) {
 	return "", "", false
 }
 
-// proxyGoModuleMeta live-proxies @latest (a single version's .info JSON)
-// and @v/list (a newline-separated version list) — neither contains
+// proxyGoModuleMeta live-proxies module's @latest (a single version's .info
+// JSON) or @v/list (a newline-separated version list) — whichever metaPath
+// ("@latest" or "@v/list") goModHandler already matched — through
+// cache.Gateway.FetchMetadataLive: credentialed, rate-limited against the
+// same per-upstream budget as a .zip download, coalesced, and
+// reputation-checked, same as every other ecosystem's metadata path (see
+// the gateway standardisation plan). Neither document contains
 // upstream URLs, so unlike npm/NuGet/cargo there's nothing to rewrite.
-func proxyGoModuleMeta(c *gin.Context, path string) {
-	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, gomodUpstream+"/"+path, nil)
-	if err != nil {
-		c.String(http.StatusInternalServerError, "bad upstream request")
+func proxyGoModuleMeta(c *gin.Context, deps Deps, module, metaPath string) {
+	principal := PrincipalFrom(c)
+	art := registry.Artifact{Ecosystem: "go", Name: module, Path: metaPath}
+	if !checkReputationGate(c, deps, principal, art) {
 		return
 	}
-	resp, err := http.DefaultClient.Do(req)
+
+	adapter, ok := deps.Registry.Adapter("go")
+	if !ok {
+		c.String(http.StatusNotFound, "unknown ecosystem")
+		return
+	}
+
+	statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
 	if err != nil {
+		slog.WarnContext(c.Request.Context(), "go module metadata fetch failed", "module", module, "path", metaPath, "err", err)
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
-	defer resp.Body.Close()
 
-	if ct := resp.Header.Get("Content-Type"); ct != "" {
-		c.Header("Content-Type", ct)
-	}
-	c.AbortWithStatus(resp.StatusCode)
-	io.Copy(c.Writer, resp.Body)
+	c.Data(statusCode, contentType, body)
 }

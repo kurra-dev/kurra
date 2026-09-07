@@ -1,8 +1,10 @@
 // Package maven is a registry.Adapter for the Maven 2 repository layout
-// (repo1.maven.org). Unlike npm/PyPI/NuGet there's no registry API to
-// speak — the layout itself is the protocol, so Fetch just requests
-// art.Path verbatim. maven-metadata.xml handling lives in internal/api's
-// maven.go instead, since it's live-proxied rather than cached.
+// (repo1.maven.org), plus a registry.MetadataAdapter for maven-metadata.xml
+// (live-proxied, mutable — see the architecture doc's "Metadata is
+// proxied live" decision). Unlike npm/PyPI/NuGet there's no registry API
+// to speak — the layout itself is the protocol, so Fetch just requests
+// art.Path verbatim. Request parsing (metadata-path detection, Maven 2
+// layout parsing) lives in internal/api's maven.go instead.
 package maven
 
 import (
@@ -43,6 +45,45 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 	return a.fetch(ctx, art, &cred)
 }
 
+// FetchMetadata implements registry.MetadataAdapter, live-proxying
+// maven-metadata.xml (and its checksum siblings — internal/api's
+// mavenIsMetadataPath already routed those here, so art.Path is whatever
+// repo-relative path it validated). Maven has one metadata call shape,
+// not two — there's no separate Name/Version to key off of the way
+// gomod's @latest/@v/list needs, so art.Path (the full path) is all this
+// needs, same as Fetch/fetch use for a versioned artifact. Same upstream
+// host as file downloads (a.Upstream), unlike pypi/cargo's adapters.
+func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
+	url := fmt.Sprintf("%s/%s", a.Upstream, art.Path)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	if cred != nil {
+		registry.ApplyCredential(req, *cred)
+	}
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+
+	resp, err := a.Client.Do(req)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotModified {
+		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type"), ETag: resp.Header.Get("ETag")}, nil
+}
+
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
 	url := fmt.Sprintf("%s/%s", a.Upstream, art.Path)
 
@@ -68,4 +109,5 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 var (
 	_ registry.Adapter             = (*Adapter)(nil)
 	_ registry.CredentialedAdapter = (*Adapter)(nil)
+	_ registry.MetadataAdapter     = (*Adapter)(nil)
 )

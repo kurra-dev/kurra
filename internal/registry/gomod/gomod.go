@@ -1,9 +1,11 @@
 // Package gomod is a registry.Adapter for a specific module version's
-// content (proxy.golang.org). @latest and @v/list are mutable — new
-// versions get published — and are handled live in internal/api's gomod.go
-// instead; only .info/.mod/.zip for an already-known version are immutable
-// per the GOPROXY protocol (https://go.dev/ref/mod#goproxy-protocol) and
-// safe to cache here.
+// content (proxy.golang.org), plus a registry.MetadataAdapter for the
+// live-proxied @latest/@v/list listing endpoints. @latest and @v/list are
+// mutable — new versions get published — so they're never cached; only
+// .info/.mod/.zip for an already-known version are immutable per the
+// GOPROXY protocol (https://go.dev/ref/mod#goproxy-protocol) and safe to
+// cache. Request parsing (which of @latest/@v/list/@v/{version}.{ext} a
+// path is) lives in internal/api's gomod.go instead.
 package gomod
 
 import (
@@ -45,6 +47,44 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 	return a.fetch(ctx, art, &cred)
 }
 
+// FetchMetadata implements registry.MetadataAdapter, live-proxying
+// art.Name's @latest or @v/list document. Unlike Fetch (a specific
+// version's .info/.mod/.zip, always under @v/), @latest and @v/list
+// aren't distinguishable from Name/Version alone — art.Path carries which
+// one this call is for ("@latest" or "@v/list", matching goModHandler's
+// own suffix check that routes here in the first place). Same upstream
+// host as versioned-content downloads (a.Upstream).
+func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
+	url := fmt.Sprintf("%s/%s/%s", a.Upstream, art.Name, art.Path)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	if cred != nil {
+		registry.ApplyCredential(req, *cred)
+	}
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+
+	resp, err := a.Client.Do(req)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotModified {
+		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type"), ETag: resp.Header.Get("ETag")}, nil
+}
+
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
 	url := fmt.Sprintf("%s/%s/@v/%s.%s", a.Upstream, art.Name, art.Version, art.Path)
 
@@ -70,4 +110,5 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 var (
 	_ registry.Adapter             = (*Adapter)(nil)
 	_ registry.CredentialedAdapter = (*Adapter)(nil)
+	_ registry.MetadataAdapter     = (*Adapter)(nil)
 )

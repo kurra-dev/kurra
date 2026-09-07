@@ -16,8 +16,9 @@ const defaultMetadataCacheSize = 4096
 // a key, plus the ETag it came with, so the next fetch can send
 // If-None-Match and skip paying for the body again if it's unchanged.
 type cachedMetadata struct {
-	etag string
-	body []byte
+	etag        string
+	body        []byte
+	contentType string
 }
 
 // metadataCache is a small in-process, size-bounded LRU that

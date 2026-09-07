@@ -399,13 +399,13 @@ func NewRouter(deps Deps) http.Handler {
 	pypiGroup.GET("/files/:name/*path", withPypiAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), pypiFileHandler(deps))
 
 	nugetGroup := engine.Group("/nuget")
-	nugetGroup.GET("/v3/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetIndexHandler)
+	nugetGroup.GET("/v3/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetIndexHandler(deps))
 	// :version/:filename registered before the static index.json sibling
 	// below — gin's route tree only resolves a static-vs-param conflict
 	// under the same parent correctly when the param route is inserted
 	// first (verified empirically; reversed order 404s the param route).
 	nugetGroup.GET("/v3-flatcontainer/:id/:version/:filename", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetPackageHandler(deps))
-	nugetGroup.GET("/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetVersionsHandler)
+	nugetGroup.GET("/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetVersionsHandler(deps))
 
 	// Go modules — see gomod.go's doc comment.
 	engine.GET("/go/*module", withGoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), goModHandler(deps))

@@ -94,7 +94,7 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
-	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ETag: resp.Header.Get("ETag")}, nil
+	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type"), ETag: resp.Header.Get("ETag")}, nil
 }
 
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {

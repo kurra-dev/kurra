@@ -10,6 +10,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/registry"
 	mavenreg "github.com/kurra-dev/kurra/internal/registry/maven"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -67,6 +68,44 @@ func (fakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage
 	return nil, nil
 }
 
+// fakeCredentialStore is a minimal credential.Store for asserting that a
+// migrated metadata handler attaches a configured tenant credential —
+// mirrors internal/cache's own private fakeCredentialStore (cache_test.go),
+// which can't be imported cross-package. Shared across this package's
+// *_test.go files, same as newTestContext/callHandler/withTestPrincipal
+// below.
+type fakeCredentialStore struct {
+	byKey map[[3]string]credential.Resolved
+}
+
+func newFakeCredentialStore() *fakeCredentialStore {
+	return &fakeCredentialStore{byKey: make(map[[3]string]credential.Resolved)}
+}
+
+func (s *fakeCredentialStore) set(tenantID, ecosystem, upstreamID string, resolved credential.Resolved) {
+	s.byKey[[3]string{tenantID, ecosystem, upstreamID}] = resolved
+}
+
+func (s *fakeCredentialStore) SetCredential(ctx context.Context, tenantID, ecosystem, upstreamID, scheme, username, secret string) (credential.Credential, error) {
+	panic("not used by these tests")
+}
+
+func (s *fakeCredentialStore) GetCredential(ctx context.Context, tenantID, ecosystem, upstreamID string) (credential.Resolved, error) {
+	resolved, ok := s.byKey[[3]string{tenantID, ecosystem, upstreamID}]
+	if !ok {
+		return credential.Resolved{}, credential.ErrNotFound
+	}
+	return resolved, nil
+}
+
+func (s *fakeCredentialStore) ListCredentials(ctx context.Context, tenantID string) ([]credential.Credential, error) {
+	panic("not used by these tests")
+}
+
+func (s *fakeCredentialStore) DeleteCredential(ctx context.Context, tenantID, id string) error {
+	panic("not used by these tests")
+}
+
 // newTestContext builds a *gin.Context for a direct handler-invocation test
 // — the standard pattern this package's tests use in place of gin's normal
 // engine.ServeHTTP dispatch, matching the request/recorder pair to a
@@ -105,11 +144,11 @@ func TestMavenHandler_MetadataLiveProxied(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	orig := mavenUpstream
-	mavenUpstream = upstream.URL
-	defer func() { mavenUpstream = orig }()
+	adapter := &mavenreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()}
+	reg := registry.NewManager()
+	reg.Register(adapter)
 
-	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: fakeUsageStore{}}
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}}
 	handler := mavenHandler(deps)
 
 	for i := 0; i < 2; i++ {

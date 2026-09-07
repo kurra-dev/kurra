@@ -94,7 +94,8 @@ const readHeaderTimeout = 10 * time.Second
 func main() {
 	cfg := config.Load()
 
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slogOpts := slog.HandlerOptions{AddSource: true}
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slogOpts))
 	slog.SetDefault(logger)
 
 	// ctx is canceled on SIGINT/SIGTERM — covers startup (a slow migration

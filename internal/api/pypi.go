@@ -2,7 +2,7 @@ package api
 
 import (
 	"encoding/json"
-	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -12,10 +12,11 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-const (
-	pypiIndexUpstream = "https://pypi.org"
-	pypiFilesUpstream = "https://files.pythonhosted.org"
-)
+// pypiFilesUpstream is the real upstream file CDN — rewritePypiFileURLs
+// matches simple-index file urls against it to rewrite them at kurra's
+// own /pypi/files/ route. The index host itself (pypi.org) lives on
+// internal/registry/pypi.Adapter.IndexUpstream now, not here.
+const pypiFilesUpstream = "https://files.pythonhosted.org"
 
 // withPypiAuth requires a token as the HTTP Basic password — pip's
 // user:token@host index-url syntax; pip has no native bearer support.
@@ -23,8 +24,12 @@ func withPypiAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.Hand
 	return withToken(tokens, resolver, basicPasswordToken)
 }
 
-// pypiSimpleHandler proxies PyPI's PEP 691 JSON simple-index protocol.
-// HTML-only clients (pip before 21.2) aren't supported.
+// pypiSimpleHandler proxies PyPI's PEP 691 JSON simple-index protocol
+// through cache.Gateway.FetchMetadataLive — credentialed, rate-limited
+// against the same per-upstream budget as a file download, coalesced, and
+// reputation-checked, same as every other ecosystem's metadata path (see
+// the gateway standardisation plan). HTML-only clients (pip
+// before 21.2) aren't supported.
 //
 // @Summary		PyPI simple index
 // @Description	Live-proxies PyPI's PEP 691 JSON simple-index document for name, with
@@ -40,29 +45,27 @@ func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		name := c.Param("name")
 
-		req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, pypiIndexUpstream+"/simple/"+name+"/", nil)
-		if err != nil {
-			c.String(http.StatusInternalServerError, "bad upstream request")
+		principal := PrincipalFrom(c)
+		art := registry.Artifact{Ecosystem: "pypi", Name: name}
+		if !checkReputationGate(c, deps, principal, art) {
 			return
 		}
-		req.Header.Set("Accept", "application/vnd.pypi.simple.v1+json")
 
-		resp, err := http.DefaultClient.Do(req)
+		adapter, ok := deps.Registry.Adapter("pypi")
+		if !ok {
+			c.String(http.StatusNotFound, "unknown ecosystem")
+			return
+		}
+
+		statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
 		if err != nil {
+			slog.WarnContext(c.Request.Context(), "pypi simple-index fetch failed", "name", name, "err", err)
 			c.String(http.StatusBadGateway, "upstream unavailable")
 			return
 		}
-		defer resp.Body.Close()
 
-		if resp.StatusCode != http.StatusOK {
-			c.AbortWithStatus(resp.StatusCode)
-			io.Copy(c.Writer, resp.Body)
-			return
-		}
-
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			c.String(http.StatusBadGateway, "upstream read failed")
+		if statusCode != http.StatusOK {
+			c.Data(statusCode, contentType, body)
 			return
 		}
 

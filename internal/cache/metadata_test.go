@@ -92,7 +92,7 @@ func TestGatewayFetchMetadataLive_NonMetadataAdapterErrors(t *testing.T) {
 	adapter := &fakeAdapter{name: "npm", body: "x"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad"}
 
-	_, _, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)
+	_, _, _, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)
 	if err == nil {
 		t.Fatal("expected an error for an adapter that doesn't implement MetadataAdapter")
 	}
@@ -107,7 +107,7 @@ func TestGatewayFetchMetadataLive_UsesConfiguredCredential(t *testing.T) {
 	adapter := &fakeMetadataAdapter{fakeAdapter: fakeAdapter{name: "npm", body: `{"name":"left-pad"}`}}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad"}
 
-	statusCode, body, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)
+	statusCode, body, _, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)
 	if err != nil {
 		t.Fatalf("FetchMetadataLive: %v", err)
 	}
@@ -124,7 +124,7 @@ func TestGatewayFetchMetadataLive_NoCredentialConfiguredFallsBackToAnonymous(t *
 	adapter := &fakeMetadataAdapter{fakeAdapter: fakeAdapter{name: "npm", body: `{}`}}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad"}
 
-	if _, _, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter); err != nil {
+	if _, _, _, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter); err != nil {
 		t.Fatalf("FetchMetadataLive: %v", err)
 	}
 	if adapter.lastCredential != nil {
@@ -146,7 +146,7 @@ func TestGatewayFetchMetadataLive_ConditionalRequest_ReusesCachedBodyOn304(t *te
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad"}
 	principal := auth.Principal{TenantID: "t1"}
 
-	statusCode, body, err := gw.FetchMetadataLive(context.Background(), principal, art, adapter)
+	statusCode, body, _, err := gw.FetchMetadataLive(context.Background(), principal, art, adapter)
 	if err != nil {
 		t.Fatalf("first fetch: %v", err)
 	}
@@ -157,7 +157,7 @@ func TestGatewayFetchMetadataLive_ConditionalRequest_ReusesCachedBodyOn304(t *te
 		t.Fatalf("first fetch should have been unconditional, sent If-None-Match %q", adapter.lastETag)
 	}
 
-	statusCode, body, err = gw.FetchMetadataLive(context.Background(), principal, art, adapter)
+	statusCode, body, _, err = gw.FetchMetadataLive(context.Background(), principal, art, adapter)
 	if err != nil {
 		t.Fatalf("second fetch: %v", err)
 	}
@@ -175,6 +175,38 @@ func TestGatewayFetchMetadataLive_ConditionalRequest_ReusesCachedBodyOn304(t *te
 	}
 }
 
+// TestGatewayFetchMetadataLive_ContentTypePassedThroughAndCachedOn304
+// checks that adapter's reported Content-Type is relayed on a fresh fetch
+// and survives a 304 revalidation via the cached entry — Maven/Cargo/the
+// Go proxy relay whatever upstream actually sent (see MetadataResult's
+// doc comment), so this can't be silently dropped the way npm/PyPI's
+// hardcoded, caller-known content type would tolerate.
+func TestGatewayFetchMetadataLive_ContentTypePassedThroughAndCachedOn304(t *testing.T) {
+	gw := newTestGatewayForMetadata(t)
+	adapter := &fakeMetadataAdapter{fakeAdapter: fakeAdapter{name: "maven"}}
+	adapter.enqueue(registry.MetadataResult{StatusCode: http.StatusOK, Body: []byte("<metadata/>"), ContentType: "text/xml", ETag: `"v1"`})
+	adapter.enqueue(registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true})
+
+	art := registry.Artifact{Ecosystem: "maven", Path: "com/example/lib/maven-metadata.xml"}
+	principal := auth.Principal{TenantID: "t1"}
+
+	_, _, contentType, err := gw.FetchMetadataLive(context.Background(), principal, art, adapter)
+	if err != nil {
+		t.Fatalf("first fetch: %v", err)
+	}
+	if contentType != "text/xml" {
+		t.Fatalf("first fetch: contentType = %q, want text/xml", contentType)
+	}
+
+	_, _, contentType, err = gw.FetchMetadataLive(context.Background(), principal, art, adapter)
+	if err != nil {
+		t.Fatalf("second fetch: %v", err)
+	}
+	if contentType != "text/xml" {
+		t.Fatalf("second fetch (304): contentType = %q, want the cached text/xml", contentType)
+	}
+}
+
 // TestGatewayFetchMetadataLive_NonOKNotCached checks that a non-200
 // response never gets cached as if it were a real document — a later
 // request must retry unconditionally, not send If-None-Match for an
@@ -187,7 +219,7 @@ func TestGatewayFetchMetadataLive_NonOKNotCached(t *testing.T) {
 	art := registry.Artifact{Ecosystem: "npm", Name: "does-not-exist"}
 	principal := auth.Principal{TenantID: "t1"}
 
-	statusCode, body, err := gw.FetchMetadataLive(context.Background(), principal, art, adapter)
+	statusCode, body, _, err := gw.FetchMetadataLive(context.Background(), principal, art, adapter)
 	if err != nil {
 		t.Fatalf("FetchMetadataLive: %v", err)
 	}
@@ -195,7 +227,7 @@ func TestGatewayFetchMetadataLive_NonOKNotCached(t *testing.T) {
 		t.Fatalf("unexpected result: %d %q", statusCode, body)
 	}
 
-	if _, _, err := gw.FetchMetadataLive(context.Background(), principal, art, adapter); err != nil {
+	if _, _, _, err := gw.FetchMetadataLive(context.Background(), principal, art, adapter); err != nil {
 		t.Fatalf("second FetchMetadataLive: %v", err)
 	}
 	if adapter.lastETag != "" {
@@ -219,7 +251,7 @@ func TestGatewayFetchMetadataLive_TenantsDoNotShareCacheOrCredential(t *testing.
 
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad"}
 
-	_, body1, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)
+	_, body1, _, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)
 	if err != nil {
 		t.Fatalf("t1 fetch: %v", err)
 	}
@@ -230,7 +262,7 @@ func TestGatewayFetchMetadataLive_TenantsDoNotShareCacheOrCredential(t *testing.
 	// t2 has no configured credential and no cached ETag for this
 	// package, even though t1 just fetched it — must fetch anonymously
 	// and unconditionally, not inherit t1's state.
-	_, body2, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t2"}, art, adapter)
+	_, body2, _, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t2"}, art, adapter)
 	if err != nil {
 		t.Fatalf("t2 fetch: %v", err)
 	}
@@ -267,7 +299,7 @@ func TestGatewayFetchMetadataLive_CoalescesConcurrentCalls(t *testing.T) {
 	for i := range callers {
 		go func(i int) {
 			defer wg.Done()
-			statusCode, body, err := gw.FetchMetadataLive(context.Background(), principal, art, adapter)
+			statusCode, body, _, err := gw.FetchMetadataLive(context.Background(), principal, art, adapter)
 			results[i].statusCode = statusCode
 			results[i].body = string(body)
 			results[i].err = err
@@ -314,7 +346,7 @@ func TestGatewayFetchMetadataLive_RateLimitsUpstream(t *testing.T) {
 
 	start := time.Now()
 	art1 := registry.Artifact{Ecosystem: "npm", Name: "pkg-a"}
-	if _, _, err := gw.FetchMetadataLive(context.Background(), principal, art1, adapter); err != nil {
+	if _, _, _, err := gw.FetchMetadataLive(context.Background(), principal, art1, adapter); err != nil {
 		t.Fatalf("fetch 1: %v", err)
 	}
 	if elapsed := time.Since(start); elapsed > 30*time.Millisecond {
@@ -322,7 +354,7 @@ func TestGatewayFetchMetadataLive_RateLimitsUpstream(t *testing.T) {
 	}
 
 	art2 := registry.Artifact{Ecosystem: "npm", Name: "pkg-b"}
-	if _, _, err := gw.FetchMetadataLive(context.Background(), principal, art2, adapter); err != nil {
+	if _, _, _, err := gw.FetchMetadataLive(context.Background(), principal, art2, adapter); err != nil {
 		t.Fatalf("fetch 2: %v", err)
 	}
 	if elapsed := time.Since(start); elapsed < 60*time.Millisecond {

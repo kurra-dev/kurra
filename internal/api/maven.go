@@ -1,7 +1,7 @@
 package api
 
 import (
-	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -10,10 +10,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
-
-// mavenUpstream is Maven Central's repository root. Var, not const, so
-// tests can point it at a fake server.
-var mavenUpstream = "https://repo1.maven.org/maven2"
 
 // withMavenAuth requires a token as the HTTP Basic password — the
 // ~/.m2/settings.xml <server><username>/<password> convention that
@@ -79,7 +75,7 @@ func mavenHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if mavenIsMetadataPath(path) {
-			mavenProxyMetadata(c, path)
+			mavenProxyMetadata(c, deps, path)
 			return
 		}
 
@@ -99,24 +95,30 @@ func mavenHandler(deps Deps) gin.HandlerFunc {
 }
 
 // mavenProxyMetadata live-proxies maven-metadata.xml (and its checksums)
-// with no caching — see mavenIsMetadataPath.
-func mavenProxyMetadata(c *gin.Context, path string) {
-	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, mavenUpstream+"/"+path, nil)
-	if err != nil {
-		c.String(http.StatusInternalServerError, "bad upstream request")
+// through cache.Gateway.FetchMetadataLive — credentialed, rate-limited
+// against the same per-upstream budget as a jar/pom download, coalesced,
+// and reputation-checked, same as every other ecosystem's metadata path
+// (see the gateway standardisation plan) — with no caching,
+// see mavenIsMetadataPath.
+func mavenProxyMetadata(c *gin.Context, deps Deps, path string) {
+	principal := PrincipalFrom(c)
+	art := registry.Artifact{Ecosystem: "maven", Path: path}
+	if !checkReputationGate(c, deps, principal, art) {
 		return
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	adapter, ok := deps.Registry.Adapter("maven")
+	if !ok {
+		c.String(http.StatusNotFound, "unknown ecosystem")
+		return
+	}
+
+	statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
 	if err != nil {
+		slog.WarnContext(c.Request.Context(), "maven metadata fetch failed", "path", path, "err", err)
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
-	defer resp.Body.Close()
 
-	if ct := resp.Header.Get("Content-Type"); ct != "" {
-		c.Header("Content-Type", ct)
-	}
-	c.AbortWithStatus(resp.StatusCode)
-	io.Copy(c.Writer, resp.Body)
+	c.Data(statusCode, contentType, body)
 }

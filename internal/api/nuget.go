@@ -2,7 +2,7 @@ package api
 
 import (
 	"encoding/json"
-	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -12,19 +12,23 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-const (
-	nugetIndexUpstream         = "https://api.nuget.org/v3/index.json"
-	nugetFlatContainerUpstream = "https://api.nuget.org/v3-flatcontainer"
-)
-
 // withNugetAuth requires a bearer token — how `dotnet`/`nuget` clients send
 // an API key via the Authorization header.
 func withNugetAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
 	return withToken(tokens, resolver, bearerToken)
 }
 
-// nugetIndexHandler proxies NuGet's v3 service index, rewriting only the
-// PackageBaseAddress resource to point at kurra.
+// nugetIndexHandler proxies NuGet's v3 service index through
+// cache.Gateway.FetchMetadataLive — credentialed, rate-limited, and
+// coalesced like every other ecosystem's metadata path (see
+// the gateway standardisation plan) — rewriting only the
+// PackageBaseAddress resource to point at kurra. The service index is one
+// fixed, tenant-global document with no package identity, unlike every
+// other live-proxied route in this file — built as a registry.Artifact
+// with an empty Name, the convention internal/registry/nuget.Adapter's
+// FetchMetadata documents. checkReputationGate is deliberately not
+// called here (unlike nugetVersionsHandler): there's no package name to
+// check a verdict against.
 //
 // @Summary		NuGet v3 service index
 // @Description	Live-proxies api.nuget.org's v3 service index, with the
@@ -35,49 +39,58 @@ func withNugetAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.Han
 // @Success		200	{object}	object	"NuGet v3 service index JSON document"
 // @Failure		502	{string}	string	"upstream unavailable"
 // @Router			/nuget/v3/index.json [get]
-func nugetIndexHandler(c *gin.Context) {
-	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, nugetIndexUpstream, nil)
-	if err != nil {
-		c.String(http.StatusInternalServerError, "bad upstream request")
-		return
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		c.String(http.StatusBadGateway, "upstream unavailable")
-		return
-	}
-	defer resp.Body.Close()
+func nugetIndexHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		principal := PrincipalFrom(c)
+		art := registry.Artifact{Ecosystem: "nuget", Path: "v3/index.json"}
 
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		c.String(http.StatusBadGateway, "upstream read failed")
-		return
-	}
+		adapter, ok := deps.Registry.Adapter("nuget")
+		if !ok {
+			c.String(http.StatusNotFound, "unknown ecosystem")
+			return
+		}
 
-	var doc map[string]any
-	if err := json.Unmarshal(body, &doc); err == nil {
-		if resources, ok := doc["resources"].([]any); ok {
-			base := SelfBaseURL(c) + "/nuget/v3-flatcontainer/"
-			for _, res := range resources {
-				entry, ok := res.(map[string]any)
-				if !ok {
-					continue
-				}
-				if t, _ := entry["@type"].(string); strings.HasPrefix(t, "PackageBaseAddress/") {
-					entry["@id"] = base
+		statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
+		if err != nil {
+			slog.WarnContext(c.Request.Context(), "nuget service-index fetch failed", "err", err)
+			c.String(http.StatusBadGateway, "upstream unavailable")
+			return
+		}
+
+		if statusCode != http.StatusOK {
+			c.Data(statusCode, contentType, body)
+			return
+		}
+
+		var doc map[string]any
+		if err := json.Unmarshal(body, &doc); err == nil {
+			if resources, ok := doc["resources"].([]any); ok {
+				base := SelfBaseURL(c) + "/nuget/v3-flatcontainer/"
+				for _, res := range resources {
+					entry, ok := res.(map[string]any)
+					if !ok {
+						continue
+					}
+					if t, _ := entry["@type"].(string); strings.HasPrefix(t, "PackageBaseAddress/") {
+						entry["@id"] = base
+					}
 				}
 			}
+			if rewritten, err := json.Marshal(doc); err == nil {
+				body = rewritten
+			}
 		}
-		if rewritten, err := json.Marshal(doc); err == nil {
-			body = rewritten
-		}
-	}
 
-	c.Data(http.StatusOK, "application/json", body)
+		c.Data(http.StatusOK, "application/json", body)
+	}
 }
 
-// nugetVersionsHandler proxies the flat-container version list, which
-// contains no URLs to rewrite.
+// nugetVersionsHandler proxies the flat-container version list through
+// cache.Gateway.FetchMetadataLive — credentialed, rate-limited against the
+// same per-upstream budget as a .nupkg download, coalesced, and
+// reputation-checked, same as every other ecosystem's metadata path (see
+// the gateway standardisation plan). Contains no URLs to
+// rewrite.
 //
 // @Summary		NuGet package version list
 // @Description	Live-proxies the flat-container version list for id (lowercased).
@@ -87,24 +100,34 @@ func nugetIndexHandler(c *gin.Context) {
 // @Success		200	{object}	object	"NuGet flat-container version list JSON document"
 // @Failure		502	{string}	string	"upstream unavailable"
 // @Router			/nuget/v3-flatcontainer/{id}/index.json [get]
-func nugetVersionsHandler(c *gin.Context) {
-	id := strings.ToLower(c.Param("id"))
+func nugetVersionsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := strings.ToLower(c.Param("id"))
 
-	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, nugetFlatContainerUpstream+"/"+id+"/index.json", nil)
-	if err != nil {
-		c.String(http.StatusInternalServerError, "bad upstream request")
-		return
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		c.String(http.StatusBadGateway, "upstream unavailable")
-		return
-	}
-	defer resp.Body.Close()
+		principal := PrincipalFrom(c)
+		art := registry.Artifact{Ecosystem: "nuget", Name: id}
+		if !checkReputationGate(c, deps, principal, art) {
+			return
+		}
 
-	c.Header("Content-Type", "application/json")
-	c.AbortWithStatus(resp.StatusCode)
-	io.Copy(c.Writer, resp.Body)
+		adapter, ok := deps.Registry.Adapter("nuget")
+		if !ok {
+			c.String(http.StatusNotFound, "unknown ecosystem")
+			return
+		}
+
+		statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
+		if err != nil {
+			slog.WarnContext(c.Request.Context(), "nuget version-list fetch failed", "id", id, "err", err)
+			c.String(http.StatusBadGateway, "upstream unavailable")
+			return
+		}
+
+		if contentType == "" {
+			contentType = "application/json"
+		}
+		c.Data(statusCode, contentType, body)
+	}
 }
 
 // nugetPackageHandler serves a .nupkg file through the cache. NuGet
