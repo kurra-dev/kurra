@@ -6,6 +6,7 @@
 /deploy/dev-license/
 /.env
 /vendor/
+coverage.out
 
 # tests/ fixture artifacts — installed by hand while manually validating
 # the cache, not part of the repo.

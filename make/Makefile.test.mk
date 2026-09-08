@@ -16,3 +16,15 @@ test-s3: ## Run S3-backed storage tests against dev-minio (requires `make dev-mi
 	KURRA_TEST_S3_ACCESS_KEY_ID="$(DEV_S3_ACCESS_KEY_ID)" \
 	KURRA_TEST_S3_SECRET_ACCESS_KEY="$(DEV_S3_SECRET_ACCESS_KEY)" \
 	go test ./internal/storage/s3/...
+
+.PHONY: coverage
+coverage: ## Generate code coverage
+	go test -v -race -coverprofile=coverage.out -covermode=atomic ./...
+	go tool cover -func=coverage.out
+
+.PHONY: coverage-report
+coverage-report: ## Generate code coverage and show report
+	@if [ ! -f coverage.out ]; then \
+		$(MAKE) coverage; \
+	fi
+	go tool cover -html=coverage.out
