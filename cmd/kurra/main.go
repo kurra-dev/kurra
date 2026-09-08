@@ -353,7 +353,7 @@ func main() {
 	orgAccessChecker, extendOrgAccessRoutes := newOrgAccessChecker(database, entitlementChecker)
 	upstreamAccessChecker, extendUpstreamAccessRoutes := newUpstreamAccessChecker(database, entitlementChecker)
 
-	// Manual artifact block/quarantine overrides ("blacklist"/"isolate")
+	// Manual artifact block/quarantine overrides ("denylist"/"isolate")
 	// are an enterprise-only capability — nil in the OSS build, same
 	// degrade-gracefully posture as the two checkers above. Wired into
 	// gateway.Blocklist below (must run before deps.Blocklist is set

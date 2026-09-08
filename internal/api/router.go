@@ -160,7 +160,7 @@ type Deps struct {
 	TerraformAttestations terraform.AttestationReader
 
 	// Blocklist optionally reports an artifact's current manual
-	// governance status (blacklist/isolate) on the detail response — see
+	// governance status (denylist/isolate) on the detail response — see
 	// cache.BlocklistChecker's doc. nil (the OSS default) means every
 	// artifact reports "allow": the same Gateway.Blocklist instance
 	// cmd/kurra wires into the fetch path, reused here for read-only
@@ -563,7 +563,7 @@ func NewRouter(deps Deps) http.Handler {
 	// URL for it. All four are fixed literal segments with
 	// ecosystem/name/version/path as query parameters, not dynamic path
 	// segments — see lookupArtifactHandler's doc comment. Enterprise
-	// governance (blacklist/isolate) admin routes are registered via
+	// governance (denylist/isolate) admin routes are registered via
 	// ExtendRoutes below, not here.
 	tenants.GET("/artifacts", RequireAdminPermission(rbac.PermissionArtifactsRead), listArtifactsHandler(deps))
 	tenants.GET("/artifacts/versions", RequireAdminPermission(rbac.PermissionArtifactsRead), listArtifactVersionsHandler(deps))

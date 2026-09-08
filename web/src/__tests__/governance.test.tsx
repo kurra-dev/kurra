@@ -104,7 +104,7 @@ describe("Governance", () => {
     expect(screen.getByText("Escalate")).toBeInTheDocument();
   });
 
-  it("switches to the Blacklisted tab", async () => {
+  it("switches to the Denylisted tab", async () => {
     stubFetch({
       max_tenants: 0,
       max_upstreams: 0,
@@ -118,13 +118,13 @@ describe("Governance", () => {
       expect(screen.getByText("left-pad")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("tab", { name: /Blacklisted/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Denylisted/ }));
 
     await waitFor(() => {
       expect(screen.getByText("evil-pkg")).toBeInTheDocument();
     });
     expect(screen.queryByText("left-pad")).not.toBeInTheDocument();
-    // Blacklisted rows have no Escalate action — Block is already permanent.
+    // Denylisted rows have no Escalate action — Block is already permanent.
     expect(screen.queryByText("Escalate")).not.toBeInTheDocument();
   });
 
@@ -165,7 +165,7 @@ describe("Governance", () => {
 
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith(
-        "left-pad escalated to blacklist",
+        "left-pad escalated to denylist",
       );
     });
     const postCall = (fetch as ReturnType<typeof vi.fn>).mock.calls.find(

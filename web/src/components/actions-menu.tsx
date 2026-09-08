@@ -30,9 +30,9 @@ function MenuTag({ children, enterprise }: { children: React.ReactNode; enterpri
 // Download button. Download is the only item with a real backend route
 // today; Scan now/Archive are disabled placeholders (no trigger route
 // exists — see the product scope doc's Phase 2/3 scope) and Isolate…/
-// Blacklist… don't act on click themselves, they hand off to the
+// Denylist… don't act on click themselves, they hand off to the
 // Governance card's own quarantine/block buttons via onIsolate/
-// onBlacklist (a reason is required, so there's nothing sensible to do
+// onDenylist (a reason is required, so there's nothing sensible to do
 // instantly from here — see ActionsMenu.dc.html's key).
 export function ActionsMenu({
   onDownload,
@@ -40,14 +40,14 @@ export function ActionsMenu({
   downloadDisabled,
   downloadTitle,
   onIsolate,
-  onBlacklist,
+  onDenylist,
 }: {
   onDownload: () => void;
   downloadPending?: boolean;
   downloadDisabled?: boolean;
   downloadTitle?: string;
   onIsolate: () => void;
-  onBlacklist: () => void;
+  onDenylist: () => void;
 }) {
   return (
     <DropdownMenu>
@@ -82,9 +82,9 @@ export function ActionsMenu({
           Isolate…
           <MenuTag enterprise>Enterprise</MenuTag>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onBlacklist} className="text-danger [&_svg]:text-danger">
+        <DropdownMenuItem onSelect={onDenylist} className="text-danger [&_svg]:text-danger">
           <Ban aria-hidden="true" />
-          Blacklist…
+          Denylist…
           <MenuTag enterprise>Enterprise</MenuTag>
         </DropdownMenuItem>
       </DropdownMenuContent>

@@ -1081,10 +1081,10 @@ export function PackageDetail({
     downloadRow(selected.version, selected.path);
   }
 
-  // focusGovernance is what the Actions menu's Isolate…/Blacklist… items
+  // focusGovernance is what the Actions menu's Isolate…/Denylist… items
   // do on click — see ActionsMenu.dc.html's key: neither acts instantly
   // (a reason is required), so both just bring the Governance card's own
-  // Blacklist/Isolate buttons into view and focus its reason field.
+  // Denylist/Isolate buttons into view and focus its reason field.
   function focusGovernance() {
     document.getElementById("governance-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
     document.getElementById("governance-reason")?.focus();
@@ -1096,7 +1096,7 @@ export function PackageDetail({
       { ecosystem: params.ecosystem, name: params.name, version: selected.version, decision, reason },
       {
         onSuccess: () => {
-          toast.success(decision === "block" ? "Artifact blacklisted" : "Artifact isolated");
+          toast.success(decision === "block" ? "Artifact denylisted" : "Artifact isolated");
           setReason("");
         },
         onError: (err) => toast.error(`Couldn't update governance: ${(err as Error).message}`),
@@ -1323,7 +1323,7 @@ export function PackageDetail({
               downloadDisabled={downloadArtifact.isPending || !a}
               downloadTitle={!a ? "This image was pulled by tag and was never stored — nothing to download." : undefined}
               onIsolate={focusGovernance}
-              onBlacklist={focusGovernance}
+              onDenylist={focusGovernance}
             />
             <Badge>{displayEcosystem}</Badge>
           </div>
@@ -1892,7 +1892,7 @@ export function PackageDetail({
         <div id="governance-panel" className="mt-4">
           <EnterprisePanel
             title="Governance"
-            description="Blacklist or isolate this artifact to stop it being served further."
+            description="Denylist or isolate this artifact to stop it being served further."
             unlocked={entitlements.data?.artifact_governance}
             loading={entitlements.isLoading}
             upsell="Upgrade to block or quarantine individual artifacts."
@@ -1928,7 +1928,7 @@ export function PackageDetail({
                   disabled={setOverride.isPending}
                   onClick={() => applyDecision("block")}
                 >
-                  Blacklist
+                  Denylist
                 </Button>
                 <Button
                   variant="outline"
@@ -1942,8 +1942,8 @@ export function PackageDetail({
             ) : (
               <div className="mt-3 flex flex-wrap gap-2">
                 {/* Isolated stays reversible/reviewable — Escalate turns a
-                    pending quarantine into a permanent blacklist once
-                    review confirms it's bad. A blacklisted artifact only
+                    pending quarantine into a permanent denylist once
+                    review confirms it's bad. A denylisted artifact only
                     ever offers Clear (undoing a mistaken call), since
                     Block is already the permanent decision. See
                     screens/governance.tsx, the tenant-wide version of
@@ -1967,14 +1967,14 @@ export function PackageDetail({
                           reason: a.governance.reasons?.join("; ") ?? "",
                         },
                         {
-                          onSuccess: () => toast.success("Artifact escalated to blacklist"),
+                          onSuccess: () => toast.success("Artifact escalated to denylist"),
                           onError: (err) =>
                             toast.error(`Couldn't escalate: ${(err as Error).message}`),
                         },
                       )
                     }
                   >
-                    Escalate to blacklist
+                    Escalate to denylist
                   </Button>
                 )}
                 <ConfirmDeleteDialog
@@ -2008,7 +2008,7 @@ export function PackageDetail({
           unreviewed heuristic guess with no persisted row and no
           override endpoint (see
           the reputation verdict plan), so
-          there's nothing here to Blacklist/Isolate/Clear the way
+          there's nothing here to Denylist/Isolate/Clear the way
           Governance's own stored decision has. Absent entirely (not
           just empty) for a caller without governance:read — see
           lookupArtifactHandler — so no separate permission check is

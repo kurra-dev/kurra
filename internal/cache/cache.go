@@ -91,7 +91,7 @@ func (e *ErrReputationBlocked) Error() string {
 }
 
 // BlocklistChecker resolves a manual admin override for an artifact — the
-// enterprise-only "blacklist"/"isolate" governance capability (see
+// enterprise-only "denylist"/"isolate" governance capability (see
 // the architecture doc's "Extending kurra" section). Distinct from the
 // Scanner+Policy gate: that pair evaluates a scan report and is nil by
 // default because no scanner ships with kurra yet, while this is a
@@ -223,7 +223,7 @@ type Gateway struct {
 	Policy  policy.Evaluator
 
 	// Blocklist optionally overrides Scanner/Policy's verdict with a
-	// manually-set one (an admin's blacklist/isolate action — see
+	// manually-set one (an admin's denylist/isolate action — see
 	// BlocklistChecker's doc). Nil by default, meaning no override is
 	// possible — an enterprise-only capability, unlike Scanner/Policy
 	// this is checked unconditionally, on both a miss (populate) and a

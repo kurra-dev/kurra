@@ -38,14 +38,14 @@ vi.mock("@/components/actions-menu", () => ({
     downloadDisabled,
     downloadTitle,
     onIsolate,
-    onBlacklist,
+    onDenylist,
   }: {
     onDownload: () => void;
     downloadPending?: boolean;
     downloadDisabled?: boolean;
     downloadTitle?: string;
     onIsolate: () => void;
-    onBlacklist: () => void;
+    onDenylist: () => void;
   }) => (
     <div>
       <button type="button" onClick={onDownload} disabled={downloadDisabled} title={downloadTitle}>
@@ -54,8 +54,8 @@ vi.mock("@/components/actions-menu", () => ({
       <button type="button" onClick={onIsolate}>
         Isolate…
       </button>
-      <button type="button" onClick={onBlacklist}>
-        Blacklist…
+      <button type="button" onClick={onDenylist}>
+        Denylist…
       </button>
     </div>
   ),
@@ -189,32 +189,32 @@ describe("PackageDetail", () => {
     await waitFor(() => {
       expect(screen.getByText(/Enterprise feature\./)).toBeInTheDocument();
     });
-    expect(screen.queryByText("Blacklist")).not.toBeInTheDocument();
+    expect(screen.queryByText("Denylist")).not.toBeInTheDocument();
   });
 
-  it("shows Blacklist/Isolate actions when licensed and the artifact is currently allowed", async () => {
+  it("shows Denylist/Isolate actions when licensed and the artifact is currently allowed", async () => {
     stubFetch({ max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true });
 
     renderWithProviders(<PackageDetail params={params} />);
 
     await waitFor(() => {
-      expect(screen.getByText("Blacklist")).toBeInTheDocument();
+      expect(screen.getByText("Denylist")).toBeInTheDocument();
     });
     expect(screen.getByText("Isolate")).toBeInTheDocument();
   });
 
-  // The Actions menu's Isolate…/Blacklist… items don't act instantly (a
+  // The Actions menu's Isolate…/Denylist… items don't act instantly (a
   // reason is required) — they scroll to and focus the Governance card's
-  // own reason field, the same field its own Blacklist/Isolate buttons
+  // own reason field, the same field its own Denylist/Isolate buttons
   // use. See ActionsMenu.dc.html's key.
-  it("Isolate…/Blacklist… focus the governance reason field instead of acting instantly", async () => {
+  it("Isolate…/Denylist… focus the governance reason field instead of acting instantly", async () => {
     stubFetch({ max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true });
     const scrollIntoViewSpy = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoViewSpy;
 
     renderWithProviders(<PackageDetail params={params} />);
     await waitFor(() => {
-      expect(screen.getByText("Blacklist")).toBeInTheDocument();
+      expect(screen.getByText("Denylist")).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole("button", { name: /isolate…/i }));
@@ -236,10 +236,10 @@ describe("PackageDetail", () => {
     });
     expect(screen.getByText(/known malicious/)).toBeInTheDocument();
     // Block is already the permanent decision — no Escalate action for it.
-    expect(screen.queryByText("Escalate to blacklist")).not.toBeInTheDocument();
+    expect(screen.queryByText("Escalate to denylist")).not.toBeInTheDocument();
   });
 
-  it("shows an Escalate to blacklist action, alongside Clear override, when the artifact is quarantined", async () => {
+  it("shows an Escalate to denylist action, alongside Clear override, when the artifact is quarantined", async () => {
     stubFetch(
       { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true },
       { artifact: { ...artifactBody, governance: { decision: "quarantine", reasons: ["flagged for review"] } } },
@@ -248,12 +248,12 @@ describe("PackageDetail", () => {
     renderWithProviders(<PackageDetail params={params} />);
 
     await waitFor(() => {
-      expect(screen.getByText("Escalate to blacklist")).toBeInTheDocument();
+      expect(screen.getByText("Escalate to denylist")).toBeInTheDocument();
     });
     expect(screen.getByText("Clear override")).toBeInTheDocument();
   });
 
-  it("Escalate to blacklist re-sets the override to block, carrying the existing reason forward", async () => {
+  it("Escalate to denylist re-sets the override to block, carrying the existing reason forward", async () => {
     stubFetch(
       { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true },
       { artifact: { ...artifactBody, governance: { decision: "quarantine", reasons: ["flagged for review"] } } },
@@ -261,13 +261,13 @@ describe("PackageDetail", () => {
 
     renderWithProviders(<PackageDetail params={params} />);
     await waitFor(() => {
-      expect(screen.getByText("Escalate to blacklist")).toBeInTheDocument();
+      expect(screen.getByText("Escalate to denylist")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByText("Escalate to blacklist"));
+    fireEvent.click(screen.getByText("Escalate to denylist"));
 
     await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith("Artifact escalated to blacklist");
+      expect(toast.success).toHaveBeenCalledWith("Artifact escalated to denylist");
     });
     const postCall = (fetch as ReturnType<typeof vi.fn>).mock.calls.find(
       (call) => (call[1] as RequestInit | undefined)?.method === "POST",
@@ -929,9 +929,9 @@ describe("PackageDetail", () => {
                 ? manifestEntries
                 : url.includes("/oci-images/history")
                   ? (() => {
-                      requestedConfigDigest = new URL(url, "http://test").searchParams.get("config_digest");
-                      return historyEntries;
-                    })()
+                    requestedConfigDigest = new URL(url, "http://test").searchParams.get("config_digest");
+                    return historyEntries;
+                  })()
                   : dockerArtifact;
           return Promise.resolve(
             new Response(JSON.stringify(body), {
@@ -1073,9 +1073,9 @@ describe("PackageDetail", () => {
                 ? manifestEntries
                 : url.includes("/oci-images/chart-metadata")
                   ? (() => {
-                      requestedConfigDigest = new URL(url, "http://test").searchParams.get("config_digest");
-                      return chartMetadata;
-                    })()
+                    requestedConfigDigest = new URL(url, "http://test").searchParams.get("config_digest");
+                    return chartMetadata;
+                  })()
                   : helmArtifact;
           return Promise.resolve(
             new Response(JSON.stringify(body), {
@@ -1204,12 +1204,12 @@ describe("PackageDetail", () => {
             : url.includes("/artifacts/versions")
               ? pypiVersionsBody
               : {
-                  ...artifactBody,
-                  ecosystem: "pypi",
-                  name: "numpy",
-                  version: "",
-                  path: new URL(url, "http://localhost").searchParams.get("path"),
-                };
+                ...artifactBody,
+                ecosystem: "pypi",
+                name: "numpy",
+                version: "",
+                path: new URL(url, "http://localhost").searchParams.get("path"),
+              };
           return Promise.resolve(
             new Response(JSON.stringify(body), {
               status: 200,

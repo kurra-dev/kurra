@@ -441,7 +441,7 @@ export interface ChartMetadata {
 }
 
 // --- Enterprise-only: artifactgovernance.Override (overrideResponse) ---
-// Manual "blacklist"/"isolate" admin overrides — see EnterprisePanel's
+// Manual "denylist"/"isolate" admin overrides — see EnterprisePanel's
 // doc on OrgMembership/SSOConnection above for the same posture: this
 // route only exists on a licensed enterprise build.
 

@@ -397,7 +397,7 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 		// a tenant with more than one OCI upstream configured.
 		art := registry.Artifact{Ecosystem: ecosystem, Name: name, Version: version, Path: path, UpstreamID: rec.UpstreamID}
 
-		// A blacklisted/isolated artifact must not be downloadable through
+		// A denylisted/isolated artifact must not be downloadable through
 		// the console either — PresignGet itself carries no governance
 		// check (it's a direct-to-storage read, same posture as
 		// GetDirect/ExistsDirect), so this is the only place a manual
@@ -413,7 +413,7 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			if verdict.Decision != policy.Allow {
-				reason := "this artifact has been isolated or blacklisted"
+				reason := "this artifact has been isolated or denylisted"
 				if len(verdict.Reasons) > 0 {
 					reason = strings.Join(verdict.Reasons, "; ")
 				}

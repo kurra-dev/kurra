@@ -28,14 +28,14 @@ import {
 } from "@/components/ui/table";
 
 // Isolate stays reversible/reviewable (Release, or Escalate once review
-// confirms it's bad); Blacklist is already the permanent decision, so it
-// only ever offers Release (undoing a mistaken blacklist) — see the
+// confirms it's bad); Denylist is already the permanent decision, so it
+// only ever offers Release (undoing a mistaken denylist) — see the
 // product discussion this screen implements: enforcement itself doesn't
 // distinguish the two (cache.go's gate/checkBlocklist), only this queue
 // does, by giving Isolate somewhere to be reviewed from.
 const TABS: { value: GovernanceDecision; label: string }[] = [
   { value: "quarantine", label: "Isolated" },
-  { value: "block", label: "Blacklisted" },
+  { value: "block", label: "Denylisted" },
 ];
 
 export function Governance() {
@@ -70,7 +70,7 @@ export function Governance() {
         reason: o.reason,
       },
       {
-        onSuccess: () => toast.success(`${o.name} escalated to blacklist`),
+        onSuccess: () => toast.success(`${o.name} escalated to denylist`),
         onError: (err) =>
           toast.error(`Couldn't escalate ${o.name}: ${(err as Error).message}`),
       },
@@ -81,15 +81,15 @@ export function Governance() {
     <div>
       <PageHeader
         title="Governance"
-        subtitle="Artifacts manually isolated or blacklisted across this tenant."
+        subtitle="Artifacts manually isolated or denylisted across this tenant."
       />
 
       <EnterprisePanel
         title="Manual overrides"
-        description="Review isolated artifacts, release them back to allow, or escalate to a permanent blacklist."
+        description="Review isolated artifacts, release them back to allow, or escalate to a permanent denylist."
         unlocked={entitlements.data?.artifact_governance}
         loading={entitlements.isLoading}
-        upsell="Upgrade to review and act on isolated/blacklisted artifacts tenant-wide."
+        upsell="Upgrade to review and act on isolated/denylisted artifacts tenant-wide."
       >
         <div
           className="mb-4 flex gap-2"
@@ -116,7 +116,7 @@ export function Governance() {
         {!overrides.isLoading && rows.length === 0 && (
           <EmptyState
             title={
-              tab === "quarantine" ? "Nothing isolated" : "Nothing blacklisted"
+              tab === "quarantine" ? "Nothing isolated" : "Nothing denylisted"
             }
             description={
               tab === "quarantine"

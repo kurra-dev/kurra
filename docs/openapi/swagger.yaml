@@ -1454,7 +1454,7 @@ paths:
       - enterprise
     post:
       description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id. decision
-        is "block" (blacklist — permanent deny) or "quarantine" (isolate — deny pending
+        is "block" (denylist — permanent deny) or "quarantine" (isolate — deny pending
         review); re-setting an existing override replaces it.
       parameters:
       - description: Tenant ID
@@ -1487,7 +1487,7 @@ paths:
             $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
       security:
       - BearerAuth: []
-      summary: Blacklist or isolate an artifact
+      summary: Denylist or isolate an artifact
       tags:
       - admin
       - enterprise

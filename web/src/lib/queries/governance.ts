@@ -10,7 +10,7 @@ import type { GovernanceDecision } from "../types";
 // lookupArtifactHandler), so refetching the artifact is all a set/clear
 // action needs to do. They also invalidate overridesKey (below) so the
 // Governance queue screen (screens/governance.tsx) picks up a
-// release/escalate/isolate/blacklist done from either surface.
+// release/escalate/isolate/denylist done from either surface.
 function invalidateArtifacts(
   queryClient: ReturnType<typeof useQueryClient>,
   tenantID: string,
