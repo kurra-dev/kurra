@@ -421,7 +421,7 @@ definitions:
       bucket:
         type: string
       endpoint:
-        description: empty means real AWS, not a custom/minio endpoint
+        description: empty means real AWS, not a custom/rustfs endpoint
         type: string
       kind:
         description: always "s3" — kurra has no other storage backend

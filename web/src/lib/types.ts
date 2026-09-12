@@ -65,6 +65,16 @@ export interface Me {
   avatar_url?: string;
 }
 
+// org.Organization
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  max_tenants: number;
+  settings?: Record<string, unknown>;
+  created_at: string;
+}
+
 // tenancy.Tenant
 export interface Tenant {
   id: string;

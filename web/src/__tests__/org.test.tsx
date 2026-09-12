@@ -1,8 +1,8 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, fireEvent } from "@testing-library/react";
 
 import { Org } from "@/screens/org";
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, mockMe } from "@/test/render";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
@@ -96,5 +96,63 @@ describe("Org", () => {
       expect(screen.getByText("oidc")).toBeInTheDocument();
     });
     expect(screen.getByText("member")).toBeInTheDocument();
+  });
+
+  it("renames the organization from the identity panel", async () => {
+    const orgPath = `/api/v1/organizations/${mockMe.organization.id}`;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url.endsWith(orgPath) && method === "GET") {
+          return Promise.resolve(
+            jsonResponse({
+              id: mockMe.organization.id,
+              name: mockMe.organization.name,
+              slug: "acme",
+              max_tenants: 1,
+              created_at: "2026-01-01T00:00:00Z",
+            }),
+          );
+        }
+        if (url.endsWith(orgPath) && method === "PUT") {
+          const body = JSON.parse(init?.body as string);
+          return Promise.resolve(
+            jsonResponse({
+              id: mockMe.organization.id,
+              name: body.name,
+              slug: "acme",
+              max_tenants: 1,
+              created_at: "2026-01-01T00:00:00Z",
+            }),
+          );
+        }
+        if (url.includes("/entitlements")) {
+          return Promise.resolve(
+            jsonResponse({
+              max_tenants: 0,
+              max_upstreams: 0,
+              sso: false,
+              advanced_rbac: false,
+              artifact_governance: false,
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ data: [] }));
+      }),
+    );
+
+    renderWithProviders(<Org />);
+
+    const nameInput = await screen.findByLabelText("Organization name");
+    expect(nameInput).toHaveValue(mockMe.organization.name);
+
+    fireEvent.change(nameInput, { target: { value: "Acme Renamed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith("Organization renamed");
+    });
   });
 });

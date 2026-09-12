@@ -32,7 +32,13 @@ import (
 // the session auth design D7.
 func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL string, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, auditLogger *audit.Logger) *githubauth.Handler {
 	defaultTenantID := cfg.GitHubDefaultTenantID
-	if defaultTenantID == "" {
+	// resolveDefaultTenant's "exactly one tenant exists" heuristic is an
+	// OSS single-tenant-deployment convenience — skip it when
+	// GitHubAllowSignup is explicitly set, or a fresh SaaS deployment's
+	// very first self-signup would otherwise get silently hijacked into
+	// bootstrap()'s own seeded "Default" tenant (the one tenant that
+	// exists at that point) instead of creating its own organization.
+	if defaultTenantID == "" && !cfg.GitHubAllowSignup {
 		defaultTenantID = resolveDefaultTenant(ctx, tenancyStore)
 	}
 	ghConfig := githubauth.Config{
@@ -40,6 +46,7 @@ func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL stri
 		ClientSecret:       cfg.GitHubClientSecret,
 		DefaultTenantID:    defaultTenantID,
 		DefaultRole:        tenancy.Role(cfg.GitHubDefaultRole),
+		AllowSignup:        cfg.GitHubAllowSignup,
 		BaseURL:            baseURL,
 		SessionMaxLifetime: cfg.SessionMaxLifetime,
 		SessionIdleTimeout: cfg.SessionIdleTimeout,
@@ -71,13 +78,17 @@ func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL stri
 	// resolveDefaultTenant's own result always passes this (it already did
 	// its own lookup); this only ever catches an explicitly-configured
 	// KURRA_GITHUB_DEFAULT_TENANT_ID that's wrong (or a dev DB reset
-	// without it).
-	if _, err := tenancyStore.GetTenant(ctx, ghConfig.DefaultTenantID); err != nil {
-		slog.Error("KURRA_GITHUB_DEFAULT_TENANT_ID does not reference an existing tenant — GitHub login stays disabled until it does",
-			"tenant_id", ghConfig.DefaultTenantID, "error", err)
-		return nil
+	// without it). Skipped entirely when DefaultTenantID is empty — a
+	// pure self-signup deployment (AllowSignup, no fixed tenant) has
+	// nothing to validate here.
+	if ghConfig.DefaultTenantID != "" {
+		if _, err := tenancyStore.GetTenant(ctx, ghConfig.DefaultTenantID); err != nil {
+			slog.Error("KURRA_GITHUB_DEFAULT_TENANT_ID does not reference an existing tenant — GitHub login stays disabled until it does",
+				"tenant_id", ghConfig.DefaultTenantID, "error", err)
+			return nil
+		}
 	}
-	slog.Info("GitHub login enabled", "default_tenant_id", ghConfig.DefaultTenantID, "default_role", ghConfig.DefaultRole)
+	slog.Info("GitHub login enabled", "default_tenant_id", ghConfig.DefaultTenantID, "default_role", ghConfig.DefaultRole, "allow_signup", ghConfig.AllowSignup)
 	return &githubauth.Handler{
 		Store:    githubauthpg.New(database),
 		Tenancy:  tenancyStore,

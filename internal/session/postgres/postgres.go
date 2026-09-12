@@ -111,14 +111,21 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 		return auth.Principal{}, err
 	}
 
-	// Resolved via a join against tenants rather than duplicated onto
-	// sessions itself — same as auth/postgres.Store.VerifyToken, avoids
-	// drift if a tenant's org ever changed.
+	// Resolved via a live join against tenants rather than duplicated
+	// onto sessions itself — same as auth/postgres.Store.VerifyToken,
+	// avoids drift if a tenant's org ever changed, and doubles as the
+	// soft-delete check: a tenant (or its organization, cascaded — see
+	// org.Store.DeleteOrganization) deleted since this session was
+	// created invalidates it on its very next use.
 	var organizationID string
-	if err := s.db.NewSelect().Table("tenants").
+	err = s.db.NewSelect().Table("tenants").
 		Column("organization_id").
-		Where("id = ?", row.TenantID).
-		Scan(ctx, &organizationID); err != nil {
+		Where("id = ? AND deleted_at IS NULL", row.TenantID).
+		Scan(ctx, &organizationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return auth.Principal{}, session.ErrInvalidSession
+	}
+	if err != nil {
 		return auth.Principal{}, err
 	}
 

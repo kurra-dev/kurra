@@ -28,6 +28,7 @@ import type {
   OCIImageHistoryEntry,
   OCIImageTag,
   OCIManifestEntry,
+  Organization,
   OrgMembership,
   OrgRole,
   PackageSummary,
@@ -38,6 +39,7 @@ import type {
   SettingsMap,
   SSOConnection,
   SSOProtocol,
+  Tenant,
   Token,
   Upstream,
   UsageCounters,
@@ -314,6 +316,21 @@ export const api = {
         settings,
       }),
 
+    // The tenant's own record (name/slug/max_upstreams/organization_id)
+    // — distinct from settings above. Deletion is org-scoped (see
+    // internal/api/tenants.go's deleteOrgTenantHandler) — the caller
+    // must also pass the tenant's own organization_id, same as the
+    // server-side route shape.
+    get: (tenantID: string) =>
+      request<Tenant>("GET", `/api/v1/tenants/${tenantID}`),
+    update: (tenantID: string, name: string) =>
+      request<Tenant>("PUT", `/api/v1/tenants/${tenantID}`, { name }),
+    delete: (orgID: string, tenantID: string) =>
+      request<void>(
+        "DELETE",
+        `/api/v1/organizations/${orgID}/tenants/${tenantID}`,
+      ),
+
     // Search over what's actually cached — see internal/api/artifacts.go.
     // One row per (ecosystem, name), not per version — see
     // artifactVersions for the exploded per-version list. Cursor-
@@ -513,6 +530,23 @@ export const api = {
   },
 
   organizations: {
+    // Every organization the caller belongs to, via any of their tenant
+    // memberships — member-scoped, not a platform-wide listing. Backs
+    // the org/tenant switcher.
+    list: () =>
+      request<{ data: Organization[] }>("GET", "/api/v1/organizations").then(
+        unwrap,
+      ),
+    // The organization's own record — distinct from settings below.
+    get: (orgID: string) =>
+      request<Organization>("GET", `/api/v1/organizations/${orgID}`),
+    update: (orgID: string, name: string) =>
+      request<Organization>("PUT", `/api/v1/organizations/${orgID}`, {
+        name,
+      }),
+    delete: (orgID: string) =>
+      request<void>("DELETE", `/api/v1/organizations/${orgID}`),
+
     settings: (orgID: string) =>
       request<SettingsMap>("GET", `/api/v1/organizations/${orgID}/settings`),
     putSettings: (orgID: string, settings: SettingsMap) =>

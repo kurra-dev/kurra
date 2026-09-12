@@ -421,7 +421,7 @@ func postResponseContext(ctx context.Context) (context.Context, context.CancelFu
 
 // ociBlobGetHandler serves a blob GET: redirected (307) to a presigned URL
 // when the resolved store supports presigning (a tenant's own bucket, or
-// the operator-configured default S3/minio backend), proxied fully through
+// the operator-configured default S3/rustfs backend), proxied fully through
 // kurra otherwise — this is the actual mechanism behind kurra not wanting
 // to be financially responsible for a customer's blob egress. See
 // the architecture doc. Manifests are deliberately never presigned — see

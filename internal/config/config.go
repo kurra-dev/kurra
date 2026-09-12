@@ -92,13 +92,13 @@ type Config struct {
 	// the architecture doc's "Extending kurra" section.
 
 	// S3* configure the deployment-default blob store (internal/storage/s3)
-	// — local minio, or a single self-hosted bucket. S3Bucket is
+	// — local rustfs, or a single self-hosted bucket. S3Bucket is
 	// required: kurra has no local-disk storage backend, so cmd/kurra
 	// fails to start if it's unset. S3AccessKeyID/S3SecretAccessKey
 	// empty means the AWS SDK's own default credential chain rather than
-	// static credentials — leave them unset for anything but minio or a
+	// static credentials — leave them unset for anything but rustfs or a
 	// static-credential deployment. S3ForcePathStyle is required for
-	// minio.
+	// rustfs.
 	S3Endpoint        string
 	S3Bucket          string
 	S3Region          string
@@ -155,10 +155,21 @@ type Config struct {
 	// capability, needs to set this explicitly. GitHubDefaultRole
 	// defaults to "member" (the same everyday role a manually-created
 	// tenant user gets).
+	//
+	// GitHubAllowSignup opts into the SaaS self-signup path instead: a
+	// GitHub login with no existing kurra account creates its own
+	// Organization + Tenant + admin User rather than joining
+	// GitHubDefaultTenantID — see githubauth.Config.Enabled and
+	// githubauth.Handler.provision. Off by default so an existing
+	// self-hosted deployment's GitHub login keeps only ever joining its
+	// one configured tenant; when both this and GitHubDefaultTenantID
+	// (explicit or auto-resolved) are set, the fixed tenant wins — a
+	// pure self-signup deployment leaves GitHubDefaultTenantID unset.
 	GitHubClientID        string
 	GitHubClientSecret    string
 	GitHubDefaultTenantID string
 	GitHubDefaultRole     string
+	GitHubAllowSignup     bool
 
 	// SessionIdleTimeout/SessionMaxLifetime bound a browser session
 	// (internal/session) — see the session auth design D8. A
@@ -265,7 +276,7 @@ func Load() Config {
 		S3Region:          getEnv("KURRA_S3_REGION", "us-east-1"),
 		S3AccessKeyID:     getEnv("KURRA_S3_ACCESS_KEY_ID", ""),
 		S3SecretAccessKey: getEnv("KURRA_S3_SECRET_ACCESS_KEY", ""),
-		S3ForcePathStyle:  getEnvBool("KURRA_S3_FORCE_PATH_STYLE", false),
+		S3ForcePathStyle:  getEnvBool("KURRA_S3_FORCE_PATH_STYLE"),
 		S3PresignTTL:      getEnvDuration("KURRA_S3_PRESIGN_TTL", 15*time.Minute),
 
 		AWSRegion:              getEnv("KURRA_AWS_REGION", "us-east-1"),
@@ -278,6 +289,7 @@ func Load() Config {
 		GitHubClientSecret:    getEnv("KURRA_GITHUB_CLIENT_SECRET", ""),
 		GitHubDefaultTenantID: getEnv("KURRA_GITHUB_DEFAULT_TENANT_ID", ""),
 		GitHubDefaultRole:     getEnv("KURRA_GITHUB_DEFAULT_ROLE", "member"),
+		GitHubAllowSignup:     getEnvBool("KURRA_GITHUB_ALLOW_SIGNUP"),
 
 		// Defaults: a work-day's worth of inactivity signs a session
 		// out; 30 days is the outside bound regardless, matching a
@@ -286,9 +298,9 @@ func Load() Config {
 		SessionIdleTimeout: getEnvDuration("KURRA_SESSION_IDLE_TIMEOUT", 24*time.Hour),
 		SessionMaxLifetime: getEnvDuration("KURRA_SESSION_MAX_LIFETIME", 30*24*time.Hour),
 
-		WebUIEnabled: getEnvBool("KURRA_WEB_UI_ENABLED", false),
+		WebUIEnabled: getEnvBool("KURRA_WEB_UI_ENABLED"),
 
-		TracingEnabled:       getEnvBool("KURRA_TRACING_ENABLED", false),
+		TracingEnabled:       getEnvBool("KURRA_TRACING_ENABLED"),
 		OTelExporterEndpoint: getEnv("KURRA_OTEL_EXPORTER_ENDPOINT", ""),
 		TraceSampleRatio:     getEnvFloat("KURRA_TRACE_SAMPLE_RATIO", 1.0),
 		MetricsAddr:          getEnv("KURRA_METRICS_ADDR", ""),
@@ -327,14 +339,16 @@ func getEnvInt(key string, fallback int) int {
 	return i
 }
 
-func getEnvBool(key string, fallback bool) bool {
+// getEnvBool defaults to false unset or unparseable — every flag this
+// reads is opt-in, so there's never been a need for a true fallback.
+func getEnvBool(key string) bool {
 	v, ok := os.LookupEnv(key)
 	if !ok || v == "" {
-		return fallback
+		return false
 	}
 	b, err := strconv.ParseBool(v)
 	if err != nil {
-		return fallback
+		return false
 	}
 	return b
 }

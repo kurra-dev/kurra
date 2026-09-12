@@ -5,6 +5,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -21,6 +22,7 @@ type dbTenant struct {
 	MaxUpstreams   int            `bun:"max_upstreams,notnull"`
 	Settings       map[string]any `bun:"settings,type:jsonb"`
 	CreatedAt      time.Time      `bun:"created_at,notnull,default:now()"`
+	DeletedAt      *time.Time     `bun:"deleted_at"`
 }
 
 func (t dbTenant) toDomain() tenancy.Tenant {
@@ -32,6 +34,34 @@ func (t dbTenant) toDomain() tenancy.Tenant {
 		MaxUpstreams:   t.MaxUpstreams,
 		Settings:       t.Settings,
 		CreatedAt:      t.CreatedAt,
+	}
+}
+
+// dbOrganizationRef mirrors internal/org/postgres's organizations table
+// — just enough to scan ListOrganizationsForUser's joined query result
+// without importing that package's private row model (same
+// cross-table-mirror pattern as dbHostnameClaim in
+// internal/upstream/postgres).
+type dbOrganizationRef struct {
+	bun.BaseModel `bun:"table:organizations,alias:o"`
+
+	ID         string         `bun:"id,pk"`
+	Name       string         `bun:"name"`
+	Slug       string         `bun:"slug"`
+	MaxTenants int            `bun:"max_tenants"`
+	Settings   map[string]any `bun:"settings,type:jsonb"`
+	CreatedAt  time.Time      `bun:"created_at"`
+	DeletedAt  *time.Time     `bun:"deleted_at"`
+}
+
+func (o dbOrganizationRef) toDomain() org.Organization {
+	return org.Organization{
+		ID:         o.ID,
+		Name:       o.Name,
+		Slug:       o.Slug,
+		MaxTenants: o.MaxTenants,
+		Settings:   o.Settings,
+		CreatedAt:  o.CreatedAt,
 	}
 }
 

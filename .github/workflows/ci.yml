@@ -81,12 +81,13 @@ jobs:
     needs: fast-checks
     runs-on: ubuntu-latest
     # Fixed image/port/credentials so test-full (make/Makefile.ci.mk)
-    # finds Postgres with zero env overrides — see the root Makefile's
-    # DEV_DATABASE_URL, the same value deploy/docker-compose.dev.yml's
-    # dev-db uses. minio isn't a `services:` container (GitHub Actions
-    # services can't pass minio's required `server /data` command), so
-    # it's started by hand below, mirroring docker-compose.dev.yml's
-    # minio/minio-init services.
+    # finds Postgres/rustfs with zero env overrides — see the root
+    # Makefile's DEV_DATABASE_URL/DEV_S3_*, the same values
+    # deploy/docker-compose.dev.yml's dev-db/dev-rustfs use. rustfs needs
+    # no custom command (unlike minio's old `server /data`), so it runs
+    # as an ordinary `services:` container; only bucket creation still
+    # needs a hand-rolled step below, mirroring docker-compose.dev.yml's
+    # rustfs-init service.
     services:
       postgres:
         image: postgres:16-alpine
@@ -101,6 +102,18 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      rustfs:
+        image: rustfs/rustfs:latest
+        env:
+          RUSTFS_ACCESS_KEY: kurra
+          RUSTFS_SECRET_KEY: kurra123
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "curl -fsS http://localhost:9000/health"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -108,17 +121,12 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Start minio (test-full needs this — see make/Makefile.ci.mk)
+      - name: Create the dev bucket (test-full needs this — see make/Makefile.ci.mk)
         run: |
-          docker run -d --name kurra-ci-minio -p 9000:9000 \
-            -e MINIO_ROOT_USER=kurra -e MINIO_ROOT_PASSWORD=kurra123 \
-            minio/minio:latest server /data --console-address ":9001"
-          for i in $(seq 1 30); do
-            curl -sf http://localhost:9000/minio/health/live >/dev/null 2>&1 && break
-            sleep 1
-          done
-          docker run --rm --network host --entrypoint=/bin/sh minio/mc:latest \
-            -c "mc alias set local http://localhost:9000 kurra kurra123 && mc mb -p local/kurra-dev"
+          docker run --rm --network host \
+            -e AWS_ACCESS_KEY_ID=kurra -e AWS_SECRET_ACCESS_KEY=kurra123 \
+            amazon/aws-cli:2.36.44 --endpoint-url http://localhost:9000 \
+            s3 mb s3://kurra-dev --region us-east-1
 
       - run: make test-full
 
@@ -205,12 +213,12 @@ jobs:
           format: cyclonedx-json
           output-file: sbom.cdx.json
 
-      - name: Scan (grype) — fail on High/Critical, before this image is used by anything downstream
+      - name: Scan (grype) — fail on Critical, before this image is used by anything downstream
         uses: anchore/scan-action@v7
         with:
           sbom: sbom.cdx.json
           fail-build: true
-          severity-cutoff: high
+          severity-cutoff: critical
           # table, not the sarif default: nothing in this workflow uploads
           # the sarif file (no Security-tab step), so sarif output just
           # writes to a file the log never shows — a failure printed

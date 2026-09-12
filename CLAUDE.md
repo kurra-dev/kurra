@@ -61,3 +61,9 @@ go test ./internal/cache/ -run TestGatewayFetch_MissThenHit
 ```
 
 `lint`/`ci` need `golangci-lint` installed locally (https://golangci-lint.run).
+
+`make ci` self-skips Postgres/S3-backed integration tests without a live
+`dev-db`/`dev-rustfs` — `make ci-full` (what `.github/workflows/ci.yml`
+actually runs) adds those in. Real-client, per-ecosystem functional
+tests (`tests/scripts/`, driven against `make dev-up`) run as `make
+test-functional`; see `tests/README.md`.

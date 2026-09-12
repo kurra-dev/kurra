@@ -25,10 +25,10 @@ func TestArtifactCacheKey_WithUpstreamID(t *testing.T) {
 // real OCI artifact (internal/api/oci.go) leaves Version unset — the
 // manifest tag/digest already lives in Path — which used to leave a
 // blank segment (a literal "//" in the key). A real S3-compatible
-// backend (minio, confirmed live against
-// deploy/docker-compose.dev.yml's dev-up stack) 400s a HeadObject
-// against a "//"-containing path-style key instead of the plain 404 an
-// uncached key should produce, breaking every OCI pull.
+// backend (minio, and rustfs since the switch — confirmed live against
+// deploy/docker-compose.dev.yml's dev-up stack, both times) 400s a
+// HeadObject against a "//"-containing path-style key instead of the
+// plain 404 an uncached key should produce, breaking every OCI pull.
 func TestArtifactCacheKey_EmptyVersionOmitted(t *testing.T) {
 	art := Artifact{Ecosystem: "docker", UpstreamID: "up1", Name: "library/alpine", Path: "manifests/sha256:aaaa"}
 	want := "docker/up1/library/alpine/manifests/sha256:aaaa"
@@ -44,7 +44,7 @@ func TestArtifactCacheKey_EmptyVersionOmitted(t *testing.T) {
 // terraform's Path is a raw upstream URL (internal/registry/terraform's
 // package doc), so its own "://" scheme separator put a literal "//" in
 // the key before CacheKey ever joined a single segment onto it — the
-// same minio 400-vs-404 failure TestArtifactCacheKey_EmptyVersionOmitted
+// same 400-vs-404 failure TestArtifactCacheKey_EmptyVersionOmitted
 // documents, just from a different source of the "//" (confirmed live
 // against a real `terraform init` for hashicorp/random once dev-up
 // switched to a real S3-compatible backend).

@@ -2,8 +2,9 @@ import { useState } from "react";
 import { Check } from "lucide-react";
 
 import { useAuth } from "@/lib/auth";
-import { ProposedBanner } from "@/components/proposed-banner";
+import { useMyOrganizations } from "@/lib/queries/org";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -11,12 +12,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-// Mock — no "list orgs/tenants for the current user" route exists (see
-// the functional design §6 gap #1), and the switcher is also ahead of
-// the one-user-one-tenant data model (§7 / the session auth design §2): nothing
-// here beyond the signed-in user's own real org/tenant is real data.
-// Search filters the mock list client-side so the interaction reads
-// true even though the data behind it doesn't exist yet.
+// Backed by GET /api/v1/organizations (member-scoped — every org the
+// caller belongs to via any tenant membership). Listing is real; actually
+// switching isn't yet — kurra's data model is one-user-one-tenant today
+// (tenancy.User.TenantID is a fixed field, not a set — see tenancy.User's
+// doc) and a session is minted for exactly one tenant at sign-in, so
+// there's no "reissue my session for a different org" endpoint to call
+// here. Only the current org is interactive (closes the dialog); every
+// other one it lists is disabled with a note, same posture the old mock
+// data took toward its fake example entries, now honest about real ones
+// instead. Search filters the real list client-side.
 export function SwitcherDialog({
   open,
   onOpenChange,
@@ -25,78 +30,48 @@ export function SwitcherDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { me } = useAuth();
+  const organizations = useMyOrganizations();
   const [query, setQuery] = useState("");
 
-  const mockOrgs = [
-    {
-      name: me.organization.name,
-      tenants: [{ id: me.tenant.id, name: me.tenant.name, current: true }],
-    },
-    {
-      name: "Beta Industries (example)",
-      tenants: [{ id: "mock-1", name: "Default", current: false }],
-    },
-  ];
-
-  const filtered = mockOrgs
-    .map((org) => ({
-      ...org,
-      tenants: org.tenants.filter(
-        (t) =>
-          query === "" ||
-          org.name.toLowerCase().includes(query.toLowerCase()) ||
-          t.name.toLowerCase().includes(query.toLowerCase()),
-      ),
-    }))
-    .filter((org) => org.tenants.length > 0);
+  const filtered = (organizations.data ?? []).filter(
+    (org) => query === "" || org.name.toLowerCase().includes(query.toLowerCase()),
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-label="Switch organization or tenant">
+      <DialogContent aria-label="Switch organization">
         <DialogHeader>
-          <DialogTitle>Switch organization or tenant</DialogTitle>
+          <DialogTitle>Switch organization</DialogTitle>
         </DialogHeader>
-        <ProposedBanner>
-          Populating this list needs a &quot;list orgs/tenants for the current
-          user&quot; route that doesn&apos;t exist yet — only your current
-          org/tenant below is real.
-        </ProposedBanner>
         <Input
-          placeholder="Search orgs or tenants…"
+          placeholder="Search organizations…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          aria-label="Search orgs or tenants"
+          aria-label="Search organizations"
         />
-        <div className="mt-3 max-h-72 space-y-4 overflow-y-auto">
-          {filtered.map((org) => (
-            <div key={org.name}>
-              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">
+        <div className="mt-3 max-h-72 space-y-0.5 overflow-y-auto">
+          {organizations.isLoading && <Skeleton className="h-9 w-full" />}
+          {filtered.map((org) => {
+            const current = org.id === me.organization.id;
+            return (
+              <button
+                key={org.id}
+                type="button"
+                disabled={!current}
+                onClick={() => onOpenChange(false)}
+                className="flex w-full items-center gap-2 rounded-[var(--radius)] px-2.5 py-2 text-left text-sm text-text hover:bg-surface-alt disabled:cursor-default disabled:opacity-100 enabled:cursor-pointer"
+              >
+                <Check
+                  className={`h-3.5 w-3.5 ${current ? "opacity-100 text-accent" : "opacity-0"}`}
+                  aria-hidden="true"
+                />
                 {org.name}
-              </div>
-              <div className="flex flex-col gap-0.5">
-                {org.tenants.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    disabled={!t.current}
-                    onClick={() => onOpenChange(false)}
-                    className="flex items-center gap-2 rounded-[var(--radius)] px-2.5 py-2 text-left text-sm text-text hover:bg-surface-alt disabled:cursor-default disabled:opacity-100 enabled:cursor-pointer"
-                  >
-                    <Check
-                      className={`h-3.5 w-3.5 ${t.current ? "opacity-100 text-accent" : "opacity-0"}`}
-                      aria-hidden="true"
-                    />
-                    {t.name}
-                    {!t.current && (
-                      <span className="ml-auto text-xs text-text-muted">
-                        (example)
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
+                <span className="ml-auto text-xs text-text-muted">
+                  {current ? me.tenant.name : "switching not available yet"}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </DialogContent>
     </Dialog>

@@ -518,6 +518,11 @@ func NewRouter(deps Deps) http.Handler {
 	// licensed, to render the "these are the permissions you could
 	// compose — upgrade to build your own roles" upsell panel.
 	admin.GET("/permissions", listPermissionsHandler(deps))
+	// The organizations the caller belongs to — see
+	// listMyOrganizationsHandler's doc. Same "no RequireAdminPermission"
+	// posture as /me/permissions above: it's a member-scoped view of the
+	// caller's own memberships, not a privileged listing.
+	admin.GET("/organizations", listMyOrganizationsHandler(deps))
 
 	// Each RequireAdminPermission below uses the permission string 1.4's
 	// audited catalog assigns this route (see
@@ -536,6 +541,13 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/tokens", RequireAdminPermission(rbac.PermissionTokensRead), listTokensHandler(deps))
 	tenants.DELETE("/tokens/:token_id", RequireAdminPermission(rbac.PermissionTokensWrite), revokeTokenHandler(deps))
 	tenants.GET("/usage", RequireAdminPermission(rbac.PermissionUsageRead), tenantUsageHandler(deps))
+
+	// The tenant's own record (name/slug/max_upstreams/organization_id)
+	// — distinct from the settings sub-resource below. Deletion is
+	// org-scoped, not here — see orgs.DELETE("/tenants/:tenant_id") and
+	// deleteOrgTenantHandler's doc.
+	tenants.GET("", RequireAdminPermission(rbac.PermissionTenantsRead), getTenantHandler(deps))
+	tenants.PUT("", RequireAdminPermission(rbac.PermissionTenantsWrite), updateTenantHandler(deps))
 
 	// Settings overrides — see tenancy.EffectiveSettings and
 	// the architecture doc.
@@ -608,9 +620,18 @@ func NewRouter(deps Deps) http.Handler {
 	// existed — see cmd/kurra/main.go's bootstrap.
 	orgs := admin.Group("/organizations/:org_id")
 	orgs.POST("/tenants", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), createOrgTenantHandler(deps))
+	// Deleting a tenant is the other half of that same org-level
+	// lifecycle decision — see deleteOrgTenantHandler's doc for why this
+	// isn't on tenants.DELETE("") instead.
+	orgs.DELETE("/tenants/:tenant_id", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), deleteOrgTenantHandler(deps))
 	orgs.GET("/settings", RequireAdminPermission(rbac.PermissionOrgSettingsRead), getOrgSettingsHandler(deps))
 	orgs.PUT("/settings", RequireAdminPermission(rbac.PermissionOrgSettingsWrite), putOrgSettingsHandler(deps))
 	orgs.GET("/entitlements", RequireAdminPermission(rbac.PermissionEntitlementsRead), getEntitlementsHandler(deps))
+	// The organization's own record — distinct from the settings
+	// sub-resource above.
+	orgs.GET("", RequireAdminPermission(rbac.PermissionOrganizationsRead), getOrganizationHandler(deps))
+	orgs.PUT("", RequireAdminPermission(rbac.PermissionOrganizationsWrite), updateOrganizationHandler(deps))
+	orgs.DELETE("", RequireAdminPermission(rbac.PermissionOrganizationsWrite), deleteOrganizationHandler(deps))
 
 	if deps.ExtendRoutes != nil {
 		deps.ExtendRoutes(engine, admin, deps)

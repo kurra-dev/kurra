@@ -12,13 +12,13 @@ dev-db: ## Start local PostgreSQL (docker compose)
 dev-db-down: ## Stop local PostgreSQL
 	docker compose -f deploy/docker-compose.dev.yml stop postgres
 
-.PHONY: dev-minio
-dev-minio: ## Start local minio (docker compose) — internal/storage/s3's local S3-compatible backend
-	docker compose -f deploy/docker-compose.dev.yml up -d minio minio-init
+.PHONY: dev-rustfs
+dev-rustfs: ## Start local rustfs (docker compose) — internal/storage/s3's local S3-compatible backend
+	docker compose -f deploy/docker-compose.dev.yml up -d rustfs rustfs-init
 
-.PHONY: dev-minio-down
-dev-minio-down: ## Stop local minio
-	docker compose -f deploy/docker-compose.dev.yml stop minio
+.PHONY: dev-rustfs-down
+dev-rustfs-down: ## Stop local rustfs
+	docker compose -f deploy/docker-compose.dev.yml stop rustfs
 
 .PHONY: dev-valkey
 dev-valkey: ## Start local Valkey (docker compose) — backs enterprise/*/valkey's KURRA_TEST_VALKEY_ADDR-gated live tests
@@ -71,7 +71,7 @@ setup-dev: dev-tls-cert ## One-time local dev setup: trust the TLS cert `make de
 		echo "    Linux Docker Engine (a Linux dev box, or GitHub Actions' ubuntu-latest CI"; \
 		echo "    runners) doesn't resolve it anywhere at all, dockerd included. Either way,"; \
 		echo "    a real client that gets redirected here follows kurra's cache-hit"; \
-		echo "    redirect straight to this host's own minio by that name. See"; \
+		echo "    redirect straight to this host's own rustfs by that name. See"; \
 		echo "    deploy/docker-compose.dev.yml's KURRA_S3_ENDPOINT comment."; \
 		echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts >/dev/null; \
 	fi
@@ -109,7 +109,7 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	@echo ""
 	@echo "  Web UI: https://localhost:8080/dashboard/ (self-signed cert — trust it via 'make setup-dev' first)"
 	@echo ""
-	@echo "  Blob storage is minio — console: http://localhost:9001 (kurra/kurra123),"
+	@echo "  Blob storage is rustfs — console: http://localhost:9001 (kurra/kurra123),"
 	@echo "  bucket: kurra-dev. A cached artifact (any ecosystem, not just OCI) lands there."
 	@echo ""
 	@echo "  cd tests/terraform && terraform login localhost:8080"

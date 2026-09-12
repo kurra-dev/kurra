@@ -22,6 +22,18 @@ type dbOrganization struct {
 	MaxTenants int            `bun:"max_tenants,notnull"`
 	Settings   map[string]any `bun:"settings,type:jsonb"`
 	CreatedAt  time.Time      `bun:"created_at,notnull,default:now()"`
+	DeletedAt  *time.Time     `bun:"deleted_at"`
+}
+
+// dbTenantRef mirrors just enough of internal/tenancy/postgres's tenants
+// table to cascade a soft-delete onto an organization's tenants without
+// importing that package's private row model — same cross-table-mirror
+// pattern as dbHostnameClaim in internal/upstream/postgres.
+type dbTenantRef struct {
+	bun.BaseModel `bun:"table:tenants,alias:t"`
+
+	ID             string `bun:"id,pk"`
+	OrganizationID string `bun:"organization_id"`
 }
 
 func (o dbOrganization) toDomain() org.Organization {
@@ -56,7 +68,7 @@ func (s *Store) CreateOrganization(ctx context.Context, name, slug string) (org.
 
 func (s *Store) GetOrganization(ctx context.Context, id string) (org.Organization, error) {
 	row := new(dbOrganization)
-	err := s.db.NewSelect().Model(row).Where("id = ?", id).Scan(ctx)
+	err := s.db.NewSelect().Model(row).Where("id = ? AND deleted_at IS NULL", id).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return org.Organization{}, org.ErrNotFound
 	}
@@ -69,9 +81,48 @@ func (s *Store) GetOrganization(ctx context.Context, id string) (org.Organizatio
 func (s *Store) SetSettings(ctx context.Context, id string, settings map[string]any) error {
 	_, err := s.db.NewUpdate().Model((*dbOrganization)(nil)).
 		Set("settings = ?", settings).
-		Where("id = ?", id).
+		Where("id = ? AND deleted_at IS NULL", id).
 		Exec(ctx)
 	return err
+}
+
+func (s *Store) UpdateOrganization(ctx context.Context, id, name string) (org.Organization, error) {
+	row := &dbOrganization{ID: id, Name: name}
+	res, err := s.db.NewUpdate().Model(row).
+		Column("name").
+		Where("id = ? AND deleted_at IS NULL", id).
+		Returning("*").
+		Exec(ctx)
+	if err != nil {
+		return org.Organization{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return org.Organization{}, org.ErrNotFound
+	}
+	return row.toDomain(), nil
+}
+
+// DeleteOrganization soft-deletes id and cascades the same soft-delete
+// onto every live tenant under it, in one transaction — the
+// non-destructive equivalent of the schema's ON DELETE CASCADE.
+func (s *Store) DeleteOrganization(ctx context.Context, id string) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		res, err := tx.NewUpdate().Model((*dbOrganization)(nil)).
+			Set("deleted_at = now()").
+			Where("id = ? AND deleted_at IS NULL", id).
+			Exec(ctx)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return org.ErrNotFound
+		}
+		_, err = tx.NewUpdate().Model((*dbTenantRef)(nil)).
+			Set("deleted_at = now()").
+			Where("organization_id = ? AND deleted_at IS NULL", id).
+			Exec(ctx)
+		return err
+	})
 }
 
 var _ org.Store = (*Store)(nil)

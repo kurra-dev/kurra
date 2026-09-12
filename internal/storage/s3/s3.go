@@ -2,7 +2,7 @@
 // storage.Presigner, built on the AWS SDK v2. Two constructors share one
 // underlying client builder: New for an operator-level default backend
 // (static credentials or the AWS default chain; a custom endpoint +
-// path-style addressing for minio/local dev), NewAssumeRole for a
+// path-style addressing for rustfs/local dev), NewAssumeRole for a
 // tenant's own cross-account bucket reached via STS AssumeRole — see
 // internal/bucket. See the architecture doc.
 package s3
@@ -42,14 +42,14 @@ type Store struct {
 }
 
 // Config is the operator-level default backend — one fixed bucket/
-// endpoint/credential set, e.g. local minio or a single self-hosted
+// endpoint/credential set, e.g. local rustfs or a single self-hosted
 // bucket. AccessKeyID empty means the AWS SDK's own default credential
 // chain instead of static credentials.
 type Config struct {
 	Bucket         string
 	Region         string
-	Endpoint       string // custom endpoint (minio); empty = real AWS
-	ForcePathStyle bool   // required for minio
+	Endpoint       string // custom endpoint (rustfs); empty = real AWS
+	ForcePathStyle bool   // required for rustfs
 
 	AccessKeyID     string
 	SecretAccessKey string
@@ -207,9 +207,9 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 
 // isNotFound covers both GetObject's typed *types.NoSuchKey and
 // HeadObject's typed *types.NotFound, plus a generic smithy APIError
-// carrying either code — some S3-compatible backends (minio included,
-// depending on version/config) don't always return the specific typed
-// error the real AWS API does.
+// carrying either code — some S3-compatible backends (depending on
+// version/config) don't always return the specific typed error the
+// real AWS API does.
 func isNotFound(err error) bool {
 	if err == nil {
 		return false

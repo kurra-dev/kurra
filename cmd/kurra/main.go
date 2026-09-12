@@ -197,7 +197,7 @@ func main() {
 	}
 
 	// The deployment-default blob store: always S3-compatible (local
-	// minio, or a single self-hosted bucket) — KURRA_S3_BUCKET is
+	// rustfs, or a single self-hosted bucket) — KURRA_S3_BUCKET is
 	// required. A tenant with their own bucket configured (see
 	// internal/bucket) uses that instead, resolved per request; this is
 	// only what's used when a tenant hasn't configured one, or as the

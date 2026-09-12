@@ -60,6 +60,15 @@ import (
 // ErrNotFound is returned by Store.GetIdentity when no identity matches.
 var ErrNotFound = errors.New("githubauth: not found")
 
+// ErrSignupDisabled is returned by provision when a GitHub login has no
+// existing kurra account and neither Config.DefaultTenantID nor
+// Config.AllowSignup is set — reachable in practice only through a
+// misconfiguration window (Config.Enabled already requires one of the
+// two), but provision keeps the check so a stale DefaultTenantID that
+// stops resolving mid-flow fails closed with a clear error rather than
+// falling through to provisionNewOrganization unintentionally.
+var ErrSignupDisabled = errors.New("githubauth: no account for this login, and self-signup is not enabled")
+
 // Identity maps one GitHub account (by its stable numeric user ID, not
 // its login — a GitHub login/username can be renamed, the ID never
 // changes) to the tenancy.User provisioned for it on first login.
@@ -114,8 +123,19 @@ type Config struct {
 	// login is provisioned — the same one-fixed-role simplification
 	// enterprise/sso.Connection.DefaultRole applies per-connection,
 	// applied deployment-wide here since there's only one connection.
+	// Ignored for a brand-new account when AllowSignup is set and this
+	// is left empty — see AllowSignup and provision.
 	DefaultTenantID string
 	DefaultRole     tenancy.Role
+
+	// AllowSignup opts a brand-new GitHub account (one with no existing
+	// Identity) into self-signup instead of DefaultTenantID: provision
+	// creates its own Organization + Tenant + admin User rather than
+	// joining a pre-configured tenant — see provisionNewOrganization.
+	// Only consulted when DefaultTenantID is empty; a configured
+	// DefaultTenantID always wins (see Enabled), so a deployment that
+	// wants pure self-signup leaves DefaultTenantID unset entirely.
+	AllowSignup bool
 
 	// BaseURL is this kurra instance's own externally-reachable base
 	// URL, baked into the OAuth redirect_uri registered with the
@@ -141,9 +161,11 @@ func (cfg Config) callbackURL() string {
 
 // Enabled reports whether cfg has enough set to actually run the flow —
 // see cmd/kurra/github_auth.go, which only wires a Handler up at all
-// when this is true.
+// when this is true. A brand-new account needs somewhere to land, so
+// either a fixed DefaultTenantID or AllowSignup (self-signup) must be
+// set — see provision.
 func (cfg Config) Enabled() bool {
-	return cfg.ClientID != "" && cfg.ClientSecret != "" && cfg.DefaultTenantID != ""
+	return cfg.ClientID != "" && cfg.ClientSecret != "" && (cfg.DefaultTenantID != "" || cfg.AllowSignup)
 }
 
 // Handler holds every dependency the GitHub login flow needs.
@@ -311,12 +333,16 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 			return
 		}
 
-		userID, err := h.provision(ctx, subject, email, profile)
+		userID, tenantID, err := h.provision(ctx, subject, email, profile)
+		if errors.Is(err, ErrSignupDisabled) {
+			c.String(http.StatusForbidden, "no account exists for this GitHub login, and self-signup is not enabled on this deployment")
+			return
+		}
 		if err != nil {
 			writeInternalErrorPage(c, err, "github oauth: provisioning user failed")
 			return
 		}
-		h.signIn(c, userID, profile, next)
+		h.signIn(c, userID, tenantID, profile, next)
 	}
 }
 
@@ -504,39 +530,159 @@ func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
-// provision resolves subject+email to the tenancy.User to sign in as,
-// provisioning a new User + Membership + Identity on first login into
-// Config.DefaultTenantID/DefaultRole. Subsequent logins from the same
-// GitHub account reuse the existing user, with profile refreshed against
-// this login's latest fetchIdentity result — a returning account's
-// login/name/avatar can have changed since the identity row was created.
-// A refresh failure isn't fatal to the login: it just means this session
-// carries stale display metadata until the next successful one. Mirrors
-// enterprise/sso.Handler.provision — see its doc for the same
-// one-fixed-role rationale.
-func (h *Handler) provision(ctx context.Context, subject, email string, profile Profile) (userID string, err error) {
+// provision resolves subject+email to the tenancy.User to sign in as (and
+// the tenant they belong to), provisioning a new User + Membership +
+// Identity on first login. A returning identity's tenant is looked up
+// live via GetUser rather than assumed to be Config.DefaultTenantID —
+// under AllowSignup, a returning user's tenant is one they (or another
+// self-signup) created, not the deployment default. A brand-new identity
+// lands in Config.DefaultTenantID/DefaultRole when configured
+// (provisionIntoDefaultTenant, the original behavior), or gets its own
+// brand-new organization when AllowSignup is set instead
+// (provisionNewOrganization) — see Config.AllowSignup's doc for the
+// precedence between the two. Mirrors enterprise/sso.Handler.provision —
+// see its doc for the same one-fixed-role rationale on the
+// DefaultTenantID path.
+func (h *Handler) provision(ctx context.Context, subject, email string, profile Profile) (userID, tenantID string, err error) {
 	identity, err := h.Store.GetIdentity(ctx, subject)
 	switch {
 	case err == nil:
 		if err := h.Store.UpdateProfile(ctx, subject, profile); err != nil {
 			slog.WarnContext(ctx, "refreshing github profile metadata failed", "external_subject", subject, "error", err)
 		}
-		return identity.TenancyUserID, nil
-	case errors.Is(err, ErrNotFound):
-		user, err := h.Tenancy.CreateUser(ctx, h.Config.DefaultTenantID, email)
+		user, err := h.Tenancy.GetUser(ctx, identity.TenancyUserID)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
-		if _, err := h.Tenancy.AddMembership(ctx, user.ID, h.Config.DefaultTenantID, h.Config.DefaultRole); err != nil {
-			return "", err
+		return user.ID, user.TenantID, nil
+	case errors.Is(err, ErrNotFound):
+		switch {
+		case h.Config.DefaultTenantID != "":
+			return h.provisionIntoDefaultTenant(ctx, subject, email, profile)
+		case h.Config.AllowSignup:
+			return h.provisionNewOrganization(ctx, subject, email, profile)
+		default:
+			return "", "", ErrSignupDisabled
 		}
-		if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, profile); err != nil {
-			return "", err
-		}
-		return user.ID, nil
 	default:
-		return "", err
+		return "", "", err
 	}
+}
+
+// provisionIntoDefaultTenant is provision's original, pre-self-signup
+// behavior: every brand-new GitHub login provisioned into the one fixed
+// Config.DefaultTenantID/DefaultRole.
+func (h *Handler) provisionIntoDefaultTenant(ctx context.Context, subject, email string, profile Profile) (userID, tenantID string, err error) {
+	user, err := h.Tenancy.CreateUser(ctx, h.Config.DefaultTenantID, email)
+	if err != nil {
+		return "", "", err
+	}
+	if _, err := h.Tenancy.AddMembership(ctx, user.ID, h.Config.DefaultTenantID, h.Config.DefaultRole); err != nil {
+		return "", "", err
+	}
+	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, profile); err != nil {
+		return "", "", err
+	}
+	return user.ID, h.Config.DefaultTenantID, nil
+}
+
+// provisionNewOrganization is provision's self-signup path (see
+// Config.AllowSignup): creates a brand-new Organization + Tenant + User +
+// admin Membership + Identity in one login, and signs the new admin
+// straight into it — no separate "create your organization" web step,
+// since the org's name/slug are always derivable from the GitHub
+// profile, and the admin can rename it afterward via
+// PUT /api/v1/organizations/{org_id}.
+//
+// No bootstrap-window mechanism (contrast enterprise/orgrbac's
+// org-membership one) is needed here: AddMembership grants RoleAdmin in
+// the very same request that creates the organization, and the seeded
+// admin system role already carries every tenant-scoped permission the
+// instant that membership row exists — there's no window where the
+// organization exists but its creator can't yet act on it.
+func (h *Handler) provisionNewOrganization(ctx context.Context, subject, email string, profile Profile) (userID, tenantID string, err error) {
+	name := deriveOrgName(profile)
+	slug := deriveOrgSlug(profile.Login)
+
+	organization, err := h.Org.CreateOrganization(ctx, name, slug)
+	if err != nil {
+		return "", "", fmt.Errorf("create organization: %w", err)
+	}
+	tenant, err := h.Tenancy.CreateTenant(ctx, organization.ID, name, slug)
+	if err != nil {
+		return "", "", fmt.Errorf("create tenant: %w", err)
+	}
+	user, err := h.Tenancy.CreateUser(ctx, tenant.ID, email)
+	if err != nil {
+		return "", "", fmt.Errorf("create user: %w", err)
+	}
+	if _, err := h.Tenancy.AddMembership(ctx, user.ID, tenant.ID, tenancy.RoleAdmin); err != nil {
+		return "", "", fmt.Errorf("grant admin membership: %w", err)
+	}
+	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, profile); err != nil {
+		return "", "", fmt.Errorf("create identity: %w", err)
+	}
+
+	if h.Audit != nil {
+		h.Audit.Record(ctx, audit.Event{
+			Actor:  user.ID,
+			Action: "organization.self_signup",
+			Detail: fmt.Sprintf("organization %q created via github:%s", organization.Name, profile.Login),
+		})
+	}
+	return user.ID, tenant.ID, nil
+}
+
+// deriveOrgName picks a human-readable name for a self-signup-created
+// organization from the GitHub profile — the account's display name
+// where set, falling back to its login, then a generic default for the
+// (rare) account with neither.
+func deriveOrgName(profile Profile) string {
+	if profile.Name != "" {
+		return profile.Name
+	}
+	if profile.Login != "" {
+		return profile.Login
+	}
+	return "My Organization"
+}
+
+// deriveOrgSlug builds a slug for a self-signup-created organization
+// (and its paired tenant) from the GitHub login — always suffixed with a
+// short random token, not only on a collision: organizations.slug/
+// tenants.slug are each unique only among live rows (see the
+// org-tenant-soft-delete migration), and neither org.Store nor
+// tenancy.Store translates a unique-violation into a retryable sentinel
+// error today (unlike e.g. internal/upstream's ErrHostnameTaken) — a
+// fixed random suffix keeps a collision astronomically unlikely without
+// adding that plumbing here.
+func deriveOrgSlug(login string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(login) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('-')
+		}
+	}
+	slug := strings.Trim(b.String(), "-")
+	if slug == "" {
+		slug = "org"
+	}
+	if len(slug) > 40 {
+		slug = slug[:40]
+	}
+	return slug + "-" + randomSlugSuffix()
+}
+
+// randomSlugSuffix is a short random hex token — see deriveOrgSlug.
+func randomSlugSuffix() string {
+	buf := make([]byte, 4)
+	if _, err := rand.Read(buf); err != nil {
+		panic(err) // crypto/rand failing is unrecoverable, same as randomToken
+	}
+	return hex.EncodeToString(buf)
 }
 
 // postLoginRedirectPath is where a successful login sends the browser —
@@ -556,8 +702,10 @@ const postLoginRedirectPath = "/dashboard/"
 // something other than the dashboard (today, just terraform_oauth.go's
 // login.v1 bridge) ends up back where they started, now signed in.
 // profile is used only to put a human-readable handle in the audit
-// record instead of a bare userID.
-func (h *Handler) signIn(c *gin.Context, userID string, profile Profile, redirectPath string) {
+// record instead of a bare userID. tenantID is provision's result, not
+// necessarily Config.DefaultTenantID — a self-signup login's tenant is
+// one just created for them (see provisionNewOrganization).
+func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profile, redirectPath string) {
 	ctx := c.Request.Context()
 
 	// An organization can override the configured session lifetimes via
@@ -566,14 +714,14 @@ func (h *Handler) signIn(c *gin.Context, userID string, profile Profile, redirec
 	// falls back to Config's fixed defaults, the same behavior every
 	// session had before D9 existed.
 	maxLifetime, idleTimeout := h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout
-	if settings, err := tenancy.EffectiveSettings(ctx, h.Tenancy, h.Org, h.Config.DefaultTenantID); err == nil {
+	if settings, err := tenancy.EffectiveSettings(ctx, h.Tenancy, h.Org, tenantID); err == nil {
 		maxLifetime, idleTimeout = session.ResolveLifetimes(settings, h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout)
 	} else {
 		slog.WarnContext(ctx, "resolving effective settings for session lifetimes failed — using configured defaults",
-			"tenant_id", h.Config.DefaultTenantID, "error", err)
+			"tenant_id", tenantID, "error", err)
 	}
 
-	plaintext, sess, err := h.Sessions.Create(ctx, userID, h.Config.DefaultTenantID,
+	plaintext, sess, err := h.Sessions.Create(ctx, userID, tenantID,
 		c.Request.UserAgent(), c.ClientIP(), maxLifetime, idleTimeout)
 	if err != nil {
 		writeInternalErrorPage(c, err, "github oauth: creating session failed")

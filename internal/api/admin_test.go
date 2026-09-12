@@ -72,12 +72,34 @@ func (f *fakeAdminOrgStore) SetSettings(ctx context.Context, id string, settings
 	return nil
 }
 
+func (f *fakeAdminOrgStore) UpdateOrganization(ctx context.Context, id, name string) (org.Organization, error) {
+	o, ok := f.organizations[id]
+	if !ok {
+		return org.Organization{}, org.ErrNotFound
+	}
+	o.Name = name
+	f.organizations[id] = o
+	return o, nil
+}
+
+func (f *fakeAdminOrgStore) DeleteOrganization(ctx context.Context, id string) error {
+	if _, ok := f.organizations[id]; !ok {
+		return org.ErrNotFound
+	}
+	delete(f.organizations, id)
+	return nil
+}
+
 // fakeAdminTenancyStore is a minimal tenancy.Store backing
 // createOrgTenantHandler/HostnameQuotaOK's tenant lookups/counts.
 type fakeAdminTenancyStore struct {
 	tenants       map[string]tenancy.Tenant
 	tenantsPerOrg int // CountTenantsForOrg always returns this, regardless of organizationID
 	users         map[string]tenancy.User
+	// orgsByUser backs ListOrganizationsForUser — keyed by userID, so a
+	// test can wire up whatever a given principal should see without
+	// this fake needing to fake a real membership-join query.
+	orgsByUser map[string][]org.Organization
 }
 
 func (f *fakeAdminTenancyStore) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
@@ -111,6 +133,28 @@ func (f *fakeAdminTenancyStore) CountTenantsForOrg(ctx context.Context, organiza
 
 func (f *fakeAdminTenancyStore) SetTenantSettings(ctx context.Context, id string, settings map[string]any) error {
 	return nil
+}
+
+func (f *fakeAdminTenancyStore) UpdateTenant(ctx context.Context, id, name string) (tenancy.Tenant, error) {
+	t, ok := f.tenants[id]
+	if !ok {
+		return tenancy.Tenant{}, tenancy.ErrNotFound
+	}
+	t.Name = name
+	f.tenants[id] = t
+	return t, nil
+}
+
+func (f *fakeAdminTenancyStore) DeleteTenant(ctx context.Context, id string) error {
+	if _, ok := f.tenants[id]; !ok {
+		return tenancy.ErrNotFound
+	}
+	delete(f.tenants, id)
+	return nil
+}
+
+func (f *fakeAdminTenancyStore) ListOrganizationsForUser(ctx context.Context, userID string) ([]org.Organization, error) {
+	return f.orgsByUser[userID], nil
 }
 
 func (f *fakeAdminTenancyStore) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {

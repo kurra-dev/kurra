@@ -1,8 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../api";
+import { meQueryKey } from "../auth";
 import type { OrgRole, SettingsMap, SSOProtocol } from "../types";
 
+export const myOrganizationsKey = ["organizations"] as const;
+export const organizationKey = (orgID: string) =>
+  ["organization", orgID] as const;
 export const orgSettingsKey = (orgID: string) =>
   ["org-settings", orgID] as const;
 export const entitlementsKey = (orgID: string) =>
@@ -11,6 +15,49 @@ export const membershipsKey = (orgID: string) =>
   ["org-memberships", orgID] as const;
 export const ssoConnectionsKey = (orgID: string) =>
   ["sso-connections", orgID] as const;
+
+// Every organization the caller belongs to — backs the org/tenant
+// switcher (see components/switcher-dialog.tsx).
+export function useMyOrganizations() {
+  return useQuery({
+    queryKey: myOrganizationsKey,
+    queryFn: api.organizations.list,
+  });
+}
+
+// The organization's own record (name/slug/max_tenants) — distinct from
+// useOrgSettings below.
+export function useOrganization(orgID: string) {
+  return useQuery({
+    queryKey: organizationKey(orgID),
+    queryFn: () => api.organizations.get(orgID),
+  });
+}
+
+export function useUpdateOrganization(orgID: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.organizations.update(orgID, name),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: organizationKey(orgID) });
+      queryClient.invalidateQueries({ queryKey: myOrganizationsKey });
+      // Me.organization.name goes stale otherwise — see meQueryKey's doc.
+      queryClient.invalidateQueries({ queryKey: meQueryKey });
+    },
+  });
+}
+
+// useDeleteOrganization does not invalidate any query on success: soft-
+// deleting your own organization cascades to your own tenant too (see
+// org.Store.DeleteOrganization), so the caller's session is about to
+// stop authenticating on its very next request regardless — the caller
+// should treat a successful delete like a sign-out (see signOut in
+// lib/auth.tsx), not refetch anything.
+export function useDeleteOrganization(orgID: string) {
+  return useMutation({
+    mutationFn: () => api.organizations.delete(orgID),
+  });
+}
 
 export function useOrgSettings(orgID: string) {
   return useQuery({

@@ -136,6 +136,13 @@ func (fakeTenancy) AddMembership(ctx context.Context, userID, tenantID string, r
 func (fakeTenancy) GetMembership(ctx context.Context, userID, tenantID string) (tenancy.Membership, error) {
 	return tenancy.Membership{}, nil
 }
+func (fakeTenancy) UpdateTenant(ctx context.Context, id, name string) (tenancy.Tenant, error) {
+	return tenancy.Tenant{}, nil
+}
+func (fakeTenancy) DeleteTenant(ctx context.Context, id string) error { return nil }
+func (fakeTenancy) ListOrganizationsForUser(ctx context.Context, userID string) ([]org.Organization, error) {
+	return nil, nil
+}
 
 var _ org.Store = fakeOrg{}
 
@@ -150,6 +157,10 @@ func (fakeOrg) GetOrganization(ctx context.Context, id string) (org.Organization
 func (fakeOrg) SetSettings(ctx context.Context, id string, settings map[string]any) error {
 	return nil
 }
+func (fakeOrg) UpdateOrganization(ctx context.Context, id, name string) (org.Organization, error) {
+	return org.Organization{}, nil
+}
+func (fakeOrg) DeleteOrganization(ctx context.Context, id string) error { return nil }
 
 // fakeSessions is a minimal session.Store — Create just needs to
 // succeed so signIn reaches its final redirect.

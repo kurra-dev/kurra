@@ -10,6 +10,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -39,7 +40,7 @@ func (s *Store) CreateTenant(ctx context.Context, organizationID, name, slug str
 
 func (s *Store) GetTenant(ctx context.Context, id string) (tenancy.Tenant, error) {
 	row := new(dbTenant)
-	err := s.db.NewSelect().Model(row).Where("id = ?", id).Scan(ctx)
+	err := s.db.NewSelect().Model(row).Where("id = ? AND deleted_at IS NULL", id).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return tenancy.Tenant{}, tenancy.ErrNotFound
 	}
@@ -51,7 +52,7 @@ func (s *Store) GetTenant(ctx context.Context, id string) (tenancy.Tenant, error
 
 func (s *Store) GetTenantBySlug(ctx context.Context, slug string) (tenancy.Tenant, error) {
 	row := new(dbTenant)
-	err := s.db.NewSelect().Model(row).Where("slug = ?", slug).Scan(ctx)
+	err := s.db.NewSelect().Model(row).Where("slug = ? AND deleted_at IS NULL", slug).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return tenancy.Tenant{}, tenancy.ErrNotFound
 	}
@@ -62,19 +63,79 @@ func (s *Store) GetTenantBySlug(ctx context.Context, slug string) (tenancy.Tenan
 }
 
 func (s *Store) CountTenants(ctx context.Context) (int, error) {
-	return s.db.NewSelect().Model((*dbTenant)(nil)).Count(ctx)
+	return s.db.NewSelect().Model((*dbTenant)(nil)).Where("deleted_at IS NULL").Count(ctx)
 }
 
 func (s *Store) CountTenantsForOrg(ctx context.Context, organizationID string) (int, error) {
-	return s.db.NewSelect().Model((*dbTenant)(nil)).Where("organization_id = ?", organizationID).Count(ctx)
+	return s.db.NewSelect().Model((*dbTenant)(nil)).
+		Where("organization_id = ? AND deleted_at IS NULL", organizationID).
+		Count(ctx)
 }
 
 func (s *Store) SetTenantSettings(ctx context.Context, id string, settings map[string]any) error {
 	_, err := s.db.NewUpdate().Model((*dbTenant)(nil)).
 		Set("settings = ?", settings).
-		Where("id = ?", id).
+		Where("id = ? AND deleted_at IS NULL", id).
 		Exec(ctx)
 	return err
+}
+
+func (s *Store) UpdateTenant(ctx context.Context, id, name string) (tenancy.Tenant, error) {
+	row := &dbTenant{ID: id, Name: name}
+	res, err := s.db.NewUpdate().Model(row).
+		Column("name").
+		Where("id = ? AND deleted_at IS NULL", id).
+		Returning("*").
+		Exec(ctx)
+	if err != nil {
+		return tenancy.Tenant{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return tenancy.Tenant{}, tenancy.ErrNotFound
+	}
+	return row.toDomain(), nil
+}
+
+func (s *Store) DeleteTenant(ctx context.Context, id string) error {
+	res, err := s.db.NewUpdate().Model((*dbTenant)(nil)).
+		Set("deleted_at = now()").
+		Where("id = ? AND deleted_at IS NULL", id).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return tenancy.ErrNotFound
+	}
+	return nil
+}
+
+// ListOrganizationsForUser is implemented here rather than as a two-step
+// lookup through org.Store to avoid an N+1 — one joined query across
+// organizations/tenants/memberships, all already reachable from this
+// package's *bun.DB (session.Store's Verify already does the same kind
+// of live cross-table join for the same reason).
+func (s *Store) ListOrganizationsForUser(ctx context.Context, userID string) ([]org.Organization, error) {
+	if userID == "" {
+		return nil, nil
+	}
+	var rows []dbOrganizationRef
+	err := s.db.NewSelect().
+		Model((*dbOrganizationRef)(nil)).
+		ColumnExpr("DISTINCT o.*").
+		Join("JOIN tenants t ON t.organization_id = o.id AND t.deleted_at IS NULL").
+		Join("JOIN memberships m ON m.tenant_id = t.id").
+		Where("m.user_id = ? AND o.deleted_at IS NULL", userID).
+		OrderExpr("o.name ASC").
+		Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	organizations := make([]org.Organization, len(rows))
+	for i, row := range rows {
+		organizations[i] = row.toDomain()
+	}
+	return organizations, nil
 }
 
 func (s *Store) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {

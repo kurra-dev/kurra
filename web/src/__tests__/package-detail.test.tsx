@@ -748,7 +748,7 @@ describe("PackageDetail", () => {
   // and left the detail fetch permanently disabled, so a container
   // image's page could never load real data. Docker specifically:
   // confirmed live against a real `docker pull` cached through
-  // dev-up's minio-backed stack.
+  // dev-up's rustfs-backed stack.
   describe("versionless ecosystems (npm/PyPI/docker/helm)", () => {
     const manifest: ArtifactSummary = {
       ecosystem: "docker",

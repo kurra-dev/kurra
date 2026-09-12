@@ -83,7 +83,7 @@ itself, an SSRF hole; see the architecture doc).
 - The presigned-PUT-via-307-on-push path hasn't been verified against a
   real client's HTTP stack replaying a non-`GET` request body across a
   redirect, or STS `AssumeRole` against a real cross-account AWS setup
-  (only exercised against local minio, which doesn't meaningfully test
+  (only exercised against local rustfs, which doesn't meaningfully test
   cross-account STS).
 - Docker Hub quota tracking is Docker-Hub-shaped-header-specific by
   design — a registry that doesn't send `RateLimit-*`/`Retry-After` in

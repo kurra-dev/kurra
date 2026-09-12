@@ -140,6 +140,24 @@ type Store interface {
 	// Organization.MaxTenants enforcement.
 	CountTenantsForOrg(ctx context.Context, organizationID string) (int, error)
 	SetTenantSettings(ctx context.Context, id string, settings map[string]any) error
+	// UpdateTenant renames id. Slug is immutable post-creation, same
+	// reasoning as org.Store.UpdateOrganization's.
+	UpdateTenant(ctx context.Context, id, name string) (Tenant, error)
+	// DeleteTenant soft-deletes id. Unlike DeleteOrganization there is no
+	// further cascade modeled here: users, memberships, tokens,
+	// upstreams, credentials, artifacts, etc. all stay live rows — every
+	// one of them is looked up through tenant_id, so gating access at
+	// the tenant boundary (see internal/auth and internal/session's
+	// deleted_at-filtered joins) already fully hides them. Returns
+	// ErrNotFound if id doesn't exist or is already deleted.
+	DeleteTenant(ctx context.Context, id string) error
+	// ListOrganizationsForUser returns, ordered by name, every live
+	// organization userID belongs to via a live tenant membership —
+	// backs the member-scoped "list my organizations" API and the web
+	// console's org/tenant switcher. userID == "" (an unattributed
+	// bearer token has no membership set to enumerate) returns nil, nil;
+	// callers fall back to the token's own organization.
+	ListOrganizationsForUser(ctx context.Context, userID string) ([]org.Organization, error)
 
 	CreateUser(ctx context.Context, tenantID, email string) (User, error)
 	// GetUser looks up a previously-created User by ID — used to validate

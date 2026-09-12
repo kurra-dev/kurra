@@ -54,6 +54,8 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionEntitlementsRead,
 		rbac.PermissionSBOMRead,
 		rbac.PermissionHelmRegistriesRead,
+		rbac.PermissionOrganizationsRead,
+		rbac.PermissionTenantsRead,
 	},
 
 	// member: read_only's set (minus governance:read, same exclusion),
@@ -72,6 +74,8 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionEntitlementsRead,
 		rbac.PermissionSBOMRead,
 		rbac.PermissionHelmRegistriesRead,
+		rbac.PermissionOrganizationsRead,
+		rbac.PermissionTenantsRead,
 		rbac.PermissionOCIPush,
 		rbac.PermissionNPMPublish,
 		rbac.PermissionUpstreamsWrite,
@@ -83,6 +87,8 @@ var catalog = map[string][]rbac.Permission{
 	// auditor: read access across compliance-relevant surfaces, including
 	// governance:read — see decision 14 — and, since Phase 4, roles:read
 	// (a role's definition is compliance-relevant, editing it is not).
+	// organizations:read/tenants:read are basic identifying metadata, not
+	// privileged config — same posture as settings:read above.
 	"auditor": {
 		rbac.PermissionUsageRead,
 		rbac.PermissionSettingsRead,
@@ -91,6 +97,8 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionOCIImagesRead,
 		rbac.PermissionGovernanceRead,
 		rbac.PermissionRolesRead,
+		rbac.PermissionOrganizationsRead,
+		rbac.PermissionTenantsRead,
 	},
 
 	// security_manager: read_only's full *:read set (including
@@ -109,6 +117,8 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionEntitlementsRead,
 		rbac.PermissionSBOMRead,
 		rbac.PermissionHelmRegistriesRead,
+		rbac.PermissionOrganizationsRead,
+		rbac.PermissionTenantsRead,
 		rbac.PermissionGovernanceRead,
 		rbac.PermissionGovernanceWrite,
 		rbac.PermissionSBOMRetry,

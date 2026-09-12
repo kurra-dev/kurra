@@ -133,7 +133,7 @@ func getBucketHandler(deps Deps) gin.HandlerFunc {
 type DefaultStorageInfo struct {
 	Kind     string `json:"kind"` // always "s3" — kurra has no other storage backend
 	Bucket   string `json:"bucket,omitempty"`
-	Endpoint string `json:"endpoint,omitempty"` // empty means real AWS, not a custom/minio endpoint
+	Endpoint string `json:"endpoint,omitempty"` // empty means real AWS, not a custom/rustfs endpoint
 	Region   string `json:"region,omitempty"`
 }
 

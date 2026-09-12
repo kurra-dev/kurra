@@ -62,6 +62,15 @@ const (
 	// bypass, not just an inert configuration).
 	PermissionRolesRead  Permission = "roles:read"
 	PermissionRolesWrite Permission = "roles:write"
+
+	// Organization/Tenant CRUD — gates GET/PUT/DELETE on a whole
+	// organization or tenant record, distinct from org_settings:*/
+	// settings:* (their settings sub-resource) and org_tenants:write
+	// (creating a tenant within an organization).
+	PermissionOrganizationsRead  Permission = "organizations:read"
+	PermissionOrganizationsWrite Permission = "organizations:write"
+	PermissionTenantsRead        Permission = "tenants:read"
+	PermissionTenantsWrite       Permission = "tenants:write"
 )
 
 // AllPermissions returns every catalog entry — see
@@ -104,5 +113,9 @@ func AllPermissions() []Permission {
 		PermissionUpstreamAccessWrite,
 		PermissionRolesRead,
 		PermissionRolesWrite,
+		PermissionOrganizationsRead,
+		PermissionOrganizationsWrite,
+		PermissionTenantsRead,
+		PermissionTenantsWrite,
 	}
 }

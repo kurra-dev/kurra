@@ -1,10 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { useAuth } from "@/lib/auth";
+import { useAuth, signOut } from "@/lib/auth";
 import { APIError } from "@/lib/api";
 import {
   useEntitlements,
+  useOrganization,
+  useUpdateOrganization,
+  useDeleteOrganization,
   useOrgMemberships,
   useAddOrgMembership,
   useRemoveOrgMembership,
@@ -68,6 +72,8 @@ export function Org() {
     <div>
       <PageHeader title="Org settings" subtitle={me.organization.name} />
 
+      <OrgIdentityPanel orgID={me.organization.id} />
+
       <div className="grid gap-4 sm:grid-cols-2">
         <EnterprisePanel
           title="Org-level roles"
@@ -89,6 +95,95 @@ export function Org() {
           <SSOPanel orgID={me.organization.id} />
         </EnterprisePanel>
       </div>
+    </div>
+  );
+}
+
+// OrgIdentityPanel is the organization's own record: rename, and a
+// danger-zone delete. Deleting your own organization cascades to every
+// tenant under it, including your own current one (see
+// org.Store.DeleteOrganization) — your session stops authenticating on
+// its very next request either way, so a successful delete signs out
+// rather than trying to refetch anything stale.
+function OrgIdentityPanel({ orgID }: { orgID: string }) {
+  const queryClient = useQueryClient();
+  const organization = useOrganization(orgID);
+  const updateOrganization = useUpdateOrganization(orgID);
+  const deleteOrganization = useDeleteOrganization(orgID);
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (organization.data) setName(organization.data.name ?? "");
+  }, [organization.data]);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!name.trim()) {
+      setError("Name is required.");
+      return;
+    }
+    updateOrganization.mutate(name.trim(), {
+      onSuccess: () => toast.success("Organization renamed"),
+      onError: (err) =>
+        setError(
+          err instanceof APIError ? err.message : "Couldn't rename organization.",
+        ),
+    });
+  }
+
+  return (
+    <div className="mb-4 rounded-[var(--radius)] border border-border-strong p-4">
+      {organization.isLoading ? (
+        <Skeleton className="h-9 w-full max-w-sm" />
+      ) : (
+        <form
+          onSubmit={handleSubmit}
+          className="flex flex-wrap items-end gap-3"
+          noValidate
+        >
+          {error && (
+            <Alert variant="destructive" className="w-full">
+              <AlertDescription role="alert">{error}</AlertDescription>
+            </Alert>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="org-name">Organization name</Label>
+            <Input
+              id="org-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="max-w-sm"
+            />
+          </div>
+          <Button type="submit" disabled={updateOrganization.isPending}>
+            {updateOrganization.isPending ? "Saving…" : "Save"}
+          </Button>
+          <ConfirmDeleteDialog
+            trigger={
+              <Button variant="destructive" className="ml-auto">
+                Delete organization
+              </Button>
+            }
+            title="Delete organization"
+            description={`This permanently removes ${organization.data?.name ?? "this organization"} and every tenant under it, including your own. You'll be signed out immediately.`}
+            confirmLabel="Delete organization"
+            pending={deleteOrganization.isPending}
+            onConfirm={() =>
+              deleteOrganization.mutate(undefined, {
+                onSuccess: () => signOut(queryClient),
+                onError: (err) =>
+                  toast.error(
+                    err instanceof APIError
+                      ? err.message
+                      : "Couldn't delete organization.",
+                  ),
+              })
+            }
+          />
+        </form>
+      )}
     </div>
   );
 }

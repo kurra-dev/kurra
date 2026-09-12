@@ -297,7 +297,7 @@ alongside real upstream auth if this path gets built out further.
 
 A blob GET redirects (307) to a presigned URL when the resolved
 `storage.Store` supports it (a tenant's own bucket via `PUT
-/tenants/{id}/bucket`, or an operator-configured default S3/minio
+/tenants/{id}/bucket`, or an operator-configured default S3/rustfs
 backend) — otherwise falls back to the existing fully-proxied path
 unchanged. `POST .../blobs/uploads/` + `PUT
 .../blobs/uploads/<uuid>?digest=...` (monolithic push only — no chunked
@@ -311,8 +311,8 @@ ecosystem fetch path rather than only the admin API.
 Covered by `internal/api/oci_test.go`'s `TestOCI_BlobGet_Redirects*`,
 `TestOCI_BlobUpload*`, `TestOCI_ManifestPut_*`, and
 `TestOCI_Push_ReadOnlyTokenForbidden`, and by
-`internal/storage/s3/s3_test.go` against a real local minio (`make
-dev-minio && make test-s3`), including the checksum-binding a presigned
+`internal/storage/s3/s3_test.go` against a real local rustfs (`make
+dev-rustfs && make test-s3`), including the checksum-binding a presigned
 PUT relies on. **Not yet verified**, and needed before shipping this to
 real traffic:
 
@@ -323,5 +323,5 @@ real traffic:
   spec's `201` + `Docker-Content-Digest`.
 - STS `AssumeRole` against a real cross-account AWS setup (two real IAM
   roles per the trust-policy/bucket-policy templates `PUT
-  .../tenants/{id}/bucket` returns) — minio doesn't meaningfully exercise
+  .../tenants/{id}/bucket` returns) — rustfs doesn't meaningfully exercise
   this, only the S3 API surface.

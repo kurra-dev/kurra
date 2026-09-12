@@ -99,6 +99,18 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      rustfs:
+        image: rustfs/rustfs:latest
+        env:
+          RUSTFS_ACCESS_KEY: kurra
+          RUSTFS_SECRET_KEY: kurra123
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "curl -fsS http://localhost:9000/health"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
 
@@ -119,17 +131,12 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Start minio (test-enterprise-full needs this — see enterprise/make/Makefile.enterprise.mk)
+      - name: Create the dev bucket (test-enterprise-full needs this — see enterprise/make/Makefile.enterprise.mk)
         run: |
-          docker run -d --name kurra-ci-minio -p 9000:9000 \
-            -e MINIO_ROOT_USER=kurra -e MINIO_ROOT_PASSWORD=kurra123 \
-            minio/minio:latest server /data --console-address ":9001"
-          for i in $(seq 1 30); do
-            curl -sf http://localhost:9000/minio/health/live >/dev/null 2>&1 && break
-            sleep 1
-          done
-          docker run --rm --network host --entrypoint=/bin/sh minio/mc:latest \
-            -c "mc alias set local http://localhost:9000 kurra kurra123 && mc mb -p local/kurra-dev"
+          docker run --rm --network host \
+            -e AWS_ACCESS_KEY_ID=kurra -e AWS_SECRET_ACCESS_KEY=kurra123 \
+            amazon/aws-cli:2.36.44 --endpoint-url http://localhost:9000 \
+            s3 mb s3://kurra-dev --region us-east-1
 
       - run: make test-enterprise-full
 

@@ -14,7 +14,7 @@ import (
 
 // maxCacheKeySegment bounds how long CacheKey lets Path stand as its own
 // (final) storage-key segment before hashing it down instead. A
-// filesystem-backed S3-compatible backend (minio) stores each
+// filesystem-backed S3-compatible backend (rustfs) stores each
 // "/"-separated segment of the returned key as one path component on
 // disk, and most filesystems cap a single component at 255 bytes — Path
 // is the one field an adapter fills in with arbitrary upstream-derived
@@ -68,12 +68,12 @@ type Artifact struct {
 // CacheKey returns the storage key an Artifact should be cached under. A
 // literal "//" in an S3 object key changes what a path-style request's
 // canonical URI (and therefore its SigV4 signature) covers, which a real
-// S3-compatible backend can reject outright — confirmed against minio, a
-// HeadObject on such a key 400s instead of the plain 404 a merely-uncached
-// key should produce. A plain POSIX path silently collapses "//" like a
-// single "/", which is why this went unnoticed until a real
-// S3-compatible backend (deploy/docker-compose.dev.yml's dev-up stack)
-// actually cached something through it.
+// S3-compatible backend can reject outright — confirmed against both
+// minio and rustfs, a HeadObject on such a key 400s instead of the plain
+// 404 a merely-uncached key should produce. A plain POSIX path silently
+// collapses "//" like a single "/", which is why this went unnoticed
+// until a real S3-compatible backend (deploy/docker-compose.dev.yml's
+// dev-up stack) actually cached something through it.
 //
 // Two independent things can produce that "//": an empty Version
 // (docker/helm — see its doc), handled below by omitting the segment

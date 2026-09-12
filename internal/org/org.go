@@ -27,9 +27,23 @@ type Organization struct {
 	CreatedAt  time.Time      `json:"created_at"`
 }
 
-// Store persists organizations.
+// Store persists organizations. GetOrganization and every method below
+// only ever see/affect live (non-soft-deleted) rows — a soft-deleted
+// organization looks exactly like one that never existed, per
+// contributing/api.md's "404 never leaks existence" rule.
 type Store interface {
 	CreateOrganization(ctx context.Context, name, slug string) (Organization, error)
 	GetOrganization(ctx context.Context, id string) (Organization, error)
 	SetSettings(ctx context.Context, id string, settings map[string]any) error
+
+	// UpdateOrganization renames id. Slug is immutable post-creation —
+	// it's used as an identifier elsewhere and a silent rename would
+	// break those references.
+	UpdateOrganization(ctx context.Context, id, name string) (Organization, error)
+	// DeleteOrganization soft-deletes id and, in the same transaction,
+	// every tenant currently under it — the non-destructive equivalent
+	// of the schema's existing ON DELETE CASCADE. Returns ErrNotFound if
+	// id doesn't exist or is already deleted, same convention as
+	// credential.Store.DeleteCredential.
+	DeleteOrganization(ctx context.Context, id string) error
 }

@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { useAuth } from "@/lib/auth";
+import { useAuth, signOut } from "@/lib/auth";
 import {
   useTenantSettings,
   usePutTenantSettings,
 } from "@/lib/queries/settings";
+import { useTenant, useUpdateTenant, useDeleteTenant } from "@/lib/queries/tenant";
 import { APIError } from "@/lib/api";
 import { PageHeader } from "@/components/page-header";
+import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -24,6 +28,33 @@ export function Settings() {
   const putSettings = usePutTenantSettings(me.tenant.id);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  const queryClient = useQueryClient();
+  const tenant = useTenant(me.tenant.id);
+  const updateTenant = useUpdateTenant(me.tenant.id);
+  const deleteTenant = useDeleteTenant(me.organization.id, me.tenant.id);
+  const [tenantName, setTenantName] = useState("");
+  const [tenantError, setTenantError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (tenant.data) setTenantName(tenant.data.name ?? "");
+  }, [tenant.data]);
+
+  function handleTenantSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setTenantError(null);
+    if (!tenantName.trim()) {
+      setTenantError("Name is required.");
+      return;
+    }
+    updateTenant.mutate(tenantName.trim(), {
+      onSuccess: () => toast.success("Tenant renamed"),
+      onError: (err) =>
+        setTenantError(
+          err instanceof APIError ? err.message : "Couldn't rename tenant.",
+        ),
+    });
+  }
 
   useEffect(() => {
     if (settings.data) setText(JSON.stringify(settings.data, null, 2));
@@ -54,6 +85,58 @@ export function Settings() {
         title="Settings"
         subtitle="Effective settings — this tenant's own values, with the organization's winning on conflict."
       />
+
+      <div className="mb-4 rounded-[var(--radius)] border border-border-strong p-4">
+        {tenant.isLoading ? (
+          <Skeleton className="h-9 w-full max-w-sm" />
+        ) : (
+          <form
+            onSubmit={handleTenantSubmit}
+            className="flex flex-wrap items-end gap-3"
+            noValidate
+          >
+            {tenantError && (
+              <Alert variant="destructive" className="w-full">
+                <AlertDescription role="alert">{tenantError}</AlertDescription>
+              </Alert>
+            )}
+            <div className="space-y-1.5">
+              <Label htmlFor="tenant-name">Tenant name</Label>
+              <Input
+                id="tenant-name"
+                value={tenantName}
+                onChange={(e) => setTenantName(e.target.value)}
+                className="max-w-sm"
+              />
+            </div>
+            <Button type="submit" disabled={updateTenant.isPending}>
+              {updateTenant.isPending ? "Saving…" : "Save"}
+            </Button>
+            <ConfirmDeleteDialog
+              trigger={
+                <Button variant="destructive" className="ml-auto">
+                  Delete tenant
+                </Button>
+              }
+              title="Delete tenant"
+              description={`This permanently removes ${tenant.data?.name ?? "this tenant"}. You'll be signed out immediately.`}
+              confirmLabel="Delete tenant"
+              pending={deleteTenant.isPending}
+              onConfirm={() =>
+                deleteTenant.mutate(undefined, {
+                  onSuccess: () => signOut(queryClient),
+                  onError: (err) =>
+                    toast.error(
+                      err instanceof APIError
+                        ? err.message
+                        : "Couldn't delete tenant.",
+                    ),
+                })
+              }
+            />
+          </form>
+        )}
+      </div>
 
       {settings.isLoading ? (
         <Skeleton className="h-64 w-full max-w-2xl" />

@@ -9,7 +9,7 @@ test-db: ## Run Postgres-backed integration tests against dev-db (requires `make
 	KURRA_TEST_DATABASE_URL="$(DEV_DATABASE_URL)" go test ./internal/db/...
 
 .PHONY: test-s3
-test-s3: ## Run S3-backed storage tests against dev-minio (requires `make dev-minio`)
+test-s3: ## Run S3-backed storage tests against dev-rustfs (requires `make dev-rustfs`)
 	KURRA_TEST_S3_ENDPOINT="$(DEV_S3_ENDPOINT)" \
 	KURRA_TEST_S3_BUCKET="$(DEV_S3_BUCKET)" \
 	KURRA_TEST_S3_REGION="us-east-1" \

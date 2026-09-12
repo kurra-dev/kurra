@@ -97,13 +97,21 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 		return auth.Principal{}, err
 	}
 
-	// Resolved via a join against tenants rather than duplicated onto
-	// api_tokens itself — avoids drift if a tenant's org ever changed.
+	// Resolved via a live join against tenants rather than duplicated
+	// onto api_tokens itself — avoids drift if a tenant's org ever
+	// changed, and doubles as the soft-delete check: a tenant (or its
+	// organization, cascaded — see org.Store.DeleteOrganization) that's
+	// been deleted since this token was issued makes it invalid on its
+	// very next use, no separate revocation sweep needed.
 	var organizationID string
-	if err := s.db.NewSelect().Table("tenants").
+	err = s.db.NewSelect().Table("tenants").
 		Column("organization_id").
-		Where("id = ?", row.TenantID).
-		Scan(ctx, &organizationID); err != nil {
+		Where("id = ? AND deleted_at IS NULL", row.TenantID).
+		Scan(ctx, &organizationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return auth.Principal{}, auth.ErrInvalidToken
+	}
+	if err != nil {
 		return auth.Principal{}, err
 	}
 
