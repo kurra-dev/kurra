@@ -173,6 +173,16 @@ func (f *fakeAdminTenancyStore) ListSwitchableTenants(ctx context.Context, organ
 	return out, nil
 }
 
+func (f *fakeAdminTenancyStore) ListTenantsForOrg(ctx context.Context, organizationID string) ([]tenancy.Tenant, error) {
+	var out []tenancy.Tenant
+	for _, t := range f.tenants {
+		if t.OrganizationID == organizationID {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeAdminTenancyStore) GetUserByEmail(ctx context.Context, tenantID, email string) (tenancy.User, error) {
 	for _, u := range f.users {
 		if u.TenantID == tenantID && u.Email == email {
@@ -212,6 +222,56 @@ func (f *fakeAdminTenancyStore) AddMembership(ctx context.Context, userID, tenan
 }
 func (f *fakeAdminTenancyStore) GetMembership(ctx context.Context, userID, tenantID string) (tenancy.Membership, error) {
 	return tenancy.Membership{}, nil
+}
+
+func newListOrgTenantsRequest(orgID string) (*gin.Context, *httptest.ResponseRecorder) {
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgID+"/tenants", nil)
+	c.Params = gin.Params{{Key: "org_id", Value: orgID}}
+	return c, rec
+}
+
+func TestListOrgTenantsHandler(t *testing.T) {
+	t.Run("lists only tenants belonging to the organization", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+			"t1": {ID: "t1", OrganizationID: "org1", Name: "Platform"},
+			"t2": {ID: "t2", OrganizationID: "org1", Name: "Data"},
+			"t3": {ID: "t3", OrganizationID: "other-org", Name: "Other"},
+		}}
+		deps := Deps{Tenancy: tenancyStore}
+
+		c, rec := newListOrgTenantsRequest("org1")
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+
+		listOrgTenantsHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got struct {
+			Data []tenancy.Tenant `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if len(got.Data) != 2 {
+			t.Fatalf("got %d tenants, want 2 (%+v)", len(got.Data), got.Data)
+		}
+	})
+
+	t.Run("rejects a mismatched organization", func(t *testing.T) {
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{}}}
+
+		c, rec := newListOrgTenantsRequest("org1")
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org"})
+
+		listOrgTenantsHandler(deps)(c)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
 }
 
 func newCreateOrgTenantRequest(orgID string) (*gin.Context, *httptest.ResponseRecorder) {

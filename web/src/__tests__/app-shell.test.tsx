@@ -35,7 +35,7 @@ describe("AppShell nav", () => {
     vi.unstubAllGlobals();
   });
 
-  it("hides Governance and Org settings for a principal with neither permission", () => {
+  it("hides Governance, Org settings, and Tenants for a principal with none of those permissions", () => {
     stubMatchMedia();
 
     renderWithProviders(<AppShell>content</AppShell>, {
@@ -43,6 +43,18 @@ describe("AppShell nav", () => {
     });
 
     expect(screen.queryByText("Governance")).not.toBeInTheDocument();
+    expect(screen.queryByText("Org settings")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tenants")).not.toBeInTheDocument();
+  });
+
+  it("shows Tenants for org_tenants:read alone", () => {
+    stubMatchMedia();
+
+    renderWithProviders(<AppShell>content</AppShell>, {
+      me: { ...mockMe, role: "read_only", permissions: ["org_tenants:read"] },
+    });
+
+    expect(screen.getByText("Tenants")).toBeInTheDocument();
     expect(screen.queryByText("Org settings")).not.toBeInTheDocument();
   });
 
@@ -72,12 +84,13 @@ describe("AppShell nav", () => {
     expect(screen.queryByText("Governance")).not.toBeInTheDocument();
   });
 
-  it("shows both for a principal with every permission (e.g. admin)", () => {
+  it("shows all three for a principal with every permission (e.g. admin)", () => {
     stubMatchMedia();
 
     renderWithProviders(<AppShell>content</AppShell>, { me: mockMe });
 
     expect(screen.getByText("Governance")).toBeInTheDocument();
     expect(screen.getByText("Org settings")).toBeInTheDocument();
+    expect(screen.getByText("Tenants")).toBeInTheDocument();
   });
 });

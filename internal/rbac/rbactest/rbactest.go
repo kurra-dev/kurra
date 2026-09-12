@@ -56,6 +56,7 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionHelmRegistriesRead,
 		rbac.PermissionOrganizationsRead,
 		rbac.PermissionTenantsRead,
+		rbac.PermissionOrgTenantsRead,
 	},
 
 	// member: read_only's set (minus governance:read, same exclusion),
@@ -76,6 +77,7 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionHelmRegistriesRead,
 		rbac.PermissionOrganizationsRead,
 		rbac.PermissionTenantsRead,
+		rbac.PermissionOrgTenantsRead,
 		rbac.PermissionOCIPush,
 		rbac.PermissionNPMPublish,
 		rbac.PermissionUpstreamsWrite,
@@ -99,6 +101,7 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionRolesRead,
 		rbac.PermissionOrganizationsRead,
 		rbac.PermissionTenantsRead,
+		rbac.PermissionOrgTenantsRead,
 	},
 
 	// security_manager: read_only's full *:read set (including
@@ -119,6 +122,7 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionHelmRegistriesRead,
 		rbac.PermissionOrganizationsRead,
 		rbac.PermissionTenantsRead,
+		rbac.PermissionOrgTenantsRead,
 		rbac.PermissionGovernanceRead,
 		rbac.PermissionGovernanceWrite,
 		rbac.PermissionSBOMRetry,

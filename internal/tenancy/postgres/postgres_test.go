@@ -257,6 +257,50 @@ func TestListSwitchableTenants(t *testing.T) {
 	}
 }
 
+func TestListTenantsForOrg(t *testing.T) {
+	orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+
+	orgA, err := orgStore.CreateOrganization(ctx, "Org A", uniqueSlug("org-a"))
+	if err != nil {
+		t.Fatalf("CreateOrganization A: %v", err)
+	}
+	orgB, err := orgStore.CreateOrganization(ctx, "Org B", uniqueSlug("org-b"))
+	if err != nil {
+		t.Fatalf("CreateOrganization B: %v", err)
+	}
+
+	tenantA1, err := tenancyStore.CreateTenant(ctx, orgA.ID, "Platform Team", uniqueSlug("tenant-a1"))
+	if err != nil {
+		t.Fatalf("CreateTenant A1: %v", err)
+	}
+	tenantA2, err := tenancyStore.CreateTenant(ctx, orgA.ID, "Data Team", uniqueSlug("tenant-a2"))
+	if err != nil {
+		t.Fatalf("CreateTenant A2: %v", err)
+	}
+	if _, err := tenancyStore.CreateTenant(ctx, orgB.ID, "Team B", uniqueSlug("tenant-b")); err != nil {
+		t.Fatalf("CreateTenant B: %v", err)
+	}
+
+	tenants, err := tenancyStore.ListTenantsForOrg(ctx, orgA.ID)
+	if err != nil {
+		t.Fatalf("ListTenantsForOrg: %v", err)
+	}
+	// Ordered by name ASC: "Data Team" < "Platform Team". No user/email
+	// join, unlike ListSwitchableTenants — every tenant in the org is
+	// returned regardless of who has an account in it.
+	if len(tenants) != 2 || tenants[0].ID != tenantA2.ID || tenants[1].ID != tenantA1.ID {
+		t.Fatalf("ListTenantsForOrg: got %+v, want [tenantA2, tenantA1] in that order", tenants)
+	}
+
+	if err := tenancyStore.DeleteTenant(ctx, tenantA2.ID); err != nil {
+		t.Fatalf("DeleteTenant: %v", err)
+	}
+	if tenants, err := tenancyStore.ListTenantsForOrg(ctx, orgA.ID); err != nil || len(tenants) != 1 || tenants[0].ID != tenantA1.ID {
+		t.Fatalf("ListTenantsForOrg (after soft-delete): got (%+v, %v), want ([tenantA1], nil)", tenants, err)
+	}
+}
+
 func uniqueSlug(prefix string) string {
 	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }

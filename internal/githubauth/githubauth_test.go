@@ -146,6 +146,9 @@ func (fakeTenancy) ListOrganizationsForUser(ctx context.Context, userID string) 
 func (fakeTenancy) ListSwitchableTenants(ctx context.Context, organizationID, email string) ([]tenancy.Tenant, error) {
 	return nil, nil
 }
+func (fakeTenancy) ListTenantsForOrg(ctx context.Context, organizationID string) ([]tenancy.Tenant, error) {
+	return nil, nil
+}
 func (fakeTenancy) GetUserByEmail(ctx context.Context, tenantID, email string) (tenancy.User, error) {
 	return tenancy.User{}, errors.New("not found")
 }

@@ -32,6 +32,7 @@ const (
 	PermissionOCIImagesRead    Permission = "oci_images:read"
 	PermissionBucketRead       Permission = "bucket:read"
 	PermissionBucketWrite      Permission = "bucket:write"
+	PermissionOrgTenantsRead   Permission = "org_tenants:read"
 	PermissionOrgTenantsWrite  Permission = "org_tenants:write"
 	PermissionOrgSettingsRead  Permission = "org_settings:read"
 	PermissionOrgSettingsWrite Permission = "org_settings:write"
@@ -95,6 +96,7 @@ func AllPermissions() []Permission {
 		PermissionOCIImagesRead,
 		PermissionBucketRead,
 		PermissionBucketWrite,
+		PermissionOrgTenantsRead,
 		PermissionOrgTenantsWrite,
 		PermissionOrgSettingsRead,
 		PermissionOrgSettingsWrite,

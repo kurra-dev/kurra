@@ -561,6 +561,30 @@ export const api = {
     delete: (orgID: string) =>
       request<void>("DELETE", `/api/v1/organizations/${orgID}`),
 
+    // Every tenant in the organization — the org-owner-facing collection
+    // backing the Tenants management screen, as opposed to myTenants
+    // below (email-matched, backs the switcher).
+    listTenants: (orgID: string) =>
+      request<{ data: Tenant[] }>(
+        "GET",
+        `/api/v1/organizations/${orgID}/tenants`,
+      ).then(unwrap),
+    createTenant: (orgID: string, body: { name: string; slug: string }) =>
+      request<Tenant>(
+        "POST",
+        `/api/v1/organizations/${orgID}/tenants`,
+        body,
+      ),
+    // Org-scoped rename — distinct from tenants.update below, which only
+    // ever works on the caller's own current tenant (see
+    // internal/api/tenants.go's updateOrgTenantHandler doc).
+    updateTenant: (orgID: string, tenantID: string, name: string) =>
+      request<Tenant>(
+        "PUT",
+        `/api/v1/organizations/${orgID}/tenants/${tenantID}`,
+        { name },
+      ),
+
     // Every tenant of orgID where the caller has an account (matched by
     // email server-side) — the set they can switch into via
     // tenants.switchTo. Backs the tenant switcher.

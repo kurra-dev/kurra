@@ -638,10 +638,15 @@ func NewRouter(deps Deps) http.Handler {
 	// bootstrap-only, same as tenant creation was before organizations
 	// existed — see cmd/kurra/main.go's bootstrap.
 	orgs := admin.Group("/organizations/:org_id")
+	// Every tenant in the organization — see listOrgTenantsHandler's doc
+	// for how this differs from tenants/mine below.
+	orgs.GET("/tenants", RequireAdminPermission(rbac.PermissionOrgTenantsRead), listOrgTenantsHandler(deps))
 	orgs.POST("/tenants", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), createOrgTenantHandler(deps))
-	// Deleting a tenant is the other half of that same org-level
-	// lifecycle decision — see deleteOrgTenantHandler's doc for why this
-	// isn't on tenants.DELETE("") instead.
+	// Renaming/deleting a tenant are the other half of that same
+	// org-level lifecycle decision — see updateOrgTenantHandler/
+	// deleteOrgTenantHandler's docs for why these aren't on
+	// tenants.PUT("")/tenants.DELETE("") instead.
+	orgs.PUT("/tenants/:tenant_id", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), updateOrgTenantHandler(deps))
 	orgs.DELETE("/tenants/:tenant_id", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), deleteOrgTenantHandler(deps))
 	// The tenants of org_id the caller can switch into — see
 	// listMyTenantsInOrgHandler's doc. No RequireAdminPermission: same

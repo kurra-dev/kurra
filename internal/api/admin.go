@@ -491,6 +491,36 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// listOrgTenantsHandler returns every tenant in an organization — unlike
+// listMyTenantsInOrgHandler's "tenants/mine" (email-matched, backs the
+// switcher), this is the plain org-owner-facing list: every tenant
+// regardless of the caller's own account, backing the web console's
+// tenant management screen.
+//
+// @Summary		List an organization's tenants
+// @Description	Requires RoleReadOnly on org_id.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			org_id	path	string	true	"Organization ID"
+// @Success		200	{object}	map[string][]tenancy.Tenant
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/organizations/{org_id}/tenants [get]
+func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		orgID := c.Param("org_id")
+		if !sameOrg(c, deps, orgID, tenancy.OrgRoleViewer) {
+			return
+		}
+
+		tenants, err := deps.Tenancy.ListTenantsForOrg(c.Request.Context(), orgID)
+		if err != nil {
+			WriteInternalError(c, err, "list tenants")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"data": tenants})
+	}
+}
+
 // createOrgTenantHandler creates a tenant within an existing organization —
 // self-serve, unlike creating an organization itself, which stays
 // bootstrap-only (see cmd/kurra/main.go's bootstrap), same reasoning

@@ -72,6 +72,24 @@ func (s *Store) CountTenantsForOrg(ctx context.Context, organizationID string) (
 		Count(ctx)
 }
 
+// ListTenantsForOrg returns every live tenant in organizationID, ordered
+// by name — no email/membership join, unlike ListSwitchableTenants above.
+func (s *Store) ListTenantsForOrg(ctx context.Context, organizationID string) ([]tenancy.Tenant, error) {
+	var rows []dbTenant
+	err := s.db.NewSelect().Model(&rows).
+		Where("organization_id = ? AND deleted_at IS NULL", organizationID).
+		OrderExpr("name ASC").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tenants := make([]tenancy.Tenant, len(rows))
+	for i, row := range rows {
+		tenants[i] = row.toDomain()
+	}
+	return tenants, nil
+}
+
 func (s *Store) SetTenantSettings(ctx context.Context, id string, settings map[string]any) error {
 	_, err := s.db.NewUpdate().Model((*dbTenant)(nil)).
 		Set("settings = ?", settings).

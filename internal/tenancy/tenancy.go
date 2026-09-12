@@ -139,6 +139,12 @@ type Store interface {
 	// distinct from CountTenants' deployment-wide count — backs
 	// Organization.MaxTenants enforcement.
 	CountTenantsForOrg(ctx context.Context, organizationID string) (int, error)
+	// ListTenantsForOrg returns every live tenant belonging to
+	// organizationID, ordered by name — backs the web console's org-scoped
+	// tenant management screen. Unlike ListSwitchableTenants, this is not
+	// filtered by any caller identity: the handler calling this is
+	// expected to have already confirmed org-owner access via sameOrg.
+	ListTenantsForOrg(ctx context.Context, organizationID string) ([]Tenant, error)
 	SetTenantSettings(ctx context.Context, id string, settings map[string]any) error
 	// UpdateTenant renames id. Slug is immutable post-creation, same
 	// reasoning as org.Store.UpdateOrganization's.

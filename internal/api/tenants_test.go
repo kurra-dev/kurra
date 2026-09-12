@@ -124,12 +124,105 @@ func TestUpdateTenantHandler(t *testing.T) {
 	})
 }
 
-func newDeleteOrgTenantRequest(orgID, tenantID string) (*gin.Context, *httptest.ResponseRecorder) {
+func newOrgTenantRequest(method, orgID, tenantID string, body any) (*gin.Context, *httptest.ResponseRecorder) {
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/organizations/"+orgID+"/tenants/"+tenantID, nil)
+	path := "/api/v1/organizations/" + orgID + "/tenants/" + tenantID
+	if body != nil {
+		c.Request = httptest.NewRequest(method, path, adminJSONBody(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+	} else {
+		c.Request = httptest.NewRequest(method, path, nil)
+	}
 	c.Params = gin.Params{{Key: "org_id", Value: orgID}, {Key: "tenant_id", Value: tenantID}}
 	return c, rec
+}
+
+func newDeleteOrgTenantRequest(orgID, tenantID string) (*gin.Context, *httptest.ResponseRecorder) {
+	return newOrgTenantRequest(http.MethodDelete, orgID, tenantID, nil)
+}
+
+func TestUpdateOrgTenantHandler(t *testing.T) {
+	t.Run("renames a tenant belonging to the organization", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+			"t1": {ID: "t1", OrganizationID: "org1", Name: "Platform Team", Slug: "platform"},
+		}}
+		deps := Deps{Tenancy: tenancyStore}
+
+		c, rec := newOrgTenantRequest(http.MethodPut, "org1", "t1", map[string]string{"name": "Platform Team (renamed)"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+
+		updateOrgTenantHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got tenancy.Tenant
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if got.Name != "Platform Team (renamed)" || got.Slug != "platform" {
+			t.Fatalf("got %+v, want name updated, slug unchanged", got)
+		}
+	})
+
+	t.Run("rejects an empty name", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+			"t1": {ID: "t1", OrganizationID: "org1"},
+		}}
+		deps := Deps{Tenancy: tenancyStore}
+
+		c, rec := newOrgTenantRequest(http.MethodPut, "org1", "t1", map[string]string{"name": ""})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+
+		updateOrgTenantHandler(deps)(c)
+
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("404s a tenant that belongs to a different organization, not 403", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+			"t1": {ID: "t1", OrganizationID: "other-org"},
+		}}
+		deps := Deps{Tenancy: tenancyStore}
+
+		c, rec := newOrgTenantRequest(http.MethodPut, "org1", "t1", map[string]string{"name": "New Name"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+
+		updateOrgTenantHandler(deps)(c)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("404s a nonexistent tenant", func(t *testing.T) {
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{}}}
+
+		c, rec := newOrgTenantRequest(http.MethodPut, "org1", "does-not-exist", map[string]string{"name": "New Name"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+
+		updateOrgTenantHandler(deps)(c)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("rejects a mismatched organization before even looking at the tenant", func(t *testing.T) {
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{}}}
+
+		c, rec := newOrgTenantRequest(http.MethodPut, "org1", "t1", map[string]string{"name": "New Name"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org"})
+
+		updateOrgTenantHandler(deps)(c)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
 }
 
 func TestDeleteOrgTenantHandler(t *testing.T) {

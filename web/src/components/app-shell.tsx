@@ -144,6 +144,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             Org settings
           </Link>
         )}
+        {/* org_tenants:read — every system role that can see this
+            organization's own tenant collection (today, just admin; see
+            the org_tenants:read migration). Real gate is server-side,
+            same posture as every other link here. */}
+        {me.permissions.includes("org_tenants:read") && (
+          <Link
+            to="/tenants"
+            onClick={() => setNavOpen(false)}
+            className={navLinkClass}
+            activeProps={{ className: navLinkActiveClass }}
+          >
+            Tenants
+          </Link>
+        )}
         <Link
           to="/packages"
           onClick={() => setNavOpen(false)}
