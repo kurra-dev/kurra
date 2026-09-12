@@ -158,6 +158,17 @@ type Store interface {
 	// bearer token has no membership set to enumerate) returns nil, nil;
 	// callers fall back to the token's own organization.
 	ListOrganizationsForUser(ctx context.Context, userID string) ([]org.Organization, error)
+	// ListSwitchableTenants returns every live tenant within
+	// organizationID where a User with the given email exists —
+	// including the tenant the caller is currently in — ordered by
+	// name. Backs the web console's tenant switcher and
+	// internal/api's createTenantSessionHandler: a person can already
+	// switch their active session into any tenant of their own
+	// organization where an org admin independently created them an
+	// account with the same email (see CreateUser/GetUserByEmail) — no
+	// new privilege is granted, this just discovers which of those
+	// accounts already exist.
+	ListSwitchableTenants(ctx context.Context, organizationID, email string) ([]Tenant, error)
 
 	CreateUser(ctx context.Context, tenantID, email string) (User, error)
 	// GetUser looks up a previously-created User by ID — used to validate
@@ -166,6 +177,11 @@ type Store interface {
 	// (see internal/api's createTokenHandler), not just to attribute the
 	// token correctly.
 	GetUser(ctx context.Context, id string) (User, error)
+	// GetUserByEmail is CreateUser's (tenant_id, email) uniqueness
+	// constraint read in reverse — used by createTenantSessionHandler to
+	// find whether the calling principal's own email also has an
+	// account in a sibling tenant of the same organization.
+	GetUserByEmail(ctx context.Context, tenantID, email string) (User, error)
 	// ListUsers lists every User under tenantID — backs the web console's
 	// Users screen (internal/api's listTenantUsersHandler). Ordered by
 	// CreatedAt is left to the implementation; small per-tenant N, not a

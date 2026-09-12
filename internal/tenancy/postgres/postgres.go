@@ -110,6 +110,29 @@ func (s *Store) DeleteTenant(ctx context.Context, id string) error {
 	return nil
 }
 
+// ListSwitchableTenants is a single join, both tables owned by this
+// package — see tenancy.Store's doc for the security posture (a
+// caller's own email, not client-supplied, is the only thing this ever
+// matches on).
+func (s *Store) ListSwitchableTenants(ctx context.Context, organizationID, email string) ([]tenancy.Tenant, error) {
+	var rows []dbTenant
+	err := s.db.NewSelect().
+		Model(&rows).
+		ColumnExpr("DISTINCT t.*").
+		Join("JOIN users u ON u.tenant_id = t.id").
+		Where("t.organization_id = ? AND u.email = ? AND t.deleted_at IS NULL", organizationID, email).
+		OrderExpr("t.name ASC").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tenants := make([]tenancy.Tenant, len(rows))
+	for i, row := range rows {
+		tenants[i] = row.toDomain()
+	}
+	return tenants, nil
+}
+
 // ListOrganizationsForUser is implemented here rather than as a two-step
 // lookup through org.Store to avoid an N+1 — one joined query across
 // organizations/tenants/memberships, all already reachable from this
@@ -149,6 +172,18 @@ func (s *Store) CreateUser(ctx context.Context, tenantID, email string) (tenancy
 func (s *Store) GetUser(ctx context.Context, id string) (tenancy.User, error) {
 	row := new(dbUser)
 	err := s.db.NewSelect().Model(row).Where("id = ?", id).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return tenancy.User{}, tenancy.ErrNotFound
+	}
+	if err != nil {
+		return tenancy.User{}, err
+	}
+	return row.toDomain(), nil
+}
+
+func (s *Store) GetUserByEmail(ctx context.Context, tenantID, email string) (tenancy.User, error) {
+	row := new(dbUser)
+	err := s.db.NewSelect().Model(row).Where("tenant_id = ? AND email = ?", tenantID, email).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return tenancy.User{}, tenancy.ErrNotFound
 	}

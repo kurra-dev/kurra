@@ -331,6 +331,20 @@ export const api = {
         `/api/v1/organizations/${orgID}/tenants/${tenantID}`,
       ),
 
+    // Re-scopes the caller's own browser session into tenantID —
+    // provided it's in the caller's own organization and they already
+    // have an account there (matched server-side by email). The old
+    // session is revoked as part of this call — see
+    // internal/api/tenant_sessions.go's createTenantSessionHandler.
+    // Response omits the session plaintext (it only ever travels via
+    // Set-Cookie); tenant_id is enough for the caller to confirm the
+    // switch landed where expected.
+    switchTo: (tenantID: string) =>
+      request<{ tenant_id: string; expires_at: string }>(
+        "POST",
+        `/api/v1/tenants/${tenantID}/sessions`,
+      ),
+
     // Search over what's actually cached — see internal/api/artifacts.go.
     // One row per (ecosystem, name), not per version — see
     // artifactVersions for the exploded per-version list. Cursor-
@@ -546,6 +560,15 @@ export const api = {
       }),
     delete: (orgID: string) =>
       request<void>("DELETE", `/api/v1/organizations/${orgID}`),
+
+    // Every tenant of orgID where the caller has an account (matched by
+    // email server-side) — the set they can switch into via
+    // tenants.switchTo. Backs the tenant switcher.
+    myTenants: (orgID: string) =>
+      request<{ data: Tenant[] }>(
+        "GET",
+        `/api/v1/organizations/${orgID}/tenants/mine`,
+      ).then(unwrap),
 
     settings: (orgID: string) =>
       request<SettingsMap>("GET", `/api/v1/organizations/${orgID}/settings`),

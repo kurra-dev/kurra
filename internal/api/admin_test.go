@@ -157,6 +157,31 @@ func (f *fakeAdminTenancyStore) ListOrganizationsForUser(ctx context.Context, us
 	return f.orgsByUser[userID], nil
 }
 
+func (f *fakeAdminTenancyStore) ListSwitchableTenants(ctx context.Context, organizationID, email string) ([]tenancy.Tenant, error) {
+	var out []tenancy.Tenant
+	for _, t := range f.tenants {
+		if t.OrganizationID != organizationID {
+			continue
+		}
+		for _, u := range f.users {
+			if u.TenantID == t.ID && u.Email == email {
+				out = append(out, t)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeAdminTenancyStore) GetUserByEmail(ctx context.Context, tenantID, email string) (tenancy.User, error) {
+	for _, u := range f.users {
+		if u.TenantID == tenantID && u.Email == email {
+			return u, nil
+		}
+	}
+	return tenancy.User{}, tenancy.ErrNotFound
+}
+
 func (f *fakeAdminTenancyStore) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {
 	if f.users == nil {
 		f.users = make(map[string]tenancy.User)

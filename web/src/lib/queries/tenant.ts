@@ -38,3 +38,27 @@ export function useDeleteTenant(orgID: string, tenantID: string) {
     mutationFn: () => api.tenants.delete(orgID, tenantID),
   });
 }
+
+// myTenantsInOrgKey/useMyTenantsInOrg back the tenant switcher — every
+// tenant of orgID the caller can re-scope their session into (see
+// api.organizations.myTenants).
+export const myTenantsInOrgKey = (orgID: string) =>
+  ["tenants-mine", orgID] as const;
+
+export function useMyTenantsInOrg(orgID: string) {
+  return useQuery({
+    queryKey: myTenantsInOrgKey(orgID),
+    queryFn: () => api.organizations.myTenants(orgID),
+  });
+}
+
+// useSwitchTenant does not invalidate any query on success: switching
+// tenants replaces virtually every cached query's scope at once, so the
+// caller should hard-navigate (full page reload) rather than trying to
+// selectively invalidate React Query state — see
+// components/switcher-dialog.tsx.
+export function useSwitchTenant() {
+  return useMutation({
+    mutationFn: (tenantID: string) => api.tenants.switchTo(tenantID),
+  });
+}

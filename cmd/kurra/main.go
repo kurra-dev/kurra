@@ -494,6 +494,13 @@ func main() {
 		Sessions:       sessionStore,
 		Audit:          auditLogger,
 
+		// createTenantSessionHandler's defaults for a switched-to
+		// session — the same values githubauth.Handler.signIn already
+		// uses, sourced from cfg directly since that handler isn't a
+		// githubauth.Handler method.
+		SessionMaxLifetime: cfg.SessionMaxLifetime,
+		SessionIdleTimeout: cfg.SessionIdleTimeout,
+
 		// Chained, not either/or: a user is provisioned by exactly one
 		// login mechanism, so at most one of these ever actually
 		// resolves — see api.ProfileResolvers's doc. newSSOProfileResolver

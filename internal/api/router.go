@@ -211,6 +211,16 @@ type Deps struct {
 	// later) creates sessions through the same Store.
 	Sessions session.Store
 
+	// SessionMaxLifetime/SessionIdleTimeout are the deployment's
+	// configured session lifetime defaults (config.Config's own fields
+	// of the same name) — createTenantSessionHandler needs these to
+	// mint a switched-to session the same way githubauth.Handler.signIn
+	// does, since it isn't itself a githubauth.Handler method. Zero
+	// value only if Sessions is also nil (switching is unreachable
+	// without a session store anyway).
+	SessionMaxLifetime time.Duration
+	SessionIdleTimeout time.Duration
+
 	// Audit records admin-API security actions — currently just
 	// revokeUserSessionsHandler's "log this user out everywhere" (see
 	// the session auth design D10). Optional; nil just means those
@@ -549,6 +559,15 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("", RequireAdminPermission(rbac.PermissionTenantsRead), getTenantHandler(deps))
 	tenants.PUT("", RequireAdminPermission(rbac.PermissionTenantsWrite), updateTenantHandler(deps))
 
+	// Tenant switching — re-scopes the caller's own browser session to
+	// a sibling tenant of the same organization. No RequireAdminPermission:
+	// the email-match check inside the handler is itself the
+	// authorization check, same posture as /me. See
+	// createTenantSessionHandler's doc for the security boundary.
+	if deps.Sessions != nil {
+		tenants.POST("/sessions", createTenantSessionHandler(deps))
+	}
+
 	// Settings overrides — see tenancy.EffectiveSettings and
 	// the architecture doc.
 	tenants.GET("/settings", RequireAdminPermission(rbac.PermissionSettingsRead), getTenantSettingsHandler(deps))
@@ -624,6 +643,10 @@ func NewRouter(deps Deps) http.Handler {
 	// lifecycle decision — see deleteOrgTenantHandler's doc for why this
 	// isn't on tenants.DELETE("") instead.
 	orgs.DELETE("/tenants/:tenant_id", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), deleteOrgTenantHandler(deps))
+	// The tenants of org_id the caller can switch into — see
+	// listMyTenantsInOrgHandler's doc. No RequireAdminPermission: same
+	// self-scoped-read posture as /organizations above.
+	orgs.GET("/tenants/mine", listMyTenantsInOrgHandler(deps))
 	orgs.GET("/settings", RequireAdminPermission(rbac.PermissionOrgSettingsRead), getOrgSettingsHandler(deps))
 	orgs.PUT("/settings", RequireAdminPermission(rbac.PermissionOrgSettingsWrite), putOrgSettingsHandler(deps))
 	orgs.GET("/entitlements", RequireAdminPermission(rbac.PermissionEntitlementsRead), getEntitlementsHandler(deps))

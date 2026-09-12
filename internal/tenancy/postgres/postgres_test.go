@@ -171,6 +171,92 @@ func TestListOrganizationsForUser(t *testing.T) {
 	}
 }
 
+// TestGetUserByEmail confirms the (tenant_id, email) reverse lookup
+// createTenantSessionHandler's target-account check relies on.
+func TestGetUserByEmail(t *testing.T) {
+	orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+
+	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Platform Team", uniqueSlug("tenant"))
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	user, err := tenancyStore.CreateUser(ctx, tenant.ID, "person@example.com")
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+
+	got, err := tenancyStore.GetUserByEmail(ctx, tenant.ID, "person@example.com")
+	if err != nil {
+		t.Fatalf("GetUserByEmail: %v", err)
+	}
+	if got.ID != user.ID {
+		t.Fatalf("GetUserByEmail: got %+v, want %+v", got, user)
+	}
+
+	if _, err := tenancyStore.GetUserByEmail(ctx, tenant.ID, "nobody@example.com"); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("GetUserByEmail (no match): got %v, want tenancy.ErrNotFound", err)
+	}
+}
+
+// TestListSwitchableTenants confirms the tenant-switch discovery query:
+// a person's own email surfaces every tenant of their organization where
+// an account with that email exists, and never a tenant belonging to a
+// different organization even if the email happens to match there too.
+func TestListSwitchableTenants(t *testing.T) {
+	orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+	const email = "person@example.com"
+
+	orgA, err := orgStore.CreateOrganization(ctx, "Org A", uniqueSlug("org-a"))
+	if err != nil {
+		t.Fatalf("CreateOrganization A: %v", err)
+	}
+	orgB, err := orgStore.CreateOrganization(ctx, "Org B", uniqueSlug("org-b"))
+	if err != nil {
+		t.Fatalf("CreateOrganization B: %v", err)
+	}
+
+	tenantA1, err := tenancyStore.CreateTenant(ctx, orgA.ID, "Platform Team", uniqueSlug("tenant-a1"))
+	if err != nil {
+		t.Fatalf("CreateTenant A1: %v", err)
+	}
+	tenantA2, err := tenancyStore.CreateTenant(ctx, orgA.ID, "Data Team", uniqueSlug("tenant-a2"))
+	if err != nil {
+		t.Fatalf("CreateTenant A2: %v", err)
+	}
+	tenantB, err := tenancyStore.CreateTenant(ctx, orgB.ID, "Team B", uniqueSlug("tenant-b"))
+	if err != nil {
+		t.Fatalf("CreateTenant B: %v", err)
+	}
+
+	for _, tenantID := range []string{tenantA1.ID, tenantA2.ID, tenantB.ID} {
+		if _, err := tenancyStore.CreateUser(ctx, tenantID, email); err != nil {
+			t.Fatalf("CreateUser in %s: %v", tenantID, err)
+		}
+	}
+
+	tenants, err := tenancyStore.ListSwitchableTenants(ctx, orgA.ID, email)
+	if err != nil {
+		t.Fatalf("ListSwitchableTenants: %v", err)
+	}
+	if len(tenants) != 2 {
+		t.Fatalf("ListSwitchableTenants: got %+v, want exactly [Data Team, Platform Team]", tenants)
+	}
+	// Ordered by name ASC: "Data Team" < "Platform Team".
+	if tenants[0].ID != tenantA2.ID || tenants[1].ID != tenantA1.ID {
+		t.Fatalf("ListSwitchableTenants: got %+v, want [tenantA2, tenantA1] in that order", tenants)
+	}
+
+	if tenants, err := tenancyStore.ListSwitchableTenants(ctx, orgA.ID, "nobody@example.com"); err != nil || len(tenants) != 0 {
+		t.Fatalf("ListSwitchableTenants (no matching email): got (%+v, %v), want (empty, nil)", tenants, err)
+	}
+}
+
 func uniqueSlug(prefix string) string {
 	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }

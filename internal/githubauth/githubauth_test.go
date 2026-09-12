@@ -143,6 +143,12 @@ func (fakeTenancy) DeleteTenant(ctx context.Context, id string) error { return n
 func (fakeTenancy) ListOrganizationsForUser(ctx context.Context, userID string) ([]org.Organization, error) {
 	return nil, nil
 }
+func (fakeTenancy) ListSwitchableTenants(ctx context.Context, organizationID, email string) ([]tenancy.Tenant, error) {
+	return nil, nil
+}
+func (fakeTenancy) GetUserByEmail(ctx context.Context, tenantID, email string) (tenancy.User, error) {
+	return tenancy.User{}, errors.New("not found")
+}
 
 var _ org.Store = fakeOrg{}
 
