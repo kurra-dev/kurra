@@ -15,6 +15,17 @@ import (
 	"github.com/kurra-dev/kurra/internal/entitlement"
 )
 
+// exitInvalidLicense is a dedicated exit code (EX_CONFIG, the BSD
+// sysexits convention kurra's other startup config-validation failures
+// already follow in spirit via log.Fatalf) so an orchestrator's restart
+// policy can tell "your license is broken, fix your config" apart from a
+// generic crash-loop. Lives here rather than entitlement_enterprise.go
+// (which now excludes itself under `enterprise,saas` — see that file's
+// doc) because this file, unlike that one, compiles under plain
+// `enterprise` regardless of `saas`, and is the only other user of this
+// constant.
+const exitInvalidLicense = 78
+
 // verifyLicensePostDB runs the two license checks that need a real
 // database — clock-rollback detection and the cached revocation status,
 // via license.Checker.VerifyState — right after db.Migrate succeeds, the

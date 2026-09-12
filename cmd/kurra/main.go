@@ -173,6 +173,7 @@ func main() {
 	))
 
 	registerEnterpriseMigrations()
+	registerSaaSMigrations()
 	if err := db.Migrate(ctx, database); err != nil {
 		log.Fatalf("migrate database: %v", err)
 	}
@@ -367,6 +368,11 @@ func main() {
 	// build, same posture as the checkers above.
 	extendCustomRolesRoutes := newCustomRolesExtension(rbacStore, entitlementChecker)
 
+	// kurra-dev's own SaaS deployment's billing webhook — nil outside the
+	// saas build (entitlementChecker isn't a *saas.Checker there, so
+	// there's nothing to keep current).
+	extendSaaSBillingRoutes := newSaaSBillingExtension(database, entitlementChecker, auditLogger)
+
 	// baseURL is needed by any login flow that has to register a fixed
 	// redirect_uri/callback ahead of time with a third party — GitHub's
 	// OAuth App below, and an enterprise SSO connection's IdP. See
@@ -518,6 +524,7 @@ func main() {
 			extendSSORoutes,
 			extendSBOMRoutes,
 			extendCustomRolesRoutes,
+			extendSaaSBillingRoutes,
 		),
 
 		Buckets:           bucketStore,

@@ -1,4 +1,4 @@
-//go:build !enterprise
+//go:build !enterprise && !saas
 
 package main
 
@@ -12,8 +12,7 @@ import (
 
 // newEntitlementChecker always returns entitlement.Static{} in the OSS
 // build — there is no license to check, and unlike the enterprise twin
-// this never refuses to start. See the enterprise-tagged twin of this
-// file and the licensing design.
+// this never refuses to start.
 func newEntitlementChecker(ctx context.Context, cfg config.Config, auditLogger *audit.Logger) entitlement.Checker {
 	return entitlement.Static{}
 }

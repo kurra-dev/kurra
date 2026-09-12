@@ -1,4 +1,4 @@
-//go:build enterprise
+//go:build enterprise && !saas
 
 package main
 
@@ -13,18 +13,17 @@ import (
 	"github.com/kurra-dev/kurra/internal/entitlement"
 )
 
-// exitInvalidLicense is a dedicated exit code (EX_CONFIG, the BSD
-// sysexits convention kurra's other startup config-validation failures
-// already follow in spirit via log.Fatalf) so an orchestrator's restart
-// policy can tell "your license is broken, fix your config" apart from a
-// generic crash-loop.
-const exitInvalidLicense = 78
-
 // newEntitlementChecker loads and verifies a license from
 // KURRA_LICENSE_FILE, read directly from the environment rather than
 // through config.Config — same posture as KURRA_VALKEY_* (see
 // newRateLimitBackends's enterprise twin): an enterprise-only setting has
 // no reason to exist in the shared OSS Config struct.
+//
+// This is the self-hosted half of entitlement resolution — one signed
+// license file, one deployment. kurra-dev's own SaaS deployment uses a
+// different twin instead (the SaaS entitlement wiring, `saas` build tag):
+// per-organization subscriptions kept current by a billing webhook, not
+// a file an operator installs.
 //
 // Called as one of the very first things main does (see main.go), before
 // observability/db/anything else stands up — see the licensing design's
