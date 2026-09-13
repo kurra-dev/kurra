@@ -17,14 +17,31 @@ import (
 // joined this bundle rather than getting its own extension point so it
 // can share the enterprise twin's one Valkey client instead of opening
 // a fourth independent connection pool to the same instance.
+//
+// TenantTokens/TenantConcurrency/Quota are always non-nil — the
+// always-present local/in-process default every build gets regardless
+// of license (Quota's is a quota.MemStore-backed Adapter: single-
+// instance visibility, free — see the edition tiering plan).
+// The matching *Distributed fields are the Valkey-backed alternative,
+// non-nil only when enterprise + KURRA_VALKEY_ADDR is configured — the
+// caller (internal/api's checkTenantRateLimit, internal/cache's
+// fetchUpstream) picks between the two per request via
+// entitlement.FeatureDistributedRuntime, since a single process serves
+// organizations on both sides of that license. Deliberately NOT applied
+// to UpstreamOption or SessionStore — see FeatureDistributedRuntime's
+// own doc for why neither has a per-organization axis to gate.
 type rateLimitBackends struct {
-	TenantTokens      ratelimit.Limiter
-	TenantConcurrency ratelimit.Concurrency
-	UpstreamOption    cache.Option
-	Quota             cache.UpstreamQuota // nil unless enterprise + configured
+	TenantTokens                 ratelimit.Limiter
+	TenantConcurrency            ratelimit.Concurrency
+	TenantTokensDistributed      ratelimit.Limiter     // nil unless enterprise + configured
+	TenantConcurrencyDistributed ratelimit.Concurrency // nil unless enterprise + configured
+	UpstreamOption               cache.Option
+	Quota                        cache.UpstreamQuota // never nil — see doc above
+	QuotaDistributed             cache.UpstreamQuota // nil unless enterprise + configured
 	// SessionStore is always non-nil: Postgres-backed by default (OSS
 	// baseline, the session auth design D2), Valkey-backed only when
-	// enterprise + KURRA_VALKEY_ADDR is configured.
+	// enterprise + KURRA_VALKEY_ADDR is configured. Not entitlement-gated
+	// — see FeatureDistributedRuntime's doc.
 	SessionStore session.Store
 	Close        func()
 }

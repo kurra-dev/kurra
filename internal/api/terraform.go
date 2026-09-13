@@ -189,7 +189,7 @@ func terraformProviderArchiveHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		allowed, release := checkTenantRateLimit(c, deps, PrincipalFrom(c).TenantID, writeRateLimited)
+		allowed, release := checkTenantRateLimit(c, deps, PrincipalFrom(c), writeRateLimited)
 		if !allowed {
 			return
 		}
@@ -243,7 +243,7 @@ func terraformProviderVerificationFileHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		allowed, release := checkTenantRateLimit(c, deps, PrincipalFrom(c).TenantID, writeRateLimited)
+		allowed, release := checkTenantRateLimit(c, deps, PrincipalFrom(c), writeRateLimited)
 		if !allowed {
 			return
 		}
@@ -382,7 +382,7 @@ func terraformModuleArchiveHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		allowed, release := checkTenantRateLimit(c, deps, PrincipalFrom(c).TenantID, writeRateLimited)
+		allowed, release := checkTenantRateLimit(c, deps, PrincipalFrom(c), writeRateLimited)
 		if !allowed {
 			return
 		}

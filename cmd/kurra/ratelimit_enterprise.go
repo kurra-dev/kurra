@@ -10,12 +10,13 @@ import (
 
 	"github.com/uptrace/bun"
 
-	enterprisequota "github.com/kurra-dev/kurra/enterprise/quota"
+	quotavalkey "github.com/kurra-dev/kurra/enterprise/quota/valkey"
 	enterpriseratelimit "github.com/kurra-dev/kurra/enterprise/ratelimit"
 	valkeyrl "github.com/kurra-dev/kurra/enterprise/ratelimit/valkey"
 	sessionvalkey "github.com/kurra-dev/kurra/enterprise/session/valkey"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/quota"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	sessionpg "github.com/kurra-dev/kurra/internal/session/postgres"
@@ -50,7 +51,7 @@ func newRateLimitBackends(cfg config.Config, database *bun.DB) rateLimitBackends
 			TenantTokens:      ratelimit.NewTokenBucket(),
 			TenantConcurrency: ratelimit.NewConcurrencyLimiter(),
 			UpstreamOption:    cache.WithUpstreamRateLimit(cfg.UpstreamRateLimit, cfg.UpstreamRateBurst),
-			Quota:             nil,
+			Quota:             quota.Adapter{Store: quota.NewMemStore()},
 			SessionStore:      sessionpg.New(database),
 			Close:             func() {},
 		}
@@ -72,17 +73,27 @@ func newRateLimitBackends(cfg config.Config, database *bun.DB) rateLimitBackends
 
 	tokenBackend := valkeyrl.New(client, timeout)
 	concurrencyBackend := valkeyrl.NewConcurrencyLimiter(client, timeout)
-	quotaBackend := enterprisequota.NewValkeyStore(client, timeout)
+	quotaBackend := quotavalkey.New(client, timeout)
 	sessionStore := sessionvalkey.New(client, timeout, tenancyStore)
 
 	slog.Info("rate limiting and sessions are backed by Valkey — shared across HA replicas", "addr", addr)
 
 	return rateLimitBackends{
-		TenantTokens:      enterpriseratelimit.Prefixed("tenant:", tokenBackend),
-		TenantConcurrency: enterpriseratelimit.PrefixedConcurrency("tenant:", concurrencyBackend),
-		UpstreamOption:    cache.WithUpstreamRateLimitBackend(enterpriseratelimit.Prefixed("upstream:", tokenBackend), cfg.UpstreamRateLimit, cfg.UpstreamRateBurst),
-		Quota:             enterprisequota.Adapter{Store: quotaBackend},
-		SessionStore:      sessionStore,
+		// Local defaults, always constructed alongside the Valkey-backed
+		// ones below — an org without entitlement.FeatureDistributedRuntime
+		// still gets tenant rate limiting/quota tracking, just enforced
+		// per-replica rather than shared. See rateLimitBackends' own doc.
+		TenantTokens:      ratelimit.NewTokenBucket(),
+		TenantConcurrency: ratelimit.NewConcurrencyLimiter(),
+		Quota:             quota.Adapter{Store: quota.NewMemStore()},
+
+		TenantTokensDistributed:      enterpriseratelimit.Prefixed("tenant:", tokenBackend),
+		TenantConcurrencyDistributed: enterpriseratelimit.PrefixedConcurrency("tenant:", concurrencyBackend),
+		QuotaDistributed:             quota.Adapter{Store: quotaBackend},
+
+		// Not entitlement-gated — see rateLimitBackends' own doc.
+		UpstreamOption: cache.WithUpstreamRateLimitBackend(enterpriseratelimit.Prefixed("upstream:", tokenBackend), cfg.UpstreamRateLimit, cfg.UpstreamRateBurst),
+		SessionStore:   sessionStore,
 		Close: func() {
 			_ = client.Close()
 		},

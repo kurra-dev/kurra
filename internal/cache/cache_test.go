@@ -14,6 +14,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/scan"
@@ -1079,3 +1080,104 @@ type upstreamHostQuotaAdapter struct {
 }
 
 func (f *upstreamHostQuotaAdapter) UpstreamHost() string { return f.host }
+
+// --- Gateway.QuotaDistributed / entitlement.FeatureDistributedRuntime --
+
+// fakeQuotaEntitlement is a minimal entitlement.Checker for exercising
+// fetchUpstream's QuotaDistributed dispatch.
+type fakeQuotaEntitlement struct {
+	licensed bool
+	err      error
+}
+
+func (f *fakeQuotaEntitlement) LimitsFor(ctx context.Context, organizationID string) (entitlement.Limits, error) {
+	return entitlement.Limits{}, nil
+}
+
+func (f *fakeQuotaEntitlement) HasFeature(ctx context.Context, organizationID string, feature entitlement.Feature) (bool, error) {
+	return f.licensed, f.err
+}
+
+func newQuotaDispatchGateway(t *testing.T) (*Gateway, *upstreamHostQuotaAdapter, *memQuota, *memQuota) {
+	t.Helper()
+	store := memstore.New()
+	adapter := &upstreamHostQuotaAdapter{
+		quotaReportingFakeAdapter: quotaReportingFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}},
+		host:                      "registry-1.docker.io",
+	}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	local, distributed := newMemQuota(), newMemQuota()
+	gw.Quota = local
+	gw.QuotaDistributed = distributed
+	return gw, adapter, local, distributed
+}
+
+func TestGatewayFetch_LicensedOrgUsesDistributedQuota(t *testing.T) {
+	gw, _, _, distributed := newQuotaDispatchGateway(t)
+	gw.Entitlement = &fakeQuotaEntitlement{licensed: true}
+	key := quotaKey("t1", "registry-1.docker.io")
+	distributed.set(key, UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
+
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
+	_, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1", OrganizationID: "org-licensed"}, art)
+	var quotaErr *ErrUpstreamQuotaExhausted
+	if !errors.As(err, &quotaErr) {
+		t.Fatalf("Fetch error = %v, want *ErrUpstreamQuotaExhausted — a licensed org must be checked against the distributed quota", err)
+	}
+}
+
+func TestGatewayFetch_UnlicensedOrgUsesLocalQuota(t *testing.T) {
+	gw, adapter, _, distributed := newQuotaDispatchGateway(t)
+	gw.Entitlement = &fakeQuotaEntitlement{licensed: false}
+	key := quotaKey("t1", "registry-1.docker.io")
+	distributed.set(key, UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)}) // must NOT be consulted
+
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
+	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1", OrganizationID: "org-unlicensed"}, art); err != nil {
+		t.Fatalf("Fetch: %v, want no error — an unlicensed org must fall back to the (unexhausted) local quota, never the distributed one", err)
+	}
+	if adapter.calls != 1 {
+		t.Fatalf("adapter.calls = %d, want 1", adapter.calls)
+	}
+}
+
+func TestGatewayFetch_QuotaEntitlementLookupErrorFallsBackToLocal(t *testing.T) {
+	gw, adapter, _, distributed := newQuotaDispatchGateway(t)
+	gw.Entitlement = &fakeQuotaEntitlement{err: errors.New("entitlement store unavailable")}
+	key := quotaKey("t1", "registry-1.docker.io")
+	distributed.set(key, UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)}) // must NOT be consulted
+
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
+	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1", OrganizationID: "org1"}, art); err != nil {
+		t.Fatalf("Fetch: %v, want no error — an entitlement lookup error must fall back to the local quota, never fail the request", err)
+	}
+	if adapter.calls != 1 {
+		t.Fatalf("adapter.calls = %d, want 1", adapter.calls)
+	}
+}
+
+// TestGatewayFetch_NoDistributedQuotaConfigured confirms a deployment
+// with no Valkey configured (QuotaDistributed nil) behaves exactly as it
+// did before this dispatch existed, regardless of what Entitlement
+// reports.
+func TestGatewayFetch_NoDistributedQuotaConfigured(t *testing.T) {
+	store := memstore.New()
+	adapter := &upstreamHostQuotaAdapter{
+		quotaReportingFakeAdapter: quotaReportingFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}},
+		host:                      "registry-1.docker.io",
+	}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw.Quota = newMemQuota() // never exhausted
+	gw.Entitlement = &fakeQuotaEntitlement{licensed: true}
+
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
+	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1", OrganizationID: "org-licensed"}, art); err != nil {
+		t.Fatalf("Fetch: %v, want no error", err)
+	}
+}

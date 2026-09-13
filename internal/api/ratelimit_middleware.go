@@ -8,6 +8,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 )
 
 // rateLimitConcurrencyRetryAfter is the fixed Retry-After sent when a
@@ -55,7 +58,7 @@ func resolveTenantLimits(settings map[string]any, defaultRPS float64, defaultBur
 // AdminTenantRateLimit instead, which writes the APIError envelope.
 func TenantRateLimit(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ok, release := checkTenantRateLimit(c, deps, PrincipalFrom(c).TenantID, writeRateLimited)
+		ok, release := checkTenantRateLimit(c, deps, PrincipalFrom(c), writeRateLimited)
 		if !ok {
 			return
 		}
@@ -68,7 +71,7 @@ func TenantRateLimit(deps Deps) gin.HandlerFunc {
 // contributing/api.md §4. Never registered on an ecosystem route.
 func AdminTenantRateLimit(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ok, release := checkTenantRateLimit(c, deps, PrincipalFrom(c).TenantID, writeRateLimitedJSON)
+		ok, release := checkTenantRateLimit(c, deps, PrincipalFrom(c), writeRateLimitedJSON)
 		if !ok {
 			return
 		}
@@ -89,7 +92,18 @@ type rateLimitWriter func(c *gin.Context, retryAfter time.Duration, limit, remai
 // onLimited) and aborts c on false. release is always non-nil; the caller
 // must defer it whenever ok is true to free the concurrency slot — same
 // contract as ConcurrencyLimiter.TryAcquire.
-func checkTenantRateLimit(c *gin.Context, deps Deps, tenantID string, onLimited rateLimitWriter) (ok bool, release func()) {
+//
+// Takes the whole principal, not just TenantID, so it can resolve
+// OrganizationID too: RateLimitTokensDistributed/RateLimitConcurrencyDistributed
+// (non-nil only when enterprise + KURRA_VALKEY_ADDR is configured) are
+// only used for an organization licensed for
+// entitlement.FeatureDistributedRuntime — everyone else gets
+// RateLimitTokens/RateLimitConcurrency, the always-present local
+// default. See entitlement.FeatureDistributedRuntime's own doc for why
+// this dispatch belongs here and not inside the Limiter/Concurrency
+// implementations themselves.
+func checkTenantRateLimit(c *gin.Context, deps Deps, principal auth.Principal, onLimited rateLimitWriter) (ok bool, release func()) {
+	tenantID := principal.TenantID
 	rps, burst, concurrency := deps.RateLimitDefaultRPS, deps.RateLimitDefaultBurst, deps.RateLimitDefaultConcurrency
 	if deps.Gateway != nil && deps.Gateway.Settings != nil {
 		if settings, err := deps.Gateway.Settings.EffectiveSettings(c.Request.Context(), tenantID); err == nil {
@@ -101,13 +115,22 @@ func checkTenantRateLimit(c *gin.Context, deps Deps, tenantID string, onLimited 
 		// it doesn't fail the request.
 	}
 
-	if allowed, retryAfter, remaining := deps.RateLimitTokens.Allow(tenantID, rps, float64(burst)); !allowed {
+	tokens, tokenConcurrency := deps.RateLimitTokens, deps.RateLimitConcurrency
+	if deps.RateLimitTokensDistributed != nil && deps.Entitlement != nil {
+		if licensed, err := deps.Entitlement.HasFeature(c.Request.Context(), principal.OrganizationID, entitlement.FeatureDistributedRuntime); err == nil && licensed {
+			tokens, tokenConcurrency = deps.RateLimitTokensDistributed, deps.RateLimitConcurrencyDistributed
+		}
+		// An entitlement-lookup error falls back to the local default
+		// already assigned above — never fail the request over this.
+	}
+
+	if allowed, retryAfter, remaining := tokens.Allow(tenantID, rps, float64(burst)); !allowed {
 		recordRateLimitRejection(c, deps, "rps")
 		onLimited(c, retryAfter, burst, remaining)
 		return false, func() {}
 	}
 
-	acquired, release := deps.RateLimitConcurrency.TryAcquire(tenantID, concurrency)
+	acquired, release := tokenConcurrency.TryAcquire(tenantID, concurrency)
 	if !acquired {
 		recordRateLimitRejection(c, deps, "concurrency")
 		onLimited(c, rateLimitConcurrencyRetryAfter, burst, 0)

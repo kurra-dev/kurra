@@ -320,9 +320,10 @@ func main() {
 	defer rl.Close()
 	sessionStore := rl.SessionStore
 
-	gateway := cache.New(reg, store, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider))
+	gateway := cache.New(reg, store, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker))
 	gateway.Credentials = credentialStore
 	gateway.Quota = rl.Quota
+	gateway.QuotaDistributed = rl.QuotaDistributed
 	gateway.Catalog = catalogStore
 
 	// Typo-squatting / name-abuse detection is an enterprise-only
@@ -535,12 +536,14 @@ func main() {
 		// and the architecture doc. Per-tenant policy comes from
 		// gateway.Settings (set above); these are only the fallback for a
 		// tenant with no override.
-		RateLimitTokens:             rl.TenantTokens,
-		RateLimitConcurrency:        rl.TenantConcurrency,
-		RateLimitDefaultRPS:         cfg.TenantRateLimit,
-		RateLimitDefaultBurst:       cfg.TenantRateBurst,
-		RateLimitDefaultConcurrency: cfg.TenantConcurrencyLimit,
-		RateLimitRejections:         rateLimitRejections,
+		RateLimitTokens:                 rl.TenantTokens,
+		RateLimitConcurrency:            rl.TenantConcurrency,
+		RateLimitTokensDistributed:      rl.TenantTokensDistributed,
+		RateLimitConcurrencyDistributed: rl.TenantConcurrencyDistributed,
+		RateLimitDefaultRPS:             cfg.TenantRateLimit,
+		RateLimitDefaultBurst:           cfg.TenantRateBurst,
+		RateLimitDefaultConcurrency:     cfg.TenantConcurrencyLimit,
+		RateLimitRejections:             rateLimitRejections,
 
 		Entitlement:    entitlementChecker,
 		OrgAccess:      orgAccessChecker,

@@ -254,6 +254,14 @@ type Deps struct {
 	RateLimitDefaultRPS         float64
 	RateLimitDefaultBurst       int
 	RateLimitDefaultConcurrency int
+	// RateLimitTokensDistributed/RateLimitConcurrencyDistributed are the
+	// Valkey-backed alternative to RateLimitTokens/RateLimitConcurrency
+	// above — non-nil only when enterprise + KURRA_VALKEY_ADDR is
+	// configured. checkTenantRateLimit picks between the two per request
+	// via entitlement.FeatureDistributedRuntime, since a single process
+	// serves organizations on both sides of that license — see its doc.
+	RateLimitTokensDistributed      ratelimit.Limiter
+	RateLimitConcurrencyDistributed ratelimit.Concurrency
 	// RateLimitRejections counts requests checkTenantRateLimit rejected —
 	// see its doc. Built once in cmd/kurra alongside RateLimitTokens/
 	// RateLimitConcurrency; a real no-op (never nil) when metrics are

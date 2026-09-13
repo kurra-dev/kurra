@@ -16,6 +16,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 )
 
@@ -336,5 +337,105 @@ func TestResolveTenantLimits(t *testing.T) {
 					rps, burst, conc, c.wantRPS, c.wantBurst, c.wantConc)
 			}
 		})
+	}
+}
+
+// --- entitlement.FeatureDistributedRuntime dispatch ---------------------
+//
+// These use a real ratelimit.TokenBucket as the "distributed" backend,
+// pre-exhausted for t1's burst up front — a licensed org's very first
+// request should already see it as rate-limited if (and only if)
+// checkTenantRateLimit actually dispatched to it instead of the fresh
+// local backend. This exercises the real Allow/TryAcquire behavior
+// rather than a call-counting spy.
+
+func TestTenantRateLimit_LicensedOrgUsesDistributedBackend(t *testing.T) {
+	local := ratelimit.NewTokenBucket()
+	distributed := ratelimit.NewTokenBucket()
+	distributed.Allow("t1", 100, 1) // consumes t1's only token up front
+
+	deps := Deps{
+		RateLimitTokens:             local,
+		RateLimitConcurrency:        ratelimit.NewConcurrencyLimiter(),
+		RateLimitTokensDistributed:  distributed,
+		RateLimitDefaultRPS:         100,
+		RateLimitDefaultBurst:       1,
+		RateLimitDefaultConcurrency: 10,
+		Entitlement:                 &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureDistributedRuntime: true}},
+	}
+	engine := newRateLimitTestRouter(deps, auth.Principal{TenantID: "t1", OrganizationID: "org-licensed"})
+
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/test", nil))
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want 429 — a licensed org should be checked against the pre-exhausted distributed backend, not the fresh local one", rec.Code)
+	}
+}
+
+func TestTenantRateLimit_UnlicensedOrgUsesLocalBackend(t *testing.T) {
+	local := ratelimit.NewTokenBucket()
+	distributed := ratelimit.NewTokenBucket()
+	distributed.Allow("t1", 100, 1) // pre-exhausted — must NOT be consulted
+
+	deps := Deps{
+		RateLimitTokens:             local,
+		RateLimitConcurrency:        ratelimit.NewConcurrencyLimiter(),
+		RateLimitTokensDistributed:  distributed,
+		RateLimitDefaultRPS:         100,
+		RateLimitDefaultBurst:       1,
+		RateLimitDefaultConcurrency: 10,
+		Entitlement:                 &fakeEntitlementChecker{}, // every feature false
+	}
+	engine := newRateLimitTestRouter(deps, auth.Principal{TenantID: "t1", OrganizationID: "org-unlicensed"})
+
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/test", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 — an unlicensed org must fall back to the fresh local backend, never the distributed one", rec.Code)
+	}
+}
+
+func TestTenantRateLimit_EntitlementLookupErrorFallsBackToLocal(t *testing.T) {
+	local := ratelimit.NewTokenBucket()
+	distributed := ratelimit.NewTokenBucket()
+	distributed.Allow("t1", 100, 1) // pre-exhausted — must NOT be consulted
+
+	deps := Deps{
+		RateLimitTokens:             local,
+		RateLimitConcurrency:        ratelimit.NewConcurrencyLimiter(),
+		RateLimitTokensDistributed:  distributed,
+		RateLimitDefaultRPS:         100,
+		RateLimitDefaultBurst:       1,
+		RateLimitDefaultConcurrency: 10,
+		Entitlement:                 &fakeEntitlementChecker{err: errors.New("entitlement store unavailable")},
+	}
+	engine := newRateLimitTestRouter(deps, auth.Principal{TenantID: "t1", OrganizationID: "org1"})
+
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/test", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 — an entitlement lookup error must fall back to the local backend, never fail the request", rec.Code)
+	}
+}
+
+// TestTenantRateLimit_NoDistributedBackendConfigured confirms a
+// deployment with no Valkey configured (RateLimitTokensDistributed nil)
+// behaves exactly as it did before this dispatch existed, regardless of
+// what Entitlement reports.
+func TestTenantRateLimit_NoDistributedBackendConfigured(t *testing.T) {
+	deps := Deps{
+		RateLimitTokens:             ratelimit.NewTokenBucket(),
+		RateLimitConcurrency:        ratelimit.NewConcurrencyLimiter(),
+		RateLimitDefaultRPS:         100,
+		RateLimitDefaultBurst:       100,
+		RateLimitDefaultConcurrency: 10,
+		Entitlement:                 &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureDistributedRuntime: true}},
+	}
+	engine := newRateLimitTestRouter(deps, auth.Principal{TenantID: "t1", OrganizationID: "org-licensed"})
+
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/test", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
 	}
 }

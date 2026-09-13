@@ -9,21 +9,23 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/quota"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	sessionpg "github.com/kurra-dev/kurra/internal/session/postgres"
 )
 
 // newRateLimitBackends is always in-process/Postgres in the OSS build —
-// HA/shared-state rate limiting, quota, and session storage across
-// replicas are an enterprise capability. See the enterprise-tagged twin
-// of this file.
+// HA/shared-state rate limiting and session storage across replicas are
+// an enterprise capability, so the *Distributed fields stay nil. Quota
+// tracking itself is not enterprise-only, though: every build gets
+// single-instance visibility via a quota.MemStore-backed Adapter.
 func newRateLimitBackends(cfg config.Config, database *bun.DB) rateLimitBackends {
 	slog.Info("rate limiting is in-process only — each replica enforces its own view")
 	return rateLimitBackends{
 		TenantTokens:      ratelimit.NewTokenBucket(),
 		TenantConcurrency: ratelimit.NewConcurrencyLimiter(),
 		UpstreamOption:    cache.WithUpstreamRateLimit(cfg.UpstreamRateLimit, cfg.UpstreamRateBurst),
-		Quota:             nil,
+		Quota:             quota.Adapter{Store: quota.NewMemStore()},
 		SessionStore:      sessionpg.New(database),
 		Close:             func() {},
 	}

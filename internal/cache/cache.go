@@ -27,6 +27,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -213,6 +214,18 @@ type Gateway struct {
 	// registry/oci.Adapter) ever populates this; other ecosystems'
 	// fetches just never touch it.
 	Quota UpstreamQuota
+	// QuotaDistributed is Quota's Valkey-backed alternative — non-nil
+	// only when enterprise + KURRA_VALKEY_ADDR is configured.
+	// fetchUpstream picks between the two per request via Entitlement
+	// (entitlement.FeatureDistributedRuntime), same reasoning as
+	// internal/api's checkTenantRateLimit — see that flag's own doc.
+	QuotaDistributed UpstreamQuota
+	// Entitlement resolves whether a request's own organization is
+	// licensed for QuotaDistributed — nil (the default) means
+	// QuotaDistributed is never consulted even if set, same "unset means
+	// off" posture as Scanner/Policy/Blocklist/Reputation/Jobs/Catalog
+	// below. Set via WithEntitlement.
+	Entitlement entitlement.Checker
 
 	// Scanner and Policy gate a cache_first-mode miss before it's ever
 	// served — see populate. Both nil by default (no real scan.Scanner
@@ -295,6 +308,16 @@ func WithUpstreamRateLimitBackend(backend ratelimit.Limiter, rps float64, burst 
 func WithMetadataCacheSize(capacity int) Option {
 	return func(g *Gateway) {
 		g.metaCache = newMetadataCache(capacity)
+	}
+}
+
+// WithEntitlement wires checker into Gateway.Entitlement — see that
+// field's doc. Without this option, Gateway.QuotaDistributed (if set) is
+// never consulted, same as every other optional Gateway field's
+// "unset means off" default.
+func WithEntitlement(checker entitlement.Checker) Option {
+	return func(g *Gateway) {
+		g.Entitlement = checker
 	}
 }
 
@@ -825,12 +848,20 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 
 	ctx = registry.WithTenantID(ctx, principal.TenantID)
 
-	if g.Quota != nil {
+	quota := g.Quota
+	if g.QuotaDistributed != nil && g.Entitlement != nil {
+		if licensed, err := g.Entitlement.HasFeature(ctx, principal.OrganizationID, entitlement.FeatureDistributedRuntime); err == nil && licensed {
+			quota = g.QuotaDistributed
+		}
+		// An entitlement-lookup error falls back to the local default
+		// already assigned above — never fail the request over this.
+	}
+	if quota != nil {
 		key := quotaKey(principal.TenantID, g.upstreamRateKey(art, adapter))
-		if snap, ok, err := g.Quota.Check(ctx, key); err == nil && ok && snap.Exhausted {
+		if snap, ok, err := quota.Check(ctx, key); err == nil && ok && snap.Exhausted {
 			return nil, &ErrUpstreamQuotaExhausted{Artifact: art, Quota: snap}
 		}
-		ctx = registry.WithQuotaObserver(ctx, gatewayQuotaObserver{quota: g.Quota, key: key})
+		ctx = registry.WithQuotaObserver(ctx, gatewayQuotaObserver{quota: quota, key: key})
 	}
 
 	credAdapter, ok := adapter.(registry.CredentialedAdapter)

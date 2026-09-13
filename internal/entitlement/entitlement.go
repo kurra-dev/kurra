@@ -3,8 +3,7 @@
 // enterprise-only features are wired in) and what it's actually licensed
 // to use. OSS never has anything to check against — Static is the only
 // implementation here. A real, license-key-checked Checker is an
-// enterprise-only capability — see the architecture doc's "Extending
-// kurra" section.
+// enterprise-only capability.
 package entitlement
 
 import "context"
@@ -16,8 +15,7 @@ import "context"
 type Feature string
 
 const (
-	// FeatureSSO gates SAML/OIDC login (enterprise/sso). See
-	// the architecture doc.
+	// FeatureSSO gates SAML/OIDC login (enterprise/sso).
 	FeatureSSO Feature = "sso"
 	// FeatureAdvancedRBAC gates org-level roles (enterprise/orgrbac) and
 	// per-upstream RBAC/IP allowlisting (enterprise/upstreamaccess).
@@ -27,22 +25,18 @@ const (
 	// cache.BlocklistChecker's doc.
 	FeatureArtifactGovernance Feature = "artifact_governance"
 	// FeatureSBOM gates automatic SBOM generation for docker/helm
-	// artifacts (enterprise/sbom) — see the SBOM design and
-	// cache.SBOMTrigger's doc.
+	// artifacts (enterprise/sbom).
 	FeatureSBOM Feature = "sbom"
 	// FeatureCustomRoles gates a tenant creating, editing, or deleting its
-	// own custom RBAC role (enterprise/customroles) — see
-	// the RBAC model review's decision 11. Deliberately
+	// own custom RBAC role (enterprise/customroles). Deliberately
 	// separate from FeatureAdvancedRBAC: they gate genuinely different
 	// capabilities (org-level roles + per-upstream IP/token scoping, vs.
-	// tenant-defined permission bundles), and starting as two
-	// independently-licensable flags is the reversible direction.
+	// tenant-defined permission bundles).
 	FeatureCustomRoles Feature = "custom_roles"
 	// FeatureTyposquatDetection gates fast-path typo-squatting/name-abuse
-	// detection on package requests (enterprise/typosquat) — see
-	// the typosquatting design. Unlike FeatureAdvancedRBAC's (used by
-	// enterprise/upstreamaccess.Checker) "always wired in, gate lives
-	// inside the Checker" posture, this one
+	// detection on package requests (enterprise/typosquat). Unlike 
+	// FeatureAdvancedRBAC's (used by enterprise/upstreamaccess.Checker) 
+	// "always wired in, gate lives inside the Checker" posture, this one
 	// also decides whether cmd/kurra wires cache.Gateway.Reputation in at
 	// all (see cmd/kurra/typosquat_enterprise.go) — but the same
 	// per-organization HasFeature check still runs inside
@@ -57,9 +51,24 @@ const (
 	// Gates only the mutating half of each (publish/unpublish, create/
 	// delete/push): a downgraded organization keeps serving whatever it
 	// already published while licensed, same posture as FeatureSBOM
-	// leaving already-generated documents visible. See
-	// the edition tiering plan.
+	// leaving already-generated documents visible.
 	FeaturePrivateRegistry Feature = "private_registry"
+	// FeatureDistributedRuntime gates whether an organization's tenant
+	// rate limiting (enterprise/ratelimit) and Docker Hub quota tracking
+	// (enterprise/quota) get the Valkey-backed implementation — correct
+	// across every HA replica — instead of the always-present local/
+	// in-process fallback (each replica enforces its own view; weaker
+	// under multi-replica HA, but never absent). Deliberately does NOT
+	// cover two adjacent things that look similar but aren't org-scoped
+	// resources: upstream rate limiting protects a shared third-party
+	// registry from kurra's aggregate traffic across every tenant at
+	// once, not any one organization's own budget; session storage
+	// (enterprise/session) can't know which organization a cookie
+	// belongs to until after the very lookup that would need gating —
+	// the plaintext session id is opaque, org id is a lookup result, not
+	// an input. Both stay a deployment-wide KURRA_VALKEY_ADDR choice,
+	// same as before this flag existed.
+	FeatureDistributedRuntime Feature = "distributed_runtime"
 )
 
 // Limits are ceilings a license offers, overriding the Organization/
