@@ -10,6 +10,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
 	"github.com/kurra-dev/kurra/internal/usage"
@@ -21,6 +22,7 @@ import (
 func newHelmRegistryExtension(
 	database *bun.DB, gateway *cache.Gateway, tokens auth.TokenStore, usageStore usage.Store,
 	tenancyStore tenancy.Store, upstreamStore upstream.Store, rl rateLimitBackends, cfg config.Config,
+	entitlementChecker entitlement.Checker,
 ) (api.HelmRegistryExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	return nil, nil
 }

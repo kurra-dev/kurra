@@ -50,6 +50,16 @@ const (
 	// process serves many organizations and only some may be licensed for
 	// it.
 	FeatureTyposquatDetection Feature = "typosquat_detection"
+	// FeaturePrivateRegistry gates kurra acting as origin for a tenant's
+	// own packages — npm publish (enterprise/npmpublish) and the virtual
+	// Helm registry (enterprise/helmvirtual) — as opposed to the
+	// pull-through cache, which every tier gets regardless of license.
+	// Gates only the mutating half of each (publish/unpublish, create/
+	// delete/push): a downgraded organization keeps serving whatever it
+	// already published while licensed, same posture as FeatureSBOM
+	// leaving already-generated documents visible. See
+	// the edition tiering plan.
+	FeaturePrivateRegistry Feature = "private_registry"
 )
 
 // Limits are ceilings a license offers, overriding the Organization/

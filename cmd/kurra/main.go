@@ -334,12 +334,12 @@ func main() {
 	// capability — nil/no-op in the OSS build. See
 	// newHelmRegistryExtension's _oss.go/_enterprise.go twins and
 	// api.HelmRegistryExtension's doc.
-	helmRegistryExt, extendHelmRoutes := newHelmRegistryExtension(database, gateway, tokenStore, usageStore, tenancyStore, upstreamStore, rl, cfg)
+	helmRegistryExt, extendHelmRoutes := newHelmRegistryExtension(database, gateway, tokenStore, usageStore, tenancyStore, upstreamStore, rl, cfg, entitlementChecker)
 
 	// Publishing a tenant's own npm packages is an enterprise-only
 	// capability — nil in the OSS build. See newNpmPublishExtension's
 	// _oss.go/_enterprise.go twins and api.NpmPublishExtension's doc.
-	npmPublish := newNpmPublishExtension(database, gateway, usageStore)
+	npmPublish := newNpmPublishExtension(database, gateway, usageStore, entitlementChecker)
 
 	// entitlementChecker (what this deployment is actually licensed for)
 	// was already resolved and verified at the very top of main — see the

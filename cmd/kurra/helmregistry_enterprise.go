@@ -14,6 +14,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
 	"github.com/kurra-dev/kurra/internal/usage"
@@ -25,10 +26,16 @@ import (
 // HostnameQuotaOK need — assembled from the same pieces main.go's own
 // api.Deps eventually gets, not that Deps itself (constructing this comes
 // first, since api.Deps.HelmRegistries needs the *helmvirtual.Extension
-// this returns).
+// this returns). entitlementChecker is always wired in regardless of
+// license — see entitlement.Checker's own doc — since it's
+// enterprise/helmvirtual's own per-request HasFeature check
+// (entitlement.FeaturePrivateRegistry, gating only registry create/
+// delete/chart-upload/push) that decides per-organization, not this
+// constructor.
 func newHelmRegistryExtension(
 	database *bun.DB, gateway *cache.Gateway, tokens auth.TokenStore, usageStore usage.Store,
 	tenancyStore tenancy.Store, upstreamStore upstream.Store, rl rateLimitBackends, cfg config.Config,
+	entitlementChecker entitlement.Checker,
 ) (api.HelmRegistryExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	base := helmvirtual.Deps{
 		Deps: api.Deps{
@@ -43,6 +50,7 @@ func newHelmRegistryExtension(
 			RateLimitDefaultRPS:         cfg.TenantRateLimit,
 			RateLimitDefaultBurst:       cfg.TenantRateBurst,
 			RateLimitDefaultConcurrency: cfg.TenantConcurrencyLimit,
+			Entitlement:                 entitlementChecker,
 		},
 		HelmRegistries: helmregistrypg.New(database),
 		HelmCharts:     helmchartpg.New(database),
