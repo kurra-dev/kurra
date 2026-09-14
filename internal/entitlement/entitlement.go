@@ -34,8 +34,8 @@ const (
 	// tenant-defined permission bundles).
 	FeatureCustomRoles Feature = "custom_roles"
 	// FeatureTyposquatDetection gates fast-path typo-squatting/name-abuse
-	// detection on package requests (enterprise/typosquat). Unlike 
-	// FeatureAdvancedRBAC's (used by enterprise/upstreamaccess.Checker) 
+	// detection on package requests (enterprise/typosquat). Unlike
+	// FeatureAdvancedRBAC's (used by enterprise/upstreamaccess.Checker)
 	// "always wired in, gate lives inside the Checker" posture, this one
 	// also decides whether cmd/kurra wires cache.Gateway.Reputation in at
 	// all (see cmd/kurra/typosquat_enterprise.go) — but the same

@@ -5,8 +5,8 @@
 // fail a request fast, before ever calling upstream, once it already
 // knows the answer is "none left." Ground truth reported by Docker Hub
 // itself; a supplement to, not a replacement for, internal/ratelimit's
-// own predictive token bucket. Docker-Hub-specific by design: no other 
-// OCI registry sends this header convention, so this package 
+// own predictive token bucket. Docker-Hub-specific by design: no other
+// OCI registry sends this header convention, so this package
 // doesn't try to generalize it.
 //
 // Core (this package): the Store interface, MemStore (a process-local
