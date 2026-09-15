@@ -1,0 +1,106 @@
+//go:build enterprise
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+
+	"github.com/uptrace/bun"
+
+	"github.com/kurra-dev/kurra/enterprise/advisoryquarantine"
+	advisoryquarantinepg "github.com/kurra-dev/kurra/enterprise/advisoryquarantine/postgres"
+	"github.com/kurra-dev/kurra/internal/advisory"
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+)
+
+// newAdvisoryQuarantineExtension wires up automatic, npm-advisory-driven
+// quarantine/block verdicts — see the OSS-tagged twin of this file and
+// enterprise/advisoryquarantine's package doc. Always wired in here, like
+// newArtifactGovernanceChecker — the license gate lives inside
+// advisoryquarantine.Checker.Check/Evaluator.Evaluate themselves.
+//
+// Builds its own tenancy.CachedEffectiveSettings instance rather than
+// reusing main.go's gateway.Settings (built later in the file, for the
+// unrelated purpose of request-time settings resolution) — a second small
+// cache is harmless, and avoids a construction-order dependency between
+// this and that.
+//
+// The returned onChange closure is advisory.Resolver.OnChange-shaped —
+// see main.go's own comment at the assignment for why it must be wired
+// before the advisory sweep's job queue client starts.
+func newAdvisoryQuarantineExtension(
+	database *bun.DB,
+	entitlementChecker entitlement.Checker,
+	catalogReader catalog.Reader,
+	tenancyStore tenancy.Store,
+	orgStore org.Store,
+	logger *slog.Logger,
+) (cache.BlocklistChecker, func(ctx context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage)) {
+	store := advisoryquarantinepg.New(database)
+	checker := &advisoryquarantine.Checker{Store: store, Entitlement: entitlementChecker}
+	settings := tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
+	evaluator := &advisoryquarantine.Evaluator{Store: store, Settings: settings, Entitlement: entitlementChecker}
+
+	return checker, newAdvisoryQuarantineOnChange(catalogReader, tenancyStore, evaluator, logger)
+}
+
+// newAdvisoryQuarantineOnChange builds the fan-out closure that turns one
+// internal/advisory.Resolver.OnChange firing — one (ecosystem, name,
+// version)'s advisories genuinely changed, no per-request tenant context
+// (the periodic sweep is cross-tenant by nature) — into a
+// advisoryquarantine.Evaluator.Evaluate call for every tenant actually
+// caching that exact version.
+//
+// Split out from newAdvisoryQuarantineExtension so it's unit-testable
+// against fake catalog.Reader/tenancy.Store and a real *advisoryquarantine.
+// Evaluator over fake Store/Settings/Entitlement, without a database.
+//
+// A page-list or per-tenant failure is logged and skipped, never allowed
+// to abort the fan-out — one tenant's Store write failure (or a
+// ListTenantsForVersion page erroring partway through) must not stop
+// every other affected tenant's re-evaluation.
+func newAdvisoryQuarantineOnChange(
+	reader catalog.Reader,
+	tenants tenancy.Store,
+	evaluator *advisoryquarantine.Evaluator,
+	logger *slog.Logger,
+) func(ctx context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage) {
+	return func(ctx context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage) {
+		var cursor string
+		for {
+			page, err := reader.ListTenantsForVersion(ctx, ecosystem, nv.Name, nv.Version, catalog.DistinctVersionFilter{Cursor: cursor})
+			if err != nil {
+				logger.ErrorContext(ctx, "advisoryquarantine: list tenants for changed version",
+					"ecosystem", ecosystem, "name", nv.Name, "version", nv.Version, "err", err)
+				return
+			}
+
+			for _, tenantID := range page.TenantIDs {
+				tenant, err := tenants.GetTenant(ctx, tenantID)
+				if err != nil {
+					logger.ErrorContext(ctx, "advisoryquarantine: resolve tenant's organization",
+						"tenant_id", tenantID, "err", err)
+					continue
+				}
+
+				if _, err := evaluator.Evaluate(ctx, tenant.OrganizationID, tenantID, ecosystem, nv.Name, nv.Version, newAdvisories); err != nil {
+					logger.ErrorContext(ctx, "advisoryquarantine: evaluate changed version",
+						"tenant_id", tenantID, "organization_id", tenant.OrganizationID,
+						"ecosystem", ecosystem, "name", nv.Name, "version", nv.Version, "err", err)
+					continue
+				}
+			}
+
+			if !page.HasMore {
+				return
+			}
+			cursor = page.NextCursor
+		}
+	}
+}

@@ -3,14 +3,19 @@
 package main
 
 import (
+	"context"
+
 	"github.com/gin-gonic/gin"
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/enterprise/artifactgovernance"
 	artifactgovernancepg "github.com/kurra-dev/kurra/enterprise/artifactgovernance/postgres"
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // newArtifactGovernanceChecker wires up manual artifact block/quarantine
@@ -18,11 +23,59 @@ import (
 // cache.BlocklistChecker's doc. Like newUpstreamAccessChecker, always
 // wired in here — the license gate lives inside
 // artifactgovernance.Checker.Check itself.
-func newArtifactGovernanceChecker(database *bun.DB, entitlementChecker entitlement.Checker) (cache.BlocklistChecker, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+//
+// auto is the automated advisory-quarantine checker from
+// newAdvisoryQuarantineExtension (nil in an OSS build, or if that
+// extension wasn't wired) — the returned checker composes the two: a
+// manual override, in either direction, always wins over an automated
+// verdict. See compositeBlocklistChecker.Check.
+func newArtifactGovernanceChecker(database *bun.DB, entitlementChecker entitlement.Checker, auto cache.BlocklistChecker) (cache.BlocklistChecker, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	store := artifactgovernancepg.New(database)
-	checker := &artifactgovernance.Checker{Store: store, Entitlement: entitlementChecker}
+	checker := &compositeBlocklistChecker{manualStore: store, auto: auto}
 	extendRoutes := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 		artifactgovernance.RegisterAdminRoutes(admin, store, deps.Audit)
 	}
 	return checker, extendRoutes
 }
+
+// compositeBlocklistChecker composes artifactgovernance's manual
+// override store with an automated cache.BlocklistChecker (today, only
+// enterprise/advisoryquarantine.Checker) into one cache.BlocklistChecker:
+// a manual override — set explicitly to policy.Allow, policy.Quarantine,
+// or policy.Block — always wins, in either direction. An explicit
+// "allow" override must silence an automated quarantine/block verdict
+// just as much as an explicit "block"/"quarantine" override must silence
+// an automated allow — so this can't be built by composing
+// artifactgovernance.Checker.Check's own collapsed policy.Verdict (Allow
+// with no Reasons is indistinguishable there from "no override set" —
+// see artifactgovernance.Checker.Check) with auto.Check; it has to go
+// straight to Store.GetOverride's raw (Override, found bool, error).
+//
+// auto is nil-safe: nil in an OSS build (newAdvisoryQuarantineExtension's
+// OSS twin), or if that extension simply wasn't wired — falls through to
+// a bare policy.Allow instead of calling it.
+type compositeBlocklistChecker struct {
+	manualStore artifactgovernance.Store
+	auto        cache.BlocklistChecker
+}
+
+func (c *compositeBlocklistChecker) Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error) {
+	override, found, err := c.manualStore.GetOverride(ctx, principal.TenantID, art)
+	if err != nil {
+		return policy.Verdict{}, err
+	}
+	if found {
+		var reasons []string
+		if override.Reason != "" {
+			reasons = []string{override.Reason}
+		}
+		return policy.Verdict{Decision: override.Decision, Reasons: reasons}, nil
+	}
+
+	if c.auto == nil {
+		return policy.Verdict{Decision: policy.Allow}, nil
+	}
+	return c.auto.Check(ctx, principal, art)
+}
+
+var _ cache.BlocklistChecker = (*compositeBlocklistChecker)(nil)

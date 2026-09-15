@@ -338,6 +338,23 @@ func main() {
 	advisoryStore := advisorypg.New(database)
 	advisoryResolver := advisory.NewResolver(advisoryStore, cfg.AdvisoryCacheTTL, newNpmAdvisoryFetchBatch(gateway, npmAdapter))
 
+	// Automatic, npm-advisory-driven quarantine/block verdicts are an
+	// enterprise-only capability — nil in the OSS build, same
+	// degrade-gracefully posture as the checkers built further down.
+	// advisoryQuarantineChecker is threaded into newArtifactGovernanceChecker
+	// below (Part 3's composite BlocklistChecker); advisoryQuarantineOnChange
+	// is wired into advisoryResolver.OnChange right here.
+	//
+	// MUST be built and wired BEFORE newAdvisorySweepExtension below: that
+	// call starts the sweep's job queue client (client.Start), spinning up
+	// worker goroutines that can immediately call advisoryResolver.Resolve
+	// — and thus read advisoryResolver.OnChange — with no happens-before
+	// relationship to a later write on this goroutine. Setting OnChange
+	// after Start would be a genuine data race, not just a wiring-order
+	// nicety. Do not move this below the sweep extension call.
+	advisoryQuarantineChecker, advisoryQuarantineOnChange := newAdvisoryQuarantineExtension(database, entitlementChecker, catalogStore, tenancyStore, orgStore, logger)
+	advisoryResolver.OnChange = advisoryQuarantineOnChange
+
 	// kurra's first periodic background job: a recurring sweep that
 	// re-resolves advisories for every npm (package, version) ever
 	// cached, across every tenant — see newAdvisorySweepExtension's doc
@@ -345,6 +362,10 @@ func main() {
 	// unconditional, unlike the enterprise extensions below — reuses this
 	// same advisoryResolver instance (never a second Resolver) and
 	// catalogStore built above.
+	//
+	// Must run AFTER advisoryResolver.OnChange is wired above (see the
+	// comment there) — this is what actually starts the worker goroutines
+	// that can race a later OnChange assignment.
 	stopAdvisorySweep, err := newAdvisorySweepExtension(ctx, jobqueuePool, catalogStore, advisoryResolver, cfg.AdvisorySweepInterval, logger)
 	if err != nil {
 		log.Fatalf("wire advisory sweep: %v", err)
@@ -390,8 +411,11 @@ func main() {
 	// are an enterprise-only capability — nil in the OSS build, same
 	// degrade-gracefully posture as the two checkers above. Wired into
 	// gateway.Blocklist below (must run before deps.Blocklist is set
-	// from it further down) and into ExtendRoutes here.
-	artifactGovernanceChecker, extendArtifactGovernanceRoutes := newArtifactGovernanceChecker(database, entitlementChecker)
+	// from it further down) and into ExtendRoutes here. Composes in
+	// advisoryQuarantineChecker (built above, alongside advisoryResolver)
+	// so a manual override always wins over an automated verdict, in
+	// either direction — see compositeBlocklistChecker's doc.
+	artifactGovernanceChecker, extendArtifactGovernanceRoutes := newArtifactGovernanceChecker(database, entitlementChecker, advisoryQuarantineChecker)
 	gateway.Blocklist = artifactGovernanceChecker
 
 	// Phase 4's tenant-custom-role admin API — see

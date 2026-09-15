@@ -25,11 +25,12 @@ import (
 // has no _oss.go/_enterprise.go split, no entitlement gate): every tier
 // benefits from catching a newly-published CVE against a package nobody
 // is actively auditing right now, same posture as advisoryResolver
-// itself (see main.go's comment there). A later, separate enterprise
-// task wires advisoryResolver.OnChange to drive auto-quarantine off the
-// "something changed" signal Resolver already exposes — this task only
-// has to leave that hook unset (nil, a no-op) and expose the seam, not
-// consume it.
+// itself (see main.go's comment there). advisoryResolver.OnChange drives
+// enterprise/advisoryquarantine's auto-quarantine off the "something
+// changed" signal Resolver already exposes — see
+// newAdvisoryQuarantineExtension and main.go's comment at the OnChange
+// assignment, which MUST run before this function's call (it starts the
+// worker goroutines that read OnChange).
 //
 // Builds its own dedicated River client (jobqueue.New) over the same
 // jobqueuePool main.go already opened, rather than sharing the

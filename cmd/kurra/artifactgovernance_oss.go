@@ -14,6 +14,8 @@ import (
 // newArtifactGovernanceChecker is nil in the OSS build — manual artifact
 // block/quarantine overrides are an enterprise-only capability. See the
 // enterprise-tagged twin of this file and cache.BlocklistChecker's doc.
-func newArtifactGovernanceChecker(database *bun.DB, entitlementChecker entitlement.Checker) (cache.BlocklistChecker, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+// auto is accepted (and ignored) only to keep this twin's signature
+// matching the enterprise build's.
+func newArtifactGovernanceChecker(database *bun.DB, entitlementChecker entitlement.Checker, auto cache.BlocklistChecker) (cache.BlocklistChecker, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	return nil, nil
 }
