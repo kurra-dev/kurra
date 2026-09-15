@@ -1,7 +1,7 @@
 // Package catalog records per-tenant metadata about what's actually
 // cached — checksums, size, and access stats — so it can be searched and
 // inspected. storage.Store itself only knows opaque blobs; nothing else
-// tracks what's in them. See the architecture doc.
+// tracks what's in them.
 package catalog
 
 import (
@@ -39,11 +39,68 @@ type Record struct {
 
 // ListFilter narrows List's results. Limit <= 0 means the default page
 // size — see the postgres implementation.
+//
+// Every text field below follows the same include/exclude shape: the
+// field itself is a comma-separated list of values OR'd together
+// ("ecosystem=npm,pypi" matches either), and the matching NotX field is a
+// comma-separated list AND-NOT'd in ("not_ecosystem=docker" excludes it).
+// This is what backs the package browser's "-key:value" negation and
+// repeated-qualifier OR syntax (see web/src/lib/search-query.ts) while
+// keeping the wire contract one plain param per field, not an opaque
+// filter DSL.
+//
+// Version/Platform/Path/Upstream/Name/Ecosystem are all row-level: for
+// ListPackages, which groups by (ecosystem, name), these WHERE clauses
+// apply before the GROUP BY. Ecosystem/Name never vary within a group, so
+// filtering on those is equivalent to filtering the resulting groups —
+// but Version/Platform/Path do vary across a package's cached versions,
+// so filtering on those narrows which versions count toward
+// PackageSummary.VersionCount/DownloadCount too: "version:1.2.3" returns
+// only packages with a matching version cached, and reports a count of 1
+// even if more versions are cached, not the package's true total.
 type ListFilter struct {
-	Ecosystem string
-	Name      string
-	Cursor    string
-	Limit     int
+	Ecosystem    string
+	NotEcosystem string
+	Name         string
+	NotName      string
+	Cursor       string
+	Limit        int
+
+	// Version/NotVersion, Path/NotPath match by substring (ILIKE), same as
+	// Name. Platform/NotPlatform and Upstream/NotUpstream match exactly —
+	// both are enum-like values (an OS/arch label, an upstream's name).
+	Version     string
+	NotVersion  string
+	Platform    string
+	NotPlatform string
+	Path        string
+	NotPath     string
+	// Upstream matches by the tenant's configured upstream name
+	// (internal/upstream.Upstream.Name), not upstream_id directly. Only
+	// docker/helm rows carry a real upstream_id (see upstream package's
+	// doc) — this filter is a no-op elsewhere until that changes.
+	Upstream    string
+	NotUpstream string
+
+	// SHA256/SHA1 match their respective column exactly. SHA matches
+	// whichever of sha256/sha1/sri equals it — the generic "sha:" qualifier
+	// when the caller doesn't know which digest they have.
+	SHA256 string
+	SHA1   string
+	SHA    string
+
+	// MinSizeBytes/MaxSizeBytes/MinDownloadCount/MaxDownloadCount bound
+	// size_bytes/download_count inclusively. CachedAfter/CachedBefore and
+	// AccessedAfter/AccessedBefore bound cached_at/last_accessed_at
+	// inclusively. nil means unbounded on that side.
+	MinSizeBytes     *int64
+	MaxSizeBytes     *int64
+	MinDownloadCount *int64
+	MaxDownloadCount *int64
+	CachedAfter      *time.Time
+	CachedBefore     *time.Time
+	AccessedAfter    *time.Time
+	AccessedBefore   *time.Time
 }
 
 // Page is one page of List's results.

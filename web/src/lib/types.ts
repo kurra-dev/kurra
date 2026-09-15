@@ -226,6 +226,46 @@ export interface RoleRecord {
   updated_at: string;
 }
 
+// api.packageQueryFilter's query params (internal/api/artifacts.go) — one
+// plain snake_case field per catalog.ListFilter field, not a raw search
+// string. The package browser's "key:value"/"-key:value" syntax is parsed
+// into this shape client-side (see lib/search-query.ts) before being sent;
+// api.tenants.artifacts also accepts it directly for callers that already
+// know exactly what they want to filter on.
+//
+// Every field is a comma-separated OR list on the wire except the
+// min_/max_/*_after/*_before ranges, which take one value each. "not_"
+// fields exclude (AND-NOT) rather than match.
+export interface PackageSearchParams {
+  ecosystem?: string;
+  not_ecosystem?: string;
+  name?: string;
+  not_name?: string;
+  version?: string;
+  not_version?: string;
+  platform?: string;
+  not_platform?: string;
+  path?: string;
+  not_path?: string;
+  // upstream matches the tenant's configured upstream name — only
+  // meaningful for docker/helm, the only ecosystems with a real upstream
+  // (see internal/upstream's doc); a no-op filter elsewhere for now.
+  upstream?: string;
+  not_upstream?: string;
+  sha256?: string;
+  sha1?: string;
+  sha?: string;
+  min_size_bytes?: number;
+  max_size_bytes?: number;
+  min_download_count?: number;
+  max_download_count?: number;
+  // *_after/*_before are RFC3339 timestamps.
+  cached_after?: string;
+  cached_before?: string;
+  accessed_after?: string;
+  accessed_before?: string;
+}
+
 // api.packageSummary — one browse/search-page row: one per (ecosystem,
 // name) regardless of how many versions are cached under it. See
 // ArtifactSummary for the exploded per-version shape the detail page's

@@ -303,6 +303,22 @@ definitions:
         description: basic only; not secret
         type: string
     type: object
+  github_com_kurra-dev_kurra_internal_org.Organization:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      max_tenants:
+        type: integer
+      name:
+        type: string
+      settings:
+        additionalProperties: {}
+        type: object
+      slug:
+        type: string
+    type: object
   github_com_kurra-dev_kurra_internal_rbac.PermissionInfo:
     properties:
       description:
@@ -843,6 +859,13 @@ definitions:
         description: '"evaluated" | "not_available" | "error"'
         type: string
     type: object
+  internal_api.sessionResponse:
+    properties:
+      expires_at:
+        type: string
+      tenant_id:
+        type: string
+    type: object
   internal_api.settingsRequest:
     properties:
       settings:
@@ -890,6 +913,41 @@ definitions:
       state:
         type: string
     type: object
+  internal_api.updateOrganizationRequest:
+    properties:
+      name:
+        type: string
+    type: object
+  internal_api.updateTenantRequest:
+    properties:
+      name:
+        type: string
+    type: object
+  saas.checkoutRequest:
+    properties:
+      price_id:
+        type: string
+    type: object
+  saas.checkoutResponse:
+    properties:
+      checkout_url:
+        type: string
+    type: object
+  saas.planResponse:
+    properties:
+      features:
+        items:
+          type: string
+        type: array
+      max_tenants:
+        type: integer
+      max_upstreams:
+        type: integer
+      plan_id:
+        type: string
+      price_id:
+        type: string
+    type: object
 info:
   contact: {}
   description: |-
@@ -932,6 +990,198 @@ paths:
       summary: Get the caller's own identity
       tags:
       - admin
+  /api/v1/organizations:
+    get:
+      description: |-
+        Returns organizations the caller has a membership in, via any of their
+        tenant memberships. No permission gate — available to any authenticated
+        principal. An unattributed bearer token (e.g. the bootstrap admin token,
+        which has no UserID) has no membership set to enumerate — it gets back
+        just its own organization instead of an empty list.
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              items:
+                $ref: '#/definitions/github_com_kurra-dev_kurra_internal_org.Organization'
+              type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List my organizations
+      tags:
+      - admin
+  /api/v1/organizations/{org_id}:
+    delete:
+      description: Requires RoleAdmin on org_id. Soft-deletes org_id and every tenant
+        under it.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Delete an organization
+      tags:
+      - admin
+    get:
+      description: Requires RoleReadOnly on org_id.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_org.Organization'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Get an organization
+      tags:
+      - admin
+    put:
+      description: Requires RoleAdmin on org_id.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: New name
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api.updateOrganizationRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_org.Organization'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "422":
+          description: 'validation_error: name is required'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Rename an organization
+      tags:
+      - admin
+  /api/v1/organizations/{org_id}/billing/checkout:
+    post:
+      description: Requires OrgRoleOwner on org_id (licensed) or org membership (OSS
+        default), plus billing:write. Returns a Stripe-hosted checkout URL to redirect
+        the browser to.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Price ID to purchase
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/saas.checkoutRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/saas.checkoutResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "409":
+          description: 'conflict: already subscribed'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "422":
+          description: 'validation_error: unrecognized price_id'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Start a plan purchase
+      tags:
+      - admin
+      - enterprise
+  /api/v1/organizations/{org_id}/billing/plans:
+    get:
+      description: Requires OrgRoleOwner on org_id (licensed) or org membership (OSS
+        default), plus billing:read.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/saas.planResponse'
+                type: array
+            type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List purchasable plans
+      tags:
+      - admin
+      - enterprise
   /api/v1/organizations/{org_id}/entitlements:
     get:
       description: Requires RoleReadOnly on org_id.
@@ -1201,6 +1451,32 @@ paths:
       - admin
       - enterprise
   /api/v1/organizations/{org_id}/tenants:
+    get:
+      description: Requires RoleReadOnly on org_id.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              items:
+                $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant'
+              type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List an organization's tenants
+      tags:
+      - admin
     post:
       description: |-
         Requires RoleAdmin on org_id. Creating an organization itself isn't
@@ -1237,6 +1513,113 @@ paths:
       security:
       - BearerAuth: []
       summary: Create a tenant
+      tags:
+      - admin
+  /api/v1/organizations/{org_id}/tenants/{tenant_id}:
+    delete:
+      description: Requires RoleAdmin on org_id.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "404":
+          description: 'not_found: tenant_id not found, or belongs to a different
+            organization'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Delete a tenant
+      tags:
+      - admin
+    put:
+      description: Requires RoleAdmin on org_id.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: New name
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api.updateTenantRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "404":
+          description: 'not_found: tenant_id not found, or belongs to a different
+            organization'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "422":
+          description: 'validation_error: name is required'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Rename a tenant within an organization
+      tags:
+      - admin
+  /api/v1/organizations/{org_id}/tenants/mine:
+    get:
+      description: |-
+        Requires RoleReadOnly on org_id. Returns every tenant of org_id where the
+        caller's own email has an account — the set they can re-scope their
+        session into via POST /tenants/{tenant_id}/sessions.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              items:
+                $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant'
+              type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List tenants I can switch into
       tags:
       - admin
   /api/v1/permissions:
@@ -1278,6 +1661,73 @@ paths:
       summary: Get the deployment's default blob store
       tags:
       - admin
+  /api/v1/tenants/{tenant_id}:
+    get:
+      description: Requires RoleReadOnly.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Get a tenant
+      tags:
+      - admin
+    put:
+      description: Requires RoleAdmin.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: New name
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api.updateTenantRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "422":
+          description: 'validation_error: name is required'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Rename a tenant
+      tags:
+      - admin
   /api/v1/tenants/{tenant_id}/artifacts:
     get:
       description: Requires RoleReadOnly on tenant_id. One row per (ecosystem, name),
@@ -1289,13 +1739,99 @@ paths:
         name: tenant_id
         required: true
         type: string
-      - description: Filter by ecosystem
+      - description: Filter by ecosystem, comma-separated to OR (e.g. \
         in: query
         name: ecosystem
         type: string
-      - description: Filter by name (substring match)
+      - description: Exclude ecosystem(s), comma-separated
+        in: query
+        name: not_ecosystem
+        type: string
+      - description: Filter by name (substring match), comma-separated to OR
         in: query
         name: name
+        type: string
+      - description: Exclude name substring(s), comma-separated
+        in: query
+        name: not_name
+        type: string
+      - description: Filter by version (substring match), comma-separated to OR
+        in: query
+        name: version
+        type: string
+      - description: Exclude version substring(s), comma-separated
+        in: query
+        name: not_version
+        type: string
+      - description: Filter by platform (Terraform provider archives only), comma-separated
+          to OR
+        in: query
+        name: platform
+        type: string
+      - description: Exclude platform(s), comma-separated
+        in: query
+        name: not_platform
+        type: string
+      - description: Filter by path (substring match), comma-separated to OR
+        in: query
+        name: path
+        type: string
+      - description: Exclude path substring(s), comma-separated
+        in: query
+        name: not_path
+        type: string
+      - description: Filter by the tenant's configured upstream name (docker/helm
+          only), comma-separated to OR
+        in: query
+        name: upstream
+        type: string
+      - description: Exclude upstream name(s), comma-separated
+        in: query
+        name: not_upstream
+        type: string
+      - description: Filter by exact SHA-256 digest
+        in: query
+        name: sha256
+        type: string
+      - description: Filter by exact SHA-1 digest
+        in: query
+        name: sha1
+        type: string
+      - description: Filter by exact digest, matching sha256, sha1, or sri
+        in: query
+        name: sha
+        type: string
+      - description: Minimum artifact size in bytes, inclusive
+        in: query
+        name: min_size_bytes
+        type: integer
+      - description: Maximum artifact size in bytes, inclusive
+        in: query
+        name: max_size_bytes
+        type: integer
+      - description: Minimum download count, inclusive
+        in: query
+        name: min_download_count
+        type: integer
+      - description: Maximum download count, inclusive
+        in: query
+        name: max_download_count
+        type: integer
+      - description: Only artifacts first cached at/after this RFC3339 timestamp
+        in: query
+        name: cached_after
+        type: string
+      - description: Only artifacts first cached at/before this RFC3339 timestamp
+        in: query
+        name: cached_before
+        type: string
+      - description: Only artifacts last accessed at/after this RFC3339 timestamp
+        in: query
+        name: accessed_after
+        type: string
+      - description: Only artifacts last accessed at/before this RFC3339 timestamp
+        in: query
+        name: accessed_before
         type: string
       - description: Opaque pagination cursor from a prior response's meta.next_cursor
         in: query
@@ -1317,6 +1853,11 @@ paths:
               meta:
                 $ref: '#/definitions/internal_api.listArtifactsMeta'
             type: object
+        "400":
+          description: 'bad_request: a min_/max_/*_after/*_before param failed to
+            parse'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
         "500":
           description: internal_error
           schema:
@@ -2576,6 +3117,51 @@ paths:
       tags:
       - admin
       - enterprise
+  /api/v1/tenants/{tenant_id}/sessions:
+    post:
+      description: |-
+        Session-authenticated only (no bearer token). Mints a new session scoped
+        to tenant_id, provided it's in the caller's own organization and a
+        tenancy.User with the caller's own email exists there, then revokes the
+        session this request was authenticated with.
+      parameters:
+      - description: Tenant ID to switch into
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_api.sessionResponse'
+        "400":
+          description: 'bad_request: bearer-token caller, switching requires a browser
+            session'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "401":
+          description: 'unauthorized: missing, invalid, or expired session cookie'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "403":
+          description: 'forbidden: no account with the caller''s email in tenant_id'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "404":
+          description: 'not_found: tenant_id doesn''t exist, or belongs to a different
+            organization'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Switch my session to a tenant
+      tags:
+      - admin
   /api/v1/tenants/{tenant_id}/settings:
     get:
       description: |-

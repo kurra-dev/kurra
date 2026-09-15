@@ -31,6 +31,7 @@ import type {
   Organization,
   OrgMembership,
   OrgRole,
+  PackageSearchParams,
   PackageSummary,
   PermissionInfo,
   RoleRecord,
@@ -351,14 +352,22 @@ export const api = {
     // paginated (contributing/api.md §9); the envelope's `meta` is
     // returned as-is, not unwrapped, since callers need has_more/
     // next_cursor alongside data.
+    //
+    // params is PackageSearchParams (the plain snake_case fields
+    // packageQueryFilter in artifacts.go reads) plus cursor — the package
+    // browser's "key:value" search syntax is parsed client-side into these
+    // (see lib/search-query.ts) rather than sent as a raw query string.
+    // Serialized generically (skip unset/empty, otherwise String(value))
+    // instead of one `if` per field: PackageSearchParams already has ~20
+    // fields and both only ever grow together.
     artifacts: (
       tenantID: string,
-      params: { ecosystem?: string; name?: string; cursor?: string },
+      params: PackageSearchParams & { cursor?: string },
     ) => {
       const q = new URLSearchParams();
-      if (params.ecosystem) q.set("ecosystem", params.ecosystem);
-      if (params.name) q.set("name", params.name);
-      if (params.cursor) q.set("cursor", params.cursor);
+      for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== "") q.set(key, String(value));
+      }
       const qs = q.toString();
       return request<{ data: PackageSummary[]; meta: ListArtifactsMeta }>(
         "GET",

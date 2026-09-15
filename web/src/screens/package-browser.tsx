@@ -2,13 +2,14 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 
 import { usePackages } from "@/lib/queries/packages";
+import { parsePackageQuery } from "@/lib/search-query";
 import { useAuth } from "@/lib/auth";
 import { utcTitle } from "@/components/local-time";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
+import { SearchInput } from "@/components/search-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -38,9 +39,17 @@ function timeAgo(iso: string): string {
 
 export function PackageBrowser() {
   const { me } = useAuth();
+  // inputValue is what's on screen right now (updated every keystroke, so
+  // chip highlighting reacts live); query is what was last actually
+  // searched for (only advances on Enter — see SearchInput's onSearch).
+  const [inputValue, setInputValue] = useState("");
   const [query, setQuery] = useState("");
 
-  const packages = usePackages(me.tenant.id, { name: query || undefined });
+  // The search box accepts GitHub-style qualifiers ("ecosystem:npm",
+  // "-ecosystem:docker", "size:>10mb", ...) alongside plain text — see
+  // lib/search-query.ts for the full syntax.
+  const filter = parsePackageQuery(query);
+  const packages = usePackages(me.tenant.id, filter);
   const results = packages.data?.pages.flatMap((page) => page.data) ?? [];
 
   return (
@@ -50,17 +59,23 @@ export function PackageBrowser() {
         subtitle="Is this package already mirrored, and how many versions?"
       />
 
-      <div className="mb-4 max-w-md">
+      <div className="mb-1 max-w-md">
         <Label htmlFor="package-search" className="sr-only">
           Search packages
         </Label>
-        <Input
+        <SearchInput
           id="package-search"
-          placeholder="Search packages…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          placeholder='Search packages… try "ecosystem:npm" or "size:>10mb", then Enter'
+          value={inputValue}
+          onChange={setInputValue}
+          onSearch={setQuery}
         />
       </div>
+      <p className="mb-4 text-xs text-text-muted">
+        Press Enter to search. Qualifiers: ecosystem, version, platform, path, upstream, sha,
+        size, downloads, cached, accessed, stale — prefix with "-" to exclude, e.g.
+        "-ecosystem:docker".
+      </p>
 
       {/* Live region: result count announced as the user types — see
           the functional design §4.1's Package browser row. */}

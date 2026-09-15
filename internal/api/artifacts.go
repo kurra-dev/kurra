@@ -1,20 +1,15 @@
 // artifacts.go implements OSS artifact search and inspection over
-// internal/catalog — the first endpoint to actually use
-// contributing/api.md §9's cursor-pagination convention. CVE and
-// attestation data have no real backend yet (the product scope doc Phase
-// 2/3): both fields always render the fixed "not available" shape below,
-// honest about the gap rather than fabricated. Governance status
-// (Deps.Blocklist) is enterprise-only and nil in OSS builds — the detail
-// response then always reports "allow". Reputation status
-// (Deps.Gateway.Reputation, see reputation_status.go) is also
+// internal/catalog.  Governance status (Deps.Blocklist) is enterprise-only
+// and nil in OSS builds — the detail response then always reports "allow".
+// Reputation status (Deps.Gateway.Reputation, see reputation_status.go) is also
 // enterprise-only, but unlike Governance it reports an explicit
 // not_available rather than "allow" when unconfigured/unlicensed, and is
-// only populated for a caller holding rbac.PermissionGovernanceRead —
-// see the reputation verdict plan.
+// only populated for a caller holding rbac.PermissionGovernanceRead.
 package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -102,9 +97,8 @@ type artifactDetail struct {
 	Attestations    attestationStatus `json:"attestations"`
 	Governance      governanceStatus  `json:"governance"`
 	// Reputation is nil (omitted entirely, not merely empty) for a
-	// caller without PermissionGovernanceRead — see lookupArtifactHandler
-	// and the reputation verdict plan's
-	// Decision 6. Unlike Governance, this field is gated: it discloses
+	// caller without PermissionGovernanceRead
+	// Unlike Governance, this field is gated: it discloses
 	// even more security-detector detail than Governance already does,
 	// and Governance's own ungated exposure to every artifacts:read
 	// caller is a known, separate, pre-existing gap this field does not
@@ -172,15 +166,37 @@ func recordToSummary(r catalog.Record) artifactSummary {
 }
 
 // @Summary		Search cached packages
-// @Description	Requires RoleReadOnly on tenant_id. One row per (ecosystem, name), not per version — see version_count. Cursor-paginated — see contributing/api.md §9.
+// @Description	Requires RoleReadOnly on tenant_id. One row per (ecosystem, name), not per version — see version_count. Cursor-paginated.
 // @Tags			admin
 // @Security		BearerAuth
-// @Param			tenant_id	path	string	true	"Tenant ID"
-// @Param			ecosystem	query	string	false	"Filter by ecosystem"
-// @Param			name		query	string	false	"Filter by name (substring match)"
-// @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
-// @Param			limit		query	int		false	"Page size (default 50, max 200)"
+// @Param			tenant_id			path	string	true	"Tenant ID"
+// @Param			ecosystem			query	string	false	"Filter by ecosystem, comma-separated to OR (e.g. \"npm,pypi\")"
+// @Param			not_ecosystem		query	string	false	"Exclude ecosystem(s), comma-separated"
+// @Param			name				query	string	false	"Filter by name (substring match), comma-separated to OR"
+// @Param			not_name			query	string	false	"Exclude name substring(s), comma-separated"
+// @Param			version				query	string	false	"Filter by version (substring match), comma-separated to OR"
+// @Param			not_version			query	string	false	"Exclude version substring(s), comma-separated"
+// @Param			platform			query	string	false	"Filter by platform (Terraform provider archives only), comma-separated to OR"
+// @Param			not_platform		query	string	false	"Exclude platform(s), comma-separated"
+// @Param			path				query	string	false	"Filter by path (substring match), comma-separated to OR"
+// @Param			not_path			query	string	false	"Exclude path substring(s), comma-separated"
+// @Param			upstream			query	string	false	"Filter by the tenant's configured upstream name (docker/helm only), comma-separated to OR"
+// @Param			not_upstream		query	string	false	"Exclude upstream name(s), comma-separated"
+// @Param			sha256				query	string	false	"Filter by exact SHA-256 digest"
+// @Param			sha1				query	string	false	"Filter by exact SHA-1 digest"
+// @Param			sha					query	string	false	"Filter by exact digest, matching sha256, sha1, or sri"
+// @Param			min_size_bytes		query	int		false	"Minimum artifact size in bytes, inclusive"
+// @Param			max_size_bytes		query	int		false	"Maximum artifact size in bytes, inclusive"
+// @Param			min_download_count	query	int		false	"Minimum download count, inclusive"
+// @Param			max_download_count	query	int		false	"Maximum download count, inclusive"
+// @Param			cached_after		query	string	false	"Only artifacts first cached at/after this RFC3339 timestamp"
+// @Param			cached_before		query	string	false	"Only artifacts first cached at/before this RFC3339 timestamp"
+// @Param			accessed_after		query	string	false	"Only artifacts last accessed at/after this RFC3339 timestamp"
+// @Param			accessed_before		query	string	false	"Only artifacts last accessed at/before this RFC3339 timestamp"
+// @Param			cursor				query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
+// @Param			limit				query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]packageSummary,meta=listArtifactsMeta}
+// @Failure		400	{object}	APIError	"bad_request: a min_/max_/*_after/*_before param failed to parse"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/artifacts [get]
 func listArtifactsHandler(deps Deps) gin.HandlerFunc {
@@ -197,14 +213,15 @@ func listArtifactsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		limit, _ := strconv.Atoi(c.Query("limit")) // 0 on a missing/invalid value — catalog.Reader treats that as "use the default"
+		filter, err := packageQueryFilter(c)
+		if err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, err.Error())
+			return
+		}
+		filter.Cursor = c.Query("cursor")
+		filter.Limit, _ = strconv.Atoi(c.Query("limit")) // 0 on a missing/invalid value — catalog.Reader treats that as "use the default"
 
-		page, err := deps.Catalog.ListPackages(c.Request.Context(), tenantID, catalog.ListFilter{
-			Ecosystem: c.Query("ecosystem"),
-			Name:      c.Query("name"),
-			Cursor:    c.Query("cursor"),
-			Limit:     limit,
-		})
+		page, err := deps.Catalog.ListPackages(c.Request.Context(), tenantID, filter)
 		if err != nil {
 			WriteInternalError(c, err, "list packages")
 			return
@@ -221,8 +238,87 @@ func listArtifactsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// packageQueryFilter builds a catalog.ListFilter from listArtifactsHandler's
+// query params — one plain snake_case param per field not an opaque filter DSL.
+// The packag browser's "key:value"/"-key:value" search syntax is parsed client-side
+// (web/src/lib/search-query.ts) into exactly these params.
+func packageQueryFilter(c *gin.Context) (catalog.ListFilter, error) {
+	filter := catalog.ListFilter{
+		Ecosystem:    c.Query("ecosystem"),
+		NotEcosystem: c.Query("not_ecosystem"),
+		Name:         c.Query("name"),
+		NotName:      c.Query("not_name"),
+		Version:      c.Query("version"),
+		NotVersion:   c.Query("not_version"),
+		Platform:     c.Query("platform"),
+		NotPlatform:  c.Query("not_platform"),
+		Path:         c.Query("path"),
+		NotPath:      c.Query("not_path"),
+		Upstream:     c.Query("upstream"),
+		NotUpstream:  c.Query("not_upstream"),
+		SHA256:       c.Query("sha256"),
+		SHA1:         c.Query("sha1"),
+		SHA:          c.Query("sha"),
+	}
+
+	var err error
+	if filter.MinSizeBytes, err = queryOptionalInt64(c, "min_size_bytes"); err != nil {
+		return filter, err
+	}
+	if filter.MaxSizeBytes, err = queryOptionalInt64(c, "max_size_bytes"); err != nil {
+		return filter, err
+	}
+	if filter.MinDownloadCount, err = queryOptionalInt64(c, "min_download_count"); err != nil {
+		return filter, err
+	}
+	if filter.MaxDownloadCount, err = queryOptionalInt64(c, "max_download_count"); err != nil {
+		return filter, err
+	}
+	if filter.CachedAfter, err = queryOptionalTime(c, "cached_after"); err != nil {
+		return filter, err
+	}
+	if filter.CachedBefore, err = queryOptionalTime(c, "cached_before"); err != nil {
+		return filter, err
+	}
+	if filter.AccessedAfter, err = queryOptionalTime(c, "accessed_after"); err != nil {
+		return filter, err
+	}
+	if filter.AccessedBefore, err = queryOptionalTime(c, "accessed_before"); err != nil {
+		return filter, err
+	}
+	return filter, nil
+}
+
+// queryOptionalInt64 parses key as an int64, returning nil when the query
+// param is absent — a missing bound means "unbounded on that side", not 0.
+func queryOptionalInt64(c *gin.Context, key string) (*int64, error) {
+	raw := c.Query(key)
+	if raw == "" {
+		return nil, nil
+	}
+	v, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("%s must be an integer", key)
+	}
+	return &v, nil
+}
+
+// queryOptionalTime parses key as an RFC3339 timestamp, returning nil when
+// the query param is absent.
+func queryOptionalTime(c *gin.Context, key string) (*time.Time, error) {
+	raw := c.Query(key)
+	if raw == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s must be an RFC3339 timestamp", key)
+	}
+	return &t, nil
+}
+
 // @Summary		List one package's cached versions
-// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's version selector — most-recently-cached first. Cursor-paginated — see contributing/api.md §9.
+// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's version selector — most-recently-cached first. Cursor-paginated.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
@@ -332,9 +428,8 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		// Reputation is gated behind the same permission Governance
-		// should already require but doesn't — see
-		// the reputation verdict plan's
-		// Decision 6. A caller without governance:read never triggers
+		// should already require but doesn't.
+		// A caller without governance:read never triggers
 		// reputationForDetail at all (no wasted fuzzy-match work), and
 		// the field stays nil/omitted rather than 403ing the whole
 		// response — read-only visibility into plain artifact metadata

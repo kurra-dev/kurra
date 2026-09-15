@@ -1,0 +1,207 @@
+import { describe, expect, it } from "vitest";
+
+import { parsePackageQuery, segmentQueryForDisplay } from "@/lib/search-query";
+
+describe("parsePackageQuery", () => {
+  it("treats bare words as one combined name substring", () => {
+    expect(parsePackageQuery("left pad")).toEqual({ name: "left pad" });
+  });
+
+  it("parses a single qualifier", () => {
+    expect(parsePackageQuery("ecosystem:npm")).toEqual({ ecosystem: "npm" });
+  });
+
+  it("accepts type: as an alias for ecosystem:", () => {
+    expect(parsePackageQuery("type:terraform")).toEqual({ ecosystem: "terraform" });
+  });
+
+  it("ORs a repeated qualifier into one comma-joined value", () => {
+    expect(parsePackageQuery("ecosystem:npm ecosystem:pypi")).toEqual({
+      ecosystem: "npm,pypi",
+    });
+  });
+
+  it("excludes a negated qualifier into its not_ field", () => {
+    expect(parsePackageQuery("ecosystem:npm -ecosystem:docker")).toEqual({
+      ecosystem: "npm",
+      not_ecosystem: "docker",
+    });
+  });
+
+  it("unquotes a quoted value with spaces", () => {
+    expect(parsePackageQuery('path:"com/example widget"')).toEqual({
+      path: "com/example widget",
+    });
+  });
+
+  it("combines qualifiers and free text", () => {
+    expect(parsePackageQuery("left-pad ecosystem:npm platform:linux_amd64")).toEqual({
+      name: "left-pad",
+      ecosystem: "npm",
+      platform: "linux_amd64",
+    });
+  });
+
+  it("matches an exact digest with sha:", () => {
+    expect(parsePackageQuery("sha:abcd1234")).toEqual({ sha: "abcd1234" });
+  });
+
+  it("matches exact digests whose key contains digits (sha256:/sha1:)", () => {
+    expect(parsePackageQuery("sha256:abcd1234")).toEqual({ sha256: "abcd1234" });
+    expect(parsePackageQuery("sha1:abcd1234")).toEqual({ sha1: "abcd1234" });
+  });
+
+  it("treats a bare negated word with no colon as literal text, dash included", () => {
+    expect(parsePackageQuery("-standalone")).toEqual({ name: "-standalone" });
+  });
+
+  it("falls back to literal free text for an unsupported negation (exact digests can't be excluded)", () => {
+    expect(parsePackageQuery("-sha256:abcd1234")).toEqual({ name: "-sha256:abcd1234" });
+  });
+
+  describe("size:", () => {
+    it("parses a bare byte count as an exact (min=max) bound", () => {
+      expect(parsePackageQuery("size:1024")).toEqual({
+        min_size_bytes: 1024,
+        max_size_bytes: 1024,
+      });
+    });
+
+    it("parses unit suffixes", () => {
+      expect(parsePackageQuery("size:>10mb")).toEqual({ min_size_bytes: 10 * 1024 * 1024 });
+      expect(parsePackageQuery("size:<1kb")).toEqual({ max_size_bytes: 1024 });
+    });
+
+    it("parses a range", () => {
+      expect(parsePackageQuery("size:100..500")).toEqual({
+        min_size_bytes: 100,
+        max_size_bytes: 500,
+      });
+    });
+
+    it("combines two separate size: tokens into one range", () => {
+      expect(parsePackageQuery("size:>10mb size:<50mb")).toEqual({
+        min_size_bytes: 10 * 1024 * 1024,
+        max_size_bytes: 50 * 1024 * 1024,
+      });
+    });
+  });
+
+  describe("downloads:", () => {
+    it("parses a bare count and a comparator", () => {
+      expect(parsePackageQuery("downloads:0")).toEqual({
+        min_download_count: 0,
+        max_download_count: 0,
+      });
+      expect(parsePackageQuery("downloads:>1000")).toEqual({ min_download_count: 1000 });
+    });
+  });
+
+  describe("cached:/accessed:", () => {
+    it("parses a comparator into the matching after/before field", () => {
+      expect(parsePackageQuery("cached-before:2024-01-01")).toEqual({
+        cached_before: new Date("2024-01-01").toISOString(),
+      });
+      expect(parsePackageQuery("accessed-after:2024-06-01")).toEqual({
+        accessed_after: new Date("2024-06-01").toISOString(),
+      });
+    });
+
+    it("supports cached:/accessed: with inline comparators", () => {
+      expect(parsePackageQuery("cached:>2024-01-01")).toEqual({
+        cached_after: new Date("2024-01-01").toISOString(),
+      });
+      expect(parsePackageQuery("accessed:<2024-01-01")).toEqual({
+        accessed_before: new Date("2024-01-01").toISOString(),
+      });
+    });
+  });
+
+  describe("stale:", () => {
+    it("maps a bare/> duration to accessed_before (not accessed since)", () => {
+      const result = parsePackageQuery("stale:90d");
+      expect(result.accessed_before).toBeDefined();
+      const daysAgo = (Date.now() - new Date(result.accessed_before!).getTime()) / 86_400_000;
+      expect(daysAgo).toBeCloseTo(90, 1);
+    });
+
+    it("maps a < duration to accessed_after", () => {
+      const result = parsePackageQuery("stale:<7d");
+      expect(result.accessed_after).toBeDefined();
+      expect(result.accessed_before).toBeUndefined();
+    });
+  });
+
+  it("falls back to literal free text for an unrecognized qualifier", () => {
+    expect(parsePackageQuery("governance:block")).toEqual({ name: "governance:block" });
+  });
+
+  it("returns an empty object for an empty query", () => {
+    expect(parsePackageQuery("")).toEqual({});
+    expect(parsePackageQuery("   ")).toEqual({});
+  });
+});
+
+describe("segmentQueryForDisplay", () => {
+  // reconstructs asserts every test case's invariant: concatenating every
+  // segment's text must reproduce the original query exactly, since these
+  // segments back a character-for-character overlay on top of a plain
+  // <input>.
+  function reconstructs(query: string) {
+    expect(
+      segmentQueryForDisplay(query)
+        .map((s) => s.text)
+        .join(""),
+    ).toBe(query);
+  }
+
+  it("marks a recognized qualifier as a chip, distinct from surrounding text", () => {
+    reconstructs("left ecosystem:npm pad");
+    expect(segmentQueryForDisplay("left ecosystem:npm pad")).toEqual([
+      { text: "left", type: "text" },
+      { text: " ", type: "text" },
+      { text: "ecosystem:npm", type: "qualifier" },
+      { text: " ", type: "text" },
+      { text: "pad", type: "text" },
+    ]);
+  });
+
+  it("marks a negated CSV qualifier as excluded", () => {
+    reconstructs("-ecosystem:docker");
+    expect(segmentQueryForDisplay("-ecosystem:docker")).toEqual([
+      { text: "-ecosystem:docker", type: "excluded-qualifier" },
+    ]);
+  });
+
+  it("does not chip an unrecognized key:value", () => {
+    reconstructs("governance:block");
+    expect(segmentQueryForDisplay("governance:block")).toEqual([
+      { text: "governance:block", type: "text" },
+    ]);
+  });
+
+  it("does not chip a negation that parsePackageQuery can't apply (exact digest)", () => {
+    reconstructs("-sha256:abcd");
+    expect(segmentQueryForDisplay("-sha256:abcd")).toEqual([{ text: "-sha256:abcd", type: "text" }]);
+  });
+
+  it("chips a non-CSV recognized qualifier when not negated", () => {
+    expect(segmentQueryForDisplay("size:>10mb")).toEqual([{ text: "size:>10mb", type: "qualifier" }]);
+  });
+
+  it("preserves exact whitespace, including runs of multiple spaces", () => {
+    const query = "foo   ecosystem:npm  bar";
+    reconstructs(query);
+    expect(segmentQueryForDisplay(query).map((s) => s.text)).toEqual([
+      "foo",
+      "   ",
+      "ecosystem:npm",
+      "  ",
+      "bar",
+    ]);
+  });
+
+  it("reconstructs an empty query as no segments", () => {
+    expect(segmentQueryForDisplay("")).toEqual([]);
+  });
+});

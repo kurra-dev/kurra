@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -92,12 +93,7 @@ func (s *Store) List(ctx context.Context, tenantID string, filter catalog.ListFi
 	limit := boundLimit(filter.Limit)
 
 	q := s.db.NewSelect().Model((*dbCachedArtifact)(nil)).Where("tenant_id = ?", tenantID)
-	if filter.Ecosystem != "" {
-		q = q.Where("ecosystem = ?", filter.Ecosystem)
-	}
-	if filter.Name != "" {
-		q = q.Where("name ILIKE ?", "%"+filter.Name+"%")
-	}
+	q = applyListFilter(q, tenantID, filter)
 	if filter.Cursor != "" {
 		name, id, err := decodeCursor(filter.Cursor)
 		if err != nil {
@@ -151,12 +147,7 @@ func (s *Store) ListPackages(ctx context.Context, tenantID string, filter catalo
 		ColumnExpr("sum(download_count) AS download_count").
 		Where("tenant_id = ?", tenantID).
 		GroupExpr("ecosystem, name")
-	if filter.Ecosystem != "" {
-		q = q.Where("ecosystem = ?", filter.Ecosystem)
-	}
-	if filter.Name != "" {
-		q = q.Where("name ILIKE ?", "%"+filter.Name+"%")
-	}
+	q = applyListFilter(q, tenantID, filter)
 	if filter.Cursor != "" {
 		name, ecosystem, err := decodePairCursor(filter.Cursor)
 		if err != nil {
@@ -200,6 +191,21 @@ func (s *Store) ListVersions(ctx context.Context, tenantID, ecosystem, name stri
 		Where("tenant_id = ?", tenantID).
 		Where("ecosystem = ?", ecosystem).
 		Where("name = ?", name)
+	// filter.Ecosystem/Name are ignored here — ecosystem/name above are
+	// this call's exact-match required params — but every other qualifier
+	// (platform, size/download/date ranges, ...) still narrows which of
+	// this one package's versions come back, same as List/ListPackages.
+	q = applyListFilter(q, tenantID, catalog.ListFilter{
+		Version: filter.Version, NotVersion: filter.NotVersion,
+		Platform: filter.Platform, NotPlatform: filter.NotPlatform,
+		Path: filter.Path, NotPath: filter.NotPath,
+		Upstream: filter.Upstream, NotUpstream: filter.NotUpstream,
+		SHA256: filter.SHA256, SHA1: filter.SHA1, SHA: filter.SHA,
+		MinSizeBytes: filter.MinSizeBytes, MaxSizeBytes: filter.MaxSizeBytes,
+		MinDownloadCount: filter.MinDownloadCount, MaxDownloadCount: filter.MaxDownloadCount,
+		CachedAfter: filter.CachedAfter, CachedBefore: filter.CachedBefore,
+		AccessedAfter: filter.AccessedAfter, AccessedBefore: filter.AccessedBefore,
+	})
 	if filter.Cursor != "" {
 		cachedAt, id, err := decodeVersionCursor(filter.Cursor)
 		if err != nil {
@@ -245,6 +251,131 @@ func (s *Store) Get(ctx context.Context, tenantID, ecosystem, name, version, pat
 		return catalog.Record{}, err
 	}
 	return row.toDomain(), nil
+}
+
+// applyListFilter ANDs every set field of filter onto q — shared by List
+// and ListPackages so the package-browser search qualifiers
+// (web/src/lib/search-query.ts) behave identically whether the caller is
+// browsing per-version or per-package rows. tenantID scopes the
+// Upstream/NotUpstream subquery to the same tenant q is already scoped to.
+func applyListFilter(q *bun.SelectQuery, tenantID string, filter catalog.ListFilter) *bun.SelectQuery {
+	q = applyTextFilter(q, "ecosystem", filter.Ecosystem, filter.NotEcosystem, false)
+	q = applyTextFilter(q, "name", filter.Name, filter.NotName, true)
+	q = applyTextFilter(q, "version", filter.Version, filter.NotVersion, true)
+	q = applyTextFilter(q, "platform", filter.Platform, filter.NotPlatform, false)
+	q = applyTextFilter(q, "path", filter.Path, filter.NotPath, true)
+
+	if filter.SHA256 != "" {
+		q = q.Where("sha256 = ?", filter.SHA256)
+	}
+	if filter.SHA1 != "" {
+		q = q.Where("sha1 = ?", filter.SHA1)
+	}
+	if filter.SHA != "" {
+		q = q.Where("(sha256 = ? OR sha1 = ? OR sri = ?)", filter.SHA, filter.SHA, filter.SHA)
+	}
+
+	if filter.MinSizeBytes != nil {
+		q = q.Where("size_bytes >= ?", *filter.MinSizeBytes)
+	}
+	if filter.MaxSizeBytes != nil {
+		q = q.Where("size_bytes <= ?", *filter.MaxSizeBytes)
+	}
+	if filter.MinDownloadCount != nil {
+		q = q.Where("download_count >= ?", *filter.MinDownloadCount)
+	}
+	if filter.MaxDownloadCount != nil {
+		q = q.Where("download_count <= ?", *filter.MaxDownloadCount)
+	}
+	if filter.CachedAfter != nil {
+		q = q.Where("cached_at >= ?", *filter.CachedAfter)
+	}
+	if filter.CachedBefore != nil {
+		q = q.Where("cached_at <= ?", *filter.CachedBefore)
+	}
+	if filter.AccessedAfter != nil {
+		q = q.Where("last_accessed_at >= ?", *filter.AccessedAfter)
+	}
+	if filter.AccessedBefore != nil {
+		q = q.Where("last_accessed_at <= ?", *filter.AccessedBefore)
+	}
+
+	if filter.Upstream != "" {
+		q = q.Where("upstream_id IN (SELECT id FROM oci_upstreams WHERE tenant_id = ? AND name ILIKE ANY (?))",
+			tenantID, pgdialect.Array(likePatterns(filter.Upstream)))
+	}
+	if filter.NotUpstream != "" {
+		q = q.Where("upstream_id NOT IN (SELECT id FROM oci_upstreams WHERE tenant_id = ? AND name ILIKE ANY (?))",
+			tenantID, pgdialect.Array(likePatterns(filter.NotUpstream)))
+	}
+	return q
+}
+
+// applyTextFilter ANDs one column's include/exclude qualifier onto q.
+// include/exclude are catalog.ListFilter's comma-separated value lists —
+// include values OR together (the field's repeated-qualifier syntax),
+// exclude values AND-NOT together (its "-key:value" syntax). substring
+// selects ILIKE-wrapped-in-"%" matching (name/version/path-style free-form
+// fields) vs. exact matching (ecosystem/platform-style enum fields).
+func applyTextFilter(q *bun.SelectQuery, column, include, exclude string, substring bool) *bun.SelectQuery {
+	op := "="
+	if substring {
+		op = "ILIKE"
+	}
+	value := func(v string) string {
+		if substring {
+			return "%" + v + "%"
+		}
+		return v
+	}
+
+	if includeValues := splitCSV(include); len(includeValues) > 0 {
+		q = q.WhereGroup(" AND ", func(qq *bun.SelectQuery) *bun.SelectQuery {
+			for i, v := range includeValues {
+				cond := column + " " + op + " ?"
+				if i == 0 {
+					qq = qq.Where(cond, value(v))
+				} else {
+					qq = qq.WhereOr(cond, value(v))
+				}
+			}
+			return qq
+		})
+	}
+	for _, v := range splitCSV(exclude) {
+		q = q.Where("NOT ("+column+" "+op+" ?)", value(v))
+	}
+	return q
+}
+
+// splitCSV splits a comma-separated ListFilter value list, dropping empty
+// entries (a trailing/leading/doubled comma shouldn't produce a
+// spuriously-matching-everything "" pattern).
+func splitCSV(s string) []string {
+	if s == "" {
+		return nil
+	}
+	parts := strings.Split(s, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// likePatterns wraps every value in a ListFilter comma-list with "%" for
+// an ILIKE ANY(...) match — used by the Upstream/NotUpstream subqueries,
+// which (unlike applyTextFilter's single-column OR) match against a
+// subquery's own column rather than q's.
+func likePatterns(csv string) []string {
+	values := splitCSV(csv)
+	patterns := make([]string, len(values))
+	for i, v := range values {
+		patterns[i] = "%" + v + "%"
+	}
+	return patterns
 }
 
 // boundLimit clamps a caller-supplied page size to

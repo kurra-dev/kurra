@@ -1,11 +1,12 @@
 import { useInfiniteQuery, useMutation, useQueries, useQuery } from "@tanstack/react-query";
 
 import { api } from "../api";
+import type { PackageSearchParams } from "../types";
 
-export interface PackagesFilter {
-  ecosystem?: string;
-  name?: string;
-}
+// PackagesFilter is exactly the wire-level PackageSearchParams — see that
+// type's doc. The package browser builds it by parsing its search box
+// through lib/search-query.ts rather than setting fields by hand.
+export type PackagesFilter = PackageSearchParams;
 
 export const packagesKey = (tenantID: string, filter: PackagesFilter) =>
   ["packages", tenantID, filter] as const;

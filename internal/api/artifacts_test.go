@@ -35,6 +35,11 @@ type fakeCatalogReader struct {
 	versionPage catalog.Page
 	listVerErr  error
 
+	// lastListPkgFilter captures ListPackages' filter argument — lets a
+	// test assert on how listArtifactsHandler translated its query params
+	// into a catalog.ListFilter without a real store.
+	lastListPkgFilter catalog.ListFilter
+
 	records map[string]catalog.Record // keyed by ecosystem+"/"+name+"/"+version+"/"+path
 	getErr  error
 }
@@ -47,6 +52,7 @@ func (f *fakeCatalogReader) List(ctx context.Context, tenantID string, filter ca
 }
 
 func (f *fakeCatalogReader) ListPackages(ctx context.Context, tenantID string, filter catalog.ListFilter) (catalog.PackagePage, error) {
+	f.lastListPkgFilter = filter
 	if f.listPkgErr != nil {
 		return catalog.PackagePage{}, f.listPkgErr
 	}
@@ -159,6 +165,71 @@ func TestListArtifactsHandler(t *testing.T) {
 
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("translates search qualifiers into a catalog.ListFilter", func(t *testing.T) {
+		reader := &fakeCatalogReader{}
+		deps := Deps{Catalog: reader}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet,
+			"/api/v1/tenants/t1/artifacts?ecosystem=npm,pypi&not_ecosystem=docker&platform=linux_amd64"+
+				"&min_size_bytes=1024&max_download_count=500&cached_after=2024-01-01T00:00:00Z&sha=abcd", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		listArtifactsHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		got := reader.lastListPkgFilter
+		if got.Ecosystem != "npm,pypi" || got.NotEcosystem != "docker" || got.Platform != "linux_amd64" || got.SHA != "abcd" {
+			t.Fatalf("unexpected text filters: %+v", got)
+		}
+		if got.MinSizeBytes == nil || *got.MinSizeBytes != 1024 {
+			t.Fatalf("MinSizeBytes = %v, want 1024", got.MinSizeBytes)
+		}
+		if got.MaxDownloadCount == nil || *got.MaxDownloadCount != 500 {
+			t.Fatalf("MaxDownloadCount = %v, want 500", got.MaxDownloadCount)
+		}
+		wantCachedAfter := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+		if got.CachedAfter == nil || !got.CachedAfter.Equal(wantCachedAfter) {
+			t.Fatalf("CachedAfter = %v, want %v", got.CachedAfter, wantCachedAfter)
+		}
+	})
+
+	t.Run("rejects a malformed numeric qualifier with 400", func(t *testing.T) {
+		deps := Deps{Catalog: &fakeCatalogReader{}}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts?min_size_bytes=not-a-number", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		listArtifactsHandler(deps)(c)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("rejects a malformed date qualifier with 400", func(t *testing.T) {
+		deps := Deps{Catalog: &fakeCatalogReader{}}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts?cached_before=not-a-date", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		listArtifactsHandler(deps)(c)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
 		}
 	})
 }
@@ -341,8 +412,7 @@ func TestLookupArtifactHandler(t *testing.T) {
 		}
 	})
 
-	// The two subtests below exercise the reputation verdict plan's
-	// Decision 6 directly: reputation is gated behind governance:read,
+	// Reputation is gated behind governance:read,
 	// checked inside the handler, and omitted (not merely null) for a
 	// caller without it — unlike newRequest's default principal above
 	// (Permissions left nil, so HasPermission already fails closed for

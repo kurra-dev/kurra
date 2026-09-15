@@ -1,0 +1,384 @@
+// search-query.ts parses the package browser's GitHub-style search box —
+// bare words plus "key:value"/"-key:value" qualifiers — into
+// PackageSearchParams, the plain snake_case query params
+// internal/api/artifacts.go's packageQueryFilter reads. The syntax lives
+// entirely here, client-side: contributing/api.md §9 rules out a raw
+// opaque query-string param on the wire, so the backend only ever sees
+// discrete fields.
+//
+// Grammar:
+//   - A bare word (no ":") is free text — every bare word in the query is
+//     joined back into one phrase and matched as a `name` substring, the
+//     same behavior the plain search box always had.
+//   - "key:value" sets a qualifier. Quote a value with spaces:
+//     path:"com/example widget".
+//   - Repeating a qualifier ORs it: "ecosystem:npm ecosystem:pypi" matches
+//     either — encoded on the wire as one comma-joined "npm,pypi".
+//   - A leading "-" on a qualifier excludes it: "-ecosystem:docker".
+//     Only supported for the text-ish qualifiers (ecosystem/name/version/
+//     platform/path/upstream) — negating a size/date range or an exact
+//     digest isn't supported.
+//   - size:/downloads: take a bare number (exact), ">n"/"<n" (>=/<=, not
+//     strictly greater/less — good enough for a search box), or "a..b"
+//     (range). size: accepts a unit suffix (b/kb/mb/gb, default b).
+//   - cached:/accessed: take an absolute date/timestamp with the same
+//     bare/comparator/range forms as size:/downloads:. cached-after:/
+//     cached-before:/accessed-after:/accessed-before: set one side
+//     directly, unquoted comparator prefix not needed.
+//   - stale:<duration> ("90d", "2w", "6mo", "1y") is sugar for
+//     accessed-before:<now minus duration> — "not accessed in at least
+//     that long".
+import type { PackageSearchParams } from "./types";
+
+type CSVField = keyof Pick<
+  PackageSearchParams,
+  | "ecosystem"
+  | "not_ecosystem"
+  | "name"
+  | "not_name"
+  | "version"
+  | "not_version"
+  | "platform"
+  | "not_platform"
+  | "path"
+  | "not_path"
+  | "upstream"
+  | "not_upstream"
+>;
+
+// CSV_FIELD_KEYS maps a qualifier key (and its aliases) to the
+// include/exclude PackageSearchParams fields it ORs/excludes into.
+const CSV_FIELD_KEYS: Record<string, { include: CSVField; exclude: CSVField }> = {
+  ecosystem: { include: "ecosystem", exclude: "not_ecosystem" },
+  type: { include: "ecosystem", exclude: "not_ecosystem" }, // GitHub-style alias
+  name: { include: "name", exclude: "not_name" },
+  version: { include: "version", exclude: "not_version" },
+  platform: { include: "platform", exclude: "not_platform" },
+  path: { include: "path", exclude: "not_path" },
+  upstream: { include: "upstream", exclude: "not_upstream" },
+};
+
+type ExactField = "sha256" | "sha1" | "sha";
+
+// EXACT_FIELD_KEYS are single-value qualifiers with no OR/negation on the
+// backend (internal/catalog/postgres.applyListFilter matches them
+// directly, not through applyTextFilter) — the last one given wins.
+const EXACT_FIELD_KEYS: Record<string, ExactField> = {
+  sha256: "sha256",
+  sha1: "sha1",
+  sha: "sha",
+};
+
+type DateField = "cached_after" | "cached_before" | "accessed_after" | "accessed_before";
+
+// EXPLICIT_DATE_KEYS backs cached-after:/cached-before:/accessed-after:/
+// accessed-before: — set one side of the range directly, without cached:/
+// accessed:'s comparator syntax.
+const EXPLICIT_DATE_KEYS: Record<string, DateField> = {
+  "cached-after": "cached_after",
+  "cached-before": "cached_before",
+  "accessed-after": "accessed_after",
+  "accessed-before": "accessed_before",
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DURATION_UNIT_MS: Record<string, number> = {
+  d: DAY_MS,
+  w: 7 * DAY_MS,
+  mo: 30 * DAY_MS,
+  y: 365 * DAY_MS,
+};
+
+// splitTokens splits on whitespace, treating a double-quoted span (however
+// it appears in the token, e.g. after "path:") as one unit.
+function splitTokens(query: string): string[] {
+  const tokens: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  for (const ch of query) {
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      current += ch;
+      continue;
+    }
+    if (!inQuotes && /\s/.test(ch)) {
+      if (current) tokens.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (current) tokens.push(current);
+  return tokens;
+}
+
+interface ParsedToken {
+  negate: boolean;
+  key: string | null;
+  value: string;
+}
+
+// KEY_RE matches a recognized-looking "key:" prefix — letters/digits/
+// hyphens only (sha256/sha1 need the digits), so a bare word containing
+// ":" for some other reason (a URL, say) isn't mistaken for a qualifier.
+const KEY_RE = /^([a-zA-Z][a-zA-Z0-9-]*):(.*)$/s;
+
+function parseToken(raw: string): ParsedToken {
+  // Only actually a negation if what follows the "-" parses as a
+  // recognized "key:value" shape — a bare "-foo" (no colon), or a "-"
+  // stripped off something that turns out not to look like key:value
+  // after all, is treated as literal text below, dash included, rather
+  // than silently losing its "-".
+  const negated = raw.startsWith("-") && raw.length > 1;
+  const match = KEY_RE.exec(negated ? raw.slice(1) : raw);
+  if (!match) {
+    return { negate: false, key: null, value: raw };
+  }
+
+  // Both groups in KEY_RE are mandatory (no "?"), so a successful match
+  // guarantees both are set — noUncheckedIndexedAccess just can't see
+  // that through a capture array.
+  const key = match[1]!.toLowerCase();
+  let value = match[2]!;
+  if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
+    value = value.slice(1, -1);
+  }
+
+  return { negate: negated, key, value };
+}
+
+// isRecognizedQualifierKey reports whether key is one parsePackageQuery
+// actually turns into a filter — the same set of lookups that function
+// runs, kept in sync with it (both live in this file). Used to decide
+// whether a token becomes a search-box "chip" (see search-chip.tsx and
+// segmentQueryForDisplay below), so this must exactly match parsing, not
+// just "looks like key:value" — an unrecognized or negated-but-negation-
+// unsupported qualifier falls back to plain text in both places.
+function isRecognizedQualifierKey(key: string): boolean {
+  return Boolean(
+    CSV_FIELD_KEYS[key] ||
+      EXACT_FIELD_KEYS[key] ||
+      EXPLICIT_DATE_KEYS[key] ||
+      key === "size" ||
+      key === "downloads" ||
+      key === "cached" ||
+      key === "accessed" ||
+      key === "stale",
+  );
+}
+
+// splitWithGaps is splitTokens' sibling for display: it returns *every*
+// character of query, alternating qualifier/bare-word tokens with the
+// literal whitespace between them, so concatenating every segment's text
+// reconstructs the original string exactly (multiple spaces, tabs, and
+// all) — needed so an overlay rendering these segments lines up character-
+// for-character with the plain <input> underneath it.
+function splitWithGaps(query: string): { text: string; isGap: boolean }[] {
+  const parts: { text: string; isGap: boolean }[] = [];
+  let buf = "";
+  let bufIsGap = false;
+  let started = false;
+  let inQuotes = false;
+
+  for (const ch of query) {
+    const isSpace = !inQuotes && /\s/.test(ch);
+    if (ch === '"') inQuotes = !inQuotes;
+    if (!started) {
+      started = true;
+      bufIsGap = isSpace;
+    } else if (isSpace !== bufIsGap) {
+      parts.push({ text: buf, isGap: bufIsGap });
+      buf = "";
+      bufIsGap = isSpace;
+    }
+    buf += ch;
+  }
+  if (buf) parts.push({ text: buf, isGap: bufIsGap });
+  return parts;
+}
+
+export type QuerySegmentType = "text" | "qualifier" | "excluded-qualifier";
+
+export interface QuerySegment {
+  /** The exact original substring — segments concatenate back to the input query. */
+  text: string;
+  type: QuerySegmentType;
+}
+
+/**
+ * Splits a search-box query into display segments for chip highlighting —
+ * a recognized "key:value" becomes "qualifier" (or "excluded-qualifier"
+ * for "-key:value", where negation is actually supported), everything
+ * else (bare text, and whitespace) stays "text". Whether a given token
+ * gets a "qualifier" type here matches parsePackageQuery's real parsing
+ * exactly, so a chip never appears over something that isn't actually
+ * being filtered on.
+ */
+export function segmentQueryForDisplay(query: string): QuerySegment[] {
+  return splitWithGaps(query).map(({ text, isGap }): QuerySegment => {
+    if (isGap) return { text, type: "text" };
+
+    const { negate, key } = parseToken(text);
+    if (key === null || !isRecognizedQualifierKey(key)) return { text, type: "text" };
+
+    // Only the CSV fields (ecosystem/name/version/platform/path/upstream)
+    // support "-key:value" negation — everywhere else it falls back to
+    // literal text, same as parsePackageQuery.
+    if (negate && !CSV_FIELD_KEYS[key]) return { text, type: "text" };
+
+    return { text, type: negate ? "excluded-qualifier" : "qualifier" };
+  });
+}
+
+// splitComparator reads a leading ">="/"<="/">"/"<" or an "a..b" range off
+// a qualifier's value, returning the raw (still-unit-parsed) bound(s).
+function splitComparator(raw: string): { min?: string; max?: string } {
+  if (raw.includes("..")) {
+    const [a, b] = raw.split("..", 2);
+    return { min: a || undefined, max: b || undefined };
+  }
+  if (raw.startsWith(">=")) return { min: raw.slice(2) };
+  if (raw.startsWith(">")) return { min: raw.slice(1) };
+  if (raw.startsWith("<=")) return { max: raw.slice(2) };
+  if (raw.startsWith("<")) return { max: raw.slice(1) };
+  return { min: raw, max: raw };
+}
+
+// parseSizeBytes reads a byte count with an optional b/kb/mb/gb suffix
+// (binary units, case-insensitive; bare number is raw bytes).
+function parseSizeBytes(raw: string): number | undefined {
+  const match = /^([\d.]+)\s*(kb|mb|gb|b)?$/i.exec(raw.trim());
+  if (!match) return undefined;
+  // Group 1 is mandatory; group 2 is genuinely optional (that's the point
+  // of the "?? "b"" default below) — noUncheckedIndexedAccess can't
+  // distinguish the two through a capture array.
+  const n = Number.parseFloat(match[1]!);
+  if (Number.isNaN(n)) return undefined;
+  const multiplier: Record<string, number> = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3 };
+  // The regex's unit group only ever matches one of multiplier's own keys.
+  return Math.round(n * multiplier[(match[2] ?? "b").toLowerCase()]!);
+}
+
+// parseDurationMs reads a relative duration like "90d"/"2w"/"6mo"/"1y" —
+// stale:'s own value shape, not an absolute date.
+function parseDurationMs(raw: string): number | undefined {
+  const match = /^(\d+)(d|w|mo|y)$/i.exec(raw.trim());
+  if (!match) return undefined;
+  // Both groups are mandatory in this pattern — see KEY_RE's identical note.
+  return Number.parseInt(match[1]!, 10) * DURATION_UNIT_MS[match[2]!.toLowerCase()]!;
+}
+
+// parseDateISO reads an absolute date/timestamp (a bare "YYYY-MM-DD" or
+// anything else JS's Date can parse) into an RFC3339 string the backend's
+// queryOptionalTime accepts.
+function parseDateISO(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return undefined;
+  return parsed.toISOString();
+}
+
+// mergeCSV appends value onto draft[field]'s existing comma-joined list —
+// this is how a repeated qualifier ("ecosystem:npm ecosystem:pypi") ORs
+// on the wire, per PackageSearchParams' doc.
+function mergeCSV(draft: PackageSearchParams, field: CSVField, value: string): void {
+  if (!value) return;
+  const existing = draft[field];
+  draft[field] = existing ? `${existing},${value}` : value;
+}
+
+/** Parses a package-browser search box query into PackageSearchParams. */
+export function parsePackageQuery(query: string): PackageSearchParams {
+  const draft: PackageSearchParams = {};
+  const nameWords: string[] = [];
+
+  for (const raw of splitTokens(query)) {
+    const { negate, key, value } = parseToken(raw);
+    if (!value) continue;
+
+    if (key === null) {
+      nameWords.push(value);
+      continue;
+    }
+
+    const csv = CSV_FIELD_KEYS[key];
+    if (csv) {
+      mergeCSV(draft, negate ? csv.exclude : csv.include, value);
+      continue;
+    }
+
+    const exact = EXACT_FIELD_KEYS[key];
+    if (exact && !negate) {
+      draft[exact] = value;
+      continue;
+    }
+
+    if ((key === "size" || key === "downloads") && !negate) {
+      const { min, max } = splitComparator(value);
+      const parse = key === "size" ? parseSizeBytes : (v: string) => Number.parseInt(v, 10);
+      const minField = key === "size" ? "min_size_bytes" : "min_download_count";
+      const maxField = key === "size" ? "max_size_bytes" : "max_download_count";
+      if (min !== undefined) {
+        const parsed = parse(min);
+        if (parsed !== undefined && !Number.isNaN(parsed)) draft[minField] = parsed;
+      }
+      if (max !== undefined) {
+        const parsed = parse(max);
+        if (parsed !== undefined && !Number.isNaN(parsed)) draft[maxField] = parsed;
+      }
+      continue;
+    }
+
+    if ((key === "cached" || key === "accessed") && !negate) {
+      const { min, max } = splitComparator(value);
+      const afterField = key === "cached" ? "cached_after" : "accessed_after";
+      const beforeField = key === "cached" ? "cached_before" : "accessed_before";
+      if (min !== undefined) {
+        const parsed = parseDateISO(min);
+        if (parsed) draft[afterField] = parsed;
+      }
+      if (max !== undefined) {
+        const parsed = parseDateISO(max);
+        if (parsed) draft[beforeField] = parsed;
+      }
+      continue;
+    }
+
+    const dateField = EXPLICIT_DATE_KEYS[key];
+    if (dateField && !negate) {
+      const parsed = parseDateISO(value.replace(/^(>=|<=|>|<)/, ""));
+      if (parsed) draft[dateField] = parsed;
+      continue;
+    }
+
+    if (key === "stale" && !negate) {
+      // "not accessed in at least this long" — a bare/">" duration sets
+      // the upper bound (older than); "<" sets the lower bound (accessed
+      // more recently than, i.e. explicitly NOT stale by that threshold).
+      const cmp = value.startsWith("<") ? "after" : "before";
+      const durationRaw = value.replace(/^(>=|<=|>|<)/, "");
+      const durationMs = parseDurationMs(durationRaw);
+      if (durationMs !== undefined) {
+        const bound = new Date(Date.now() - durationMs).toISOString();
+        draft[cmp === "before" ? "accessed_before" : "accessed_after"] = bound;
+      }
+      continue;
+    }
+
+    // An unrecognized "key:value" is treated as literal free text rather
+    // than silently dropped — the user sees it not match anything instead
+    // of a qualifier vanishing with no feedback.
+    nameWords.push(raw);
+  }
+
+  if (nameWords.length > 0) {
+    // Multiple bare words combine into one substring (matching the plain
+    // text box's long-standing behavior), not an AND of separate
+    // substrings — catalog.ListFilter.Name has no such "every word must
+    // appear" mode today.
+    mergeCSV(draft, "name", nameWords.join(" "));
+  }
+
+  return draft;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, fireEvent } from "@testing-library/react";
 
 import { PackageBrowser } from "@/screens/package-browser";
 import { renderWithProviders } from "@/test/render";
@@ -92,6 +92,52 @@ describe("PackageBrowser", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Load more")).toBeInTheDocument();
+    });
+  });
+
+  it("does not search until Enter is pressed, then translates key:value qualifiers into request query params", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ data: [], meta: { has_more: false } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithProviders(<PackageBrowser />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    const input = screen.getByPlaceholderText(/Search packages/);
+    fireEvent.change(input, {
+      target: { value: "left ecosystem:npm -ecosystem:docker size:>10mb" },
+    });
+
+    // Typing alone must not trigger a re-fetch — only Enter does.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const lastCall = fetchMock.mock.calls.at(-1)?.[0] as string;
+    expect(lastCall).toContain("name=left");
+    expect(lastCall).toContain("ecosystem=npm");
+    expect(lastCall).toContain("not_ecosystem=docker");
+    expect(lastCall).toContain("min_size_bytes=10485760");
+  });
+
+  it("highlights a recognized qualifier as a chip, distinct from plain text", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ data: [], meta: { has_more: false } })),
+    );
+
+    renderWithProviders(<PackageBrowser />);
+
+    const input = screen.getByPlaceholderText(/Search packages/);
+    fireEvent.change(input, { target: { value: "left ecosystem:npm" } });
+
+    await waitFor(() => {
+      const chip = screen.getByText("ecosystem:npm");
+      expect(chip.tagName).toBe("SPAN");
+      expect(chip.className).toContain("bg-accent/15");
     });
   });
 });

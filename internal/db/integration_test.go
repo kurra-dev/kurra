@@ -301,6 +301,81 @@ func TestPlatformIntegration(t *testing.T) {
 		t.Fatalf("expected both platform labels present, got %+v", randomVersions.Records)
 	}
 
+	// The package browser's search qualifiers (see
+	// web/src/lib/search-query.ts) layer onto everything RecordCache'd
+	// above: version/sha exact-or-substring matches, ecosystem OR/negation,
+	// an exact platform match, and a size range.
+	versionFiltered, err := catalogStore.ListPackages(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm", Version: "1.4"})
+	if err != nil {
+		t.Fatalf("ListPackages (version filter): %v", err)
+	}
+	if len(versionFiltered.Records) != 1 || versionFiltered.Records[0].Name != "left-pad" {
+		t.Fatalf("expected version:1.4 to match only left-pad (its 1.4.0 row), got %+v", versionFiltered.Records)
+	}
+
+	notNameFiltered, err := catalogStore.ListPackages(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm", NotName: "right-pad"})
+	if err != nil {
+		t.Fatalf("ListPackages (not_name filter): %v", err)
+	}
+	for _, r := range notNameFiltered.Records {
+		if r.Name == "right-pad" {
+			t.Fatalf("expected -name:right-pad to exclude it, got %+v", notNameFiltered.Records)
+		}
+	}
+
+	orEcosystem, err := catalogStore.ListPackages(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm,terraform"})
+	if err != nil {
+		t.Fatalf("ListPackages (ecosystem OR filter): %v", err)
+	}
+	gotEcosystems := map[string]bool{}
+	for _, r := range orEcosystem.Records {
+		gotEcosystems[r.Ecosystem] = true
+	}
+	if !gotEcosystems["npm"] || !gotEcosystems["terraform"] {
+		t.Fatalf("expected ecosystem:npm,terraform to match both, got %+v", orEcosystem.Records)
+	}
+
+	platformFiltered, err := catalogStore.ListVersions(ctx, tenant.ID, "terraform", "providers/hashicorp/random", catalog.ListFilter{Platform: "linux_amd64"})
+	if err != nil {
+		t.Fatalf("ListVersions (platform filter): %v", err)
+	}
+	if len(platformFiltered.Records) != 1 || platformFiltered.Records[0].Platform != "linux_amd64" {
+		t.Fatalf("expected platform:linux_amd64 to return only the linux row, got %+v", platformFiltered.Records)
+	}
+
+	shaFiltered, err := catalogStore.List(ctx, tenant.ID, catalog.ListFilter{SHA: "sha256hex-v2"})
+	if err != nil {
+		t.Fatalf("List (sha filter): %v", err)
+	}
+	if len(shaFiltered.Records) != 1 || shaFiltered.Records[0].Name != "left-pad" || shaFiltered.Records[0].Version != "1.3.0" {
+		t.Fatalf("expected sha:sha256hex-v2 to match left-pad's re-populated 1.3.0 row, got %+v", shaFiltered.Records)
+	}
+
+	minSize := int64(4000)
+	sizeFiltered, err := catalogStore.List(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm", MinSizeBytes: &minSize})
+	if err != nil {
+		t.Fatalf("List (min_size_bytes filter): %v", err)
+	}
+	if len(sizeFiltered.Records) != 1 || sizeFiltered.Records[0].Version != "1.4.0" {
+		t.Fatalf("expected min_size_bytes:4000 to match only left-pad's 4096-byte 1.4.0 row, got %+v", sizeFiltered.Records)
+	}
+
+	longAgo := time.Now().Add(-time.Hour)
+	nothingYet, err := catalogStore.List(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm", CachedBefore: &longAgo})
+	if err != nil {
+		t.Fatalf("List (cached_before filter): %v", err)
+	}
+	if len(nothingYet.Records) != 0 {
+		t.Fatalf("expected cached_before:1h-ago to match nothing (everything above was just cached), got %+v", nothingYet.Records)
+	}
+	everything, err := catalogStore.List(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm", CachedAfter: &longAgo})
+	if err != nil {
+		t.Fatalf("List (cached_after filter): %v", err)
+	}
+	if len(everything.Records) != 3 {
+		t.Fatalf("expected cached_after:1h-ago to match all 3 npm rows cached above, got %+v", everything.Records)
+	}
+
 	// Organization settings override the tenant's own on conflict.
 	if err := tenancyStore.SetTenantSettings(ctx, tenant.ID, map[string]any{"max_blob_mb": float64(500)}); err != nil {
 		t.Fatalf("SetTenantSettings: %v", err)
@@ -325,6 +400,30 @@ func TestPlatformIntegration(t *testing.T) {
 	if err != nil || got.ID != up.ID {
 		t.Fatalf("GetUpstreamByHostname: %v, %+v", err, got)
 	}
+
+	// The "upstream:" search qualifier matches by the tenant's configured
+	// upstream name, joined through cached_artifacts.upstream_id — only
+	// docker/helm rows carry a real one (see internal/upstream's doc), so
+	// this is exercised with a docker artifact cached via `up`.
+	dockerArt := registry.Artifact{Ecosystem: "docker", Name: "library/nginx", Path: "manifests/latest", UpstreamID: up.ID}
+	if err := catalogStore.RecordCache(ctx, tenant.ID, tenant.ID+"/"+dockerArt.CacheKey(), dockerArt, 50, "s256-nginx", "s1-nginx", "sri-nginx"); err != nil {
+		t.Fatalf("RecordCache (nginx via upstream): %v", err)
+	}
+	upstreamFiltered, err := catalogStore.ListPackages(ctx, tenant.ID, catalog.ListFilter{Upstream: "docker-hub"})
+	if err != nil {
+		t.Fatalf("ListPackages (upstream filter): %v", err)
+	}
+	if len(upstreamFiltered.Records) != 1 || upstreamFiltered.Records[0].Name != "library/nginx" {
+		t.Fatalf("expected upstream:docker-hub to match the nginx row cached via that upstream, got %+v", upstreamFiltered.Records)
+	}
+	notUpstreamFiltered, err := catalogStore.ListPackages(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "docker", NotUpstream: "docker-hub"})
+	if err != nil {
+		t.Fatalf("ListPackages (not_upstream filter): %v", err)
+	}
+	if len(notUpstreamFiltered.Records) != 0 {
+		t.Fatalf("expected -upstream:docker-hub to exclude the nginx row, got %+v", notUpstreamFiltered.Records)
+	}
+
 	if err := upstreamStore.DeleteUpstream(ctx, tenant.ID, up.ID); err != nil {
 		t.Fatalf("DeleteUpstream: %v", err)
 	}
@@ -477,22 +576,26 @@ func TestPlatformIntegration(t *testing.T) {
 	// A GitHub identity (internal/githubauth) round-trips through the
 	// store: first login creates it with the profile fetched from
 	// GET /user, a later login (a renamed handle, say) refreshes it via
-	// UpdateProfile rather than leaving the row stale.
+	// UpdateProfile rather than leaving the row stale. externalID is
+	// uniquified the same way every slug/hostname above is — a literal
+	// like "42" would collide with a leftover row from this test's own
+	// previous run against a persistent (not per-run-fresh) dev-db.
 	githubStore := githubauthpg.New(database)
-	if _, err := githubStore.GetIdentity(ctx, "42"); !errors.Is(err, githubauth.ErrNotFound) {
+	externalID := uniqueSlug()
+	if _, err := githubStore.GetIdentity(ctx, externalID); !errors.Is(err, githubauth.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound before any GitHub login, got %v", err)
 	}
-	ghIdentity, err := githubStore.CreateIdentity(ctx, "42", user.ID, githubauth.Profile{Login: "octocat", Name: "The Octocat", AvatarURL: "https://example.com/a.png"})
+	ghIdentity, err := githubStore.CreateIdentity(ctx, externalID, user.ID, githubauth.Profile{Login: "octocat", Name: "The Octocat", AvatarURL: "https://example.com/a.png"})
 	if err != nil {
 		t.Fatalf("github CreateIdentity: %v", err)
 	}
 	if ghIdentity.ExternalLogin != "octocat" || ghIdentity.Name != "The Octocat" || ghIdentity.AvatarURL != "https://example.com/a.png" {
 		t.Fatalf("unexpected created github identity: %+v", ghIdentity)
 	}
-	if err := githubStore.UpdateProfile(ctx, "42", githubauth.Profile{Login: "octocat-renamed", Name: "The Octocat", AvatarURL: "https://example.com/a.png"}); err != nil {
+	if err := githubStore.UpdateProfile(ctx, externalID, githubauth.Profile{Login: "octocat-renamed", Name: "The Octocat", AvatarURL: "https://example.com/a.png"}); err != nil {
 		t.Fatalf("github UpdateProfile: %v", err)
 	}
-	ghIdentity, err = githubStore.GetIdentity(ctx, "42")
+	ghIdentity, err = githubStore.GetIdentity(ctx, externalID)
 	if err != nil {
 		t.Fatalf("github GetIdentity (after update): %v", err)
 	}
@@ -703,8 +806,7 @@ func TestRBACPermissions_GoConstantsMatchSeededCatalog(t *testing.T) {
 	}
 }
 
-// TestRBACCustomRoles_CRUD is Phase 4's own coverage (task list item 8,
-// the RBAC model review): CreateRole/UpdateRole/
+// TestRBACCustomRoles_CRUD: CreateRole/UpdateRole/
 // DeleteRole/ListRoles/GetRole/ResolveRoleForTenant against a real
 // Postgres, including the error-translation contract (immutability, the
 // FK-RESTRICT-on-delete-while-assigned case, duplicate names, an unknown
@@ -813,10 +915,9 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 	}
 
 	// Cross-tenant visibility: tenantB's own ListRoles must not include
-	// tenantA's custom role (contributing/api.md's "never leak
-	// cross-tenant existence" rule — enforced by the caller/handler in
-	// production, but ListRoles' own tenant filter is the first line of
-	// defense).
+	// tenantA's custom role ("never leak cross-tenant existence" rule,
+	// enforced by the caller/handler in production, but ListRoles' own
+	// tenant filter is the first line of defense).
 	rolesB, err := rbacStore.ListRoles(ctx, tenantB.ID)
 	if err != nil {
 		t.Fatalf("ListRoles(tenantB): %v", err)
@@ -946,10 +1047,8 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 
 // assertRoleIDWired confirms table's role_id column, for the row matched
 // by whereClause/args, is non-null and points at role's system-role row
-// — the regression test for
-// the RBAC model review's Phase 3 risk #1:
-// CreateToken/AddMembership must populate role_id on every new row, not
-// just leave it for Phase 1's one-time backfill to have covered.
+// — the regression test for:
+// CreateToken/AddMembership must populate role_id on every new row
 func assertRoleIDWired(ctx context.Context, t *testing.T, database *bun.DB, table, whereClause string, args []any, role tenancy.Role) {
 	t.Helper()
 
