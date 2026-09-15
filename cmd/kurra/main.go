@@ -338,6 +338,25 @@ func main() {
 	advisoryStore := advisorypg.New(database)
 	advisoryResolver := advisory.NewResolver(advisoryStore, cfg.AdvisoryCacheTTL, newNpmAdvisoryFetchBatch(gateway, npmAdapter))
 
+	// kurra's first periodic background job: a recurring sweep that
+	// re-resolves advisories for every npm (package, version) ever
+	// cached, across every tenant — see newAdvisorySweepExtension's doc
+	// and internal/advisory/sweep.go's package doc. OSS-core and
+	// unconditional, unlike the enterprise extensions below — reuses this
+	// same advisoryResolver instance (never a second Resolver) and
+	// catalogStore built above.
+	stopAdvisorySweep, err := newAdvisorySweepExtension(ctx, jobqueuePool, catalogStore, advisoryResolver, cfg.AdvisorySweepInterval, logger)
+	if err != nil {
+		log.Fatalf("wire advisory sweep: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopAdvisorySweep(stopCtx); err != nil {
+			slog.Error("advisory sweep job queue client stop timed out", "err", err)
+		}
+	}()
+
 	// Typo-squatting / name-abuse detection is an enterprise-only
 	// capability — nil in the OSS build. See newTyposquatChecker's
 	// _oss.go/_enterprise.go twins and the typosquatting design.

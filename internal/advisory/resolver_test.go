@@ -249,6 +249,174 @@ func TestResolver_ChunksLargeMissSet(t *testing.T) {
 	}
 }
 
+// onChangeCall records one Resolver.OnChange invocation.
+type onChangeCall struct {
+	ecosystem                    string
+	nv                           advisory.NameVersion
+	hadOld                       bool
+	oldAdvisories, newAdvisories json.RawMessage
+}
+
+func TestResolver_OnChange_FiresOnGenuineChange(t *testing.T) {
+	store := newFakeStore()
+	ctx := context.Background()
+
+	_ = store.Set(ctx, advisory.EcosystemNPM, "lodash", "4.17.4", advisoryArray(1), time.Now().Add(-2*time.Hour))
+
+	fetch := newCountingFetch(func(_ context.Context, pairs []advisory.NameVersion) (map[advisory.NameVersion]json.RawMessage, error) {
+		return map[advisory.NameVersion]json.RawMessage{
+			{Name: "lodash", Version: "4.17.4"}: advisoryArray(1, 2),
+		}, nil
+	})
+
+	var calls []onChangeCall
+	r := advisory.NewResolver(store, time.Hour, fetch.Fetch)
+	r.OnChange = func(_ context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage) {
+		calls = append(calls, onChangeCall{ecosystem, nv, hadOld, oldAdvisories, newAdvisories})
+	}
+
+	if _, err := r.Resolve(ctx, advisory.EcosystemNPM, []advisory.NameVersion{{Name: "lodash", Version: "4.17.4"}}, nil); err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+
+	if len(calls) != 1 {
+		t.Fatalf("expected 1 OnChange call, got %d: %+v", len(calls), calls)
+	}
+	c := calls[0]
+	if !c.hadOld {
+		t.Fatalf("expected hadOld=true, got false")
+	}
+	if string(c.oldAdvisories) != string(advisoryArray(1)) {
+		t.Fatalf("unexpected oldAdvisories: %s", c.oldAdvisories)
+	}
+	if string(c.newAdvisories) != string(advisoryArray(1, 2)) {
+		t.Fatalf("unexpected newAdvisories: %s", c.newAdvisories)
+	}
+	if c.nv != (advisory.NameVersion{Name: "lodash", Version: "4.17.4"}) {
+		t.Fatalf("unexpected NameVersion: %+v", c.nv)
+	}
+}
+
+func TestResolver_OnChange_FiresWhenNothingCachedBefore(t *testing.T) {
+	store := newFakeStore()
+	ctx := context.Background()
+
+	fetch := newCountingFetch(func(_ context.Context, pairs []advisory.NameVersion) (map[advisory.NameVersion]json.RawMessage, error) {
+		return map[advisory.NameVersion]json.RawMessage{
+			{Name: "lodash", Version: "4.17.4"}: advisoryArray(1),
+		}, nil
+	})
+
+	var calls []onChangeCall
+	r := advisory.NewResolver(store, time.Hour, fetch.Fetch)
+	r.OnChange = func(_ context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage) {
+		calls = append(calls, onChangeCall{ecosystem, nv, hadOld, oldAdvisories, newAdvisories})
+	}
+
+	if _, err := r.Resolve(ctx, advisory.EcosystemNPM, []advisory.NameVersion{{Name: "lodash", Version: "4.17.4"}}, nil); err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+
+	if len(calls) != 1 {
+		t.Fatalf("expected 1 OnChange call, got %d: %+v", len(calls), calls)
+	}
+	if calls[0].hadOld {
+		t.Fatalf("expected hadOld=false for a never-before-cached pair")
+	}
+	if calls[0].oldAdvisories != nil {
+		t.Fatalf("expected nil oldAdvisories, got %s", calls[0].oldAdvisories)
+	}
+}
+
+// TestResolver_OnChange_SkipsSemanticallyIdenticalReorder confirms
+// advisoriesEqual's documented guarantee: a fresh fetch that returns the
+// same advisories with reordered object keys and reordered array
+// elements is NOT treated as a change. This is the one comparison
+// guarantee Resolver actually makes — see advisoriesEqual's doc for what
+// it does and doesn't cover.
+func TestResolver_OnChange_SkipsSemanticallyIdenticalReorder(t *testing.T) {
+	store := newFakeStore()
+	ctx := context.Background()
+
+	// Two advisories, id 1 and id 2, with each object's keys in a
+	// different order than the "old" cached value, and the two array
+	// elements swapped.
+	oldValue := json.RawMessage(`[{"id":1,"severity":"high"},{"id":2,"severity":"low"}]`)
+	newValue := json.RawMessage(`[{"severity":"low","id":2},{"severity":"high","id":1}]`)
+
+	_ = store.Set(ctx, advisory.EcosystemNPM, "lodash", "4.17.4", oldValue, time.Now().Add(-2*time.Hour))
+
+	fetch := newCountingFetch(func(_ context.Context, pairs []advisory.NameVersion) (map[advisory.NameVersion]json.RawMessage, error) {
+		return map[advisory.NameVersion]json.RawMessage{
+			{Name: "lodash", Version: "4.17.4"}: newValue,
+		}, nil
+	})
+
+	var calls []onChangeCall
+	r := advisory.NewResolver(store, time.Hour, fetch.Fetch)
+	r.OnChange = func(_ context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage) {
+		calls = append(calls, onChangeCall{ecosystem, nv, hadOld, oldAdvisories, newAdvisories})
+	}
+
+	if _, err := r.Resolve(ctx, advisory.EcosystemNPM, []advisory.NameVersion{{Name: "lodash", Version: "4.17.4"}}, nil); err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+
+	if len(calls) != 0 {
+		t.Fatalf("expected 0 OnChange calls for a reordered-but-identical fetch, got %d: %+v", len(calls), calls)
+	}
+}
+
+func TestResolver_OnChange_NoFetchNoCall(t *testing.T) {
+	store := newFakeStore()
+	ctx := context.Background()
+
+	_ = store.Set(ctx, advisory.EcosystemNPM, "lodash", "4.17.4", advisoryArray(1), time.Now())
+
+	fetch := newCountingFetch(func(_ context.Context, pairs []advisory.NameVersion) (map[advisory.NameVersion]json.RawMessage, error) {
+		t.Fatalf("unexpected fetch call for %v", pairs)
+		return nil, nil
+	})
+
+	var calls []onChangeCall
+	r := advisory.NewResolver(store, time.Hour, fetch.Fetch)
+	r.OnChange = func(_ context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage) {
+		calls = append(calls, onChangeCall{ecosystem, nv, hadOld, oldAdvisories, newAdvisories})
+	}
+
+	if _, err := r.Resolve(ctx, advisory.EcosystemNPM, []advisory.NameVersion{{Name: "lodash", Version: "4.17.4"}}, nil); err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("expected 0 OnChange calls on a cache hit, got %d: %+v", len(calls), calls)
+	}
+}
+
+func TestResolver_OnChange_NotCalledForPassthrough(t *testing.T) {
+	store := newFakeStore()
+	ctx := context.Background()
+
+	fetch := newCountingFetch(func(_ context.Context, pairs []advisory.NameVersion) (map[advisory.NameVersion]json.RawMessage, error) {
+		return map[advisory.NameVersion]json.RawMessage{
+			{Name: "lodash", Version: "^4.0.0"}: advisoryArray(9),
+		}, nil
+	})
+
+	var calls []onChangeCall
+	r := advisory.NewResolver(store, time.Hour, fetch.Fetch)
+	r.OnChange = func(_ context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage) {
+		calls = append(calls, onChangeCall{ecosystem, nv, hadOld, oldAdvisories, newAdvisories})
+	}
+
+	passthrough := []advisory.NameVersion{{Name: "lodash", Version: "^4.0.0"}}
+	if _, err := r.Resolve(ctx, advisory.EcosystemNPM, nil, passthrough); err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("expected 0 OnChange calls for a passthrough pair (never cache-written), got %d: %+v", len(calls), calls)
+	}
+}
+
 func TestResolver_EmptyRequestNeverFetches(t *testing.T) {
 	store := newFakeStore()
 	ctx := context.Background()

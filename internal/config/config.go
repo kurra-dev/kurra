@@ -142,6 +142,16 @@ type Config struct {
 	// between sweeps," not the primary freshness mechanism.
 	AdvisoryCacheTTL time.Duration
 
+	// AdvisorySweepInterval is how often the npm.advisory_sweep periodic
+	// job (internal/advisory.SweepArgs, wired in
+	// cmd/kurra/advisory_sweep.go) walks every npm (package, version)
+	// kurra has ever cached and re-resolves its advisories — the "shorter
+	// interval" referenced in AdvisoryCacheTTL's doc above. 1h is a
+	// starting default, unmeasured; each sweep tick is cheap regardless
+	// of how often it runs, since Resolver's own TTL gate means most
+	// pairs cost nothing beyond a cache read on most ticks.
+	AdvisorySweepInterval time.Duration
+
 	// BaseURL is this kurra instance's own externally-reachable base
 	// URL — needed by any login flow that has to register a fixed
 	// redirect_uri/callback ahead of time with a third party (GitHub's
@@ -293,7 +303,8 @@ func Load() Config {
 		AWSAssumerRoleARN:      getEnv("KURRA_AWS_ASSUMER_ROLE_ARN", ""),
 		TenantBucketPresignTTL: getEnvDuration("KURRA_TENANT_BUCKET_PRESIGN_TTL", 15*time.Minute),
 
-		AdvisoryCacheTTL: getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
+		AdvisoryCacheTTL:      getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
+		AdvisorySweepInterval: getEnvDuration("KURRA_ADVISORY_SWEEP_INTERVAL", time.Hour),
 
 		BaseURL: getEnv("KURRA_BASE_URL", ""),
 

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
+	"sort"
 	"time"
 )
 
@@ -41,6 +43,29 @@ type Resolver struct {
 	// exported so a caller (or a test) can override it. <= 0 is treated
 	// as the default.
 	BatchSize int
+	// OnChange, if set, is called whenever Resolve writes a cacheable pair
+	// to Store whose advisories differ from what was there before (or
+	// where nothing was cached before at all) — the hook a periodic sweep
+	// (see SweepArgs) uses to detect "something changed" without a second
+	// Store read. Nil is a no-op — every existing caller of Resolve is
+	// unaffected.
+	//
+	// hadOld is false when nothing was cached for this pair before this
+	// fetch (oldAdvisories is nil in that case); true when a (possibly
+	// stale) row already existed, in which case oldAdvisories is that
+	// row's value. newAdvisories is always the just-fetched value now
+	// written to Store.
+	//
+	// Never called for a passthrough pair (never cache-written at all —
+	// see Resolve's doc) or for a pair served straight from a fresh cache
+	// row (no fetch happened, so there's nothing to compare).
+	//
+	// The two advisories values are compared structurally, not by raw
+	// bytes — two fetches of semantically-identical advisory JSON aren't
+	// guaranteed byte-identical (object key order, array order). See
+	// advisoriesEqual's doc for exactly what "structurally equal" means
+	// here.
+	OnChange func(ctx context.Context, ecosystem string, nv NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage)
 }
 
 // NewResolver builds a Resolver with the default BatchSize — see
@@ -56,6 +81,12 @@ func NewResolver(store Store, ttl time.Duration, fetchBatch BatchFetchFunc) *Res
 type missPair struct {
 	NameVersion
 	cacheable bool
+	// hadOld/oldAdvisories carry the Store row read during miss-detection
+	// (if any) through to the OnChange comparison after the batch fetch
+	// returns — see Resolver.OnChange's doc. Only meaningful when
+	// cacheable is true; never populated for a passthrough pair.
+	hadOld        bool
+	oldAdvisories json.RawMessage
 }
 
 // Resolve answers every pair in pairs (exact versions) and passthrough
@@ -102,7 +133,15 @@ func (r *Resolver) Resolve(ctx context.Context, ecosystem string, pairs, passthr
 			results[p] = entry.Advisories
 			continue
 		}
-		misses = append(misses, missPair{NameVersion: p, cacheable: true})
+
+		m := missPair{NameVersion: p, cacheable: true}
+		if ok {
+			// A stale (not missing) row — carry it through for
+			// Resolver.OnChange's post-fetch comparison.
+			m.hadOld = true
+			m.oldAdvisories = entry.Advisories
+		}
+		misses = append(misses, m)
 	}
 
 	// passthrough is never deduplicated against pairs or Store-checked —
@@ -146,9 +185,71 @@ func (r *Resolver) Resolve(ctx context.Context, ecosystem string, pairs, passthr
 				if err := r.Store.Set(ctx, ecosystem, m.Name, m.Version, data, checkedAt); err != nil {
 					return nil, fmt.Errorf("advisory: cache write %s@%s: %w", m.Name, m.Version, err)
 				}
+				if r.OnChange != nil && (!m.hadOld || !advisoriesEqual(m.oldAdvisories, data)) {
+					r.OnChange(ctx, ecosystem, m.NameVersion, m.hadOld, m.oldAdvisories, data)
+				}
 			}
 		}
 	}
 
 	return results, nil
+}
+
+// advisoriesEqual reports whether a and b — two raw advisories JSON
+// arrays (see Entry.Advisories' doc) — are structurally equal: same set
+// of advisory objects, regardless of the order upstream returned them in
+// or the key order within each object. It does this by re-marshaling
+// each array element after a generic unmarshal (encoding/json.Marshal
+// always emits a map's keys in sorted order, so this canonicalizes key
+// order) and then sorting the resulting strings (so this canonicalizes
+// element order too) before comparing.
+//
+// This guarantees "same advisories, reordered or re-serialized" never
+// looks like a change. It does NOT guarantee anything about two
+// genuinely different advisory objects that happen to serialize
+// differently in some exotic way (e.g. a field present with a JSON
+// `null` vs. simply absent) — those are, correctly, still treated as
+// different, since they are different.
+//
+// A malformed a or b (shouldn't happen — both always come from Store or
+// FetchBatch, which only ever produce/round-trip valid JSON) is treated
+// as "changed" rather than silently swallowed, so a hook consumer is
+// never skipped over data it can't actually compare.
+func advisoriesEqual(a, b json.RawMessage) bool {
+	na, errA := canonicalAdvisorySet(a)
+	nb, errB := canonicalAdvisorySet(b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	return reflect.DeepEqual(na, nb)
+}
+
+// canonicalAdvisorySet unmarshals raw (a JSON array of advisory objects)
+// into a sorted slice of each element's canonical JSON form — see
+// advisoriesEqual's doc for why. An empty/nil raw yields a nil slice, no
+// error.
+func canonicalAdvisorySet(raw json.RawMessage) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+
+	var elems []json.RawMessage
+	if err := json.Unmarshal(raw, &elems); err != nil {
+		return nil, err
+	}
+
+	out := make([]string, 0, len(elems))
+	for _, e := range elems {
+		var v any
+		if err := json.Unmarshal(e, &v); err != nil {
+			return nil, err
+		}
+		canon, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, string(canon))
+	}
+	sort.Strings(out)
+	return out, nil
 }
