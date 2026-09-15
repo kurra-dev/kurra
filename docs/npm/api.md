@@ -41,6 +41,15 @@ per-tenant knobs npm has:
   settings, through the existing tenant/org settings endpoints — no
   npm-specific admin route. See README.md and
   the architecture doc's "New settings key" pattern.
+- Advisory-driven quarantine (enterprise-only, opt-in): the same generic
+  tenant/org settings endpoints set `npm_advisory_quarantine_enabled` /
+  `npm_advisory_quarantine_severity` / `npm_advisory_block_severity` — no
+  dedicated write route. See README.md's "Advisory-driven quarantine"
+  section for what each key means.
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/api/v1/tenants/{tenant_id}/security/advisory-quarantine` | Lists the tenant's current auto-quarantine/block verdicts (`enterprise/advisoryquarantine`) — why a version is held back. Gated `governance:read` (the same permission `enterprise/artifactgovernance`'s manual-override list uses). Enterprise-only. |
 
 No npm-specific admin routes exist beyond this — a tenant's published
 packages have no separate CRUD surface; they're managed entirely through

@@ -138,6 +138,50 @@ upstream to fetch from or cache against.
   wire protocol (below) was originally reverse-engineered against a real
   `npm` CLI.
 
+### Advisory-driven quarantine — enterprise-only
+
+Automatically quarantines or blocks a specific (package, version) tarball
+fetch, driven by the advisory cache above — `enterprise/advisoryquarantine`.
+A version's cached npm advisories changing (the periodic sweep, or a
+live fetch — `internal/advisory.Resolver.OnChange`) re-evaluates a
+`Verdict` for every tenant already caching that exact version
+(`Evaluator.Evaluate`); `Checker.Check` enforces the last-computed verdict
+at the tarball-fetch checkpoint, composed with `enterprise/artifactgovernance`'s
+manual overrides (`compositeBlocklistChecker`,
+`cmd/kurra/artifactgovernance_enterprise.go`) — a manual override always
+wins over an automated one, in either direction.
+
+Opt-in per tenant, off by default, three `tenancy.EffectiveSettings` keys
+(org always overrides tenant per key, same as every other settings key —
+see `npm_upstream_url` above):
+
+- `npm_advisory_quarantine_enabled` (bool) — must be explicitly `true`;
+  missing, `false`, or wrong-typed all mean disabled (every version
+  Allow).
+- `npm_advisory_quarantine_severity` (`"low"` / `"moderate"` / `"high"` /
+  `"critical"`) — the minimum advisory severity that quarantines a
+  version (held back, not served, pending review). Missing or
+  unrecognized: disabled.
+- `npm_advisory_block_severity` (same four values, optional) — the
+  minimum severity that outright blocks a version instead of merely
+  quarantining it; must be set at or above `npm_advisory_quarantine_severity`.
+  Unset, unparseable, or set *below* the quarantine severity is treated
+  as unset — quarantine-only, never auto-block.
+
+No dedicated write endpoint for these — set them through the existing
+generic `PUT /api/v1/tenants/{tenant_id}/settings` (or
+`.../organizations/{org_id}/settings`), the same "New settings key"
+mechanism `npm_upstream_url` already uses; a third bespoke endpoint would
+just be another way to write the same raw settings map. `GET
+/api/v1/tenants/{tenant_id}/security/advisory-quarantine` lists a
+tenant's current computed verdicts, so an admin can see why a version is
+quarantined — see api.md.
+
+Every sweep-driven quarantine/block *transition* — the decision on a
+(package, version) actually changing, not every re-evaluation — writes an
+`audit.Logger` entry (`Actor: "system:advisory-sweep"`, since there's no
+authenticated principal behind a background sweep).
+
 ## npm's own unpublish wire protocol (as verified live)
 
 `npm unpublish <pkg>@<version>` does **not** send a single predictable

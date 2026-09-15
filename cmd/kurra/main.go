@@ -352,7 +352,7 @@ func main() {
 	// relationship to a later write on this goroutine. Setting OnChange
 	// after Start would be a genuine data race, not just a wiring-order
 	// nicety. Do not move this below the sweep extension call.
-	advisoryQuarantineChecker, advisoryQuarantineOnChange := newAdvisoryQuarantineExtension(database, entitlementChecker, catalogStore, tenancyStore, orgStore, logger)
+	advisoryQuarantineChecker, advisoryQuarantineOnChange, extendAdvisoryQuarantineRoutes := newAdvisoryQuarantineExtension(database, entitlementChecker, catalogStore, tenancyStore, orgStore, auditLogger, logger)
 	advisoryResolver.OnChange = advisoryQuarantineOnChange
 
 	// kurra's first periodic background job: a recurring sweep that
@@ -578,6 +578,7 @@ func main() {
 			extendOrgAccessRoutes,
 			extendUpstreamAccessRoutes,
 			extendArtifactGovernanceRoutes,
+			extendAdvisoryQuarantineRoutes,
 			extendSSORoutes,
 			extendSBOMRoutes,
 			extendCustomRolesRoutes,

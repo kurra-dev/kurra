@@ -7,11 +7,14 @@ import (
 	"encoding/json"
 	"log/slog"
 
+	"github.com/gin-gonic/gin"
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/enterprise/advisoryquarantine"
 	advisoryquarantinepg "github.com/kurra-dev/kurra/enterprise/advisoryquarantine/postgres"
 	"github.com/kurra-dev/kurra/internal/advisory"
+	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
@@ -34,20 +37,37 @@ import (
 // The returned onChange closure is advisory.Resolver.OnChange-shaped —
 // see main.go's own comment at the assignment for why it must be wired
 // before the advisory sweep's job queue client starts.
+//
+// The returned extendRoutes registers the read-only admin view onto
+// computed verdicts (enterprise/advisoryquarantine.RegisterAdminRoutes) —
+// mirrors newArtifactGovernanceChecker's own (checker, extendRoutes)
+// shape, just with a third value since this function already returned
+// two (checker, onChange) before this route existed.
+//
+// auditLogger is threaded into the Evaluator so a sweep-driven
+// quarantine/block transition is recorded — see
+// advisoryquarantine.Evaluator.AuditLogger's doc. Optional; nil (as in
+// tests that don't care about audit trails) just means these events go
+// unrecorded, same posture as every other optional audit call site.
 func newAdvisoryQuarantineExtension(
 	database *bun.DB,
 	entitlementChecker entitlement.Checker,
 	catalogReader catalog.Reader,
 	tenancyStore tenancy.Store,
 	orgStore org.Store,
+	auditLogger *audit.Logger,
 	logger *slog.Logger,
-) (cache.BlocklistChecker, func(ctx context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage)) {
+) (cache.BlocklistChecker, func(ctx context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage), func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	store := advisoryquarantinepg.New(database)
 	checker := &advisoryquarantine.Checker{Store: store, Entitlement: entitlementChecker}
 	settings := tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
-	evaluator := &advisoryquarantine.Evaluator{Store: store, Settings: settings, Entitlement: entitlementChecker}
+	evaluator := &advisoryquarantine.Evaluator{Store: store, Settings: settings, Entitlement: entitlementChecker, AuditLogger: auditLogger}
 
-	return checker, newAdvisoryQuarantineOnChange(catalogReader, tenancyStore, evaluator, logger)
+	extendRoutes := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+		advisoryquarantine.RegisterAdminRoutes(admin, store)
+	}
+
+	return checker, newAdvisoryQuarantineOnChange(catalogReader, tenancyStore, evaluator, logger), extendRoutes
 }
 
 // newAdvisoryQuarantineOnChange builds the fan-out closure that turns one
