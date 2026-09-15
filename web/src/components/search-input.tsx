@@ -19,9 +19,14 @@ import { Input } from "@/components/ui/input";
 // SearchInput's doc below), and any padding that actually widened the
 // chip would push every character after it out of alignment with the
 // real ones underneath.
-const chipClasses: Record<"qualifier" | "excluded-qualifier", string> = {
+const chipClasses: Record<"qualifier" | "excluded-qualifier" | "connective", string> = {
   qualifier: "-mx-0.5 rounded-sm bg-accent/15 px-0.5 text-accent",
   "excluded-qualifier": "-mx-0.5 rounded-sm bg-danger/15 px-0.5 text-danger",
+  // Neutral rather than accent/danger: an unquoted "and"/"or" isn't a
+  // filter value or an exclusion, it's an operator being silently
+  // consumed — text-muted marks that distinctly from both without
+  // introducing a third brand color for a two-word vocabulary.
+  connective: "-mx-0.5 rounded-sm bg-text-muted/15 px-0.5 text-text-muted italic",
 };
 
 export interface SearchInputProps {

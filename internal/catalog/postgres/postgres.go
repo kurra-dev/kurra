@@ -94,6 +94,7 @@ func (s *Store) List(ctx context.Context, tenantID string, filter catalog.ListFi
 
 	q := s.db.NewSelect().Model((*dbCachedArtifact)(nil)).Where("tenant_id = ?", tenantID)
 	q = applyListFilter(q, tenantID, filter)
+	q = applyRowSizeFilter(q, filter)
 	if filter.Cursor != "" {
 		name, id, err := decodeCursor(filter.Cursor)
 		if err != nil {
@@ -130,7 +131,9 @@ func (s *Store) List(ctx context.Context, tenantID string, filter catalog.ListFi
 // page's search result, as opposed to List's per-version rows. filter's
 // tenant_id/ecosystem/name/cursor WHERE clauses are applied before
 // GROUP BY; that's equivalent to filtering the resulting groups since
-// ecosystem/name never vary within a single group.
+// ecosystem/name never vary within a single group. Size/download bounds
+// are the exception — see applyPackageSizeHaving's doc for why those run
+// as a post-GROUP-BY HAVING instead.
 func (s *Store) ListPackages(ctx context.Context, tenantID string, filter catalog.ListFilter) (catalog.PackagePage, error) {
 	limit := boundLimit(filter.Limit)
 
@@ -148,6 +151,7 @@ func (s *Store) ListPackages(ctx context.Context, tenantID string, filter catalo
 		Where("tenant_id = ?", tenantID).
 		GroupExpr("ecosystem, name")
 	q = applyListFilter(q, tenantID, filter)
+	q = applyPackageSizeHaving(q, filter)
 	if filter.Cursor != "" {
 		name, ecosystem, err := decodePairCursor(filter.Cursor)
 		if err != nil {
@@ -206,6 +210,7 @@ func (s *Store) ListVersions(ctx context.Context, tenantID, ecosystem, name stri
 		CachedAfter: filter.CachedAfter, CachedBefore: filter.CachedBefore,
 		AccessedAfter: filter.AccessedAfter, AccessedBefore: filter.AccessedBefore,
 	})
+	q = applyRowSizeFilter(q, filter)
 	if filter.Cursor != "" {
 		cachedAt, id, err := decodeVersionCursor(filter.Cursor)
 		if err != nil {
@@ -253,11 +258,14 @@ func (s *Store) Get(ctx context.Context, tenantID, ecosystem, name, version, pat
 	return row.toDomain(), nil
 }
 
-// applyListFilter ANDs every set field of filter onto q — shared by List
-// and ListPackages so the package-browser search qualifiers
-// (web/src/lib/search-query.ts) behave identically whether the caller is
-// browsing per-version or per-package rows. tenantID scopes the
-// Upstream/NotUpstream subquery to the same tenant q is already scoped to.
+// applyListFilter ANDs every set field of filter onto q except
+// size/download bounds — shared by List, ListPackages, and ListVersions so
+// the package-browser search qualifiers (web/src/lib/search-query.ts)
+// behave identically whichever one the caller is browsing. tenantID scopes
+// the Upstream/NotUpstream subquery to the same tenant q is already scoped
+// to. Size/download bounds are deliberately not here — applyRowSizeFilter
+// (row-level) and applyPackageSizeHaving (group-level, ListPackages only)
+// split that off; see the latter's doc for why.
 func applyListFilter(q *bun.SelectQuery, tenantID string, filter catalog.ListFilter) *bun.SelectQuery {
 	q = applyTextFilter(q, "ecosystem", filter.Ecosystem, filter.NotEcosystem, false)
 	q = applyTextFilter(q, "name", filter.Name, filter.NotName, true)
@@ -275,18 +283,6 @@ func applyListFilter(q *bun.SelectQuery, tenantID string, filter catalog.ListFil
 		q = q.Where("(sha256 = ? OR sha1 = ? OR sri = ?)", filter.SHA, filter.SHA, filter.SHA)
 	}
 
-	if filter.MinSizeBytes != nil {
-		q = q.Where("size_bytes >= ?", *filter.MinSizeBytes)
-	}
-	if filter.MaxSizeBytes != nil {
-		q = q.Where("size_bytes <= ?", *filter.MaxSizeBytes)
-	}
-	if filter.MinDownloadCount != nil {
-		q = q.Where("download_count >= ?", *filter.MinDownloadCount)
-	}
-	if filter.MaxDownloadCount != nil {
-		q = q.Where("download_count <= ?", *filter.MaxDownloadCount)
-	}
 	if filter.CachedAfter != nil {
 		q = q.Where("cached_at >= ?", *filter.CachedAfter)
 	}
@@ -307,6 +303,59 @@ func applyListFilter(q *bun.SelectQuery, tenantID string, filter catalog.ListFil
 	if filter.NotUpstream != "" {
 		q = q.Where("upstream_id NOT IN (SELECT id FROM oci_upstreams WHERE tenant_id = ? AND name ILIKE ANY (?))",
 			tenantID, pgdialect.Array(likePatterns(filter.NotUpstream)))
+	}
+	return q
+}
+
+// applyRowSizeFilter ANDs Min/MaxSizeBytes and Min/MaxDownloadCount onto q
+// as plain row-level WHERE clauses — correct for List/ListVersions, which
+// return one row per cached artifact. ListPackages must NOT use this: see
+// applyPackageSizeHaving.
+func applyRowSizeFilter(q *bun.SelectQuery, filter catalog.ListFilter) *bun.SelectQuery {
+	if filter.MinSizeBytes != nil {
+		q = q.Where("size_bytes >= ?", *filter.MinSizeBytes)
+	}
+	if filter.MaxSizeBytes != nil {
+		q = q.Where("size_bytes <= ?", *filter.MaxSizeBytes)
+	}
+	if filter.MinDownloadCount != nil {
+		q = q.Where("download_count >= ?", *filter.MinDownloadCount)
+	}
+	if filter.MaxDownloadCount != nil {
+		q = q.Where("download_count <= ?", *filter.MaxDownloadCount)
+	}
+	return q
+}
+
+// applyPackageSizeHaving ANDs Min/MaxSizeBytes and Min/MaxDownloadCount
+// onto a ListPackages GROUP BY query as HAVING clauses over the same
+// aggregates PackageSummary reports — max(size_bytes) as the package's
+// characteristic size (its real, largest cached artifact — e.g. a
+// Terraform provider's platform archive, not the tiny SHA256SUMS/.sig
+// rows cached alongside it) and sum(download_count), matching
+// PackageSummary.DownloadCount exactly.
+//
+// This must NOT be a row-level WHERE applied before GROUP BY the way
+// every other filter in applyListFilter is: a package survives a
+// pre-GROUP-BY WHERE if ANY of its rows satisfies the bound, so
+// "size:<6mb" would keep a 10MB provider archive alive as long as its
+// checksum sidecar files (a few hundred bytes) are under 6MB too — which
+// they always are, making the filter a no-op for exactly the
+// multi-row-per-package ecosystems (Terraform, OCI) where a size bound is
+// most useful. HAVING against the post-GROUP-BY aggregate is what
+// actually answers "is this package's real artifact under 6MB".
+func applyPackageSizeHaving(q *bun.SelectQuery, filter catalog.ListFilter) *bun.SelectQuery {
+	if filter.MinSizeBytes != nil {
+		q = q.Having("max(size_bytes) >= ?", *filter.MinSizeBytes)
+	}
+	if filter.MaxSizeBytes != nil {
+		q = q.Having("max(size_bytes) <= ?", *filter.MaxSizeBytes)
+	}
+	if filter.MinDownloadCount != nil {
+		q = q.Having("sum(download_count) >= ?", *filter.MinDownloadCount)
+	}
+	if filter.MaxDownloadCount != nil {
+		q = q.Having("sum(download_count) <= ?", *filter.MaxDownloadCount)
 	}
 	return q
 }

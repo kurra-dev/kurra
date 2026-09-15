@@ -318,7 +318,7 @@ func queryOptionalTime(c *gin.Context, key string) (*time.Time, error) {
 }
 
 // @Summary		List one package's cached versions
-// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's version selector — most-recently-cached first. Cursor-paginated.
+// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's version selector — most-recently-cached first. Cursor-paginated. Accepts the same platform/path/sha/size/downloads/cached/accessed qualifiers as the package list endpoint (see its packageQueryFilter), narrowing which of this one package's versions come back.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
@@ -346,12 +346,19 @@ func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		limit, _ := strconv.Atoi(c.Query("limit"))
+		// packageQueryFilter also reads ecosystem/name, but ListVersions
+		// takes those as explicit params above and ignores the
+		// filter's own copies (see its doc) — every other qualifier
+		// (platform/path/sha/size/downloads/dates/...) still applies.
+		filter, err := packageQueryFilter(c)
+		if err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, err.Error())
+			return
+		}
+		filter.Cursor = c.Query("cursor")
+		filter.Limit, _ = strconv.Atoi(c.Query("limit"))
 
-		page, err := deps.Catalog.ListVersions(c.Request.Context(), tenantID, ecosystem, name, catalog.ListFilter{
-			Cursor: c.Query("cursor"),
-			Limit:  limit,
-		})
+		page, err := deps.Catalog.ListVersions(c.Request.Context(), tenantID, ecosystem, name, filter)
 		if err != nil {
 			WriteInternalError(c, err, "list artifact versions")
 			return

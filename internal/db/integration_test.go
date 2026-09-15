@@ -360,6 +360,57 @@ func TestPlatformIntegration(t *testing.T) {
 		t.Fatalf("expected min_size_bytes:4000 to match only left-pad's 4096-byte 1.4.0 row, got %+v", sizeFiltered.Records)
 	}
 
+	// ListPackages' size/download bounds must apply to the package's
+	// aggregate (max(size_bytes), sum(download_count) — the same values
+	// PackageSummary reports), not to each underlying row: a Terraform
+	// provider's real platform archive is cached alongside tiny
+	// SHA256SUMS/.sig sidecar rows sharing its name, and a naive
+	// pre-GROUP-BY WHERE would let a package with a 10MB archive slip
+	// under "size:<6mb" just because its 500-byte sidecar qualifies.
+	hugeArchive := registry.Artifact{
+		Ecosystem: "terraform", Name: "providers/hashicorp/huge", Version: "1.0.0",
+		Path:     "https://releases.hashicorp.com/terraform-provider-huge/1.0.0/terraform-provider-huge_1.0.0_linux_amd64.zip",
+		Platform: "linux_amd64",
+	}
+	tinySidecar := registry.Artifact{
+		Ecosystem: "terraform", Name: "providers/hashicorp/huge", Version: "1.0.0",
+		Path: "https://releases.hashicorp.com/terraform-provider-huge/1.0.0/terraform-provider-huge_1.0.0_SHA256SUMS",
+	}
+	if err := catalogStore.RecordCache(ctx, tenant.ID, tenant.ID+"/"+hugeArchive.CacheKey(), hugeArchive, 10_000_000, "s256-huge", "s1-huge", "sri-huge"); err != nil {
+		t.Fatalf("RecordCache (huge archive): %v", err)
+	}
+	if err := catalogStore.RecordCache(ctx, tenant.ID, tenant.ID+"/"+tinySidecar.CacheKey(), tinySidecar, 500, "s256-sidecar", "s1-sidecar", "sri-sidecar"); err != nil {
+		t.Fatalf("RecordCache (tiny sidecar): %v", err)
+	}
+
+	sixMB := int64(6 * 1024 * 1024)
+	hugePkgUnderBound, err := catalogStore.ListPackages(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "terraform", Name: "providers/hashicorp/huge", MaxSizeBytes: &sixMB})
+	if err != nil {
+		t.Fatalf("ListPackages (max_size_bytes, huge package): %v", err)
+	}
+	if len(hugePkgUnderBound.Records) != 0 {
+		t.Fatalf("expected max_size_bytes:6MB to exclude the package whose real archive is 10MB (only its 500-byte sidecar qualifies), got %+v", hugePkgUnderBound.Records)
+	}
+
+	fifteenMB := int64(15 * 1024 * 1024)
+	hugePkgOverBound, err := catalogStore.ListPackages(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "terraform", Name: "providers/hashicorp/huge", MaxSizeBytes: &fifteenMB})
+	if err != nil {
+		t.Fatalf("ListPackages (max_size_bytes, huge package, wide bound): %v", err)
+	}
+	if len(hugePkgOverBound.Records) != 1 {
+		t.Fatalf("expected max_size_bytes:15MB to include the package (10MB archive fits), got %+v", hugePkgOverBound.Records)
+	}
+
+	// The row-level filter List/ListVersions use is unaffected — it still
+	// finds exactly the small sidecar row by size, same as ever.
+	hugeVersionsFiltered, err := catalogStore.ListVersions(ctx, tenant.ID, "terraform", "providers/hashicorp/huge", catalog.ListFilter{MaxSizeBytes: &sixMB})
+	if err != nil {
+		t.Fatalf("ListVersions (max_size_bytes, huge package): %v", err)
+	}
+	if len(hugeVersionsFiltered.Records) != 1 || hugeVersionsFiltered.Records[0].SizeBytes != 500 {
+		t.Fatalf("expected max_size_bytes:6MB to return only the 500-byte sidecar row, got %+v", hugeVersionsFiltered.Records)
+	}
+
 	longAgo := time.Now().Add(-time.Hour)
 	nothingYet, err := catalogStore.List(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm", CachedBefore: &longAgo})
 	if err != nil {

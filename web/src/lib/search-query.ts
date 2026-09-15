@@ -9,7 +9,17 @@
 // Grammar:
 //   - A bare word (no ":") is free text — every bare word in the query is
 //     joined back into one phrase and matched as a `name` substring, the
-//     same behavior the plain search box always had.
+//     same behavior the plain search box always had. The exception is a
+//     standalone "AND"/"OR" (case-insensitive): juxtaposition already
+//     means AND, and there's no OR across different qualifiers, so both
+//     are dropped as no-op connectives rather than polluting the name
+//     substring — "ecosystem:terraform AND size:<6mb" is the same as
+//     "ecosystem:terraform size:<6mb", not an accidental name:AND filter.
+//     Quote one to search for it literally instead: "AND" (quotes
+//     included) is a real name-substring word, not a connective —
+//     segmentQueryForDisplay gives an unquoted and/or its own chip style
+//     precisely so it's visually obvious which reading a bare "and"/"or"
+//     in the box is getting.
 //   - "key:value" sets a qualifier. Quote a value with spaces:
 //     path:"com/example widget".
 //   - Repeating a qualifier ORs it: "ecosystem:npm ecosystem:pypi" matches
@@ -81,6 +91,19 @@ const EXPLICIT_DATE_KEYS: Record<string, DateField> = {
   "accessed-before": "accessed_before",
 };
 
+// CONNECTIVE_WORDS are standalone bare words dropped as no-ops rather than
+// folded into the name substring — see the grammar note above.
+const CONNECTIVE_WORDS = new Set(["and", "or"]);
+
+// isConnectiveWord reports whether an *unquoted* bare word is "and"/"or" —
+// shared by parsePackageQuery (which drops it) and segmentQueryForDisplay
+// (which chips it distinctly, see QuerySegmentType's "connective"). A
+// quoted "and"/"or" is never a connective — quoting is how you search for
+// a package actually named that.
+function isConnectiveWord(value: string, quoted: boolean): boolean {
+  return !quoted && CONNECTIVE_WORDS.has(value.toLowerCase());
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DURATION_UNIT_MS: Record<string, number> = {
   d: DAY_MS,
@@ -116,6 +139,19 @@ interface ParsedToken {
   negate: boolean;
   key: string | null;
   value: string;
+  // quoted is true when value arrived wrapped in "..." — set for both a
+  // qualifier's value (path:"a b") and a bare word ("AND"). A quoted bare
+  // word is always literal text: it's what lets a search for a package
+  // actually named "and" or "or" opt out of CONNECTIVE_WORDS treatment.
+  quoted: boolean;
+}
+
+// unquote strips a wrapping pair of double quotes, if present.
+function unquote(value: string): { value: string; quoted: boolean } {
+  if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
+    return { value: value.slice(1, -1), quoted: true };
+  }
+  return { value, quoted: false };
 }
 
 // KEY_RE matches a recognized-looking "key:" prefix — letters/digits/
@@ -132,19 +168,17 @@ function parseToken(raw: string): ParsedToken {
   const negated = raw.startsWith("-") && raw.length > 1;
   const match = KEY_RE.exec(negated ? raw.slice(1) : raw);
   if (!match) {
-    return { negate: false, key: null, value: raw };
+    const { value, quoted } = unquote(raw);
+    return { negate: false, key: null, value, quoted };
   }
 
   // Both groups in KEY_RE are mandatory (no "?"), so a successful match
   // guarantees both are set — noUncheckedIndexedAccess just can't see
   // that through a capture array.
   const key = match[1]!.toLowerCase();
-  let value = match[2]!;
-  if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
-    value = value.slice(1, -1);
-  }
+  const { value, quoted } = unquote(match[2]!);
 
-  return { negate: negated, key, value };
+  return { negate: negated, key, value, quoted };
 }
 
 // isRecognizedQualifierKey reports whether key is one parsePackageQuery
@@ -197,7 +231,7 @@ function splitWithGaps(query: string): { text: string; isGap: boolean }[] {
   return parts;
 }
 
-export type QuerySegmentType = "text" | "qualifier" | "excluded-qualifier";
+export type QuerySegmentType = "text" | "qualifier" | "excluded-qualifier" | "connective";
 
 export interface QuerySegment {
   /** The exact original substring — segments concatenate back to the input query. */
@@ -208,18 +242,23 @@ export interface QuerySegment {
 /**
  * Splits a search-box query into display segments for chip highlighting —
  * a recognized "key:value" becomes "qualifier" (or "excluded-qualifier"
- * for "-key:value", where negation is actually supported), everything
- * else (bare text, and whitespace) stays "text". Whether a given token
- * gets a "qualifier" type here matches parsePackageQuery's real parsing
- * exactly, so a chip never appears over something that isn't actually
- * being filtered on.
+ * for "-key:value", where negation is actually supported), an unquoted
+ * standalone "and"/"or" becomes "connective" (parsePackageQuery drops it
+ * rather than searching for it — the chip is what tells the user that's
+ * happening), everything else (bare text, quoted "and"/"or" included, and
+ * whitespace) stays "text". Whether a given token gets a non-"text" type
+ * here matches parsePackageQuery's real parsing exactly, so a chip never
+ * appears over something that isn't actually being treated that way.
  */
 export function segmentQueryForDisplay(query: string): QuerySegment[] {
   return splitWithGaps(query).map(({ text, isGap }): QuerySegment => {
     if (isGap) return { text, type: "text" };
 
-    const { negate, key } = parseToken(text);
-    if (key === null || !isRecognizedQualifierKey(key)) return { text, type: "text" };
+    const { negate, key, value, quoted } = parseToken(text);
+    if (key === null) {
+      return { text, type: isConnectiveWord(value, quoted) ? "connective" : "text" };
+    }
+    if (!isRecognizedQualifierKey(key)) return { text, type: "text" };
 
     // Only the CSV fields (ecosystem/name/version/platform/path/upstream)
     // support "-key:value" negation — everywhere else it falls back to
@@ -294,10 +333,11 @@ export function parsePackageQuery(query: string): PackageSearchParams {
   const nameWords: string[] = [];
 
   for (const raw of splitTokens(query)) {
-    const { negate, key, value } = parseToken(raw);
+    const { negate, key, value, quoted } = parseToken(raw);
     if (!value) continue;
 
     if (key === null) {
+      if (isConnectiveWord(value, quoted)) continue;
       nameWords.push(value);
       continue;
     }

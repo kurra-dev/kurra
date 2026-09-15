@@ -59,6 +59,19 @@ describe("parsePackageQuery", () => {
     expect(parsePackageQuery("-sha256:abcd1234")).toEqual({ name: "-sha256:abcd1234" });
   });
 
+  it("drops a standalone AND/OR as a no-op connective instead of folding it into name", () => {
+    expect(parsePackageQuery("ecosystem:terraform AND size:<6mb")).toEqual({
+      ecosystem: "terraform",
+      max_size_bytes: 6 * 1024 * 1024,
+    });
+    expect(parsePackageQuery("left-pad or right-pad")).toEqual({ name: "left-pad right-pad" });
+  });
+
+  it("treats a quoted \"and\"/\"or\" as a literal name word, not a connective", () => {
+    expect(parsePackageQuery('"and"')).toEqual({ name: "and" });
+    expect(parsePackageQuery('left "or" pad')).toEqual({ name: "left or pad" });
+  });
+
   describe("size:", () => {
     it("parses a bare byte count as an exact (min=max) bound", () => {
       expect(parsePackageQuery("size:1024")).toEqual({
@@ -187,6 +200,31 @@ describe("segmentQueryForDisplay", () => {
 
   it("chips a non-CSV recognized qualifier when not negated", () => {
     expect(segmentQueryForDisplay("size:>10mb")).toEqual([{ text: "size:>10mb", type: "qualifier" }]);
+  });
+
+  it("chips a standalone AND/OR as a connective, case-insensitively", () => {
+    const query = "ecosystem:terraform AND size:<6mb or downloads:>10";
+    reconstructs(query);
+    expect(segmentQueryForDisplay(query)).toEqual([
+      { text: "ecosystem:terraform", type: "qualifier" },
+      { text: " ", type: "text" },
+      { text: "AND", type: "connective" },
+      { text: " ", type: "text" },
+      { text: "size:<6mb", type: "qualifier" },
+      { text: " ", type: "text" },
+      { text: "or", type: "connective" },
+      { text: " ", type: "text" },
+      { text: "downloads:>10", type: "qualifier" },
+    ]);
+  });
+
+  it("does not chip a quoted \"and\"/\"or\" — it's a literal word, not a connective", () => {
+    reconstructs('"and" "or"');
+    expect(segmentQueryForDisplay('"and" "or"')).toEqual([
+      { text: '"and"', type: "text" },
+      { text: " ", type: "text" },
+      { text: '"or"', type: "text" },
+    ]);
   });
 
   it("preserves exact whitespace, including runs of multiple spaces", () => {

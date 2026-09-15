@@ -93,6 +93,14 @@ type ListFilter struct {
 	// size_bytes/download_count inclusively. CachedAfter/CachedBefore and
 	// AccessedAfter/AccessedBefore bound cached_at/last_accessed_at
 	// inclusively. nil means unbounded on that side.
+	//
+	// For ListPackages, which groups multiple rows into one PackageSummary,
+	// size/download bounds apply to the aggregate PackageSummary itself
+	// reports (max(size_bytes), sum(download_count)) — not to each
+	// underlying row — precisely so a Terraform provider's tiny
+	// SHA256SUMS/.sig sidecar rows can't make its real (much larger)
+	// platform archive slip under a MaxSizeBytes bound. See the postgres
+	// implementation's applyPackageSizeHaving.
 	MinSizeBytes     *int64
 	MaxSizeBytes     *int64
 	MinDownloadCount *int64
