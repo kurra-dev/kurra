@@ -1,0 +1,291 @@
+# Kurra — REST API Standards
+
+Normative rules for Kurra's own HTTP API — how it's cased, shaped, and how
+it fails. Heavily inspired by Postman's [REST API best
+practices](https://blog.postman.com/rest-api-best-practices/), narrowed to
+what this repo needs to enforce and adapted to what already exists here.
+
+The goal is boring: every endpoint should read as if the same engineer
+designed it. A caller should never have to check which handler they're
+hitting to guess whether a field is `snake_case` or `camelCase`, whether a
+failure comes back as a plain string or a JSON body, or whether a missing
+resource is a 404 here and a 400 there. Where this document and existing
+code disagree, this document wins for anything new or touched — see
+"Existing deviations" at the end (currently empty; the standard is fully
+applied as of the 2026-09-07 audit).
+
+## Scope
+
+This applies to Kurra's own control-plane API: everything mounted under
+`/api/v1` in [`internal/api/router.go`](../internal/api/router.go) (tenant,
+token, user, upstream, credential, bucket, organization/settings
+CRUD — `admin.go`, `bucket.go`, and anything an enterprise module adds via
+`Deps.ExtendRoutes`), plus any future Kurra-native endpoint.
+
+It does **not** govern the ecosystem adapter routes — `npm.go`, `pypi.go`,
+`nuget.go`, `gomod.go`, `cargo.go`, `maven.go`, `oci.go`, `terraform.go`.
+Those exist specifically so real `npm`/`pip`/`docker`/`terraform`/etc.
+clients work against Kurra unmodified, which means their request/response
+shape, casing, and error format are dictated by the upstream registry's own
+spec (e.g. the OCI Distribution Spec's `{"errors":[{"code":...}]}` body),
+not by us — matching the foreign spec exactly is the correct behavior
+there, even where it contradicts this document. If a Kurra-specific
+extension is bolted onto one of those handlers (an admin action reachable
+only through Kurra, not part of the mimicked protocol), that extension
+follows this document.
+
+## 1. Casing: snake_case, no exceptions
+
+Every JSON key Kurra's API accepts or returns — request body, response
+body, query parameter — is `snake_case`. This is non-negotiable and applies
+uniformly in both directions; a request/response pair that disagrees on
+casing is a bug, not a style choice.
+
+This holds for request DTOs (`createTenantRequest`, `createUpstreamRequest`,
+etc. in `admin.go` all use explicit `json:"..."` tags) and, as of the
+2026-09-07 migration, for responses too: domain types like
+`tenancy.Tenant`, `auth.Token`, `usage.Counters`, `upstream.Upstream`, and
+`credential.Credential` all carry `json:"snake_case"` tags on every
+exported field, so `c.JSON(200, token)` serializes as
+`{"id":"...","tenant_id":"...","created_at":"..."}`, not Go's PascalCase
+default. Every other type that ever crosses `c.JSON` — across
+`internal/api/` and every `enterprise/*/routes.go` — follows the same
+rule: tags directly on the domain struct in the common case, or on a
+dedicated response type in `internal/api` only when the wire shape must
+genuinely diverge from the domain type (a field to omit, rename, or
+compute) rather than as a default. `credential.Credential` vs
+`credential.Resolved` is the existing precedent for "wire-safe type
+without the sensitive field" — that separation is correct and should be
+kept, just with tags added.
+
+## 2. URL structure
+
+- Resources are plural nouns: `/tenants`, `/tokens`,
+  `/upstreams`, `/credentials`. No verbs in a path (`/tokens/revoke` is
+  wrong; `DELETE /tokens/:token_id` is right).
+- Nest only to express real ownership, and stop at one level of nesting
+  past the admin group's own `/tenants/:tenant_id` /
+  `/organizations/:org_id`: `/tenants/:tenant_id/upstreams`, not
+  `/tenants/:tenant_id/upstreams/:upstream_id/credentials` — a credential
+  belongs to a tenant (optionally scoped to an upstream via a body field,
+  as `createCredentialRequest.upstream_id` already does), not to the
+  upstream's own path.
+- A tenant-owned singleton with no natural collection uses a singular,
+  unindexed path with `GET`/`PUT`/`DELETE` — `bucket.go`'s
+  `/tenants/:tenant_id/bucket` is the model to copy for any future
+  one-per-tenant resource (settings works the same way).
+- Path parameters are `snake_case` too, matching the JSON body they
+  correspond to: `:tenant_id`, `:token_id`,
+  `:upstream_id`, `:credential_id`, `:org_id` — already the case
+  throughout `router.go` and every `enterprise/*/routes.go` file.
+- Query parameters are `snake_case`, same rule, no exceptions (a future
+  `?created_before=` on a list endpoint, not `?createdBefore=`).
+
+## 3. HTTP methods and status codes
+
+| Method   | Use                                                                                              | Success status                                  |
+| -------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| `GET`    | Read one resource or list a collection. Never mutates.                                           | `200`                                           |
+| `POST`   | Create a resource with a server-generated id.                                                    | `201`, body is the created resource             |
+| `PUT`    | Replace a singleton or an addressed resource wholesale. Idempotent.                              | `200` (returns the resource) or `204` (no body) |
+| `DELETE` | Remove a resource. Idempotent.                                                                   | `204`, no body                                  |
+| `PATCH`  | Not used yet — reserve for a genuine partial-update need rather than reaching for it by default. | —                                               |
+
+Error statuses, and what each one means — pick the most specific one that
+applies, don't default everything to `400`/`500`:
+
+| Status | Code (see §4)                                 | When                                                                                                                                                                                                                                                                                                        |
+| ------ | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `bad_request`                                 | The request body isn't valid JSON, or is missing structurally (wrong content-type, unreadable body). Reserved for requests the server can't even parse.                                                                                                                                                     |
+| `401`  | `unauthorized`                                | Missing, malformed, invalid, or revoked token.                                                                                                                                                                                                                                                              |
+| `403`  | `forbidden` (or `quota_exceeded` — see below) | Authenticated, but not permitted: wrong tenant/org, insufficient role, IP not allowlisted, a plan/license limit reached.                                                                                                                                                                                    |
+| `404`  | `not_found`                                   | The addressed resource doesn't exist, or doesn't exist _for this caller_ (never leak cross-tenant existence — a resource in another tenant is a 404, not a 403, unless the path itself names the tenant, in which case §3's `SameTenant`-style check firing first as a 403 is correct).                     |
+| `409`  | `conflict`                                    | The request is individually valid but collides with existing state — a hostname already claimed, a slug already taken.                                                                                                                                                                                      |
+| `422`  | `validation_error`                            | The body parses as JSON but fails business validation — bad enum value (`role`, `scheme`, `ecosystem`), a required field left empty, an internally contradictory combination (`createCredentialRequest`'s "`upstream_id` required for docker/helm, forbidden otherwise" rule is a textbook 422, not a 400). |
+| `429`  | `rate_limited`                                | Per-tenant RPS/burst/concurrency limit hit — see §6, keep the existing `Retry-After`/`X-RateLimit-*` headers.                                                                                                                                                                                               |
+| `500`  | `internal_error`                              | An unexpected server-side failure (DB error, bug). Message is always the generic string below — never a raw `err.Error()`.                                                                                                                                                                                  |
+| `502`  | `bad_gateway`                                 | Kurra acting as a gateway and the upstream registry failed, timed out, or returned something Kurra can't parse.                                                                                                                                                                                             |
+
+Splitting `400` (unparseable JSON) from `422` (parses fine, but e.g. `role`
+isn't one of the four valid values) lets a client tell "you sent garbage"
+apart from "you sent a well-formed but invalid request" — which is exactly
+the distinction a validation-error `details` array (§4) exists to carry.
+
+`403` for a licensing/quota limit (`createOrgTenantHandler`'s
+`MaxTenants`, `HostnameQuotaOK`'s `MaxUpstreams`) should carry the specific
+`quota_exceeded` code, not the generic `forbidden` one — same status,
+different machine-readable code, so a client (or Kurra's own future
+billing UI) can distinguish "you can't do this" from "you can't do this
+_yet_, upgrade to."
+
+## 4. Error response body
+
+Every non-2xx response from an endpoint in scope returns this shape:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "role must be admin, security_manager, member, or read_only",
+    "details": [
+      {
+        "field": "role",
+        "message": "must be one of: admin, security_manager, member, read_only"
+      }
+    ]
+  }
+}
+```
+
+- `code` is a small, stable, `snake_case` vocabulary a client can safely
+  `switch` on — the table in §3 is the full list; don't mint a new one per
+  endpoint. A handler-specific reason belongs in `message` and/or
+  `details`, not in a proliferating set of codes.
+- `message` is a human-readable sentence, safe to show a person, no
+  trailing period — consistent across every handler in scope. For
+  `internal_error`, `message` is
+  always the fixed string `"internal error"` — the real cause goes to the
+  server-side log (`internal/audit`, or `log` in the handler), never to
+  the client.
+- `details` is optional, present only for `422 validation_error` responses
+  with more than one field at fault or where naming the field matters;
+  omit it (don't send `"details": []`) when there's nothing to add beyond
+  `message`.
+- No top-level `error` string _and_ a separate `message` field, no
+  inconsistent key ordering, no endpoint-specific error shape — one Go
+  type, shared by every handler in scope:
+
+```go
+// internal/api/errors.go
+type fieldError struct {
+    Field   string `json:"field"`
+    Message string `json:"message"`
+}
+
+type apiError struct {
+    Code    string       `json:"code"`
+    Message string       `json:"message"`
+    Details []fieldError `json:"details,omitempty"`
+}
+
+// writeError replaces c.String for every handler in scope — see
+// contributing/api.md.
+func writeError(c *gin.Context, status int, code, message string, details ...fieldError) {
+    c.JSON(status, gin.H{"error": apiError{Code: code, Message: message, Details: details}})
+    c.Abort()
+}
+```
+
+## 5. Success response body
+
+- A single resource (`GET`/`POST`/`PUT` on one item) returns that resource
+  as the bare JSON body — no `{"data": {...}}` wrapper. This matches
+  today's `c.JSON(http.StatusCreated, token)` and isn't worth changing.
+- A collection (`GET` on a list route) returns `{"data": [...]}`, not a
+  bare array — even today, with no pagination yet. Committing to the
+  envelope now means adding `meta` (cursor, total count, whatever
+  pagination needs) later is additive, not a breaking reshape of every
+  existing list endpoint. `listUpstreamsHandler`/`listCredentialsHandler`
+  and every other list handler already do this — a bare array is the one
+  thing no future list handler should introduce.
+- `204 No Content` responses have no body at all — `c.AbortWithStatus`
+  already does this correctly (`revokeTokenHandler`,
+  `putOrgSettingsHandler`, `deleteUpstreamHandler`, ...); keep using it
+  rather than `c.JSON(204, gin.H{})`.
+
+## 6. Field conventions
+
+- **IDs** are opaque strings. Every tenant-scoped table already uses
+  Postgres `uuid DEFAULT gen_random_uuid()` (see
+  `internal/db/migrations/20260827120000_core.tx.up.sql`) — keep treating
+  the value as an opaque string on the wire, not a UUID-typed field a
+  client is allowed to parse structurally. Never expose an internal
+  sequential id (`usage_daily_counters.id` is `bigserial` and correctly
+  has no `ID` field at all on `usage.Counters` — that's the model to
+  follow, not the exception).
+- **Timestamps** are `created_at`/`updated_at` (never `createdAt`,
+  `created`, or `created_ts`), RFC 3339, UTC, e.g.
+  `"2026-09-01T12:00:00Z"`. Go's default `time.Time` JSON marshaling
+  already produces this — just make sure the field has the right tag.
+- **Secrets are write-only.** A field like `credential.Resolved`'s
+  decrypted secret is accepted on create/update requests and never
+  appears in any response, ever — `credential.Credential` already omits it
+  by having a separate type; keep that pattern for any future
+  secret-bearing resource rather than a same-type field with
+  `json:"-"` that's easy to accidentally reverse.
+- **Enums** are lowercase `snake_case` strings on the wire
+  (`"read_only"`, `"security_manager"`, `"bearer"`) — not the Go constant
+  name, not an integer. `tenancy.Role`/`createCredentialRequest.Scheme`
+  already do this correctly; keep it the default for any new enum-shaped
+  field.
+  **Exception:** a permission key (`GET /permissions`, and the
+  `permissions` array on a role from `/tenants/:tenant_id/roles`) is
+  `resource:action` — colon-separated, not underscore-separated
+  (`"upstreams:write"`, `"oci_images:read"`, `"helm_registries:charts:write"`)
+  — see the RBAC model review's decision 9. This is a
+  deliberately narrow, named exception for exactly this one field shape,
+  the same kind of carve-out
+  the artifacts lookup API exception note makes for
+  `/artifacts/lookup`'s verb-shaped path — not precedent for
+  underscore-vs-colon casing anywhere else.
+- **Omit, don't null.** Use `omitempty` for optional fields
+  (`createTokenRequest.user_id` already does this) so an absent
+  value is simply missing from the JSON, not present as `null`. Reserve an
+  explicit `null` for a field where "explicitly cleared" is a real,
+  distinct state from "not provided."
+
+## 7. Rate-limit and retry headers
+
+Already established by `ratelimit_middleware.go` and correct — keep it:
+`Retry-After` (seconds, integer) plus `X-RateLimit-Limit` /
+`X-RateLimit-Remaining` on a `429`. Don't introduce the no-prefix
+`RateLimit-*` draft headers alongside these; one convention only.
+
+## 8. Versioning
+
+The `/api/v1` prefix is the version. A backward-incompatible change
+(removing/renaming a field, changing a field's type or meaning, tightening
+validation in a way that rejects previously-valid requests) requires a new
+`/api/v2` prefix for the affected routes, not a silent breaking change
+under `v1`. Adding a new optional field, a new endpoint, or a new enum
+value is additive and doesn't need a version bump.
+
+## 9. Pagination and filtering (for the next list endpoint)
+
+No endpoint needs this yet — every list today is naturally small
+(a tenant's own upstreams/credentials). The first one that doesn't stay
+small (`GET .../usage` growing per-day rows, for instance) adopts this
+shape rather than inventing its own:
+
+- Cursor-based, not page-number-based: `?cursor=<opaque>&limit=<n>`,
+  default and max `limit` chosen per endpoint and documented in its
+  Swagger comment.
+- Response `meta` sits alongside `data` (§5): `{"data": [...], "meta":
+{"next_cursor": "...", "has_more": true}}`. `next_cursor` is absent
+  (not `null`) when there's no next page.
+- Filtering and sorting use plain query params named after the field
+  they act on — `?ecosystem=npm`, `?sort=created_at`, `?order=desc` — not
+  a single opaque `filter=` query DSL.
+
+## 10. Documentation
+
+Every handler's `@Success`/`@Failure` swaggo annotations must reflect this
+document once a handler is migrated to it — `@Failure 400 {string} string
+"invalid request body"` is itself an instance of the inconsistency this
+document exists to remove. The annotation should reference the shared
+error type instead: `@Failure 422 {object} apiError "validation_error"`.
+
+## Compliance checklist (new or changed endpoint)
+
+- [ ] Every JSON key, request and response, is `snake_case`.
+- [ ] Path/query params are `snake_case`.
+- [ ] Response is the bare resource (single) or `{"data": [...]}`
+      (collection) — never a bare array.
+- [ ] Every non-2xx response uses `writeError`/the shared `apiError` body,
+      with a code from §3's table.
+- [ ] Status code matches §3's table — `422` for validation, not `400`;
+      `403`+`quota_exceeded` for a plan/license limit, not a bare `forbidden`.
+- [ ] Secrets never appear in a response, including on the create call
+      that just set them.
+- [ ] Timestamps are `created_at`/`updated_at`, RFC 3339 UTC.
+- [ ] Swagger annotations match the actual response/error types.

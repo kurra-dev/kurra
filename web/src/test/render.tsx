@@ -10,7 +10,7 @@ export const mockMe: Me = {
   role: "admin",
   // A real admin has every permission; only the handful gating
   // something a test might exercise (app-shell.tsx's nav,
-  // package-detail.tsx's SBOM retry button) are listed here rather than
+  // screens/package-detail's SBOM retry button) are listed here rather than
   // the full 35-key catalog.
   permissions: [
     "governance:read",

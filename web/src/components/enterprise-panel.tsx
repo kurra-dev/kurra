@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 // capability — driven by a real GET .../entitlements flag
 // (entitlement.Static{}-backed, always false in OSS), matching
 // OrgSSO.dc.html's licensed/locked toggle. Originally screens/org.tsx-
-// local (Org RBAC, SSO); extracted so screens/package-detail.tsx's
+// local (Org RBAC, SSO); extracted so screens/package-detail's
 // governance panel can reuse it exactly rather than duplicating it.
 export function EnterprisePanel({
   title,

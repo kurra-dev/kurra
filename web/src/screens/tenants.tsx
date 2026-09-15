@@ -41,7 +41,7 @@ import {
 // Org-scoped tenant CRUD — mirrors internal/api's organizations/{org_id}/
 // tenants routes (listOrgTenantsHandler/createOrgTenantHandler/
 // updateOrgTenantHandler/deleteOrgTenantHandler). Deliberately its own
-// screen rather than a panel on screens/org.tsx: unlike that screen's
+// screen rather than a panel on screens/org: unlike that screen's
 // enterprise-gated RBAC/SSO panels, tenant management is core OSS
 // functionality, and a full list+create+rename+delete table earns its
 // own page the way Users/RBAC/Upstreams each do for their own resource.

@@ -84,7 +84,7 @@ export function useEntitlements(orgID: string) {
 }
 
 // The four hooks below back the enterprise Org RBAC/SSO panels
-// (screens/org.tsx) — only ever queried once entitlements say unlocked,
+// (screens/org) — only ever queried once entitlements say unlocked,
 // see enabled below. See lib/types.ts's doc on these two resources'
 // enterprise-only build gating.
 
