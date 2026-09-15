@@ -61,6 +61,10 @@ func (f *fakeCatalogReader) ListVersions(context.Context, string, string, string
 	panic("Sweep must never call ListVersions")
 }
 
+func (f *fakeCatalogReader) ListTenantsForVersion(context.Context, string, string, string, catalog.DistinctVersionFilter) (catalog.TenantsForVersionPage, error) {
+	panic("Sweep must never call ListTenantsForVersion")
+}
+
 func (f *fakeCatalogReader) Get(context.Context, string, string, string, string, string) (catalog.Record, error) {
 	panic("Sweep must never call Get")
 }

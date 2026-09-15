@@ -194,6 +194,121 @@ func TestListDistinctVersions_Pagination(t *testing.T) {
 	}
 }
 
+// TestListTenantsForVersion_ExactMatchAcrossTenants confirms
+// ListTenantsForVersion's whole point: two tenants caching the exact same
+// (npm, lodash, 4.17.4) both come back with no duplicates, a third tenant
+// caching a different version of the same package is excluded, and a
+// fourth tenant caching an unrelated package is excluded too.
+func TestListTenantsForVersion_ExactMatchAcrossTenants(t *testing.T) {
+	store, orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+
+	tenantA := newTenant(t, orgStore, tenancyStore)
+	tenantB := newTenant(t, orgStore, tenancyStore)
+	tenantC := newTenant(t, orgStore, tenancyStore)
+	tenantD := newTenant(t, orgStore, tenancyStore)
+
+	// Unique ecosystem string: isolates this test's fixture from any
+	// pre-existing "npm" rows in a dogfooded dev-db, same reasoning as
+	// TestListDistinctVersions_CollapsesAcrossTenants.
+	ecosystem := "npm-" + uniqueSlug("eco")
+
+	seedCached(t, store, tenantA, ecosystem, "lodash", "4.17.4")
+	seedCached(t, store, tenantB, ecosystem, "lodash", "4.17.4")
+	seedCached(t, store, tenantC, ecosystem, "lodash", "4.17.21") // different version
+	seedCached(t, store, tenantD, ecosystem, "left-pad", "1.3.0") // different package
+
+	page, err := store.ListTenantsForVersion(ctx, ecosystem, "lodash", "4.17.4", catalog.DistinctVersionFilter{})
+	if err != nil {
+		t.Fatalf("ListTenantsForVersion: %v", err)
+	}
+	if page.HasMore {
+		t.Fatalf("ListTenantsForVersion: got HasMore=true, want false (fixture fits in one page)")
+	}
+
+	got := map[string]int{}
+	for _, id := range page.TenantIDs {
+		got[id]++
+	}
+	if len(got) != 2 {
+		t.Fatalf("ListTenantsForVersion: got %d distinct tenants %+v, want exactly 2", len(got), page.TenantIDs)
+	}
+	for _, want := range []string{tenantA, tenantB} {
+		if got[want] != 1 {
+			t.Fatalf("ListTenantsForVersion: tenant %s seen %d times, want exactly 1 (got=%+v)", want, got[want], page.TenantIDs)
+		}
+	}
+	for _, unwanted := range []string{tenantC, tenantD} {
+		if got[unwanted] != 0 {
+			t.Fatalf("ListTenantsForVersion: unrelated tenant %s leaked into results %+v", unwanted, page.TenantIDs)
+		}
+	}
+}
+
+// TestListTenantsForVersion_Pagination confirms the keyset cursor
+// round-trips across multiple small-page calls and recovers the full
+// tenant set with no duplicates or gaps, the same guarantee
+// List/ListPackages/ListVersions/ListDistinctVersions already give.
+func TestListTenantsForVersion_Pagination(t *testing.T) {
+	store, orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+
+	ecosystem := "npm-pg-" + uniqueSlug("eco") // isolate from any other test's rows sharing "npm"
+
+	const numTenants = 5
+	tenantIDs := make([]string, numTenants)
+	for i := 0; i < numTenants; i++ {
+		tenantIDs[i] = newTenant(t, orgStore, tenancyStore)
+		seedCached(t, store, tenantIDs[i], ecosystem, "widget", "1.0.0")
+	}
+	// A different version cached under one more tenant — must never
+	// surface in the (ecosystem, widget, 1.0.0) result.
+	otherTenant := newTenant(t, orgStore, tenancyStore)
+	seedCached(t, store, otherTenant, ecosystem, "widget", "2.0.0")
+
+	seen := map[string]int{}
+	cursor := ""
+	pages := 0
+	for {
+		page, err := store.ListTenantsForVersion(ctx, ecosystem, "widget", "1.0.0", catalog.DistinctVersionFilter{Limit: 2, Cursor: cursor})
+		if err != nil {
+			t.Fatalf("ListTenantsForVersion (cursor=%q): %v", cursor, err)
+		}
+		pages++
+		if pages > 10 {
+			t.Fatalf("ListTenantsForVersion: paginated more than 10 times, something's not terminating")
+		}
+		for _, id := range page.TenantIDs {
+			seen[id]++
+		}
+		if !page.HasMore {
+			if page.NextCursor != "" {
+				t.Fatalf("ListTenantsForVersion: HasMore=false but NextCursor=%q, want empty", page.NextCursor)
+			}
+			break
+		}
+		if page.NextCursor == "" {
+			t.Fatalf("ListTenantsForVersion: HasMore=true but NextCursor is empty")
+		}
+		cursor = page.NextCursor
+	}
+
+	if pages < 2 {
+		t.Fatalf("ListTenantsForVersion: got %d page(s) with Limit=2 and %d tenants, want more than 1 page", pages, numTenants)
+	}
+	if len(seen) != numTenants {
+		t.Fatalf("ListTenantsForVersion: recovered %d tenants across %d pages, want %d (seen=%+v)", len(seen), pages, numTenants, seen)
+	}
+	for _, id := range tenantIDs {
+		if seen[id] != 1 {
+			t.Fatalf("ListTenantsForVersion: tenant %s seen %d times across pages, want exactly 1", id, seen[id])
+		}
+	}
+	if seen[otherTenant] != 0 {
+		t.Fatalf("ListTenantsForVersion: tenant %s caching a different version leaked into results", otherTenant)
+	}
+}
+
 func uniqueSlug(prefix string) string {
 	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }

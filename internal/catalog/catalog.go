@@ -162,6 +162,14 @@ type DistinctVersionPage struct {
 	HasMore    bool
 }
 
+// TenantsForVersionPage is one page of TenantIDs for a given (ecosystem,
+// name, version) — see Reader.ListTenantsForVersion.
+type TenantsForVersionPage struct {
+	TenantIDs  []string
+	NextCursor string
+	HasMore    bool
+}
+
 // Recorder records cache-population and cache-access events.
 // Gateway.Catalog is nil by default (see internal/cache) — every call
 // site treats recording as best-effort, so a Recorder failing never
@@ -204,6 +212,18 @@ type Reader interface {
 	// to — the result can span the whole ecosystem — hence the same
 	// keyset-paginated shape.
 	ListDistinctVersions(ctx context.Context, ecosystem string, filter DistinctVersionFilter) (DistinctVersionPage, error)
+	// ListTenantsForVersion keyset-paginates the distinct tenant IDs that
+	// currently have exactly (ecosystem, name, version) cached. It exists
+	// for the mirror image of ListDistinctVersions's sweep: once a
+	// package/version's advisories change, only the tenants actually
+	// caching that exact version need their auto-quarantine verdict
+	// re-evaluated, not every tenant in the system. A single popular
+	// package/version could plausibly be cached by a large number of
+	// tenants, hence the same keyset-paginated shape as everything else
+	// in this file rather than an unbounded slice. filter reuses
+	// DistinctVersionFilter — its Cursor/Limit are all this needs; the
+	// (ecosystem, name, version) triple is exact-match, same as Get.
+	ListTenantsForVersion(ctx context.Context, ecosystem, name, version string, filter DistinctVersionFilter) (TenantsForVersionPage, error)
 	Get(ctx context.Context, tenantID, ecosystem, name, version, path string) (Record, error)
 }
 

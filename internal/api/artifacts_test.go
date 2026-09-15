@@ -87,6 +87,10 @@ func (f *fakeCatalogReader) ListDistinctVersions(ctx context.Context, ecosystem 
 	return f.distinctVersionsPage, nil
 }
 
+func (f *fakeCatalogReader) ListTenantsForVersion(ctx context.Context, ecosystem, name, version string, filter catalog.DistinctVersionFilter) (catalog.TenantsForVersionPage, error) {
+	panic("artifacts handlers must never call ListTenantsForVersion")
+}
+
 var _ catalog.Reader = (*fakeCatalogReader)(nil)
 
 // fakeBlocklistChecker is a canned cache.BlocklistChecker for governance-

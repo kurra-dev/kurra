@@ -284,6 +284,53 @@ func (s *Store) ListDistinctVersions(ctx context.Context, ecosystem string, filt
 	return page, nil
 }
 
+// ListTenantsForVersion keyset-paginates the distinct tenant IDs that
+// currently have exactly (ecosystem, name, version) cached — the mirror
+// image of ListDistinctVersions: that method fans an ecosystem out to
+// every distinct package/version cached anywhere, this one narrows one
+// exact package/version down to the tenants actually caching it, for a
+// targeted advisory-quarantine re-evaluation instead of a system-wide
+// sweep.
+func (s *Store) ListTenantsForVersion(ctx context.Context, ecosystem, name, version string, filter catalog.DistinctVersionFilter) (catalog.TenantsForVersionPage, error) {
+	limit := boundLimit(filter.Limit)
+
+	q := s.db.NewSelect().
+		Model((*dbCachedArtifact)(nil)).
+		ColumnExpr("DISTINCT tenant_id").
+		Where("ecosystem = ?", ecosystem).
+		Where("name = ?", name).
+		Where("version = ?", version)
+	if filter.Cursor != "" {
+		tenantID, err := decodeSingleCursor(filter.Cursor)
+		if err != nil {
+			return catalog.TenantsForVersionPage{}, fmt.Errorf("catalog: %w", err)
+		}
+		q = q.Where("tenant_id > ?", tenantID)
+	}
+
+	var rows []tenantForVersionRow
+	// Fetch one extra row to learn whether there's a next page without a
+	// separate COUNT query — same trick List/ListPackages/ListDistinctVersions
+	// use.
+	if err := q.OrderExpr("tenant_id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return catalog.TenantsForVersionPage{}, err
+	}
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	page := catalog.TenantsForVersionPage{TenantIDs: make([]string, len(rows)), HasMore: hasMore}
+	for i, r := range rows {
+		page.TenantIDs[i] = r.TenantID
+	}
+	if hasMore {
+		page.NextCursor = encodeSingleCursor(rows[len(rows)-1].TenantID)
+	}
+	return page, nil
+}
+
 func (s *Store) Get(ctx context.Context, tenantID, ecosystem, name, version, path string) (catalog.Record, error) {
 	row := new(dbCachedArtifact)
 	err := s.db.NewSelect().Model(row).
@@ -502,6 +549,23 @@ func decodePairCursor(cursor string) (string, string, error) {
 		return "", "", fmt.Errorf("invalid cursor")
 	}
 	return a, b, nil
+}
+
+// encodeSingleCursor/decodeSingleCursor pack a one-string keyset cursor —
+// ListTenantsForVersion's DISTINCT tenant_id row is uniquely identified by
+// that single column alone (ecosystem/name/version are already pinned to
+// one exact value by the call, not part of the keyset), unlike
+// encodePairCursor's two-column rows. Same opaque-base64 shape otherwise.
+func encodeSingleCursor(a string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(a))
+}
+
+func decodeSingleCursor(cursor string) (string, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil {
+		return "", fmt.Errorf("invalid cursor")
+	}
+	return string(raw), nil
 }
 
 // encodeVersionCursor/decodeVersionCursor pack ListVersions's keyset

@@ -75,6 +75,12 @@ type distinctVersionRow struct {
 	Version string `bun:"version"`
 }
 
+// tenantForVersionRow is ListTenantsForVersion's DISTINCT read — no table
+// of its own, same shape as distinctVersionRow above.
+type tenantForVersionRow struct {
+	TenantID string `bun:"tenant_id"`
+}
+
 func strPtr(s string) *string {
 	if s == "" {
 		return nil
