@@ -1,8 +1,11 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -257,5 +260,94 @@ func TestNpmSecurity_NilAdvisoryDepsFallsBackToLiveProxy(t *testing.T) {
 	}
 	if want := `{"lodash":[{"id":7,"severity":"high"}]}`; rec.Body.String() != want {
 		t.Fatalf("body = %q, want %q", rec.Body.String(), want)
+	}
+}
+
+// gzipBody gzip-compresses body — real npm 11.x clients send
+// Content-Encoding: gzip on these POSTs (confirmed against a live
+// client), which doNpmRequest doesn't model.
+func gzipBody(t *testing.T, body []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write(body); err != nil {
+		t.Fatalf("gzip write: %v", err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("gzip close: %v", err)
+	}
+	return buf.Bytes()
+}
+
+// doNpmGzipRequest is doNpmRequest plus Content-Encoding: gzip on a
+// pre-gzipped body — proxyNpmSecurity is the only route that needs to
+// understand this encoding.
+func doNpmGzipRequest(router http.Handler, method, path, token string, gzipped []byte) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, bytes.NewReader(gzipped))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+// TestNpmSecurity_CachedPath_GzipEncodedBody is a regression test for a
+// real npm 11.x client sending a gzip-encoded bulk/quick body: the
+// shared-cache path must decode it before json.Unmarshal, not 502 on
+// "invalid character '\x1f'" (gzip's magic byte).
+func TestNpmSecurity_CachedPath_GzipEncodedBody(t *testing.T) {
+	store := newRecordingAdvisoryStore()
+	fetch := newCountingFetchBatch(func(_ context.Context, pairs []advisory.NameVersion) (map[advisory.NameVersion]json.RawMessage, error) {
+		out := make(map[advisory.NameVersion]json.RawMessage)
+		for _, p := range pairs {
+			if p.Name == "lodash" {
+				out[p] = json.RawMessage(`[{"id":1106900,"severity":"moderate"}]`)
+			}
+		}
+		return out, nil
+	})
+
+	deps := npmAdvisoryTestDeps(store, fetch.Fetch, nil)
+	router := NewRouter(deps)
+
+	gzipped := gzipBody(t, []byte(`{"lodash":["4.17.4"]}`))
+	rec := doNpmGzipRequest(router, http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", "cg_test", gzipped)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if want := `{"lodash":[{"id":1106900,"severity":"moderate"}]}`; rec.Body.String() != want {
+		t.Fatalf("body = %q, want %q", rec.Body.String(), want)
+	}
+}
+
+// TestNpmSecurity_LiveProxy_GzipEncodedBodyDecodedBeforeRelay checks the
+// uncached live-proxy path too: it forwards body to a private upstream
+// via a plain (unencoded) outgoing request — see
+// registry/npm.Adapter.FetchSecurityJSON — so a gzip-encoded client body
+// must be decoded before relaying, or the private upstream would receive
+// raw gzip bytes with no Content-Encoding header to explain them.
+func TestNpmSecurity_LiveProxy_GzipEncodedBodyDecodedBeforeRelay(t *testing.T) {
+	var gotBody []byte
+	private := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatalf("reading relayed body: %v", err)
+		}
+		gotBody = b
+		w.Write([]byte(`{"lodash":[{"id":7,"severity":"high"}]}`))
+	}))
+	defer private.Close()
+
+	deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: private.URL})
+	router := NewRouter(deps)
+
+	gzipped := gzipBody(t, []byte(`{"lodash":["4.17.4"]}`))
+	rec := doNpmGzipRequest(router, http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", "cg_test", gzipped)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if want := `{"lodash":["4.17.4"]}`; string(gotBody) != want {
+		t.Fatalf("upstream received body = %q, want plain decoded %q", gotBody, want)
 	}
 }

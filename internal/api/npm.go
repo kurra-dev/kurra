@@ -1,8 +1,11 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -230,6 +233,23 @@ func proxyNpmSecurity(c *gin.Context, deps Deps, subpath string) {
 		return
 	}
 
+	// Real npm clients gzip this POST body under some conditions (confirmed
+	// against npm 11.x) — decode once, here, so every path below always
+	// sees plain JSON, whether it parses the body itself or just relays it
+	// on to upstream.
+	if strings.EqualFold(c.Request.Header.Get("Content-Encoding"), "gzip") {
+		decoded, err := gunzipBounded(body, npmSecurityMaxBodyBytes)
+		if err != nil {
+			if errors.Is(err, errGzipBodyTooLarge) {
+				c.String(http.StatusRequestEntityTooLarge, "request body too large")
+			} else {
+				c.String(http.StatusBadRequest, "invalid gzip body")
+			}
+			return
+		}
+		body = decoded
+	}
+
 	ctx := c.Request.Context()
 	adapter, _, isDefault := resolveNpmAdapter(ctx, deps, principal.TenantID)
 	if adapter == nil {
@@ -243,6 +263,31 @@ func proxyNpmSecurity(c *gin.Context, deps Deps, subpath string) {
 	}
 
 	proxyNpmSecurityLive(c, deps, principal, adapter, subpath, body)
+}
+
+// errGzipBodyTooLarge is gunzipBounded's sentinel for a decompressed body
+// past max — distinguished from a plain decode error so the caller can
+// report 413 instead of 400.
+var errGzipBodyTooLarge = errors.New("gzip body exceeds max size")
+
+// gunzipBounded decompresses body, capping the decompressed size at max
+// bytes so a small gzip-bombed body can't be amplified into an oversized
+// one downstream.
+func gunzipBounded(body []byte, max int64) ([]byte, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = zr.Close() }()
+
+	decoded, err := io.ReadAll(io.LimitReader(zr, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(decoded)) > max {
+		return nil, errGzipBodyTooLarge
+	}
+	return decoded, nil
 }
 
 // proxyNpmSecurityLive relays subpath's POST body straight to adapter,
