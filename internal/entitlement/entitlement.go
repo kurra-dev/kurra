@@ -24,6 +24,18 @@ const (
 	// overrides (enterprise/artifactgovernance) — see
 	// cache.BlocklistChecker's doc.
 	FeatureArtifactGovernance Feature = "artifact_governance"
+	// FeatureAdvisoryQuarantine gates automatic npm-advisory-driven
+	// quarantine/block verdicts (enterprise/advisoryquarantine), computed
+	// from npm's own advisory data against a tenant's configured severity
+	// thresholds. Deliberately a separate flag from
+	// FeatureArtifactGovernance — same "why separate" reasoning as
+	// FeatureCustomRoles/FeatureAdvancedRBAC just above: this is an
+	// automated, criteria-driven verdict computed off advisory data, while
+	// FeatureArtifactGovernance is a manual admin decision with nothing to
+	// do with scanning; an organization may license one without the
+	// other, and both cache.BlocklistChecker implementations can be
+	// composed together regardless.
+	FeatureAdvisoryQuarantine Feature = "advisory_quarantine"
 	// FeatureSBOM gates automatic SBOM generation for docker/helm
 	// artifacts (enterprise/sbom).
 	FeatureSBOM Feature = "sbom"
