@@ -5,6 +5,7 @@
 package npm
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -95,6 +96,35 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 		return registry.MetadataResult{}, err
 	}
 	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type"), ETag: resp.Header.Get("ETag")}, nil
+}
+
+// FetchSecurityJSON POSTs body to Upstream + "/-/npm/v1/security/" + path
+// (e.g. "advisories/bulk", "audits/quick") and relays whatever upstream
+// sends back — status included, same "kurra has no opinion on non-200s"
+// posture as FetchMetadata.
+func (a *Adapter) FetchSecurityJSON(ctx context.Context, cred *registry.Credential, path string, body []byte) (registry.MetadataResult, error) {
+	url := fmt.Sprintf("%s/-/npm/v1/security/%s", a.Upstream, path)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if cred != nil {
+		registry.ApplyCredential(req, *cred)
+	}
+
+	resp, err := a.Client.Do(req)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: respBody, ContentType: resp.Header.Get("Content-Type")}, nil
 }
 
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {

@@ -80,6 +80,15 @@ upstream to fetch from or cache against.
   disambiguate the way OCI's per-upstream-row credential scoping exists
   for.
 - Bearer-token inbound auth, verified live against a real `npm install`.
+- `npm audit`'s security-advisory protocol — `POST
+  -/npm/v1/security/advisories/bulk` and `POST
+  -/npm/v1/security/audits/quick` — proxied straight through to whichever
+  upstream this tenant is configured to use (the same `resolveNpmAdapter`
+  a metadata GET goes through), rate-limited against the same
+  per-upstream budget (`Gateway.WaitUpstream`) and credentialed the same
+  way. Uncached: unlike the packument, there's no per-request-cheap
+  revalidation story here yet, so every `npm audit` call reaches
+  upstream fresh. A follow-up task adds a shared advisory cache on top.
 
 ### Publish (a tenant's own hosted packages) — enterprise-only
 

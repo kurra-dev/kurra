@@ -901,6 +901,15 @@ func (g *Gateway) ResolveCredential(ctx context.Context, principal auth.Principa
 	}
 }
 
+// WaitUpstream applies the same per-upstream rate-limit budget a cached
+// fetch or FetchMetadataLive would, for a live-proxied route with no
+// artifact-shaped cache key to fetch through either of those — npm's
+// security-advisory endpoints (internal/api/npm.go) are the first
+// caller.
+func (g *Gateway) WaitUpstream(ctx context.Context, art registry.Artifact, adapter registry.Adapter) error {
+	return g.limiter.Wait(ctx, g.upstreamRateKey(art, adapter))
+}
+
 // FetchMetadataLive fetches art's metadata document straight from adapter
 // — rate-limited against the same per-upstream budget as a cache miss and
 // credentialed the same way (see ResolveCredential) — but never touches

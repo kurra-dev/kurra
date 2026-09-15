@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -16,6 +17,10 @@ import (
 )
 
 const npmUpstream = "https://registry.npmjs.org"
+
+// npmSecurityMaxBodyBytes bounds a security-advisory POST body — a large
+// monorepo lockfile's dependency tree is still well under this.
+const npmSecurityMaxBodyBytes = 10 << 20
 
 // npmUpstreamSettingsKey is the tenancy.EffectiveSettings key a tenant's
 // own private npm upstream URL lives under — see resolveNpmAdapter and
@@ -164,6 +169,81 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, name 
 	}
 
 	c.Data(http.StatusOK, "application/json", rewritten)
+}
+
+// npmSecurityHandler serves npm's security-advisory protocol — POST
+// `-/npm/v1/security/advisories/bulk` and `-/npm/v1/security/audits/quick`,
+// the two real registry.npmjs.org endpoints `npm audit` calls. Both are
+// live-proxied only (no caching — see docs/npm/README.md); a later task
+// adds a shared advisory cache on top. pkg carries the whole remaining
+// path the same way it does for the GET side (npmHandler) — dispatch here
+// is an exact match against the two known subpaths, not a further
+// wildcard split, since npm's security API has exactly these two routes.
+//
+// @Summary		npm security-advisory protocol
+// @Description	Live-proxies npm audit's two bulk-advisory endpoints straight to
+// @Description	registry.npmjs.org (or a tenant's configured private upstream) —
+// @Description	uncached, status and body relayed as upstream sent them.
+// @Tags			npm
+// @Security		BearerAuth
+// @Param			pkg	path	string	true	"-/npm/v1/security/advisories/bulk or -/npm/v1/security/audits/quick"
+// @Success		200	{object}	object	"upstream's advisory/audit response, relayed verbatim"
+// @Failure		401	{string}	string	"missing/invalid token"
+// @Failure		404	{string}	string	"unknown subpath"
+// @Failure		413	{string}	string	"body too large"
+// @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/npm/{pkg} [post]
+func npmSecurityHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		pkgPath := strings.TrimPrefix(c.Param("pkg"), "/")
+		switch pkgPath {
+		case "-/npm/v1/security/advisories/bulk":
+			proxyNpmSecurity(c, deps, "advisories/bulk")
+		case "-/npm/v1/security/audits/quick":
+			proxyNpmSecurity(c, deps, "audits/quick")
+		default:
+			c.String(http.StatusNotFound, "not found")
+		}
+	}
+}
+
+// proxyNpmSecurity relays one security-advisory POST to whichever npm
+// upstream this tenant is configured to use (resolveNpmAdapter), rate-
+// limited and credentialed the same way a metadata fetch is
+// (Gateway.WaitUpstream/ResolveCredential) — there's no artifact-shaped
+// cache key here, just a synthetic npm-ecosystem Artifact to bucket the
+// rate limit and credential lookup under.
+func proxyNpmSecurity(c *gin.Context, deps Deps, subpath string) {
+	principal := PrincipalFrom(c)
+
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, npmSecurityMaxBodyBytes))
+	if err != nil {
+		c.String(http.StatusRequestEntityTooLarge, "request body too large")
+		return
+	}
+
+	ctx := c.Request.Context()
+	adapter, _ := resolveNpmAdapter(ctx, deps, principal.TenantID)
+	if adapter == nil {
+		c.String(http.StatusNotFound, "unknown ecosystem")
+		return
+	}
+
+	art := registry.Artifact{Ecosystem: "npm"}
+	if err := deps.Gateway.WaitUpstream(ctx, art, adapter); err != nil {
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return
+	}
+
+	cred := deps.Gateway.ResolveCredential(ctx, principal, art)
+	result, err := adapter.FetchSecurityJSON(ctx, cred, subpath, body)
+	if err != nil {
+		slog.WarnContext(ctx, "npm security fetch failed", "subpath", subpath, "err", err)
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return
+	}
+
+	c.Data(result.StatusCode, "application/json", result.Body)
 }
 
 // resolveNpmAdapter returns the *npm.Adapter this tenant's mirror

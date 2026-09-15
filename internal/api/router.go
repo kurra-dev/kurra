@@ -398,6 +398,12 @@ func NewRouter(deps Deps) http.Handler {
 	// a single-route ecosystem (npm, go, cargo, maven) stays a direct
 	// registration — a group of one buys nothing.
 	engine.GET("/npm/*pkg", withNpmAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), npmHandler(deps))
+	// npm's security-advisory protocol (`npm audit`) — live-proxied only,
+	// registered unconditionally (OSS mirror behavior, not gated on
+	// Deps.NpmPublish) and gated purely by token validity like the GET
+	// route above, not RequirePermission: it's a read against upstream's
+	// advisory data, not a write to a tenant's own package namespace.
+	engine.POST("/npm/*pkg", withNpmAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), npmSecurityHandler(deps))
 	// PUT/DELETE back a tenant's own published packages (publish,
 	// deprecate, dist-tags, unpublish) — an enterprise-only capability
 	// (see NpmPublishExtension), so only registered at all when

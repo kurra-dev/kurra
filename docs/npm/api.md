@@ -12,6 +12,8 @@
 | `DELETE` | `/npm/{pkg}/-rev/{rev}` | `npm unpublish {pkg}` (whole package) or the last-remaining-version case of `npm unpublish {pkg}@{version}` — see README.md. `rev` isn't validated (`npmFakeRev`). |
 | `DELETE` | `/npm/{pkg}/-/{file}/-rev/{rev}` | The tarball-attachment DELETE npm CLI sends as part of unpublish — always acknowledged, never looked up (the version is already gone by the time this arrives). |
 | `DELETE` | `/npm/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag rm`. |
+| `POST` | `/npm/-/npm/v1/security/advisories/bulk` | `npm audit`'s bulk advisory lookup — live-proxied, no cache yet. |
+| `POST` | `/npm/-/npm/v1/security/audits/quick` | `npm audit`'s quick audit — live-proxied, no cache yet. |
 
 `pkg` captures the whole remaining path (gin `*pkg` wildcard) — it's not
 a single path segment, since a scoped package name (`@scope/name`)

@@ -148,6 +148,83 @@ func TestAdapterFetchMetadata_NonOKPassedThroughWithoutError(t *testing.T) {
 	}
 }
 
+func TestAdapterFetchSecurityJSON_OK(t *testing.T) {
+	var gotPath, gotMethod, gotContentType string
+	var gotBody []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotMethod = r.Method
+		gotContentType = r.Header.Get("Content-Type")
+		gotBody, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"lodash":[{"id":1106900}]}`))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	reqBody := []byte(`{"lodash":["4.17.4"]}`)
+	res, err := a.FetchSecurityJSON(context.Background(), nil, "advisories/bulk", reqBody)
+	if err != nil {
+		t.Fatalf("FetchSecurityJSON: %v", err)
+	}
+	if gotMethod != http.MethodPost {
+		t.Fatalf("method = %q, want POST", gotMethod)
+	}
+	if want := "/-/npm/v1/security/advisories/bulk"; gotPath != want {
+		t.Fatalf("upstream path = %q, want %q", gotPath, want)
+	}
+	if gotContentType != "application/json" {
+		t.Fatalf("outbound Content-Type = %q, want application/json", gotContentType)
+	}
+	if string(gotBody) != string(reqBody) {
+		t.Fatalf("upstream received body %q, want %q", gotBody, reqBody)
+	}
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("StatusCode = %d, want 200", res.StatusCode)
+	}
+	if string(res.Body) != `{"lodash":[{"id":1106900}]}` {
+		t.Fatalf("unexpected body: %q", res.Body)
+	}
+}
+
+func TestAdapterFetchSecurityJSON_AttachesCredential(t *testing.T) {
+	var gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	_, err := a.FetchSecurityJSON(context.Background(), &registry.Credential{Scheme: "bearer", Token: "npm-token"}, "audits/quick", []byte(`{}`))
+	if err != nil {
+		t.Fatalf("FetchSecurityJSON: %v", err)
+	}
+	if gotAuth != "Bearer npm-token" {
+		t.Fatalf("unexpected Authorization header: %q", gotAuth)
+	}
+}
+
+func TestAdapterFetchSecurityJSON_NonOKPassedThroughWithoutError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":"bad request"}`))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	res, err := a.FetchSecurityJSON(context.Background(), nil, "advisories/bulk", []byte(`{}`))
+	if err != nil {
+		t.Fatalf("FetchSecurityJSON: unexpected error for a non-200 status: %v", err)
+	}
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("StatusCode = %d, want 400", res.StatusCode)
+	}
+	if string(res.Body) != `{"error":"bad request"}` {
+		t.Fatalf("unexpected body: %q", res.Body)
+	}
+}
+
 func TestAdapter_UpstreamHost(t *testing.T) {
 	cases := []struct {
 		upstream string
