@@ -68,6 +68,13 @@ func (r packageSummaryRow) toDomain() catalog.PackageSummary {
 	}
 }
 
+// distinctVersionRow is ListDistinctVersions's DISTINCT read — no table
+// of its own, same shape as packageSummaryRow above.
+type distinctVersionRow struct {
+	Name    string `bun:"name"`
+	Version string `bun:"version"`
+}
+
 func strPtr(s string) *string {
 	if s == "" {
 		return nil

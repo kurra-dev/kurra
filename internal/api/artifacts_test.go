@@ -42,6 +42,9 @@ type fakeCatalogReader struct {
 
 	records map[string]catalog.Record // keyed by ecosystem+"/"+name+"/"+version+"/"+path
 	getErr  error
+
+	distinctVersionsPage catalog.DistinctVersionPage
+	listDistinctErr      error
 }
 
 func (f *fakeCatalogReader) List(ctx context.Context, tenantID string, filter catalog.ListFilter) (catalog.Page, error) {
@@ -75,6 +78,13 @@ func (f *fakeCatalogReader) Get(ctx context.Context, tenantID, ecosystem, name, 
 		return catalog.Record{}, catalog.ErrNotFound
 	}
 	return rec, nil
+}
+
+func (f *fakeCatalogReader) ListDistinctVersions(ctx context.Context, ecosystem string, filter catalog.DistinctVersionFilter) (catalog.DistinctVersionPage, error) {
+	if f.listDistinctErr != nil {
+		return catalog.DistinctVersionPage{}, f.listDistinctErr
+	}
+	return f.distinctVersionsPage, nil
 }
 
 var _ catalog.Reader = (*fakeCatalogReader)(nil)

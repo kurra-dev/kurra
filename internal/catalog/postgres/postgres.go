@@ -240,6 +240,50 @@ func (s *Store) ListVersions(ctx context.Context, tenantID, ecosystem, name stri
 	return page, nil
 }
 
+// ListDistinctVersions keyset-paginates the distinct (name, version)
+// pairs cached under ecosystem across every tenant — no tenant_id filter,
+// by design (see catalog.Store's doc on why). The WHERE/ORDER BY run
+// before DISTINCT collapses duplicate tenants' rows, so the keyset
+// predicate below still walks the result in the same (name, version)
+// order DISTINCT itself produces.
+func (s *Store) ListDistinctVersions(ctx context.Context, ecosystem string, filter catalog.DistinctVersionFilter) (catalog.DistinctVersionPage, error) {
+	limit := boundLimit(filter.Limit)
+
+	q := s.db.NewSelect().
+		Model((*dbCachedArtifact)(nil)).
+		ColumnExpr("DISTINCT name, version").
+		Where("ecosystem = ?", ecosystem)
+	if filter.Cursor != "" {
+		name, version, err := decodePairCursor(filter.Cursor)
+		if err != nil {
+			return catalog.DistinctVersionPage{}, fmt.Errorf("catalog: %w", err)
+		}
+		q = q.Where("(name, version) > (?, ?)", name, version)
+	}
+
+	var rows []distinctVersionRow
+	// Fetch one extra row to learn whether there's a next page without a
+	// separate COUNT query — same trick List/ListPackages use.
+	if err := q.OrderExpr("name ASC, version ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return catalog.DistinctVersionPage{}, err
+	}
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	page := catalog.DistinctVersionPage{Versions: make([]catalog.DistinctVersion, len(rows)), HasMore: hasMore}
+	for i, r := range rows {
+		page.Versions[i] = catalog.DistinctVersion{Name: r.Name, Version: r.Version}
+	}
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = encodePairCursor(last.Name, last.Version)
+	}
+	return page, nil
+}
+
 func (s *Store) Get(ctx context.Context, tenantID, ecosystem, name, version, path string) (catalog.Record, error) {
 	row := new(dbCachedArtifact)
 	err := s.db.NewSelect().Model(row).
@@ -440,8 +484,9 @@ func boundLimit(limit int) int {
 	return limit
 }
 
-// encodePairCursor/decodePairCursor pack ListPackages's keyset cursor —
-// the (name, ecosystem) pair a GROUP BY row is uniquely identified by —
+// encodePairCursor/decodePairCursor pack a two-string keyset cursor —
+// ListPackages's (name, ecosystem) GROUP BY row and ListDistinctVersions's
+// (name, version) DISTINCT row are both uniquely identified by a pair —
 // same opaque-base64 shape as encodeCursor/decodeCursor below.
 func encodePairCursor(a, b string) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(a + "\x1f" + b))

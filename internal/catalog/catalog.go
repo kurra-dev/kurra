@@ -138,6 +138,30 @@ type PackagePage struct {
 	HasMore    bool
 }
 
+// DistinctVersion is one distinct (package name, version) pair found in
+// ListDistinctVersions — see that method's doc.
+type DistinctVersion struct {
+	Name    string
+	Version string
+}
+
+// DistinctVersionFilter narrows ListDistinctVersions's results. It's
+// deliberately smaller than ListFilter: cross-tenant/cross-ecosystem
+// qualifiers (Upstream, SHA, size/download bounds, ...) don't make sense
+// against a DISTINCT-collapsed, single-ecosystem result set. Limit <= 0
+// means the default page size — see the postgres implementation.
+type DistinctVersionFilter struct {
+	Cursor string
+	Limit  int
+}
+
+// DistinctVersionPage is one page of ListDistinctVersions's results.
+type DistinctVersionPage struct {
+	Versions   []DistinctVersion
+	NextCursor string
+	HasMore    bool
+}
+
 // Recorder records cache-population and cache-access events.
 // Gateway.Catalog is nil by default (see internal/cache) — every call
 // site treats recording as best-effort, so a Recorder failing never
@@ -170,6 +194,16 @@ type Reader interface {
 	// package detail page's version selector, which can't assume there
 	// are only a handful of versions to choose from.
 	ListVersions(ctx context.Context, tenantID, ecosystem, name string, filter ListFilter) (Page, error)
+	// ListDistinctVersions keyset-paginates the distinct (name, version)
+	// pairs cached for ecosystem across every tenant, collapsing the same
+	// package/version cached under two different tenants into one row. It
+	// exists for a proactive security sweep that re-checks advisories for
+	// everything kurra has ever cached: that sweep needs each
+	// package/version examined once, not once per tenant that happened to
+	// cache it. Unlike ListVersions, there's no (tenant, name) to scope
+	// to — the result can span the whole ecosystem — hence the same
+	// keyset-paginated shape.
+	ListDistinctVersions(ctx context.Context, ecosystem string, filter DistinctVersionFilter) (DistinctVersionPage, error)
 	Get(ctx context.Context, tenantID, ecosystem, name, version, path string) (Record, error)
 }
 
