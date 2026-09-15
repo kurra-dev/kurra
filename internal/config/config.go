@@ -152,6 +152,21 @@ type Config struct {
 	// pairs cost nothing beyond a cache read on most ticks.
 	AdvisorySweepInterval time.Duration
 
+	// AdvisorySyncCheckTimeout bounds enterprise/advisoryquarantine.
+	// Checker.Check's inline advisory-fetch-and-evaluate call
+	// (internal/advisory.Resolver.Resolve for a single pair, on a
+	// request's own goroutine) when a tenant has opted into
+	// npm_advisory_quarantine_block_first_pull — see
+	// docs/npm/README.md's "Advisory-driven quarantine" section and
+	// the first-pull advisory gate design. Only ever consulted for a
+	// tenant that opted in; every other request pays nothing. 3s is a
+	// starting default, unmeasured — same posture as AdvisoryCacheTTL/
+	// AdvisorySweepInterval above, revisit with real data. A timeout here
+	// fails open or closed depending on the tenant's own
+	// npm_advisory_quarantine_fail_closed setting — see Checker.Check's
+	// doc.
+	AdvisorySyncCheckTimeout time.Duration
+
 	// BaseURL is this kurra instance's own externally-reachable base
 	// URL — needed by any login flow that has to register a fixed
 	// redirect_uri/callback ahead of time with a third party (GitHub's
@@ -303,8 +318,9 @@ func Load() Config {
 		AWSAssumerRoleARN:      getEnv("KURRA_AWS_ASSUMER_ROLE_ARN", ""),
 		TenantBucketPresignTTL: getEnvDuration("KURRA_TENANT_BUCKET_PRESIGN_TTL", 15*time.Minute),
 
-		AdvisoryCacheTTL:      getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
-		AdvisorySweepInterval: getEnvDuration("KURRA_ADVISORY_SWEEP_INTERVAL", time.Hour),
+		AdvisoryCacheTTL:         getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
+		AdvisorySweepInterval:    getEnvDuration("KURRA_ADVISORY_SWEEP_INTERVAL", time.Hour),
+		AdvisorySyncCheckTimeout: getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),
 
 		BaseURL: getEnv("KURRA_BASE_URL", ""),
 

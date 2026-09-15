@@ -18,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 const npmUpstream = "https://registry.npmjs.org"
@@ -29,8 +30,12 @@ const npmSecurityMaxBodyBytes = 10 << 20
 // npmUpstreamSettingsKey is the tenancy.EffectiveSettings key a tenant's
 // own private npm upstream URL lives under — see resolveNpmAdapter and
 // cache.ResolveFetchMode's "New settings key" pattern
-// (the architecture doc's "Extending kurra" section).
-const npmUpstreamSettingsKey = "npm_upstream_url"
+// (the architecture doc's "Extending kurra" section). Aliases
+// tenancy.NpmUpstreamSettingsKey rather than redefining the string —
+// enterprise/advisoryquarantine needs the same key and can't import this
+// package, so the value now lives in internal/tenancy; this local name is
+// kept so every existing call site/test here is unaffected.
+const npmUpstreamSettingsKey = tenancy.NpmUpstreamSettingsKey
 
 // withNpmAuth requires a bearer token — npm's own _authToken convention.
 func withNpmAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {

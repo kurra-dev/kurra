@@ -151,7 +151,7 @@ manual overrides (`compositeBlocklistChecker`,
 `cmd/kurra/artifactgovernance_enterprise.go`) — a manual override always
 wins over an automated one, in either direction.
 
-Opt-in per tenant, off by default, three `tenancy.EffectiveSettings` keys
+Opt-in per tenant, off by default, five `tenancy.EffectiveSettings` keys
 (org always overrides tenant per key, same as every other settings key —
 see `npm_upstream_url` above):
 
@@ -167,6 +167,14 @@ see `npm_upstream_url` above):
   quarantining it; must be set at or above `npm_advisory_quarantine_severity`.
   Unset, unparseable, or set *below* the quarantine severity is treated
   as unset — quarantine-only, never auto-block.
+- `npm_advisory_quarantine_block_first_pull` (bool, default `false`) —
+  see "Blocking on the *first* pull of a version" below. Deliberately
+  separate from `npm_advisory_quarantine_enabled`: turning on
+  sweep/live-audit-driven quarantine must never silently start adding
+  latency to every cold pull.
+- `npm_advisory_quarantine_fail_closed` (bool, default `false`) — only
+  consulted when `npm_advisory_quarantine_block_first_pull` is also
+  `true`; see the same section below.
 
 No dedicated write endpoint for these — set them through the existing
 generic `PUT /api/v1/tenants/{tenant_id}/settings` (or
@@ -181,6 +189,63 @@ Every sweep-driven quarantine/block *transition* — the decision on a
 (package, version) actually changing, not every re-evaluation — writes an
 `audit.Logger` entry (`Actor: "system:advisory-sweep"`, since there's no
 authenticated principal behind a background sweep).
+
+#### Blocking on the *first* pull of a version
+
+By default, the mechanism above only ever has an opinion on a (package,
+version) kurra has already fetched advisories for at least once — via
+the periodic sweep, or some tenant's own live `npm audit` call. A real
+npm client fetches the tarball *before* it runs `npm audit` (audit is
+the last step of `npm install`, confirmed live against npm 11.19.0), so
+without this setting, a genuinely new `(package, version)`'s *very
+first* pull through kurra — by any tenant — is served unconditionally
+before kurra has any opinion on it. Every pull after that is
+blocked/quarantined correctly, before either a cache-hit is streamed
+back or a cache-miss fetch is even attempted.
+
+Setting `npm_advisory_quarantine_block_first_pull: true` closes that
+gap: on a cache-miss verdict lookup (`Store.GetVerdict` reports nothing
+computed yet), `Checker.Check` — for a tenant on the shared default npm
+upstream only; a tenant with their own configured `npm_upstream_url`
+never flows through the shared advisory cache this relies on — calls
+`internal/advisory.Resolver.Resolve` for just this one pair inline,
+under `KURRA_ADVISORY_SYNC_CHECK_TIMEOUT` (default 3s, unmeasured), then
+feeds the result straight into `Evaluator.Evaluate`, gating *this*
+request before `fetchUpstream`/`store.Put` ever run. If the pair happens
+to already be cached (another tenant's audit call, or a sweep tick, beat
+this request to it), this is a pure cache read — no extra upstream
+latency at all.
+
+A timeout or upstream error on that inline fetch fails toward
+`npm_advisory_quarantine_enabled`'s existing degrade-gracefully posture
+by default: **fail-open** (Allow, logged at warn level) — the guarantee
+becomes "very likely blocked on first pull," not airtight; a
+flaky/slow `registry.npmjs.org` can still let one instance of a bad
+package through once, caught by the very next pull or the next
+completed sweep. Set `npm_advisory_quarantine_fail_closed: true` for the
+opposite, airtight-but-less-available tradeoff instead — a timeout
+blocks the pull outright (Block, no verdict persisted — there's nothing
+real to record — so the very next pull retries the check from scratch)
+rather than risk letting a vulnerable package through.
+
+**Rollout wrinkle:** turning this setting on for a tenant with an
+already-large existing npm cache means every cache-*hit* request for an
+artifact cached before quarantine (or this setting) existed also lacks
+a computed verdict — so this compute-on-miss branch fires on cache-hit
+reads too, not just cache-miss fetches, until each already-cached
+artifact has been hit once after the setting flips on. Self-healing
+(each pair only ever pays this cost once, then it's cached forever),
+but expect a real latency bump right after enabling it on a tenant with
+a large pre-existing cache. Triggering a manual sweep run immediately
+after enabling is a reasonable way to pre-populate verdicts ahead of
+real traffic.
+
+No cross-request/cross-tenant coalescing exists yet for this inline
+fetch: two tenants (or two concurrent requests) cold-pulling the exact
+same never-seen version at the same moment each independently call
+`Resolver.Resolve` and each hit upstream — duplicate work, not a
+correctness bug (the same already happens today for concurrent live
+`npm audit` calls from different tenants).
 
 ## npm's own unpublish wire protocol (as verified live)
 

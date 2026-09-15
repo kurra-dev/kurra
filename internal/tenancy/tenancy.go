@@ -204,6 +204,59 @@ type Store interface {
 	GetMembership(ctx context.Context, userID, tenantID string) (Membership, error)
 }
 
+// NpmUpstreamSettingsKey is the EffectiveSettings key a tenant's own
+// configured private npm registry base URL is stored under — shared
+// between internal/api (npm.go's resolveNpmAdapter) and
+// enterprise/advisoryquarantine (Checker.Check's compute-on-miss
+// branch), both of which need the same "does this tenant use the shared
+// default npm upstream" boundary. See IsDefaultNpmUpstream.
+const NpmUpstreamSettingsKey = "npm_upstream_url"
+
+// EffectiveSettingsResolver is the narrow interface IsDefaultNpmUpstream
+// needs — satisfied by *CachedEffectiveSettings, or a fixed-response
+// double in tests. Structural, not tied to one implementation, same
+// posture as cache.SettingsResolver/advisoryquarantine.SettingsResolver.
+type EffectiveSettingsResolver interface {
+	EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error)
+}
+
+// IsDefaultNpmUpstreamSettings is IsDefaultNpmUpstream's underlying
+// predicate over an already-resolved effective-settings map — split out
+// so a caller that has already paid for one EffectiveSettings call for
+// some other reason (e.g. enterprise/advisoryquarantine.Checker's
+// compute-on-miss branch, which also reads its own settings keys out of
+// the same map) doesn't have to pay for a second one just to answer this
+// question.
+func IsDefaultNpmUpstreamSettings(effective map[string]any) bool {
+	upstreamURL, ok := effective[NpmUpstreamSettingsKey].(string)
+	return !ok || upstreamURL == ""
+}
+
+// IsDefaultNpmUpstream reports whether tenantID has no private npm
+// upstream configured (NpmUpstreamSettingsKey unset/empty/wrong-typed),
+// meaning its npm traffic flows through the shared default upstream
+// (registry.npmjs.org) and — critically for a caller like
+// enterprise/advisoryquarantine — through the shared, non-tenant-scoped
+// advisory cache (internal/advisory) fronting it. A tenant with their
+// own configured upstream never flows through that shared cache; its
+// advisory data was never meant to apply there. A settings-lookup error
+// fails toward "default" (true) — the same fail-open posture
+// resolveNpmAdapter itself already has (an error there falls back to the
+// default adapter too), not a new tradeoff introduced here.
+//
+// Resolves its own EffectiveSettings call; see IsDefaultNpmUpstreamSettings
+// to reuse an already-resolved map instead.
+func IsDefaultNpmUpstream(ctx context.Context, settings EffectiveSettingsResolver, tenantID string) bool {
+	if settings == nil {
+		return true
+	}
+	effective, err := settings.EffectiveSettings(ctx, tenantID)
+	if err != nil {
+		return true
+	}
+	return IsDefaultNpmUpstreamSettings(effective)
+}
+
 // EffectiveSettings resolves tenantID's effective settings: the tenant's
 // own settings with the organization's value winning per key on
 // conflict — organizations can enforce policy across their tenants. No

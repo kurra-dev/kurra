@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/uptrace/bun"
@@ -49,6 +50,14 @@ import (
 // advisoryquarantine.Evaluator.AuditLogger's doc. Optional; nil (as in
 // tests that don't care about audit trails) just means these events go
 // unrecorded, same posture as every other optional audit call site.
+//
+// resolver and syncCheckTimeout thread into checker.Resolver/
+// SyncCheckTimeout — see advisoryquarantine.Checker.checkFirstPull's
+// doc. resolver is main.go's own advisoryResolver instance (the same one
+// passed to newAdvisorySweepExtension), never a second Resolver — a
+// first-pull check that happens to already be cached (another tenant's
+// audit call, or a sweep tick, beat this one to it) is then a pure cache
+// read through the exact same Store/TTL every other caller shares.
 func newAdvisoryQuarantineExtension(
 	database *bun.DB,
 	entitlementChecker entitlement.Checker,
@@ -56,12 +65,22 @@ func newAdvisoryQuarantineExtension(
 	tenancyStore tenancy.Store,
 	orgStore org.Store,
 	auditLogger *audit.Logger,
+	resolver *advisory.Resolver,
+	syncCheckTimeout time.Duration,
 	logger *slog.Logger,
 ) (cache.BlocklistChecker, func(ctx context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage), func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	store := advisoryquarantinepg.New(database)
-	checker := &advisoryquarantine.Checker{Store: store, Entitlement: entitlementChecker}
 	settings := tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
 	evaluator := &advisoryquarantine.Evaluator{Store: store, Settings: settings, Entitlement: entitlementChecker, AuditLogger: auditLogger}
+	checker := &advisoryquarantine.Checker{
+		Store:            store,
+		Entitlement:      entitlementChecker,
+		Resolver:         resolver,
+		Evaluator:        evaluator,
+		Settings:         settings,
+		SyncCheckTimeout: syncCheckTimeout,
+		Logger:           logger,
+	}
 
 	extendRoutes := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 		advisoryquarantine.RegisterAdminRoutes(admin, store)

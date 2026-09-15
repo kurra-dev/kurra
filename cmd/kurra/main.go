@@ -93,6 +93,14 @@ const shutdownTimeout = 20 * time.Second
 // for a bare http.Server.
 const readHeaderTimeout = 10 * time.Second
 
+// advisoryOnChangeAsyncTimeout bounds one asyncAdvisoryOnChange dispatch
+// — see its doc. Generous relative to config.AdvisorySyncCheckTimeout's
+// single-pair-fetch budget: this fans out to every tenant currently
+// caching the changed version (paginated, unbounded count), not just
+// one. Unmeasured starting default, same posture as the Advisory*
+// config knobs in internal/config/config.go.
+const advisoryOnChangeAsyncTimeout = 30 * time.Second
+
 func main() {
 	cfg := config.Load()
 
@@ -352,8 +360,24 @@ func main() {
 	// relationship to a later write on this goroutine. Setting OnChange
 	// after Start would be a genuine data race, not just a wiring-order
 	// nicety. Do not move this below the sweep extension call.
-	advisoryQuarantineChecker, advisoryQuarantineOnChange, extendAdvisoryQuarantineRoutes := newAdvisoryQuarantineExtension(database, entitlementChecker, catalogStore, tenancyStore, orgStore, auditLogger, logger)
-	advisoryResolver.OnChange = advisoryQuarantineOnChange
+	//
+	// advisoryResolver is threaded straight into
+	// newAdvisoryQuarantineExtension too — Checker.checkFirstPull's
+	// compute-on-miss branch (see its doc) shares this exact same
+	// Resolver instance, never a second one, so a first-pull check that
+	// happens to already be cached is a pure cache read.
+	advisoryQuarantineChecker, advisoryQuarantineOnChange, extendAdvisoryQuarantineRoutes := newAdvisoryQuarantineExtension(database, entitlementChecker, catalogStore, tenancyStore, orgStore, auditLogger, advisoryResolver, cfg.AdvisorySyncCheckTimeout, logger)
+	// Resolver.Resolve calls OnChange synchronously, inline, before
+	// returning — including from Checker.checkFirstPull's own
+	// request-path call (see its doc). Left synchronous, one tenant's
+	// first pull of a popular package would block on re-evaluating every
+	// *other* tenant already caching that version — unbounded latency on
+	// a single HTTP request. asyncAdvisoryOnChange detaches the actual
+	// fan-out onto its own goroutine/context so every Resolve caller
+	// (this checker, a live npm audit request, a sweep tick) only ever
+	// waits on its own fetch. See the architecture doc and
+	// the first-pull advisory gate design.
+	advisoryResolver.OnChange = asyncAdvisoryOnChange(advisoryQuarantineOnChange, logger)
 
 	// kurra's first periodic background job: a recurring sweep that
 	// re-resolves advisories for every npm (package, version) ever
