@@ -1,0 +1,81 @@
+// Package postgres is the PostgreSQL implementation of advisory.Store,
+// built on bun (github.com/uptrace/bun), against the npm_advisory_cache
+// table (internal/db/migrations).
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/uptrace/bun"
+
+	"github.com/kurra-dev/kurra/internal/advisory"
+)
+
+// dbAdvisoryCache is the npm_advisory_cache row model.
+type dbAdvisoryCache struct {
+	bun.BaseModel `bun:"table:npm_advisory_cache,alias:a"`
+
+	Ecosystem   string          `bun:"ecosystem,pk"`
+	PackageName string          `bun:"package_name,pk"`
+	Version     string          `bun:"version,pk"`
+	Advisories  json.RawMessage `bun:"advisories,notnull"`
+	CheckedAt   time.Time       `bun:"checked_at,notnull,default:now()"`
+}
+
+// Store implements advisory.Store against a *bun.DB opened with
+// internal/db.Connect, after internal/db.Migrate has applied the schema.
+type Store struct {
+	db *bun.DB
+}
+
+// New wraps an already-connected, already-migrated database.
+func New(database *bun.DB) *Store {
+	return &Store{db: database}
+}
+
+// Get implements advisory.Store.
+func (s *Store) Get(ctx context.Context, ecosystem, name, version string) (advisory.Entry, bool, error) {
+	row := new(dbAdvisoryCache)
+	err := s.db.NewSelect().Model(row).
+		Where("ecosystem = ?", ecosystem).
+		Where("package_name = ?", name).
+		Where("version = ?", version).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return advisory.Entry{}, false, nil
+	}
+	if err != nil {
+		return advisory.Entry{}, false, err
+	}
+	return advisory.Entry{Advisories: row.Advisories, CheckedAt: row.CheckedAt}, true, nil
+}
+
+// Set implements advisory.Store — an upsert, since a re-check of an
+// already-cached (ecosystem, name, version) is the common case (that's
+// the whole point of the TTL/sweep freshness model), not a first
+// sighting.
+func (s *Store) Set(ctx context.Context, ecosystem, name, version string, advisories json.RawMessage, checkedAt time.Time) error {
+	row := &dbAdvisoryCache{
+		Ecosystem:   ecosystem,
+		PackageName: name,
+		Version:     version,
+		Advisories:  advisories,
+		CheckedAt:   checkedAt,
+	}
+	// "a" is the model's bun alias (see dbAdvisoryCache's bun.BaseModel
+	// tag), not the literal table name — same reasoning as
+	// catalog/postgres.Store.RecordCache's ON CONFLICT clause.
+	_, err := s.db.NewInsert().
+		Model(row).
+		On("CONFLICT (ecosystem, package_name, version) DO UPDATE").
+		Set("advisories = EXCLUDED.advisories").
+		Set("checked_at = EXCLUDED.checked_at").
+		Exec(ctx)
+	return err
+}
+
+var _ advisory.Store = (*Store)(nil)

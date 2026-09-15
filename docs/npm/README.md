@@ -82,13 +82,39 @@ upstream to fetch from or cache against.
 - Bearer-token inbound auth, verified live against a real `npm install`.
 - `npm audit`'s security-advisory protocol — `POST
   -/npm/v1/security/advisories/bulk` and `POST
-  -/npm/v1/security/audits/quick` — proxied straight through to whichever
-  upstream this tenant is configured to use (the same `resolveNpmAdapter`
-  a metadata GET goes through), rate-limited against the same
-  per-upstream budget (`Gateway.WaitUpstream`) and credentialed the same
-  way. Uncached: unlike the packument, there's no per-request-cheap
-  revalidation story here yet, so every `npm audit` call reaches
-  upstream fresh. A follow-up task adds a shared advisory cache on top.
+  -/npm/v1/security/audits/quick`. Backed by a shared, **non-tenant-
+  scoped** advisory cache (`internal/advisory`, `Deps.Advisory`) whenever
+  a tenant is on the shared default npm upstream: each request is
+  decomposed into per-`(package, version)` lookups rather than cached as
+  one opaque body (every project's dependency tree is different, so a
+  whole-body cache would almost never hit) — a CVE against
+  `lodash@4.17.4` is the same fact for every tenant and every audit call,
+  so it's checked against upstream once and reused, not re-fetched per
+  request. Cache-miss pairs are batched into `advisories/bulk` upstream
+  calls, rate-limited against the same per-upstream budget
+  (`Gateway.WaitUpstream`) every other npm fetch shares; verified live
+  that these calls are unauthenticated (registry.npmjs.org's
+  advisories/bulk answers anonymously), and since a fetch's result is
+  written into the shared cache for every tenant to read — not just
+  whichever tenant's request triggered the miss — no single tenant's
+  outbound credential is spent on it. A row is served without a fresh
+  upstream check for up to `KURRA_ADVISORY_CACHE_TTL` (default 6h) after
+  its last check.
+  **A tenant with their own `npm_upstream_url` configured always bypasses
+  this cache entirely** — live-proxied straight to their own upstream,
+  uncached, exactly as before this cache existed: a private upstream's
+  advisory data isn't safe to fold into data shared across every tenant.
+  A version string npm submits that isn't a single resolved semver (a
+  real range/specifier) is never cache-keyed either — always forwarded
+  upstream, live, every call — see `internal/advisory`'s package doc.
+  Verified live against a real npm 11 client (`npm install` + `npm
+  audit` through a logging proxy in front of registry.npmjs.org): a
+  modern client only ever calls `advisories/bulk`, with exact resolved
+  install versions in every entry (`@npmcli/arborist`'s own
+  `prepareBulkData` collects `node.version`, never a range) —
+  `audits/quick` is npm's own client-side fallback for when `bulk` isn't
+  reachable/supported, still served here for compatibility with older
+  clients, but not what a current `npm audit` run actually exercises.
 
 ### Publish (a tenant's own hosted packages) — enterprise-only
 

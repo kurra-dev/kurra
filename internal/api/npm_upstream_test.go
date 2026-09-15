@@ -37,12 +37,15 @@ func TestResolveNpmAdapter_DefaultsToRegisteredPublicAdapter(t *testing.T) {
 	reg.Register(def)
 	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New())}
 
-	adapter, base := resolveNpmAdapter(context.Background(), deps, "t1")
+	adapter, base, isDefault := resolveNpmAdapter(context.Background(), deps, "t1")
 	if adapter != def {
 		t.Fatalf("expected the registered default adapter, got a different instance")
 	}
 	if base != npmUpstream {
 		t.Fatalf("base = %q, want %q", base, npmUpstream)
+	}
+	if !isDefault {
+		t.Fatalf("expected isDefault = true for a tenant with no npm_upstream_url configured")
 	}
 }
 
@@ -57,7 +60,7 @@ func TestResolveNpmAdapter_UsesTenantConfiguredUpstream(t *testing.T) {
 		npmUpstreamSettingsKey: "https://npm.mycompany.com/",
 	}}
 
-	adapter, base := resolveNpmAdapter(context.Background(), deps, "t1")
+	adapter, base, isDefault := resolveNpmAdapter(context.Background(), deps, "t1")
 	if adapter == nil {
 		t.Fatal("expected a non-nil adapter")
 	}
@@ -70,6 +73,9 @@ func TestResolveNpmAdapter_UsesTenantConfiguredUpstream(t *testing.T) {
 	}
 	if adapter.UpstreamHost() == (npm.New()).UpstreamHost() {
 		t.Fatal("expected a distinct UpstreamHost from the public default, for separate rate-limit budgets")
+	}
+	if isDefault {
+		t.Fatalf("expected isDefault = false for a tenant with npm_upstream_url configured")
 	}
 }
 

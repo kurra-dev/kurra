@@ -132,6 +132,16 @@ type Config struct {
 	// backend only).
 	TenantBucketPresignTTL time.Duration
 
+	// AdvisoryCacheTTL bounds how long a cached npm_advisory_cache row
+	// (internal/advisory) is served without a fresh upstream check —
+	// operational/cost tuning, not a per-tenant policy knob (the cache
+	// itself isn't tenant-scoped either — see internal/advisory's
+	// package doc). 6h is a starting default, unmeasured; a later
+	// periodic sweep job refreshes proactively on a shorter interval, so
+	// this is really just "how stale the safety net allows a row to get
+	// between sweeps," not the primary freshness mechanism.
+	AdvisoryCacheTTL time.Duration
+
 	// BaseURL is this kurra instance's own externally-reachable base
 	// URL — needed by any login flow that has to register a fixed
 	// redirect_uri/callback ahead of time with a third party (GitHub's
@@ -282,6 +292,8 @@ func Load() Config {
 		AWSRegion:              getEnv("KURRA_AWS_REGION", "us-east-1"),
 		AWSAssumerRoleARN:      getEnv("KURRA_AWS_ASSUMER_ROLE_ARN", ""),
 		TenantBucketPresignTTL: getEnvDuration("KURRA_TENANT_BUCKET_PRESIGN_TTL", 15*time.Minute),
+
+		AdvisoryCacheTTL: getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
 
 		BaseURL: getEnv("KURRA_BASE_URL", ""),
 

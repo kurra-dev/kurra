@@ -41,6 +41,8 @@ import (
 
 	"riverqueue.com/riverui"
 
+	"github.com/kurra-dev/kurra/internal/advisory"
+	advisorypg "github.com/kurra-dev/kurra/internal/advisory/postgres"
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -228,7 +230,8 @@ func main() {
 	store := storage.NewInstrumentedStore(s3Store, providers.TracerProvider, providers.MeterProvider)
 
 	reg := registry.NewManager()
-	reg.Register(npm.New())
+	npmAdapter := npm.New()
+	reg.Register(npmAdapter)
 	reg.Register(pypi.New())
 	reg.Register(nuget.New())
 	reg.Register(gomod.New())
@@ -325,6 +328,15 @@ func main() {
 	gateway.Quota = rl.Quota
 	gateway.QuotaDistributed = rl.QuotaDistributed
 	gateway.Catalog = catalogStore
+
+	// The shared, non-tenant-scoped npm advisory cache in front of
+	// proxyNpmSecurity's advisories/bulk and audits/quick handling — see
+	// internal/advisory's package doc and docs/npm/README.md. OSS-core,
+	// unconditionally wired (like catalogStore above), not gated on
+	// entitlementChecker — every tier benefits from cheaper npm audit
+	// calls, same as caching a tarball.
+	advisoryStore := advisorypg.New(database)
+	advisoryResolver := advisory.NewResolver(advisoryStore, cfg.AdvisoryCacheTTL, newNpmAdvisoryFetchBatch(gateway, npmAdapter))
 
 	// Typo-squatting / name-abuse detection is an enterprise-only
 	// capability — nil in the OSS build. See newTyposquatChecker's
@@ -481,6 +493,7 @@ func main() {
 		Usage:                 usageStore,
 		Catalog:               catalogStore,
 		OCIImages:             ociImageStore,
+		Advisory:              advisoryResolver,
 		TerraformAttestations: terraformAttestationStore,
 
 		// RBAC/PermissionResolver back the fine-grained permission

@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
@@ -118,7 +119,7 @@ func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, name, 
 	}
 
 	ctx := c.Request.Context()
-	adapter, _ := resolveNpmAdapter(ctx, deps, principal.TenantID)
+	adapter, _, _ := resolveNpmAdapter(ctx, deps, principal.TenantID)
 	if adapter == nil {
 		c.String(http.StatusNotFound, "unknown ecosystem")
 		return
@@ -138,7 +139,7 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, name 
 		return
 	}
 
-	adapter, upstreamBase := resolveNpmAdapter(c.Request.Context(), deps, principal.TenantID)
+	adapter, upstreamBase, _ := resolveNpmAdapter(c.Request.Context(), deps, principal.TenantID)
 	if adapter == nil {
 		c.String(http.StatusNotFound, "unknown ecosystem")
 		return
@@ -174,20 +175,24 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, name 
 // npmSecurityHandler serves npm's security-advisory protocol — POST
 // `-/npm/v1/security/advisories/bulk` and `-/npm/v1/security/audits/quick`,
 // the two real registry.npmjs.org endpoints `npm audit` calls. Both are
-// live-proxied only (no caching — see docs/npm/README.md); a later task
-// adds a shared advisory cache on top. pkg carries the whole remaining
-// path the same way it does for the GET side (npmHandler) — dispatch here
-// is an exact match against the two known subpaths, not a further
-// wildcard split, since npm's security API has exactly these two routes.
+// served through the shared advisory cache (deps.Advisory) whenever it's
+// configured and this tenant is on the shared default npm upstream — see
+// proxyNpmSecurity's doc — and live-proxied uncached otherwise. pkg
+// carries the whole remaining path the same way it does for the GET side
+// (npmHandler) — dispatch here is an exact match against the two known
+// subpaths, not a further wildcard split, since npm's security API has
+// exactly these two routes.
 //
 // @Summary		npm security-advisory protocol
-// @Description	Live-proxies npm audit's two bulk-advisory endpoints straight to
-// @Description	registry.npmjs.org (or a tenant's configured private upstream) —
+// @Description	Serves npm audit's two bulk-advisory endpoints through the shared,
+// @Description	non-tenant-scoped advisory cache (see docs/npm/README.md) whenever this
+// @Description	tenant is on the shared default upstream; a tenant with their own
+// @Description	npm_upstream_url configured always live-proxies straight to it instead,
 // @Description	uncached, status and body relayed as upstream sent them.
 // @Tags			npm
 // @Security		BearerAuth
 // @Param			pkg	path	string	true	"-/npm/v1/security/advisories/bulk or -/npm/v1/security/audits/quick"
-// @Success		200	{object}	object	"upstream's advisory/audit response, relayed verbatim"
+// @Success		200	{object}	object	"advisory/audit response — cache-composed or relayed verbatim"
 // @Failure		401	{string}	string	"missing/invalid token"
 // @Failure		404	{string}	string	"unknown subpath"
 // @Failure		413	{string}	string	"body too large"
@@ -207,12 +212,15 @@ func npmSecurityHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// proxyNpmSecurity relays one security-advisory POST to whichever npm
-// upstream this tenant is configured to use (resolveNpmAdapter), rate-
-// limited and credentialed the same way a metadata fetch is
-// (Gateway.WaitUpstream/ResolveCredential) — there's no artifact-shaped
-// cache key here, just a synthetic npm-ecosystem Artifact to bucket the
-// rate limit and credential lookup under.
+// proxyNpmSecurity dispatches one security-advisory POST to the cache-
+// aware path (proxyNpmSecurityCached) when deps.Advisory is configured
+// and resolveNpmAdapter resolved this tenant to the shared default npm
+// upstream (isDefault) — otherwise (deps.Advisory is nil, or this tenant
+// has their own npm_upstream_url configured) it live-proxies straight to
+// adapter, uncached, exactly as before the shared advisory cache
+// existed. A private upstream's advisory data isn't safe to fold into
+// the shared cache, so isDefault is a real correctness boundary here,
+// not a fallback of convenience — see Deps.Advisory's doc.
 func proxyNpmSecurity(c *gin.Context, deps Deps, subpath string) {
 	principal := PrincipalFrom(c)
 
@@ -223,11 +231,29 @@ func proxyNpmSecurity(c *gin.Context, deps Deps, subpath string) {
 	}
 
 	ctx := c.Request.Context()
-	adapter, _ := resolveNpmAdapter(ctx, deps, principal.TenantID)
+	adapter, _, isDefault := resolveNpmAdapter(ctx, deps, principal.TenantID)
 	if adapter == nil {
 		c.String(http.StatusNotFound, "unknown ecosystem")
 		return
 	}
+
+	if deps.Advisory != nil && isDefault {
+		proxyNpmSecurityCached(c, deps.Advisory, subpath, body)
+		return
+	}
+
+	proxyNpmSecurityLive(c, deps, principal, adapter, subpath, body)
+}
+
+// proxyNpmSecurityLive relays subpath's POST body straight to adapter,
+// rate-limited and credentialed the same way a metadata fetch is
+// (Gateway.WaitUpstream/ResolveCredential) — there's no artifact-shaped
+// cache key here, just a synthetic npm-ecosystem Artifact to bucket the
+// rate limit and credential lookup under. The behavior every
+// /npm/-/npm/v1/security/* call had before the shared advisory cache
+// existed — see proxyNpmSecurity's doc for when this still applies.
+func proxyNpmSecurityLive(c *gin.Context, deps Deps, principal auth.Principal, adapter *npm.Adapter, subpath string, body []byte) {
+	ctx := c.Request.Context()
 
 	art := registry.Artifact{Ecosystem: "npm"}
 	if err := deps.Gateway.WaitUpstream(ctx, art, adapter); err != nil {
@@ -246,36 +272,98 @@ func proxyNpmSecurity(c *gin.Context, deps Deps, subpath string) {
 	c.Data(result.StatusCode, "application/json", result.Body)
 }
 
+// proxyNpmSecurityCached serves subpath through the shared advisory
+// cache — only reached when proxyNpmSecurity's isDefault check passes.
+// Parses body into per-package-version pairs, resolves them through
+// resolver (cache hits skip upstream; misses batch through the
+// BatchFetchFunc cmd/kurra wired resolver with — see internal/advisory's
+// package doc), and reassembles subpath's own response shape. Any error
+// here (a malformed body, or an upstream/cache failure surfaced from
+// Resolve) reports 502, matching proxyNpmSecurityLive's own posture on
+// an upstream failure — this path has no live upstream response to
+// relay verbatim on a parse failure the way the uncached path does.
+func proxyNpmSecurityCached(c *gin.Context, resolver *advisory.Resolver, subpath string, body []byte) {
+	ctx := c.Request.Context()
+
+	var respBody []byte
+	var err error
+	switch subpath {
+	case "advisories/bulk":
+		respBody, err = resolveNpmAdvisoryBulk(ctx, resolver, body)
+	case "audits/quick":
+		respBody, err = resolveNpmAdvisoryQuick(ctx, resolver, body)
+	default:
+		// Unreachable: npmSecurityHandler only ever dispatches these two
+		// subpaths to proxyNpmSecurity.
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "npm advisory cache resolve failed", "subpath", subpath, "err", err)
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return
+	}
+
+	c.Data(http.StatusOK, "application/json", respBody)
+}
+
+func resolveNpmAdvisoryBulk(ctx context.Context, resolver *advisory.Resolver, body []byte) ([]byte, error) {
+	pairs, passthrough, err := advisory.ParseBulkRequest(body)
+	if err != nil {
+		return nil, err
+	}
+	resolved, err := resolver.Resolve(ctx, advisory.EcosystemNPM, pairs, passthrough)
+	if err != nil {
+		return nil, err
+	}
+	return advisory.BuildBulkResponse(pairs, passthrough, resolved)
+}
+
+func resolveNpmAdvisoryQuick(ctx context.Context, resolver *advisory.Resolver, body []byte) ([]byte, error) {
+	pairs, counts, err := advisory.ParseQuickRequest(body)
+	if err != nil {
+		return nil, err
+	}
+	resolved, err := resolver.Resolve(ctx, advisory.EcosystemNPM, pairs, nil)
+	if err != nil {
+		return nil, err
+	}
+	return advisory.BuildQuickResponse(pairs, resolved, counts)
+}
+
 // resolveNpmAdapter returns the *npm.Adapter this tenant's mirror
 // requests should fetch through — a tenant's own configured private npm
 // registry (npmUpstreamSettingsKey), or the shared default pointed at
 // registry.npmjs.org if none is configured or the settings lookup fails
 // — along with that adapter's upstream base URL (for
-// rewriteNpmTarballURLs; the tarball leg doesn't need it). The default
-// adapter is Registry's registered singleton, shared across every tenant
-// exactly as before this existed; a configured upstream gets its own
-// *npm.Adapter built per request instead, for the same reason
-// registry/oci.Adapter is constructed per-request rather than registered
-// once — see cache.Gateway.FetchWithAdapter's doc comment. Returns (nil,
-// "") only if npm has no registered adapter at all (misconfiguration).
-func resolveNpmAdapter(ctx context.Context, deps Deps, tenantID string) (*npm.Adapter, string) {
+// rewriteNpmTarballURLs; the tarball leg doesn't need it) and whether the
+// returned adapter is that shared default (isDefault) — proxyNpmSecurity
+// uses this to decide whether the shared advisory cache may be consulted
+// at all (see its doc). The default adapter is Registry's registered
+// singleton, shared across every tenant exactly as before this existed;
+// a configured upstream gets its own *npm.Adapter built per request
+// instead, for the same reason registry/oci.Adapter is constructed per-
+// request rather than registered once — see
+// cache.Gateway.FetchWithAdapter's doc comment. Returns (nil, "", false)
+// only if npm has no registered adapter at all (misconfiguration).
+func resolveNpmAdapter(ctx context.Context, deps Deps, tenantID string) (adapter *npm.Adapter, upstreamBase string, isDefault bool) {
 	def, _ := deps.Registry.Adapter("npm")
 	defAdapter, _ := def.(*npm.Adapter)
 
 	settingsResolver := deps.Gateway.Settings
 	if settingsResolver == nil {
-		return defAdapter, npmUpstream
+		return defAdapter, npmUpstream, true
 	}
 	settings, err := settingsResolver.EffectiveSettings(ctx, tenantID)
 	if err != nil {
-		return defAdapter, npmUpstream
+		return defAdapter, npmUpstream, true
 	}
 	upstreamURL, ok := settings[npmUpstreamSettingsKey].(string)
 	if !ok || upstreamURL == "" {
-		return defAdapter, npmUpstream
+		return defAdapter, npmUpstream, true
 	}
 	upstreamURL = strings.TrimSuffix(upstreamURL, "/")
-	return &npm.Adapter{Upstream: upstreamURL, Client: http.DefaultClient}, upstreamURL
+	return &npm.Adapter{Upstream: upstreamURL, Client: http.DefaultClient}, upstreamURL, false
 }
 
 // rewriteNpmTarballURLs points every version's dist.tarball at kurra's

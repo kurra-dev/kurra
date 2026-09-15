@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/docs/openapi"
+	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/bucket"
@@ -148,6 +149,20 @@ type Deps struct {
 	// recording is skipped and the oci-images endpoints degrade to an
 	// empty result, same posture as Catalog above.
 	OCIImages ociimage.Store
+
+	// Advisory backs the shared, non-tenant-scoped npm advisory cache in
+	// front of proxyNpmSecurity's advisories/bulk and audits/quick
+	// handling (internal/api/npm.go) — see internal/advisory's package
+	// doc. nil (the default) means every npm audit call live-proxies
+	// uncached, unchanged from before this existed — same posture as
+	// Catalog/OCIImages above. Even when non-nil, it's only ever
+	// consulted for a tenant resolved to the shared default npm
+	// upstream — a tenant with their own npm_upstream_url configured
+	// always takes the uncached live-proxy path instead, licensed or
+	// not, since a private upstream's advisory data isn't safe to fold
+	// into this shared cache. See resolveNpmAdapter and
+	// proxyNpmSecurity's doc.
+	Advisory *advisory.Resolver
 
 	// TerraformAttestations backs the Terraform-specific signature
 	// verification result artifacts.go's lookupArtifactHandler reads back
