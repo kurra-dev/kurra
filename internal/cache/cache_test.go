@@ -781,6 +781,125 @@ func TestGatewayFetch_DirectModeIgnoresPolicyGate(t *testing.T) {
 	}
 }
 
+// --- Gateway.Blocklist (manual denylist/isolate + automated advisory-
+// quarantine gate) --------------------------------------------------
+//
+// fakeBlocklistChecker mirrors fakeReputationChecker below — a fixed
+// policy.Verdict/error regardless of the artifact asked about, enough to
+// drive checkBlocklist through each branch with no real
+// artifactgovernance/advisoryquarantine store involved.
+type fakeBlocklistChecker struct {
+	verdict policy.Verdict
+	err     error
+}
+
+func (f fakeBlocklistChecker) Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error) {
+	return f.verdict, f.err
+}
+
+// TestGatewayFetch_BlocklistBlocked_NeverCallsUpstream is checkBlocklist's
+// core safety property on a cache_first-mode miss (populate): a
+// Quarantine or Block verdict must stop the request before adapter.Fetch
+// is ever invoked — an isolated/denylisted package must never reach
+// upstream at all, let alone be served.
+func TestGatewayFetch_BlocklistBlocked_NeverCallsUpstream(t *testing.T) {
+	for _, decision := range []policy.Decision{policy.Quarantine, policy.Block} {
+		t.Run(decision.String(), func(t *testing.T) {
+			store := memstore.New()
+
+			adapter := &fakeAdapter{name: "npm", body: "should-never-be-fetched"}
+			reg := registry.NewManager()
+			reg.Register(adapter)
+
+			gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+			gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: decision, Reasons: []string{"synthetic test verdict"}}}
+			principal := auth.Principal{TenantID: "t1"}
+			art := registry.Artifact{Ecosystem: "npm", Name: "isolated-pkg", Version: "1.0.0", Path: "isolated-pkg-1.0.0.tgz"}
+
+			_, _, err := gw.Fetch(context.Background(), principal, art)
+			var blocked *ErrArtifactBlocked
+			if !errors.As(err, &blocked) {
+				t.Fatalf("expected an ErrArtifactBlocked, got %v", err)
+			}
+			if adapter.calls != 0 {
+				t.Fatalf("expected adapter never called, got %d calls", adapter.calls)
+			}
+
+			key := storageKey(principal, art)
+			if exists, _ := store.Exists(context.Background(), key); exists {
+				t.Fatal("expected the blocked artifact to not be left in storage")
+			}
+		})
+	}
+}
+
+// TestGatewayFetch_BlocklistBlocked_BlocksAnAlreadyCachedHitToo checks the
+// hit-path half of checkBlocklist (fetchMode's hit branch): an artifact
+// that was cached before it was isolated/denylisted must stop being
+// served, not silently continue serving stale cached bytes forever.
+func TestGatewayFetch_BlocklistBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T) {
+	store := memstore.New()
+
+	adapter := &fakeAdapter{name: "npm", body: "cached-before-isolated"}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "later-isolated-pkg", Version: "1.0.0", Path: "later-isolated-pkg-1.0.0.tgz"}
+
+	// Populate the cache while Blocklist is still nil (unconfigured) —
+	// simulating an artifact that was cached before an admin isolated it.
+	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+		t.Fatalf("initial populate: %v", err)
+	}
+
+	// Now isolate it and confirm the cached hit is refused, not silently
+	// served straight out of storage.
+	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"synthetic test verdict"}}}
+	_, _, err := gw.Fetch(context.Background(), principal, art)
+	var blocked *ErrArtifactBlocked
+	if !errors.As(err, &blocked) {
+		t.Fatalf("expected an ErrArtifactBlocked on the now-isolated cached hit, got %v", err)
+	}
+}
+
+// TestGatewayFetch_DirectModeBlocklistGated is the regression test for
+// the bug fetchDirect's doc comment now documents: an isolated/
+// denylisted/quarantined artifact must not stream straight through to
+// the caller just because a tenant's fetch_mode is "direct". Unlike
+// Scanner/Policy (deliberately skipped in direct mode — see
+// TestGatewayFetch_DirectModeIgnoresPolicyGate — because that gate needs
+// the full artifact bytes before it can decide), Blocklist is a
+// name/version lookup with no such excuse, and fetchMode's hit branch/
+// populate already enforce it — fetchDirect must too.
+func TestGatewayFetch_DirectModeBlocklistGated(t *testing.T) {
+	store := memstore.New()
+
+	adapter := &fakeAdapter{name: "npm", body: "should-never-be-fetched"}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"synthetic test verdict"}}}
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "isolated-pkg", Version: "1.0.0", Path: "isolated-pkg-1.0.0.tgz"}
+
+	_, _, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeDirect)
+	var blocked *ErrArtifactBlocked
+	if !errors.As(err, &blocked) {
+		t.Fatalf("expected an ErrArtifactBlocked from a direct-mode miss, got %v", err)
+	}
+	if adapter.calls != 0 {
+		t.Fatalf("expected adapter never called for an isolated artifact, got %d calls", adapter.calls)
+	}
+
+	key := storageKey(principal, art)
+	if exists, _ := store.Exists(context.Background(), key); exists {
+		t.Fatal("expected the blocked artifact to not be left in storage")
+	}
+}
+
 // --- Gateway.Reputation (typo-squat/name-abuse detection gate) --------
 //
 // Every test below uses fakeReputationChecker/fakeAdapter instead of a

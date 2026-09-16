@@ -239,19 +239,22 @@ type Gateway struct {
 	// manually-set one (an admin's denylist/isolate action — see
 	// BlocklistChecker's doc). Nil by default, meaning no override is
 	// possible — an enterprise-only capability, unlike Scanner/Policy
-	// this is checked unconditionally, on both a miss (populate) and a
-	// hit (fetchMode), since "prevent further downloads" has to also
-	// stop an artifact that was already cached before it was blocked.
+	// this is checked unconditionally, at all three fetchMode call
+	// sites — a cache hit (fetchMode), a cache_first-mode miss
+	// (populate), and a direct-mode miss (fetchDirect) — since "prevent
+	// further downloads" has to also stop an artifact that was already
+	// cached before it was blocked, and fetch_mode is a performance
+	// knob, not a governance bypass.
 	Blocklist BlocklistChecker
 
 	// Reputation optionally gates a not-yet-fetched artifact's name for
 	// typo-squatting/name-abuse risk — see ReputationChecker's doc and
 	// the typosquatting design. Nil by default (no-op); checked before
-	// Blocklist at both call sites since it's pure in-memory string
-	// comparison, cheaper than any BlocklistChecker implementation.
-	// Unlike Blocklist/Scanner/Policy's fail-open error handling
-	// elsewhere in this file, a Reputation.Check error fails secure —
-	// see checkReputation's doc comment.
+	// Blocklist at all three call sites (see Blocklist's doc) since it's
+	// pure in-memory string comparison, cheaper than any
+	// BlocklistChecker implementation. Unlike Blocklist/Scanner/Policy's
+	// fail-open error handling elsewhere in this file, a Reputation.Check
+	// error fails secure — see checkReputation's doc comment.
 	Reputation ReputationChecker
 
 	// Jobs optionally requests SBOM generation after a docker/helm miss
@@ -738,8 +741,26 @@ func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art
 // reader, not just a wait/replay — a reasonable follow-up, not built here
 // (see the architecture doc). Still rate-limited and credentialed exactly
 // like populate. Never gated by Scanner/Policy — see FetchMode's doc
-// comment.
+// comment: that gate needs the full artifact bytes before it can decide,
+// which is the one tradeoff FetchModeDirect exists for.
+//
+// Reputation/Blocklist are a different story and are NOT skipped:
+// checked here exactly like populate checks them, and for the same
+// reason populate's own comment gives — neither depends on the
+// artifact's content (a name/version lookup, not a scan), so there's no
+// "caller already has the bytes" tradeoff excusing skipping them, and an
+// isolated/denylisted/quarantined artifact must not stream straight
+// through just because this tenant's fetch_mode is "direct". Checked
+// before spending rate-limit budget or an upstream credential on a
+// fetch that's about to be rejected anyway, same ordering as populate.
 func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, store storage.Store, key string, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, error) {
+	if err := g.checkReputation(ctx, principal, art); err != nil {
+		return nil, err
+	}
+	if err := g.checkBlocklist(ctx, principal, art); err != nil {
+		return nil, err
+	}
+
 	if err := g.limiter.Wait(ctx, g.upstreamRateKey(art, adapter)); err != nil {
 		return nil, fmt.Errorf("cache: rate limit: %w", err)
 	}
