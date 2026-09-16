@@ -96,7 +96,7 @@ const versionsBody = {
 
 function stubFetch(
   entitlements: Record<string, unknown>,
-  overrides?: { artifact?: unknown; download?: unknown },
+  overrides?: { artifact?: unknown; download?: unknown; advisoryVerdicts?: unknown[] },
 ) {
   vi.stubGlobal(
     "fetch",
@@ -110,7 +110,9 @@ function stubFetch(
             ? (overrides?.download ?? { status: "ok", url: "https://tenant-bucket.test/get/x", expires_at: "2026-09-03T12:00:00Z" })
             : url.includes("/artifacts/lookup")
               ? (overrides?.artifact ?? artifactBody)
-              : artifactBody;
+              : url.includes("/security/advisory-quarantine")
+                ? { data: overrides?.advisoryVerdicts ?? [] }
+                : artifactBody;
       return Promise.resolve(
         new Response(JSON.stringify(body), {
           status: 200,
@@ -182,7 +184,18 @@ describe("PackageDetail", () => {
   });
 
   it("locks the governance panel when artifact_governance isn't entitled", async () => {
-    stubFetch({ max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false });
+    // advisory_quarantine: true keeps the new auto-quarantine panel
+    // (below Governance/Reputation on any npm artifact) unlocked, so the
+    // one "Enterprise feature." match below is unambiguously Governance's
+    // own lock state.
+    stubFetch({
+      max_tenants: 0,
+      max_upstreams: 0,
+      sso: false,
+      advanced_rbac: false,
+      artifact_governance: false,
+      advisory_quarantine: true,
+    });
 
     renderWithProviders(<PackageDetail params={params} />);
 
@@ -226,7 +239,7 @@ describe("PackageDetail", () => {
   it("shows a Clear override action when the artifact is already blocked", async () => {
     stubFetch(
       { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true },
-      { artifact: { ...artifactBody, governance: { decision: "block", reasons: ["known malicious"] } } },
+      { artifact: { ...artifactBody, governance: { decision: "block", reasons: ["known malicious"], source: "manual" } } },
     );
 
     renderWithProviders(<PackageDetail params={params} />);
@@ -242,7 +255,7 @@ describe("PackageDetail", () => {
   it("shows an Escalate to denylist action, alongside Clear override, when the artifact is quarantined", async () => {
     stubFetch(
       { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true },
-      { artifact: { ...artifactBody, governance: { decision: "quarantine", reasons: ["flagged for review"] } } },
+      { artifact: { ...artifactBody, governance: { decision: "quarantine", reasons: ["flagged for review"], source: "manual" } } },
     );
 
     renderWithProviders(<PackageDetail params={params} />);
@@ -256,7 +269,7 @@ describe("PackageDetail", () => {
   it("Escalate to denylist re-sets the override to block, carrying the existing reason forward", async () => {
     stubFetch(
       { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true },
-      { artifact: { ...artifactBody, governance: { decision: "quarantine", reasons: ["flagged for review"] } } },
+      { artifact: { ...artifactBody, governance: { decision: "quarantine", reasons: ["flagged for review"], source: "manual" } } },
     );
 
     renderWithProviders(<PackageDetail params={params} />);
@@ -297,7 +310,15 @@ describe("PackageDetail", () => {
 
   it("locks the reputation panel when typosquat_detection isn't entitled", async () => {
     stubFetch(
-      { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true, typosquat_detection: false },
+      {
+        max_tenants: 0,
+        max_upstreams: 0,
+        sso: false,
+        advanced_rbac: false,
+        artifact_governance: true,
+        typosquat_detection: false,
+        advisory_quarantine: true,
+      },
       { artifact: { ...artifactBody, reputation: { status: "evaluated", decision: "allow", source: "automated_detector" } } },
     );
 
@@ -306,9 +327,9 @@ describe("PackageDetail", () => {
     await waitFor(() => {
       expect(screen.getByText("Reputation")).toBeInTheDocument();
     });
-    // artifact_governance: true above keeps the Governance panel unlocked,
-    // so this single match is unambiguously the Reputation panel's own
-    // lock state.
+    // artifact_governance/advisory_quarantine: true above keep the
+    // Governance and auto-quarantine panels unlocked, so this single
+    // match is unambiguously the Reputation panel's own lock state.
     expect(screen.getByText(/Enterprise feature\./)).toBeInTheDocument();
   });
 
@@ -354,6 +375,120 @@ describe("PackageDetail", () => {
       expect(screen.getByText("typosquat detection not licensed for this organization")).toBeInTheDocument();
     });
     expect(screen.queryByText("Automated flag — not a confirmed verdict")).not.toBeInTheDocument();
+  });
+
+  it("renders a real advisory list on the Vulnerabilities card when npm's status is checked", async () => {
+    stubFetch(
+      { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false },
+      {
+        artifact: {
+          ...artifactBody,
+          vulnerabilities: {
+            status: "checked",
+            checked_at: "2026-09-05T00:00:00Z",
+            advisories: [
+              { id: "1234", title: "Prototype pollution", severity: "high", url: "https://example.test/1234" },
+            ],
+          },
+        },
+      },
+    );
+
+    renderWithProviders(<PackageDetail params={params} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Prototype pollution")).toBeInTheDocument();
+    });
+    expect(screen.getByText("high")).toBeInTheDocument();
+    expect(screen.getByText("Details").closest("a")).toHaveAttribute("href", "https://example.test/1234");
+  });
+
+  it("shows a clean empty state on the Vulnerabilities card when checked with zero advisories", async () => {
+    stubFetch(
+      { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false },
+      {
+        artifact: {
+          ...artifactBody,
+          vulnerabilities: { status: "checked", checked_at: "2026-09-05T00:00:00Z" },
+        },
+      },
+    );
+
+    renderWithProviders(<PackageDetail params={params} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/No known advisories/)).toBeInTheDocument();
+    });
+  });
+
+  it("hides Clear override and explains there's nothing to clear when the decision came from the automated checker", async () => {
+    stubFetch(
+      { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true },
+      { artifact: { ...artifactBody, governance: { decision: "quarantine", reasons: ["advisory match"], source: "automated" } } },
+    );
+
+    renderWithProviders(<PackageDetail params={params} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Escalate to denylist")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Clear override")).not.toBeInTheDocument();
+    expect(screen.getByText(/no manual override to clear/)).toBeInTheDocument();
+  });
+
+  it("shows the auto-quarantine panel's matched advisories, cross-linked to the Vulnerabilities card", async () => {
+    stubFetch(
+      { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true, advisory_quarantine: true },
+      {
+        artifact: {
+          ...artifactBody,
+          vulnerabilities: {
+            status: "checked",
+            checked_at: "2026-09-05T00:00:00Z",
+            advisories: [
+              { id: "1234", title: "Prototype pollution", severity: "high", url: "https://example.test/1234" },
+            ],
+          },
+          governance: { decision: "quarantine", reasons: ["advisory match"], source: "automated" },
+        },
+        advisoryVerdicts: [
+          {
+            ecosystem: "npm",
+            name: "left-pad",
+            version: "1.3.0",
+            decision: "quarantine",
+            matched_advisory_ids: ["1234"],
+            evaluated_at: "2026-09-05T00:00:00Z",
+          },
+        ],
+      },
+    );
+
+    renderWithProviders(<PackageDetail params={params} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Automated advisory quarantine")).toBeInTheDocument();
+    });
+    const link = screen.getByText("#1234");
+    expect(link.closest("a")).toHaveAttribute("href", "#advisory-1234");
+  });
+
+  it("locks the auto-quarantine panel when advisory_quarantine isn't entitled", async () => {
+    stubFetch({
+      max_tenants: 0,
+      max_upstreams: 0,
+      sso: false,
+      advanced_rbac: false,
+      artifact_governance: true,
+      advisory_quarantine: false,
+    });
+
+    renderWithProviders(<PackageDetail params={params} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Automated advisory quarantine")).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Enterprise feature\./)).toBeInTheDocument();
   });
 
   it("defaults the version selector to the most-recently-cached version when the URL names none, and reports the change", async () => {

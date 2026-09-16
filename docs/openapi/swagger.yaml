@@ -1,5 +1,26 @@
 basePath: /
 definitions:
+  enterprise_advisoryquarantine.verdictResponse:
+    properties:
+      decision:
+        type: string
+      ecosystem:
+        type: string
+      evaluated_at:
+        type: string
+      matched_advisory_ids:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      reasons:
+        items:
+          type: string
+        type: array
+      version:
+        type: string
+    type: object
   enterprise_artifactgovernance.overrideResponse:
     properties:
       decision:
@@ -452,6 +473,17 @@ definitions:
       message:
         type: string
     type: object
+  internal_api.advisoryDetail:
+    properties:
+      id:
+        type: string
+      severity:
+        type: string
+      title:
+        type: string
+      url:
+        type: string
+    type: object
   internal_api.artifactDetail:
     properties:
       attestations:
@@ -484,9 +516,8 @@ definitions:
         - $ref: '#/definitions/internal_api.reputationStatus'
         description: |-
           Reputation is nil (omitted entirely, not merely empty) for a
-          caller without PermissionGovernanceRead — see lookupArtifactHandler
-          and the reputation verdict plan's
-          Decision 6. Unlike Governance, this field is gated: it discloses
+          caller without PermissionGovernanceRead
+          Unlike Governance, this field is gated: it discloses
           even more security-detector detail than Governance already does,
           and Governance's own ungated exposure to every artifacts:read
           caller is a known, separate, pre-existing gap this field does not
@@ -496,7 +527,7 @@ definitions:
       version:
         type: string
       vulnerabilities:
-        $ref: '#/definitions/internal_api.notAvailable'
+        $ref: '#/definitions/internal_api.vulnerabilityStatus'
     type: object
   internal_api.artifactDownloadResponse:
     properties:
@@ -639,6 +670,8 @@ definitions:
     properties:
       advanced_rbac:
         type: boolean
+      advisory_quarantine:
+        type: boolean
       artifact_governance:
         type: boolean
       custom_roles:
@@ -662,6 +695,8 @@ definitions:
         items:
           type: string
         type: array
+      source:
+        type: string
     type: object
   internal_api.listArtifactsMeta:
     properties:
@@ -726,13 +761,6 @@ definitions:
       name:
         type: string
       slug:
-        type: string
-    type: object
-  internal_api.notAvailable:
-    properties:
-      reason:
-        type: string
-      status:
         type: string
     type: object
   internal_api.ociChartDependencySummary:
@@ -859,6 +887,35 @@ definitions:
         description: '"evaluated" | "not_available" | "error"'
         type: string
     type: object
+  internal_api.securityAdvisoryRow:
+    properties:
+      advisory_count:
+        type: integer
+      checked_at:
+        description: |-
+          CheckedAt is a plain time.Time, not a pointer — always set
+          (ListForTenant only ever returns rows that were actually checked),
+          unlike vulnerabilityStatus.CheckedAt's optional pointer.
+        type: string
+      decision:
+        description: |-
+          Decision is nil when the caller's organization isn't licensed for
+          advisory_quarantine (or Deps.Blocklist itself isn't configured) —
+          "not evaluated," distinct from an explicit "allow" — never a
+          silent allow. Set from the same Deps.Blocklist.Check verdict
+          artifactDetail.Governance already reflects for this exact
+          (ecosystem, name, version), so a manual override still wins here
+          too. See listSecurityAdvisoriesHandler.
+        type: string
+      ecosystem:
+        type: string
+      name:
+        type: string
+      version:
+        type: string
+      worst_severity:
+        type: string
+    type: object
   internal_api.sessionResponse:
     properties:
       expires_at:
@@ -921,6 +978,20 @@ definitions:
   internal_api.updateTenantRequest:
     properties:
       name:
+        type: string
+    type: object
+  internal_api.vulnerabilityStatus:
+    properties:
+      advisories:
+        items:
+          $ref: '#/definitions/internal_api.advisoryDetail'
+        type: array
+      checked_at:
+        type: string
+      reason:
+        type: string
+      status:
+        description: '"not_available" | "not_checked" | "checked"'
         type: string
     type: object
   saas.checkoutRequest:
@@ -1731,8 +1802,7 @@ paths:
   /api/v1/tenants/{tenant_id}/artifacts:
     get:
       description: Requires RoleReadOnly on tenant_id. One row per (ecosystem, name),
-        not per version — see version_count. Cursor-paginated — see contributing/api.md
-        §9.
+        not per version — see version_count. Cursor-paginated.
       parameters:
       - description: Tenant ID
         in: path
@@ -1995,8 +2065,9 @@ paths:
       - enterprise
     post:
       description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id. decision
-        is "block" (denylist — permanent deny) or "quarantine" (isolate — deny pending
-        review); re-setting an existing override replaces it.
+        is "block" (denylist — permanent deny), "quarantine" (isolate — deny pending
+        review), or "allow" (explicitly allow, overriding any automated quarantine);
+        re-setting an existing override replaces it.
       parameters:
       - description: Tenant ID
         in: path
@@ -2028,7 +2099,7 @@ paths:
             $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
       security:
       - BearerAuth: []
-      summary: Denylist or isolate an artifact
+      summary: Denylist, isolate, or allow an artifact
       tags:
       - admin
       - enterprise
@@ -2094,8 +2165,10 @@ paths:
   /api/v1/tenants/{tenant_id}/artifacts/versions:
     get:
       description: Requires RoleReadOnly on tenant_id. Backs a package detail page's
-        version selector — most-recently-cached first. Cursor-paginated — see contributing/api.md
-        §9.
+        version selector — most-recently-cached first. Cursor-paginated. Accepts the
+        same platform/path/sha/size/downloads/cached/accessed qualifiers as the package
+        list endpoint (see its packageQueryFilter), narrowing which of this one package's
+        versions come back.
       parameters:
       - description: Tenant ID
         in: path
@@ -3117,6 +3190,88 @@ paths:
       tags:
       - admin
       - enterprise
+  /api/v1/tenants/{tenant_id}/security/advisories:
+    get:
+      description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id — same
+        governance:read permission GET .../security/advisory-quarantine already uses
+        (same "why is this artifact flagged" admin persona). Every (ecosystem, name,
+        version) this tenant currently has cached that also has 1+ advisory on file
+        — raw advisory data, ungated by license. decision is only populated for an
+        organization licensed for advisory_quarantine.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Filter by ecosystem (today, only \
+        in: query
+        name: ecosystem
+        type: string
+      - description: 'Minimum severity floor: info|low|moderate|high|critical'
+        in: query
+        name: min_severity
+        type: string
+      - description: Opaque pagination cursor from a previous page's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/internal_api.securityAdvisoryRow'
+                type: array
+              meta:
+                $ref: '#/definitions/internal_api.listArtifactsMeta'
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List this tenant's cached packages with known advisories
+      tags:
+      - admin
+  /api/v1/tenants/{tenant_id}/security/advisory-quarantine:
+    get:
+      description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id. Every
+        (ecosystem, name, version) this tenant has evaluated advisories for, including
+        policy.Allow rows — see Verdict's doc.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/enterprise_advisoryquarantine.verdictResponse'
+                type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List a tenant's automatic advisory-quarantine verdicts
+      tags:
+      - admin
+      - enterprise
   /api/v1/tenants/{tenant_id}/sessions:
     post:
       description: |-
@@ -4023,6 +4178,45 @@ paths:
       security:
       - BearerAuth: []
       summary: npm registry protocol
+      tags:
+      - npm
+    post:
+      description: |-
+        Serves npm audit's two bulk-advisory endpoints through the shared,
+        non-tenant-scoped advisory cache (see docs/npm/README.md) whenever this
+        tenant is on the shared default upstream; a tenant with their own
+        npm_upstream_url configured always live-proxies straight to it instead,
+        uncached, status and body relayed as upstream sent them.
+      parameters:
+      - description: -/npm/v1/security/advisories/bulk or -/npm/v1/security/audits/quick
+        in: path
+        name: pkg
+        required: true
+        type: string
+      responses:
+        "200":
+          description: advisory/audit response — cache-composed or relayed verbatim
+          schema:
+            type: object
+        "401":
+          description: missing/invalid token
+          schema:
+            type: string
+        "404":
+          description: unknown subpath
+          schema:
+            type: string
+        "413":
+          description: body too large
+          schema:
+            type: string
+        "502":
+          description: upstream unavailable
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: npm security-advisory protocol
       tags:
       - npm
     put:

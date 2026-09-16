@@ -661,6 +661,7 @@ type entitlementsResponse struct {
 	ArtifactGovernance bool `json:"artifact_governance"`
 	CustomRoles        bool `json:"custom_roles"`
 	TyposquatDetection bool `json:"typosquat_detection"`
+	AdvisoryQuarantine bool `json:"advisory_quarantine"`
 }
 
 // getEntitlementsHandler returns what organizationID is currently
@@ -736,6 +737,13 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			resp.TyposquatDetection = typosquatDetection
+
+			advisoryQuarantine, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureAdvisoryQuarantine)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.AdvisoryQuarantine = advisoryQuarantine
 		}
 		c.JSON(http.StatusOK, resp)
 	}

@@ -197,6 +197,7 @@ export interface Entitlements {
   sbom: boolean;
   custom_roles: boolean;
   typosquat_detection: boolean;
+  advisory_quarantine: boolean;
 }
 
 // rbac.PermissionInfo — one GET /permissions catalog entry. Available to
@@ -353,11 +354,47 @@ export type AttestationStatus = NotAvailable | VerifiedAttestation;
 
 // api.governanceStatus — mirrors policy.Verdict; "allow" is every
 // artifact's status on an OSS/unlicensed build, since
-// api.Deps.Blocklist is nil there.
+// api.Deps.Blocklist is nil there. source distinguishes "manual" (a real
+// artifactgovernance override row exists — Clear/Escalate act on
+// something) from "automated" (an automated checker like
+// advisoryquarantine decided this, no override row to clear) from
+// "allow" (no override, no automated checker either) — absent only on an
+// OSS build with no Blocklist configured at all.
 export interface GovernanceStatus {
   decision: "allow" | "block" | "quarantine";
   reasons?: string[];
+  source?: "manual" | "automated" | "allow";
 }
+
+// api.advisoryDetail — one npm advisory, read straight off the cached
+// raw npm advisory JSON kurra already has (no new upstream data, just
+// the first time it's serialized back to a client).
+export interface AdvisoryDetail {
+  id: string;
+  title: string;
+  severity: "info" | "low" | "moderate" | "high" | "critical";
+  url: string;
+}
+
+// api.vulnerabilityStatus — a discriminated union, not a bare list,
+// because "confirmed zero advisories" (checked, empty array) and "never
+// checked" are different facts worth showing differently. npm-only
+// today; every other ecosystem always reports not_available. OSS-tier
+// and ungated — see docs/npm/README.md's advisory-quarantine section on
+// why raw advisory data and the enterprise-gated computed verdict
+// (GovernanceStatus) are kept deliberately separate.
+export interface VulnerabilityNotAvailable {
+  status: "not_available" | "not_checked";
+  reason: string;
+}
+
+export interface VulnerabilityChecked {
+  status: "checked";
+  checked_at: string;
+  advisories?: AdvisoryDetail[];
+}
+
+export type VulnerabilityStatus = VulnerabilityNotAvailable | VulnerabilityChecked;
 
 // api.reputationStatus — see the reputation verdict plan.
 // Deliberately not GovernanceStatus reused: Governance is a persisted,
@@ -388,7 +425,7 @@ export type ReputationStatus = ReputationNotAvailable | ReputationEvaluated;
 // caller without governance:read — see lookupArtifactHandler.
 export interface ArtifactDetail extends ArtifactSummary {
   checksums: Checksums;
-  vulnerabilities: NotAvailable;
+  vulnerabilities: VulnerabilityStatus;
   attestations: AttestationStatus;
   governance: GovernanceStatus;
   reputation?: ReputationStatus;
@@ -505,6 +542,37 @@ export interface GovernanceOverride {
   reason?: string;
   set_by?: string;
   set_at: string;
+}
+
+// api.securityAdvisoryRow — one row of the tenant-wide Security
+// advisories list. ecosystem is carried explicitly (not hardcoded to
+// "npm") even though npm is the only ecosystem with any data today.
+// decision is absent when the caller's organization isn't licensed for
+// advisory_quarantine (or the backend has no Blocklist checker
+// configured at all) — "not evaluated," never a silent "allow" — same
+// nil-field-when-unlicensed pattern ArtifactDetail.reputation already
+// uses.
+export interface SecurityAdvisoryRow {
+  ecosystem: string;
+  name: string;
+  version: string;
+  worst_severity: string;
+  advisory_count: number;
+  checked_at: string;
+  decision?: "allow" | "block" | "quarantine";
+}
+
+// enterprise/advisoryquarantine.verdictResponse — one tenant's computed
+// advisory-quarantine verdict, including which exact advisory ids
+// matched. Enterprise-only; see useAdvisoryQuarantineVerdicts.
+export interface AdvisoryQuarantineVerdict {
+  ecosystem: string;
+  name: string;
+  version: string;
+  decision: "allow" | "block" | "quarantine";
+  reasons?: string[];
+  matched_advisory_ids?: string[];
+  evaluated_at: string;
 }
 
 // The map[string]any settings bag tenants/orgs both use — see

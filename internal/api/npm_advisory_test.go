@@ -62,6 +62,12 @@ func (s *recordingAdvisoryStore) counts() (get, set int) {
 	return s.getCalls, s.setCalls
 }
 
+// ListForTenant isn't exercised by these tests — see
+// advisory/postgres/postgres_test.go for real coverage.
+func (s *recordingAdvisoryStore) ListForTenant(context.Context, string, advisory.TenantAdvisoryFilter) (advisory.TenantAdvisoryPage, error) {
+	return advisory.TenantAdvisoryPage{}, nil
+}
+
 // countingFetchBatch wraps a BatchFetchFunc, counting how many times it's
 // invoked — the upstream-call-counting fake tests use to assert cache
 // hits skip the upstream entirely.

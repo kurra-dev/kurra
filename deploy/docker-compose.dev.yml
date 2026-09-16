@@ -55,6 +55,7 @@ x-kurra-common-env: &kurra-common-env
 
 services:
   postgres:
+    profiles: ["oss", "enterprise"]
     image: postgres:16
     environment:
       POSTGRES_USER: kurra
@@ -77,6 +78,7 @@ services:
   # rustfs itself starts. Same pattern rustfs's own docker-compose-
   # simple.yml uses (see https://github.com/rustfs/rustfs).
   rustfs-init-perms:
+    profiles: ["oss", "enterprise"]
     image: alpine:3
     volumes:
       - kurra-rustfs-dev:/data
@@ -85,6 +87,7 @@ services:
     restart: "no"
 
   rustfs:
+    profiles: ["oss", "enterprise"]
     image: rustfs/rustfs:latest
     environment:
       RUSTFS_ACCESS_KEY: kurra
@@ -111,6 +114,7 @@ services:
   # itself defaults to in-process/Postgres — see Config.OCIAddr's
   # sibling doc comments); `make dev-valkey` starts it standalone.
   valkey:
+    profiles: ["enterprise"]
     image: valkey/valkey:8
     ports:
       - "6379:6379"
@@ -123,6 +127,7 @@ services:
   # One-shot: creates the dev bucket internal/storage/s3's tests and
   # local KURRA_S3_* config point at, then exits.
   rustfs-init:
+    profiles: ["oss", "enterprise"]
     image: amazon/aws-cli:2.36.44
     depends_on:
       rustfs:
@@ -151,6 +156,7 @@ services:
   # frontend with hot reload is `make frontend-dev` against this
   # container's :8080, not something this stack starts by default.
   kurra:
+    profiles: ["oss"]
     build:
       context: ..
       dockerfile: deploy/Dockerfile
@@ -264,6 +270,7 @@ services:
   # the compose service name — see cmd/devseed's devUpstreamHost doc
   # comment for why.
   registry:
+    profiles: ["oss", "enterprise"]
     image: registry:2
     ports:
       - "5001:5000"
@@ -282,6 +289,7 @@ services:
   # image: this is dev-only tooling, never shipped in deploy/Dockerfile's
   # production image.
   devseed:
+    profiles: ["oss", "enterprise"]
     image: golang:1.26
     working_dir: /src
     volumes:
@@ -304,6 +312,7 @@ services:
   # real backend (Uptrace, Tempo, Honeycomb, Datadog, ...) in staging/prod
   # works identically; this is just the zero-config option for local dev.
   jaeger:
+    profiles: ["oss", "enterprise"]
     image: jaegertracing/all-in-one:1.76.0
     ports:
       - "16686:16686" # UI

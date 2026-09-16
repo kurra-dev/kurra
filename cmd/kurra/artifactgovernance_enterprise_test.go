@@ -78,6 +78,9 @@ func TestCompositeBlocklistChecker_ManualOverrideWins(t *testing.T) {
 			if len(verdict.Reasons) != 1 || verdict.Reasons[0] != "manual decision" {
 				t.Fatalf("expected the override's reason to be surfaced, got %+v", verdict.Reasons)
 			}
+			if verdict.Source != policy.SourceManual {
+				t.Fatalf("Source = %q, want %q — a real override row exists to Clear", verdict.Source, policy.SourceManual)
+			}
 			if auto.called {
 				t.Fatalf("expected auto checker to never be consulted when a manual override is found")
 			}
@@ -100,6 +103,9 @@ func TestCompositeBlocklistChecker_NoOverrideFallsThroughToAuto(t *testing.T) {
 	if verdict.Decision != policy.Quarantine || len(verdict.Reasons) != 1 || verdict.Reasons[0] != "automated" {
 		t.Fatalf("expected auto checker's verdict to be returned unchanged, got %+v", verdict)
 	}
+	if verdict.Source != policy.SourceAutomated {
+		t.Fatalf("Source = %q, want %q — no override row exists to Clear", verdict.Source, policy.SourceAutomated)
+	}
 }
 
 func TestCompositeBlocklistChecker_NoOverrideNoAutoAllows(t *testing.T) {
@@ -112,6 +118,27 @@ func TestCompositeBlocklistChecker_NoOverrideNoAutoAllows(t *testing.T) {
 	}
 	if verdict.Decision != policy.Allow {
 		t.Fatalf("expected Allow with no override and no auto checker, got %v", verdict.Decision)
+	}
+	if verdict.Source != policy.SourceAllow {
+		t.Fatalf("Source = %q, want %q — nothing evaluated this at all", verdict.Source, policy.SourceAllow)
+	}
+}
+
+// TestCompositeBlocklistChecker_AutoErrorPropagates confirms an auto
+// checker's own error is returned as-is, with no partial/zero Verdict
+// carrying a misleading Source.
+func TestCompositeBlocklistChecker_AutoErrorPropagates(t *testing.T) {
+	wantErr := errors.New("advisory lookup exploded")
+	store := &fakeGovernanceStore{found: false}
+	auto := &spyAutoChecker{err: wantErr}
+	checker := &compositeBlocklistChecker{manualStore: store, auto: auto}
+
+	verdict, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("expected auto checker's error to propagate, got %v", err)
+	}
+	if verdict.Source != "" {
+		t.Fatalf("expected a zero-value Verdict on error, got Source %q", verdict.Source)
 	}
 }
 

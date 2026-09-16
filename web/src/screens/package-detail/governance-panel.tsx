@@ -86,14 +86,16 @@ export function GovernancePanel({
             </Button>
           </div>
         ) : (
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             {/* Isolated stays reversible/reviewable — Escalate turns a
                 pending quarantine into a permanent denylist once
                 review confirms it's bad. A denylisted artifact only
                 ever offers Clear (undoing a mistaken call), since
                 Block is already the permanent decision. See
                 screens/governance.tsx, the tenant-wide version of
-                this same pair of actions. */}
+                this same pair of actions. Escalate always creates a
+                real manual override, so it applies regardless of
+                Source. */}
             {a.governance.decision === "quarantine" && (
               <Button
                 variant="destructive"
@@ -104,18 +106,30 @@ export function GovernancePanel({
                 Escalate to denylist
               </Button>
             )}
-            <ConfirmDeleteDialog
-              trigger={
-                <Button variant="outline" size="sm">
-                  Clear override
-                </Button>
-              }
-              title="Clear governance override"
-              description={`This allows ${a.name} v${a.version} to be served again.`}
-              confirmLabel="Clear"
-              pending={clearingOverride}
-              onConfirm={onClearOverride}
-            />
+            {/* Clear only makes sense when a real override row exists to
+                clear — source "automated" means this decision came from
+                enterprise/advisoryquarantine's own computed verdict
+                (see the panel below), not a stored override, so there's
+                nothing here for Clear to act on. See governanceStatus's
+                doc. */}
+            {a.governance.source === "manual" ? (
+              <ConfirmDeleteDialog
+                trigger={
+                  <Button variant="outline" size="sm">
+                    Clear override
+                  </Button>
+                }
+                title="Clear governance override"
+                description={`This allows ${a.name} v${a.version} to be served again.`}
+                confirmLabel="Clear"
+                pending={clearingOverride}
+                onConfirm={onClearOverride}
+              />
+            ) : (
+              <span className="text-xs text-text-muted">
+                Automated decision — no manual override to clear.
+              </span>
+            )}
           </div>
         )}
       </EnterprisePanel>

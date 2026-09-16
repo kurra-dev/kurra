@@ -33,10 +33,31 @@ func (d Decision) String() string {
 	}
 }
 
+// SourceManual/SourceAutomated/SourceAllow are the three values
+// cache.BlocklistChecker's manual/automated composition sets on
+// Verdict.Source — see its doc. Not an enum other Evaluators are
+// expected to reuse; just the shared vocabulary for this one composition
+// point.
+const (
+	SourceManual    = "manual"
+	SourceAutomated = "automated"
+	SourceAllow     = "allow"
+)
+
 // Verdict is the result of evaluating a policy, including why.
 type Verdict struct {
 	Decision Decision
 	Reasons  []string
+	// Source is a free-text, caller-defined label for what produced this
+	// Verdict — e.g. cache.BlocklistChecker composing a manual override
+	// with an automated checker sets "manual"/"automated"/"allow" so a
+	// caller can tell "there's a real override row to clear" apart from
+	// "an automated system decided this" apart from "nothing evaluated
+	// this at all" (see internal/api's governanceStatus.Source and
+	// the security advisories UI design's open question 3). Optional;
+	// "" means the caller didn't set one — every Evaluator/Checker other
+	// than that composition leaves it unset.
+	Source string
 }
 
 // Evaluator decides what to do with an artifact given its scan findings.

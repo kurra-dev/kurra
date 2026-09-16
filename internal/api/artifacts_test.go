@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
@@ -372,6 +373,102 @@ func TestLookupArtifactHandler(t *testing.T) {
 		}
 		if body.Governance.Decision != "block" || len(body.Governance.Reasons) != 1 {
 			t.Fatalf("unexpected governance: %+v", body.Governance)
+		}
+	})
+
+	t.Run("reports not_checked for npm when nothing is cached yet", func(t *testing.T) {
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
+		store := newRecordingAdvisoryStore()
+		w := newRequest(Deps{Catalog: reader, Advisory: advisory.NewResolver(store, time.Hour, nil)},
+			"ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+
+		var body artifactDetail
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Vulnerabilities.Status != "not_checked" {
+			t.Fatalf("Vulnerabilities.Status = %q, want not_checked, got %+v", body.Vulnerabilities.Status, body.Vulnerabilities)
+		}
+	})
+
+	t.Run("reports a checked npm vulnerability list straight off the cached advisory row", func(t *testing.T) {
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
+		store := newRecordingAdvisoryStore()
+		checkedAt := time.Now().Truncate(time.Second)
+		if err := store.Set(context.Background(), advisory.EcosystemNPM, "left-pad", "1.3.0",
+			json.RawMessage(`[{"id":1234,"url":"https://example.test/1234","title":"Prototype pollution","severity":"high"}]`), checkedAt); err != nil {
+			t.Fatalf("seed advisory store: %v", err)
+		}
+		w := newRequest(Deps{Catalog: reader, Advisory: advisory.NewResolver(store, time.Hour, nil)},
+			"ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+
+		var body artifactDetail
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Vulnerabilities.Status != "checked" {
+			t.Fatalf("Vulnerabilities.Status = %q, want checked, got %+v", body.Vulnerabilities.Status, body.Vulnerabilities)
+		}
+		if len(body.Vulnerabilities.Advisories) != 1 {
+			t.Fatalf("Advisories = %+v, want exactly one entry", body.Vulnerabilities.Advisories)
+		}
+		got := body.Vulnerabilities.Advisories[0]
+		if got.ID != "1234" || got.Severity != "high" || got.Title != "Prototype pollution" || got.URL != "https://example.test/1234" {
+			t.Fatalf("advisory detail = %+v, want the seeded fields verbatim", got)
+		}
+		if body.Vulnerabilities.CheckedAt == nil || !body.Vulnerabilities.CheckedAt.Equal(checkedAt) {
+			t.Fatalf("CheckedAt = %v, want %v", body.Vulnerabilities.CheckedAt, checkedAt)
+		}
+	})
+
+	// Regression test for a real bug: npm never sets registry.Artifact.
+	// Version on the wire, so a real cached row's catalog.Record.Version
+	// is "" — confirmed live against a real dev-db (a cached "morgan"
+	// row's version column was empty even though npm_advisory_cache had
+	// a real "1.11.0" row for it), which made every real npm lookup
+	// silently miss (advisory.Store.Get(ctx, "npm", name, "") never
+	// matches). The real version has to come from Path.
+	t.Run("recovers npm's real version from Path when catalog.Record.Version is empty", func(t *testing.T) {
+		versionlessRec := catalog.Record{
+			Ecosystem: "npm", Name: "morgan", Version: "", Path: "morgan-1.11.0.tgz",
+			SizeBytes: 1024, SHA256: "sha256hex", SHA1: "sha1hex", SRI: "sha512-sri",
+		}
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/morgan//morgan-1.11.0.tgz": versionlessRec}}
+		store := newRecordingAdvisoryStore()
+		if err := store.Set(context.Background(), advisory.EcosystemNPM, "morgan", "1.11.0",
+			json.RawMessage(`[{"id":1,"url":"https://example.test/1","title":"known issue","severity":"high"}]`), time.Now()); err != nil {
+			t.Fatalf("seed advisory store: %v", err)
+		}
+		w := newRequest(Deps{Catalog: reader, Advisory: advisory.NewResolver(store, time.Hour, nil)},
+			"ecosystem=npm&name=morgan&path=morgan-1.11.0.tgz")
+
+		var body artifactDetail
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Vulnerabilities.Status != "checked" {
+			t.Fatalf("Vulnerabilities.Status = %q, want checked (version recovered from Path), got %+v", body.Vulnerabilities.Status, body.Vulnerabilities)
+		}
+		if len(body.Vulnerabilities.Advisories) != 1 {
+			t.Fatalf("Advisories = %+v, want exactly one entry", body.Vulnerabilities.Advisories)
+		}
+	})
+
+	t.Run("stays not_available for a non-npm ecosystem even with Advisory configured", func(t *testing.T) {
+		nugetRec := catalog.Record{Ecosystem: "nuget", Name: "Newtonsoft.Json", Version: "13.0.1", Path: "newtonsoft.json.13.0.1.nupkg"}
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{
+			"nuget/Newtonsoft.Json/13.0.1/newtonsoft.json.13.0.1.nupkg": nugetRec,
+		}}
+		store := newRecordingAdvisoryStore()
+		w := newRequest(Deps{Catalog: reader, Advisory: advisory.NewResolver(store, time.Hour, nil)},
+			"ecosystem=nuget&name=Newtonsoft.Json&version=13.0.1&path=newtonsoft.json.13.0.1.nupkg")
+
+		var body artifactDetail
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Vulnerabilities.Status != "not_available" {
+			t.Fatalf("Vulnerabilities.Status = %q, want not_available for a non-npm ecosystem, got %+v", body.Vulnerabilities.Status, body.Vulnerabilities)
 		}
 	})
 

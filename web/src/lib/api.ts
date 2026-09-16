@@ -11,6 +11,7 @@
 // either, but the web console only ever authenticates via the session
 // cookie, never a token.
 import type {
+  AdvisoryQuarantineVerdict,
   ArtifactDetail,
   ArtifactDownload,
   ArtifactSummary,
@@ -37,6 +38,7 @@ import type {
   RoleRecord,
   SBOMDownload,
   SBOMStatus,
+  SecurityAdvisoryRow,
   SettingsMap,
   SSOConnection,
   SSOProtocol,
@@ -549,6 +551,35 @@ export const api = {
       request<{ data: GovernanceOverride[] }>(
         "GET",
         `/api/v1/tenants/${tenantID}/artifacts/governance`,
+      ).then(unwrap),
+
+    // Tenant-wide "Security advisories" list (internal/api/security_advisories.go)
+    // — OSS-tier and ungated, cursor-paginated like artifacts above.
+    // decision on each row is only ever populated for a licensed org.
+    securityAdvisories: (
+      tenantID: string,
+      params: { ecosystem?: string; min_severity?: string; cursor?: string; limit?: number },
+    ) => {
+      const q = new URLSearchParams();
+      for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== "") q.set(key, String(value));
+      }
+      const qs = q.toString();
+      return request<{ data: SecurityAdvisoryRow[]; meta: ListArtifactsMeta }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/security/advisories${qs ? `?${qs}` : ""}`,
+      );
+    },
+
+    // Enterprise-only — every automatic advisory-quarantine verdict this
+    // tenant has ever computed, including allow rows (see
+    // enterprise/advisoryquarantine/routes.go). Called unconditionally,
+    // only ever reached on a licensed enterprise build — same posture as
+    // organizations.memberships above.
+    listAdvisoryQuarantineVerdicts: (tenantID: string) =>
+      request<{ data: AdvisoryQuarantineVerdict[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/security/advisory-quarantine`,
       ).then(unwrap),
   },
 

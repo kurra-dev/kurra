@@ -22,7 +22,7 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { LocalDateTime } from "@/components/local-time";
-import { ChecksumRow } from "./cells";
+import { ChecksumRow, VulnerabilitiesCard } from "./cells";
 import { displayPath, helmChartContentLabel } from "./format";
 
 // OCISection is PackageDetail's docker/helm-shaped view — a container/
@@ -416,7 +416,7 @@ export function OCISection({
           <>
             <Card>
               <CardTitle className="mb-3">Vulnerabilities</CardTitle>
-              <NotAvailableBanner reason={a.vulnerabilities.reason} />
+              <VulnerabilitiesCard vulnerabilities={a.vulnerabilities} />
             </Card>
             <Card>
               <CardTitle className="mb-3">Attestations</CardTitle>

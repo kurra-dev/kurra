@@ -1181,7 +1181,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. One row per (ecosystem, name), not per version — see version_count. Cursor-paginated — see contributing/api.md §9.",
+                "description": "Requires RoleReadOnly on tenant_id. One row per (ecosystem, name), not per version — see version_count. Cursor-paginated.",
                 "tags": [
                     "admin"
                 ],
@@ -1505,12 +1505,12 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. decision is \"block\" (denylist — permanent deny) or \"quarantine\" (isolate — deny pending review); re-setting an existing override replaces it.",
+                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. decision is \"block\" (denylist — permanent deny), \"quarantine\" (isolate — deny pending review), or \"allow\" (explicitly allow, overriding any automated quarantine); re-setting an existing override replaces it.",
                 "tags": [
                     "admin",
                     "enterprise"
                 ],
-                "summary": "Denylist or isolate an artifact",
+                "summary": "Denylist, isolate, or allow an artifact",
                 "parameters": [
                     {
                         "type": "string",
@@ -1699,7 +1699,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's version selector — most-recently-cached first. Cursor-paginated — see contributing/api.md §9.",
+                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's version selector — most-recently-cached first. Cursor-paginated. Accepts the same platform/path/sha/size/downloads/cached/accessed qualifiers as the package list endpoint (see its packageQueryFilter), narrowing which of this one package's versions come back.",
                 "tags": [
                     "admin"
                 ],
@@ -3187,6 +3187,124 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/security/advisories": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id — same governance:read permission GET .../security/advisory-quarantine already uses (same \"why is this artifact flagged\" admin persona). Every (ecosystem, name, version) this tenant currently has cached that also has 1+ advisory on file — raw advisory data, ungated by license. decision is only populated for an organization licensed for advisory_quarantine.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List this tenant's cached packages with known advisories",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by ecosystem (today, only \\",
+                        "name": "ecosystem",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Minimum severity floor: info|low|moderate|high|critical",
+                        "name": "min_severity",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a previous page's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/internal_api.securityAdvisoryRow"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.listArtifactsMeta"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/security/advisory-quarantine": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. Every (ecosystem, name, version) this tenant has evaluated advisories for, including policy.Allow rows — see Verdict's doc.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "List a tenant's automatic advisory-quarantine verdicts",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/enterprise_advisoryquarantine.verdictResponse"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/sessions": {
             "post": {
                 "security": [
@@ -4520,6 +4638,59 @@
                     }
                 }
             },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Serves npm audit's two bulk-advisory endpoints through the shared,\nnon-tenant-scoped advisory cache (see docs/npm/README.md) whenever this\ntenant is on the shared default upstream; a tenant with their own\nnpm_upstream_url configured always live-proxies straight to it instead,\nuncached, status and body relayed as upstream sent them.",
+                "tags": [
+                    "npm"
+                ],
+                "summary": "npm security-advisory protocol",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "-/npm/v1/security/advisories/bulk or -/npm/v1/security/audits/quick",
+                        "name": "pkg",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "advisory/audit response — cache-composed or relayed verbatim",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "missing/invalid token",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown subpath",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "413": {
+                        "description": "body too large",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "upstream unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
             "delete": {
                 "security": [
                     {
@@ -5717,6 +5888,38 @@
         }
     },
     "definitions": {
+        "enterprise_advisoryquarantine.verdictResponse": {
+            "type": "object",
+            "properties": {
+                "decision": {
+                    "type": "string"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "evaluated_at": {
+                    "type": "string"
+                },
+                "matched_advisory_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "reasons": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
         "enterprise_artifactgovernance.overrideResponse": {
             "type": "object",
             "properties": {
@@ -6377,6 +6580,23 @@
                 }
             }
         },
+        "internal_api.advisoryDetail": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "severity": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_api.artifactDetail": {
             "type": "object",
             "properties": {
@@ -6412,7 +6632,7 @@
                     "type": "string"
                 },
                 "reputation": {
-                    "description": "Reputation is nil (omitted entirely, not merely empty) for a\ncaller without PermissionGovernanceRead — see lookupArtifactHandler\nand the reputation verdict plan's\nDecision 6. Unlike Governance, this field is gated: it discloses\neven more security-detector detail than Governance already does,\nand Governance's own ungated exposure to every artifacts:read\ncaller is a known, separate, pre-existing gap this field does not\nrepeat.",
+                    "description": "Reputation is nil (omitted entirely, not merely empty) for a\ncaller without PermissionGovernanceRead\nUnlike Governance, this field is gated: it discloses\neven more security-detector detail than Governance already does,\nand Governance's own ungated exposure to every artifacts:read\ncaller is a known, separate, pre-existing gap this field does not\nrepeat.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/internal_api.reputationStatus"
@@ -6426,7 +6646,7 @@
                     "type": "string"
                 },
                 "vulnerabilities": {
-                    "$ref": "#/definitions/internal_api.notAvailable"
+                    "$ref": "#/definitions/internal_api.vulnerabilityStatus"
                 }
             }
         },
@@ -6619,6 +6839,9 @@
                 "advanced_rbac": {
                     "type": "boolean"
                 },
+                "advisory_quarantine": {
+                    "type": "boolean"
+                },
                 "artifact_governance": {
                     "type": "boolean"
                 },
@@ -6653,6 +6876,9 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "source": {
+                    "type": "string"
                 }
             }
         },
@@ -6728,17 +6954,6 @@
                     "type": "string"
                 },
                 "slug": {
-                    "type": "string"
-                }
-            }
-        },
-        "internal_api.notAvailable": {
-            "type": "object",
-            "properties": {
-                "reason": {
-                    "type": "string"
-                },
-                "status": {
                     "type": "string"
                 }
             }
@@ -6928,6 +7143,34 @@
                 }
             }
         },
+        "internal_api.securityAdvisoryRow": {
+            "type": "object",
+            "properties": {
+                "advisory_count": {
+                    "type": "integer"
+                },
+                "checked_at": {
+                    "description": "CheckedAt is a plain time.Time, not a pointer — always set\n(ListForTenant only ever returns rows that were actually checked),\nunlike vulnerabilityStatus.CheckedAt's optional pointer.",
+                    "type": "string"
+                },
+                "decision": {
+                    "description": "Decision is nil when the caller's organization isn't licensed for\nadvisory_quarantine (or Deps.Blocklist itself isn't configured) —\n\"not evaluated,\" distinct from an explicit \"allow\" — never a\nsilent allow. Set from the same Deps.Blocklist.Check verdict\nartifactDetail.Governance already reflects for this exact\n(ecosystem, name, version), so a manual override still wins here\ntoo. See listSecurityAdvisoriesHandler.",
+                    "type": "string"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                },
+                "worst_severity": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_api.sessionResponse": {
             "type": "object",
             "properties": {
@@ -7023,6 +7266,27 @@
             "type": "object",
             "properties": {
                 "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.vulnerabilityStatus": {
+            "type": "object",
+            "properties": {
+                "advisories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_api.advisoryDetail"
+                    }
+                },
+                "checked_at": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "\"not_available\" | \"not_checked\" | \"checked\"",
                     "type": "string"
                 }
             }

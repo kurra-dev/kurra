@@ -10,6 +10,7 @@ import (
 
 	"github.com/kurra-dev/kurra/enterprise/artifactgovernance"
 	artifactgovernancepg "github.com/kurra-dev/kurra/enterprise/artifactgovernance/postgres"
+	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
@@ -60,6 +61,20 @@ type compositeBlocklistChecker struct {
 }
 
 func (c *compositeBlocklistChecker) Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error) {
+	// npm never sets art.Version on the wire (registry.Artifact.Version's
+	// own doc) — recovering it from Path here is required before
+	// GetOverride's exact-version match has anything real to compare
+	// against; without this, a version-scoped override (as opposed to a
+	// whole-package one) could never match a real fetch and would be
+	// silently inert. Mirrors what
+	// enterprise/advisoryquarantine.Checker.Check already does for the
+	// automated side of this same composition.
+	if art.Ecosystem == advisory.EcosystemNPM {
+		if v, ok := advisory.VersionFromNPMTarballPath(art.Name, art.Path); ok {
+			art.Version = v
+		}
+	}
+
 	override, found, err := c.manualStore.GetOverride(ctx, principal.TenantID, art)
 	if err != nil {
 		return policy.Verdict{}, err
@@ -69,13 +84,18 @@ func (c *compositeBlocklistChecker) Check(ctx context.Context, principal auth.Pr
 		if override.Reason != "" {
 			reasons = []string{override.Reason}
 		}
-		return policy.Verdict{Decision: override.Decision, Reasons: reasons}, nil
+		return policy.Verdict{Decision: override.Decision, Reasons: reasons, Source: policy.SourceManual}, nil
 	}
 
 	if c.auto == nil {
-		return policy.Verdict{Decision: policy.Allow}, nil
+		return policy.Verdict{Decision: policy.Allow, Source: policy.SourceAllow}, nil
 	}
-	return c.auto.Check(ctx, principal, art)
+	verdict, err := c.auto.Check(ctx, principal, art)
+	if err != nil {
+		return policy.Verdict{}, err
+	}
+	verdict.Source = policy.SourceAutomated
+	return verdict, nil
 }
 
 var _ cache.BlocklistChecker = (*compositeBlocklistChecker)(nil)

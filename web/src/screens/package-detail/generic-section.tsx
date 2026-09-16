@@ -3,7 +3,7 @@ import { formatBytes } from "@/lib/utils";
 import { Card, CardTitle } from "@/components/ui/card";
 import { NotAvailableBanner } from "@/components/not-available-banner";
 import { LocalDateTime } from "@/components/local-time";
-import { ChecksumRow, type FileDetailsQuery } from "./cells";
+import { ChecksumRow, VulnerabilitiesCard, type FileDetailsQuery } from "./cells";
 import { displayPath } from "./format";
 import { PyPIFilesTable, type PyPIRow } from "./file-tables";
 
@@ -90,7 +90,7 @@ export function GenericSection({
           <>
             <Card>
               <CardTitle className="mb-3">Vulnerabilities</CardTitle>
-              <NotAvailableBanner reason={a.vulnerabilities.reason} />
+              <VulnerabilitiesCard vulnerabilities={a.vulnerabilities} />
             </Card>
             <Card>
               <CardTitle className="mb-3">Attestations</CardTitle>

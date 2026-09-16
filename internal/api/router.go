@@ -630,6 +630,16 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/artifacts/lookup", RequireAdminPermission(rbac.PermissionArtifactsRead), lookupArtifactHandler(deps))
 	tenants.GET("/artifacts/download", RequireAdminPermission(rbac.PermissionArtifactsRead), downloadArtifactHandler(deps))
 
+	// Tenant-wide "Security advisories" list — see
+	// internal/api/security_advisories.go. Same governance:read
+	// permission GET .../security/advisory-quarantine (registered via
+	// enterprise/advisoryquarantine's own ExtendRoutes) already uses:
+	// this is the same "why is this artifact flagged" admin persona, and
+	// unlike that enterprise-only route, this one is OSS-tier and
+	// ungated — raw advisory data has no kurra-side judgment or per-
+	// tenant cost to compute.
+	tenants.GET("/security/advisories", RequireAdminPermission(rbac.PermissionGovernanceRead), listSecurityAdvisoriesHandler(deps))
+
 	// OCI-specific tag/layer structure — see internal/api/oci_images.go
 	// and internal/ociimage. /oci-images/tags backs the package detail
 	// page's Version selector for docker/helm repos (a tag, not a raw

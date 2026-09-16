@@ -63,6 +63,20 @@ export const REPUTATION_BADGE_VARIANT = {
   quarantine: "outline",
 } as const;
 
+// npm's own five-tier advisory severity vocabulary, mapped onto Badge's
+// four variants (no dedicated "warning" variant exists) — critical/high
+// read as dangerous, moderate as worth a second look (outline), low/info
+// as the least alarming (default). Used by both the Vulnerabilities
+// card and the Security advisories screen's worst-severity column, so
+// the same advisory always reads the same color everywhere.
+export const SEVERITY_BADGE_VARIANT = {
+  critical: "danger",
+  high: "danger",
+  moderate: "outline",
+  low: "default",
+  info: "default",
+} as const;
+
 // selectionKey/parseSelectionKey pack a version+path pair into the single
 // string value Radix's Select needs — version alone isn't a unique row
 // identity. Terraform's adapter is the sharpest example of why: its

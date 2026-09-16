@@ -20,6 +20,7 @@ import {
   useSetGovernanceOverride,
   useClearGovernanceOverride,
 } from "@/lib/queries/governance";
+import { useAdvisoryQuarantineVerdicts } from "@/lib/queries/advisories";
 import { useEntitlements } from "@/lib/queries/org";
 import type { GovernanceDecision } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
@@ -37,6 +38,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { GroupingGapBanner, HelmMechanicsBanner } from "./banners";
+import { AdvisoryQuarantinePanel } from "./advisory-quarantine-panel";
 import { GenericSection } from "./generic-section";
 import { GovernancePanel } from "./governance-panel";
 import { MultiFileSection } from "./multi-file-section";
@@ -349,6 +351,17 @@ export function PackageDetail({
   const entitlements = useEntitlements(me.organization.id);
   const setOverride = useSetGovernanceOverride(me.tenant.id);
   const clearOverride = useClearGovernanceOverride(me.tenant.id);
+  // advisoryquarantine only ever has an opinion at npm's version-specific
+  // grain (advisoryquarantine.Checker.Check's doc) — no point fetching
+  // this tenant's whole verdict list for any other ecosystem's detail
+  // page. The route itself only exists on an enterprise build; on OSS
+  // this 404s harmlessly, same posture as every other enterprise-only
+  // fetch in this file.
+  const isNpm = params.ecosystem === "npm";
+  const advisoryVerdicts = useAdvisoryQuarantineVerdicts(me.tenant.id, isNpm);
+  const advisoryVerdict = advisoryVerdicts.data?.find(
+    (v) => v.name === params.name && v.version === selected?.version,
+  );
   const [reason, setReason] = useState("");
   const downloadArtifact = useDownloadArtifact(me.tenant.id);
 
@@ -751,6 +764,20 @@ export function PackageDetail({
         <ReputationPanel
           reputation={a.reputation}
           unlocked={entitlements.data?.typosquat_detection}
+          entitlementsLoading={entitlements.isLoading}
+        />
+      )}
+
+      {/* npm-only — see advisoryVerdicts' doc above. Rendered whenever
+          the artifact resolved at all, regardless of decision, so an
+          "allow" verdict is still visible (not just quarantine/block) —
+          same "show the real state, don't hide a clean answer" posture
+          as the Vulnerabilities card's own "no known advisories" state. */}
+      {a && isNpm && (
+        <AdvisoryQuarantinePanel
+          artifact={a}
+          verdict={advisoryVerdict}
+          unlocked={entitlements.data?.advisory_quarantine}
           entitlementsLoading={entitlements.isLoading}
         />
       )}

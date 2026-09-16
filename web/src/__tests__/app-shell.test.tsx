@@ -35,7 +35,7 @@ describe("AppShell nav", () => {
     vi.unstubAllGlobals();
   });
 
-  it("hides Governance, Org settings, and Tenants for a principal with none of those permissions", () => {
+  it("hides Governance, Security advisories, Org settings, and Tenants for a principal with none of those permissions", () => {
     stubMatchMedia();
 
     renderWithProviders(<AppShell>content</AppShell>, {
@@ -43,6 +43,7 @@ describe("AppShell nav", () => {
     });
 
     expect(screen.queryByText("Governance")).not.toBeInTheDocument();
+    expect(screen.queryByText("Security advisories")).not.toBeInTheDocument();
     expect(screen.queryByText("Org settings")).not.toBeInTheDocument();
     expect(screen.queryByText("Tenants")).not.toBeInTheDocument();
   });
@@ -58,7 +59,7 @@ describe("AppShell nav", () => {
     expect(screen.queryByText("Org settings")).not.toBeInTheDocument();
   });
 
-  it("shows Governance for governance:read alone — covers auditor, which the old role-name check excluded", () => {
+  it("shows Governance and Security advisories for governance:read alone — covers auditor, which the old role-name check excluded", () => {
     stubMatchMedia();
 
     renderWithProviders(<AppShell>content</AppShell>, {
@@ -66,6 +67,7 @@ describe("AppShell nav", () => {
     });
 
     expect(screen.getByText("Governance")).toBeInTheDocument();
+    expect(screen.getByText("Security advisories")).toBeInTheDocument();
     expect(screen.queryByText("Org settings")).not.toBeInTheDocument();
   });
 
@@ -84,12 +86,13 @@ describe("AppShell nav", () => {
     expect(screen.queryByText("Governance")).not.toBeInTheDocument();
   });
 
-  it("shows all three for a principal with every permission (e.g. admin)", () => {
+  it("shows all four for a principal with every permission (e.g. admin)", () => {
     stubMatchMedia();
 
     renderWithProviders(<AppShell>content</AppShell>, { me: mockMe });
 
     expect(screen.getByText("Governance")).toBeInTheDocument();
+    expect(screen.getByText("Security advisories")).toBeInTheDocument();
     expect(screen.getByText("Org settings")).toBeInTheDocument();
     expect(screen.getByText("Tenants")).toBeInTheDocument();
   });

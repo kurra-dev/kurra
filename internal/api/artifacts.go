@@ -24,12 +24,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// notAvailableVulnerabilities/notAvailableAttestations are this file's
-// fixed placeholder values — see the package doc comment above.
-var (
-	notAvailableVulnerabilities = notAvailable{Status: "not_available", Reason: "no scanner configured"}
-	notAvailableAttestations    = notAvailable{Status: "not_available", Reason: "no attestation backend configured"}
-)
+// notAvailableAttestations is this file's fixed placeholder value for
+// every ecosystem attestationStatus has no real verification backend
+// for — see the package doc comment above.
+var notAvailableAttestations = notAvailable{Status: "not_available", Reason: "no attestation backend configured"}
 
 type notAvailable struct {
 	Status string `json:"status"`
@@ -53,7 +51,9 @@ type signingKey struct {
 // status/reason, plus, once a real verification backend has actually
 // checked a signature (currently only Terraform provider archives — see
 // terraformAttestationStatus), the signing key that verification trusted.
-// Vulnerabilities has no such backend yet, so it stays plain notAvailable.
+// Vulnerabilities has its own real backend now (npm only — see
+// vulnerability_status.go) with its own richer union, so it no longer
+// shares this notAvailable-embedding shape.
 type attestationStatus struct {
 	notAvailable
 	SigningKey *signingKey `json:"signing_key,omitempty"`
@@ -69,9 +69,17 @@ type checksums struct {
 // set_by/set_at — cache.BlocklistChecker.Check only returns a Verdict,
 // not the enterprise override row itself, and that's enough for "is this
 // artifact currently servable, and why."
+//
+// Source distinguishes "manual" (a real artifactgovernance override row
+// exists — Clear/Escalate act on something) from "automated" (an
+// automated checker like enterprise/advisoryquarantine decided this, no
+// override row to clear) from "allow" (no override, no automated
+// checker either — bare Allow). Empty only when deps.Blocklist itself is
+// nil (an OSS build) — see lookupArtifactHandler.
 type governanceStatus struct {
 	Decision string   `json:"decision"`
 	Reasons  []string `json:"reasons,omitempty"`
+	Source   string   `json:"source,omitempty"`
 }
 
 type artifactSummary struct {
@@ -92,10 +100,10 @@ type artifactSummary struct {
 
 type artifactDetail struct {
 	artifactSummary
-	Checksums       checksums         `json:"checksums"`
-	Vulnerabilities notAvailable      `json:"vulnerabilities"`
-	Attestations    attestationStatus `json:"attestations"`
-	Governance      governanceStatus  `json:"governance"`
+	Checksums       checksums           `json:"checksums"`
+	Vulnerabilities vulnerabilityStatus `json:"vulnerabilities"`
+	Attestations    attestationStatus   `json:"attestations"`
+	Governance      governanceStatus    `json:"governance"`
 	// Reputation is nil (omitted entirely, not merely empty) for a
 	// caller without PermissionGovernanceRead
 	// Unlike Governance, this field is gated: it discloses
@@ -420,7 +428,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		detail := artifactDetail{
 			artifactSummary: recordToSummary(rec),
 			Checksums:       checksums{SHA256: rec.SHA256, SHA1: rec.SHA1, SRI: rec.SRI},
-			Vulnerabilities: notAvailableVulnerabilities,
+			Vulnerabilities: vulnerabilitiesForDetail(ctx, deps, ecosystem, name, rec.Version, rec.Path),
 			Attestations:    terraformAttestationStatus(ctx, deps, tenantID, ecosystem, name, version, rec.Platform),
 			Governance:      governanceStatus{Decision: policy.Allow.String()},
 		}
@@ -431,7 +439,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 				WriteInternalError(c, err, "governance check")
 				return
 			}
-			detail.Governance = governanceStatus{Decision: verdict.Decision.String(), Reasons: verdict.Reasons}
+			detail.Governance = governanceStatus{Decision: verdict.Decision.String(), Reasons: verdict.Reasons, Source: verdict.Source}
 		}
 
 		// Reputation is gated behind the same permission Governance

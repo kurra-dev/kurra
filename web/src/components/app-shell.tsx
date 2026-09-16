@@ -127,6 +127,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             Governance
           </Link>
         )}
+        {/* Same governance:read gate as Governance above — same "why is
+            this artifact flagged" admin persona, and the backing route
+            (GET .../security/advisories) uses the same permission. */}
+        {me.permissions.includes("governance:read") && (
+          <Link
+            to="/security"
+            onClick={() => setNavOpen(false)}
+            className={navLinkClass}
+            activeProps={{ className: navLinkActiveClass }}
+          >
+            Security advisories
+          </Link>
+        )}
         {/* org_memberships:write is the org-level permission only
             "admin" carries among the five system roles today — same
             visibility as the old me.role === "admin" check for every

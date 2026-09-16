@@ -3,6 +3,7 @@
   "private": true,
   "description": "Manual cache-validation fixture — not a real package.",
   "dependencies": {
-    "left-pad": "1.3.0"
+    "multer": "2.2.0",
+    "morgan": "1.11.0"
   }
 }

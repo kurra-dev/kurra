@@ -4,9 +4,10 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { NotAvailableBanner } from "@/components/not-available-banner";
 import { LocalDate, LocalDateTime } from "@/components/local-time";
-import type { ArtifactDetail, ArtifactSummary, SigningKey } from "@/lib/types";
-import { lastPathSegment, truncateHash } from "./format";
+import type { ArtifactDetail, ArtifactSummary, SigningKey, VulnerabilityStatus } from "@/lib/types";
+import { lastPathSegment, truncateHash, SEVERITY_BADGE_VARIANT } from "./format";
 
 export function ChecksumRow({ label, value }: { label: string; value: string }) {
   return (
@@ -30,6 +31,62 @@ export function ChecksumRow({ label, value }: { label: string; value: string }) 
       >
         <Copy />
       </Button>
+    </div>
+  );
+}
+
+// VulnerabilitiesCard renders artifactDetail.vulnerabilities — shared by
+// generic-section.tsx and oci-section.tsx's own Vulnerabilities card
+// rather than duplicated, even though only npm ever reaches "checked"
+// today (every other ecosystem, docker/helm included, always sees
+// not_available/not_checked — see vulnerabilitiesForDetail's doc). Each
+// advisory row carries a stable id anchor (#advisory-<id>) so the
+// package-detail auto-quarantine panel can link straight to the matched
+// advisory instead of re-fetching the same data.
+export function VulnerabilitiesCard({ vulnerabilities: v }: { vulnerabilities: VulnerabilityStatus }) {
+  if (v.status !== "checked") {
+    return <NotAvailableBanner reason={v.reason} />;
+  }
+  const advisories = v.advisories ?? [];
+  if (advisories.length === 0) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm text-text-muted">
+        <Badge variant="success">Clean</Badge>
+        <span>
+          No known advisories as of <LocalDateTime iso={v.checked_at} />.
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      {advisories.map((a) => (
+        <div
+          key={a.id}
+          id={`advisory-${a.id}`}
+          className="flex items-start justify-between gap-3 rounded-[var(--radius)] border border-border-strong bg-surface-alt px-3 py-2 text-sm"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Badge variant={SEVERITY_BADGE_VARIANT[a.severity]}>{a.severity}</Badge>
+              <span className="font-medium">{a.title}</span>
+            </div>
+          </div>
+          {a.url && (
+            <a
+              href={a.url}
+              target="_blank"
+              rel="noreferrer"
+              className="shrink-0 text-xs text-accent hover:underline"
+            >
+              Details
+            </a>
+          )}
+        </div>
+      ))}
+      <p className="text-xs text-text-muted">
+        Checked <LocalDateTime iso={v.checked_at} />.
+      </p>
     </div>
   );
 }

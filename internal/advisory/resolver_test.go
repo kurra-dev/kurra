@@ -39,6 +39,12 @@ func (s *fakeStore) Set(_ context.Context, ecosystem, name, version string, advi
 	return nil
 }
 
+// ListForTenant isn't exercised by Resolver's own tests — see
+// postgres_test.go for real coverage of this method.
+func (s *fakeStore) ListForTenant(context.Context, string, advisory.TenantAdvisoryFilter) (advisory.TenantAdvisoryPage, error) {
+	return advisory.TenantAdvisoryPage{}, nil
+}
+
 // countingFetch wraps a fetch function, counting calls and recording the
 // pairs each call received.
 type countingFetch struct {

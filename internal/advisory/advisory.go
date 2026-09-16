@@ -48,6 +48,41 @@ type Entry struct {
 	CheckedAt time.Time
 }
 
+// TenantAdvisoryFilter narrows Store.ListForTenant's results. Cursor/
+// Limit are the same keyset-pagination convention as
+// catalog.DistinctVersionFilter; Limit <= 0 means the implementation's
+// own default page size.
+type TenantAdvisoryFilter struct {
+	// Ecosystem, when set, narrows to one ecosystem — "" matches every
+	// ecosystem this package has ever cached (today, only EcosystemNPM
+	// has any data at all, but this filter and TenantAdvisoryRow both
+	// stay ecosystem-agnostic rather than hardcoding "npm").
+	Ecosystem string
+	// MinSeverity, when set, keeps only rows with at least one advisory
+	// ranked at or above this npm severity string ("info" | "low" |
+	// "moderate" | "high" | "critical") — see SeveritiesAtLeast.
+	MinSeverity string
+	Cursor      string
+	Limit       int
+}
+
+// TenantAdvisoryRow is one Store.ListForTenant result: one (ecosystem,
+// name, version) a tenant currently has cached that also has 1+ advisory
+// on file.
+type TenantAdvisoryRow struct {
+	Ecosystem string
+	Name      string
+	Version   string
+	Entry     Entry
+}
+
+// TenantAdvisoryPage is one page of Store.ListForTenant's results.
+type TenantAdvisoryPage struct {
+	Rows       []TenantAdvisoryRow
+	NextCursor string
+	HasMore    bool
+}
+
 // Store is the cache's persistence boundary — see the postgres
 // subpackage for the implementation against npm_advisory_cache.
 type Store interface {
@@ -60,6 +95,16 @@ type Store interface {
 	// ones that came back with zero advisories (see Entry.Advisories'
 	// doc on why an empty result is still worth writing).
 	Set(ctx context.Context, ecosystem, name, version string, advisories json.RawMessage, checkedAt time.Time) error
+	// ListForTenant keyset-paginates every (ecosystem, name, version)
+	// tenantID currently has cached (per the catalog package's
+	// cached_artifacts) that also has 1+ advisory cached here — the
+	// tenant-wide "Security advisories" list's whole backing read. This
+	// reaches into catalog's schema directly rather than the reverse:
+	// advisory data is the entity being listed, catalog membership is
+	// just the tenant-scoping filter, same direction
+	// catalog.Reader.ListTenantsForVersion already reaches from catalog
+	// outward. See the security advisories UI design, open question 1.
+	ListForTenant(ctx context.Context, tenantID string, filter TenantAdvisoryFilter) (TenantAdvisoryPage, error)
 }
 
 // NameVersion is one (package name, version) pair — Resolver's whole
