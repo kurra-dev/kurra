@@ -59,7 +59,7 @@ func newSBOMExtension(
 		Gateway:   gateway,
 	})
 
-	client, err := jobqueue.New(jobqueuePool, workers, logger, &sbom.ErrorHandler{Store: store})
+	client, err := jobqueue.New(jobqueuePool, workers, nil, logger, &sbom.ErrorHandler{Store: store})
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("build sbom job queue client: %w", err)
 	}

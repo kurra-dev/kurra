@@ -17,6 +17,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -104,6 +105,16 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 // enqueues/inspects jobs and never runs any — e.g. wiring up riverui with
 // no job kinds registered yet.
 //
+// extraQueues registers additional named queues beyond river.QueueDefault
+// (which is always configured, as before — a caller can't override or
+// remove it, only add to it). nil/empty is exactly this function's
+// original behavior. A caller whose job kind shouldn't share
+// QueueDefault's worker pool — e.g. enterprise/osvingest's bulk archive
+// ingestion, which could otherwise starve latency-sensitive jobs like
+// enterprise/sbom's sbom.generate — passes its own river.QueueConfig
+// here rather than letting Insert implicitly land on "default". Merged
+// into, not replacing, the default queue entry.
+//
 // errorHandler is optional (nil is fine — River's own default retry
 // behavior applies with nothing else invoked on error/panic). A job kind
 // that needs to distinguish a terminal failure from an in-progress retry
@@ -123,14 +134,17 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 // enterprise/sbom's Start call (cmd/kurra/sbom_enterprise.go) actually
 // exercises, unlike this package's own client-with-Workers test, which
 // only Inserts.
-func New(pool *pgxpool.Pool, workers *river.Workers, logger *slog.Logger, errorHandler river.ErrorHandler) (*river.Client[pgx.Tx], error) {
+func New(pool *pgxpool.Pool, workers *river.Workers, extraQueues map[string]river.QueueConfig, logger *slog.Logger, errorHandler river.ErrorHandler) (*river.Client[pgx.Tx], error) {
+	queues := map[string]river.QueueConfig{
+		river.QueueDefault: {MaxWorkers: defaultQueueMaxWorkers},
+	}
+	maps.Copy(queues, extraQueues)
+
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger:       logger,
 		Workers:      workers,
 		ErrorHandler: errorHandler,
-		Queues: map[string]river.QueueConfig{
-			river.QueueDefault: {MaxWorkers: defaultQueueMaxWorkers},
-		},
+		Queues:       queues,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("jobqueue: build client: %w", err)

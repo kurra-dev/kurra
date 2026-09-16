@@ -60,6 +60,7 @@ import (
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	osvpg "github.com/kurra-dev/kurra/internal/osv/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/cargo"
@@ -346,6 +347,13 @@ func main() {
 	advisoryStore := advisorypg.New(database)
 	advisoryResolver := advisory.NewResolver(advisoryStore, cfg.AdvisoryCacheTTL, newNpmAdvisoryFetchBatch(gateway, npmAdapter))
 
+	// The generic, ecosystem-agnostic OSV (https://osv.dev) data store —
+	// OSS-core and unconditional, like advisoryStore just above, even
+	// though the proactive background engine that populates it
+	// (newOSVIngestExtension, wired further down) is enterprise-only. See
+	// internal/osv's package doc and the OSV ingestion design.
+	osvStore := osvpg.New(database)
+
 	// Automatic, npm-advisory-driven quarantine/block verdicts are an
 	// enterprise-only capability — nil in the OSS build, same
 	// degrade-gracefully posture as the checkers built further down.
@@ -504,6 +512,24 @@ func main() {
 		}()
 	}
 
+	// The proactive OSV background sync engine is an enterprise-only
+	// capability — nil in the OSS build, same degrade-gracefully posture
+	// as the checkers above. See newOSVIngestExtension's _oss.go/
+	// _enterprise.go twins and the OSV ingestion design.
+	extendOSVIngestRoutes, stopOSVIngest, err := newOSVIngestExtension(ctx, jobqueuePool, osvStore, entitlementChecker, logger)
+	if err != nil {
+		log.Fatalf("wire osv ingest: %v", err)
+	}
+	if stopOSVIngest != nil {
+		defer func() {
+			stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+			defer cancel()
+			if err := stopOSVIngest(stopCtx); err != nil {
+				slog.Error("osv ingest job queue client stop timed out", "err", err)
+			}
+		}()
+	}
+
 	// A tenant's own S3 bucket (internal/bucket), reached via STS
 	// AssumeRole, is only resolved when KURRA_AWS_ASSUMER_ROLE_ARN is
 	// set — this is kurra's own AWS identity, needed before it can
@@ -607,6 +633,7 @@ func main() {
 			extendSBOMRoutes,
 			extendCustomRolesRoutes,
 			extendSaaSBillingRoutes,
+			extendOSVIngestRoutes,
 		),
 
 		Buckets:           bucketStore,
@@ -686,7 +713,7 @@ func main() {
 	var riverUIServer *http.Server
 	var riverUIServeErr chan error
 	if cfg.RiverUIAddr != "" {
-		riverUIClient, err := jobqueue.New(jobqueuePool, river.NewWorkers(), logger, nil)
+		riverUIClient, err := jobqueue.New(jobqueuePool, river.NewWorkers(), nil, logger, nil)
 		if err != nil {
 			log.Fatalf("build job queue client for riverui: %v", err)
 		}

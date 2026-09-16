@@ -61,7 +61,7 @@ func newAdvisorySweepExtension(
 		Resolver: resolver,
 	})
 
-	client, err := jobqueue.New(jobqueuePool, workers, logger, nil)
+	client, err := jobqueue.New(jobqueuePool, workers, nil, logger, nil)
 	if err != nil {
 		return nil, fmt.Errorf("build advisory sweep job queue client: %w", err)
 	}

@@ -36,6 +36,17 @@ const (
 	// other, and both cache.BlocklistChecker implementations can be
 	// composed together regardless.
 	FeatureAdvisoryQuarantine Feature = "advisory_quarantine"
+	// FeatureOSVProactiveSync gates the background OSV
+	// (https://osv.dev) ingestion engine (enterprise/osvingest) — the
+	// bootstrap/delta-sync River jobs that proactively keep
+	// internal/osv.Store populated for an ecosystem, independent of any
+	// pull-through traffic. Deliberately separate from
+	// internal/osv itself, which is OSS-core: this flag gates only the
+	// background fetch/write volume (bandwidth, DB writes with no
+	// per-request trigger), not the underlying data model or Store,
+	// which an unlicensed org can still read from if another org's
+	// proactive sync (or a future OSS ad-hoc path) ever populated it.
+	FeatureOSVProactiveSync Feature = "osv_proactive_sync"
 	// FeatureSBOM gates automatic SBOM generation for docker/helm
 	// artifacts (enterprise/sbom).
 	FeatureSBOM Feature = "sbom"
