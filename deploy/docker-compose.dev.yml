@@ -25,6 +25,7 @@ x-kurra-common-env: &kurra-common-env
   # unconditionally here (unlike tracing below, which needs `make
   # dev-otel` actually running). See Config.MetricsAddr's doc comment.
   KURRA_METRICS_ADDR: ":9090"
+  KURRA_RIVERUI_ADDR: ":8082"
   # Blob storage: rustfs — required, see cmd/kurra/main.go's
   # cfg.S3Bucket check. host.docker.internal, not the compose service
   # name "rustfs": Config.S3Endpoint is the one host used both for
@@ -164,6 +165,7 @@ services:
     ports:
       - "8080:8080"
       - "8081:8081"
+      - "8082:8082"
       - "9090:9090"
     # Optional pass-through from the repo-root .env file — see
     # .env.example. `required: false` means this is a no-op (every var
@@ -240,6 +242,7 @@ services:
     ports:
       - "8080:8080"
       - "8081:8081"
+      - "8082:8082"
       - "9090:9090"
     env_file:
       - path: ../.env

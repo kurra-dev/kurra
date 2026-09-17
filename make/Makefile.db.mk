@@ -19,8 +19,8 @@ db-status: ## Show applied/pending migrations (requires `make dev-db`)
 
 .PHONY: db-reset
 db-reset: ## Wipe dev-db back to an empty database (drops the data volume, re-migrates)
-	docker compose -f deploy/docker-compose.dev.yml down -v
-	docker compose -f deploy/docker-compose.dev.yml up -d
+	docker compose -f deploy/docker-compose.dev.yml --profile oss down -v
+	docker compose -f deploy/docker-compose.dev.yml --profile oss up -d
 	@echo "waiting for postgres..."
 	@until docker compose -f deploy/docker-compose.dev.yml exec -T postgres pg_isready -U kurra >/dev/null 2>&1; do sleep 1; done
 	go run ./cmd/migrate up
