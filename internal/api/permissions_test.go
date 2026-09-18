@@ -101,7 +101,7 @@ func (s *countingRBACStore) PermissionsForRole(ctx context.Context, roleID strin
 // name — "role-read-only" stands in for a real roles.id here.
 func TestPermissionResolver_CachesWithinTTL(t *testing.T) {
 	store := &countingRBACStore{permsToReturn: map[string]struct{}{"artifacts:read": {}}}
-	resolver := NewPermissionResolver(store)
+	resolver := NewPermissionResolver(store, nil)
 	ctx := context.Background()
 
 	for i := 0; i < 5; i++ {

@@ -51,6 +51,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
+
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -198,6 +203,23 @@ type Handler struct {
 	// httpClient talks to github.com/api.github.com; overridable by
 	// tests, defaults to httpClient below otherwise.
 	httpClient *http.Client
+
+	// Tracer spans the login flow — the GitHub code-exchange and API
+	// round trips are external calls with real latency and failure modes
+	// that were previously invisible in any trace. nil is treated as a
+	// genuine no-op tracer (see tracer()), same posture as enterprise/
+	// sso.Handler.Tracer. Wired from cmd/kurra/github_auth.go as
+	// internal/observability.Providers.TracerProvider.Tracer(...).
+	Tracer trace.Tracer
+}
+
+// tracer returns h.Tracer, or a genuine no-op tracer if it was never set
+// — lets every call site below stay unconditional.
+func (h *Handler) tracer() trace.Tracer {
+	if h.Tracer != nil {
+		return h.Tracer
+	}
+	return tracenoop.NewTracerProvider().Tracer("kurra/githubauth")
 }
 
 func (h *Handler) client() *http.Client {
@@ -296,10 +318,12 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 // @Router			/oauth/github/callback [get]
 func (h *Handler) CallbackHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ctx := c.Request.Context()
+		ctx, span := h.tracer().Start(c.Request.Context(), "githubauth.callback")
+		defer span.End()
 
 		cookieState, err := c.Cookie(oauthStateCookie)
 		if err != nil || cookieState == "" || cookieState != c.Query("state") {
+			span.SetStatus(codes.Error, "invalid or missing oauth state")
 			c.String(http.StatusBadRequest, "invalid or missing oauth state")
 			return
 		}
@@ -317,31 +341,40 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		c.SetCookie(oauthNextCookie, "", -1, "/", "", false, true)
 
 		if errParam := c.Query("error"); errParam != "" {
+			span.SetStatus(codes.Error, "github authorization denied: "+errParam)
 			c.String(http.StatusBadRequest, "github authorization denied: %s", errParam)
 			return
 		}
 
 		accessToken, err := h.exchangeCode(ctx, c.Query("code"))
 		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
 			c.String(http.StatusBadRequest, "code exchange failed: %v", err)
 			return
 		}
 
 		subject, email, profile, err := h.fetchIdentity(ctx, accessToken)
 		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
 			c.String(http.StatusBadGateway, "fetching github identity failed: %v", err)
 			return
 		}
 
 		userID, tenantID, err := h.provision(ctx, subject, email, profile)
 		if errors.Is(err, ErrSignupDisabled) {
+			span.SetAttributes(attribute.String("githubauth.outcome", "signup_disabled"))
 			c.String(http.StatusForbidden, "no account exists for this GitHub login, and self-signup is not enabled on this deployment")
 			return
 		}
 		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
 			writeInternalErrorPage(c, err, "github oauth: provisioning user failed")
 			return
 		}
+		span.SetAttributes(attribute.String("tenant_id", tenantID))
 		h.signIn(c, userID, tenantID, profile, next)
 	}
 }
@@ -410,7 +443,16 @@ type githubTokenResponse struct {
 	ErrorDescription string `json:"error_description"`
 }
 
-func (h *Handler) exchangeCode(ctx context.Context, code string) (string, error) {
+func (h *Handler) exchangeCode(ctx context.Context, code string) (token string, err error) {
+	ctx, span := h.tracer().Start(ctx, "githubauth.exchange_code")
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+
 	if code == "" {
 		return "", errors.New("missing code")
 	}
@@ -508,7 +550,16 @@ func (h *Handler) fetchIdentity(ctx context.Context, accessToken string) (subjec
 	return subject, "", profile, nil
 }
 
-func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out any) error {
+func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out any) (err error) {
+	ctx, span := h.tracer().Start(ctx, "githubauth.api_get", trace.WithAttributes(attribute.String("http.url", rawURL)))
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return err
@@ -524,6 +575,7 @@ func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	span.SetAttributes(attribute.Int("http.status_code", resp.StatusCode))
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s: unexpected status %d", rawURL, resp.StatusCode)
 	}
@@ -544,9 +596,19 @@ func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out
 // see its doc for the same one-fixed-role rationale on the
 // DefaultTenantID path.
 func (h *Handler) provision(ctx context.Context, subject, email string, profile Profile) (userID, tenantID string, err error) {
+	ctx, span := h.tracer().Start(ctx, "githubauth.provision")
+	defer func() {
+		if err != nil && !errors.Is(err, ErrSignupDisabled) {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+
 	identity, err := h.Store.GetIdentity(ctx, subject)
 	switch {
 	case err == nil:
+		span.SetAttributes(attribute.String("githubauth.outcome", "existing_user"))
 		if err := h.Store.UpdateProfile(ctx, subject, profile); err != nil {
 			slog.WarnContext(ctx, "refreshing github profile metadata failed", "external_subject", subject, "error", err)
 		}
@@ -558,10 +620,13 @@ func (h *Handler) provision(ctx context.Context, subject, email string, profile 
 	case errors.Is(err, ErrNotFound):
 		switch {
 		case h.Config.DefaultTenantID != "":
+			span.SetAttributes(attribute.String("githubauth.outcome", "new_user_default_tenant"))
 			return h.provisionIntoDefaultTenant(ctx, subject, email, profile)
 		case h.Config.AllowSignup:
+			span.SetAttributes(attribute.String("githubauth.outcome", "new_user_self_signup"))
 			return h.provisionNewOrganization(ctx, subject, email, profile)
 		default:
+			span.SetAttributes(attribute.String("githubauth.outcome", "signup_disabled"))
 			return "", "", ErrSignupDisabled
 		}
 	default:
@@ -706,7 +771,8 @@ const postLoginRedirectPath = "/dashboard/"
 // necessarily Config.DefaultTenantID — a self-signup login's tenant is
 // one just created for them (see provisionNewOrganization).
 func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profile, redirectPath string) {
-	ctx := c.Request.Context()
+	ctx, span := h.tracer().Start(c.Request.Context(), "githubauth.sign_in", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
+	defer span.End()
 
 	// An organization can override the configured session lifetimes via
 	// its ordinary settings (the session auth design D9). A lookup
@@ -724,6 +790,8 @@ func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profil
 	plaintext, sess, err := h.Sessions.Create(ctx, userID, tenantID,
 		c.Request.UserAgent(), c.ClientIP(), maxLifetime, idleTimeout)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		writeInternalErrorPage(c, err, "github oauth: creating session failed")
 		return
 	}

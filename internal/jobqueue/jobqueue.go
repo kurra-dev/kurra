@@ -25,6 +25,8 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
 	"github.com/riverqueue/river/rivertype"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Enqueuer is the narrow seam a job-enqueueing caller needs — satisfied
@@ -134,7 +136,16 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 // enterprise/sbom's Start call (cmd/kurra/sbom_enterprise.go) actually
 // exercises, unlike this package's own client-with-Workers test, which
 // only Inserts.
-func New(pool *pgxpool.Pool, workers *river.Workers, extraQueues map[string]river.QueueConfig, logger *slog.Logger, errorHandler river.ErrorHandler) (*river.Client[pgx.Tx], error) {
+//
+// tp is never nil in practice — every caller passes internal/
+// observability.Providers.TracerProvider, a genuine no-op when tracing is
+// disabled — and wires every job insert/execution through
+// tracingMiddleware (see tracing.go) so the trace an inserting caller was
+// part of (an HTTP request, another job's own execution span, ...) is
+// always resumed as a real parent span, wherever/whenever the job
+// actually runs, without every job kind's own Trigger/Worker needing to
+// know anything about OpenTelemetry itself.
+func New(pool *pgxpool.Pool, workers *river.Workers, extraQueues map[string]river.QueueConfig, tp trace.TracerProvider, logger *slog.Logger, errorHandler river.ErrorHandler) (*river.Client[pgx.Tx], error) {
 	queues := map[string]river.QueueConfig{
 		river.QueueDefault: {MaxWorkers: defaultQueueMaxWorkers},
 	}
@@ -145,6 +156,7 @@ func New(pool *pgxpool.Pool, workers *river.Workers, extraQueues map[string]rive
 		Workers:      workers,
 		ErrorHandler: errorHandler,
 		Queues:       queues,
+		Middleware:   []rivertype.Middleware{&tracingMiddleware{tracer: tp.Tracer("kurra/jobqueue")}},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("jobqueue: build client: %w", err)

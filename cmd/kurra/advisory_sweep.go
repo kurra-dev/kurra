@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
@@ -53,6 +55,7 @@ func newAdvisorySweepExtension(
 	reader catalog.Reader,
 	resolver *advisory.Resolver,
 	interval time.Duration,
+	tp trace.TracerProvider,
 	logger *slog.Logger,
 ) (stop func(context.Context) error, err error) {
 	workers := river.NewWorkers()
@@ -61,7 +64,7 @@ func newAdvisorySweepExtension(
 		Resolver: resolver,
 	})
 
-	client, err := jobqueue.New(jobqueuePool, workers, nil, logger, nil)
+	client, err := jobqueue.New(jobqueuePool, workers, nil, tp, logger, nil)
 	if err != nil {
 		return nil, fmt.Errorf("build advisory sweep job queue client: %w", err)
 	}

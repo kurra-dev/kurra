@@ -441,16 +441,21 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 		return rc, false, err
 	}
 
-	// The triggering caller's span context, captured before entering
-	// inflight — populate runs on context.Background() (see its doc
-	// comment), so it can't be a normal child span of ctx; it links back
-	// to this span instead. Only the caller that actually wins the
-	// singleflight race and triggers populate carries this through — the
-	// others just wait on it, with no span of their own to link. See
+	// context.WithoutCancel(ctx), not ctx itself or context.Background():
+	// populate may be serving several coalesced callers at once (see
+	// inflight below), so one of them disconnecting shouldn't abort the
+	// fetch out from under the others — but it keeps ctx's real trace
+	// context (values, including the active span), just not its
+	// Done()/cancellation. populate's own span therefore becomes a real
+	// child of the triggering request's span, same trace ID, rather than
+	// an independently-rooted trace merely linked back to it. Only the
+	// caller that actually wins the singleflight race and triggers
+	// populate is the one whose trace this ends up nested under — the
+	// others just wait on it, contributing no span of their own. See
 	// the architecture doc.
-	callerSpanCtx := trace.SpanContextFromContext(ctx)
+	populateCtx := context.WithoutCancel(ctx)
 	if err := g.inflight.Do(key, func() error {
-		return g.populate(callerSpanCtx, store, key, principal, art, adapter)
+		return g.populate(populateCtx, store, key, principal, art, adapter)
 	}); err != nil {
 		return nil, false, err
 	}
@@ -459,32 +464,25 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 	return rc, false, err
 }
 
-// populate fetches art from adapter and writes it to storage under key. It
-// deliberately runs on context.Background() rather than any one caller's
-// request context: it may be serving several coalesced callers at once
-// (see fetchMode), and one of them disconnecting shouldn't abort the fetch
-// out from under the others — nor discard work that's about to warm the
-// cache for the next request anyway.
-//
-// Because of that context severance, populate's span can't be a normal
-// child of the triggering request's span — a parent-child relationship
-// would make the request's own trace duration lie, since populate can
-// legitimately outlive it. Instead it's an independently-rooted trace
-// carrying a span link back to callerSpanCtx (the triggering caller's span
-// — a zero/invalid SpanContext, e.g. tracing disabled, adds no link). See
+// populate fetches art from adapter and writes it to storage under key.
+// ctx is fetchMode's context.WithoutCancel(ctx) — deliberately not the
+// triggering caller's own request context: populate may be serving
+// several coalesced callers at once (see fetchMode), and one of them
+// disconnecting shouldn't abort the fetch out from under the others —
+// nor discard work that's about to warm the cache for the next request
+// anyway. WithoutCancel keeps everything else ctx carries, though,
+// trace context included, so populate's own span nests as a real child
+// of the triggering request's span — same trace ID — rather than an
+// independently-rooted trace merely linked back to it: an operator
+// following the trace ID from an HTTP response now sees the fetch that
+// filled the cache (and, transitively, whatever it triggered — SBOM
+// generation included) as part of the very same trace. See
 // the architecture doc.
-func (g *Gateway) populate(callerSpanCtx trace.SpanContext, store storage.Store, key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (err error) {
-	ctx := context.Background()
-
-	spanOpts := []trace.SpanStartOption{trace.WithAttributes(
+func (g *Gateway) populate(ctx context.Context, store storage.Store, key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (err error) {
+	ctx, span := g.tracer.Start(ctx, "cache.populate", trace.WithAttributes(
 		attribute.String("ecosystem", art.Ecosystem),
 		attribute.String("tenant_id", principal.TenantID),
-	)}
-	if callerSpanCtx.IsValid() {
-		spanOpts = append(spanOpts, trace.WithLinks(trace.Link{SpanContext: callerSpanCtx}))
-	}
-	var span trace.Span
-	ctx, span = g.tracer.Start(ctx, "cache.populate", spanOpts...)
+	))
 	defer func() {
 		if err != nil {
 			span.RecordError(err)
@@ -639,7 +637,17 @@ func (g *Gateway) CheckReputation(ctx context.Context, principal auth.Principal,
 	if g.Reputation == nil {
 		return policy.Verdict{Decision: policy.Allow}, nil
 	}
-	return g.Reputation.Check(ctx, principal, art)
+	ctx, span := g.tracer.Start(ctx, "cache.check_reputation", trace.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+	defer span.End()
+
+	verdict, err := g.Reputation.Check(ctx, principal, art)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return verdict, err
+	}
+	span.SetAttributes(attribute.String("reputation.decision", verdict.Decision.String()))
+	return verdict, nil
 }
 
 // checkReputation runs art through Gateway.Reputation, if configured,
@@ -662,11 +670,18 @@ func (g *Gateway) checkReputation(ctx context.Context, principal auth.Principal,
 	if g.Reputation == nil {
 		return nil
 	}
+	ctx, span := g.tracer.Start(ctx, "cache.check_reputation", trace.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+	defer span.End()
+
 	verdict, err := g.Reputation.Check(ctx, principal, art)
 	if err != nil {
+		span.SetAttributes(attribute.String("reputation.decision", policy.Block.String()))
+		span.SetStatus(codes.Error, "reputation check failed")
 		return &ErrReputationBlocked{Artifact: art, Verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"reputation check failed: " + err.Error()}}}
 	}
+	span.SetAttributes(attribute.String("reputation.decision", verdict.Decision.String()))
 	if verdict.Decision == policy.Block {
+		span.SetStatus(codes.Error, "blocked")
 		return &ErrReputationBlocked{Artifact: art, Verdict: verdict}
 	}
 	return nil
@@ -683,12 +698,18 @@ func (g *Gateway) checkBlocklist(ctx context.Context, principal auth.Principal, 
 	if g.Blocklist == nil {
 		return nil
 	}
+	ctx, span := g.tracer.Start(ctx, "cache.check_blocklist", trace.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+	defer span.End()
+
 	verdict, err := g.Blocklist.Check(ctx, principal, art)
 	if err != nil {
-		recordBestEffortError(ctx, err)
+		span.RecordError(err)
+		span.SetAttributes(attribute.String("blocklist.fallback", "allow"))
 		return nil
 	}
+	span.SetAttributes(attribute.String("blocklist.decision", verdict.Decision.String()))
 	if verdict.Decision != policy.Allow {
+		span.SetStatus(codes.Error, "blocked")
 		return &ErrArtifactBlocked{Artifact: art, Verdict: verdict}
 	}
 	return nil
@@ -711,7 +732,16 @@ func recordBestEffortError(ctx context.Context, err error) {
 // — Quarantine is treated the same as Block for now: no manual-review
 // workflow exists yet to make the two behave differently, so neither
 // decision serves the artifact. See the architecture doc.
-func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art registry.Artifact) error {
+func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art registry.Artifact) (err error) {
+	ctx, span := g.tracer.Start(ctx, "cache.gate", trace.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+
 	rc, err := store.Get(ctx, key)
 	if err != nil {
 		return fmt.Errorf("cache: read back for scan: %w", err)
@@ -722,10 +752,12 @@ func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art
 	if err != nil {
 		return fmt.Errorf("cache: scan: %w", err)
 	}
+	span.SetAttributes(attribute.Int("gate.finding_count", len(report.Findings)))
 	verdict, err := g.Policy.Evaluate(ctx, report)
 	if err != nil {
 		return fmt.Errorf("cache: policy evaluate: %w", err)
 	}
+	span.SetAttributes(attribute.String("gate.decision", verdict.Decision.String()))
 	if verdict.Decision != policy.Allow {
 		_ = store.Delete(ctx, key)
 		return &ErrArtifactBlocked{Artifact: art, Verdict: verdict}
@@ -952,9 +984,11 @@ func (g *Gateway) WaitUpstream(ctx context.Context, art registry.Artifact, adapt
 // the storage-miss path's inflight group, there's no streaming-to-disk
 // hazard to avoid, and every coalesced caller needs the same fetched body
 // back, not just to know the fetch succeeded — see singleflightDoValue.
-// Runs on context.Background() once past this point, same reasoning as
-// populate: it may be serving several coalesced callers at once, so one
-// of them disconnecting shouldn't abort it for the rest.
+// Runs on context.WithoutCancel(ctx) once past this point, same
+// reasoning as populate: it may be serving several coalesced callers at
+// once, so one of them disconnecting shouldn't abort it for the rest —
+// but its span still nests as a real child of the triggering request's
+// span (same trace ID), since WithoutCancel keeps ctx's trace context.
 func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (statusCode int, body []byte, contentType string, err error) {
 	metaAdapter, ok := adapter.(registry.MetadataAdapter)
 	if !ok {
@@ -962,25 +996,13 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 	}
 
 	key := principal.TenantID + ":" + art.CacheKey()
-
-	// Same context-severance/span-link reasoning as populate: this closure
-	// runs on context.Background(), so its span links back to the
-	// triggering caller's span (callerSpanCtx) rather than nesting under
-	// it — see populate's doc comment.
-	callerSpanCtx := trace.SpanContextFromContext(ctx)
+	bgCtx := context.WithoutCancel(ctx)
 
 	res, err := singleflightDoValue(g.metaGroup, key, func() (metaRes metaFetchResult, err error) {
-		ctx := context.Background()
-
-		spanOpts := []trace.SpanStartOption{trace.WithAttributes(
+		ctx, span := g.tracer.Start(bgCtx, "cache.fetch_metadata_live", trace.WithAttributes(
 			attribute.String("ecosystem", art.Ecosystem),
 			attribute.String("tenant_id", principal.TenantID),
-		)}
-		if callerSpanCtx.IsValid() {
-			spanOpts = append(spanOpts, trace.WithLinks(trace.Link{SpanContext: callerSpanCtx}))
-		}
-		var span trace.Span
-		ctx, span = g.tracer.Start(ctx, "cache.fetch_metadata_live", spanOpts...)
+		))
 		defer func() {
 			if err != nil {
 				span.RecordError(err)

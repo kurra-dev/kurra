@@ -61,6 +61,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	osvpg "github.com/kurra-dev/kurra/internal/osv/postgres"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/cargo"
@@ -71,6 +72,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/pypi"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
 	terraformpg "github.com/kurra-dev/kurra/internal/registry/terraform/postgres"
+	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/storage"
 	storages3 "github.com/kurra-dev/kurra/internal/storage/s3"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -290,16 +292,25 @@ func main() {
 	// role, or since Phase 4 one of the tenant's own custom roles — see
 	// rbac.Store.ResolveRoleForTenant's doc), on top of backing
 	// permissionResolver's cache — see the RBAC model review.
-	rbacStore := rbacpg.New(database)
+	//
+	// rbacStore/tokenStore/credentialStore are wrapped in an OpenTelemetry
+	// span (rbac.NewInstrumentedStore/auth.NewInstrumentedTokenStore/
+	// credential.NewInstrumentedStore) right at construction, same
+	// "wrap once, right after building the real thing" spot storage's own
+	// NewInstrumentedStore call gets a few lines below — every caller that
+	// closes over rbacStore (tenancyStore, tokenStore, permissionResolver)
+	// gets the spans for free since they only ever see the rbac.Store
+	// interface, not the concrete *rbacpg.Store.
+	rbacStore := rbac.NewInstrumentedStore(rbacpg.New(database), providers.TracerProvider)
 	tenancyStore := tenancypg.New(database, rbacStore)
-	tokenStore := authpg.New(database, rbacStore)
+	tokenStore := auth.NewInstrumentedTokenStore(authpg.New(database, rbacStore), providers.TracerProvider)
 	usageStore := usagepg.New(database)
 	upstreamStore := upstreampg.New(database)
-	credentialStore := credentialpg.New(database)
+	credentialStore := credential.NewInstrumentedStore(credentialpg.New(database), providers.TracerProvider)
 	bucketStore := bucketpg.New(database)
 	catalogStore := catalogpg.New(database)
 	ociImageStore := ociimagepg.New(database)
-	permissionResolver := api.NewPermissionResolver(rbacStore)
+	permissionResolver := api.NewPermissionResolver(rbacStore, providers.TracerProvider)
 
 	// Run before newGitHubAuthExtension below: on a first run against an
 	// empty database, this is what creates the tenant that resolveDefaultTenant
@@ -330,7 +341,12 @@ func main() {
 	// "Extending kurra" section.
 	rl := newRateLimitBackends(cfg, database)
 	defer rl.Close()
-	sessionStore := rl.SessionStore
+	// Wrapped here rather than inside newRateLimitBackends's own
+	// Postgres/Valkey twins — one wrap point covers whichever backend
+	// KURRA_VALKEY_ADDR selected, and keeps observability wiring out of a
+	// function whose signature is deliberately shared verbatim between
+	// its OSS/enterprise twins (see newRateLimitBackends's doc comment).
+	sessionStore := session.NewInstrumentedStore(rl.SessionStore, providers.TracerProvider)
 
 	gateway := cache.New(reg, store, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker))
 	gateway.Credentials = credentialStore
@@ -398,7 +414,7 @@ func main() {
 	// Must run AFTER advisoryResolver.OnChange is wired above (see the
 	// comment there) — this is what actually starts the worker goroutines
 	// that can race a later OnChange assignment.
-	stopAdvisorySweep, err := newAdvisorySweepExtension(ctx, jobqueuePool, catalogStore, advisoryResolver, cfg.AdvisorySweepInterval, logger)
+	stopAdvisorySweep, err := newAdvisorySweepExtension(ctx, jobqueuePool, catalogStore, advisoryResolver, cfg.AdvisorySweepInterval, providers.TracerProvider, logger)
 	if err != nil {
 		log.Fatalf("wire advisory sweep: %v", err)
 	}
@@ -436,7 +452,8 @@ func main() {
 	// whenever entitlementChecker doesn't report the relevant feature,
 	// so both are wired in unconditionally rather than gated here. See
 	// their _oss.go/_enterprise.go twins.
-	orgAccessChecker, extendOrgAccessRoutes := newOrgAccessChecker(database, entitlementChecker)
+	orgAccessCheckerRaw, extendOrgAccessRoutes := newOrgAccessChecker(database, entitlementChecker)
+	orgAccessChecker := api.NewInstrumentedOrgAccessChecker(orgAccessCheckerRaw, providers.TracerProvider)
 	upstreamAccessChecker, extendUpstreamAccessRoutes := newUpstreamAccessChecker(database, entitlementChecker)
 
 	// Manual artifact block/quarantine overrides ("denylist"/"isolate")
@@ -478,12 +495,12 @@ func main() {
 	// is optional — left unset, it defaults to the seeded tenant in a
 	// single-tenant (OSS) deployment; see resolveDefaultTenant and
 	// newGitHubAuthExtension.
-	githubAuth := newGitHubAuthExtension(ctx, cfg, baseURL, database, sessionStore, tenancyStore, orgStore, auditLogger)
+	githubAuth := newGitHubAuthExtension(ctx, cfg, baseURL, database, sessionStore, tenancyStore, orgStore, auditLogger, providers.TracerProvider)
 
 	// Arbitrary non-GitHub IdP SSO (SAML/OIDC) is an enterprise-only
 	// capability — nil in the OSS build. See newSSOExtension's
 	// _oss.go/_enterprise.go twins.
-	extendSSORoutes := newSSOExtension(cfg, database, sessionStore, tenancyStore, orgStore, entitlementChecker, auditLogger, baseURL, rbacStore)
+	extendSSORoutes := newSSOExtension(cfg, database, sessionStore, tenancyStore, orgStore, entitlementChecker, auditLogger, baseURL, rbacStore, providers.TracerProvider)
 	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
 	// from EffectiveSettings — see cache.ResolveFetchMode and
 	// the architecture doc. Gateway.Scanner/Gateway.Policy are left unset:
@@ -497,7 +514,7 @@ func main() {
 	// newSBOMExtension's _oss.go/_enterprise.go twins and
 	// the SBOM design. Needs gateway.Settings (just above) already
 	// set, and must run before deps.ExtendRoutes is composed below.
-	sbomTrigger, stopSBOM, extendSBOMRoutes, err := newSBOMExtension(ctx, database, jobqueuePool, gateway, ociImageStore, upstreamStore, entitlementChecker, logger)
+	sbomTrigger, stopSBOM, extendSBOMRoutes, err := newSBOMExtension(ctx, database, jobqueuePool, gateway, ociImageStore, upstreamStore, entitlementChecker, providers.TracerProvider, logger)
 	if err != nil {
 		log.Fatalf("wire sbom generation: %v", err)
 	}
@@ -516,7 +533,7 @@ func main() {
 	// capability — nil in the OSS build, same degrade-gracefully posture
 	// as the checkers above. See newOSVIngestExtension's _oss.go/
 	// _enterprise.go twins and the OSV ingestion design.
-	extendOSVIngestRoutes, stopOSVIngest, err := newOSVIngestExtension(ctx, jobqueuePool, osvStore, entitlementChecker, logger)
+	extendOSVIngestRoutes, stopOSVIngest, err := newOSVIngestExtension(ctx, jobqueuePool, osvStore, entitlementChecker, providers.TracerProvider, logger)
 	if err != nil {
 		log.Fatalf("wire osv ingest: %v", err)
 	}
@@ -713,7 +730,7 @@ func main() {
 	var riverUIServer *http.Server
 	var riverUIServeErr chan error
 	if cfg.RiverUIAddr != "" {
-		riverUIClient, err := jobqueue.New(jobqueuePool, river.NewWorkers(), nil, logger, nil)
+		riverUIClient, err := jobqueue.New(jobqueuePool, river.NewWorkers(), nil, providers.TracerProvider, logger, nil)
 		if err != nil {
 			log.Fatalf("build job queue client for riverui: %v", err)
 		}

@@ -7,6 +7,8 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/config"
@@ -30,7 +32,7 @@ import (
 // GetTenant check below), or sessions is nil — a login can no longer
 // complete without somewhere to create one, see
 // the session auth design D7.
-func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL string, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, auditLogger *audit.Logger) *githubauth.Handler {
+func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL string, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, auditLogger *audit.Logger, tp trace.TracerProvider) *githubauth.Handler {
 	defaultTenantID := cfg.GitHubDefaultTenantID
 	// resolveDefaultTenant's "exactly one tenant exists" heuristic is an
 	// OSS single-tenant-deployment convenience — skip it when
@@ -96,6 +98,7 @@ func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL stri
 		Config:   ghConfig,
 		Sessions: sessions,
 		Audit:    auditLogger,
+		Tracer:   tp.Tracer("kurra/githubauth"),
 	}
 }
 

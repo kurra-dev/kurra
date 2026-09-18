@@ -98,7 +98,7 @@ func TestGateway_RecordsCacheHitMissMetrics(t *testing.T) {
 	}
 }
 
-func TestGateway_PopulateSpanLinksTriggeringCaller(t *testing.T) {
+func TestGateway_PopulateSpanIsChildOfTriggeringCaller(t *testing.T) {
 	store := memstore.New()
 
 	recorder := tracetest.NewSpanRecorder()
@@ -115,8 +115,9 @@ func TestGateway_PopulateSpanLinksTriggeringCaller(t *testing.T) {
 
 	// The triggering request runs inside its own span, exactly like a real
 	// HTTP request would (see internal/api's TracingMiddleware) — populate
-	// should link back to it, not nest under it (see populate's doc
-	// comment).
+	// should nest under it as a real child span, same trace ID, so an
+	// operator following the trace ID off the HTTP response sees the whole
+	// story in one trace (see populate's doc comment).
 	tracer := tp.Tracer("test")
 	ctx, callerSpan := tracer.Start(context.Background(), "test-request")
 	if _, _, err := gw.Fetch(ctx, principal, art); err != nil {
@@ -134,18 +135,13 @@ func TestGateway_PopulateSpanLinksTriggeringCaller(t *testing.T) {
 	if populateSpan == nil {
 		t.Fatal("no cache.populate span recorded")
 	}
-	links := populateSpan.Links()
-	if len(links) != 1 {
-		t.Fatalf("cache.populate span has %d links, want 1", len(links))
+	if len(populateSpan.Links()) != 0 {
+		t.Errorf("cache.populate span has %d links, want 0 — trace continuation should use a real parent, not a link", len(populateSpan.Links()))
 	}
-	if links[0].SpanContext.TraceID() != callerSpan.SpanContext().TraceID() {
-		t.Errorf("link trace ID = %s, want caller's %s", links[0].SpanContext.TraceID(), callerSpan.SpanContext().TraceID())
+	if populateSpan.SpanContext().TraceID() != callerSpan.SpanContext().TraceID() {
+		t.Errorf("cache.populate trace ID = %s, want caller's trace ID %s (single trace end-to-end)", populateSpan.SpanContext().TraceID(), callerSpan.SpanContext().TraceID())
 	}
-	if links[0].SpanContext.SpanID() != callerSpan.SpanContext().SpanID() {
-		t.Errorf("link span ID = %s, want caller's %s", links[0].SpanContext.SpanID(), callerSpan.SpanContext().SpanID())
-	}
-	// populate is its own trace root, not a child of the caller's trace.
-	if populateSpan.SpanContext().TraceID() == callerSpan.SpanContext().TraceID() {
-		t.Error("cache.populate span shares the caller's trace ID — expected an independently-rooted trace")
+	if populateSpan.Parent().SpanID() != callerSpan.SpanContext().SpanID() {
+		t.Errorf("cache.populate parent span ID = %s, want caller's %s", populateSpan.Parent().SpanID(), callerSpan.SpanContext().SpanID())
 	}
 }

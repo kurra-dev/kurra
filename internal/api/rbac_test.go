@@ -41,7 +41,7 @@ func TestRequirePermission_RoleDistinctions(t *testing.T) {
 		{"security_manager fails a users:write gate", tenancy.RoleSecurityManager, rbac.PermissionUsersWrite, http.StatusForbidden},
 		{"read_only fails an upstreams:write gate", tenancy.RoleReadOnly, rbac.PermissionUpstreamsWrite, http.StatusForbidden},
 	}
-	resolver := NewPermissionResolver(rbactest.NewStore())
+	resolver := NewPermissionResolver(rbactest.NewStore(), nil)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// rbactest's system-role "id" is just the role's name — see

@@ -12,6 +12,8 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/uptrace/bun"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/kurra-dev/kurra/enterprise/sbom"
 	sbompg "github.com/kurra-dev/kurra/enterprise/sbom/postgres"
 	"github.com/kurra-dev/kurra/internal/api"
@@ -47,6 +49,7 @@ func newSBOMExtension(
 	ociImages ociimage.Store,
 	upstreams upstream.Store,
 	entitlementChecker entitlement.Checker,
+	tp trace.TracerProvider,
 	logger *slog.Logger,
 ) (trigger cache.SBOMTrigger, stop func(context.Context) error, extendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps), err error) {
 	store := sbompg.New(database)
@@ -57,9 +60,10 @@ func newSBOMExtension(
 		OCIImages: ociImages,
 		Upstreams: upstreams,
 		Gateway:   gateway,
+		Tracer:    tp.Tracer("kurra/sbom"),
 	})
 
-	client, err := jobqueue.New(jobqueuePool, workers, nil, logger, &sbom.ErrorHandler{Store: store})
+	client, err := jobqueue.New(jobqueuePool, workers, nil, tp, logger, &sbom.ErrorHandler{Store: store})
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("build sbom job queue client: %w", err)
 	}

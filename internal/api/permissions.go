@@ -9,6 +9,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
+
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/rbac"
 )
@@ -32,7 +37,8 @@ const permissionCacheTTL = 30 * time.Second
 // every membership/token row since Phase 3's cutover, is the only
 // identifier that works for a system role and a custom role alike.
 type PermissionResolver struct {
-	store rbac.Store
+	store  rbac.Store
+	tracer trace.Tracer
 
 	mu      sync.Mutex
 	entries map[string]cachedPermissions
@@ -43,9 +49,17 @@ type cachedPermissions struct {
 	expiresAt time.Time
 }
 
-// NewPermissionResolver wraps store with a permissionCacheTTL cache.
-func NewPermissionResolver(store rbac.Store) *PermissionResolver {
-	return &PermissionResolver{store: store, entries: make(map[string]cachedPermissions)}
+// NewPermissionResolver wraps store with a permissionCacheTTL cache. tp
+// is optional — a nil tp (as every existing caller/test passes today)
+// falls back to a genuine no-op tracer, same "unconditional and free"
+// posture cache.WithObservability's tp param has. Pass internal/
+// observability.Providers.TracerProvider from cmd/kurra to make
+// PermissionsForRoleID's own cache-hit/miss span real.
+func NewPermissionResolver(store rbac.Store, tp trace.TracerProvider) *PermissionResolver {
+	if tp == nil {
+		tp = tracenoop.NewTracerProvider()
+	}
+	return &PermissionResolver{store: store, tracer: tp.Tracer("kurra/api"), entries: make(map[string]cachedPermissions)}
 }
 
 // PermissionsForRoleID returns roleID's resolved permission set, serving
@@ -53,15 +67,22 @@ func NewPermissionResolver(store rbac.Store) *PermissionResolver {
 // id or a custom role's id alike — rbac.Store.PermissionsForRole doesn't
 // distinguish the two.
 func (r *PermissionResolver) PermissionsForRoleID(ctx context.Context, roleID string) (map[string]struct{}, error) {
+	ctx, span := r.tracer.Start(ctx, "permissions.resolve", trace.WithAttributes(attribute.String("rbac.role_id", roleID)))
+	defer span.End()
+
 	r.mu.Lock()
 	entry, ok := r.entries[roleID]
 	r.mu.Unlock()
 	if ok && time.Now().Before(entry.expiresAt) {
+		span.SetAttributes(attribute.Bool("permissions.cache_hit", true))
 		return entry.perms, nil
 	}
+	span.SetAttributes(attribute.Bool("permissions.cache_hit", false))
 
 	perms, err := r.store.PermissionsForRole(ctx, roleID)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 

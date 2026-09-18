@@ -9,6 +9,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/osv"
@@ -24,6 +26,7 @@ func newOSVIngestExtension(
 	jobqueuePool *pgxpool.Pool,
 	store osv.Store,
 	entitlementChecker entitlement.Checker,
+	tp trace.TracerProvider,
 	logger *slog.Logger,
 ) (extendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps), stop func(context.Context) error, err error) {
 	return nil, nil, nil

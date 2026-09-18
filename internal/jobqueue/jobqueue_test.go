@@ -8,6 +8,8 @@ import (
 
 	"github.com/riverqueue/river"
 
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
+
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 )
@@ -48,7 +50,7 @@ func TestMigrateAndClient(t *testing.T) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &testWorker{worked: worked})
 
-	client, err := jobqueue.New(pool, workers, nil, nil, nil)
+	client, err := jobqueue.New(pool, workers, nil, tracenoop.NewTracerProvider(), nil, nil)
 	if err != nil {
 		t.Fatalf("new client: %v", err)
 	}

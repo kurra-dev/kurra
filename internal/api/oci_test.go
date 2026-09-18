@@ -1009,7 +1009,7 @@ func pushOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore) {
 		// the role's name (see its doc).
 		principal: auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 	}
-	deps.PermissionResolver = NewPermissionResolver(rbactest.NewStore())
+	deps.PermissionResolver = NewPermissionResolver(rbactest.NewStore(), nil)
 	deps.PresignTTL = time.Minute
 	return deps, upstreams
 }

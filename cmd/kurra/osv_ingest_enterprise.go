@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/kurra-dev/kurra/enterprise/osvingest"
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/entitlement"
@@ -52,6 +54,7 @@ func newOSVIngestExtension(
 	jobqueuePool *pgxpool.Pool,
 	store osv.Store,
 	entitlementChecker entitlement.Checker,
+	tp trace.TracerProvider,
 	logger *slog.Logger,
 ) (extendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps), stop func(context.Context) error, err error) {
 	workers := river.NewWorkers()
@@ -69,7 +72,7 @@ func newOSVIngestExtension(
 	coordinatorWorker := &osvingest.DeltaSyncCoordinatorWorker{Store: store}
 	river.AddWorker(workers, coordinatorWorker)
 
-	client, err := jobqueue.New(jobqueuePool, workers, osvingest.Queues, logger, nil)
+	client, err := jobqueue.New(jobqueuePool, workers, osvingest.Queues, tp, logger, nil)
 	if err != nil {
 		return nil, nil, fmt.Errorf("build osv ingest job queue client: %w", err)
 	}

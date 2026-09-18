@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/uptrace/bun"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
@@ -28,6 +30,7 @@ func newSBOMExtension(
 	ociImages ociimage.Store,
 	upstreams upstream.Store,
 	entitlementChecker entitlement.Checker,
+	tp trace.TracerProvider,
 	logger *slog.Logger,
 ) (trigger cache.SBOMTrigger, stop func(context.Context) error, extendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps), err error) {
 	return nil, nil, nil, nil
