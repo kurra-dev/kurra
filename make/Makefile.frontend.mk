@@ -38,3 +38,8 @@ frontend-client-gen: frontend-install ## Regenerate web/src/lib/api-schema.gen.t
 frontend-e2e: ## Run Playwright e2e tests — needs `make run` (KURRA_WEB_UI_ENABLED=true) and `make frontend-dev` (or the built dist) already up
 	cd web && npx playwright install --with-deps chromium
 	cd web && npm run e2e
+
+.PHONY: frontend-e2e-devlogin
+frontend-e2e-devlogin: ## Run Playwright e2e including authenticated coverage (e2e/devlogin/) — needs `make devlogin-seed` and `make run-devlogin` (not plain `make run`) plus `make frontend-dev` already up
+	cd web && npx playwright install --with-deps chromium
+	cd web && KURRA_E2E_DEVLOGIN=1 npm run e2e

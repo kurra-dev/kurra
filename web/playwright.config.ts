@@ -1,12 +1,18 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Real e2e config, but deliberately narrow scope for now: everything
-// past sign-in needs a live session cookie, which needs either a real
-// GitHub OAuth round-trip (a test IdP app, not set up in this repo yet)
-// or a backdoor login endpoint this codebase intentionally doesn't ship
-// — see e2e/sign-in.spec.ts's doc comment. Authenticated-screen e2e
-// coverage is a follow-up once a test OAuth app exists (CI secrets), not
-// something to fake around.
+// Authenticated-screen coverage (dashboard, upstreams, ...) needs a real
+// signed-in session. kurra's only human login otherwise is
+// internal/githubauth's real GitHub OAuth round-trip — not something to
+// fake in e2e. Instead, that coverage runs against a server built with
+// `-tags devlogin` (internal/devlogin's static-credential login
+// endpoint, physically absent from every other build — see that
+// package's doc), opted into via KURRA_E2E_DEVLOGIN=1 (see `make
+// frontend-e2e-devlogin`, which pairs it with `make devlogin-seed` +
+// `make run-devlogin`). Left unset — including plain `make frontend-e2e`
+// against an ordinary `make run` server — only the unauthenticated
+// sign-in spec runs, same as before this existed.
+const devlogin = !!process.env.KURRA_E2E_DEVLOGIN;
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -23,7 +29,28 @@ export default defineConfig({
     // actual place to turn that off.
     ignoreHTTPSErrors: true,
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    // devlogin/ holds the setup + authenticated specs — excluded here so
+    // they don't also run unauthenticated (and fail) under this project.
+    { name: "chromium", testIgnore: /devlogin\//, use: { ...devices["Desktop Chrome"] } },
+    ...(devlogin
+      ? [
+          {
+            name: "devlogin-setup",
+            testDir: "./e2e/devlogin",
+            testMatch: /\.setup\.ts$/,
+            use: { ...devices["Desktop Chrome"] },
+          },
+          {
+            name: "authenticated",
+            testDir: "./e2e/devlogin",
+            testIgnore: /\.setup\.ts$/,
+            use: { ...devices["Desktop Chrome"], storageState: "e2e/.auth/devlogin-state.json" },
+            dependencies: ["devlogin-setup"],
+          },
+        ]
+      : []),
+  ],
   // No webServer entry — `make frontend-e2e` documents what has to
   // already be running (`make run` + `make frontend-dev`) rather than
   // this config trying to orchestrate a full API+DB stack itself.

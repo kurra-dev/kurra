@@ -3,11 +3,13 @@
 // admin token with a hardcoded plaintext (never a real secret; this only
 // ever runs against a throwaway local Postgres), a "docker" OCI
 // upstream pointing at the anonymous registry `make dev-up`'s
-// docker-compose stack runs alongside kurra, and a handful of
+// docker-compose stack runs alongside kurra, a handful of
 // well-known real OCI registries (Docker Hub, GHCR, Quay,
 // registry.k8s.io — see wellKnownOCIUpstreams) for exercising the real
 // outbound challenge-response fetch (internal/registry/oci) against
-// actual upstream traffic rather than the throwaway local one. Exists so
+// actual upstream traffic rather than the throwaway local one, and the
+// fixed user a `-tags devlogin` server binary signs in as (see
+// seedDevLoginUser and internal/devlogin's package doc). Exists so
 // `terraform login localhost:8080` and `docker login localhost:8081`
 // (see kurra-oci in deploy/docker-compose.dev.yml and
 // Config.OCIAddr's doc comment) work immediately after `make dev-up`,
@@ -31,6 +33,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/devlogin"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -124,6 +127,10 @@ func main() {
 		log.Fatalf("seed admin token: %v", err)
 	}
 
+	if err := seedDevLoginUser(ctx, tenancyStore, tenant.ID); err != nil {
+		log.Fatalf("seed dev login user: %v", err)
+	}
+
 	upstreamStore := upstreampg.New(database)
 	if _, err := upstreamStore.CreateUpstream(ctx, tenant.ID, "local-dev-registry", "localhost", devUpstreamHost, "docker"); err != nil {
 		log.Fatalf("create docker upstream: %v", err)
@@ -134,11 +141,31 @@ func main() {
 		}
 	}
 
-	slog.Info("devseed: seeded default organization/tenant, admin token, and docker upstreams",
+	slog.Info("devseed: seeded default organization/tenant, admin token, docker upstreams, and dev login user",
 		"organization_id", organization.ID,
 		"tenant_id", tenant.ID,
 		"admin_token", DevToken,
+		"dev_login_username", devlogin.Username,
 	)
+}
+
+// seedDevLoginUser creates the fixed tenancy.User a `-tags devlogin`
+// server binary signs in as (see internal/devlogin's package doc).
+// Harmless to seed unconditionally, even for a developer never using
+// the devlogin build: it's just an ordinary admin-role user+membership
+// row, gated from ever being usable by the devlogin build tag on the
+// server side, not by anything here. Reuses devlogin.Username/Password
+// as the single source of truth rather than duplicating the fixture
+// elsewhere — devseed already isn't shipped in any deployed artifact
+// (a separate binary from cmd/kurra), so importing internal/devlogin
+// here doesn't need a build tag of its own.
+func seedDevLoginUser(ctx context.Context, tenancyStore tenancy.Store, tenantID string) error {
+	user, err := tenancyStore.CreateUser(ctx, tenantID, devlogin.Username)
+	if err != nil {
+		return err
+	}
+	_, err = tenancyStore.AddMembership(ctx, user.ID, tenantID, tenancy.RoleAdmin)
+	return err
 }
 
 // devTokenRow is the api_tokens row shape, inlined rather than importing

@@ -19,3 +19,6 @@ src/lib/api-schema.gen.ts
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+# devlogin.setup.ts's saved session cookie (KURRA_E2E_DEVLOGIN) — a live
+# credential for a throwaway local server, but not something to commit.
+/e2e/.auth/

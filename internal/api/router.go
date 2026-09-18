@@ -242,6 +242,18 @@ type Deps struct {
 	// events go unrecorded, same posture as githubauth.Handler.Audit.
 	Audit *audit.Logger
 
+	// DevLoginHandler optionally serves a static-credential, dev-only
+	// login endpoint (POST /oauth/devlogin/login) for local Playwright
+	// e2e runs — see internal/devlogin's package doc. nil (the default)
+	// means that route isn't registered at all, exactly as if it never
+	// existed. Deliberately typed as a plain gin.HandlerFunc rather than
+	// a *devlogin.Handler: this package must never import
+	// internal/devlogin, or the static credential it hardcodes would be
+	// linked into every build that imports this one — i.e. every build,
+	// period — instead of only a binary built with `-tags devlogin` (see
+	// cmd/kurra/devlogin_enabled.go/devlogin_disabled.go).
+	DevLoginHandler gin.HandlerFunc
+
 	// Buckets is the admin-CRUD store for tenant-owned S3 buckets —
 	// distinct from cache.Gateway.Buckets, the request-path resolver
 	// built on top of it. See internal/bucket.
@@ -499,6 +511,13 @@ func NewRouter(deps Deps) http.Handler {
 	// being configured at all. See the session auth design D7/D8.
 	if deps.Sessions != nil {
 		engine.POST("/oauth/logout", logoutHandler(deps))
+	}
+
+	// Static-credential dev-only login, for Playwright e2e — see
+	// Deps.DevLoginHandler's doc. Only ever non-nil in a binary built
+	// with `-tags devlogin`.
+	if deps.DevLoginHandler != nil {
+		engine.POST("/oauth/devlogin/login", deps.DevLoginHandler)
 	}
 
 	providersGroup := engine.Group("/terraform/providers/v1")
