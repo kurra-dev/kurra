@@ -198,6 +198,9 @@ export interface Entitlements {
   custom_roles: boolean;
   typosquat_detection: boolean;
   advisory_quarantine: boolean;
+  osv_proactive_sync: boolean;
+  private_registry: boolean;
+  distributed_runtime: boolean;
 }
 
 // rbac.PermissionInfo — one GET /permissions catalog entry. Available to

@@ -662,6 +662,9 @@ type entitlementsResponse struct {
 	CustomRoles        bool `json:"custom_roles"`
 	TyposquatDetection bool `json:"typosquat_detection"`
 	AdvisoryQuarantine bool `json:"advisory_quarantine"`
+	OSVProactiveSync   bool `json:"osv_proactive_sync"`
+	PrivateRegistry    bool `json:"private_registry"`
+	DistributedRuntime bool `json:"distributed_runtime"`
 }
 
 // getEntitlementsHandler returns what organizationID is currently
@@ -744,6 +747,27 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			resp.AdvisoryQuarantine = advisoryQuarantine
+
+			osvProactiveSync, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureOSVProactiveSync)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.OSVProactiveSync = osvProactiveSync
+
+			privateRegistry, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeaturePrivateRegistry)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.PrivateRegistry = privateRegistry
+
+			distributedRuntime, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureDistributedRuntime)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.DistributedRuntime = distributedRuntime
 		}
 		c.JSON(http.StatusOK, resp)
 	}
