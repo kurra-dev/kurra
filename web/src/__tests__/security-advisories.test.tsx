@@ -69,7 +69,7 @@ describe("SecurityAdvisories", () => {
     expect(screen.getByText("2")).toBeInTheDocument();
     expect(screen.getByText("Not evaluated")).toBeInTheDocument();
     const link = screen.getByText("left-pad@1.3.0").closest("a");
-    expect(link?.getAttribute("href")).toBe("/packages/detail");
+    expect(link?.getAttribute("href")).toBe("/packages");
   });
 
   it("renders a real Decision badge when the row carries one", async () => {

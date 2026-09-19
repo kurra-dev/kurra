@@ -25,7 +25,8 @@ function isSafeNextPath(raw: unknown): raw is string {
 // sign-in) and an already-authenticated one bouncing straight through —
 // to `next` if one was given (e.g. internal/api/terraform_oauth.go's
 // login.v1 bridge sending an unauthenticated `terraform login` browser
-// step through here and back), the dashboard otherwise — not sign-in a
+// step through here and back), Search otherwise (the landing page —
+// the old standalone Dashboard screen has been retired) — not sign-in a
 // second time either way.
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): { next?: string } =>
@@ -51,7 +52,7 @@ export const Route = createFileRoute("/")({
       window.location.href = search.next;
       return;
     }
-    throw redirect({ to: "/dashboard" });
+    throw redirect({ to: "/packages" });
   },
   component: RouteComponent,
 });

@@ -1,9 +1,11 @@
 import { Check, X } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 
 import { useAuth } from "@/lib/auth";
 import { formatBytes } from "@/lib/utils";
 import { useTenantUsage } from "@/lib/queries/usage";
 import { useUpstreams } from "@/lib/queries/upstreams";
+import { useTokens } from "@/lib/queries/tokens";
 import { useEntitlements } from "@/lib/queries/org";
 import type { Entitlements } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
@@ -83,6 +85,7 @@ export function Usage() {
   const { me } = useAuth();
   const usage = useTenantUsage(me.tenant.id);
   const upstreams = useUpstreams(me.tenant.id);
+  const tokens = useTokens(me.tenant.id);
   const entitlements = useEntitlements(me.organization.id);
 
   const upstreamCount = upstreams.data?.length ?? 0;
@@ -118,6 +121,23 @@ export function Usage() {
           </div>
         </Card>
       )}
+
+      <Card className="mb-6 max-w-md">
+        <CardTitle>Active tokens</CardTitle>
+        <div className="mt-1 flex items-baseline justify-between text-sm">
+          {tokens.isLoading ? (
+            <Skeleton className="h-5 w-16" />
+          ) : (
+            <span>{tokens.data?.length ?? 0} active</span>
+          )}
+          <Link
+            to="/tokens"
+            className="text-accent underline underline-offset-2 hover:text-accent-hover"
+          >
+            Manage tokens →
+          </Link>
+        </div>
+      </Card>
 
       <Card className="mb-6">
         <CardTitle>Entitlements</CardTitle>

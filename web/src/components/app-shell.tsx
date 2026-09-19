@@ -9,7 +9,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Github,
-  LayoutDashboard,
   Menu,
   Moon,
   Search,
@@ -43,11 +42,11 @@ function storedSidebarCollapsed(): boolean {
 // rather than one consolidated tabbed page, since those consolidated
 // pages (a Registry page with Upstreams/Credentials/Bucket tabs, an
 // Access page with Users/Tokens/RBAC tabs, etc.) haven't been built
-// yet — that's tracked as its own migration step per group. Dashboard
-// and Settings don't fit any of the 5 groups: Dashboard is slated for
-// retirement (its stat cards move into Organization -> Usage) and
-// Settings has no wireframe at all yet, so both stay as their own
-// standalone items until that lands.
+// yet — that's tracked as its own migration step per group. Settings
+// doesn't fit any of the 5 groups and has no wireframe at all yet, so it
+// stays as its own standalone item below the divider. The old Dashboard
+// item that used to sit alongside it has been retired — its stat cards
+// moved into Organization -> Usage, and Search is the landing page now.
 const NAV_GROUPS = [
   {
     label: "Registry",
@@ -255,30 +254,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
 
           <div className="mt-2 border-t border-border pt-2">
-            <Link
-              to="/dashboard"
-              onClick={() => setNavOpen(false)}
-              title={isCollapsed ? "Dashboard" : undefined}
-              className={
-                isCollapsed
-                  ? "flex w-9 items-center justify-center rounded-[var(--radius)] p-2 text-text-muted hover:bg-surface-alt hover:text-text"
-                  : navLinkClass
-              }
-              activeProps={{
-                className: isCollapsed
-                  ? "flex w-9 items-center justify-center rounded-[var(--radius)] bg-accent-soft p-2 text-text"
-                  : navLinkActiveClass,
-              }}
-            >
-              {isCollapsed ? (
-                <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <span className="flex items-center gap-2.5">
-                  <LayoutDashboard className="h-4 w-4 opacity-85" aria-hidden="true" />
-                  Dashboard
-                </span>
-              )}
-            </Link>
             <Link
               to="/settings"
               onClick={() => setNavOpen(false)}

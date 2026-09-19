@@ -15,11 +15,54 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   };
 });
 
-function jsonResponse(body: unknown) {
+// PackageDetail's own rendering (versions, checksums, governance, ...)
+// is package-detail.test.tsx's job — mocked here to a bare marker so
+// this file stays focused on PackageBrowser's own concerns: search,
+// facets, load-more, and routing a selection to the right pane at all.
+vi.mock("@/screens/package-detail", () => ({
+  PackageDetail: ({ params }: { params: { ecosystem: string; name: string } }) => (
+    <div>Detail: {params.ecosystem}/{params.name}</div>
+  ),
+}));
+
+function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
-    status: 200,
+    status,
     headers: { "content-type": "application/json" },
   });
+}
+
+// Routes a mocked fetch by URL substring — PackageBrowser's unselected
+// right pane always queries credentials+bucket alongside the left
+// pane's own packages/artifacts query, so every test needs all three
+// answered, not just the one it cares about.
+function stubFetch({
+  packages = { data: [], meta: { has_more: false } },
+  credentials = [{ id: "c1" }],
+  bucketConfigured = true,
+}: {
+  packages?: unknown;
+  credentials?: unknown[];
+  bucketConfigured?: boolean;
+} = {}) {
+  const fetchMock = vi.fn().mockImplementation((url: string) => {
+    if (url.includes("/credentials")) return Promise.resolve(jsonResponse({ data: credentials }));
+    if (url.includes("/bucket")) {
+      return Promise.resolve(
+        bucketConfigured
+          ? jsonResponse({ bucket: "kurra-dev", region: "us-east-1" })
+          : jsonResponse({ error: { code: "not_found", message: "no bucket configured" } }, 404),
+      );
+    }
+    if (url.includes("/artifacts")) return Promise.resolve(jsonResponse(packages));
+    return Promise.resolve(jsonResponse({ data: [] }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function artifactsCallCount(fetchMock: ReturnType<typeof vi.fn>) {
+  return fetchMock.mock.calls.filter(([url]) => String(url).includes("/artifacts")).length;
 }
 
 describe("PackageBrowser", () => {
@@ -28,10 +71,7 @@ describe("PackageBrowser", () => {
   });
 
   it("renders the empty state when nothing is cached yet", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(jsonResponse({ data: [], meta: { has_more: false } })),
-    );
+    stubFetch();
 
     renderWithProviders(<PackageBrowser />);
 
@@ -41,23 +81,20 @@ describe("PackageBrowser", () => {
   });
 
   it("renders a row per package (grouped, not per version) with its version count, and links to its detail page", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        jsonResponse({
-          data: [
-            {
-              ecosystem: "npm",
-              name: "left-pad",
-              version_count: 12,
-              last_accessed_at: "2026-09-02T00:00:00Z",
-              download_count: 30,
-            },
-          ],
-          meta: { has_more: false },
-        }),
-      ),
-    );
+    stubFetch({
+      packages: {
+        data: [
+          {
+            ecosystem: "npm",
+            name: "left-pad",
+            version_count: 12,
+            last_accessed_at: "2026-09-02T00:00:00Z",
+            download_count: 30,
+          },
+        ],
+        meta: { has_more: false },
+      },
+    });
 
     renderWithProviders(<PackageBrowser />);
 
@@ -66,27 +103,24 @@ describe("PackageBrowser", () => {
     });
     expect(screen.getByText("12 versions")).toBeInTheDocument();
     const link = screen.getByText("left-pad").closest("a");
-    expect(link?.getAttribute("href")).toBe("/packages/detail");
+    expect(link?.getAttribute("href")).toBe("/packages");
   });
 
   it("shows a Load more button only when the page reports has_more", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        jsonResponse({
-          data: [
-            {
-              ecosystem: "npm",
-              name: "left-pad",
-              version_count: 1,
-              last_accessed_at: "2026-09-02T00:00:00Z",
-              download_count: 3,
-            },
-          ],
-          meta: { has_more: true, next_cursor: "abc" },
-        }),
-      ),
-    );
+    stubFetch({
+      packages: {
+        data: [
+          {
+            ecosystem: "npm",
+            name: "left-pad",
+            version_count: 1,
+            last_accessed_at: "2026-09-02T00:00:00Z",
+            download_count: 3,
+          },
+        ],
+        meta: { has_more: true, next_cursor: "abc" },
+      },
+    });
 
     renderWithProviders(<PackageBrowser />);
 
@@ -96,13 +130,9 @@ describe("PackageBrowser", () => {
   });
 
   it("does not search until Enter is pressed, then translates key:value qualifiers into request query params", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(jsonResponse({ data: [], meta: { has_more: false } }));
-    vi.stubGlobal("fetch", fetchMock);
-
+    const fetchMock = stubFetch();
     renderWithProviders(<PackageBrowser />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(artifactsCallCount(fetchMock)).toBe(1));
 
     const input = screen.getByPlaceholderText(/Search packages/);
     fireEvent.change(input, {
@@ -111,12 +141,14 @@ describe("PackageBrowser", () => {
 
     // Typing alone must not trigger a re-fetch — only Enter does.
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(artifactsCallCount(fetchMock)).toBe(1);
 
     fireEvent.keyDown(input, { key: "Enter" });
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    const lastCall = fetchMock.mock.calls.at(-1)?.[0] as string;
+    await waitFor(() => expect(artifactsCallCount(fetchMock)).toBe(2));
+    const lastCall = fetchMock.mock.calls
+      .filter(([url]) => String(url).includes("/artifacts"))
+      .at(-1)?.[0] as string;
     expect(lastCall).toContain("name=left");
     expect(lastCall).toContain("ecosystem=npm");
     expect(lastCall).toContain("not_ecosystem=docker");
@@ -124,10 +156,7 @@ describe("PackageBrowser", () => {
   });
 
   it("highlights a recognized qualifier as a chip, distinct from plain text", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(jsonResponse({ data: [], meta: { has_more: false } })),
-    );
+    stubFetch();
 
     renderWithProviders(<PackageBrowser />);
 
@@ -139,5 +168,68 @@ describe("PackageBrowser", () => {
       expect(chip.tagName).toBe("SPAN");
       expect(chip.className).toContain("bg-accent/15");
     });
+  });
+
+  it("toggles an ecosystem facet pill on click and includes it in the next request, immediately (no Enter needed)", async () => {
+    const fetchMock = stubFetch();
+    renderWithProviders(<PackageBrowser />);
+    await waitFor(() => expect(artifactsCallCount(fetchMock)).toBe(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "npm" }));
+
+    await waitFor(() => expect(artifactsCallCount(fetchMock)).toBe(2));
+    const lastCall = fetchMock.mock.calls
+      .filter(([url]) => String(url).includes("/artifacts"))
+      .at(-1)?.[0] as string;
+    expect(lastCall).toContain("ecosystem=npm");
+  });
+
+  it("shows the cold-start checklist when the tenant has no credentials configured", async () => {
+    stubFetch({ credentials: [], bucketConfigured: false });
+
+    renderWithProviders(<PackageBrowser />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Nothing to search yet")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Connect object storage")).toBeInTheDocument();
+    expect(screen.getByText("Add your first credential")).toBeInTheDocument();
+    expect(screen.getByText("0 of 2 required")).toBeInTheDocument();
+  });
+
+  it("marks the checklist's storage step done when a bucket is already connected", async () => {
+    stubFetch({ credentials: [], bucketConfigured: true });
+
+    renderWithProviders(<PackageBrowser />);
+
+    await waitFor(() => {
+      expect(screen.getByText("1 of 2 required")).toBeInTheDocument();
+    });
+  });
+
+  it("shows a quiet prompt, not the checklist, once credentials are configured and nothing is selected", async () => {
+    stubFetch({ credentials: [{ id: "c1" }] });
+
+    renderWithProviders(<PackageBrowser />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Select a package from the list, or search for one."),
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Nothing to search yet")).not.toBeInTheDocument();
+  });
+
+  it("renders the detail pane instead of the prompt when a package is selected", async () => {
+    stubFetch();
+
+    renderWithProviders(<PackageBrowser selected={{ ecosystem: "npm", name: "left-pad" }} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Detail: npm/left-pad")).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByText("Select a package from the list, or search for one."),
+    ).not.toBeInTheDocument();
   });
 });

@@ -136,7 +136,7 @@ export function SecurityAdvisories() {
                 <TableRow key={`${r.ecosystem}-${r.name}-${r.version}`}>
                   <TableCell className="font-mono text-xs">
                     <Link
-                      to="/packages/detail"
+                      to="/packages"
                       search={{ ecosystem: r.ecosystem, name: r.name, version: r.version }}
                       className="text-accent underline underline-offset-2 hover:text-accent-hover"
                     >

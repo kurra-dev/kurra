@@ -149,7 +149,7 @@ export function Governance() {
                   </TableCell>
                   <TableCell className="font-mono text-xs">
                     <Link
-                      to="/packages/detail"
+                      to="/packages"
                       search={{
                         ecosystem: o.ecosystem,
                         name: o.name,

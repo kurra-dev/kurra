@@ -2,24 +2,35 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 
 import { usePackages } from "@/lib/queries/packages";
+import { useCredentials } from "@/lib/queries/credentials";
+import { useBucket } from "@/lib/queries/bucket";
 import { parsePackageQuery } from "@/lib/search-query";
 import { useAuth } from "@/lib/auth";
+import { APIError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { utcTitle } from "@/components/local-time";
-import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { SearchInput } from "@/components/search-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from "@/components/ui/table";
+import { PackageDetail } from "@/screens/package-detail";
+
+// Same 9-ecosystem list/reasoning as sign-in.tsx's own ECOSYSTEMS — 8
+// from the credential ecosystem enum plus terraform, which has its own
+// provider-mirror protocol rather than a generic credential record.
+const ECOSYSTEMS = [
+  "npm",
+  "pypi",
+  "go",
+  "cargo",
+  "maven",
+  "nuget",
+  "docker",
+  "helm",
+  "terraform",
+];
 
 // timeAgo renders a relative timestamp for the "last fetched" column —
 // coarse (minutes/hours/days), matching the wireframe's "2 minutes ago"
@@ -37,128 +48,333 @@ function timeAgo(iso: string): string {
   return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
-export function PackageBrowser() {
+export interface PackageBrowserSelection {
+  ecosystem?: string;
+  name?: string;
+  version?: string;
+  path?: string;
+}
+
+// PackageBrowser is the permanent split-view Search screen
+// (PackageSearch*.dc.html) — a results list (left) and an inline detail
+// pane (right) on one route, replacing the old separate package-browser
+// -> navigate -> package-detail flow. `selected`/`onVersionChange` are
+// plain props, not a direct Route.useSearch() call, so this stays
+// testable without a router in the loop — same split
+// terraform-authorize.tsx and the old detail route already used; see
+// routes/_authenticated.packages.index.tsx for the thin wrapper that
+// supplies them from the real route.
+export function PackageBrowser({
+  selected,
+  onVersionChange,
+}: {
+  selected?: PackageBrowserSelection;
+  onVersionChange?: (version: string, path: string) => void;
+}) {
   const { me } = useAuth();
+
   // inputValue is what's on screen right now (updated every keystroke, so
   // chip highlighting reacts live); query is what was last actually
   // searched for (only advances on Enter — see SearchInput's onSearch).
-  const [inputValue, setInputValue] = useState("");
-  const [query, setQuery] = useState("");
+  // Both seed from a deep-linked selection's name (governance.tsx/
+  // security-advisories.tsx link straight to a package) so the linked
+  // row is visible/highlighted in this list, not just rendered in the
+  // detail pane on the right while the list shows something unrelated.
+  const [inputValue, setInputValue] = useState(selected?.name ?? "");
+  const [query, setQuery] = useState(selected?.name ?? "");
+
+  // Ecosystem facet pills (PackageSearch.dc.html's .facets row) are a UI
+  // convenience over the same qualifier text the box already parses, not
+  // a second, parallel filter mechanism — see the `filter` computation
+  // below. Seeded from a deep-linked selection's ecosystem for the same
+  // reason inputValue/query are.
+  const [pillEcosystems, setPillEcosystems] = useState<Set<string>>(
+    () => new Set(selected?.ecosystem ? [selected.ecosystem] : []),
+  );
 
   // The search box accepts GitHub-style qualifiers ("ecosystem:npm",
   // "-ecosystem:docker", "size:>10mb", ...) alongside plain text — see
-  // lib/search-query.ts for the full syntax.
-  const filter = parsePackageQuery(query);
+  // lib/search-query.ts for the full syntax. Active facet pills win over
+  // a typed "ecosystem:" qualifier (simplest, most-predictable rule:
+  // "pills are on" always means something once any is clicked) but never
+  // touch any other qualifier the user typed.
+  const parsed = parsePackageQuery(query);
+  const filter = {
+    ...parsed,
+    ecosystem: pillEcosystems.size > 0 ? [...pillEcosystems].join(",") : parsed.ecosystem,
+  };
   const packages = usePackages(me.tenant.id, filter);
   const results = packages.data?.pages.flatMap((page) => page.data) ?? [];
 
+  function togglePill(eco: string) {
+    setPillEcosystems((prev) => {
+      const next = new Set(prev);
+      if (next.has(eco)) next.delete(eco);
+      else next.add(eco);
+      return next;
+    });
+  }
+
+  const hasSelection = Boolean(selected?.ecosystem && selected?.name);
+
   return (
-    <div>
-      <PageHeader
-        title="Package browser"
-        subtitle="Is this package already mirrored, and how many versions?"
-      />
-
-      <div className="mb-1 max-w-md">
-        <Label htmlFor="package-search" className="sr-only">
-          Search packages
-        </Label>
-        <SearchInput
-          id="package-search"
-          placeholder='Search packages… try "ecosystem:npm" or "size:>10mb", then Enter'
-          value={inputValue}
-          onChange={setInputValue}
-          onSearch={setQuery}
-        />
-      </div>
-      <p className="mb-4 text-xs text-text-muted">
-        Press Enter to search. Qualifiers: ecosystem, version, platform, path, upstream, sha,
-        size, downloads, cached, accessed, stale — prefix with "-" to exclude, e.g.
-        "-ecosystem:docker".
-      </p>
-
-      {/* Live region: result count announced as the user types — see
-          the functional design §4.1's Package browser row. */}
-      <p
-        role="status"
-        aria-live="polite"
-        className="mb-2 text-xs text-text-muted"
-      >
-        {packages.isLoading
-          ? "Searching…"
-          : `${results.length} ${results.length === 1 ? "result" : "results"}`}
-      </p>
-
-      {packages.isLoading && <Skeleton className="h-48 w-full" />}
-
-      {!packages.isLoading && results.length === 0 && (
-        <EmptyState
-          title={query ? "No matching packages" : "Nothing cached yet"}
-          description={
-            query
-              ? "No cached artifact matches that search."
-              : "Once a client fetches a package through kurra, it shows up here."
-          }
-        />
-      )}
-
-      {!packages.isLoading && results.length > 0 && (
-        <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Ecosystem</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Versions</TableHead>
-                <TableHead>Last fetched</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {results.map((p) => (
-                <TableRow key={`${p.ecosystem}-${p.name}`}>
-                  <TableCell>
-                    <Badge>{p.ecosystem}</Badge>
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">
-                    <Link
-                      to="/packages/detail"
-                      search={{ ecosystem: p.ecosystem, name: p.name }}
-                      className="text-accent underline underline-offset-2 hover:text-accent-hover"
-                    >
-                      {p.name}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    {p.version_count.toLocaleString()}{" "}
-                    {p.version_count === 1 ? "version" : "versions"}
-                  </TableCell>
-                  <TableCell className="text-text-muted">
-                    <time
-                      dateTime={p.last_accessed_at}
-                      title={utcTitle(p.last_accessed_at, { dateStyle: "medium", timeStyle: "short" })}
-                    >
-                      {timeAgo(p.last_accessed_at)}
-                    </time>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-
-          {packages.hasNextPage && (
-            <div className="mt-4 flex justify-center">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => packages.fetchNextPage()}
-                disabled={packages.isFetchingNextPage}
+    <div className="flex h-full flex-col overflow-hidden lg:flex-row">
+      <div className="flex max-h-[45vh] w-full shrink-0 flex-col border-b border-border lg:h-full lg:max-h-none lg:w-[340px] lg:border-b-0 lg:border-r">
+        <div className="shrink-0 border-b border-border p-3.5">
+          <Label htmlFor="package-search" className="sr-only">
+            Search packages
+          </Label>
+          <SearchInput
+            id="package-search"
+            placeholder="Search packages…"
+            value={inputValue}
+            onChange={setInputValue}
+            onSearch={setQuery}
+            className="mb-2.5"
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {ECOSYSTEMS.map((eco) => (
+              <button
+                key={eco}
+                type="button"
+                onClick={() => togglePill(eco)}
+                aria-pressed={pillEcosystems.has(eco)}
+                className={cn(
+                  "rounded-full border px-2.5 py-1 text-[11px] font-semibold",
+                  pillEcosystems.has(eco)
+                    ? "border-accent bg-accent text-primary-foreground"
+                    : "border-border-strong text-text-muted hover:bg-surface-alt",
+                )}
               >
-                {packages.isFetchingNextPage ? "Loading…" : "Load more"}
-              </Button>
+                {eco}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <p role="status" aria-live="polite" className="shrink-0 px-3.5 py-2 text-xs text-text-muted">
+          {packages.isLoading
+            ? "Searching…"
+            : `${results.length} ${results.length === 1 ? "result" : "results"}`}
+        </p>
+
+        <div className="flex-1 overflow-y-auto">
+          {packages.isLoading && <Skeleton className="m-3.5 h-48" />}
+
+          {!packages.isLoading && results.length === 0 && (
+            <div className="p-3.5">
+              <EmptyState
+                title={query ? "No matching packages" : "Nothing cached yet"}
+                description={
+                  query
+                    ? "No cached artifact matches that search."
+                    : "Once a client fetches a package through kurra, it shows up here."
+                }
+              />
             </div>
           )}
-        </>
-      )}
+
+          {results.map((p) => {
+            const isSelected = p.ecosystem === selected?.ecosystem && p.name === selected?.name;
+            return (
+              <Link
+                key={`${p.ecosystem}-${p.name}`}
+                to="/packages"
+                search={(prev) => ({
+                  ...prev,
+                  ecosystem: p.ecosystem,
+                  name: p.name,
+                  version: undefined,
+                  path: undefined,
+                })}
+                className={cn(
+                  "block border-b border-border px-3.5 py-2.5",
+                  isSelected ? "bg-accent-soft" : "hover:bg-surface-alt",
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <Badge>{p.ecosystem}</Badge>
+                  <span
+                    className={cn(
+                      "truncate font-mono text-xs font-semibold",
+                      isSelected ? "text-accent" : "text-text",
+                    )}
+                  >
+                    {p.name}
+                  </span>
+                </div>
+                <div className="mt-0.5 pl-0.5 text-[10.5px] text-text-muted">
+                  <span>
+                    {p.version_count.toLocaleString()} {p.version_count === 1 ? "version" : "versions"}
+                  </span>{" "}
+                  ·{" "}
+                  <time
+                    dateTime={p.last_accessed_at}
+                    title={utcTitle(p.last_accessed_at, { dateStyle: "medium", timeStyle: "short" })}
+                  >
+                    {timeAgo(p.last_accessed_at)}
+                  </time>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+
+        {packages.hasNextPage && (
+          <div className="shrink-0 border-t border-border p-2.5 text-center">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => packages.fetchNextPage()}
+              disabled={packages.isFetchingNextPage}
+            >
+              {packages.isFetchingNextPage ? "Loading…" : "Load more"}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <div className="min-w-0 flex-1 overflow-y-auto p-6">
+        {hasSelection ? (
+          <PackageDetail
+            params={{
+              ecosystem: selected!.ecosystem!,
+              name: selected!.name!,
+              version: selected?.version,
+              path: selected?.path,
+            }}
+            onVersionChange={onVersionChange}
+          />
+        ) : (
+          <UnselectedPane tenantID={me.tenant.id} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+// UnselectedPane is the right pane's content whenever no row is picked
+// yet — either a quiet prompt (this tenant already has cached packages,
+// per PackageSearchEmpty.dc.html's copy, minus its "Recently fetched"
+// panel, deferred: it needs a tenant-wide sort-by-last-accessed the real
+// search API doesn't support today) or the cold-start checklist
+// (PackageSearchColdStart.dc.html) for a tenant with zero credentials
+// configured — nothing to fetch through, so nothing will ever show up
+// in the list on the left.
+function UnselectedPane({ tenantID }: { tenantID: string }) {
+  const credentials = useCredentials(tenantID);
+  const bucket = useBucket(tenantID);
+
+  if (credentials.isLoading || bucket.isLoading) {
+    return <Skeleton className="h-64 w-full" />;
+  }
+
+  const hasCredentials = (credentials.data?.length ?? 0) > 0;
+  if (hasCredentials) {
+    return (
+      <div className="flex h-full items-center justify-center text-center text-sm text-text-muted">
+        Select a package from the list, or search for one.
+      </div>
+    );
+  }
+
+  // A 404 is the real "no bucket configured" signal (see useBucket's
+  // doc) — anything else (including "no error at all," a real bucket)
+  // counts as connected, matching bucket.tsx's own notConfigured logic
+  // exactly rather than inventing a second interpretation of the same
+  // query here.
+  const bucketConnected = !(bucket.error instanceof APIError && bucket.error.status === 404);
+  const doneCount = (bucketConnected ? 1 : 0) + (hasCredentials ? 1 : 0);
+
+  return <ColdStartChecklist bucketConnected={bucketConnected} hasCredentials={hasCredentials} doneCount={doneCount} />;
+}
+
+function ColdStartChecklist({
+  bucketConnected,
+  hasCredentials,
+  doneCount,
+}: {
+  bucketConnected: boolean;
+  hasCredentials: boolean;
+  doneCount: number;
+}) {
+  return (
+    <div className="mx-auto max-w-xl">
+      <h1 className="mb-1.5 text-base font-bold text-text">Nothing to search yet</h1>
+      <p className="mb-4 text-[12.5px] leading-relaxed text-text-muted">
+        This tenant hasn't cached anything — there's no credential configured for any ecosystem
+        yet, so there's nothing for kurra to fetch through. Two quick steps and this list fills in
+        on its own as your team works.
+      </p>
+
+      <div className="mb-4 flex items-center gap-2.5">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-alt">
+          <div className="h-full bg-accent" style={{ width: `${(doneCount / 2) * 100}%` }} />
+        </div>
+        <span className="shrink-0 text-[11px] text-text-muted">{doneCount} of 2 required</span>
+      </div>
+
+      <div className="divide-y divide-border rounded-[var(--radius)] border border-border">
+        <ChecklistRow
+          done={bucketConnected}
+          title="Connect object storage"
+          description="Every cached byte lives in an S3-compatible bucket you control — nothing can be cached anywhere until one's connected."
+          cta={{ to: "/bucket", label: "Connect bucket" }}
+        />
+        <ChecklistRow
+          done={hasCredentials}
+          title="Add your first credential"
+          description="Pick one ecosystem to start with — npm, PyPI, Docker, whatever your team pulls most. Add the rest later."
+          cta={{ to: "/credentials", label: "Add credential" }}
+        />
+        <ChecklistRow
+          optional
+          done={false}
+          title="Add a user"
+          description="You're the only member of this tenant right now."
+          cta={{ to: "/users", label: "Add a user" }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ChecklistRow({
+  done,
+  optional,
+  title,
+  description,
+  cta,
+}: {
+  done: boolean;
+  optional?: boolean;
+  title: string;
+  description: string;
+  cta: { to: "/bucket" | "/credentials" | "/users"; label: string };
+}) {
+  return (
+    <div className="flex items-center gap-3.5 px-4 py-3">
+      <span
+        className={cn(
+          "h-2 w-2 shrink-0 rounded-full",
+          done ? "bg-success" : "border border-border-strong",
+        )}
+        aria-hidden="true"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[12.5px] font-semibold text-text">{title}</span>
+          {optional && (
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">
+              Optional
+            </span>
+          )}
+        </div>
+        <p className="mt-0.5 text-[11.5px] text-text-muted">{description}</p>
+      </div>
+      <Button asChild size="sm" variant={optional ? "outline" : "default"} className="shrink-0">
+        <Link to={cta.to}>{cta.label} →</Link>
+      </Button>
     </div>
   );
 }
