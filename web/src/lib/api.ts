@@ -307,6 +307,18 @@ export const api = {
         "GET",
         `/api/v1/tenants/${tenantID}/tokens`,
       ).then(unwrap),
+    // Cursor-paginated variant of tokens() above, for the Tokens screen's
+    // own list (which needs to page through every token, not just the
+    // server's default-limit first page tokens() silently truncates to).
+    tokenPage: (tenantID: string, params: { cursor?: string } = {}) => {
+      const q = new URLSearchParams();
+      if (params.cursor) q.set("cursor", params.cursor);
+      const qs = q.toString();
+      return request<{ data: Token[]; meta: ListArtifactsMeta }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/tokens${qs ? `?${qs}` : ""}`,
+      );
+    },
     // role is a plain string — see setUserRole's doc.
     createToken: (
       tenantID: string,

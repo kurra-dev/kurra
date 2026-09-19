@@ -4,7 +4,7 @@ import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
 import {
-  useTokens,
+  useInfiniteTokens,
   useCreateToken,
   useRevokeToken,
 } from "@/lib/queries/tokens";
@@ -16,7 +16,6 @@ import { ROLES, ROLE_LABELS, type Token } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
-import { Pagination, paginate } from "@/components/pagination";
 import { LocalDate } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -49,17 +48,35 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 
-const PAGE_SIZE = 10;
-
 export function Tokens() {
   const { me } = useAuth();
-  const tokens = useTokens(me.tenant.id);
+  const tokens = useInfiniteTokens(me.tenant.id);
   const revokeToken = useRevokeToken(me.tenant.id);
+  const users = useTenantUsers(me.tenant.id);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [minted, setMinted] = useState<Token | null>(null);
-  const [page, setPage] = useState(0);
-  const pageCount = tokens.data ? Math.ceil(tokens.data.length / PAGE_SIZE) : 0;
-  const pageItems = tokens.data ? paginate(tokens.data, page, PAGE_SIZE) : [];
+
+  // Gate write affordances by the real resolved permission (matches the
+  // server's own RequireAdminPermission(rbac.PermissionTokensWrite)
+  // check exactly, including for a tenant's own custom role) — omit the
+  // "+ Create token" button and every Revoke action outright rather than
+  // rendering them disabled, per the audit's nav-permission finding.
+  const canWrite = me.permissions.includes("tokens:write");
+
+  const results = tokens.data?.pages.flatMap((page) => page.data) ?? [];
+  const usersByID = new Map((users.data ?? []).map((u) => [u.id, u.email]));
+
+  // No real name exists anywhere for another tenant member (tenancy.User
+  // only ever carries an email — see Token.CreatedBy's doc) — the
+  // signed-in caller's own OAuth-profile name/login is the one exception
+  // (Me.name/Me.login), so a token attributed to *you* gets that; every
+  // other attribution falls back to email, and an unattributed token
+  // (the bootstrap admin token) shows an em dash.
+  function createdByLabel(userID: string | undefined): string {
+    if (!userID) return "—";
+    if (userID === me.user_id) return me.name || me.login || "You";
+    return usersByID.get(userID) ?? "Unknown user";
+  }
 
   return (
     <div>
@@ -67,57 +84,65 @@ export function Tokens() {
         title="Tokens"
         subtitle="Long-lived credentials for CLI / CI / package-manager use."
         action={
-          <Dialog
-            open={dialogOpen}
-            onOpenChange={(open) => {
-              setDialogOpen(open);
-              if (!open) setMinted(null);
-            }}
-          >
-            <DialogTrigger asChild>
-              <Button>+ Create token</Button>
-            </DialogTrigger>
-            {minted ? (
-              <MintedTokenDialog
-                token={minted}
-                onDone={() => setDialogOpen(false)}
-              />
-            ) : (
-              <CreateTokenDialog tenantID={me.tenant.id} onMinted={setMinted} />
-            )}
-          </Dialog>
+          canWrite && (
+            <Dialog
+              open={dialogOpen}
+              onOpenChange={(open) => {
+                setDialogOpen(open);
+                if (!open) setMinted(null);
+              }}
+            >
+              <DialogTrigger asChild>
+                <Button>+ Create token</Button>
+              </DialogTrigger>
+              {minted ? (
+                <MintedTokenDialog
+                  token={minted}
+                  onDone={() => setDialogOpen(false)}
+                />
+              ) : (
+                <CreateTokenDialog tenantID={me.tenant.id} onMinted={setMinted} />
+              )}
+            </Dialog>
+          )
         }
       />
 
       {tokens.isLoading && <Skeleton className="h-40 w-full" />}
 
-      {tokens.data && tokens.data.length === 0 && (
+      {!tokens.isLoading && results.length === 0 && (
         <EmptyState
           title="No tokens issued yet"
           description="A token is what a CLI, CI job, or package manager authenticates with — create one to start pulling through this tenant's cache."
         />
       )}
 
-      {tokens.data && tokens.data.length > 0 && (
+      {!tokens.isLoading && results.length > 0 && (
         <>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Role</TableHead>
+                <TableHead>Created by</TableHead>
                 <TableHead>Created</TableHead>
                 <TableHead>Last used</TableHead>
-                <TableHead>
-                  <span className="sr-only">Actions</span>
-                </TableHead>
+                {canWrite && (
+                  <TableHead>
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {pageItems.map((tok) => (
+              {results.map((tok) => (
                 <TableRow key={tok.id}>
                   <TableCell>{tok.name}</TableCell>
                   <TableCell>
                     <Badge>{tok.role}</Badge>
+                  </TableCell>
+                  <TableCell className="text-text-muted">
+                    {createdByLabel(tok.created_by)}
                   </TableCell>
                   <TableCell className="text-text-muted">
                     <LocalDate iso={tok.created_at} />
@@ -125,41 +150,51 @@ export function Tokens() {
                   <TableCell className="text-text-muted">
                     {tok.last_used_at ? <LocalDate iso={tok.last_used_at} /> : "Never"}
                   </TableCell>
-                  <TableCell className="text-right">
-                    <ConfirmDeleteDialog
-                      trigger={
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          aria-label={`Revoke ${tok.name}`}
-                        >
-                          Revoke
-                        </Button>
-                      }
-                      title="Revoke token"
-                      description={`This immediately invalidates "${tok.name}" — anything still using it starts failing on its next request.`}
-                      confirmLabel="Revoke"
-                      pending={revokeToken.isPending}
-                      onConfirm={() =>
-                        revokeToken.mutate(tok.id, {
-                          onSuccess: () => toast.success(`Revoked ${tok.name}`),
-                          onError: (err) =>
-                            toast.error(
-                              `Couldn't revoke token: ${(err as Error).message}`,
-                            ),
-                        })
-                      }
-                    />
-                  </TableCell>
+                  {canWrite && (
+                    <TableCell className="text-right">
+                      <ConfirmDeleteDialog
+                        trigger={
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            aria-label={`Revoke ${tok.name}`}
+                          >
+                            Revoke
+                          </Button>
+                        }
+                        title="Revoke token"
+                        description={`This immediately invalidates "${tok.name}" — anything still using it starts failing on its next request.`}
+                        confirmLabel="Revoke"
+                        pending={revokeToken.isPending}
+                        onConfirm={() =>
+                          revokeToken.mutate(tok.id, {
+                            onSuccess: () => toast.success(`Revoked ${tok.name}`),
+                            onError: (err) =>
+                              toast.error(
+                                `Couldn't revoke token: ${(err as Error).message}`,
+                              ),
+                          })
+                        }
+                      />
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-          <Pagination
-            page={page}
-            pageCount={pageCount}
-            onPageChange={setPage}
-          />
+
+          {tokens.hasNextPage && (
+            <div className="mt-4 flex justify-center">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => tokens.fetchNextPage()}
+                disabled={tokens.isFetchingNextPage}
+              >
+                {tokens.isFetchingNextPage ? "Loading…" : "Load more"}
+              </Button>
+            </div>
+          )}
         </>
       )}
     </div>
@@ -292,10 +327,17 @@ function MintedTokenDialog({
     <DialogContent>
       <DialogHeader>
         <DialogTitle>Token created</DialogTitle>
-        <DialogDescription>
-          Name: <b className="text-text">{token.name}</b>
-        </DialogDescription>
       </DialogHeader>
+      <div className="space-y-1 text-sm">
+        <div className="flex items-center justify-between">
+          <span className="text-text-muted">Name</span>
+          <span className="font-medium text-text">{token.name}</span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-text-muted">Role</span>
+          <span className="font-medium text-text">{token.role}</span>
+        </div>
+      </div>
       <Alert>
         <AlertDescription>
           <b>You won&apos;t see this secret again.</b> Copy it now and store it

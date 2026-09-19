@@ -111,6 +111,12 @@ export interface Token {
   plaintext?: string;
   created_at: string;
   last_used_at?: string;
+  // The attributed tenancy.User.ID — absent for a token with no
+  // attributed user (the bootstrap admin token). Resolve to a display
+  // name/email client-side (the tenant's user list is already fetched
+  // for the create-token "attribute to" picker) rather than expecting
+  // the API to have joined one in.
+  created_by?: string;
 }
 
 // upstream.Upstream — ecosystem is always "docker" or "helm"; every

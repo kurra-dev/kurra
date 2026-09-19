@@ -62,6 +62,7 @@ func (s *Store) CreateToken(ctx context.Context, tenantID, name string, role ten
 		Role:      role, // the validated input, not a re-read of the row
 		Plaintext: plaintext,
 		CreatedAt: row.CreatedAt,
+		CreatedBy: createdBy,
 	}, nil
 }
 
@@ -193,6 +194,7 @@ func (s *Store) ListTokens(ctx context.Context, tenantID string, filter auth.Tok
 			Role:       roleName,
 			CreatedAt:  row.CreatedAt,
 			LastUsedAt: row.LastUsedAt,
+			CreatedBy:  strVal(row.CreatedBy),
 		}
 	}
 	if hasMore {
