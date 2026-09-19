@@ -45,12 +45,15 @@ import { MultiFileSection } from "./multi-file-section";
 import { OCISection } from "./oci-section";
 import { ReputationPanel } from "./reputation-panel";
 import { TrustLedger } from "./trust-ledger";
+import { VersionPicker } from "./version-picker";
 import type { PyPIRow } from "./file-tables";
 import {
   distinctVersions,
   groupKey,
+  installCommand,
   manifestPathPrefix,
   MULTI_FILE_ECOSYSTEMS,
+  npmVersionFromFilename,
   OCI_ECOSYSTEMS,
   parsePyPIFilename,
   parseSelectionKey,
@@ -460,22 +463,15 @@ export function PackageDetail({
       <Label htmlFor="version-select" className="text-xs text-text-muted">
         Version
       </Label>
-      <Select
+      <VersionPicker
+        id="version-select"
+        items={pypiVersions.map((v) => ({ key: v, label: v }))}
         value={selectedPyPIVersion}
-        onValueChange={handlePyPIVersionSelect}
+        onSelect={handlePyPIVersionSelect}
+        placeholder="Select a version"
+        totalLabel="versions"
         disabled={versions.isLoading || pypiVersions.length === 0}
-      >
-        <SelectTrigger id="version-select" className="w-[220px]">
-          <SelectValue placeholder="Select a version" />
-        </SelectTrigger>
-        <SelectContent>
-          {pypiVersions.map((v) => (
-            <SelectItem key={v} value={v}>
-              {v}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      />
       {versions.hasNextPage && (
         <Button
           type="button"
@@ -499,54 +495,40 @@ export function PackageDetail({
         // selector below rather than feeding into it: a tag-addressed
         // pull was never cached, so most of these tags have no
         // ArtifactSummary row (and therefore no groupKey) at all.
-        <Select
+        <VersionPicker
+          id="version-select"
+          items={tagList.map((t) => ({ key: t.tag, label: t.tag }))}
           value={currentTag?.tag ?? ""}
-          onValueChange={handleTagSelect}
+          onSelect={handleTagSelect}
+          placeholder="Select a tag"
+          totalLabel="tags"
           disabled={tags.isLoading || tagList.length === 0}
-        >
-          <SelectTrigger id="version-select" className="w-[220px]">
-            <SelectValue placeholder="Select a tag" />
-          </SelectTrigger>
-          <SelectContent>
-            {tagList.map((t) => (
-              <SelectItem key={t.tag} value={t.tag}>
-                {t.tag}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        />
       ) : (
         <>
-          <Select
+          <VersionPicker
+            id="version-select"
+            items={distinctVersions(versionList).map((v) => {
+              const key = groupKey(v);
+              const rowsInGroup = rowsForVersion(versionList, key);
+              // Terraform's SHASUMS/signature rows share a version
+              // group with the real platform archives but aren't
+              // platforms themselves — see terraformVerificationRows'
+              // doc — so they don't count toward "(N platforms)".
+              const count =
+                params.ecosystem === "terraform"
+                  ? rowsInGroup.filter((r) => r.platform).length
+                  : rowsInGroup.length;
+              const label = versionLabel(v);
+              const countNoun = params.ecosystem === "terraform" ? "platforms" : "files";
+              return { key, label: count > 1 ? `${label} (${count} ${countNoun})` : label };
+            })}
             value={selected ? groupKey(selected) : ""}
-            onValueChange={handleVersionSelect}
+            onSelect={handleVersionSelect}
+            placeholder="Select a version"
+            totalLabel="versions"
             disabled={versions.isLoading || versionList.length === 0}
-          >
-            <SelectTrigger id="version-select" className="w-[220px]">
-              <SelectValue placeholder="Select a version" />
-            </SelectTrigger>
-            <SelectContent>
-              {distinctVersions(versionList).map((v) => {
-                const key = groupKey(v);
-                const rowsInGroup = rowsForVersion(versionList, key);
-                // Terraform's SHASUMS/signature rows share a version
-                // group with the real platform archives but aren't
-                // platforms themselves — see terraformVerificationRows'
-                // doc — so they don't count toward "(N platforms)".
-                const count =
-                  params.ecosystem === "terraform"
-                    ? rowsInGroup.filter((r) => r.platform).length
-                    : rowsInGroup.length;
-                const label = versionLabel(v);
-                const countNoun = params.ecosystem === "terraform" ? "platforms" : "files";
-                return (
-                  <SelectItem key={key} value={key}>
-                    {count > 1 ? `${label} (${count} ${countNoun})` : label}
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
+          />
 
           {/* Some ecosystems cache more than one row per version —
               distinct platforms/architectures with distinct hashes, not
@@ -648,6 +630,15 @@ export function PackageDetail({
   // manifest row, so downstream rendering has to treat `a` as optional.
   const a = artifact.data;
 
+  // The real semver to build "Copy install command" from — a?.version is
+  // blank for npm/PyPI (see npmVersionFromFilename's doc), so each needs
+  // its own reconstruction rather than trusting a?.version directly.
+  const installVersion = isNpm
+    ? npmVersionFromFilename(params.name, lastPathSegment(selected?.path ?? ""))
+    : isPyPI
+      ? (selectedPyPIVersion === "(unknown)" ? "" : selectedPyPIVersion)
+      : currentTag?.tag || a?.version || "";
+
   return (
     <div>
       <PageHeader
@@ -669,6 +660,7 @@ export function PackageDetail({
               downloadPending={downloadArtifact.isPending}
               downloadDisabled={downloadArtifact.isPending || !a}
               downloadTitle={!a ? "This image was pulled by tag and was never stored — nothing to download." : undefined}
+              installCommand={installCommand(params.ecosystem, params.name, installVersion)}
               onIsolate={focusGovernance}
               onDenylist={focusGovernance}
             />

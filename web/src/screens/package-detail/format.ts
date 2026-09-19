@@ -257,6 +257,54 @@ export function versionLabel(v: ArtifactSummary): string {
   return v.version || platformLabel(v);
 }
 
+// npmVersionFromFilename recovers a cached npm tarball's real semver from
+// its filename — internal/api/npm.go never sets registry.Artifact.Version
+// (npm rows are grouped by path, not a real Version field — see
+// groupKey's doc), but every npm tarball is named "<name>-<version>.tgz"
+// by protocol (scoped packages drop the "@scope/" prefix from the
+// filename), so the version is recoverable losslessly here, unlike
+// PyPI's ambiguous filenames (see parsePyPIFilename). Used only to build
+// a real, pinned installCommand below — every other use of an npm row's
+// version already goes through groupKey/versionLabel's path fallback and
+// has no need for a real semver string.
+export function npmVersionFromFilename(pkgName: string, filename: string): string {
+  const stem = filename.endsWith(".tgz") ? filename.slice(0, -".tgz".length) : filename;
+  const shortName = pkgName.includes("/") ? pkgName.slice(pkgName.lastIndexOf("/") + 1) : pkgName;
+  const prefix = `${shortName}-`;
+  return stem.startsWith(prefix) ? stem.slice(prefix.length) : "";
+}
+
+// installCommand is the one-line CLI a developer would run to pull this
+// exact version through kurra — shown behind the Actions menu's "Copy
+// install command" item (PackageMoreActionsOpen.dc.html). Returns
+// undefined for an ecosystem with no single-line client equivalent
+// (terraform is declared in a provider block, not installed via a CLI
+// verb; maven/helm resolve through repository config, not a one-shot
+// command) — the menu hides the item entirely rather than showing a
+// command that isn't really how that ecosystem is used.
+export function installCommand(
+  ecosystem: string,
+  name: string,
+  version: string,
+): string | undefined {
+  switch (ecosystem) {
+    case "npm":
+      return version ? `npm install ${name}@${version}` : `npm install ${name}`;
+    case "pypi":
+      return version ? `pip install ${name}==${version}` : `pip install ${name}`;
+    case "cargo":
+      return version ? `cargo add ${name}@${version}` : `cargo add ${name}`;
+    case "nuget":
+      return version ? `dotnet add package ${name} --version ${version}` : `dotnet add package ${name}`;
+    case "go":
+      return version ? `go get ${name}@${version}` : `go get ${name}`;
+    case "docker":
+      return version ? `docker pull ${name}:${version}` : `docker pull ${name}`;
+    default:
+      return undefined;
+  }
+}
+
 export function truncateHash(hash: string): string {
   return hash.length > 20 ? `${hash.slice(0, 8)}...${hash.slice(-8)}` : hash;
 }

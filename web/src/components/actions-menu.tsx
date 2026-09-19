@@ -1,4 +1,5 @@
-import { Download, Search, Archive, ShieldAlert, Ban, ChevronDown } from "lucide-react";
+import { Download, Search, Archive, ShieldAlert, Ban, ChevronDown, Copy, Link2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ export function ActionsMenu({
   downloadPending,
   downloadDisabled,
   downloadTitle,
+  installCommand,
   onIsolate,
   onDenylist,
 }: {
@@ -46,6 +48,7 @@ export function ActionsMenu({
   downloadPending?: boolean;
   downloadDisabled?: boolean;
   downloadTitle?: string;
+  installCommand?: string;
   onIsolate: () => void;
   onDenylist: () => void;
 }) {
@@ -65,6 +68,26 @@ export function ActionsMenu({
         >
           <Download aria-hidden="true" />
           {downloadPending ? "Preparing…" : "Download"}
+        </DropdownMenuItem>
+        {installCommand && (
+          <DropdownMenuItem
+            onSelect={() => {
+              navigator.clipboard?.writeText(installCommand);
+              toast.success("Copied to clipboard");
+            }}
+          >
+            <Copy aria-hidden="true" />
+            Copy install command
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem
+          onSelect={() => {
+            navigator.clipboard?.writeText(window.location.href);
+            toast.success("Copied to clipboard");
+          }}
+        >
+          <Link2 aria-hidden="true" />
+          Copy permalink
         </DropdownMenuItem>
         <DropdownMenuItem disabled onSelect={(e) => e.preventDefault()}>
           <Search aria-hidden="true" />
