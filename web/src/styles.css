@@ -16,9 +16,12 @@
   --border-strong: #8c8f95; /* functional: 3.24:1 on --bg */
   --primary: #060a13;
   --primary-foreground: #ffffff;
-  --accent: #00686a; /* functional cyan: 6.59:1 on --bg */
-  --accent-hover: #005153;
-  --accent-decorative: #00a8a9; /* exact brand cyan — decorative/glow only */
+  /* SPIKE: Ink & Signal — no brand accent hue, ink carries interactive
+   * affordance. accent = text itself; accent-hover = pure black (more ink
+   * than ink). accent-decorative only feeds accent-soft's mix below. */
+  --accent: var(--text);
+  --accent-hover: #000000;
+  --accent-decorative: var(--text);
   /* accent-soft: a hover/active surface (nav item, menu item, table row),
    * not a functional-contrast token — text on top of it stays --text/
    * --text-muted, already validated against --surface/--surface-alt, which
@@ -43,9 +46,9 @@
   --border-strong: #6f7278; /* functional: 4.03:1 on --bg */
   --primary: #e9ebef;
   --primary-foreground: #04060e;
-  --accent: #00a8a9; /* already AA in dark mode, no split needed */
-  --accent-hover: #00c9c9;
-  --accent-decorative: #00a8a9;
+  --accent: var(--text);
+  --accent-hover: #ffffff;
+  --accent-decorative: var(--text);
   --accent-soft: color-mix(
     in oklch,
     var(--accent-decorative) 20%,
@@ -66,9 +69,9 @@
     --border-strong: #6f7278;
     --primary: #e9ebef;
     --primary-foreground: #04060e;
-    --accent: #00a8a9;
-    --accent-hover: #00c9c9;
-    --accent-decorative: #00a8a9;
+    --accent: var(--text);
+    --accent-hover: #ffffff;
+    --accent-decorative: var(--text);
     --accent-soft: color-mix(
       in oklch,
       var(--accent-decorative) 20%,

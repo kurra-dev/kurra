@@ -92,7 +92,7 @@ function StatCard({
       )}
       <Link
         to={link.to}
-        className="text-sm text-accent hover:text-accent-hover hover:underline"
+        className="text-sm text-accent underline underline-offset-2 hover:text-accent-hover"
       >
         {link.label} →
       </Link>

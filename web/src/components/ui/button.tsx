@@ -23,7 +23,10 @@ const buttonVariants = cva(
         // than shadcn's filled-red button — see AddUpstream.dc.html.
         destructive:
           "border border-danger text-danger bg-surface hover:bg-surface-alt",
-        link: "text-accent underline-offset-4 hover:underline hover:text-accent-hover",
+        // SPIKE (Ink & Signal): underline is always-on, not hover-only —
+        // accent no longer carries a distinct hue, so color alone can't
+        // signal "this is a link" the way it used to.
+        link: "text-accent underline underline-offset-4 hover:text-accent-hover",
       },
       size: {
         default: "min-h-11 px-4 py-2", // 44px minimum hit target — see the functional design §4

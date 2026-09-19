@@ -155,7 +155,7 @@ export function Governance() {
                         name: o.name,
                         version: o.version,
                       }}
-                      className="text-accent hover:underline"
+                      className="text-accent underline underline-offset-2 hover:text-accent-hover"
                     >
                       {o.name}
                     </Link>

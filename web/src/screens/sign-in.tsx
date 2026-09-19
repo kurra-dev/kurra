@@ -11,6 +11,23 @@ interface SignInProps {
   next?: string;
 }
 
+// The 9 ecosystems kurra actually mirrors — 8 from the credential
+// ecosystem enum (internal/api/admin.go's validation error) plus
+// terraform, which has its own provider-mirror protocol rather than a
+// generic credential record. Matches PackageDetail's own per-ecosystem
+// examples (package-detail/*-section.tsx).
+const ECOSYSTEMS = [
+  "npm",
+  "pypi",
+  "go",
+  "cargo",
+  "maven",
+  "nuget",
+  "docker",
+  "helm",
+  "terraform",
+];
+
 // Real sign-in — full navigations (not fetches) into the backend's own
 // OAuth redirect flow. GitHub is the only path shown: there's no way to
 // know pre-auth whether an org has SSO configured (the functional design
@@ -22,23 +39,85 @@ export function SignIn({ next }: SignInProps) {
     : "/oauth/github/login";
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-bg px-4">
-      <div className="w-full max-w-sm rounded-[var(--radius)] border border-border bg-surface p-8 shadow-sm">
-        <div className="mb-6 font-mono text-lg font-semibold tracking-tight text-text">
-          Kurra
+    <main className="flex min-h-screen">
+      <div className="hidden w-3/5 shrink-0 flex-col justify-between bg-primary p-14 text-primary-foreground lg:flex">
+        <div>
+          <div className="flex items-center gap-3">
+            <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[9px] bg-primary-foreground text-primary">
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m21 16-9 5-9-5" />
+                <path d="m3 7 9 5 9-5" />
+                <path d="M12 22V12" />
+                <path d="m21 7-9-5-9 5" />
+              </svg>
+            </span>
+            <span className="font-mono text-base font-bold tracking-wide">
+              KURRA
+            </span>
+          </div>
+          <div className="mt-[88px] max-w-[460px]">
+            <p className="text-[15px] leading-[1.75] text-primary-foreground/75">
+              A caching gateway for the package registries your builds
+              already depend on — cached, scanned, and policy-checked
+              before anything reaches a build.
+            </p>
+            <div className="mt-[22px] flex flex-wrap gap-[7px]">
+              {ECOSYSTEMS.map((eco) => (
+                <span
+                  key={eco}
+                  className="rounded-full border border-primary-foreground/[.16] px-[11px] py-1 font-mono text-[11px] text-primary-foreground/55"
+                >
+                  {eco}
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
-        <p className="mb-6 text-sm text-text-muted">
-          Access your organization&apos;s caching gateway.
-        </p>
-        <Button
-          className="w-full"
-          onClick={() => {
-            window.location.href = loginURL;
-          }}
-        >
-          <GitHubMark />
-          Continue with GitHub
-        </Button>
+        <div className="text-[11px] text-primary-foreground/40">
+          kurra.dev
+        </div>
+      </div>
+
+      <div className="flex flex-1 items-center justify-center bg-surface px-4">
+        <div className="w-full max-w-[340px]">
+          <h1 className="mb-1.5 text-[19px] font-bold tracking-tight text-text">
+            Sign in to kurra
+          </h1>
+          <p className="mb-7 text-[12.5px] text-text-muted">
+            Access your organization&apos;s caching gateway.
+          </p>
+          <Button
+            className="w-full"
+            onClick={() => {
+              window.location.href = loginURL;
+            }}
+          >
+            <GitHubMark />
+            Continue with GitHub
+          </Button>
+          <p className="mt-[18px] text-[11px] leading-[1.55] text-text-muted">
+            GitHub OAuth only — there&apos;s no email/password form, and no
+            SSO option is shown here, since kurra can&apos;t yet tell which
+            org you belong to before you authenticate. If your org has
+            SAML/OIDC configured, GitHub sign-in still gets you in; your
+            org&apos;s identity provider isn&apos;t in this loop today.
+          </p>
+          <p className="mt-[22px] text-[11px] leading-[1.55] text-text-muted">
+            First time? Signing in with GitHub creates your account. No org
+            membership yet → Onboarding; member of one org → straight into
+            it; member of more than one → Select organization.
+          </p>
+        </div>
       </div>
     </main>
   );

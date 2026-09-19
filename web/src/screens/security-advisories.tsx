@@ -138,7 +138,7 @@ export function SecurityAdvisories() {
                     <Link
                       to="/packages/detail"
                       search={{ ecosystem: r.ecosystem, name: r.name, version: r.version }}
-                      className="text-accent hover:underline"
+                      className="text-accent underline underline-offset-2 hover:text-accent-hover"
                     >
                       {r.name}@{r.version}
                     </Link>

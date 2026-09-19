@@ -54,7 +54,7 @@ export function AdvisoryQuarantinePanel({
               <a
                 key={id}
                 href={`#advisory-${id}`}
-                className="text-xs text-accent hover:underline"
+                className="text-xs text-accent underline underline-offset-2 hover:text-accent-hover"
                 onClick={(e) => {
                   e.preventDefault();
                   document

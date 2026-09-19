@@ -77,7 +77,7 @@ export function VulnerabilitiesCard({ vulnerabilities: v }: { vulnerabilities: V
               href={a.url}
               target="_blank"
               rel="noreferrer"
-              className="shrink-0 text-xs text-accent hover:underline"
+              className="shrink-0 text-xs text-accent underline underline-offset-2 hover:text-accent-hover"
             >
               Details
             </a>

@@ -123,7 +123,7 @@ export function PackageBrowser() {
                     <Link
                       to="/packages/detail"
                       search={{ ecosystem: p.ecosystem, name: p.name }}
-                      className="text-accent hover:underline"
+                      className="text-accent underline underline-offset-2 hover:text-accent-hover"
                     >
                       {p.name}
                     </Link>
