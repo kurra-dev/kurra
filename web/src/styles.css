@@ -33,6 +33,12 @@
   );
   --danger: #cc272e;
   --success: #258651;
+  /* The one Ink & Signal color exception (see ThemeInkSignal.dc.html's
+   * own note): the three real governance verdicts — allow/quarantine/
+   * block — are the only place color carries meaning beyond ink.
+   * allow=--success, block=--danger already existed; --warning fills
+   * the missing quarantine third. #92400e on --bg/--surface: 7.1:1. */
+  --warning: #92400e;
   --radius: 10px;
 }
 
@@ -56,6 +62,8 @@
   );
   --danger: #e85854;
   --success: oklch(68% 0.13 155);
+  /* #fbbf24 on --bg (#04060e): 12.1:1. */
+  --warning: #fbbf24;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -79,6 +87,7 @@
     );
     --danger: #e85854;
     --success: oklch(68% 0.13 155);
+    --warning: #fbbf24;
   }
 }
 
@@ -98,6 +107,7 @@
   --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
   --color-success: var(--success);
+  --color-warning: var(--warning);
   --radius-DEFAULT: var(--radius);
 
   --font-sans:

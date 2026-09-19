@@ -10,6 +10,7 @@ const badgeVariants = cva(
       variant: {
         default: "border border-border-strong bg-surface-alt text-text",
         success: "bg-success/15 text-success",
+        warning: "bg-warning/15 text-warning",
         danger: "bg-danger/15 text-danger",
         outline: "border border-border text-text-muted",
       },

@@ -44,6 +44,7 @@ import { GovernancePanel } from "./governance-panel";
 import { MultiFileSection } from "./multi-file-section";
 import { OCISection } from "./oci-section";
 import { ReputationPanel } from "./reputation-panel";
+import { TrustLedger } from "./trust-ledger";
 import type { PyPIRow } from "./file-tables";
 import {
   distinctVersions,
@@ -736,50 +737,57 @@ export function PackageDetail({
         />
       )}
 
+      {/* One consolidated module (PackageSearch.dc.html's .trust) —
+          governance.decision is the one real enforcement outcome (an
+          automated advisory-quarantine decision already flows into
+          this same field, see AdvisoryQuarantinePanel's own doc), so
+          it drives the verdict band every row below sits under. */}
       {a && (
-        <GovernancePanel
-          artifact={a}
-          unlocked={entitlements.data?.artifact_governance}
-          entitlementsLoading={entitlements.isLoading}
-          reason={reason}
-          onReasonChange={setReason}
-          onSetDecision={applyDecision}
-          settingDecision={setOverride.isPending}
-          onEscalate={escalateToDenylist}
-          onClearOverride={clearGovernanceOverride}
-          clearingOverride={clearOverride.isPending}
-        />
-      )}
+        <TrustLedger verdict={a.governance.decision}>
+          <GovernancePanel
+            artifact={a}
+            unlocked={entitlements.data?.artifact_governance}
+            entitlementsLoading={entitlements.isLoading}
+            reason={reason}
+            onReasonChange={setReason}
+            onSetDecision={applyDecision}
+            settingDecision={setOverride.isPending}
+            onEscalate={escalateToDenylist}
+            onClearOverride={clearGovernanceOverride}
+            clearingOverride={clearOverride.isPending}
+          />
 
-      {/* Read-only, unlike Governance above — reputation is a live,
-          unreviewed heuristic guess with no persisted row and no
-          override endpoint (see
-          the reputation verdict plan), so
-          there's nothing here to Denylist/Isolate/Clear the way
-          Governance's own stored decision has. Absent entirely (not
-          just empty) for a caller without governance:read — see
-          lookupArtifactHandler — so no separate permission check is
-          needed here. */}
-      {a?.reputation && (
-        <ReputationPanel
-          reputation={a.reputation}
-          unlocked={entitlements.data?.typosquat_detection}
-          entitlementsLoading={entitlements.isLoading}
-        />
-      )}
+          {/* Read-only, unlike Governance above — reputation is a live,
+              unreviewed heuristic guess with no persisted row and no
+              override endpoint (see
+              the reputation verdict plan), so
+              there's nothing here to Denylist/Isolate/Clear the way
+              Governance's own stored decision has. Absent entirely (not
+              just empty) for a caller without governance:read — see
+              lookupArtifactHandler — so no separate permission check is
+              needed here. */}
+          {a.reputation && (
+            <ReputationPanel
+              reputation={a.reputation}
+              unlocked={entitlements.data?.typosquat_detection}
+              entitlementsLoading={entitlements.isLoading}
+            />
+          )}
 
-      {/* npm-only — see advisoryVerdicts' doc above. Rendered whenever
-          the artifact resolved at all, regardless of decision, so an
-          "allow" verdict is still visible (not just quarantine/block) —
-          same "show the real state, don't hide a clean answer" posture
-          as the Vulnerabilities card's own "no known advisories" state. */}
-      {a && isNpm && (
-        <AdvisoryQuarantinePanel
-          artifact={a}
-          verdict={advisoryVerdict}
-          unlocked={entitlements.data?.advisory_quarantine}
-          entitlementsLoading={entitlements.isLoading}
-        />
+          {/* npm-only — see advisoryVerdicts' doc above. Rendered whenever
+              the artifact resolved at all, regardless of decision, so an
+              "allow" verdict is still visible (not just quarantine/block) —
+              same "show the real state, don't hide a clean answer" posture
+              as the Vulnerabilities card's own "no known advisories" state. */}
+          {isNpm && (
+            <AdvisoryQuarantinePanel
+              artifact={a}
+              verdict={advisoryVerdict}
+              unlocked={entitlements.data?.advisory_quarantine}
+              entitlementsLoading={entitlements.isLoading}
+            />
+          )}
+        </TrustLedger>
       )}
     </div>
   );

@@ -51,7 +51,7 @@ export function helmChartContentLabel(role: OCIManifestEntry["role"]): string {
 export const GOVERNANCE_BADGE_VARIANT = {
   allow: "success",
   block: "danger",
-  quarantine: "outline",
+  quarantine: "warning",
 } as const;
 
 // Same decision vocabulary as Governance, since both wrap policy.Verdict
@@ -60,7 +60,7 @@ export const GOVERNANCE_BADGE_VARIANT = {
 export const REPUTATION_BADGE_VARIANT = {
   allow: "success",
   block: "danger",
-  quarantine: "outline",
+  quarantine: "warning",
 } as const;
 
 // npm's own five-tier advisory severity vocabulary, mapped onto Badge's

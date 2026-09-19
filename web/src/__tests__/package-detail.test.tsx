@@ -354,7 +354,7 @@ describe("PackageDetail", () => {
     await waitFor(() => {
       expect(screen.getByText("quarantine")).toBeInTheDocument();
     });
-    expect(screen.getByText("Automated flag — not a confirmed verdict")).toBeInTheDocument();
+    expect(screen.getByText(/not a confirmed verdict/)).toBeInTheDocument();
     expect(screen.getByText(/flagged for review/)).toBeInTheDocument();
   });
 
@@ -467,7 +467,7 @@ describe("PackageDetail", () => {
     renderWithProviders(<PackageDetail params={params} />);
 
     await waitFor(() => {
-      expect(screen.getByText("Automated advisory quarantine")).toBeInTheDocument();
+      expect(screen.getByText("Advisory quarantine")).toBeInTheDocument();
     });
     const link = screen.getByText("#1234");
     expect(link.closest("a")).toHaveAttribute("href", "#advisory-1234");
@@ -486,7 +486,7 @@ describe("PackageDetail", () => {
     renderWithProviders(<PackageDetail params={params} />);
 
     await waitFor(() => {
-      expect(screen.getByText("Automated advisory quarantine")).toBeInTheDocument();
+      expect(screen.getByText("Advisory quarantine")).toBeInTheDocument();
     });
     expect(screen.getByText(/Enterprise feature\./)).toBeInTheDocument();
   });
