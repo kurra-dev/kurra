@@ -42,6 +42,23 @@ type Tag struct {
 	ResolvedAt     time.Time
 }
 
+// TagListFilter narrows ListTags's results. Unlike the other List*
+// stores this backs, a repo's tag count is genuinely unbounded (not
+// entitlement-bounded), which is why this is the one store in that set
+// that also needed a new supporting index. Limit <= 0 means the default
+// page size (internal/pagination.DefaultLimit).
+type TagListFilter struct {
+	Cursor string
+	Limit  int
+}
+
+// TagPage is one page of ListTags's results.
+type TagPage struct {
+	Records    []Tag
+	NextCursor string
+	HasMore    bool
+}
+
 // ManifestEntry is one descriptor a manifest/index references. A
 // manifest's structure is immutable once recorded — digest-addressed
 // content can't legitimately change — so entries are write-once per
@@ -140,9 +157,9 @@ type Store interface {
 	// config worth parsing at all; mediaType is what then decides
 	// *which* parser (see HelmConfigMediaType).
 	ConfigDigestSize(ctx context.Context, tenantID, upstreamID, ecosystem, name, digest string) (sizeBytes int64, mediaType string, ok bool, err error)
-	// ListTags returns every known tag for one repo, most-recently
-	// resolved first.
-	ListTags(ctx context.Context, tenantID, ecosystem, name string) ([]Tag, error)
+	// ListTags returns one repo's known tags, most-recently resolved
+	// first, keyset-paginated per filter.
+	ListTags(ctx context.Context, tenantID, ecosystem, name string, filter TagListFilter) (TagPage, error)
 	// GetManifest returns digest's recorded structure, ordered by role
 	// then position. Returns an empty, nil-error slice if nothing has
 	// been recorded for it yet (a manifest kurra has never actually seen

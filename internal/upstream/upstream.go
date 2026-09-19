@@ -38,10 +38,29 @@ type Upstream struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
+// ListFilter narrows ListUpstreams's results. Limit <= 0 means the
+// default page size (internal/pagination.DefaultLimit).
+type ListFilter struct {
+	Cursor string
+	Limit  int
+}
+
+// UpstreamPage is one page of ListUpstreams's results.
+type UpstreamPage struct {
+	Records    []Upstream
+	NextCursor string
+	HasMore    bool
+}
+
 // Store persists tenant-configured upstreams.
 type Store interface {
 	CreateUpstream(ctx context.Context, tenantID, name, hostname, upstreamHost, ecosystem string) (Upstream, error)
 	GetUpstreamByHostname(ctx context.Context, hostname string) (Upstream, error)
-	ListUpstreams(ctx context.Context, tenantID string) ([]Upstream, error)
+	ListUpstreams(ctx context.Context, tenantID string, filter ListFilter) (UpstreamPage, error)
+	// CountUpstreams is the exact row count behind api.HostnameQuotaOK's
+	// shared hostname-claim quota check (see enterprise/helmvirtual's
+	// identical CountRegistries) — a dedicated count, not len(ListUpstreams
+	// results), so quota enforcement stays correct regardless of page size.
+	CountUpstreams(ctx context.Context, tenantID string) (int, error)
 	DeleteUpstream(ctx context.Context, tenantID, id string) error
 }

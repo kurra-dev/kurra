@@ -71,6 +71,20 @@ type Token struct {
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 }
 
+// TokenListFilter narrows ListTokens's results. Limit <= 0 means the
+// default page size (internal/pagination.DefaultLimit).
+type TokenListFilter struct {
+	Cursor string
+	Limit  int
+}
+
+// TokenPage is one page of ListTokens's results.
+type TokenPage struct {
+	Records    []Token
+	NextCursor string
+	HasMore    bool
+}
+
 // TokenStore issues, verifies, and revokes API tokens.
 type TokenStore interface {
 	// CreateToken mints a new token. createdBy may be empty for tokens not
@@ -85,10 +99,11 @@ type TokenStore interface {
 	// tenant can't be used to revoke another tenant's token by guessing its ID.
 	RevokeToken(ctx context.Context, tenantID, id string) error
 
-	// ListTokens lists tenantID's live (non-revoked) tokens — backs the
-	// web console's Tokens screen (internal/api's listTokensHandler).
-	// Plaintext is always empty; only the hash is ever stored.
-	ListTokens(ctx context.Context, tenantID string) ([]Token, error)
+	// ListTokens lists tenantID's live (non-revoked) tokens, keyset-
+	// paginated per filter — backs the web console's Tokens screen
+	// (internal/api's listTokensHandler). Plaintext is always empty; only
+	// the hash is ever stored.
+	ListTokens(ctx context.Context, tenantID string, filter TokenListFilter) (TokenPage, error)
 }
 
 // GenerateToken returns a new random plaintext token and its storage hash.

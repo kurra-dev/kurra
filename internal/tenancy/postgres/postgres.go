@@ -7,10 +7,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -72,22 +74,42 @@ func (s *Store) CountTenantsForOrg(ctx context.Context, organizationID string) (
 		Count(ctx)
 }
 
-// ListTenantsForOrg returns every live tenant in organizationID, ordered
-// by name — no email/membership join, unlike ListSwitchableTenants above.
-func (s *Store) ListTenantsForOrg(ctx context.Context, organizationID string) ([]tenancy.Tenant, error) {
+// ListTenantsForOrg returns every live tenant in organizationID — no
+// email/membership join, unlike ListSwitchableTenants above —
+// keyset-paginated by (name, id), id as the tiebreaker since name isn't
+// guaranteed unique across an organization's tenants.
+func (s *Store) ListTenantsForOrg(ctx context.Context, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+
+	q := s.db.NewSelect().Model((*dbTenant)(nil)).
+		Where("organization_id = ? AND deleted_at IS NULL", organizationID)
+	if filter.Cursor != "" {
+		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
+		if err != nil {
+			return tenancy.TenantPage{}, fmt.Errorf("tenancy: %w", err)
+		}
+		q = q.Where("(name, id) > (?, ?)", fields[0], id)
+	}
+
 	var rows []dbTenant
-	err := s.db.NewSelect().Model(&rows).
-		Where("organization_id = ? AND deleted_at IS NULL", organizationID).
-		OrderExpr("name ASC").
-		Scan(ctx)
-	if err != nil {
-		return nil, err
+	if err := q.OrderExpr("name ASC, id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return tenancy.TenantPage{}, err
 	}
-	tenants := make([]tenancy.Tenant, len(rows))
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	page := tenancy.TenantPage{Records: make([]tenancy.Tenant, len(rows)), HasMore: hasMore}
 	for i, row := range rows {
-		tenants[i] = row.toDomain()
+		page.Records[i] = row.toDomain()
 	}
-	return tenants, nil
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = pagination.Encode(last.Name, last.ID)
+	}
+	return page, nil
 }
 
 func (s *Store) SetTenantSettings(ctx context.Context, id string, settings map[string]any) error {
@@ -131,52 +153,91 @@ func (s *Store) DeleteTenant(ctx context.Context, id string) error {
 // ListSwitchableTenants is a single join, both tables owned by this
 // package — see tenancy.Store's doc for the security posture (a
 // caller's own email, not client-supplied, is the only thing this ever
-// matches on).
-func (s *Store) ListSwitchableTenants(ctx context.Context, organizationID, email string) ([]tenancy.Tenant, error) {
-	var rows []dbTenant
-	err := s.db.NewSelect().
-		Model(&rows).
+// matches on). Keyset-paginates by (t.name, t.id) — id as the
+// tiebreaker since name isn't guaranteed unique.
+func (s *Store) ListSwitchableTenants(ctx context.Context, organizationID, email string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+
+	q := s.db.NewSelect().
+		Model((*dbTenant)(nil)).
 		ColumnExpr("DISTINCT t.*").
 		Join("JOIN users u ON u.tenant_id = t.id").
-		Where("t.organization_id = ? AND u.email = ? AND t.deleted_at IS NULL", organizationID, email).
-		OrderExpr("t.name ASC").
-		Scan(ctx)
-	if err != nil {
-		return nil, err
+		Where("t.organization_id = ? AND u.email = ? AND t.deleted_at IS NULL", organizationID, email)
+	if filter.Cursor != "" {
+		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
+		if err != nil {
+			return tenancy.TenantPage{}, fmt.Errorf("tenancy: %w", err)
+		}
+		q = q.Where("(t.name, t.id) > (?, ?)", fields[0], id)
 	}
-	tenants := make([]tenancy.Tenant, len(rows))
+
+	var rows []dbTenant
+	if err := q.OrderExpr("t.name ASC, t.id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return tenancy.TenantPage{}, err
+	}
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	page := tenancy.TenantPage{Records: make([]tenancy.Tenant, len(rows)), HasMore: hasMore}
 	for i, row := range rows {
-		tenants[i] = row.toDomain()
+		page.Records[i] = row.toDomain()
 	}
-	return tenants, nil
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = pagination.Encode(last.Name, last.ID)
+	}
+	return page, nil
 }
 
 // ListOrganizationsForUser is implemented here rather than as a two-step
 // lookup through org.Store to avoid an N+1 — one joined query across
 // organizations/tenants/memberships, all already reachable from this
 // package's *bun.DB (session.Store's Verify already does the same kind
-// of live cross-table join for the same reason).
-func (s *Store) ListOrganizationsForUser(ctx context.Context, userID string) ([]org.Organization, error) {
+// of live cross-table join for the same reason). Keyset-paginates by
+// (o.name, o.id) — id as the tiebreaker since name isn't guaranteed
+// unique across organizations.
+func (s *Store) ListOrganizationsForUser(ctx context.Context, userID string, filter tenancy.OrganizationListFilter) (tenancy.OrganizationPage, error) {
 	if userID == "" {
-		return nil, nil
+		return tenancy.OrganizationPage{}, nil
 	}
-	var rows []dbOrganizationRef
-	err := s.db.NewSelect().
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+
+	q := s.db.NewSelect().
 		Model((*dbOrganizationRef)(nil)).
 		ColumnExpr("DISTINCT o.*").
 		Join("JOIN tenants t ON t.organization_id = o.id AND t.deleted_at IS NULL").
 		Join("JOIN memberships m ON m.tenant_id = t.id").
-		Where("m.user_id = ? AND o.deleted_at IS NULL", userID).
-		OrderExpr("o.name ASC").
-		Scan(ctx, &rows)
-	if err != nil {
-		return nil, err
+		Where("m.user_id = ? AND o.deleted_at IS NULL", userID)
+	if filter.Cursor != "" {
+		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
+		if err != nil {
+			return tenancy.OrganizationPage{}, fmt.Errorf("tenancy: %w", err)
+		}
+		q = q.Where("(o.name, o.id) > (?, ?)", fields[0], id)
 	}
-	organizations := make([]org.Organization, len(rows))
+
+	var rows []dbOrganizationRef
+	if err := q.OrderExpr("o.name ASC, o.id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return tenancy.OrganizationPage{}, err
+	}
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	page := tenancy.OrganizationPage{Records: make([]org.Organization, len(rows)), HasMore: hasMore}
 	for i, row := range rows {
-		organizations[i] = row.toDomain()
+		page.Records[i] = row.toDomain()
 	}
-	return organizations, nil
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = pagination.Encode(last.Name, last.ID)
+	}
+	return page, nil
 }
 
 func (s *Store) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {
@@ -211,16 +272,43 @@ func (s *Store) GetUserByEmail(ctx context.Context, tenantID, email string) (ten
 	return row.toDomain(), nil
 }
 
-func (s *Store) ListUsers(ctx context.Context, tenantID string) ([]tenancy.User, error) {
+// ListUsers keyset-paginates by (created_at, id) — id as the tiebreaker
+// since created_at alone isn't unique.
+func (s *Store) ListUsers(ctx context.Context, tenantID string, filter tenancy.UserListFilter) (tenancy.UserPage, error) {
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+
+	q := s.db.NewSelect().Model((*dbUser)(nil)).Where("tenant_id = ?", tenantID)
+	if filter.Cursor != "" {
+		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
+		if err != nil {
+			return tenancy.UserPage{}, fmt.Errorf("tenancy: %w", err)
+		}
+		createdAt, err := time.Parse(time.RFC3339Nano, fields[0])
+		if err != nil {
+			return tenancy.UserPage{}, fmt.Errorf("tenancy: %w", pagination.ErrInvalidCursor)
+		}
+		q = q.Where("(created_at, id) > (?, ?)", createdAt, id)
+	}
+
 	var rows []dbUser
-	if err := s.db.NewSelect().Model(&rows).Where("tenant_id = ?", tenantID).Order("created_at ASC").Scan(ctx); err != nil {
-		return nil, err
+	if err := q.OrderExpr("created_at ASC, id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return tenancy.UserPage{}, err
 	}
-	users := make([]tenancy.User, len(rows))
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	page := tenancy.UserPage{Records: make([]tenancy.User, len(rows)), HasMore: hasMore}
 	for i, row := range rows {
-		users[i] = row.toDomain()
+		page.Records[i] = row.toDomain()
 	}
-	return users, nil
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = pagination.Encode(last.CreatedAt.Format(time.RFC3339Nano), last.ID)
+	}
+	return page, nil
 }
 
 // AddMembership upserts on (user_id, tenant_id) — see tenancy.Store's doc

@@ -5,7 +5,6 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"strconv"
@@ -16,14 +15,8 @@ import (
 	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/registry"
-)
-
-// defaultListLimit/maxListLimit bound List's page size — see ListFilter's
-// doc comment on Limit.
-const (
-	defaultListLimit = 50
-	maxListLimit     = 200
 )
 
 // Store implements catalog.Store against a *bun.DB opened with
@@ -90,17 +83,21 @@ func (s *Store) RecordAccess(ctx context.Context, storageKey string) error {
 // alone isn't unique (multiple versions/paths share a name). filter.Cursor,
 // when set, is the opaque cursor a prior Page.NextCursor returned.
 func (s *Store) List(ctx context.Context, tenantID string, filter catalog.ListFilter) (catalog.Page, error) {
-	limit := boundLimit(filter.Limit)
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
 
 	q := s.db.NewSelect().Model((*dbCachedArtifact)(nil)).Where("tenant_id = ?", tenantID)
 	q = applyListFilter(q, tenantID, filter)
 	q = applyRowSizeFilter(q, filter)
 	if filter.Cursor != "" {
-		name, id, err := decodeCursor(filter.Cursor)
+		fields, err := pagination.Decode(filter.Cursor, 2)
 		if err != nil {
 			return catalog.Page{}, fmt.Errorf("catalog: %w", err)
 		}
-		q = q.Where("(name, id) > (?, ?)", name, id)
+		id, err := strconv.ParseInt(fields[1], 10, 64)
+		if err != nil {
+			return catalog.Page{}, fmt.Errorf("catalog: %w", pagination.ErrInvalidCursor)
+		}
+		q = q.Where("(name, id) > (?, ?)", fields[0], id)
 	}
 
 	var rows []dbCachedArtifact
@@ -121,7 +118,7 @@ func (s *Store) List(ctx context.Context, tenantID string, filter catalog.ListFi
 	}
 	if hasMore {
 		last := rows[len(rows)-1]
-		page.NextCursor = encodeCursor(last.Name, last.ID)
+		page.NextCursor = pagination.Encode(last.Name, strconv.FormatInt(last.ID, 10))
 	}
 	return page, nil
 }
@@ -135,7 +132,7 @@ func (s *Store) List(ctx context.Context, tenantID string, filter catalog.ListFi
 // are the exception — see applyPackageSizeHaving's doc for why those run
 // as a post-GROUP-BY HAVING instead.
 func (s *Store) ListPackages(ctx context.Context, tenantID string, filter catalog.ListFilter) (catalog.PackagePage, error) {
-	limit := boundLimit(filter.Limit)
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
 
 	q := s.db.NewSelect().
 		Model((*dbCachedArtifact)(nil)).
@@ -153,11 +150,11 @@ func (s *Store) ListPackages(ctx context.Context, tenantID string, filter catalo
 	q = applyListFilter(q, tenantID, filter)
 	q = applyPackageSizeHaving(q, filter)
 	if filter.Cursor != "" {
-		name, ecosystem, err := decodePairCursor(filter.Cursor)
+		fields, err := pagination.Decode(filter.Cursor, 2)
 		if err != nil {
 			return catalog.PackagePage{}, fmt.Errorf("catalog: %w", err)
 		}
-		q = q.Where("(name, ecosystem) > (?, ?)", name, ecosystem)
+		q = q.Where("(name, ecosystem) > (?, ?)", fields[0], fields[1])
 	}
 
 	var rows []packageSummaryRow
@@ -178,7 +175,7 @@ func (s *Store) ListPackages(ctx context.Context, tenantID string, filter catalo
 	}
 	if hasMore {
 		last := rows[len(rows)-1]
-		page.NextCursor = encodePairCursor(last.Name, last.Ecosystem)
+		page.NextCursor = pagination.Encode(last.Name, last.Ecosystem)
 	}
 	return page, nil
 }
@@ -189,7 +186,7 @@ func (s *Store) ListPackages(ctx context.Context, tenantID string, filter catalo
 // needs the same cursor-paginated shape List/ListPackages use, not an
 // assumption that every version fits on screen at once.
 func (s *Store) ListVersions(ctx context.Context, tenantID, ecosystem, name string, filter catalog.ListFilter) (catalog.Page, error) {
-	limit := boundLimit(filter.Limit)
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
 
 	q := s.db.NewSelect().Model((*dbCachedArtifact)(nil)).
 		Where("tenant_id = ?", tenantID).
@@ -212,9 +209,17 @@ func (s *Store) ListVersions(ctx context.Context, tenantID, ecosystem, name stri
 	})
 	q = applyRowSizeFilter(q, filter)
 	if filter.Cursor != "" {
-		cachedAt, id, err := decodeVersionCursor(filter.Cursor)
+		fields, err := pagination.Decode(filter.Cursor, 2)
 		if err != nil {
 			return catalog.Page{}, fmt.Errorf("catalog: %w", err)
+		}
+		cachedAt, err := time.Parse(time.RFC3339Nano, fields[0])
+		if err != nil {
+			return catalog.Page{}, fmt.Errorf("catalog: %w", pagination.ErrInvalidCursor)
+		}
+		id, err := strconv.ParseInt(fields[1], 10, 64)
+		if err != nil {
+			return catalog.Page{}, fmt.Errorf("catalog: %w", pagination.ErrInvalidCursor)
 		}
 		q = q.Where("(cached_at, id) < (?, ?)", cachedAt, id)
 	}
@@ -235,7 +240,7 @@ func (s *Store) ListVersions(ctx context.Context, tenantID, ecosystem, name stri
 	}
 	if hasMore {
 		last := rows[len(rows)-1]
-		page.NextCursor = encodeVersionCursor(last.CachedAt, last.ID)
+		page.NextCursor = pagination.Encode(last.CachedAt.Format(time.RFC3339Nano), strconv.FormatInt(last.ID, 10))
 	}
 	return page, nil
 }
@@ -247,18 +252,18 @@ func (s *Store) ListVersions(ctx context.Context, tenantID, ecosystem, name stri
 // predicate below still walks the result in the same (name, version)
 // order DISTINCT itself produces.
 func (s *Store) ListDistinctVersions(ctx context.Context, ecosystem string, filter catalog.DistinctVersionFilter) (catalog.DistinctVersionPage, error) {
-	limit := boundLimit(filter.Limit)
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
 
 	q := s.db.NewSelect().
 		Model((*dbCachedArtifact)(nil)).
 		ColumnExpr("DISTINCT name, version").
 		Where("ecosystem = ?", ecosystem)
 	if filter.Cursor != "" {
-		name, version, err := decodePairCursor(filter.Cursor)
+		fields, err := pagination.Decode(filter.Cursor, 2)
 		if err != nil {
 			return catalog.DistinctVersionPage{}, fmt.Errorf("catalog: %w", err)
 		}
-		q = q.Where("(name, version) > (?, ?)", name, version)
+		q = q.Where("(name, version) > (?, ?)", fields[0], fields[1])
 	}
 
 	var rows []distinctVersionRow
@@ -279,7 +284,7 @@ func (s *Store) ListDistinctVersions(ctx context.Context, ecosystem string, filt
 	}
 	if hasMore {
 		last := rows[len(rows)-1]
-		page.NextCursor = encodePairCursor(last.Name, last.Version)
+		page.NextCursor = pagination.Encode(last.Name, last.Version)
 	}
 	return page, nil
 }
@@ -292,7 +297,7 @@ func (s *Store) ListDistinctVersions(ctx context.Context, ecosystem string, filt
 // targeted advisory-quarantine re-evaluation instead of a system-wide
 // sweep.
 func (s *Store) ListTenantsForVersion(ctx context.Context, ecosystem, name, version string, filter catalog.DistinctVersionFilter) (catalog.TenantsForVersionPage, error) {
-	limit := boundLimit(filter.Limit)
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
 
 	q := s.db.NewSelect().
 		Model((*dbCachedArtifact)(nil)).
@@ -301,11 +306,11 @@ func (s *Store) ListTenantsForVersion(ctx context.Context, ecosystem, name, vers
 		Where("name = ?", name).
 		Where("version = ?", version)
 	if filter.Cursor != "" {
-		tenantID, err := decodeSingleCursor(filter.Cursor)
+		fields, err := pagination.Decode(filter.Cursor, 1)
 		if err != nil {
 			return catalog.TenantsForVersionPage{}, fmt.Errorf("catalog: %w", err)
 		}
-		q = q.Where("tenant_id > ?", tenantID)
+		q = q.Where("tenant_id > ?", fields[0])
 	}
 
 	var rows []tenantForVersionRow
@@ -326,7 +331,7 @@ func (s *Store) ListTenantsForVersion(ctx context.Context, ecosystem, name, vers
 		page.TenantIDs[i] = r.TenantID
 	}
 	if hasMore {
-		page.NextCursor = encodeSingleCursor(rows[len(rows)-1].TenantID)
+		page.NextCursor = pagination.Encode(rows[len(rows)-1].TenantID)
 	}
 	return page, nil
 }
@@ -516,106 +521,6 @@ func likePatterns(csv string) []string {
 		patterns[i] = "%" + v + "%"
 	}
 	return patterns
-}
-
-// boundLimit clamps a caller-supplied page size to
-// [1, maxListLimit], defaulting to defaultListLimit when unset —
-// shared by every List*/ListPackages implementation in this file.
-func boundLimit(limit int) int {
-	if limit <= 0 {
-		return defaultListLimit
-	}
-	if limit > maxListLimit {
-		return maxListLimit
-	}
-	return limit
-}
-
-// encodePairCursor/decodePairCursor pack a two-string keyset cursor —
-// ListPackages's (name, ecosystem) GROUP BY row and ListDistinctVersions's
-// (name, version) DISTINCT row are both uniquely identified by a pair —
-// same opaque-base64 shape as encodeCursor/decodeCursor below.
-func encodePairCursor(a, b string) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(a + "\x1f" + b))
-}
-
-func decodePairCursor(cursor string) (string, string, error) {
-	raw, err := base64.RawURLEncoding.DecodeString(cursor)
-	if err != nil {
-		return "", "", fmt.Errorf("invalid cursor")
-	}
-	a, b, ok := strings.Cut(string(raw), "\x1f")
-	if !ok {
-		return "", "", fmt.Errorf("invalid cursor")
-	}
-	return a, b, nil
-}
-
-// encodeSingleCursor/decodeSingleCursor pack a one-string keyset cursor —
-// ListTenantsForVersion's DISTINCT tenant_id row is uniquely identified by
-// that single column alone (ecosystem/name/version are already pinned to
-// one exact value by the call, not part of the keyset), unlike
-// encodePairCursor's two-column rows. Same opaque-base64 shape otherwise.
-func encodeSingleCursor(a string) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(a))
-}
-
-func decodeSingleCursor(cursor string) (string, error) {
-	raw, err := base64.RawURLEncoding.DecodeString(cursor)
-	if err != nil {
-		return "", fmt.Errorf("invalid cursor")
-	}
-	return string(raw), nil
-}
-
-// encodeVersionCursor/decodeVersionCursor pack ListVersions's keyset
-// cursor — the (cached_at, id) pair its DESC ordering resumes from.
-func encodeVersionCursor(cachedAt time.Time, id int64) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(cachedAt.Format(time.RFC3339Nano) + "\x1f" + strconv.FormatInt(id, 10)))
-}
-
-func decodeVersionCursor(cursor string) (time.Time, int64, error) {
-	raw, err := base64.RawURLEncoding.DecodeString(cursor)
-	if err != nil {
-		return time.Time{}, 0, fmt.Errorf("invalid cursor")
-	}
-	tsStr, idStr, ok := strings.Cut(string(raw), "\x1f")
-	if !ok {
-		return time.Time{}, 0, fmt.Errorf("invalid cursor")
-	}
-	ts, err := time.Parse(time.RFC3339Nano, tsStr)
-	if err != nil {
-		return time.Time{}, 0, fmt.Errorf("invalid cursor")
-	}
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
-		return time.Time{}, 0, fmt.Errorf("invalid cursor")
-	}
-	return ts, id, nil
-}
-
-// encodeCursor/decodeCursor pack a keyset cursor's (name, id) pair into
-// the opaque string contributing/api.md's pagination section calls for —
-// callers must treat it as opaque, but it's plain base64 underneath, not
-// anything requiring a stored side table.
-func encodeCursor(name string, id int64) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(name + "\x1f" + strconv.FormatInt(id, 10)))
-}
-
-func decodeCursor(cursor string) (string, int64, error) {
-	raw, err := base64.RawURLEncoding.DecodeString(cursor)
-	if err != nil {
-		return "", 0, fmt.Errorf("invalid cursor")
-	}
-	name, idStr, ok := strings.Cut(string(raw), "\x1f")
-	if !ok {
-		return "", 0, fmt.Errorf("invalid cursor")
-	}
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
-		return "", 0, fmt.Errorf("invalid cursor")
-	}
-	return name, id, nil
 }
 
 var _ catalog.Store = (*Store)(nil)

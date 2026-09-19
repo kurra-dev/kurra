@@ -67,18 +67,18 @@ func (s *instrumentedStore) GetCredential(ctx context.Context, tenantID, ecosyst
 	return resolved, err
 }
 
-func (s *instrumentedStore) ListCredentials(ctx context.Context, tenantID string) ([]Credential, error) {
+func (s *instrumentedStore) ListCredentials(ctx context.Context, tenantID string, filter ListFilter) (CredentialPage, error) {
 	ctx, span := s.tracer.Start(ctx, "credential.list", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
 	defer span.End()
 
-	creds, err := s.next.ListCredentials(ctx, tenantID)
+	page, err := s.next.ListCredentials(ctx, tenantID, filter)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 	} else {
-		span.SetAttributes(attribute.Int("credential.count", len(creds)))
+		span.SetAttributes(attribute.Int("credential.count", len(page.Records)))
 	}
-	return creds, err
+	return page, err
 }
 
 func (s *instrumentedStore) DeleteCredential(ctx context.Context, tenantID, id string) error {

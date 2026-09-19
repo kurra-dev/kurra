@@ -6,11 +6,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/driver/pgdriver"
 
+	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/upstream"
 )
 
@@ -106,16 +108,55 @@ func (s *Store) GetUpstreamByHostname(ctx context.Context, hostname string) (ups
 	return row.toDomain(), nil
 }
 
-func (s *Store) ListUpstreams(ctx context.Context, tenantID string) ([]upstream.Upstream, error) {
+// ListUpstreams keyset-paginates by (created_at, id) — id as the
+// tiebreaker since created_at alone isn't unique (two upstreams can be
+// created in the same instant). filter.Cursor, when set, is the opaque
+// cursor a prior UpstreamPage.NextCursor returned.
+func (s *Store) ListUpstreams(ctx context.Context, tenantID string, filter upstream.ListFilter) (upstream.UpstreamPage, error) {
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+
+	q := s.db.NewSelect().Model((*dbUpstream)(nil)).Where("tenant_id = ?", tenantID)
+	if filter.Cursor != "" {
+		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
+		if err != nil {
+			return upstream.UpstreamPage{}, fmt.Errorf("upstream: %w", err)
+		}
+		createdAt, err := time.Parse(time.RFC3339Nano, fields[0])
+		if err != nil {
+			return upstream.UpstreamPage{}, fmt.Errorf("upstream: %w", pagination.ErrInvalidCursor)
+		}
+		q = q.Where("(created_at, id) > (?, ?)", createdAt, id)
+	}
+
 	var rows []dbUpstream
-	if err := s.db.NewSelect().Model(&rows).Where("tenant_id = ?", tenantID).Order("created_at").Scan(ctx); err != nil {
-		return nil, err
+	// Fetch one extra row to learn whether there's a next page without a
+	// separate COUNT query — same trick internal/catalog/postgres's List
+	// uses.
+	if err := q.OrderExpr("created_at ASC, id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return upstream.UpstreamPage{}, err
 	}
-	out := make([]upstream.Upstream, len(rows))
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	page := upstream.UpstreamPage{Records: make([]upstream.Upstream, len(rows)), HasMore: hasMore}
 	for i, r := range rows {
-		out[i] = r.toDomain()
+		page.Records[i] = r.toDomain()
 	}
-	return out, nil
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = pagination.Encode(last.CreatedAt.Format(time.RFC3339Nano), last.ID)
+	}
+	return page, nil
+}
+
+// CountUpstreams is the exact row count behind api.HostnameQuotaOK's
+// quota check — see upstream.Store.CountUpstreams's doc on why this is a
+// dedicated count, not len(ListUpstreams results).
+func (s *Store) CountUpstreams(ctx context.Context, tenantID string) (int, error) {
+	return s.db.NewSelect().Model((*dbUpstream)(nil)).Where("tenant_id = ?", tenantID).Count(ctx)
 }
 
 // DeleteUpstream deletes the upstream row and its hostname claim in one

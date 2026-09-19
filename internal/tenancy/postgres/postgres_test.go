@@ -10,6 +10,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/db"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	"github.com/kurra-dev/kurra/internal/pagination"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
@@ -147,27 +148,27 @@ func TestListOrganizationsForUser(t *testing.T) {
 		t.Fatalf("AddMembership: %v", err)
 	}
 
-	orgs, err := tenancyStore.ListOrganizationsForUser(ctx, user.ID)
+	orgPage, err := tenancyStore.ListOrganizationsForUser(ctx, user.ID, tenancy.OrganizationListFilter{})
 	if err != nil {
 		t.Fatalf("ListOrganizationsForUser: %v", err)
 	}
-	if len(orgs) != 1 || orgs[0].ID != orgA.ID {
-		t.Fatalf("ListOrganizationsForUser: got %+v, want exactly [org A]", orgs)
+	if len(orgPage.Records) != 1 || orgPage.Records[0].ID != orgA.ID {
+		t.Fatalf("ListOrganizationsForUser: got %+v, want exactly [org A]", orgPage.Records)
 	}
 
-	if orgs, err := tenancyStore.ListOrganizationsForUser(ctx, ""); err != nil || orgs != nil {
-		t.Fatalf("ListOrganizationsForUser(\"\"): got (%+v, %v), want (nil, nil)", orgs, err)
+	if p, err := tenancyStore.ListOrganizationsForUser(ctx, "", tenancy.OrganizationListFilter{}); err != nil || p.Records != nil {
+		t.Fatalf("ListOrganizationsForUser(\"\"): got (%+v, %v), want (nil, nil)", p.Records, err)
 	}
 
 	if err := orgStore.DeleteOrganization(ctx, orgA.ID); err != nil {
 		t.Fatalf("DeleteOrganization: %v", err)
 	}
-	orgs, err = tenancyStore.ListOrganizationsForUser(ctx, user.ID)
+	orgPage, err = tenancyStore.ListOrganizationsForUser(ctx, user.ID, tenancy.OrganizationListFilter{})
 	if err != nil {
 		t.Fatalf("ListOrganizationsForUser (after org delete): %v", err)
 	}
-	if len(orgs) != 0 {
-		t.Fatalf("ListOrganizationsForUser (after org delete): got %+v, want empty", orgs)
+	if len(orgPage.Records) != 0 {
+		t.Fatalf("ListOrganizationsForUser (after org delete): got %+v, want empty", orgPage.Records)
 	}
 }
 
@@ -240,20 +241,20 @@ func TestListSwitchableTenants(t *testing.T) {
 		}
 	}
 
-	tenants, err := tenancyStore.ListSwitchableTenants(ctx, orgA.ID, email)
+	tenantPage, err := tenancyStore.ListSwitchableTenants(ctx, orgA.ID, email, tenancy.TenantListFilter{})
 	if err != nil {
 		t.Fatalf("ListSwitchableTenants: %v", err)
 	}
-	if len(tenants) != 2 {
-		t.Fatalf("ListSwitchableTenants: got %+v, want exactly [Data Team, Platform Team]", tenants)
+	if len(tenantPage.Records) != 2 {
+		t.Fatalf("ListSwitchableTenants: got %+v, want exactly [Data Team, Platform Team]", tenantPage.Records)
 	}
 	// Ordered by name ASC: "Data Team" < "Platform Team".
-	if tenants[0].ID != tenantA2.ID || tenants[1].ID != tenantA1.ID {
-		t.Fatalf("ListSwitchableTenants: got %+v, want [tenantA2, tenantA1] in that order", tenants)
+	if tenantPage.Records[0].ID != tenantA2.ID || tenantPage.Records[1].ID != tenantA1.ID {
+		t.Fatalf("ListSwitchableTenants: got %+v, want [tenantA2, tenantA1] in that order", tenantPage.Records)
 	}
 
-	if tenants, err := tenancyStore.ListSwitchableTenants(ctx, orgA.ID, "nobody@example.com"); err != nil || len(tenants) != 0 {
-		t.Fatalf("ListSwitchableTenants (no matching email): got (%+v, %v), want (empty, nil)", tenants, err)
+	if p, err := tenancyStore.ListSwitchableTenants(ctx, orgA.ID, "nobody@example.com", tenancy.TenantListFilter{}); err != nil || len(p.Records) != 0 {
+		t.Fatalf("ListSwitchableTenants (no matching email): got (%+v, %v), want (empty, nil)", p.Records, err)
 	}
 }
 
@@ -282,22 +283,95 @@ func TestListTenantsForOrg(t *testing.T) {
 		t.Fatalf("CreateTenant B: %v", err)
 	}
 
-	tenants, err := tenancyStore.ListTenantsForOrg(ctx, orgA.ID)
+	tenantPage, err := tenancyStore.ListTenantsForOrg(ctx, orgA.ID, tenancy.TenantListFilter{})
 	if err != nil {
 		t.Fatalf("ListTenantsForOrg: %v", err)
 	}
 	// Ordered by name ASC: "Data Team" < "Platform Team". No user/email
 	// join, unlike ListSwitchableTenants — every tenant in the org is
 	// returned regardless of who has an account in it.
-	if len(tenants) != 2 || tenants[0].ID != tenantA2.ID || tenants[1].ID != tenantA1.ID {
-		t.Fatalf("ListTenantsForOrg: got %+v, want [tenantA2, tenantA1] in that order", tenants)
+	if len(tenantPage.Records) != 2 || tenantPage.Records[0].ID != tenantA2.ID || tenantPage.Records[1].ID != tenantA1.ID {
+		t.Fatalf("ListTenantsForOrg: got %+v, want [tenantA2, tenantA1] in that order", tenantPage.Records)
 	}
 
 	if err := tenancyStore.DeleteTenant(ctx, tenantA2.ID); err != nil {
 		t.Fatalf("DeleteTenant: %v", err)
 	}
-	if tenants, err := tenancyStore.ListTenantsForOrg(ctx, orgA.ID); err != nil || len(tenants) != 1 || tenants[0].ID != tenantA1.ID {
-		t.Fatalf("ListTenantsForOrg (after soft-delete): got (%+v, %v), want ([tenantA1], nil)", tenants, err)
+	if p, err := tenancyStore.ListTenantsForOrg(ctx, orgA.ID, tenancy.TenantListFilter{}); err != nil || len(p.Records) != 1 || p.Records[0].ID != tenantA1.ID {
+		t.Fatalf("ListTenantsForOrg (after soft-delete): got (%+v, %v), want ([tenantA1], nil)", p.Records, err)
+	}
+}
+
+// TestListUsers_Pagination confirms ListUsers's keyset cursor walks a
+// tenant's users without gaps or duplicates across page boundaries, and
+// that a garbage cursor is rejected as ErrInvalidCursor.
+func TestListUsers_Pagination(t *testing.T) {
+	orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+
+	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Platform Team", uniqueSlug("tenant"))
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+
+	if page, err := tenancyStore.ListUsers(ctx, tenant.ID, tenancy.UserListFilter{}); err != nil || len(page.Records) != 0 {
+		t.Fatalf("ListUsers (empty tenant): got (%+v, %v), want (empty, nil)", page, err)
+	}
+
+	const n = 5
+	created := make([]string, n)
+	for i := range n {
+		u, err := tenancyStore.CreateUser(ctx, tenant.ID, "person"+strconv.Itoa(i)+"@example.com")
+		if err != nil {
+			t.Fatalf("CreateUser %d: %v", i, err)
+		}
+		created[i] = u.ID
+	}
+
+	var walked []string
+	cursor := ""
+	for page := 0; ; page++ {
+		got, err := tenancyStore.ListUsers(ctx, tenant.ID, tenancy.UserListFilter{Cursor: cursor, Limit: 2})
+		if err != nil {
+			t.Fatalf("ListUsers page %d: %v", page, err)
+		}
+		if len(got.Records) == 0 && got.HasMore {
+			t.Fatalf("ListUsers page %d: empty page with HasMore=true", page)
+		}
+		for _, u := range got.Records {
+			walked = append(walked, u.ID)
+		}
+		if !got.HasMore {
+			break
+		}
+		cursor = got.NextCursor
+		if page > n {
+			t.Fatalf("ListUsers: walked more pages than users exist — cursor isn't advancing")
+		}
+	}
+
+	if len(walked) != n {
+		t.Fatalf("walked %d users across pages, want %d: %v", len(walked), n, walked)
+	}
+	seen := make(map[string]bool, n)
+	for _, id := range walked {
+		if seen[id] {
+			t.Fatalf("user %q appeared twice across pages — keyset cursor produced a duplicate", id)
+		}
+		seen[id] = true
+	}
+	for _, id := range created {
+		if !seen[id] {
+			t.Fatalf("user %q created but never returned by any page", id)
+		}
+	}
+
+	if _, err := tenancyStore.ListUsers(ctx, tenant.ID, tenancy.UserListFilter{Cursor: "not-a-valid-cursor"}); !errors.Is(err, pagination.ErrInvalidCursor) {
+		t.Fatalf("ListUsers (garbage cursor): got %v, want pagination.ErrInvalidCursor", err)
 	}
 }
 

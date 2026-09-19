@@ -676,10 +676,16 @@ definitions:
         type: boolean
       custom_roles:
         type: boolean
+      distributed_runtime:
+        type: boolean
       max_tenants:
         type: integer
       max_upstreams:
         type: integer
+      osv_proactive_sync:
+        type: boolean
+      private_registry:
+        type: boolean
       sbom:
         type: boolean
       sso:
@@ -696,13 +702,6 @@ definitions:
           type: string
         type: array
       source:
-        type: string
-    type: object
-  internal_api.listArtifactsMeta:
-    properties:
-      has_more:
-        type: boolean
-      next_cursor:
         type: string
     type: object
   internal_api.meOrganization:
@@ -849,6 +848,13 @@ definitions:
         type: string
       version_count:
         type: integer
+    type: object
+  internal_api.paginationMeta:
+    properties:
+      has_more:
+        type: boolean
+      next_cursor:
+        type: string
     type: object
   internal_api.putBucketRequest:
     properties:
@@ -1069,15 +1075,31 @@ paths:
         principal. An unattributed bearer token (e.g. the bootstrap admin token,
         which has no UserID) has no membership set to enumerate — it gets back
         just its own organization instead of an empty list.
+      parameters:
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
       responses:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              items:
-                $ref: '#/definitions/github_com_kurra-dev_kurra_internal_org.Organization'
-              type: array
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/github_com_kurra-dev_kurra_internal_org.Organization'
+                type: array
+              meta:
+                $ref: '#/definitions/internal_api.paginationMeta'
             type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
         "500":
           description: internal_error
           schema:
@@ -1372,6 +1394,82 @@ paths:
       tags:
       - admin
       - enterprise
+  /api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/disable:
+    post:
+      description: Requires RoleAdmin on org_id and FeatureOSVProactiveSync. Stops
+        the hourly delta-sync coordinator from fanning out further work for this ecosystem
+        — already-ingested osv_vulnerabilities/osv_affected_packages rows are left
+        in place, not purged (see the OSV ingestion design §11).
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: OSV ecosystem directory name
+        in: path
+        name: ecosystem
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: 'forbidden: not licensed or wrong org'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Disable proactive OSV sync for an ecosystem
+      tags:
+      - admin
+      - enterprise
+  /api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/enable:
+    post:
+      description: 'Requires RoleAdmin on org_id and FeatureOSVProactiveSync. ecosystem
+        is OSV''s own directory name (e.g. "npm", "PyPI"), not kurra''s adapter name.
+        Idempotent: enabling an already-enabled ecosystem is a no-op, it does not
+        re-trigger bootstrap. Enqueues a one-time full-archive bootstrap (BootstrapArgs)
+        — the hourly delta-sync coordinator picks this ecosystem up automatically
+        from then on.'
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: OSV ecosystem directory name
+        in: path
+        name: ecosystem
+        required: true
+        type: string
+      responses:
+        "202":
+          description: no body — bootstrap enqueued
+        "204":
+          description: no body — already enabled
+        "400":
+          description: 'bad_request: ecosystem has no kurra adapter'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "403":
+          description: 'forbidden: not licensed or wrong org'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Enable proactive OSV sync for an ecosystem
+      tags:
+      - admin
+      - enterprise
   /api/v1/organizations/{org_id}/settings:
     get:
       description: Requires RoleReadOnly on org_id.
@@ -1530,15 +1628,30 @@ paths:
         name: org_id
         required: true
         type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
       responses:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              items:
-                $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant'
-              type: array
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant'
+                type: array
+              meta:
+                $ref: '#/definitions/internal_api.paginationMeta'
             type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
         "500":
           description: internal_error
           schema:
@@ -1675,15 +1788,30 @@ paths:
         name: org_id
         required: true
         type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
       responses:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              items:
-                $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant'
-              type: array
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant'
+                type: array
+              meta:
+                $ref: '#/definitions/internal_api.paginationMeta'
             type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
         "500":
           description: internal_error
           schema:
@@ -1921,11 +2049,11 @@ paths:
                   $ref: '#/definitions/internal_api.packageSummary'
                 type: array
               meta:
-                $ref: '#/definitions/internal_api.listArtifactsMeta'
+                $ref: '#/definitions/internal_api.paginationMeta'
             type: object
         "400":
           description: 'bad_request: a min_/max_/*_after/*_before param failed to
-            parse'
+            parse, or an invalid cursor'
           schema:
             $ref: '#/definitions/internal_api.APIError'
         "500":
@@ -2203,10 +2331,10 @@ paths:
                   $ref: '#/definitions/internal_api.artifactSummary'
                 type: array
               meta:
-                $ref: '#/definitions/internal_api.listArtifactsMeta'
+                $ref: '#/definitions/internal_api.paginationMeta'
             type: object
         "400":
-          description: 'bad_request: missing ecosystem/name'
+          description: 'bad_request: missing ecosystem/name, or an invalid cursor'
           schema:
             $ref: '#/definitions/internal_api.APIError'
         "500":
@@ -2316,6 +2444,14 @@ paths:
         name: tenant_id
         required: true
         type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
       responses:
         "200":
           description: OK
@@ -2325,7 +2461,13 @@ paths:
                 items:
                   $ref: '#/definitions/github_com_kurra-dev_kurra_internal_credential.Credential'
                 type: array
+              meta:
+                $ref: '#/definitions/internal_api.paginationMeta'
             type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
         "500":
           description: internal_error
           schema:
@@ -2813,6 +2955,14 @@ paths:
         name: name
         required: true
         type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
       responses:
         "200":
           description: OK
@@ -2822,9 +2972,11 @@ paths:
                 items:
                   $ref: '#/definitions/internal_api.ociTagSummary'
                 type: array
+              meta:
+                $ref: '#/definitions/internal_api.paginationMeta'
             type: object
         "400":
-          description: 'bad_request: missing ecosystem/name'
+          description: 'bad_request: missing ecosystem/name, or an invalid cursor'
           schema:
             $ref: '#/definitions/internal_api.APIError'
         "500":
@@ -3230,8 +3382,12 @@ paths:
                   $ref: '#/definitions/internal_api.securityAdvisoryRow'
                 type: array
               meta:
-                $ref: '#/definitions/internal_api.listArtifactsMeta'
+                $ref: '#/definitions/internal_api.paginationMeta'
             type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
         "500":
           description: internal_error
           schema:
@@ -3387,6 +3543,14 @@ paths:
         name: tenant_id
         required: true
         type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
       responses:
         "200":
           description: OK
@@ -3396,7 +3560,13 @@ paths:
                 items:
                   $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.Token'
                 type: array
+              meta:
+                $ref: '#/definitions/internal_api.paginationMeta'
             type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
         "500":
           description: internal_error
           schema:
@@ -3481,6 +3651,14 @@ paths:
         name: tenant_id
         required: true
         type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
       responses:
         "200":
           description: OK
@@ -3490,7 +3668,13 @@ paths:
                 items:
                   $ref: '#/definitions/github_com_kurra-dev_kurra_internal_upstream.Upstream'
                 type: array
+              meta:
+                $ref: '#/definitions/internal_api.paginationMeta'
             type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
         "500":
           description: internal_error
           schema:
@@ -3830,6 +4014,14 @@ paths:
         name: tenant_id
         required: true
         type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
       responses:
         "200":
           description: OK
@@ -3839,7 +4031,13 @@ paths:
                 items:
                   $ref: '#/definitions/internal_api.tenantUserResponse'
                 type: array
+              meta:
+                $ref: '#/definitions/internal_api.paginationMeta'
             type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
         "500":
           description: internal_error
           schema:

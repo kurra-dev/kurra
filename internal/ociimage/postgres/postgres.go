@@ -6,10 +6,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"strconv"
+	"time"
 
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/ociimage"
+	"github.com/kurra-dev/kurra/internal/pagination"
 )
 
 // Store implements ociimage.Store against a *bun.DB opened with
@@ -172,22 +176,56 @@ func (s *Store) ConfigDigestSize(ctx context.Context, tenantID, upstreamID, ecos
 	return row.SizeBytes, row.MediaType, true, nil
 }
 
-func (s *Store) ListTags(ctx context.Context, tenantID, ecosystem, name string) ([]ociimage.Tag, error) {
-	var rows []dbTag
-	err := s.db.NewSelect().Model(&rows).
+// ListTags keyset-paginates by (resolved_at, id) DESC — id as the
+// tiebreaker since resolved_at alone isn't unique (a burst of pulls can
+// re-resolve several tags in the same instant). Backed by
+// idx_oci_image_tags_list (tenant_id, ecosystem, name, resolved_at DESC,
+// id DESC) — see the migration adding it: unlike this codebase's other
+// List* stores, a repo's tag count is genuinely unbounded, so this is
+// the one that needed a new supporting index rather than relying on an
+// existing tenant-scoping index alone.
+func (s *Store) ListTags(ctx context.Context, tenantID, ecosystem, name string, filter ociimage.TagListFilter) (ociimage.TagPage, error) {
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+
+	q := s.db.NewSelect().Model((*dbTag)(nil)).
 		Where("tenant_id = ?", tenantID).
 		Where("ecosystem = ?", ecosystem).
-		Where("name = ?", name).
-		Order("resolved_at DESC").
-		Scan(ctx)
-	if err != nil {
-		return nil, err
+		Where("name = ?", name)
+	if filter.Cursor != "" {
+		fields, err := pagination.Decode(filter.Cursor, 2)
+		if err != nil {
+			return ociimage.TagPage{}, fmt.Errorf("ociimage: %w", err)
+		}
+		resolvedAt, err := time.Parse(time.RFC3339Nano, fields[0])
+		if err != nil {
+			return ociimage.TagPage{}, fmt.Errorf("ociimage: %w", pagination.ErrInvalidCursor)
+		}
+		id, err := strconv.ParseInt(fields[1], 10, 64)
+		if err != nil {
+			return ociimage.TagPage{}, fmt.Errorf("ociimage: %w", pagination.ErrInvalidCursor)
+		}
+		q = q.Where("(resolved_at, id) < (?, ?)", resolvedAt, id)
 	}
-	out := make([]ociimage.Tag, len(rows))
+
+	var rows []dbTag
+	if err := q.OrderExpr("resolved_at DESC, id DESC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return ociimage.TagPage{}, err
+	}
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	page := ociimage.TagPage{Records: make([]ociimage.Tag, len(rows)), HasMore: hasMore}
 	for i, r := range rows {
-		out[i] = r.toDomain()
+		page.Records[i] = r.toDomain()
 	}
-	return out, nil
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = pagination.Encode(last.ResolvedAt.Format(time.RFC3339Nano), strconv.FormatInt(last.ID, 10))
+	}
+	return page, nil
 }
 
 func (s *Store) GetManifest(ctx context.Context, tenantID, ecosystem, name, digest string) ([]ociimage.ManifestEntry, error) {

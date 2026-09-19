@@ -6,10 +6,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"time"
 
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/pagination"
 )
 
 // Store implements credential.Store against a *bun.DB opened with
@@ -79,16 +82,43 @@ func (s *Store) GetCredential(ctx context.Context, tenantID, ecosystem, upstream
 	return row.toResolved()
 }
 
-func (s *Store) ListCredentials(ctx context.Context, tenantID string) ([]credential.Credential, error) {
+// ListCredentials keyset-paginates by (created_at, id) — id as the
+// tiebreaker since created_at alone isn't unique.
+func (s *Store) ListCredentials(ctx context.Context, tenantID string, filter credential.ListFilter) (credential.CredentialPage, error) {
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+
+	q := s.db.NewSelect().Model((*dbCredential)(nil)).Where("tenant_id = ?", tenantID)
+	if filter.Cursor != "" {
+		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
+		if err != nil {
+			return credential.CredentialPage{}, fmt.Errorf("credential: %w", err)
+		}
+		createdAt, err := time.Parse(time.RFC3339Nano, fields[0])
+		if err != nil {
+			return credential.CredentialPage{}, fmt.Errorf("credential: %w", pagination.ErrInvalidCursor)
+		}
+		q = q.Where("(created_at, id) > (?, ?)", createdAt, id)
+	}
+
 	var rows []dbCredential
-	if err := s.db.NewSelect().Model(&rows).Where("tenant_id = ?", tenantID).Order("created_at").Scan(ctx); err != nil {
-		return nil, err
+	if err := q.OrderExpr("created_at ASC, id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return credential.CredentialPage{}, err
 	}
-	out := make([]credential.Credential, len(rows))
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	page := credential.CredentialPage{Records: make([]credential.Credential, len(rows)), HasMore: hasMore}
 	for i, r := range rows {
-		out[i] = r.toDomain()
+		page.Records[i] = r.toDomain()
 	}
-	return out, nil
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = pagination.Encode(last.CreatedAt.Format(time.RFC3339Nano), last.ID)
+	}
+	return page, nil
 }
 
 func (s *Store) DeleteCredential(ctx context.Context, tenantID, id string) error {

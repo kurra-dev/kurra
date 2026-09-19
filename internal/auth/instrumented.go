@@ -88,16 +88,16 @@ func (s *instrumentedTokenStore) RevokeToken(ctx context.Context, tenantID, id s
 	return err
 }
 
-func (s *instrumentedTokenStore) ListTokens(ctx context.Context, tenantID string) ([]Token, error) {
+func (s *instrumentedTokenStore) ListTokens(ctx context.Context, tenantID string, filter TokenListFilter) (TokenPage, error) {
 	ctx, span := s.tracer.Start(ctx, "auth.list_tokens", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
 	defer span.End()
 
-	tokens, err := s.next.ListTokens(ctx, tenantID)
+	page, err := s.next.ListTokens(ctx, tenantID, filter)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 	} else {
-		span.SetAttributes(attribute.Int("auth.token_count", len(tokens)))
+		span.SetAttributes(attribute.Int("auth.token_count", len(page.Records)))
 	}
-	return tokens, err
+	return page, err
 }

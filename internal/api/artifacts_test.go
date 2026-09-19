@@ -128,8 +128,8 @@ func TestListArtifactsHandler(t *testing.T) {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 		}
 		var body struct {
-			Data []packageSummary  `json:"data"`
-			Meta listArtifactsMeta `json:"meta"`
+			Data []packageSummary `json:"data"`
+			Meta paginationMeta   `json:"meta"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatalf("unmarshal response: %v", err)
@@ -273,7 +273,7 @@ func TestListArtifactVersionsHandler(t *testing.T) {
 		}
 		var body struct {
 			Data []artifactSummary `json:"data"`
-			Meta listArtifactsMeta `json:"meta"`
+			Meta paginationMeta    `json:"meta"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatalf("unmarshal response: %v", err)

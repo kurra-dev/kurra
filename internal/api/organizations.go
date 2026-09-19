@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -25,7 +27,10 @@ import (
 // @Description	just its own organization instead of an empty list.
 // @Tags			admin
 // @Security		BearerAuth
-// @Success		200	{object}	map[string][]org.Organization
+// @Param			cursor	query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
+// @Param			limit	query	int		false	"Page size (default 50, max 200)"
+// @Success		200	{object}	object{data=[]org.Organization,meta=paginationMeta}
+// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/organizations [get]
 func listMyOrganizationsHandler(deps Deps) gin.HandlerFunc {
@@ -39,16 +44,25 @@ func listMyOrganizationsHandler(deps Deps) gin.HandlerFunc {
 				WriteInternalError(c, err, "organization lookup")
 				return
 			}
-			c.JSON(http.StatusOK, gin.H{"data": []org.Organization{organization}})
+			c.JSON(http.StatusOK, gin.H{"data": []org.Organization{organization}, "meta": paginationMeta{}})
 			return
 		}
 
-		organizations, err := deps.Tenancy.ListOrganizationsForUser(ctx, principal.UserID)
+		limit, _ := strconv.Atoi(c.Query("limit"))
+		filter := tenancy.OrganizationListFilter{Cursor: c.Query("cursor"), Limit: limit}
+		page, err := deps.Tenancy.ListOrganizationsForUser(ctx, principal.UserID, filter)
+		if errors.Is(err, pagination.ErrInvalidCursor) {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "list organizations")
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"data": organizations})
+		c.JSON(http.StatusOK, gin.H{
+			"data": page.Records,
+			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+		})
 	}
 }
 

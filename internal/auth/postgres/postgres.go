@@ -7,10 +7,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -138,32 +140,53 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 	}, nil
 }
 
-func (s *Store) ListTokens(ctx context.Context, tenantID string) ([]auth.Token, error) {
-	var rows []apiToken
-	err := s.db.NewSelect().Model(&rows).
+// ListTokens keyset-paginates by (created_at, id) — id as the tiebreaker
+// since created_at alone isn't unique.
+func (s *Store) ListTokens(ctx context.Context, tenantID string, filter auth.TokenListFilter) (auth.TokenPage, error) {
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+
+	q := s.db.NewSelect().Model((*apiToken)(nil)).
 		Where("tenant_id = ?", tenantID).
-		Where("revoked_at IS NULL").
-		Order("created_at ASC").
-		Scan(ctx)
-	if err != nil {
-		return nil, err
+		Where("revoked_at IS NULL")
+	if filter.Cursor != "" {
+		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
+		if err != nil {
+			return auth.TokenPage{}, fmt.Errorf("auth: %w", err)
+		}
+		createdAt, err := time.Parse(time.RFC3339Nano, fields[0])
+		if err != nil {
+			return auth.TokenPage{}, fmt.Errorf("auth: %w", pagination.ErrInvalidCursor)
+		}
+		q = q.Where("(created_at, id) > (?, ?)", createdAt, id)
 	}
+
+	var rows []apiToken
+	if err := q.OrderExpr("created_at ASC, id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return auth.TokenPage{}, err
+	}
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
 	// Display role name per row, sourced from role_id — see
 	// roleNameByID's doc. Cached per role_id: a tenant's tokens mostly
 	// share one of the five system roles, so this avoids re-querying
 	// roles once per token.
 	roleNames := make(map[string]tenancy.Role, len(rows))
-	tokens := make([]auth.Token, len(rows))
+	page := auth.TokenPage{Records: make([]auth.Token, len(rows)), HasMore: hasMore}
 	for i, row := range rows {
 		roleName, ok := roleNames[row.RoleID]
 		if !ok {
+			var err error
 			roleName, err = roleNameByID(ctx, s.db, row.RoleID)
 			if err != nil {
-				return nil, err
+				return auth.TokenPage{}, err
 			}
 			roleNames[row.RoleID] = roleName
 		}
-		tokens[i] = auth.Token{
+		page.Records[i] = auth.Token{
 			ID:         row.ID,
 			TenantID:   row.TenantID,
 			Name:       row.Name,
@@ -172,7 +195,11 @@ func (s *Store) ListTokens(ctx context.Context, tenantID string) ([]auth.Token, 
 			LastUsedAt: row.LastUsedAt,
 		}
 	}
-	return tokens, nil
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = pagination.Encode(last.CreatedAt.Format(time.RFC3339Nano), last.ID)
+	}
+	return page, nil
 }
 
 func (s *Store) RevokeToken(ctx context.Context, tenantID, id string) error {

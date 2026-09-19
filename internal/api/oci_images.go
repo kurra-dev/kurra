@@ -8,12 +8,15 @@
 package api
 
 import (
+	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/ociimage"
+	"github.com/kurra-dev/kurra/internal/pagination"
 )
 
 type ociTagSummary struct {
@@ -127,8 +130,10 @@ func ociChartMetadataToSummary(m ociimage.ChartMetadata) ociChartMetadataSummary
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"
 // @Param			name		query	string	true	"Repository name"
-// @Success		200	{object}	object{data=[]ociTagSummary}
-// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name"
+// @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
+// @Param			limit		query	int		false	"Page size (default 50, max 200)"
+// @Success		200	{object}	object{data=[]ociTagSummary,meta=paginationMeta}
+// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name, or an invalid cursor"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/oci-images/tags [get]
 func listOCITagsHandler(deps Deps) gin.HandlerFunc {
@@ -143,21 +148,30 @@ func listOCITagsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if deps.OCIImages == nil {
-			c.JSON(http.StatusOK, gin.H{"data": []ociTagSummary{}})
+			c.JSON(http.StatusOK, gin.H{"data": []ociTagSummary{}, "meta": paginationMeta{}})
 			return
 		}
 
-		tags, err := deps.OCIImages.ListTags(c.Request.Context(), tenantID, ecosystem, name)
+		limit, _ := strconv.Atoi(c.Query("limit"))
+		filter := ociimage.TagListFilter{Cursor: c.Query("cursor"), Limit: limit}
+		page, err := deps.OCIImages.ListTags(c.Request.Context(), tenantID, ecosystem, name, filter)
+		if errors.Is(err, pagination.ErrInvalidCursor) {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "list oci tags")
 			return
 		}
 
-		summaries := make([]ociTagSummary, len(tags))
-		for i, t := range tags {
+		summaries := make([]ociTagSummary, len(page.Records))
+		for i, t := range page.Records {
 			summaries[i] = ociTagToSummary(t)
 		}
-		c.JSON(http.StatusOK, gin.H{"data": summaries})
+		c.JSON(http.StatusOK, gin.H{
+			"data": summaries,
+			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+		})
 	}
 }
 

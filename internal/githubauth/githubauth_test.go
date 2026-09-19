@@ -127,8 +127,8 @@ func (fakeTenancy) CreateUser(ctx context.Context, tenantID, email string) (tena
 func (fakeTenancy) GetUser(ctx context.Context, id string) (tenancy.User, error) {
 	return tenancy.User{ID: id}, nil
 }
-func (fakeTenancy) ListUsers(ctx context.Context, tenantID string) ([]tenancy.User, error) {
-	return nil, nil
+func (fakeTenancy) ListUsers(ctx context.Context, tenantID string, filter tenancy.UserListFilter) (tenancy.UserPage, error) {
+	return tenancy.UserPage{}, nil
 }
 func (fakeTenancy) AddMembership(ctx context.Context, userID, tenantID string, role tenancy.Role) (tenancy.Membership, error) {
 	return tenancy.Membership{UserID: userID, TenantID: tenantID, Role: role}, nil
@@ -140,14 +140,14 @@ func (fakeTenancy) UpdateTenant(ctx context.Context, id, name string) (tenancy.T
 	return tenancy.Tenant{}, nil
 }
 func (fakeTenancy) DeleteTenant(ctx context.Context, id string) error { return nil }
-func (fakeTenancy) ListOrganizationsForUser(ctx context.Context, userID string) ([]org.Organization, error) {
-	return nil, nil
+func (fakeTenancy) ListOrganizationsForUser(ctx context.Context, userID string, filter tenancy.OrganizationListFilter) (tenancy.OrganizationPage, error) {
+	return tenancy.OrganizationPage{}, nil
 }
-func (fakeTenancy) ListSwitchableTenants(ctx context.Context, organizationID, email string) ([]tenancy.Tenant, error) {
-	return nil, nil
+func (fakeTenancy) ListSwitchableTenants(ctx context.Context, organizationID, email string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
+	return tenancy.TenantPage{}, nil
 }
-func (fakeTenancy) ListTenantsForOrg(ctx context.Context, organizationID string) ([]tenancy.Tenant, error) {
-	return nil, nil
+func (fakeTenancy) ListTenantsForOrg(ctx context.Context, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
+	return tenancy.TenantPage{}, nil
 }
 func (fakeTenancy) GetUserByEmail(ctx context.Context, tenantID, email string) (tenancy.User, error) {
 	return tenancy.User{}, errors.New("not found")

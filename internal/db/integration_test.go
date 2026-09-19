@@ -506,15 +506,15 @@ func TestPlatformIntegration(t *testing.T) {
 		t.Fatalf("expected rotated secret, got %q", resolved.Secret)
 	}
 
-	creds, err := credentialStore.ListCredentials(ctx, tenant.ID)
+	credPage, err := credentialStore.ListCredentials(ctx, tenant.ID, credential.ListFilter{})
 	if err != nil {
 		t.Fatalf("ListCredentials: %v", err)
 	}
-	if len(creds) != 1 || creds[0].Ecosystem != "npm" {
-		t.Fatalf("unexpected credential list: %+v", creds)
+	if len(credPage.Records) != 1 || credPage.Records[0].Ecosystem != "npm" {
+		t.Fatalf("unexpected credential list: %+v", credPage.Records)
 	}
 
-	if err := credentialStore.DeleteCredential(ctx, tenant.ID, creds[0].ID); err != nil {
+	if err := credentialStore.DeleteCredential(ctx, tenant.ID, credPage.Records[0].ID); err != nil {
 		t.Fatalf("DeleteCredential: %v", err)
 	}
 	if _, err := credentialStore.GetCredential(ctx, tenant.ID, "npm", ""); !errors.Is(err, credential.ErrNotFound) {

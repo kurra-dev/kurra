@@ -88,8 +88,8 @@ func (f *fakeOCIImageStore) RecordManifest(ctx context.Context, tenantID, upstre
 	return f.recordManifestErr
 }
 
-func (f *fakeOCIImageStore) ListTags(ctx context.Context, tenantID, ecosystem, name string) ([]ociimage.Tag, error) {
-	return f.tags, f.listTagsErr
+func (f *fakeOCIImageStore) ListTags(ctx context.Context, tenantID, ecosystem, name string, filter ociimage.TagListFilter) (ociimage.TagPage, error) {
+	return ociimage.TagPage{Records: f.tags}, f.listTagsErr
 }
 
 func (f *fakeOCIImageStore) GetManifest(ctx context.Context, tenantID, ecosystem, name, digest string) ([]ociimage.ManifestEntry, error) {

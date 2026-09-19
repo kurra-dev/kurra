@@ -14,6 +14,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -24,6 +25,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -61,7 +63,8 @@ type securityAdvisoryRow struct {
 // @Param			min_severity	query	string	false	"Minimum severity floor: info|low|moderate|high|critical"
 // @Param			cursor			query	string	false	"Opaque pagination cursor from a previous page's meta.next_cursor"
 // @Param			limit			query	int		false	"Page size"
-// @Success		200	{object}	object{data=[]securityAdvisoryRow,meta=listArtifactsMeta}
+// @Success		200	{object}	object{data=[]securityAdvisoryRow,meta=paginationMeta}
+// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/security/advisories [get]
 func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
@@ -71,7 +74,7 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if deps.Advisory == nil {
-			c.JSON(http.StatusOK, gin.H{"data": []securityAdvisoryRow{}, "meta": listArtifactsMeta{}})
+			c.JSON(http.StatusOK, gin.H{"data": []securityAdvisoryRow{}, "meta": paginationMeta{}})
 			return
 		}
 
@@ -85,6 +88,10 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 
 		ctx := c.Request.Context()
 		page, err := deps.Advisory.Store.ListForTenant(ctx, tenantID, filter)
+		if errors.Is(err, pagination.ErrInvalidCursor) {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "list security advisories")
 			return
@@ -111,7 +118,7 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 
 		c.JSON(http.StatusOK, gin.H{
 			"data": rows,
-			"meta": listArtifactsMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
 }

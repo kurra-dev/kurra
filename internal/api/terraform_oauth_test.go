@@ -47,8 +47,8 @@ func (f *fakeTokenStore) RevokeToken(ctx context.Context, tenantID, id string) e
 	return nil
 }
 
-func (f *fakeTokenStore) ListTokens(ctx context.Context, tenantID string) ([]auth.Token, error) {
-	return nil, nil
+func (f *fakeTokenStore) ListTokens(ctx context.Context, tenantID string, filter auth.TokenListFilter) (auth.TokenPage, error) {
+	return auth.TokenPage{}, nil
 }
 
 // terraformOAuthPKCE returns a fresh (verifier, S256 challenge) pair, the

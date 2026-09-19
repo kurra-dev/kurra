@@ -153,11 +153,11 @@ func (f *fakeAdminTenancyStore) DeleteTenant(ctx context.Context, id string) err
 	return nil
 }
 
-func (f *fakeAdminTenancyStore) ListOrganizationsForUser(ctx context.Context, userID string) ([]org.Organization, error) {
-	return f.orgsByUser[userID], nil
+func (f *fakeAdminTenancyStore) ListOrganizationsForUser(ctx context.Context, userID string, filter tenancy.OrganizationListFilter) (tenancy.OrganizationPage, error) {
+	return tenancy.OrganizationPage{Records: f.orgsByUser[userID]}, nil
 }
 
-func (f *fakeAdminTenancyStore) ListSwitchableTenants(ctx context.Context, organizationID, email string) ([]tenancy.Tenant, error) {
+func (f *fakeAdminTenancyStore) ListSwitchableTenants(ctx context.Context, organizationID, email string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
 	var out []tenancy.Tenant
 	for _, t := range f.tenants {
 		if t.OrganizationID != organizationID {
@@ -170,17 +170,17 @@ func (f *fakeAdminTenancyStore) ListSwitchableTenants(ctx context.Context, organ
 			}
 		}
 	}
-	return out, nil
+	return tenancy.TenantPage{Records: out}, nil
 }
 
-func (f *fakeAdminTenancyStore) ListTenantsForOrg(ctx context.Context, organizationID string) ([]tenancy.Tenant, error) {
+func (f *fakeAdminTenancyStore) ListTenantsForOrg(ctx context.Context, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
 	var out []tenancy.Tenant
 	for _, t := range f.tenants {
 		if t.OrganizationID == organizationID {
 			out = append(out, t)
 		}
 	}
-	return out, nil
+	return tenancy.TenantPage{Records: out}, nil
 }
 
 func (f *fakeAdminTenancyStore) GetUserByEmail(ctx context.Context, tenantID, email string) (tenancy.User, error) {
@@ -208,14 +208,14 @@ func (f *fakeAdminTenancyStore) GetUser(ctx context.Context, id string) (tenancy
 	}
 	return u, nil
 }
-func (f *fakeAdminTenancyStore) ListUsers(ctx context.Context, tenantID string) ([]tenancy.User, error) {
+func (f *fakeAdminTenancyStore) ListUsers(ctx context.Context, tenantID string, filter tenancy.UserListFilter) (tenancy.UserPage, error) {
 	var out []tenancy.User
 	for _, u := range f.users {
 		if u.TenantID == tenantID {
 			out = append(out, u)
 		}
 	}
-	return out, nil
+	return tenancy.UserPage{Records: out}, nil
 }
 func (f *fakeAdminTenancyStore) AddMembership(ctx context.Context, userID, tenantID string, role tenancy.Role) (tenancy.Membership, error) {
 	return tenancy.Membership{}, nil
@@ -367,8 +367,8 @@ func (f *fakeAdminTokenStore) VerifyToken(ctx context.Context, plaintext string)
 	return auth.Principal{}, auth.ErrInvalidToken
 }
 func (f *fakeAdminTokenStore) RevokeToken(ctx context.Context, tenantID, id string) error { return nil }
-func (f *fakeAdminTokenStore) ListTokens(ctx context.Context, tenantID string) ([]auth.Token, error) {
-	return nil, nil
+func (f *fakeAdminTokenStore) ListTokens(ctx context.Context, tenantID string, filter auth.TokenListFilter) (auth.TokenPage, error) {
+	return auth.TokenPage{}, nil
 }
 
 func TestCreateTenantUserHandler(t *testing.T) {
@@ -678,8 +678,8 @@ type fakeListTokensStore struct {
 	tokens []auth.Token
 }
 
-func (f *fakeListTokensStore) ListTokens(ctx context.Context, tenantID string) ([]auth.Token, error) {
-	return f.tokens, nil
+func (f *fakeListTokensStore) ListTokens(ctx context.Context, tenantID string, filter auth.TokenListFilter) (auth.TokenPage, error) {
+	return auth.TokenPage{Records: f.tokens}, nil
 }
 
 func TestListTokensHandler(t *testing.T) {

@@ -52,6 +52,20 @@ type Resolved struct {
 	Secret string `json:"-"` // bearer/raw token, or basic password
 }
 
+// ListFilter narrows ListCredentials's results. Limit <= 0 means the
+// default page size (internal/pagination.DefaultLimit).
+type ListFilter struct {
+	Cursor string
+	Limit  int
+}
+
+// CredentialPage is one page of ListCredentials's results.
+type CredentialPage struct {
+	Records    []Credential
+	NextCursor string
+	HasMore    bool
+}
+
 // Store persists tenant-configured upstream credentials. Secrets are
 // encrypted at rest (see Seal/Open) — kurra's first *reversible*
 // secret; auth.Token, by contrast, is one-way hashed, since verifying a
@@ -67,9 +81,9 @@ type Store interface {
 	// if none is configured.
 	GetCredential(ctx context.Context, tenantID, ecosystem, upstreamID string) (Resolved, error)
 
-	// ListCredentials returns every credential configured for tenantID,
-	// without secrets.
-	ListCredentials(ctx context.Context, tenantID string) ([]Credential, error)
+	// ListCredentials returns tenantID's configured credentials, without
+	// secrets, keyset-paginated per filter.
+	ListCredentials(ctx context.Context, tenantID string, filter ListFilter) (CredentialPage, error)
 
 	// DeleteCredential removes credential id, scoped to tenantID so one
 	// tenant's credential can't be deleted by another guessing its ID.

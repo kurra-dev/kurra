@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -230,8 +232,8 @@ func (f *fakeOCITokenStore) VerifyToken(ctx context.Context, plaintext string) (
 }
 
 func (f *fakeOCITokenStore) RevokeToken(ctx context.Context, tenantID, id string) error { return nil }
-func (f *fakeOCITokenStore) ListTokens(ctx context.Context, tenantID string) ([]auth.Token, error) {
-	return nil, nil
+func (f *fakeOCITokenStore) ListTokens(ctx context.Context, tenantID string, filter auth.TokenListFilter) (auth.TokenPage, error) {
+	return auth.TokenPage{}, nil
 }
 
 // fakeOCIUsageStore records RecordRequest calls in memory. hits is kept
@@ -298,6 +300,7 @@ func stubOCIAdapterFactory(t *testing.T, a registry.Adapter) {
 // fakeUpstreamStore is an in-memory upstream.Store, keyed by hostname.
 type fakeUpstreamStore struct {
 	byHostname map[string]upstream.Upstream
+	nextID     int
 }
 
 func newFakeUpstreamStore() *fakeUpstreamStore {
@@ -305,7 +308,16 @@ func newFakeUpstreamStore() *fakeUpstreamStore {
 }
 
 func (f *fakeUpstreamStore) CreateUpstream(ctx context.Context, tenantID, name, hostname, upstreamHost, ecosystem string) (upstream.Upstream, error) {
-	u := upstream.Upstream{ID: "u1", TenantID: tenantID, Name: name, Hostname: hostname, UpstreamHost: upstreamHost, Ecosystem: ecosystem}
+	f.nextID++
+	u := upstream.Upstream{
+		ID: fmt.Sprintf("u%d", f.nextID), TenantID: tenantID, Name: name, Hostname: hostname,
+		UpstreamHost: upstreamHost, Ecosystem: ecosystem,
+		// Strictly increasing, distinct per row — same reasoning as
+		// internal/catalog/postgres tests seeding CachedAt: keyset
+		// pagination's ORDER BY needs a real, non-tied sequence, which
+		// time.Now() can't guarantee across a fast creation loop.
+		CreatedAt: time.Unix(int64(f.nextID), 0),
+	}
 	f.byHostname[hostname] = u
 	return u, nil
 }
@@ -318,14 +330,63 @@ func (f *fakeUpstreamStore) GetUpstreamByHostname(ctx context.Context, hostname 
 	return u, nil
 }
 
-func (f *fakeUpstreamStore) ListUpstreams(ctx context.Context, tenantID string) ([]upstream.Upstream, error) {
-	var out []upstream.Upstream
+// ListUpstreams keyset-paginates by (created_at, id) — the in-memory
+// mirror of upstream/postgres.Store.ListUpstreams's real query, so a
+// handler test exercising pagination against this fake gets the same
+// contract it'd get against Postgres.
+func (f *fakeUpstreamStore) ListUpstreams(ctx context.Context, tenantID string, filter upstream.ListFilter) (upstream.UpstreamPage, error) {
+	var all []upstream.Upstream
 	for _, u := range f.byHostname {
 		if u.TenantID == tenantID {
-			out = append(out, u)
+			all = append(all, u)
 		}
 	}
-	return out, nil
+	sort.Slice(all, func(i, j int) bool {
+		if !all[i].CreatedAt.Equal(all[j].CreatedAt) {
+			return all[i].CreatedAt.Before(all[j].CreatedAt)
+		}
+		return all[i].ID < all[j].ID
+	})
+
+	if filter.Cursor != "" {
+		fields, err := pagination.Decode(filter.Cursor, 2)
+		if err != nil {
+			return upstream.UpstreamPage{}, err
+		}
+		createdAt, err := time.Parse(time.RFC3339Nano, fields[0])
+		if err != nil {
+			return upstream.UpstreamPage{}, pagination.ErrInvalidCursor
+		}
+		id := fields[1]
+		idx := 0
+		for idx < len(all) && (all[idx].CreatedAt.Before(createdAt) ||
+			(all[idx].CreatedAt.Equal(createdAt) && all[idx].ID <= id)) {
+			idx++
+		}
+		all = all[idx:]
+	}
+
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+	hasMore := len(all) > limit
+	if hasMore {
+		all = all[:limit]
+	}
+	page := upstream.UpstreamPage{Records: all, HasMore: hasMore}
+	if hasMore {
+		last := all[len(all)-1]
+		page.NextCursor = pagination.Encode(last.CreatedAt.Format(time.RFC3339Nano), last.ID)
+	}
+	return page, nil
+}
+
+func (f *fakeUpstreamStore) CountUpstreams(ctx context.Context, tenantID string) (int, error) {
+	n := 0
+	for _, u := range f.byHostname {
+		if u.TenantID == tenantID {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (f *fakeUpstreamStore) DeleteUpstream(ctx context.Context, tenantID, id string) error {

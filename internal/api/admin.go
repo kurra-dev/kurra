@@ -5,14 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
-	_ "github.com/kurra-dev/kurra/internal/auth" // for swag's @Success auth.Token annotation only
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
@@ -242,7 +244,10 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
-// @Success		200	{object}	object{data=[]tenantUserResponse}
+// @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
+// @Param			limit		query	int		false	"Page size (default 50, max 200)"
+// @Success		200	{object}	object{data=[]tenantUserResponse,meta=paginationMeta}
+// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users [get]
 func listTenantUsersHandler(deps Deps) gin.HandlerFunc {
@@ -253,14 +258,20 @@ func listTenantUsersHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		users, err := deps.Tenancy.ListUsers(ctx, tenantID)
+		limit, _ := strconv.Atoi(c.Query("limit"))
+		filter := tenancy.UserListFilter{Cursor: c.Query("cursor"), Limit: limit}
+		page, err := deps.Tenancy.ListUsers(ctx, tenantID, filter)
+		if errors.Is(err, pagination.ErrInvalidCursor) {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "list users")
 			return
 		}
 
-		out := make([]tenantUserResponse, len(users))
-		for i, u := range users {
+		out := make([]tenantUserResponse, len(page.Records))
+		for i, u := range page.Records {
 			resp := tenantUserResponse{User: u}
 			membership, err := deps.Tenancy.GetMembership(ctx, u.ID, tenantID)
 			if err == nil {
@@ -271,7 +282,10 @@ func listTenantUsersHandler(deps Deps) gin.HandlerFunc {
 			}
 			out[i] = resp
 		}
-		c.JSON(http.StatusOK, gin.H{"data": out})
+		c.JSON(http.StatusOK, gin.H{
+			"data": out,
+			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+		})
 	}
 }
 
@@ -385,7 +399,10 @@ func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
-// @Success		200	{object}	object{data=[]auth.Token}
+// @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
+// @Param			limit		query	int		false	"Page size (default 50, max 200)"
+// @Success		200	{object}	object{data=[]auth.Token,meta=paginationMeta}
+// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/tokens [get]
 func listTokensHandler(deps Deps) gin.HandlerFunc {
@@ -395,12 +412,21 @@ func listTokensHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		tokens, err := deps.Tokens.ListTokens(c.Request.Context(), tenantID)
+		limit, _ := strconv.Atoi(c.Query("limit"))
+		filter := auth.TokenListFilter{Cursor: c.Query("cursor"), Limit: limit}
+		page, err := deps.Tokens.ListTokens(c.Request.Context(), tenantID, filter)
+		if errors.Is(err, pagination.ErrInvalidCursor) {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "list tokens")
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"data": tokens})
+		c.JSON(http.StatusOK, gin.H{
+			"data": page.Records,
+			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+		})
 	}
 }
 
@@ -502,7 +528,10 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
-// @Success		200	{object}	map[string][]tenancy.Tenant
+// @Param			cursor	query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
+// @Param			limit	query	int		false	"Page size (default 50, max 200)"
+// @Success		200	{object}	object{data=[]tenancy.Tenant,meta=paginationMeta}
+// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants [get]
 func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
@@ -512,12 +541,21 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		tenants, err := deps.Tenancy.ListTenantsForOrg(c.Request.Context(), orgID)
+		limit, _ := strconv.Atoi(c.Query("limit"))
+		filter := tenancy.TenantListFilter{Cursor: c.Query("cursor"), Limit: limit}
+		page, err := deps.Tenancy.ListTenantsForOrg(c.Request.Context(), orgID, filter)
+		if errors.Is(err, pagination.ErrInvalidCursor) {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "list tenants")
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"data": tenants})
+		c.JSON(http.StatusOK, gin.H{
+			"data": page.Records,
+			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+		})
 	}
 }
 
@@ -899,7 +937,10 @@ func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
-// @Success		200	{object}	object{data=[]upstream.Upstream}
+// @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
+// @Param			limit		query	int		false	"Page size (default 50, max 200)"
+// @Success		200	{object}	object{data=[]upstream.Upstream,meta=paginationMeta}
+// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/upstreams [get]
 func listUpstreamsHandler(deps Deps) gin.HandlerFunc {
@@ -909,12 +950,21 @@ func listUpstreamsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		ups, err := deps.Upstreams.ListUpstreams(c.Request.Context(), tenantID)
+		limit, _ := strconv.Atoi(c.Query("limit"))
+		filter := upstream.ListFilter{Cursor: c.Query("cursor"), Limit: limit}
+		page, err := deps.Upstreams.ListUpstreams(c.Request.Context(), tenantID, filter)
+		if errors.Is(err, pagination.ErrInvalidCursor) {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "list upstreams")
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"data": ups})
+		c.JSON(http.StatusOK, gin.H{
+			"data": page.Records,
+			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+		})
 	}
 }
 
@@ -997,12 +1047,12 @@ func HostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 
 	count := 0
 	if deps.Upstreams != nil {
-		ups, err := deps.Upstreams.ListUpstreams(ctx, tenantID)
+		n, err := deps.Upstreams.CountUpstreams(ctx, tenantID)
 		if err != nil {
-			WriteInternalError(c, err, "upstream list")
+			WriteInternalError(c, err, "upstream count")
 			return false
 		}
-		count += len(ups)
+		count += n
 	}
 	if deps.HelmRegistries != nil {
 		n, err := deps.HelmRegistries.CountRegistries(ctx, tenantID)
@@ -1085,7 +1135,10 @@ func createCredentialHandler(deps Deps) gin.HandlerFunc {
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
-// @Success		200	{object}	object{data=[]credential.Credential}
+// @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
+// @Param			limit		query	int		false	"Page size (default 50, max 200)"
+// @Success		200	{object}	object{data=[]credential.Credential,meta=paginationMeta}
+// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/credentials [get]
 func listCredentialsHandler(deps Deps) gin.HandlerFunc {
@@ -1095,12 +1148,21 @@ func listCredentialsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		creds, err := deps.Credentials.ListCredentials(c.Request.Context(), tenantID)
+		limit, _ := strconv.Atoi(c.Query("limit"))
+		filter := credential.ListFilter{Cursor: c.Query("cursor"), Limit: limit}
+		page, err := deps.Credentials.ListCredentials(c.Request.Context(), tenantID, filter)
+		if errors.Is(err, pagination.ErrInvalidCursor) {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "list credentials")
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"data": creds})
+		c.JSON(http.StatusOK, gin.H{
+			"data": page.Records,
+			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+		})
 	}
 }
 

@@ -36,8 +36,8 @@ func (s *fakeTokenStore) RevokeToken(ctx context.Context, tenantID, id string) e
 	return nil
 }
 
-func (s *fakeTokenStore) ListTokens(ctx context.Context, tenantID string) ([]Token, error) {
-	return []Token{{TenantID: tenantID}}, nil
+func (s *fakeTokenStore) ListTokens(ctx context.Context, tenantID string, filter TokenListFilter) (TokenPage, error) {
+	return TokenPage{Records: []Token{{TenantID: tenantID}}}, nil
 }
 
 func TestNewInstrumentedTokenStore_PassThrough(t *testing.T) {
@@ -62,9 +62,9 @@ func TestNewInstrumentedTokenStore_PassThrough(t *testing.T) {
 		t.Fatalf("RevokeToken: %v", err)
 	}
 
-	tokens, err := store.ListTokens(ctx, "t1")
-	if err != nil || len(tokens) != 1 {
-		t.Fatalf("ListTokens: got (%v, %v)", tokens, err)
+	page, err := store.ListTokens(ctx, "t1", TokenListFilter{})
+	if err != nil || len(page.Records) != 1 {
+		t.Fatalf("ListTokens: got (%v, %v)", page, err)
 	}
 }
 

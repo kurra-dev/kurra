@@ -19,6 +19,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -130,7 +131,7 @@ type artifactDownloadResponse struct {
 	Reason    string    `json:"reason,omitempty"`
 }
 
-type listArtifactsMeta struct {
+type paginationMeta struct {
 	NextCursor string `json:"next_cursor,omitempty"`
 	HasMore    bool   `json:"has_more"`
 }
@@ -203,8 +204,8 @@ func recordToSummary(r catalog.Record) artifactSummary {
 // @Param			accessed_before		query	string	false	"Only artifacts last accessed at/before this RFC3339 timestamp"
 // @Param			cursor				query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit				query	int		false	"Page size (default 50, max 200)"
-// @Success		200	{object}	object{data=[]packageSummary,meta=listArtifactsMeta}
-// @Failure		400	{object}	APIError	"bad_request: a min_/max_/*_after/*_before param failed to parse"
+// @Success		200	{object}	object{data=[]packageSummary,meta=paginationMeta}
+// @Failure		400	{object}	APIError	"bad_request: a min_/max_/*_after/*_before param failed to parse, or an invalid cursor"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/artifacts [get]
 func listArtifactsHandler(deps Deps) gin.HandlerFunc {
@@ -217,7 +218,7 @@ func listArtifactsHandler(deps Deps) gin.HandlerFunc {
 		// an empty result rather than a 500, same posture other optional
 		// Deps fields take elsewhere in this package.
 		if deps.Catalog == nil {
-			c.JSON(http.StatusOK, gin.H{"data": []packageSummary{}, "meta": listArtifactsMeta{}})
+			c.JSON(http.StatusOK, gin.H{"data": []packageSummary{}, "meta": paginationMeta{}})
 			return
 		}
 
@@ -230,6 +231,10 @@ func listArtifactsHandler(deps Deps) gin.HandlerFunc {
 		filter.Limit, _ = strconv.Atoi(c.Query("limit")) // 0 on a missing/invalid value — catalog.Reader treats that as "use the default"
 
 		page, err := deps.Catalog.ListPackages(c.Request.Context(), tenantID, filter)
+		if errors.Is(err, pagination.ErrInvalidCursor) {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "list packages")
 			return
@@ -241,7 +246,7 @@ func listArtifactsHandler(deps Deps) gin.HandlerFunc {
 		}
 		c.JSON(http.StatusOK, gin.H{
 			"data": summaries,
-			"meta": listArtifactsMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
 }
@@ -334,8 +339,8 @@ func queryOptionalTime(c *gin.Context, key string) (*time.Time, error) {
 // @Param			name		query	string	true	"Package name"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
-// @Success		200	{object}	object{data=[]artifactSummary,meta=listArtifactsMeta}
-// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name"
+// @Success		200	{object}	object{data=[]artifactSummary,meta=paginationMeta}
+// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name, or an invalid cursor"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/artifacts/versions [get]
 func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
@@ -350,7 +355,7 @@ func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if deps.Catalog == nil {
-			c.JSON(http.StatusOK, gin.H{"data": []artifactSummary{}, "meta": listArtifactsMeta{}})
+			c.JSON(http.StatusOK, gin.H{"data": []artifactSummary{}, "meta": paginationMeta{}})
 			return
 		}
 
@@ -367,6 +372,10 @@ func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 		filter.Limit, _ = strconv.Atoi(c.Query("limit"))
 
 		page, err := deps.Catalog.ListVersions(c.Request.Context(), tenantID, ecosystem, name, filter)
+		if errors.Is(err, pagination.ErrInvalidCursor) {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "list artifact versions")
 			return
@@ -378,7 +387,7 @@ func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 		}
 		c.JSON(http.StatusOK, gin.H{
 			"data": summaries,
-			"meta": listArtifactsMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
 }

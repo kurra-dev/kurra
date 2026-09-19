@@ -122,6 +122,50 @@ type Membership struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// TenantListFilter narrows ListTenantsForOrg/ListSwitchableTenants's
+// results. Limit <= 0 means the default page size
+// (internal/pagination.DefaultLimit).
+type TenantListFilter struct {
+	Cursor string
+	Limit  int
+}
+
+// TenantPage is one page of ListTenantsForOrg/ListSwitchableTenants's
+// results.
+type TenantPage struct {
+	Records    []Tenant
+	NextCursor string
+	HasMore    bool
+}
+
+// OrganizationListFilter narrows ListOrganizationsForUser's results —
+// same shape/reasoning as TenantListFilter.
+type OrganizationListFilter struct {
+	Cursor string
+	Limit  int
+}
+
+// OrganizationPage is one page of ListOrganizationsForUser's results.
+type OrganizationPage struct {
+	Records    []org.Organization
+	NextCursor string
+	HasMore    bool
+}
+
+// UserListFilter narrows ListUsers's results — same shape/reasoning as
+// TenantListFilter.
+type UserListFilter struct {
+	Cursor string
+	Limit  int
+}
+
+// UserPage is one page of ListUsers's results.
+type UserPage struct {
+	Records    []User
+	NextCursor string
+	HasMore    bool
+}
+
 // Store persists tenants, users, and memberships.
 type Store interface {
 	CreateTenant(ctx context.Context, organizationID, name, slug string) (Tenant, error)
@@ -140,11 +184,12 @@ type Store interface {
 	// Organization.MaxTenants enforcement.
 	CountTenantsForOrg(ctx context.Context, organizationID string) (int, error)
 	// ListTenantsForOrg returns every live tenant belonging to
-	// organizationID, ordered by name — backs the web console's org-scoped
-	// tenant management screen. Unlike ListSwitchableTenants, this is not
+	// organizationID, keyset-paginated ordered by name (see
+	// TenantListFilter) — backs the web console's org-scoped tenant
+	// management screen. Unlike ListSwitchableTenants, this is not
 	// filtered by any caller identity: the handler calling this is
 	// expected to have already confirmed org-owner access via sameOrg.
-	ListTenantsForOrg(ctx context.Context, organizationID string) ([]Tenant, error)
+	ListTenantsForOrg(ctx context.Context, organizationID string, filter TenantListFilter) (TenantPage, error)
 	SetTenantSettings(ctx context.Context, id string, settings map[string]any) error
 	// UpdateTenant renames id. Slug is immutable post-creation, same
 	// reasoning as org.Store.UpdateOrganization's.
@@ -157,24 +202,25 @@ type Store interface {
 	// deleted_at-filtered joins) already fully hides them. Returns
 	// ErrNotFound if id doesn't exist or is already deleted.
 	DeleteTenant(ctx context.Context, id string) error
-	// ListOrganizationsForUser returns, ordered by name, every live
-	// organization userID belongs to via a live tenant membership —
-	// backs the member-scoped "list my organizations" API and the web
-	// console's org/tenant switcher. userID == "" (an unattributed
-	// bearer token has no membership set to enumerate) returns nil, nil;
-	// callers fall back to the token's own organization.
-	ListOrganizationsForUser(ctx context.Context, userID string) ([]org.Organization, error)
+	// ListOrganizationsForUser returns, keyset-paginated ordered by name,
+	// every live organization userID belongs to via a live tenant
+	// membership — backs the member-scoped "list my organizations" API
+	// and the web console's org/tenant switcher. userID == "" (an
+	// unattributed bearer token has no membership set to enumerate)
+	// returns an empty OrganizationPage, nil; callers fall back to the
+	// token's own organization.
+	ListOrganizationsForUser(ctx context.Context, userID string, filter OrganizationListFilter) (OrganizationPage, error)
 	// ListSwitchableTenants returns every live tenant within
 	// organizationID where a User with the given email exists —
-	// including the tenant the caller is currently in — ordered by
-	// name. Backs the web console's tenant switcher and
+	// including the tenant the caller is currently in — keyset-paginated
+	// ordered by name. Backs the web console's tenant switcher and
 	// internal/api's createTenantSessionHandler: a person can already
 	// switch their active session into any tenant of their own
 	// organization where an org admin independently created them an
 	// account with the same email (see CreateUser/GetUserByEmail) — no
 	// new privilege is granted, this just discovers which of those
 	// accounts already exist.
-	ListSwitchableTenants(ctx context.Context, organizationID, email string) ([]Tenant, error)
+	ListSwitchableTenants(ctx context.Context, organizationID, email string, filter TenantListFilter) (TenantPage, error)
 
 	CreateUser(ctx context.Context, tenantID, email string) (User, error)
 	// GetUser looks up a previously-created User by ID — used to validate
@@ -188,11 +234,11 @@ type Store interface {
 	// find whether the calling principal's own email also has an
 	// account in a sibling tenant of the same organization.
 	GetUserByEmail(ctx context.Context, tenantID, email string) (User, error)
-	// ListUsers lists every User under tenantID — backs the web console's
-	// Users screen (internal/api's listTenantUsersHandler). Ordered by
-	// CreatedAt is left to the implementation; small per-tenant N, not a
-	// hot path.
-	ListUsers(ctx context.Context, tenantID string) ([]User, error)
+	// ListUsers lists tenantID's Users, keyset-paginated per filter —
+	// backs the web console's Users screen (internal/api's
+	// listTenantUsersHandler). Ordering is left to the implementation;
+	// small per-tenant N, not a hot path.
+	ListUsers(ctx context.Context, tenantID string, filter UserListFilter) (UserPage, error)
 	// AddMembership upserts userID's role within tenantID — INSERT on
 	// first grant, UPDATE on a role change, keyed on the
 	// memberships table's (user_id, tenant_id) primary key. Used both by

@@ -6,25 +6,16 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/kurra-dev/kurra/internal/advisory"
-)
-
-// defaultListLimit/maxListLimit bound ListForTenant's page size — same
-// values internal/catalog/postgres.boundLimit uses, unmeasured but
-// consistent with every other keyset-paginated list in this codebase.
-const (
-	defaultListLimit = 50
-	maxListLimit     = 200
+	"github.com/kurra-dev/kurra/internal/pagination"
 )
 
 // dbAdvisoryCache is the npm_advisory_cache row model.
@@ -99,7 +90,7 @@ func (s *Store) Set(ctx context.Context, ecosystem, name, version string, adviso
 // exactly the coupling the security advisories UI design's open
 // question 1 flags as this option's tradeoff.
 func (s *Store) ListForTenant(ctx context.Context, tenantID string, filter advisory.TenantAdvisoryFilter) (advisory.TenantAdvisoryPage, error) {
-	limit := boundLimit(filter.Limit)
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
 
 	q := s.db.NewSelect().
 		Model((*dbAdvisoryCache)(nil)).
@@ -132,11 +123,11 @@ func (s *Store) ListForTenant(ctx context.Context, tenantID string, filter advis
 		)`, pgdialect.Array(severities))
 	}
 	if filter.Cursor != "" {
-		name, version, err := decodePairCursor(filter.Cursor)
+		fields, err := pagination.Decode(filter.Cursor, 2)
 		if err != nil {
 			return advisory.TenantAdvisoryPage{}, fmt.Errorf("advisory: %w", err)
 		}
-		q = q.Where("(a.package_name, a.version) > (?, ?)", name, version)
+		q = q.Where("(a.package_name, a.version) > (?, ?)", fields[0], fields[1])
 	}
 
 	var rows []dbAdvisoryCache
@@ -163,42 +154,9 @@ func (s *Store) ListForTenant(ctx context.Context, tenantID string, filter advis
 	}
 	if hasMore {
 		last := rows[len(rows)-1]
-		page.NextCursor = encodePairCursor(last.PackageName, last.Version)
+		page.NextCursor = pagination.Encode(last.PackageName, last.Version)
 	}
 	return page, nil
-}
-
-// boundLimit clamps a caller-supplied page size to [1, maxListLimit],
-// defaulting to defaultListLimit when unset.
-func boundLimit(limit int) int {
-	if limit <= 0 {
-		return defaultListLimit
-	}
-	if limit > maxListLimit {
-		return maxListLimit
-	}
-	return limit
-}
-
-// encodePairCursor/decodePairCursor pack ListForTenant's (package_name,
-// version) keyset cursor — same opaque-base64, "\x1f"-joined shape as
-// internal/catalog/postgres's own encodePairCursor/decodePairCursor
-// (duplicated, not shared: both are unexported to their own package, and
-// this is the only place advisory/postgres needs one).
-func encodePairCursor(a, b string) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(a + "\x1f" + b))
-}
-
-func decodePairCursor(cursor string) (string, string, error) {
-	raw, err := base64.RawURLEncoding.DecodeString(cursor)
-	if err != nil {
-		return "", "", fmt.Errorf("invalid cursor")
-	}
-	a, b, ok := strings.Cut(string(raw), "\x1f")
-	if !ok {
-		return "", "", fmt.Errorf("invalid cursor")
-	}
-	return a, b, nil
 }
 
 var _ advisory.Store = (*Store)(nil)

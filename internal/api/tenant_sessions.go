@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -26,7 +28,10 @@ import (
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
-// @Success		200	{object}	map[string][]tenancy.Tenant
+// @Param			cursor	query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
+// @Param			limit	query	int		false	"Page size (default 50, max 200)"
+// @Success		200	{object}	object{data=[]tenancy.Tenant,meta=paginationMeta}
+// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/mine [get]
 func listMyTenantsInOrgHandler(deps Deps) gin.HandlerFunc {
@@ -47,7 +52,7 @@ func listMyTenantsInOrgHandler(deps Deps) gin.HandlerFunc {
 				WriteInternalError(c, err, "tenant lookup")
 				return
 			}
-			c.JSON(http.StatusOK, gin.H{"data": []tenancy.Tenant{tenant}})
+			c.JSON(http.StatusOK, gin.H{"data": []tenancy.Tenant{tenant}, "meta": paginationMeta{}})
 			return
 		}
 
@@ -56,12 +61,21 @@ func listMyTenantsInOrgHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "current user lookup")
 			return
 		}
-		tenants, err := deps.Tenancy.ListSwitchableTenants(ctx, orgID, me.Email)
+		limit, _ := strconv.Atoi(c.Query("limit"))
+		filter := tenancy.TenantListFilter{Cursor: c.Query("cursor"), Limit: limit}
+		page, err := deps.Tenancy.ListSwitchableTenants(ctx, orgID, me.Email, filter)
+		if errors.Is(err, pagination.ErrInvalidCursor) {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "list switchable tenants")
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"data": tenants})
+		c.JSON(http.StatusOK, gin.H{
+			"data": page.Records,
+			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+		})
 	}
 }
 

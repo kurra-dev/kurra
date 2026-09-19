@@ -65,17 +65,42 @@
                     "admin"
                 ],
                 "summary": "List my organizations",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "type": "object",
-                            "additionalProperties": {
-                                "type": "array",
-                                "items": {
-                                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_org.Organization"
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_org.Organization"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
                                 }
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
@@ -523,6 +548,111 @@
                 }
             }
         },
+        "/api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/disable": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on org_id and FeatureOSVProactiveSync. Stops the hourly delta-sync coordinator from fanning out further work for this ecosystem — already-ingested osv_vulnerabilities/osv_affected_packages rows are left in place, not purged (see the OSV ingestion design §11).",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Disable proactive OSV sync for an ecosystem",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "OSV ecosystem directory name",
+                        "name": "ecosystem",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed or wrong org",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/enable": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on org_id and FeatureOSVProactiveSync. ecosystem is OSV's own directory name (e.g. \"npm\", \"PyPI\"), not kurra's adapter name. Idempotent: enabling an already-enabled ecosystem is a no-op, it does not re-trigger bootstrap. Enqueues a one-time full-archive bootstrap (BootstrapArgs) — the hourly delta-sync coordinator picks this ecosystem up automatically from then on.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Enable proactive OSV sync for an ecosystem",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "OSV ecosystem directory name",
+                        "name": "ecosystem",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "no body — bootstrap enqueued"
+                    },
+                    "204": {
+                        "description": "no body — already enabled"
+                    },
+                    "400": {
+                        "description": "bad_request: ecosystem has no kurra adapter",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed or wrong org",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/organizations/{org_id}/settings": {
             "get": {
                 "security": [
@@ -772,6 +902,18 @@
                         "name": "org_id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -779,12 +921,23 @@
                         "description": "OK",
                         "schema": {
                             "type": "object",
-                            "additionalProperties": {
-                                "type": "array",
-                                "items": {
-                                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant"
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
                                 }
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
@@ -871,6 +1024,18 @@
                         "name": "org_id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -878,12 +1043,23 @@
                         "description": "OK",
                         "schema": {
                             "type": "object",
-                            "additionalProperties": {
-                                "type": "array",
-                                "items": {
-                                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant"
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Tenant"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
                                 }
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
@@ -1358,13 +1534,13 @@
                                     }
                                 },
                                 "meta": {
-                                    "$ref": "#/definitions/internal_api.listArtifactsMeta"
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
                                 }
                             }
                         }
                     },
                     "400": {
-                        "description": "bad_request: a min_/max_/*_after/*_before param failed to parse",
+                        "description": "bad_request: a min_/max_/*_after/*_before param failed to parse, or an invalid cursor",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
                         }
@@ -1752,13 +1928,13 @@
                                     }
                                 },
                                 "meta": {
-                                    "$ref": "#/definitions/internal_api.listArtifactsMeta"
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
                                 }
                             }
                         }
                     },
                     "400": {
-                        "description": "bad_request: missing ecosystem/name",
+                        "description": "bad_request: missing ecosystem/name, or an invalid cursor",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
                         }
@@ -1928,6 +2104,18 @@
                         "name": "tenant_id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -1941,8 +2129,17 @@
                                     "items": {
                                         "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_credential.Credential"
                                     }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
                                 }
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
@@ -2648,6 +2845,18 @@
                         "name": "name",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -2661,12 +2870,15 @@
                                     "items": {
                                         "$ref": "#/definitions/internal_api.ociTagSummary"
                                     }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
                                 }
                             }
                         }
                     },
                     "400": {
-                        "description": "bad_request: missing ecosystem/name",
+                        "description": "bad_request: missing ecosystem/name, or an invalid cursor",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
                         }
@@ -3245,9 +3457,15 @@
                                     }
                                 },
                                 "meta": {
-                                    "$ref": "#/definitions/internal_api.listArtifactsMeta"
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
                                 }
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
@@ -3470,6 +3688,18 @@
                         "name": "tenant_id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -3483,8 +3713,17 @@
                                     "items": {
                                         "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.Token"
                                     }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
                                 }
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
@@ -3612,6 +3851,18 @@
                         "name": "tenant_id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -3625,8 +3876,17 @@
                                     "items": {
                                         "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_upstream.Upstream"
                                     }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
                                 }
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
@@ -4141,6 +4401,18 @@
                         "name": "tenant_id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -4154,8 +4426,17 @@
                                     "items": {
                                         "$ref": "#/definitions/internal_api.tenantUserResponse"
                                     }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
                                 }
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
                         }
                     },
                     "500": {
@@ -6848,11 +7129,20 @@
                 "custom_roles": {
                     "type": "boolean"
                 },
+                "distributed_runtime": {
+                    "type": "boolean"
+                },
                 "max_tenants": {
                     "type": "integer"
                 },
                 "max_upstreams": {
                     "type": "integer"
+                },
+                "osv_proactive_sync": {
+                    "type": "boolean"
+                },
+                "private_registry": {
+                    "type": "boolean"
                 },
                 "sbom": {
                     "type": "boolean"
@@ -6878,17 +7168,6 @@
                     }
                 },
                 "source": {
-                    "type": "string"
-                }
-            }
-        },
-        "internal_api.listArtifactsMeta": {
-            "type": "object",
-            "properties": {
-                "has_more": {
-                    "type": "boolean"
-                },
-                "next_cursor": {
                     "type": "string"
                 }
             }
@@ -7089,6 +7368,17 @@
                 },
                 "version_count": {
                     "type": "integer"
+                }
+            }
+        },
+        "internal_api.paginationMeta": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "next_cursor": {
+                    "type": "string"
                 }
             }
         },

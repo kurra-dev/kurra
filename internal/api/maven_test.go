@@ -98,7 +98,7 @@ func (s *fakeCredentialStore) GetCredential(ctx context.Context, tenantID, ecosy
 	return resolved, nil
 }
 
-func (s *fakeCredentialStore) ListCredentials(ctx context.Context, tenantID string) ([]credential.Credential, error) {
+func (s *fakeCredentialStore) ListCredentials(ctx context.Context, tenantID string, filter credential.ListFilter) (credential.CredentialPage, error) {
 	panic("not used by these tests")
 }
 
