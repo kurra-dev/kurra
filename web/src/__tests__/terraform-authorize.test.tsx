@@ -29,7 +29,7 @@ describe("TerraformAuthorize", () => {
   it("shows the requesting client and the signed-in tenant", () => {
     render(<TerraformAuthorize me={mockMe} search={search} />);
     expect(screen.getByText(/kurra-terraform-cli/)).toBeInTheDocument();
-    expect(screen.getByText("Production")).toBeInTheDocument();
+    expect(screen.getByText("Acme Corp / Production")).toBeInTheDocument();
   });
 
   it("posts the request and navigates the browser to the returned redirect_uri", async () => {

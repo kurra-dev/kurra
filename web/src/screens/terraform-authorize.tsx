@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { Terminal } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { api, APIError } from "@/lib/api";
 import type { Me } from "@/lib/types";
 
@@ -37,6 +39,9 @@ export function TerraformAuthorize({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  const identityLabel = me.name || me.login || me.user_id;
+  const initials = identityLabel.slice(0, 2).toUpperCase();
+
   const missingField =
     !search.redirect_uri ||
     !search.state ||
@@ -62,12 +67,21 @@ export function TerraformAuthorize({
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-bg px-4">
-      <div className="w-full max-w-sm rounded-[var(--radius)] border border-border bg-surface p-8 shadow-sm">
-        <div className="mb-6 font-mono text-lg font-semibold tracking-tight text-text">
-          Kurra
+      <div className="w-full max-w-[420px] rounded-[10px] border border-border bg-surface p-8 shadow-lg">
+        <div className="mb-5 flex items-center gap-2.5 border-b border-border pb-4">
+          <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[var(--radius)] bg-surface-alt text-text-muted">
+            <Terminal className="h-[18px] w-[18px]" aria-hidden="true" />
+          </span>
+          <div>
+            <div className="text-sm font-bold text-text">Terraform CLI</div>
+            <div className="mt-0.5 font-mono text-[11px] text-text-muted">
+              terraform login {window.location.host}
+            </div>
+          </div>
         </div>
-        <h1 className="mb-3 text-lg font-semibold text-text">
-          Authorize the Terraform CLI
+
+        <h1 className="mb-1.5 text-[17px] font-bold tracking-tight text-text">
+          Authorize Terraform CLI
         </h1>
         {missingField ? (
           <p className="text-sm text-danger">
@@ -76,27 +90,56 @@ export function TerraformAuthorize({
           </p>
         ) : (
           <>
-            <p className="mb-6 text-sm text-text-muted">
-              A CLI on this machine (client &quot;{search.client_id}&quot;) is
-              requesting a Kurra access token, signed in to the{" "}
-              <span className="font-semibold text-text">{me.tenant.name}</span>{" "}
-              tenant.
+            <p className="mb-5 text-[12.5px] leading-[1.55] text-text-muted">
+              Your terminal is waiting for this — running{" "}
+              <code>terraform login</code> opened this tab to generate an API
+              token (client &quot;{search.client_id}&quot;) and hand it back
+              to the CLI.
             </p>
+
+            <div className="mb-[18px] flex items-center gap-2.5 rounded-[var(--radius)] border border-border bg-surface-alt px-3 py-2.5">
+              <Avatar className="h-[26px] w-[26px] text-[10px]">
+                <AvatarFallback>{initials}</AvatarFallback>
+              </Avatar>
+              <div>
+                <div className="text-[12.5px] font-semibold text-text">
+                  {identityLabel}
+                </div>
+                <div className="text-[11px] text-text-muted">
+                  {me.organization.name} / {me.tenant.name}
+                </div>
+              </div>
+            </div>
+
+            <p className="mb-[22px] rounded-[var(--radius)] border border-border bg-surface-alt px-3.5 py-2.5 text-[11.5px] leading-[1.6] text-text-muted">
+              This creates a personal API token — the same kind you&apos;d
+              create yourself under Account → Your tokens — scoped to your
+              existing permissions. It grants nothing beyond what you can
+              already do signed in.
+            </p>
+
             {error && (
               <p className="mb-4 text-sm font-semibold text-danger">{error}</p>
             )}
-            <Button
-              className="w-full"
-              onClick={handleAuthorize}
-              disabled={pending}
-            >
-              {pending ? "Authorizing…" : "Authorize"}
-            </Button>
-            <p className="mt-4 text-xs leading-relaxed text-text-muted">
-              The token issued to the CLI carries the same tenant and role
-              permissoins as your current session via a new, separately
-              revocable credential, never your session cookie itself.
-            </p>
+            <div className="flex gap-2.5">
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => {
+                  window.location.href = "/dashboard/packages";
+                }}
+                disabled={pending}
+              >
+                Cancel
+              </Button>
+              <Button
+                className="flex-1"
+                onClick={handleAuthorize}
+                disabled={pending}
+              >
+                {pending ? "Authorizing…" : "Authorize"}
+              </Button>
+            </div>
           </>
         )}
       </div>

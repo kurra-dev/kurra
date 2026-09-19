@@ -221,6 +221,16 @@ type Store interface {
 	// new privilege is granted, this just discovers which of those
 	// accounts already exist.
 	ListSwitchableTenants(ctx context.Context, organizationID, email string, filter TenantListFilter) (TenantPage, error)
+	// ListTenantsForUserInOrg returns every live tenant within
+	// organizationID where userID has a live membership, keyset-paginated
+	// ordered by name — backs the "select organization" sign-in step
+	// (internal/api's select-organization endpoint) once an identity
+	// belonging to more than one organization picks which one to enter.
+	// A user's membership can in principle span more than one tenant
+	// within the chosen org; the caller signs into any one of the
+	// results — the existing org/tenant switcher already covers moving
+	// between the rest (same reasoning as ListSwitchableTenants above).
+	ListTenantsForUserInOrg(ctx context.Context, userID, organizationID string, filter TenantListFilter) (TenantPage, error)
 
 	CreateUser(ctx context.Context, tenantID, email string) (User, error)
 	// GetUser looks up a previously-created User by ID — used to validate

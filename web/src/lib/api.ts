@@ -176,6 +176,71 @@ export const api = {
       ),
   },
 
+  // Posted by routes/onboarding.tsx and routes/select-organization.tsx —
+  // the two screens internal/githubauth.CallbackHandler redirects a
+  // signed-out browser to instead of signing straight in (see
+  // internal/api/github_onboarding.go's package doc). Every call here
+  // carries the signed token from that redirect's ?token= query param
+  // rather than a session — there isn't one yet at this point in the
+  // flow.
+  githubOnboarding: {
+    // Read-only: decodes token without consuming it, so the
+    // create-organization screen can render "Signed in as <login>"
+    // before anything is submitted.
+    info: (token: string) =>
+      request<{
+        login: string;
+        name: string;
+        avatar_url: string;
+        has_existing_membership: boolean;
+      }>("GET", `/oauth/github/onboarding?token=${encodeURIComponent(token)}`),
+    // Consumes token, creates the organization/tenant (and, for a
+    // brand-new identity, the admin user too), and signs in.
+    complete: (body: {
+      token: string;
+      org_name: string;
+      tenant_name: string;
+    }) => request<{ ok: boolean }>("POST", "/oauth/github/onboarding", body),
+  },
+
+  githubSelectOrganization: {
+    // Read-only: decodes token without consuming it, and lists every
+    // organization this identity currently has live membership in.
+    info: (token: string) =>
+      request<{
+        login: string;
+        name: string;
+        avatar_url: string;
+        organizations: {
+          id: string;
+          name: string;
+          role: string;
+          tenant_count: number;
+        }[];
+      }>(
+        "GET",
+        `/oauth/github/select-organization?token=${encodeURIComponent(token)}`,
+      ),
+    // Consumes token and signs into a tenant within organization_id —
+    // re-verified server-side, not trusted from the request.
+    complete: (body: { token: string; organization_id: string }) =>
+      request<{ ok: boolean }>(
+        "POST",
+        "/oauth/github/select-organization",
+        body,
+      ),
+    // "+ Create a new organization" from the picker: consumes token and
+    // mints a fresh onboarding token (carrying this identity's existing
+    // user id) so the same onboarding screen/form handles adding an
+    // additional organization.
+    newOrganization: (token: string) =>
+      request<{ onboarding_token: string }>(
+        "POST",
+        "/oauth/github/select-organization/new-organization",
+        { token },
+      ),
+  },
+
   tenants: {
     users: (tenantID: string) =>
       request<{ data: import("./types").TenantUser[] }>(

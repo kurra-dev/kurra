@@ -503,6 +503,15 @@ func NewRouter(deps Deps) http.Handler {
 		githubGroup := engine.Group("/oauth/github")
 		githubGroup.GET("/login", deps.GitHubAuth.LoginHandler())
 		githubGroup.GET("/callback", deps.GitHubAuth.CallbackHandler())
+		// The two screens CallbackHandler redirects to instead of
+		// signing straight in — see githubauth.ErrOnboardingRequired/
+		// ErrSelectOrganizationRequired's docs and
+		// github_onboarding.go's package doc.
+		githubGroup.GET("/onboarding", githubOnboardingInfoHandler)
+		githubGroup.POST("/onboarding", githubCompleteOnboardingHandler(deps))
+		githubGroup.GET("/select-organization", githubSelectOrganizationInfoHandler(deps))
+		githubGroup.POST("/select-organization", githubCompleteSelectOrganizationHandler(deps))
+		githubGroup.POST("/select-organization/new-organization", githubSelectOrganizationNewOrgHandler)
 	}
 
 	// Logout is independent of GitHubAuth — it ends whatever session

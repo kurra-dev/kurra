@@ -55,6 +55,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/credential"
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/observability"
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
@@ -271,6 +272,12 @@ func main() {
 		// api.SetTerraformOAuthSigningKey's doc.
 		oauthKey := sha256.Sum256([]byte(cfg.URLSigningKey + ":terraform-oauth"))
 		api.SetTerraformOAuthSigningKey(oauthKey[:])
+
+		// Same domain-separation reasoning, for the onboarding/
+		// select-organization tokens the GitHub OAuth callback mints —
+		// see githubauth.SetOnboardingSigningKey's doc.
+		onboardingKey := sha256.Sum256([]byte(cfg.URLSigningKey + ":github-onboarding"))
+		githubauth.SetOnboardingSigningKey(onboardingKey[:])
 	} else {
 		slog.Warn("KURRA_URL_SIGNING_KEY not set — using a random per-process key; " +
 			"fine for a single instance, but multiple instances behind a load balancer " +

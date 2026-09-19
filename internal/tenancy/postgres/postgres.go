@@ -192,6 +192,48 @@ func (s *Store) ListSwitchableTenants(ctx context.Context, organizationID, email
 	return page, nil
 }
 
+// ListTenantsForUserInOrg mirrors ListSwitchableTenants' shape, joined by
+// membership instead of matching email — see tenancy.Store's doc.
+func (s *Store) ListTenantsForUserInOrg(ctx context.Context, userID, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
+	if userID == "" {
+		return tenancy.TenantPage{}, nil
+	}
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+
+	q := s.db.NewSelect().
+		Model((*dbTenant)(nil)).
+		ColumnExpr("DISTINCT t.*").
+		Join("JOIN memberships m ON m.tenant_id = t.id").
+		Where("t.organization_id = ? AND m.user_id = ? AND t.deleted_at IS NULL", organizationID, userID)
+	if filter.Cursor != "" {
+		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
+		if err != nil {
+			return tenancy.TenantPage{}, fmt.Errorf("tenancy: %w", err)
+		}
+		q = q.Where("(t.name, t.id) > (?, ?)", fields[0], id)
+	}
+
+	var rows []dbTenant
+	if err := q.OrderExpr("t.name ASC, t.id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return tenancy.TenantPage{}, err
+	}
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	page := tenancy.TenantPage{Records: make([]tenancy.Tenant, len(rows)), HasMore: hasMore}
+	for i, row := range rows {
+		page.Records[i] = row.toDomain()
+	}
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = pagination.Encode(last.Name, last.ID)
+	}
+	return page, nil
+}
+
 // ListOrganizationsForUser is implemented here rather than as a two-step
 // lookup through org.Store to avoid an N+1 — one joined query across
 // organizations/tenants/memberships, all already reachable from this

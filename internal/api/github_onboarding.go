@@ -1,0 +1,291 @@
+// github_onboarding.go serves the two screens
+// internal/githubauth.CallbackHandler redirects a browser to instead of
+// signing straight in — see ErrOnboardingRequired/
+// ErrSelectOrganizationRequired's docs. Each screen gets a read-only GET
+// (decode the signed token, show who's signing in, no side effects) and
+// a POST that actually completes the action and signs in. Lives here
+// rather than in internal/githubauth because these handlers use
+// WriteError/WriteInternalError's ordinary JSON envelope — the same
+// reason internal/api/terraform_oauth.go's HTTP layer lives in this
+// package while cmd/kurra wires the underlying dependencies.
+package api
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/githubauth"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+)
+
+// githubOnboardingInfoHandler serves GET /oauth/github/onboarding —
+// decodes token (without consuming it) so the screen can render "Signed
+// in as <login>" before the visitor has typed anything.
+//
+// @Summary		Onboarding identity lookup
+// @Description	Decodes an onboarding token (minted by the GitHub OAuth callback for a
+// @Description	brand-new identity, or by POST .../select-organization/new-organization
+// @Description	for an existing one) without consuming it, so the create-organization
+// @Description	screen can show who's signing in before any form submission.
+// @Tags			oauth
+// @Param			token	query	string	true	"Signed onboarding token from the redirect"
+// @Success		200	{object}	object{login=string,name=string,avatar_url=string,has_existing_membership=bool}
+// @Failure		400	{object}	APIError	"bad_request: missing/invalid/expired token"
+// @Router			/oauth/github/onboarding [get]
+func githubOnboardingInfoHandler(c *gin.Context) {
+	t, err := githubauth.PeekOnboardingToken(c.Query("token"))
+	if err != nil {
+		WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid or expired token")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"login":                   t.Login,
+		"name":                    t.Name,
+		"avatar_url":              t.AvatarURL,
+		"has_existing_membership": t.ExistingUserID != "",
+	})
+}
+
+type completeOnboardingBody struct {
+	Token      string `json:"token"`
+	OrgName    string `json:"org_name"`
+	TenantName string `json:"tenant_name"`
+}
+
+// githubCompleteOnboardingHandler serves POST /oauth/github/onboarding —
+// consumes token and creates the organization/tenant (see
+// githubauth.Handler.CompleteOnboarding), then signs in.
+//
+// @Summary		Complete onboarding
+// @Description	Consumes a single-use onboarding token and creates a new organization +
+// @Description	tenant with the given names (a brand-new admin User + Identity too,
+// @Description	unless the token represents an existing identity adding an additional
+// @Description	organization), then signs the browser in exactly like the ordinary
+// @Description	GitHub OAuth callback does.
+// @Tags			oauth
+// @Accept			json
+// @Produce		json
+// @Param			body	body	completeOnboardingBody	true	"token plus the operator-typed names"
+// @Success		200	{object}	object{ok=bool}
+// @Failure		400	{object}	APIError	"bad_request: invalid request body"
+// @Failure		422	{object}	APIError	"validation_error: missing/invalid token, org_name, or tenant_name"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/oauth/github/onboarding [post]
+func githubCompleteOnboardingHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var body completeOnboardingBody
+		if err := c.ShouldBindJSON(&body); err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+			return
+		}
+		orgName := strings.TrimSpace(body.OrgName)
+		tenantName := strings.TrimSpace(body.TenantName)
+		if orgName == "" {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "organization name is required",
+				FieldError{Field: "org_name", Message: "required"})
+			return
+		}
+		if tenantName == "" {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "tenant name is required",
+				FieldError{Field: "tenant_name", Message: "required"})
+			return
+		}
+
+		t, err := githubauth.ParseAndConsumeOnboardingToken(body.Token)
+		if err != nil {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid, expired, or already-used token",
+				FieldError{Field: "token", Message: err.Error()})
+			return
+		}
+
+		ctx := c.Request.Context()
+		userID, tenantID, err := deps.GitHubAuth.CompleteOnboarding(ctx, t, orgName, tenantName)
+		if err != nil {
+			WriteInternalError(c, err, "github onboarding: complete")
+			return
+		}
+		profile := githubauth.Profile{Login: t.Login, Name: t.Name, AvatarURL: t.AvatarURL}
+		if err := deps.GitHubAuth.SignInAfterOnboarding(c, userID, tenantID, profile); err != nil {
+			WriteInternalError(c, err, "github onboarding: create session")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	}
+}
+
+// organizationChoice is one row of GET .../select-organization's
+// organizations list — enough for the picker to render and for the
+// client to name a choice back to the completion endpoint by ID alone.
+type organizationChoice struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Role        string `json:"role"`
+	TenantCount int    `json:"tenant_count"`
+}
+
+// githubSelectOrganizationInfoHandler serves
+// GET /oauth/github/select-organization — decodes token (without
+// consuming it) and lists every organization the identity actually
+// belongs to, freshly queried rather than trusting anything embedded in
+// the token itself (membership can change between the callback and this
+// read).
+//
+// @Summary		Select-organization identity + choices
+// @Description	Decodes a select-organization token without consuming it, and lists every
+// @Description	organization this identity currently has a live membership in — queried
+// @Description	fresh, not trusted from the token, since membership can change between
+// @Description	the original callback and this read.
+// @Tags			oauth
+// @Param			token	query	string	true	"Signed select-organization token from the redirect"
+// @Success		200	{object}	object{login=string,name=string,avatar_url=string,organizations=[]organizationChoice}
+// @Failure		400	{object}	APIError	"bad_request: missing/invalid/expired token"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/oauth/github/select-organization [get]
+func githubSelectOrganizationInfoHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		t, err := githubauth.PeekSelectOrganizationToken(c.Query("token"))
+		if err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid or expired token")
+			return
+		}
+
+		ctx := c.Request.Context()
+		orgs, err := deps.Tenancy.ListOrganizationsForUser(ctx, t.UserID, tenancy.OrganizationListFilter{Limit: 50})
+		if err != nil {
+			WriteInternalError(c, err, "github select-organization: list organizations")
+			return
+		}
+
+		choices := make([]organizationChoice, 0, len(orgs.Records))
+		for _, o := range orgs.Records {
+			tenantCount, err := deps.Tenancy.CountTenantsForOrg(ctx, o.ID)
+			if err != nil {
+				WriteInternalError(c, err, "github select-organization: count tenants")
+				return
+			}
+			role := ""
+			if tenants, err := deps.Tenancy.ListTenantsForUserInOrg(ctx, t.UserID, o.ID, tenancy.TenantListFilter{Limit: 1}); err == nil && len(tenants.Records) > 0 {
+				if m, err := deps.Tenancy.GetMembership(ctx, t.UserID, tenants.Records[0].ID); err == nil {
+					role = string(m.Role)
+				}
+			}
+			choices = append(choices, organizationChoice{ID: o.ID, Name: o.Name, Role: role, TenantCount: tenantCount})
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"login":         t.Login,
+			"name":          t.Name,
+			"avatar_url":    t.AvatarURL,
+			"organizations": choices,
+		})
+	}
+}
+
+type completeSelectOrganizationBody struct {
+	Token          string `json:"token"`
+	OrganizationID string `json:"organization_id"`
+}
+
+// githubCompleteSelectOrganizationHandler serves
+// POST /oauth/github/select-organization — consumes token and signs
+// into a tenant the identity actually has membership in within
+// organization_id (re-verified server-side, never trusted from the
+// request — see githubauth.Handler.CompleteSelectOrganization's doc).
+//
+// @Summary		Complete select-organization
+// @Description	Consumes a single-use select-organization token and signs into a tenant
+// @Description	the identity has verified membership in within organization_id.
+// @Tags			oauth
+// @Accept			json
+// @Produce		json
+// @Param			body	body	completeSelectOrganizationBody	true	"token plus the chosen organization"
+// @Success		200	{object}	object{ok=bool}
+// @Failure		400	{object}	APIError	"bad_request: invalid request body"
+// @Failure		422	{object}	APIError	"validation_error: invalid/expired/already-used token"
+// @Failure		404	{object}	APIError	"not_found: no membership in organization_id"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/oauth/github/select-organization [post]
+func githubCompleteSelectOrganizationHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var body completeSelectOrganizationBody
+		if err := c.ShouldBindJSON(&body); err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+			return
+		}
+
+		t, err := githubauth.ParseAndConsumeSelectOrganizationToken(body.Token)
+		if err != nil {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid, expired, or already-used token",
+				FieldError{Field: "token", Message: err.Error()})
+			return
+		}
+
+		ctx := c.Request.Context()
+		tenantID, err := deps.GitHubAuth.CompleteSelectOrganization(ctx, t, body.OrganizationID)
+		if errors.Is(err, githubauth.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "no membership in that organization")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "github select-organization: complete")
+			return
+		}
+		profile := githubauth.Profile{Login: t.Login, Name: t.Name, AvatarURL: t.AvatarURL}
+		if err := deps.GitHubAuth.SignInAfterOnboarding(c, t.UserID, tenantID, profile); err != nil {
+			WriteInternalError(c, err, "github select-organization: create session")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	}
+}
+
+type selectOrganizationNewOrgBody struct {
+	Token string `json:"token"`
+}
+
+// githubSelectOrganizationNewOrgHandler serves
+// POST /oauth/github/select-organization/new-organization — the
+// "+ Create a new organization" action: consumes the select-organization
+// token (this identity is now taking the onboarding path instead) and
+// mints a fresh OnboardingToken with ExistingUserID set, so the same
+// onboarding screen/endpoint used for a brand-new identity handles this
+// case too.
+//
+// @Summary		Switch to create-a-new-organization
+// @Description	Consumes a select-organization token and mints a fresh onboarding token
+// @Description	(with the identity's existing user_id attached) so the client can reuse
+// @Description	the same onboarding screen to add an additional organization.
+// @Tags			oauth
+// @Accept			json
+// @Produce		json
+// @Param			body	body	selectOrganizationNewOrgBody	true	"the select-organization token"
+// @Success		200	{object}	object{onboarding_token=string}
+// @Failure		422	{object}	APIError	"validation_error: invalid/expired/already-used token"
+// @Router			/oauth/github/select-organization/new-organization [post]
+func githubSelectOrganizationNewOrgHandler(c *gin.Context) {
+	var body selectOrganizationNewOrgBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		return
+	}
+
+	t, err := githubauth.ParseAndConsumeSelectOrganizationToken(body.Token)
+	if err != nil {
+		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid, expired, or already-used token",
+			FieldError{Field: "token", Message: err.Error()})
+		return
+	}
+
+	onboardingToken := githubauth.SignOnboardingToken(githubauth.OnboardingToken{
+		Subject:        t.Subject,
+		Email:          t.Email,
+		Login:          t.Login,
+		Name:           t.Name,
+		AvatarURL:      t.AvatarURL,
+		ExistingUserID: t.UserID,
+	})
+	c.JSON(http.StatusOK, gin.H{"onboarding_token": onboardingToken})
+}

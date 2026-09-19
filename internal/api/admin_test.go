@@ -157,6 +157,10 @@ func (f *fakeAdminTenancyStore) ListOrganizationsForUser(ctx context.Context, us
 	return tenancy.OrganizationPage{Records: f.orgsByUser[userID]}, nil
 }
 
+func (f *fakeAdminTenancyStore) ListTenantsForUserInOrg(ctx context.Context, userID, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
+	return tenancy.TenantPage{}, nil
+}
+
 func (f *fakeAdminTenancyStore) ListSwitchableTenants(ctx context.Context, organizationID, email string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
 	var out []tenancy.Tenant
 	for _, t := range f.tenants {

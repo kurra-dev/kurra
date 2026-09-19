@@ -74,6 +74,27 @@ var ErrNotFound = errors.New("githubauth: not found")
 // falling through to provisionNewOrganization unintentionally.
 var ErrSignupDisabled = errors.New("githubauth: no account for this login, and self-signup is not enabled")
 
+// ErrOnboardingRequired is returned by provision in place of a
+// concrete tenantID when a brand-new GitHub account has no existing
+// Identity and Config.AllowSignup is set: rather than auto-provisioning
+// an organization with a name derived from the GitHub profile (the old
+// behavior), CallbackHandler catches this, mints an OnboardingToken
+// (see onboarding.go), and redirects the browser to the web console's
+// "Create your organization" screen instead — see that screen's own
+// wireframe note for why a silent auto-created org name was worth
+// replacing with an interactive step.
+var ErrOnboardingRequired = errors.New("githubauth: identity has no organization membership, onboarding required")
+
+// ErrSelectOrganizationRequired is returned by provision in place of a
+// concrete tenantID when a returning identity's tenancy.User has live
+// memberships spanning more than one organization: CallbackHandler
+// catches this, mints a SelectOrganizationToken (see onboarding.go),
+// and redirects to the web console's "Choose an organization" screen
+// instead of silently picking one. Multi-tenant membership *within* one
+// organization doesn't trigger this — the existing org/tenant switcher
+// already covers that (see tenancy.Store.ListTenantsForUserInOrg's doc).
+var ErrSelectOrganizationRequired = errors.New("githubauth: identity belongs to more than one organization, selection required")
+
 // Identity maps one GitHub account (by its stable numeric user ID, not
 // its login — a GitHub login/username can be renamed, the ID never
 // changes) to the tenancy.User provisioned for it on first login.
@@ -368,6 +389,29 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 			c.String(http.StatusForbidden, "no account exists for this GitHub login, and self-signup is not enabled on this deployment")
 			return
 		}
+		if errors.Is(err, ErrOnboardingRequired) {
+			token := SignOnboardingToken(OnboardingToken{
+				Subject:   subject,
+				Email:     email,
+				Login:     profile.Login,
+				Name:      profile.Name,
+				AvatarURL: profile.AvatarURL,
+			})
+			c.Redirect(http.StatusFound, "/dashboard/onboarding?token="+url.QueryEscape(token))
+			return
+		}
+		if errors.Is(err, ErrSelectOrganizationRequired) {
+			token := SignSelectOrganizationToken(SelectOrganizationToken{
+				UserID:    userID,
+				Subject:   subject,
+				Email:     email,
+				Login:     profile.Login,
+				Name:      profile.Name,
+				AvatarURL: profile.AvatarURL,
+			})
+			c.Redirect(http.StatusFound, "/dashboard/select-organization?token="+url.QueryEscape(token))
+			return
+		}
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
@@ -587,12 +631,16 @@ func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out
 // Identity on first login. A returning identity's tenant is looked up
 // live via GetUser rather than assumed to be Config.DefaultTenantID —
 // under AllowSignup, a returning user's tenant is one they (or another
-// self-signup) created, not the deployment default. A brand-new identity
+// self-signup) created, not the deployment default. A returning
+// identity whose User has live memberships spanning more than one
+// organization returns ErrSelectOrganizationRequired instead of
+// silently picking one (see that error's doc). A brand-new identity
 // lands in Config.DefaultTenantID/DefaultRole when configured
-// (provisionIntoDefaultTenant, the original behavior), or gets its own
-// brand-new organization when AllowSignup is set instead
-// (provisionNewOrganization) — see Config.AllowSignup's doc for the
-// precedence between the two. Mirrors enterprise/sso.Handler.provision —
+// (provisionIntoDefaultTenant, the original behavior), or returns
+// ErrOnboardingRequired when AllowSignup is set instead of auto-creating
+// an organization — see Config.AllowSignup's doc for the precedence
+// between the two, and ErrOnboardingRequired's doc for what replaced the
+// old auto-create behavior. Mirrors enterprise/sso.Handler.provision —
 // see its doc for the same one-fixed-role rationale on the
 // DefaultTenantID path.
 func (h *Handler) provision(ctx context.Context, subject, email string, profile Profile) (userID, tenantID string, err error) {
@@ -608,7 +656,6 @@ func (h *Handler) provision(ctx context.Context, subject, email string, profile 
 	identity, err := h.Store.GetIdentity(ctx, subject)
 	switch {
 	case err == nil:
-		span.SetAttributes(attribute.String("githubauth.outcome", "existing_user"))
 		if err := h.Store.UpdateProfile(ctx, subject, profile); err != nil {
 			slog.WarnContext(ctx, "refreshing github profile metadata failed", "external_subject", subject, "error", err)
 		}
@@ -616,6 +663,22 @@ func (h *Handler) provision(ctx context.Context, subject, email string, profile 
 		if err != nil {
 			return "", "", err
 		}
+		// A user's memberships can span tenants in more than one
+		// organization (e.g. once an admin elsewhere invites this
+		// same GitHub identity, or this identity itself creates an
+		// additional organization — see onboarding.go's
+		// CompleteOnboarding). Multi-tenant membership *within* one
+		// organization is unaffected: ListOrganizationsForUser DISTINCTs
+		// on organization, so that case still returns exactly one here.
+		orgs, err := h.Tenancy.ListOrganizationsForUser(ctx, user.ID, tenancy.OrganizationListFilter{Limit: 2})
+		if err != nil {
+			return "", "", err
+		}
+		if len(orgs.Records) > 1 {
+			span.SetAttributes(attribute.String("githubauth.outcome", "select_organization_required"))
+			return user.ID, "", ErrSelectOrganizationRequired
+		}
+		span.SetAttributes(attribute.String("githubauth.outcome", "existing_user"))
 		return user.ID, user.TenantID, nil
 	case errors.Is(err, ErrNotFound):
 		switch {
@@ -623,8 +686,8 @@ func (h *Handler) provision(ctx context.Context, subject, email string, profile 
 			span.SetAttributes(attribute.String("githubauth.outcome", "new_user_default_tenant"))
 			return h.provisionIntoDefaultTenant(ctx, subject, email, profile)
 		case h.Config.AllowSignup:
-			span.SetAttributes(attribute.String("githubauth.outcome", "new_user_self_signup"))
-			return h.provisionNewOrganization(ctx, subject, email, profile)
+			span.SetAttributes(attribute.String("githubauth.outcome", "onboarding_required"))
+			return "", "", ErrOnboardingRequired
 		default:
 			span.SetAttributes(attribute.String("githubauth.outcome", "signup_disabled"))
 			return "", "", ErrSignupDisabled
@@ -649,67 +712,6 @@ func (h *Handler) provisionIntoDefaultTenant(ctx context.Context, subject, email
 		return "", "", err
 	}
 	return user.ID, h.Config.DefaultTenantID, nil
-}
-
-// provisionNewOrganization is provision's self-signup path (see
-// Config.AllowSignup): creates a brand-new Organization + Tenant + User +
-// admin Membership + Identity in one login, and signs the new admin
-// straight into it — no separate "create your organization" web step,
-// since the org's name/slug are always derivable from the GitHub
-// profile, and the admin can rename it afterward via
-// PUT /api/v1/organizations/{org_id}.
-//
-// No bootstrap-window mechanism (contrast enterprise/orgrbac's
-// org-membership one) is needed here: AddMembership grants RoleAdmin in
-// the very same request that creates the organization, and the seeded
-// admin system role already carries every tenant-scoped permission the
-// instant that membership row exists — there's no window where the
-// organization exists but its creator can't yet act on it.
-func (h *Handler) provisionNewOrganization(ctx context.Context, subject, email string, profile Profile) (userID, tenantID string, err error) {
-	name := deriveOrgName(profile)
-	slug := deriveOrgSlug(profile.Login)
-
-	organization, err := h.Org.CreateOrganization(ctx, name, slug)
-	if err != nil {
-		return "", "", fmt.Errorf("create organization: %w", err)
-	}
-	tenant, err := h.Tenancy.CreateTenant(ctx, organization.ID, name, slug)
-	if err != nil {
-		return "", "", fmt.Errorf("create tenant: %w", err)
-	}
-	user, err := h.Tenancy.CreateUser(ctx, tenant.ID, email)
-	if err != nil {
-		return "", "", fmt.Errorf("create user: %w", err)
-	}
-	if _, err := h.Tenancy.AddMembership(ctx, user.ID, tenant.ID, tenancy.RoleAdmin); err != nil {
-		return "", "", fmt.Errorf("grant admin membership: %w", err)
-	}
-	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, profile); err != nil {
-		return "", "", fmt.Errorf("create identity: %w", err)
-	}
-
-	if h.Audit != nil {
-		h.Audit.Record(ctx, audit.Event{
-			Actor:  user.ID,
-			Action: "organization.self_signup",
-			Detail: fmt.Sprintf("organization %q created via github:%s", organization.Name, profile.Login),
-		})
-	}
-	return user.ID, tenant.ID, nil
-}
-
-// deriveOrgName picks a human-readable name for a self-signup-created
-// organization from the GitHub profile — the account's display name
-// where set, falling back to its login, then a generic default for the
-// (rare) account with neither.
-func deriveOrgName(profile Profile) string {
-	if profile.Name != "" {
-		return profile.Name
-	}
-	if profile.Login != "" {
-		return profile.Login
-	}
-	return "My Organization"
 }
 
 // deriveOrgSlug builds a slug for a self-signup-created organization
@@ -771,7 +773,25 @@ const postLoginRedirectPath = "/dashboard/"
 // necessarily Config.DefaultTenantID — a self-signup login's tenant is
 // one just created for them (see provisionNewOrganization).
 func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profile, redirectPath string) {
-	ctx, span := h.tracer().Start(c.Request.Context(), "githubauth.sign_in", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
+	if err := h.createSession(c, userID, tenantID, profile); err != nil {
+		writeInternalErrorPage(c, err, "github oauth: creating session failed")
+		return
+	}
+
+	target := postLoginRedirectPath
+	if redirectPath != "" {
+		target = redirectPath
+	}
+	c.Redirect(http.StatusFound, target)
+}
+
+// createSession is signIn's cookie-setting core, factored out so
+// onboarding.go's JSON endpoints (CompleteOnboarding,
+// CompleteSelectOrganization) can create a session too without also
+// getting signIn's HTML-redirect response — those write their own JSON
+// body instead, matching every other POST action in this codebase.
+func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile Profile) error {
+	ctx, span := h.tracer().Start(c.Request.Context(), "githubauth.create_session", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
 	defer span.End()
 
 	// An organization can override the configured session lifetimes via
@@ -792,8 +812,7 @@ func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profil
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
-		writeInternalErrorPage(c, err, "github oauth: creating session failed")
-		return
+		return err
 	}
 
 	c.SetSameSite(http.SameSiteLaxMode)
@@ -810,12 +829,7 @@ func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profil
 		}
 		h.Audit.Record(ctx, audit.Event{Actor: userID, Action: "session.create", Detail: detail})
 	}
-
-	target := postLoginRedirectPath
-	if redirectPath != "" {
-		target = redirectPath
-	}
-	c.Redirect(http.StatusFound, target)
+	return nil
 }
 
 func randomToken() string {
