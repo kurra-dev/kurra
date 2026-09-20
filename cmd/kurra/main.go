@@ -462,7 +462,9 @@ func main() {
 	// ingester is threaded into npmpublish so HandlePublish can recognize
 	// a real `npm publish --provenance` bundle inline, per
 	// the SLSA attestation design's "Native ingestion" section.
-	extendProvenanceRoutes, provenanceIngester := newProvenanceExtension(database, gateway, entitlementChecker)
+	// reader (its third return value) backs Deps.Provenance below, so
+	// GET .../artifacts/lookup can report back whatever this ingested.
+	extendProvenanceRoutes, provenanceIngester, provenanceReader := newProvenanceExtension(database, gateway, entitlementChecker)
 
 	// Publishing a tenant's own npm packages is an enterprise-only
 	// capability — nil in the OSS build. See newNpmPublishExtension's
@@ -683,6 +685,7 @@ func main() {
 		Advisory:              advisoryResolver,
 		OSV:                   osvStore,
 		TerraformAttestations: terraformAttestationStore,
+		Provenance:            provenanceReader,
 
 		// RBAC/PermissionResolver back the fine-grained permission
 		// engine — see the RBAC model review (Phase 2).
