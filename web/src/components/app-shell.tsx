@@ -34,38 +34,27 @@ function storedSidebarCollapsed(): boolean {
   }
 }
 
-// Interim grouping toward the "Core Flows v3" wireframe's 5-section nav
-// (Search / Registry / Access / Compliance / Organization) — see
-// the wireframe migration tracker. This is a visual reskin only:
-// each group still links straight to today's real, separate routes
-// rather than one consolidated tabbed page, since those consolidated
-// pages (a Registry page with Upstreams/Credentials/Bucket tabs, an
-// Access page with Users/Tokens/RBAC tabs, etc.) haven't been built
-// yet — that's tracked as its own migration step per group. Settings
-// doesn't fit any of the 5 groups and has no wireframe at all yet, so it
-// stays as its own standalone item below the divider. The old Dashboard
-// item that used to sit alongside it has been retired — its stat cards
-// moved into Organization -> Usage, and Search is the landing page now.
+// The "Core Flows v3" wireframe's 5-section nav (Search / Registry /
+// Access / Compliance / Organization) — see
+// the wireframe migration tracker. Registry/Access/Organization
+// are now real consolidated tabbed pages (see *-layout.tsx), so each is
+// one flat nav link, matching the wireframe's own flat sidebar — the
+// tabs live inside the page, not as an expandable sidebar list anymore.
+// Compliance isn't consolidated yet (its own tab-merge — Governance +
+// a not-yet-real Policies tab — is a separate, not-yet-started
+// migration step), so it keeps the previous expandable-children
+// treatment for now; NAV_GROUPS below only ever holds groups still in
+// that interim shape. Settings doesn't fit any of the 5 sections and has
+// no wireframe at all yet, so it stays as its own standalone item below
+// the divider. The old Dashboard item that used to sit alongside it has
+// been retired — its stat cards moved into Organization -> Usage, and
+// Search is the landing page now.
+const NAV_LINKS = [
+  { to: "/registry/upstreams", label: "Registry", icon: Archive },
+  { to: "/access/users", label: "Access", icon: Users },
+] as const;
+
 const NAV_GROUPS = [
-  {
-    label: "Registry",
-    icon: Archive,
-    children: [
-      { to: "/upstreams", label: "Upstreams" },
-      { to: "/credentials", label: "Credentials" },
-      { to: "/bucket", label: "Bucket" },
-      { to: "/registry-access", label: "Upstream access" },
-    ],
-  },
-  {
-    label: "Access",
-    icon: Users,
-    children: [
-      { to: "/users", label: "Users" },
-      { to: "/tokens", label: "Tokens" },
-      { to: "/rbac", label: "RBAC" },
-    ],
-  },
   {
     label: "Compliance",
     icon: Shield,
@@ -78,21 +67,65 @@ const NAV_GROUPS = [
       },
     ],
   },
-  {
-    label: "Organization",
-    icon: Building2,
-    children: [
-      { to: "/org", label: "Org settings", permission: "org_memberships:write" },
-      { to: "/tenants", label: "Tenants", permission: "org_tenants:read" },
-      { to: "/usage", label: "Usage & entitlements" },
-    ],
-  },
+] as const;
+
+// Organization's own tabs are permission-gated (unlike Registry/
+// Access), so its single nav link has to resolve to whichever tab the
+// caller can actually use — the same checks organization-layout.tsx
+// applies to its own tab bar. "Usage & entitlements" carries no
+// permission at all, so this always resolves to something real.
+const ORGANIZATION_TABS = [
+  { to: "/organization/settings", permission: "org_memberships:write" },
+  { to: "/organization/tenants", permission: "org_tenants:read" },
+  { to: "/organization/usage" },
 ] as const;
 
 const navLinkClass =
   "rounded-[var(--radius)] border-l-[3px] border-transparent px-3 py-2 text-sm text-text-muted hover:bg-surface-alt hover:text-text";
 const navLinkActiveClass =
   "rounded-[var(--radius)] border-l-[3px] !border-accent bg-accent-soft px-3 py-2 text-sm font-semibold text-text";
+
+// flatNavLink renders one top-level sidebar item with no children —
+// Search, and now Registry/Access/Organization now that each is one
+// consolidated tabbed page rather than an expandable list of routes.
+// Factored out since all four need the identical collapsed/expanded
+// treatment Search already had inline before Registry/Access/
+// Organization needed the same shape.
+function flatNavLink(
+  to: string,
+  label: string,
+  Icon: typeof Search,
+  isCollapsed: boolean,
+  onClick: () => void,
+) {
+  return (
+    <Link
+      key={to}
+      to={to}
+      onClick={onClick}
+      title={isCollapsed ? label : undefined}
+      className={
+        isCollapsed
+          ? "flex w-9 items-center justify-center rounded-[var(--radius)] p-2 text-text-muted hover:bg-surface-alt hover:text-text"
+          : navLinkClass
+      }
+      activeProps={{
+        className: isCollapsed
+          ? "flex w-9 items-center justify-center rounded-[var(--radius)] bg-accent-soft p-2 text-text"
+          : navLinkActiveClass,
+      }}
+    >
+      {isCollapsed ? (
+        <Icon className="h-4 w-4" aria-hidden="true" />
+      ) : (
+        <span className="flex items-center gap-2.5">
+          <Icon className="h-4 w-4 opacity-85" aria-hidden="true" />
+          {label}
+        </span>
+      )}
+    </Link>
+  );
+}
 
 // No org switcher, no tenant switcher — see docs/design/
 // the frontend plan scope notes: both are marked
@@ -117,6 +150,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const initials = (me.name || me.login || me.tenant.name)
     .slice(0, 2)
     .toUpperCase();
+  const organizationHref =
+    ORGANIZATION_TABS.find(
+      (t) => !("permission" in t) || me.permissions.includes(t.permission),
+    )?.to ?? "/organization/usage";
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(storedSidebarCollapsed);
 
@@ -184,26 +221,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           className={isCollapsed ? "flex flex-col gap-1 px-2 items-center" : "flex flex-col gap-1 px-2"}
           aria-label="Main"
         >
-          <Link
-            to="/packages"
-            onClick={() => setNavOpen(false)}
-            title={isCollapsed ? "Search" : undefined}
-            className={isCollapsed ? "flex w-9 items-center justify-center rounded-[var(--radius)] p-2 text-text-muted hover:bg-surface-alt hover:text-text" : navLinkClass}
-            activeProps={{
-              className: isCollapsed
-                ? "flex w-9 items-center justify-center rounded-[var(--radius)] bg-accent-soft p-2 text-text"
-                : navLinkActiveClass,
-            }}
-          >
-            {isCollapsed ? (
-              <Search className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <span className="flex items-center gap-2.5">
-                <Search className="h-4 w-4 opacity-85" aria-hidden="true" />
-                Search
-              </span>
-            )}
-          </Link>
+          {flatNavLink("/packages", "Search", Search, isCollapsed, () => setNavOpen(false))}
+          {NAV_LINKS.map((item) =>
+            flatNavLink(item.to, item.label, item.icon, isCollapsed, () => setNavOpen(false)),
+          )}
 
           {NAV_GROUPS.map((group) => {
             const visibleChildren = group.children.filter(
@@ -251,6 +272,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             );
           })}
+
+          {flatNavLink(organizationHref, "Organization", Building2, isCollapsed, () => setNavOpen(false))}
 
           <div className="mt-2 border-t border-border pt-2">
             <Link

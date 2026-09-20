@@ -44,7 +44,7 @@ describe("AppShell nav", () => {
     vi.unstubAllGlobals();
   });
 
-  it("hides Governance, Security advisories, Org settings, and Tenants for a principal with none of those permissions", () => {
+  it("hides Governance and Security advisories for a principal with neither permission, and points Organization at its one always-visible tab (Usage)", () => {
     stubMatchMedia();
 
     renderWithProviders(<AppShell>content</AppShell>, {
@@ -53,19 +53,23 @@ describe("AppShell nav", () => {
 
     expect(screen.queryByText("Governance")).not.toBeInTheDocument();
     expect(screen.queryByText("Security advisories")).not.toBeInTheDocument();
-    expect(screen.queryByText("Org settings")).not.toBeInTheDocument();
-    expect(screen.queryByText("Tenants")).not.toBeInTheDocument();
+    expect(screen.getByText("Organization").closest("a")).toHaveAttribute(
+      "href",
+      "/organization/usage",
+    );
   });
 
-  it("shows Tenants for org_tenants:read alone", () => {
+  it("points Organization at Tenants for org_tenants:read alone", () => {
     stubMatchMedia();
 
     renderWithProviders(<AppShell>content</AppShell>, {
       me: { ...mockMe, role: "read_only", permissions: ["org_tenants:read"] },
     });
 
-    expect(screen.getByText("Tenants")).toBeInTheDocument();
-    expect(screen.queryByText("Org settings")).not.toBeInTheDocument();
+    expect(screen.getByText("Organization").closest("a")).toHaveAttribute(
+      "href",
+      "/organization/tenants",
+    );
   });
 
   it("shows Governance and Security advisories for governance:read alone — covers auditor, which the old role-name check excluded", () => {
@@ -77,10 +81,9 @@ describe("AppShell nav", () => {
 
     expect(screen.getByText("Governance")).toBeInTheDocument();
     expect(screen.getByText("Security advisories")).toBeInTheDocument();
-    expect(screen.queryByText("Org settings")).not.toBeInTheDocument();
   });
 
-  it("shows Org settings for a custom role bundling org_memberships:write", () => {
+  it("points Organization at Org settings for a custom role bundling org_memberships:write — takes priority over the always-available Tenants/Usage tabs", () => {
     stubMatchMedia();
 
     renderWithProviders(<AppShell>content</AppShell>, {
@@ -91,19 +94,41 @@ describe("AppShell nav", () => {
       },
     });
 
-    expect(screen.getByText("Org settings")).toBeInTheDocument();
+    expect(screen.getByText("Organization").closest("a")).toHaveAttribute(
+      "href",
+      "/organization/settings",
+    );
     expect(screen.queryByText("Governance")).not.toBeInTheDocument();
   });
 
-  it("shows all four for a principal with every permission (e.g. admin)", () => {
+  it("shows Governance/Security advisories and points Organization at Org settings for a principal with every permission (e.g. admin)", () => {
     stubMatchMedia();
 
     renderWithProviders(<AppShell>content</AppShell>, { me: mockMe });
 
     expect(screen.getByText("Governance")).toBeInTheDocument();
     expect(screen.getByText("Security advisories")).toBeInTheDocument();
-    expect(screen.getByText("Org settings")).toBeInTheDocument();
-    expect(screen.getByText("Tenants")).toBeInTheDocument();
+    expect(screen.getByText("Organization").closest("a")).toHaveAttribute(
+      "href",
+      "/organization/settings",
+    );
+  });
+
+  it("Registry and Access are always one flat link each, to their first tab", () => {
+    stubMatchMedia();
+
+    renderWithProviders(<AppShell>content</AppShell>, {
+      me: { ...mockMe, permissions: [] },
+    });
+
+    expect(screen.getByText("Registry").closest("a")).toHaveAttribute(
+      "href",
+      "/registry/upstreams",
+    );
+    expect(screen.getByText("Access").closest("a")).toHaveAttribute(
+      "href",
+      "/access/users",
+    );
   });
 
   it("links the avatar to /account — reached from the avatar, not the sidebar, regardless of role", () => {

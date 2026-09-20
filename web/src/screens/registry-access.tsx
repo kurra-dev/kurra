@@ -14,7 +14,6 @@ import {
   useAddTokenScope,
   useRemoveTokenScope,
 } from "@/lib/queries/upstream-access";
-import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { EnterprisePanel } from "@/components/enterprise-panel";
 import { Button } from "@/components/ui/button";
@@ -57,11 +56,10 @@ export function RegistryAccess() {
 
   return (
     <div>
-      <PageHeader
-        title="Access"
-        subtitle="Restrict which networks and which tokens are allowed to pull through a Docker/Helm mirror — set per upstream, not tenant-wide."
-      />
-
+      {/* No PageHeader here — the "Access" tab is already the active tab
+          bar item, and EnterprisePanel's own title/description below
+          already carry the same copy a standalone header would just
+          repeat. */}
       {upstreams.isLoading && <Skeleton className="h-40 w-full" />}
 
       {upstreams.data && upstreams.data.length === 0 && (
@@ -70,7 +68,7 @@ export function RegistryAccess() {
           description="Per-upstream access control applies to Docker/Helm mirrors — add one from Upstreams first."
           action={
             <Button asChild className="mt-1.5">
-              <Link to="/upstreams/new">+ Add upstream</Link>
+              <Link to="/registry/upstreams/new">+ Add upstream</Link>
             </Button>
           }
         />

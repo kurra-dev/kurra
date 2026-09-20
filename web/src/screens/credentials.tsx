@@ -63,6 +63,7 @@ export function Credentials() {
   return (
     <div>
       <PageHeader
+        level="panel"
         title="Credentials"
         subtitle="Secrets used to authenticate to upstream registries. Values are never shown again after creation."
         action={

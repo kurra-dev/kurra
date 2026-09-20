@@ -148,7 +148,7 @@ describe("CustomRoleForm", () => {
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith("Created Deploy Bot");
     });
-    expect(navigate).toHaveBeenCalledWith({ to: "/rbac/roles" });
+    expect(navigate).toHaveBeenCalledWith({ to: "/access/rbac/roles" });
 
     const postCall = (fetch as ReturnType<typeof vi.fn>).mock.calls.find(
       (call) => (call[1] as RequestInit | undefined)?.method === "POST",

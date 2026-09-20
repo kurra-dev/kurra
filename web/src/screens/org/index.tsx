@@ -40,7 +40,7 @@ export function Org() {
 
   return (
     <div>
-      <PageHeader title="Org settings" subtitle={me.organization.name} />
+      <PageHeader level="panel" title="Org settings" subtitle={me.organization.name} />
 
       <OrgIdentityPanel orgID={me.organization.id} />
 

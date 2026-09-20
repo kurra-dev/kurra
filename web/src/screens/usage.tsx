@@ -49,6 +49,7 @@ export function Usage() {
   return (
     <div>
       <PageHeader
+        level="panel"
         title="Usage & entitlements"
         subtitle="How close this tenant is to its plan limits, and what it's actually using."
       />
@@ -61,7 +62,7 @@ export function Usage() {
               {tenantCount} of {maxTenants} used
             </span>
             <Link
-              to="/tenants"
+              to="/organization/tenants"
               className="text-accent underline underline-offset-2 hover:text-accent-hover"
             >
               Manage tenants →
@@ -109,7 +110,7 @@ export function Usage() {
             <span>{tokens.data?.length ?? 0} active</span>
           )}
           <Link
-            to="/tokens"
+            to="/access/tokens"
             className="text-accent underline underline-offset-2 hover:text-accent-hover"
           >
             Manage tokens →

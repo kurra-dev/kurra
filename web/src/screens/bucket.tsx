@@ -81,6 +81,7 @@ export function BucketScreen() {
   return (
     <div>
       <PageHeader
+        level="panel"
         title="Bucket"
         subtitle="Bring your own S3 bucket for this tenant's cached blobs, via cross-account STS AssumeRole."
       />

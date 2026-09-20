@@ -122,7 +122,7 @@ export function CustomRoleForm({ roleId }: { roleId?: string }) {
       setError(err instanceof APIError ? err.message : "Couldn't save role.");
     const onSuccess = () => {
       toast.success(isEdit ? `Saved ${body.name}` : `Created ${body.name}`);
-      navigate({ to: "/rbac/roles" });
+      navigate({ to: "/access/rbac/roles" });
     };
     if (isEdit && roleId) {
       updateRole.mutate({ roleID: roleId, ...body }, { onSuccess, onError });
@@ -137,6 +137,7 @@ export function CustomRoleForm({ roleId }: { roleId?: string }) {
   return (
     <div>
       <PageHeader
+        level="panel"
         title={
           isEdit
             ? `Edit role${existing.data ? ` — ${existing.data.name}` : ""}`
@@ -307,7 +308,7 @@ export function CustomRoleForm({ roleId }: { roleId?: string }) {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => navigate({ to: "/rbac/roles" })}
+                    onClick={() => navigate({ to: "/access/rbac/roles" })}
                   >
                     Cancel
                   </Button>

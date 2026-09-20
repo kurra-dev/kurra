@@ -54,7 +54,7 @@ export function AddUpstream() {
       {
         onSuccess: () => {
           toast.success(`Added upstream ${hostname}`);
-          navigate({ to: "/upstreams" });
+          navigate({ to: "/registry/upstreams" });
         },
         onError: (err) => {
           setError(
@@ -68,6 +68,7 @@ export function AddUpstream() {
   return (
     <div>
       <PageHeader
+        level="panel"
         title="Upstreams / Add"
         subtitle="Point this tenant's cache at a Docker or Helm registry."
       />
@@ -158,7 +159,7 @@ export function AddUpstream() {
           <Button
             type="button"
             variant="outline"
-            onClick={() => navigate({ to: "/upstreams" })}
+            onClick={() => navigate({ to: "/registry/upstreams" })}
           >
             Cancel
           </Button>

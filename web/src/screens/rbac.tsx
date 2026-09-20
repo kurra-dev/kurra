@@ -48,6 +48,7 @@ export function RBAC() {
   return (
     <div>
       <PageHeader
+        level="panel"
         title="RBAC — tenant roles"
         subtitle="Assign what each user in this tenant can do."
       />
@@ -174,7 +175,7 @@ function CustomRolesSummary({
         </p>
       )}
       <Button asChild size="sm">
-        <Link to="/rbac/roles">Manage custom roles</Link>
+        <Link to="/access/rbac/roles">Manage custom roles</Link>
       </Button>
     </div>
   );

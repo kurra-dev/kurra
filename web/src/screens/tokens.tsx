@@ -81,6 +81,7 @@ export function Tokens() {
   return (
     <div>
       <PageHeader
+        level="panel"
         title="Tokens"
         subtitle="Long-lived credentials for CLI / CI / package-manager use."
         action={

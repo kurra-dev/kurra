@@ -43,6 +43,7 @@ export function Upstreams() {
   return (
     <div>
       <PageHeader
+        level="panel"
         title="Upstreams"
         subtitle={
           upstreams.data
@@ -51,7 +52,7 @@ export function Upstreams() {
         }
         action={
           <Button asChild>
-            <Link to="/upstreams/new">+ Add upstream</Link>
+            <Link to="/registry/upstreams/new">+ Add upstream</Link>
           </Button>
         }
       />
@@ -64,7 +65,7 @@ export function Upstreams() {
           description="Nothing is mirrored until a Docker or Helm upstream is added — every other ecosystem (npm, PyPI, and 5 more) is configured from Credentials instead, since it already has one fixed public registry."
           action={
             <Button asChild className="mt-1.5">
-              <Link to="/upstreams/new">+ Add upstream</Link>
+              <Link to="/registry/upstreams/new">+ Add upstream</Link>
             </Button>
           }
         />
@@ -114,7 +115,7 @@ export function Upstreams() {
                       </>
                     ) : (
                       <Link
-                        to="/credentials"
+                        to="/registry/credentials"
                         className="text-accent hover:underline"
                       >
                         None — add one

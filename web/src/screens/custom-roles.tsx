@@ -44,13 +44,14 @@ export function CustomRoles() {
   return (
     <div>
       <PageHeader
+        level="panel"
         title="Custom roles"
         subtitle="Every system role plus this tenant's own — build one when the fixed five don't fit."
         action={
           licensed &&
           canWrite && (
             <Button asChild>
-              <Link to="/rbac/roles/new">+ Create role</Link>
+              <Link to="/access/rbac/roles/new">+ Create role</Link>
             </Button>
           )
         }
@@ -117,7 +118,7 @@ export function CustomRoles() {
                         <div className="flex justify-end gap-3">
                           <Button variant="ghost" size="sm" asChild>
                             <Link
-                              to="/rbac/roles/$roleId"
+                              to="/access/rbac/roles/$roleId"
                               params={{ roleId: role.id }}
                               aria-label={`Edit ${role.name}`}
                             >

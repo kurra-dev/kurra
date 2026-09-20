@@ -93,6 +93,7 @@ export function Users() {
   return (
     <div>
       <PageHeader
+        level="panel"
         title="Users"
         subtitle={`Who has access to the ${me.tenant.name} tenant.`}
         action={
@@ -194,7 +195,7 @@ export function Users() {
                         <Badge>{u.role}</Badge>
                       ) : (
                         <Link
-                          to="/rbac"
+                          to="/access/rbac"
                           className="text-sm text-text-muted underline hover:text-text"
                         >
                           No role — assign in RBAC

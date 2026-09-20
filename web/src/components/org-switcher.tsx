@@ -187,7 +187,7 @@ export function OrgSwitcher() {
         <DropdownMenuSeparator />
 
         <DropdownMenuItem asChild>
-          <Link to="/tenants" onClick={() => setOpen(false)}>
+          <Link to="/organization/tenants" onClick={() => setOpen(false)}>
             Manage tenants →
           </Link>
         </DropdownMenuItem>

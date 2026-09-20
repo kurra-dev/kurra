@@ -54,6 +54,7 @@ export function Tenants() {
   return (
     <div>
       <PageHeader
+        level="panel"
         title="Tenants"
         subtitle={`Every tenant in ${me.organization.name}.`}
         action={

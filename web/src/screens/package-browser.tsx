@@ -319,20 +319,20 @@ function ColdStartChecklist({
           done={bucketConnected}
           title="Connect object storage"
           description="Every cached byte lives in an S3-compatible bucket you control — nothing can be cached anywhere until one's connected."
-          cta={{ to: "/bucket", label: "Connect bucket" }}
+          cta={{ to: "/registry/bucket", label: "Connect bucket" }}
         />
         <ChecklistRow
           done={hasCredentials}
           title="Add your first credential"
           description="Pick one ecosystem to start with — npm, PyPI, Docker, whatever your team pulls most. Add the rest later."
-          cta={{ to: "/credentials", label: "Add credential" }}
+          cta={{ to: "/registry/credentials", label: "Add credential" }}
         />
         <ChecklistRow
           optional
           done={false}
           title="Add a user"
           description="You're the only member of this tenant right now."
-          cta={{ to: "/users", label: "Add a user" }}
+          cta={{ to: "/access/users", label: "Add a user" }}
         />
       </div>
     </div>
@@ -350,7 +350,7 @@ function ChecklistRow({
   optional?: boolean;
   title: string;
   description: string;
-  cta: { to: "/bucket" | "/credentials" | "/users"; label: string };
+  cta: { to: "/registry/bucket" | "/registry/credentials" | "/access/users"; label: string };
 }) {
   return (
     <div className="flex items-center gap-3.5 px-4 py-3">
