@@ -12,12 +12,28 @@ sparse-index path).
 
 `GET /cargo/config.json` live-proxies the registry's root config, with
 `dl` rewritten to kurra's own download route and `auth-required`
-forced to `true` (see the auth bootstrap note below); `api` is left
-pointing at the real `crates.io` — kurra doesn't implement the
-publish/yank/owners web API. A per-crate sparse-index file (e.g.
-`GET /cargo/li/bc/libc`) is live-proxied, treated as mutable the same way
-npm's package doc is. `GET /cargo/api/v1/crates/{crate}/{version}/
-download` is cache-through.
+forced to `true` (see the auth bootstrap note below); `api` is rewritten
+to kurra's own base only when publish is configured (see below) —
+otherwise left pointing at the real `crates.io`. A per-crate sparse-index
+file (e.g. `GET /cargo/li/bc/libc`) is live-proxied, treated as mutable
+the same way npm's package doc is. `GET /cargo/api/v1/crates/{crate}/
+{version}/download` is cache-through.
+
+A tenant can also use kurra as the *origin* for its own crates — an
+**enterprise-only capability** (`api.Deps.CargoPublish`), same split
+npm/Maven/NuGet's own publish support makes: every request checks a
+tenant's own published crate name first, falling through to the
+index.crates.io mirror only if nothing's been published by that name.
+`cargo publish`'s binary-framed `PUT /api/v1/crates/new` is implemented
+for real (the cksum is always server-computed from the uploaded
+`.crate`, never trusted from the client); `cargo yank`/`cargo unyank`
+are real state transitions, not stubs. The served sparse-index document
+is built from stored version rows on every read, remapping each
+dependency's publish-payload `version_req` key to the index format's
+own `req` key — see the gap below for what that remap doesn't yet cover.
+`cargo owner` is a documented no-op stub — see the gap below. See
+the architecture doc's "Extending kurra" section for the
+`api.CargoPublishExtension` seam this plugs into.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -32,6 +48,10 @@ download` is cache-through.
 - The `auth-required: true` + 401-then-retry bootstrap real `cargo`
   clients expect on first contact with an unfamiliar registry (see
   [auth.md](auth.md)).
+- **Enterprise-only:** self-hosted publish — a tenant's own published
+  crates, kurra as origin rather than a mirror, including real
+  `publish`/`yank`/`unyank`. See the paragraph above and
+  `enterprise/cargopublish`.
 
 ## Missing features / known gaps
 
@@ -46,6 +66,16 @@ download` is cache-through.
 - Same as npm/PyPI/NuGet/Go: both live-proxied routes (`config.json`, the
   sparse-index file) bypass `cache.Gateway` — no credential, no
   per-upstream rate limit, no coalescing, no conditional requests.
-- No publish/yank/owners API (`api` in `config.json` still points at real
-  `crates.io`) — read-only cache.
 - Single fixed upstream pair — no per-tenant private-registry hostname.
+- **Self-hosted publish's own documented gaps** (see
+  the self-hosted publish design's Cargo section): a dependency
+  renamed via `package = "..."` in `Cargo.toml` (the publish payload's
+  `explicit_name_in_toml`) isn't remapped to the index format's
+  `package` key — only the far more common `version_req` -> `req` rename
+  is handled. `cargo owner --add`/`--remove` is a no-op stub: kurra has
+  no per-crate ownership model separate from tenant RBAC, so these
+  always report success without persisting anything. This is also the
+  first real exercise of Cargo's wire protocol anywhere in this
+  codebase — the raw-`Authorization`-header auth scheme noted above as
+  unverified applies equally to the new publish/yank/unyank routes,
+  since they reuse the same `withCargoAuth` middleware.
