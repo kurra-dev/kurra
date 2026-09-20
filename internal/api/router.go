@@ -103,6 +103,22 @@ type CargoPublishExtension interface {
 	HandleOwnersMutate(c *gin.Context, crate string)
 }
 
+// PyPIPublishExtension optionally serves a tenant's own uploaded PyPI
+// release instead of (or alongside) the pypi.org mirror — see
+// Deps.PyPIPublish's doc. ServeSimpleIndex/ServeFile try a GET against a
+// tenant's own uploaded project (name already PEP 503-normalized by the
+// caller), reporting false (caller falls through to the mirror) if none
+// exists by that name. HandleUpload is the full POST handler (`twine
+// upload`) — only ever registered on /pypi/legacy/ when
+// Deps.PyPIPublish is non-nil. Unlike npm/NuGet/Cargo, there's no
+// wire-protocol delete — see enterprise/pypipublish's RegisterRoutes for
+// the admin-API equivalent (same shape Maven's own admin-delete uses).
+type PyPIPublishExtension interface {
+	ServeSimpleIndex(c *gin.Context, principal auth.Principal, normalizedName string) (served bool)
+	ServeFile(c *gin.Context, principal auth.Principal, normalizedName, path string) (served bool)
+	HandleUpload(c *gin.Context)
+}
+
 // HelmRegistryExtension optionally backs tenant-hosted virtual Helm
 // registries — see Deps.HelmRegistries's doc. CountRegistries backs
 // HostnameQuotaOK's shared hostname-claim quota (an oci_upstreams mirror
@@ -286,6 +302,14 @@ type Deps struct {
 	// CargoPublishExtension's doc and the architecture doc's "Extending
 	// kurra" section.
 	CargoPublish CargoPublishExtension
+
+	// PyPIPublish optionally serves a tenant's own uploaded PyPI
+	// releases. Nil (the default) means every /pypi/ request is the
+	// pypi.org mirror, and POST /pypi/legacy/ isn't registered at all.
+	// A real implementation is an enterprise-only capability — see
+	// PyPIPublishExtension's doc and the architecture doc's "Extending
+	// kurra" section.
+	PyPIPublish PyPIPublishExtension
 
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
@@ -531,6 +555,17 @@ func NewRouter(deps Deps) http.Handler {
 	pypiGroup := engine.Group("/pypi")
 	pypiGroup.GET("/simple/:name/", withPypiAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), pypiSimpleHandler(deps))
 	pypiGroup.GET("/files/:name/*path", withPypiAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), pypiFileHandler(deps))
+	// `twine upload` backs a tenant's own uploaded releases — an
+	// enterprise-only capability (see PyPIPublishExtension), so only
+	// registered at all when deps.PyPIPublish is non-nil. Same
+	// write-vs-read gating posture as every other publish route:
+	// RequirePermission(rbac.PermissionPyPIPublish). No DELETE here —
+	// twine's own wire protocol has no delete; see
+	// enterprise/pypipublish.RegisterRoutes for the admin-API
+	// equivalent.
+	if deps.PyPIPublish != nil {
+		pypiGroup.POST("/legacy/", withPypiAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionPyPIPublish), deps.PyPIPublish.HandleUpload)
+	}
 
 	nugetGroup := engine.Group("/nuget")
 	nugetGroup.GET("/v3/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetIndexHandler(deps))

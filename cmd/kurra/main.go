@@ -469,6 +469,12 @@ func main() {
 	// api.CargoPublishExtension's doc.
 	cargoPublish := newCargoPublishExtension(database, gateway, usageStore, entitlementChecker)
 
+	// Uploading a tenant's own PyPI releases is likewise an
+	// enterprise-only capability — nil in the OSS build. See
+	// newPyPIPublishExtension's _oss.go/_enterprise.go twins and
+	// api.PyPIPublishExtension's doc.
+	pypiPublish, extendPyPIRoutes := newPyPIPublishExtension(database, gateway, usageStore, entitlementChecker)
+
 	// entitlementChecker (what this deployment is actually licensed for)
 	// was already resolved and verified at the very top of main — see the
 	// comment there and the licensing design.
@@ -657,6 +663,7 @@ func main() {
 		MavenPublish:    mavenPublish,
 		NuGetPublish:    nugetPublish,
 		CargoPublish:    cargoPublish,
+		PyPIPublish:     pypiPublish,
 		GitHubAuth:      githubAuth,
 		Sessions:        sessionStore,
 		Audit:           auditLogger,
@@ -690,6 +697,7 @@ func main() {
 			extendSaaSBillingRoutes,
 			extendOSVIngestRoutes,
 			extendMavenRoutes,
+			extendPyPIRoutes,
 		),
 
 		Buckets:           bucketStore,
