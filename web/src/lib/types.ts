@@ -418,11 +418,19 @@ export interface AdvisoryDetail {
 
 // api.vulnerabilityStatus — a discriminated union, not a bare list,
 // because "confirmed zero advisories" (checked, empty array) and "never
-// checked" are different facts worth showing differently. npm-only
-// today; every other ecosystem always reports not_available. OSS-tier
-// and ungated — see docs/npm/README.md's advisory-quarantine section on
-// why raw advisory data and the enterprise-gated computed verdict
-// (GovernanceStatus) are kept deliberately separate.
+// checked" are different facts worth showing differently. npm reads its
+// own separate advisory system; cargo/go/maven/nuget are backed by the
+// generic, OSS-core OSV engine (internal/osv) once that ecosystem's
+// proactive sync — an enterprise-only capability — has completed at
+// least once, so an OSS build normally still reports not_checked for
+// them, honestly, rather than a fabricated "clean." docker/helm/
+// terraform (no OSV ecosystem of their own) and pypi (no real per-row
+// Version yet — see PackagePyPI.dc.html's note) always report
+// not_available. See internal/api/vulnerability_status.go for the exact
+// split. OSS-tier and ungated regardless of ecosystem — see
+// docs/npm/README.md's advisory-quarantine section on why raw advisory
+// data and the enterprise-gated computed verdict (GovernanceStatus) are
+// kept deliberately separate.
 export interface VulnerabilityNotAvailable {
   status: "not_available" | "not_checked";
   reason: string;

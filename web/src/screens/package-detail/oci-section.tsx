@@ -418,8 +418,11 @@ export function OCISection({
               <CardTitle className="mb-3">Vulnerabilities</CardTitle>
               <VulnerabilitiesCard vulnerabilities={a.vulnerabilities} />
             </Card>
+            {/* "Signature verification," not "Attestations" — see
+                generic-section.tsx's identical comment. docker/helm
+                pulls are always proxied today. */}
             <Card>
-              <CardTitle className="mb-3">Attestations</CardTitle>
+              <CardTitle className="mb-3">Signature verification</CardTitle>
               <NotAvailableBanner reason={a.attestations.reason} />
             </Card>
           </>

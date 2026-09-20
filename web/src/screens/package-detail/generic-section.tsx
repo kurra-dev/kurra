@@ -92,8 +92,17 @@ export function GenericSection({
               <CardTitle className="mb-3">Vulnerabilities</CardTitle>
               <VulnerabilitiesCard vulnerabilities={a.vulnerabilities} />
             </Card>
+            {/* "Signature verification," not "Attestations" — this
+                card is provenance-based, not ecosystem-based (see
+                PackageSearch.dc.html's page-3 header note): every
+                package GenericSection ever renders is proxied from a
+                real upstream today (npm/nuget/cargo/pypi have no
+                published-package detection yet — see
+                PackageSelfPublished.dc.html, not started), so
+                "Attestations" (build-provenance data, self-published
+                only) never applies here. */}
             <Card>
-              <CardTitle className="mb-3">Attestations</CardTitle>
+              <CardTitle className="mb-3">Signature verification</CardTitle>
               <NotAvailableBanner reason={a.attestations.reason} />
             </Card>
           </>

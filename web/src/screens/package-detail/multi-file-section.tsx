@@ -6,15 +6,26 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import { NotAvailableBanner } from "@/components/not-available-banner";
 import { LocalDateTime } from "@/components/local-time";
-import { renderAttestationReason, SigningKeyPanel, VerificationFileRow, type FileDetailsQuery } from "./cells";
+import {
+  renderAttestationReason,
+  SigningKeyPanel,
+  VerificationFileRow,
+  VulnerabilitiesCard,
+  type FileDetailsQuery,
+} from "./cells";
 import { GoFilesTable, MavenFilesTable, TerraformPlatformsTable, VersionSummaryCard } from "./file-tables";
 
 // MultiFileSection is PackageDetail's shape for ecosystems that already
 // cache more than one file per version under a real Version — terraform's
 // per-platform archives, maven's jar/sources/javadoc/pom, go's info/mod/
-// zip triple (see MULTI_FILE_ECOSYSTEMS's doc). Single-column, no
-// Vulnerabilities/Attestations card — a multi-file table doesn't have one
-// row's scan result to show.
+// zip triple (see MULTI_FILE_ECOSYSTEMS's doc). Vulnerabilities is
+// artifact.vulnerabilities' own real per-version verdict, same as every
+// other shape — a multi-file table's own rows are per-platform archives
+// of the SAME version, not distinct versions, so there's exactly one
+// scan result to show, not one per row. Signature verification only
+// exists for terraform (its own real SHASUMS+GPG check) — maven/go get
+// no second card, matching "provenance-based, not ecosystem-based" for
+// a proxied artifact that has nothing else to verify.
 export function MultiFileSection({
   ecosystem,
   name,
@@ -99,48 +110,56 @@ export function MultiFileSection({
           />
         )}
       </Card>
-      {ecosystem === "terraform" && a && (
-        <Card>
-          <CardTitle className="mb-3">Signature Verification</CardTitle>
-          {a.attestations.status === "verified" ? (
-            <>
-              <Alert>
-                <AlertDescription>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="success">Verified</Badge>
-                    <span className="text-text-muted">
-                      {renderAttestationReason(a.attestations.reason)}
-                    </span>
-                  </div>
-                </AlertDescription>
-              </Alert>
-              {a.attestations.signing_key && (
-                <SigningKeyPanel signingKey={a.attestations.signing_key} />
+      {a && (
+        <div className={ecosystem === "terraform" ? "grid gap-4 lg:grid-cols-2" : undefined}>
+          <Card>
+            <CardTitle className="mb-3">Vulnerabilities</CardTitle>
+            <VulnerabilitiesCard vulnerabilities={a.vulnerabilities} />
+          </Card>
+          {ecosystem === "terraform" && (
+            <Card>
+              <CardTitle className="mb-3">Signature Verification</CardTitle>
+              {a.attestations.status === "verified" ? (
+                <>
+                  <Alert>
+                    <AlertDescription>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="success">Verified</Badge>
+                        <span className="text-text-muted">
+                          {renderAttestationReason(a.attestations.reason)}
+                        </span>
+                      </div>
+                    </AlertDescription>
+                  </Alert>
+                  {a.attestations.signing_key && (
+                    <SigningKeyPanel signingKey={a.attestations.signing_key} />
+                  )}
+                </>
+              ) : (
+                <NotAvailableBanner reason={a.attestations.reason} />
               )}
-            </>
-          ) : (
-            <NotAvailableBanner reason={a.attestations.reason} />
+              {/* SHASUMS + its detached GPG signature, cached the same
+                  way the provider zip is (terraformProviderVerificationFileHandler)
+                  — shown for completeness once kurra has actually seen a
+                  request for this version's download-metadata, same
+                  "nothing to show until something's warmed the cache"
+                  posture as everything else on this page. Absent (not a
+                  loading state) until then. */}
+              {terraformVerificationRows.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  {terraformVerificationRows.map(({ row, detail }) => (
+                    <VerificationFileRow
+                      key={row.path}
+                      row={row}
+                      detail={detail}
+                      onDownload={() => onDownloadRow(row.version, row.path)}
+                    />
+                  ))}
+                </div>
+              )}
+            </Card>
           )}
-          {/* SHASUMS + its detached GPG signature, cached the same
-              way the provider zip is (terraformProviderVerificationFileHandler)
-              — shown for completeness once kurra has actually seen a
-              request for this version's download-metadata, same
-              "nothing to show until something's warmed the cache"
-              posture as everything else on this page. Absent (not a
-              loading state) until then. */}
-          {terraformVerificationRows.length > 0 && (
-            <div className="mt-3 space-y-2">
-              {terraformVerificationRows.map(({ row, detail }) => (
-                <VerificationFileRow
-                  key={row.path}
-                  row={row}
-                  detail={detail}
-                  onDownload={() => onDownloadRow(row.version, row.path)}
-                />
-              ))}
-            </div>
-          )}
-        </Card>
+        </div>
       )}
     </div>
   );

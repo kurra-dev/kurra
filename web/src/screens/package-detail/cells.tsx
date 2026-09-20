@@ -36,13 +36,17 @@ export function ChecksumRow({ label, value }: { label: string; value: string }) 
 }
 
 // VulnerabilitiesCard renders artifactDetail.vulnerabilities — shared by
-// generic-section.tsx and oci-section.tsx's own Vulnerabilities card
-// rather than duplicated, even though only npm ever reaches "checked"
-// today (every other ecosystem, docker/helm included, always sees
-// not_available/not_checked — see vulnerabilitiesForDetail's doc). Each
-// advisory row carries a stable id anchor (#advisory-<id>) so the
-// package-detail auto-quarantine panel can link straight to the matched
-// advisory instead of re-fetching the same data.
+// generic-section.tsx, oci-section.tsx, and multi-file-section.tsx's own
+// Vulnerabilities card rather than duplicated. npm has its own separate
+// advisory system; cargo/go/maven/nuget are backed by the generic OSV
+// engine (internal/api's osvVulnerabilitiesForDetail); docker/helm/
+// terraform have no OSV ecosystem of their own and pypi has no real
+// per-row Version yet, so those three always see not_available/
+// not_checked — see vulnerabilitiesForDetail's doc for the exact,
+// current split. Each advisory row carries a stable id anchor
+// (#advisory-<id>) so the package-detail auto-quarantine panel can link
+// straight to the matched advisory instead of re-fetching the same
+// data.
 export function VulnerabilitiesCard({ vulnerabilities: v }: { vulnerabilities: VulnerabilityStatus }) {
   if (v.status !== "checked") {
     return <NotAvailableBanner reason={v.reason} />;

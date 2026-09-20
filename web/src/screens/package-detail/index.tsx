@@ -674,14 +674,17 @@ export function PackageDetail({
       {versionSelector}
 
       {/* Three distinct shapes below, one per set of wireframes — not a
-          single generic layout with parts hidden: PackageDetailOCI.dc.html/
-          PackageDetailHelm.dc.html merge identity+size+checksum into one
+          single generic layout with parts hidden: PackageOCI.dc.html/
+          PackageHelm.dc.html merge identity+size+checksum into one
           Metadata card followed by Layers/Chart contents, no separate
-          "Image" card; PackageDetailTerraform/Maven/Go.dc.html are single-
-          column (no Vulnerabilities/Attestations — a multi-file table
-          doesn't have one row's scan result to show); everything else
-          (PackageDetail.dc.html, and PyPI's reconstruction of it) keeps
-          the original two-card grid. */}
+          "Image" card; PackageTerraform.dc.html (and maven/go, sharing
+          its MultiFileSection) put the Platforms/Files table full-width
+          above a Vulnerabilities(+Signature Verification, terraform
+          only) row, rather than beside a Metadata card — a multi-file
+          table's own rows are per-platform archives of the SAME
+          version, not one row's own scan result; everything else
+          (PackageSearch.dc.html's generic detail pane, and PyPI's
+          reconstruction of it) keeps the original two-card grid. */}
       {isMultiFile ? (
         <MultiFileSection
           ecosystem={params.ecosystem}
