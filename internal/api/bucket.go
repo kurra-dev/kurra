@@ -185,6 +185,66 @@ func deleteBucketHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// bucketTestConnectionResponse is bucketTestConnectionHandler's shape —
+// a discriminated success/failure, not an HTTP error status, since a
+// connectivity failure is a real, expected, non-exceptional outcome to
+// report (same posture as api.ArtifactDownload's not_available case) —
+// the caller's own AWS setup being wrong isn't a kurra-side error.
+type bucketTestConnectionResponse struct {
+	OK     bool   `json:"ok"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// bucketTestConnectionHandler tests the tenant's already-saved bucket
+// config — never a client-supplied one. Testing an arbitrary role_arn
+// the caller typed into the form but hasn't saved isn't a legitimate
+// action here: kurra can only correctly assume a role whose trust
+// policy already references kurra's own identity and the bucket's real,
+// persisted ExternalID (see bucket.Bucket.ExternalID's doc) — an
+// unsaved edit has neither yet.
+//
+// @Summary		Test the tenant's configured S3 bucket
+// @Description	Requires RoleReadOnly on tenant_id. Performs a real AssumeRole + a cheap S3
+// @Description	call against the tenant's already-saved bucket config — never client-supplied
+// @Description	values. A connectivity failure is reported as ok:false with a reason, not an
+// @Description	HTTP error status.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Success		200	{object}	bucketTestConnectionResponse
+// @Failure		404	{object}	APIError	"not_found: no bucket configured, or this deployment has no bucket-testing capability configured"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/bucket/test-connection [post]
+func bucketTestConnectionHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		if deps.BucketTester == nil {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "not found")
+			return
+		}
+
+		ctx := c.Request.Context()
+		b, err := deps.Buckets.GetBucket(ctx, tenantID)
+		if errors.Is(err, bucket.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "bucket not configured")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "get bucket")
+			return
+		}
+
+		if err := deps.BucketTester.Test(ctx, b); err != nil {
+			c.JSON(http.StatusOK, bucketTestConnectionResponse{OK: false, Reason: err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, bucketTestConnectionResponse{OK: true})
+	}
+}
+
 // isValidRoleARN checks the coarse shape of an IAM role ARN
 // (arn:aws:iam::<account>:role/<name>) — not a full validation, just
 // enough to catch an obviously wrong value early.

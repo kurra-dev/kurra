@@ -315,6 +315,9 @@ func main() {
 	upstreamStore := upstreampg.New(database)
 	credentialStore := credential.NewInstrumentedStore(credentialpg.New(database), providers.TracerProvider)
 	bucketStore := bucketpg.New(database)
+	// Set below, only when cfg.AWSAssumerRoleARN is configured — see
+	// that block's own comment and bucket.Tester's doc.
+	var bucketTester bucket.Tester
 	catalogStore := catalogpg.New(database)
 	ociImageStore := ociimagepg.New(database)
 	permissionResolver := api.NewPermissionResolver(rbacStore, providers.TracerProvider)
@@ -617,6 +620,10 @@ func main() {
 		stsClient := sts.NewFromConfig(awsCfg)
 		clients := bucket.NewClientCache(stsClient, cfg.TenantBucketPresignTTL)
 		gateway.Buckets = bucket.NewResolver(bucketStore, clients)
+		// Deliberately its own Tester, not a reuse of clients above — see
+		// bucket.Tester's own doc on why a connectivity probe must never
+		// share ClientCache's per-tenant cached client.
+		bucketTester = bucket.NewTester(stsClient, cfg.TenantBucketPresignTTL)
 		slog.Info("tenant-owned S3 buckets enabled", "assumer_role_arn", cfg.AWSAssumerRoleARN)
 	}
 
@@ -722,6 +729,7 @@ func main() {
 		),
 
 		Buckets:           bucketStore,
+		BucketTester:      bucketTester,
 		AWSAssumerRoleARN: cfg.AWSAssumerRoleARN,
 		PresignTTL:        cfg.TenantBucketPresignTTL,
 

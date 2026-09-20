@@ -436,6 +436,17 @@ type Deps struct {
 	// distinct from cache.Gateway.Buckets, the request-path resolver
 	// built on top of it. See internal/bucket.
 	Buckets bucket.Store
+	// BucketTester backs the admin console's "Test connection" action
+	// (internal/api/bucket.go's bucketTestConnectionHandler) — a real
+	// AssumeRole + cheap S3 call against the tenant's already-saved
+	// bucket config, deliberately never a client-supplied one (testing
+	// an arbitrary role_arn the caller doesn't actually own isn't a
+	// legitimate action for this endpoint). nil (the default, matching
+	// Buckets never being resolved either when KURRA_AWS_ASSUMER_ROLE_ARN
+	// is unset) means the route reports not_found — same degrade-
+	// gracefully posture as every other optional Deps field. See
+	// internal/bucket.Tester's doc.
+	BucketTester bucket.Tester
 	// AWSAssumerRoleARN is kurra's own IAM role ARN, templated into
 	// PUT .../bucket's trust-policy response — see internal/api/bucket.go.
 	AWSAssumerRoleARN string
@@ -937,6 +948,7 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.PUT("/bucket", RequireAdminPermission(rbac.PermissionBucketWrite), putBucketHandler(deps))
 	tenants.GET("/bucket", RequireAdminPermission(rbac.PermissionBucketRead), getBucketHandler(deps))
 	tenants.DELETE("/bucket", RequireAdminPermission(rbac.PermissionBucketWrite), deleteBucketHandler(deps))
+	tenants.POST("/bucket/test-connection", RequireAdminPermission(rbac.PermissionBucketRead), bucketTestConnectionHandler(deps))
 
 	// Organization/tenant hierarchy — see internal/org and
 	// the architecture doc. Organization creation itself stays
