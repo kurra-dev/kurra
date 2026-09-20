@@ -245,6 +245,16 @@ type Deps struct {
 	// kurra" section.
 	MavenPublish MavenPublishExtension
 
+	// NuGetPublish optionally serves a tenant's own pushed NuGet
+	// packages. Nil (the default) means every /nuget/ request is the
+	// api.nuget.org mirror (with the service index's PackagePublish
+	// resource left pointing at the real service, unchanged from before
+	// this existed), and the push route isn't registered at all. A real
+	// implementation is an enterprise-only capability — see
+	// NuGetPublishExtension's doc and the architecture doc's "Extending
+	// kurra" section.
+	NuGetPublish NuGetPublishExtension
+
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
 	// compiled into every build but only wired up when
@@ -498,6 +508,16 @@ func NewRouter(deps Deps) http.Handler {
 	// first (verified empirically; reversed order 404s the param route).
 	nugetGroup.GET("/v3-flatcontainer/:id/:version/:filename", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetPackageHandler(deps))
 	nugetGroup.GET("/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetVersionsHandler(deps))
+	// `nuget push`/`nuget delete` back a tenant's own pushed packages —
+	// an enterprise-only capability (see NuGetPublishExtension), so only
+	// registered at all when deps.NuGetPublish is non-nil. Same
+	// write-vs-read gating posture as npm/Maven's own PUT above:
+	// RequirePermission(rbac.PermissionNuGetPublish), not just token
+	// validity.
+	if deps.NuGetPublish != nil {
+		nugetGroup.PUT("/v3/push", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNuGetPublish), deps.NuGetPublish.HandlePush)
+		nugetGroup.DELETE("/v3/push/:id/:version", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNuGetPublish), deps.NuGetPublish.HandleDelete)
+	}
 
 	// Go modules — see gomod.go's doc comment.
 	engine.GET("/go/*module", withGoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), goModHandler(deps))

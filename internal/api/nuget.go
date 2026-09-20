@@ -66,13 +66,27 @@ func nugetIndexHandler(deps Deps) gin.HandlerFunc {
 		if err := json.Unmarshal(body, &doc); err == nil {
 			if resources, ok := doc["resources"].([]any); ok {
 				base := SelfBaseURL(c) + "/nuget/v3-flatcontainer/"
+				// PackagePublish/2.0.0's @id is only rewritten to kurra's
+				// own push route when publishing is actually wired in
+				// for this process (deps.NuGetPublish != nil) — same
+				// process-wide granularity as every other publish
+				// route's registration, not a per-tenant lookup (see
+				// the self-hosted publish design's Task 0
+				// decision). An unconfigured/OSS deployment leaves this
+				// resource pointing at the real nuget.org push endpoint,
+				// unchanged from before this existed.
+				pushBase := SelfBaseURL(c) + "/nuget/v3/push"
 				for _, res := range resources {
 					entry, ok := res.(map[string]any)
 					if !ok {
 						continue
 					}
-					if t, _ := entry["@type"].(string); strings.HasPrefix(t, "PackageBaseAddress/") {
+					t, _ := entry["@type"].(string)
+					switch {
+					case strings.HasPrefix(t, "PackageBaseAddress/"):
 						entry["@id"] = base
+					case deps.NuGetPublish != nil && strings.HasPrefix(t, "PackagePublish/"):
+						entry["@id"] = pushBase
 					}
 				}
 			}
@@ -105,6 +119,15 @@ func nugetVersionsHandler(deps Deps) gin.HandlerFunc {
 		id := strings.ToLower(c.Param("id"))
 
 		principal := PrincipalFrom(c)
+
+		// Try a tenant's own pushed package first (an enterprise-only
+		// capability — see NuGetPublishExtension), falling through to
+		// the api.nuget.org mirror only if nothing's been pushed by
+		// this id.
+		if deps.NuGetPublish != nil && deps.NuGetPublish.ServeVersions(c, principal, id) {
+			return
+		}
+
 		art := registry.Artifact{Ecosystem: "nuget", Name: id}
 		if !checkReputationGate(c, deps, principal, art) {
 			return
@@ -148,6 +171,12 @@ func nugetPackageHandler(deps Deps) gin.HandlerFunc {
 		id := strings.ToLower(c.Param("id"))
 		version := c.Param("version")
 		filename := c.Param("filename")
+
+		// Try a tenant's own pushed package first — see
+		// nugetVersionsHandler's identical fallthrough above.
+		if deps.NuGetPublish != nil && deps.NuGetPublish.ServePackageFile(c, PrincipalFrom(c), id, version, filename) {
+			return
+		}
 
 		serveArtifact(c, deps, registry.Artifact{
 			Ecosystem: "nuget",
