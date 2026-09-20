@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -83,10 +84,12 @@ type createUpstreamRequest struct {
 
 type createCredentialRequest struct {
 	Ecosystem string `json:"ecosystem"`
-	// UpstreamID scopes this credential to one tenant-configured OCI
-	// upstream (see POST .../upstreams) — required for "docker"/"helm",
-	// must be empty for every other ecosystem, which has one fixed
-	// upstream per tenant.
+	// UpstreamID scopes this credential to one tenant-configured
+	// upstream — an internal/upstream row (see POST .../upstreams) for
+	// "docker"/"helm", or an internal/aptupstream row (see
+	// POST .../apt-upstreams) for "apt" — required for those three
+	// (see isMultiUpstreamEcosystem), must be empty for every other
+	// ecosystem, which has one fixed upstream per tenant.
 	UpstreamID string `json:"upstream_id"`
 	Scheme     string `json:"scheme"` // "bearer" | "basic" | "raw"
 	Username   string `json:"username"`
@@ -99,7 +102,19 @@ type createCredentialRequest struct {
 // package doc).
 var credentialedEcosystems = map[string]bool{
 	"npm": true, "pypi": true, "nuget": true, "go": true,
-	"cargo": true, "maven": true, "docker": true, "helm": true,
+	"cargo": true, "maven": true, "docker": true, "helm": true, "apt": true,
+}
+
+// isMultiUpstreamEcosystem reports whether ecosystem is one where a
+// tenant can configure more than one upstream (docker/helm via
+// internal/upstream, apt via internal/aptupstream) — the three
+// ecosystems createCredentialHandler requires a non-empty upstream_id
+// for, since Ecosystem alone doesn't uniquely identify which of a
+// tenant's upstreams a credential belongs to. Every other credentialed
+// ecosystem has exactly one fixed upstream per tenant, so upstream_id
+// must be empty for those instead.
+func isMultiUpstreamEcosystem(ecosystem string) bool {
+	return ecosystem == "docker" || ecosystem == "helm" || ecosystem == "apt"
 }
 
 type createTokenRequest struct {
@@ -1041,7 +1056,43 @@ func listUpstreamsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// deleteUpstreamHandler removes a tenant's configured OCI mirror upstream.
+// deleteOrphanedUpstreamCredential best-effort deletes the credential
+// configured for (tenantID, ecosystem, upstreamID), if any, after the
+// upstream row itself has already been deleted. upstream_credentials.
+// upstream_id has no DB-level cascade onto oci_upstreams or
+// apt_upstreams — it can't, since one column can't FK to two different
+// tables (see the apt_upstreams migration's comment) — so a caller that
+// deletes a docker/helm/apt upstream is responsible for this cleanup
+// itself, or the credential becomes an orphaned row that still shows up
+// in GET .../credentials, referencing an upstream_id nothing resolves to
+// anymore.
+//
+// Deliberately never fails the caller's request: the upstream row is
+// already gone by the time this runs (the primary, security-relevant
+// operation), so a hiccup here — deps.Credentials being unwired, a
+// transient store error — degrades to a harmless leftover row rather
+// than leaving the upstream "stuck" undeletable over an unrelated
+// failure. Logged, not silently dropped.
+func deleteOrphanedUpstreamCredential(ctx context.Context, deps Deps, tenantID, ecosystem, upstreamID string) {
+	if deps.Credentials == nil {
+		return
+	}
+	resolved, err := deps.Credentials.GetCredential(ctx, tenantID, ecosystem, upstreamID)
+	if errors.Is(err, credential.ErrNotFound) {
+		return // nothing configured — the common case
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "orphaned-credential lookup failed after upstream delete", "ecosystem", ecosystem, "upstream_id", upstreamID, "err", err)
+		return
+	}
+	if err := deps.Credentials.DeleteCredential(ctx, tenantID, resolved.ID); err != nil {
+		slog.WarnContext(ctx, "orphaned-credential delete failed after upstream delete", "ecosystem", ecosystem, "upstream_id", upstreamID, "err", err)
+	}
+}
+
+// deleteUpstreamHandler removes a tenant's configured OCI mirror
+// upstream, and any credential configured for it (see
+// deleteOrphanedUpstreamCredential).
 //
 // @Summary		Delete an upstream mirror
 // @Description	Requires RoleAdmin on tenant_id.
@@ -1059,9 +1110,18 @@ func deleteUpstreamHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		// Read the row before deleting it — DeleteUpstream only reports
+		// success/failure, and the ecosystem value (which of the two
+		// credential "buckets", "docker" or "helm", this upstream's
+		// credential would be filed under) is only on the row itself.
+		up, getErr := deps.Upstreams.GetUpstream(c.Request.Context(), tenantID, c.Param("upstream_id"))
+
 		if err := deps.Upstreams.DeleteUpstream(c.Request.Context(), tenantID, c.Param("upstream_id")); err != nil {
 			WriteInternalError(c, err, "delete upstream")
 			return
+		}
+		if getErr == nil {
+			deleteOrphanedUpstreamCredential(c.Request.Context(), deps, tenantID, up.Ecosystem, up.ID)
 		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}
@@ -1340,17 +1400,12 @@ func listAptUpstreamsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// deleteAptUpstreamHandler removes a tenant's configured apt upstream.
-//
-// Deliberately does not touch internal/credential: as of this handler,
-// there's no way to configure a credential scoped to an apt upstream in
-// the first place (createCredentialHandler doesn't accept ecosystem=
-// "apt" yet — see the apt task list branch 5), so there's
-// nothing to clean up yet. Once that lands, this needs the same explicit
-// credential-delete deleteUpstreamHandler (OCI's own equivalent) will
-// also need by then — upstream_credentials.upstream_id has no DB-level
-// cascade onto either oci_upstreams or apt_upstreams (see the
-// apt_upstreams migration's comment).
+// deleteAptUpstreamHandler removes a tenant's configured apt upstream,
+// and any credential configured for it (see
+// deleteOrphanedUpstreamCredential). Unlike deleteUpstreamHandler (OCI),
+// there's no need to read the row back first to learn its ecosystem —
+// every apt_upstreams row's ecosystem is "apt", never ambiguous the way
+// docker/helm share one table.
 //
 // @Summary		Delete an apt upstream
 // @Description	Requires RoleAdmin on tenant_id.
@@ -1367,18 +1422,21 @@ func deleteAptUpstreamHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
+		upstreamID := c.Param("upstream_id")
 
-		if err := deps.AptUpstreams.DeleteUpstream(c.Request.Context(), tenantID, c.Param("upstream_id")); err != nil {
+		if err := deps.AptUpstreams.DeleteUpstream(c.Request.Context(), tenantID, upstreamID); err != nil {
 			WriteInternalError(c, err, "delete apt upstream")
 			return
 		}
+		deleteOrphanedUpstreamCredential(c.Request.Context(), deps, tenantID, "apt", upstreamID)
 		c.AbortWithStatus(http.StatusNoContent)
 	}
 }
 
 // createCredentialHandler upserts the tenant's credential for one
-// ecosystem (or, for docker/helm, one specific tenant-configured
-// upstream) — see internal/credential and the architecture doc.
+// ecosystem (or, for docker/helm/apt, one specific tenant-configured
+// upstream — see isMultiUpstreamEcosystem) — see internal/credential and
+// the architecture doc.
 //
 // @Summary		Set an upstream credential
 // @Description	Requires RoleAdmin on tenant_id. The secret is write-only — never echoed
@@ -1405,13 +1463,13 @@ func createCredentialHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if !credentialedEcosystems[req.Ecosystem] {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "ecosystem must be one of: npm, pypi, nuget, go, cargo, maven, docker, helm",
-				FieldError{Field: "ecosystem", Message: "must be one of: npm, pypi, nuget, go, cargo, maven, docker, helm"})
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "ecosystem must be one of: npm, pypi, nuget, go, cargo, maven, docker, helm, apt",
+				FieldError{Field: "ecosystem", Message: "must be one of: npm, pypi, nuget, go, cargo, maven, docker, helm, apt"})
 			return
 		}
-		if (req.Ecosystem == "docker" || req.Ecosystem == "helm") == (req.UpstreamID == "") {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "upstream_id is required for docker/helm and must be empty for every other ecosystem",
-				FieldError{Field: "upstream_id", Message: "required for docker/helm, must be empty otherwise"})
+		if isMultiUpstreamEcosystem(req.Ecosystem) == (req.UpstreamID == "") {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "upstream_id is required for docker/helm/apt and must be empty for every other ecosystem",
+				FieldError{Field: "upstream_id", Message: "required for docker/helm/apt, must be empty otherwise"})
 			return
 		}
 		if req.Scheme != "bearer" && req.Scheme != "basic" && req.Scheme != "raw" {

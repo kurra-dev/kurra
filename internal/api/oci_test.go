@@ -399,7 +399,13 @@ func (f *fakeUpstreamStore) CountUpstreams(ctx context.Context, tenantID string)
 }
 
 func (f *fakeUpstreamStore) DeleteUpstream(ctx context.Context, tenantID, id string) error {
-	return nil
+	for hostname, u := range f.byHostname {
+		if u.ID == id && u.TenantID == tenantID {
+			delete(f.byHostname, hostname)
+			return nil
+		}
+	}
+	return upstream.ErrNotFound
 }
 
 func newOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore, *fakeOCIUsageStore) {
