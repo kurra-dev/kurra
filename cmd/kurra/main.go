@@ -363,6 +363,12 @@ func main() {
 	gateway.Quota = rl.Quota
 	gateway.QuotaDistributed = rl.QuotaDistributed
 	gateway.Catalog = catalogStore
+	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
+	// from EffectiveSettings — see cache.ResolveFetchMode and
+	// the architecture doc. Set here (rather than nearer SBOM's own wiring,
+	// where this used to live) since newProvenanceExtension below also
+	// needs it, and now runs before newNpmPublishExtension.
+	gateway.Settings = tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
 
 	// The shared, non-tenant-scoped npm advisory cache in front of
 	// proxyNpmSecurity's advisories/bulk and audits/quick handling — see
@@ -447,10 +453,23 @@ func main() {
 	// api.HelmRegistryExtension's doc.
 	helmRegistryExt, extendHelmRoutes := newHelmRegistryExtension(database, gateway, tokenStore, usageStore, tenancyStore, upstreamStore, rl, cfg, entitlementChecker)
 
+	// SLSA/in-toto build-provenance verification for a tenant's
+	// self-produced artifacts is an enterprise-only capability — nil in
+	// the OSS build, same degrade-gracefully posture as the checkers
+	// above. See newProvenanceExtension's _oss.go/_enterprise.go twins
+	// and the SLSA attestation design. Needs gateway.Settings (set
+	// above) already set. Runs before newNpmPublishExtension below: its
+	// ingester is threaded into npmpublish so HandlePublish can recognize
+	// a real `npm publish --provenance` bundle inline, per
+	// the SLSA attestation design's "Native ingestion" section.
+	// reader (its third return value) backs Deps.Provenance below, so
+	// GET .../artifacts/lookup can report back whatever this ingested.
+	extendProvenanceRoutes, provenanceIngester, provenanceReader := newProvenanceExtension(database, gateway, entitlementChecker)
+
 	// Publishing a tenant's own npm packages is an enterprise-only
 	// capability — nil in the OSS build. See newNpmPublishExtension's
 	// _oss.go/_enterprise.go twins and api.NpmPublishExtension's doc.
-	npmPublish := newNpmPublishExtension(database, gateway, usageStore, entitlementChecker)
+	npmPublish := newNpmPublishExtension(database, gateway, usageStore, entitlementChecker, provenanceIngester)
 
 	// Deploying a tenant's own Maven artifacts is likewise an
 	// enterprise-only capability — nil in the OSS build. See
@@ -560,12 +579,9 @@ func main() {
 	// capability — nil in the OSS build. See newSSOExtension's
 	// _oss.go/_enterprise.go twins.
 	extendSSORoutes := newSSOExtension(cfg, database, sessionStore, tenancyStore, orgStore, entitlementChecker, auditLogger, baseURL, rbacStore, providers.TracerProvider)
-	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
-	// from EffectiveSettings — see cache.ResolveFetchMode and
-	// the architecture doc. Gateway.Scanner/Gateway.Policy are left unset:
-	// no real scan.Scanner ships yet (Phase 2, see the product scope doc), so
-	// this is the seam only — the gate is a no-op until one is wired in.
-	gateway.Settings = tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
+	// Gateway.Scanner/Gateway.Policy are left unset: no real scan.Scanner
+	// ships yet (Phase 2, see the product scope doc), so this is the seam only
+	// — the gate is a no-op until one is wired in.
 
 	// Automatic SBOM generation for docker/helm artifacts is an
 	// enterprise-only capability — nil in the OSS build, same
@@ -669,6 +685,7 @@ func main() {
 		Advisory:              advisoryResolver,
 		OSV:                   osvStore,
 		TerraformAttestations: terraformAttestationStore,
+		Provenance:            provenanceReader,
 
 		// RBAC/PermissionResolver back the fine-grained permission
 		// engine — see the RBAC model review (Phase 2).
@@ -719,6 +736,7 @@ func main() {
 			extendAdvisoryQuarantineRoutes,
 			extendSSORoutes,
 			extendSBOMRoutes,
+			extendProvenanceRoutes,
 			extendCustomRolesRoutes,
 			extendSaaSBillingRoutes,
 			extendOSVIngestRoutes,

@@ -57,6 +57,7 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionOrganizationsRead,
 		rbac.PermissionTenantsRead,
 		rbac.PermissionOrgTenantsRead,
+		rbac.PermissionProvenanceRead,
 	},
 
 	// member: read_only's set (minus governance:read, same exclusion),
@@ -90,6 +91,7 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionHelmRegistriesChartsWrite,
 		rbac.PermissionGoModulesWrite,
 		rbac.PermissionTerraformModulesWrite,
+		rbac.PermissionProvenanceRead,
 	},
 
 	// auditor: read access across compliance-relevant surfaces, including
@@ -132,6 +134,8 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionGovernanceRead,
 		rbac.PermissionGovernanceWrite,
 		rbac.PermissionSBOMRetry,
+		rbac.PermissionProvenanceRead,
+		rbac.PermissionProvenanceWrite,
 	},
 }
 
