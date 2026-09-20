@@ -449,6 +449,12 @@ func main() {
 	// _oss.go/_enterprise.go twins and api.NpmPublishExtension's doc.
 	npmPublish := newNpmPublishExtension(database, gateway, usageStore, entitlementChecker)
 
+	// Deploying a tenant's own Maven artifacts is likewise an
+	// enterprise-only capability — nil in the OSS build. See
+	// newMavenPublishExtension's _oss.go/_enterprise.go twins and
+	// api.MavenPublishExtension's doc.
+	mavenPublish, extendMavenRoutes := newMavenPublishExtension(database, gateway, usageStore, entitlementChecker)
+
 	// entitlementChecker (what this deployment is actually licensed for)
 	// was already resolved and verified at the very top of main — see the
 	// comment there and the licensing design.
@@ -634,6 +640,7 @@ func main() {
 
 		HelmRegistries:  helmRegistryExt,
 		NpmPublish:      npmPublish,
+		MavenPublish:    mavenPublish,
 		GitHubAuth:      githubAuth,
 		Sessions:        sessionStore,
 		Audit:           auditLogger,
@@ -666,6 +673,7 @@ func main() {
 			extendCustomRolesRoutes,
 			extendSaaSBillingRoutes,
 			extendOSVIngestRoutes,
+			extendMavenRoutes,
 		),
 
 		Buckets:           bucketStore,
