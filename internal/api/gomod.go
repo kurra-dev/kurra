@@ -51,10 +51,16 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 		modPath := strings.TrimPrefix(c.Param("module"), "/")
 
 		if module, ok := strings.CutSuffix(modPath, "/@latest"); ok {
+			if deps.GoModulePublish != nil && deps.GoModulePublish.ServeMeta(c, PrincipalFrom(c), module, "@latest") {
+				return
+			}
 			proxyGoModuleMeta(c, deps, module, "@latest")
 			return
 		}
 		if module, ok := strings.CutSuffix(modPath, "/@v/list"); ok {
+			if deps.GoModulePublish != nil && deps.GoModulePublish.ServeMeta(c, PrincipalFrom(c), module, "@v/list") {
+				return
+			}
 			proxyGoModuleMeta(c, deps, module, "@v/list")
 			return
 		}
@@ -67,6 +73,16 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 		version, ext, ok := splitGoModFile(file)
 		if !ok {
 			c.AbortWithStatus(http.StatusNotFound)
+			return
+		}
+
+		// Try a tenant's own uploaded module first (an enterprise-only
+		// capability — see GoModulePublishExtension), falling through
+		// to the mirror only if nothing's been uploaded by this exact
+		// (module, version). module is already escaped by the go tool
+		// (uppercase as "!"+lowercase), same key space a tenant's own
+		// upload was stored under (see enterprise/gomodpublish).
+		if deps.GoModulePublish != nil && deps.GoModulePublish.ServeContent(c, PrincipalFrom(c), module, version, ext) {
 			return
 		}
 

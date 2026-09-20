@@ -119,6 +119,24 @@ type PyPIPublishExtension interface {
 	HandleUpload(c *gin.Context)
 }
 
+// GoModulePublishExtension optionally serves a tenant's own uploaded Go
+// module instead of (or alongside) the proxy.golang.org mirror — see
+// Deps.GoModulePublish's doc. Unlike every other publish extension in
+// this file, there's no write method here at all: GOPROXY has no public
+// write protocol to mimic, so the write side is a plain /api/v1 admin
+// route registered directly (enterprise/gomodpublish.RegisterRoutes,
+// via ExtendRoutes — see the self-hosted publish design's Group
+// B), not something this interface exposes. ServeMeta handles "@latest"/
+// "@v/list" (metaPath, matching goModHandler's own two literal
+// suffixes); ServeContent handles a specific version's "info"/"mod"/
+// "zip" (ext, matching splitGoModFile's three extensions). Both report
+// false (caller falls through to the mirror) if nothing's been uploaded
+// by that path.
+type GoModulePublishExtension interface {
+	ServeMeta(c *gin.Context, principal auth.Principal, escapedModule, metaPath string) (served bool)
+	ServeContent(c *gin.Context, principal auth.Principal, escapedModule, version, ext string) (served bool)
+}
+
 // HelmRegistryExtension optionally backs tenant-hosted virtual Helm
 // registries — see Deps.HelmRegistries's doc. CountRegistries backs
 // HostnameQuotaOK's shared hostname-claim quota (an oci_upstreams mirror
@@ -310,6 +328,14 @@ type Deps struct {
 	// PyPIPublishExtension's doc and the architecture doc's "Extending
 	// kurra" section.
 	PyPIPublish PyPIPublishExtension
+
+	// GoModulePublish optionally serves a tenant's own uploaded Go
+	// modules. Nil (the default) means every /go/ request is the
+	// proxy.golang.org mirror, and the admin upload endpoint isn't
+	// registered at all. A real implementation is an enterprise-only
+	// capability — see GoModulePublishExtension's doc and
+	// the architecture doc's "Extending kurra" section.
+	GoModulePublish GoModulePublishExtension
 
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),

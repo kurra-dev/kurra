@@ -475,6 +475,14 @@ func main() {
 	// api.PyPIPublishExtension's doc.
 	pypiPublish, extendPyPIRoutes := newPyPIPublishExtension(database, gateway, usageStore, entitlementChecker)
 
+	// Uploading a tenant's own Go modules is likewise an enterprise-only
+	// capability — nil in the OSS build. See
+	// newGoModulePublishExtension's _oss.go/_enterprise.go twins and
+	// api.GoModulePublishExtension's doc. Unlike every other ecosystem
+	// here, the write side is entirely admin-API (GOPROXY has no public
+	// write protocol) — see extendGoModuleRoutes.
+	goModulePublish, extendGoModuleRoutes := newGoModulePublishExtension(database, gateway, usageStore, entitlementChecker)
+
 	// entitlementChecker (what this deployment is actually licensed for)
 	// was already resolved and verified at the very top of main — see the
 	// comment there and the licensing design.
@@ -664,6 +672,7 @@ func main() {
 		NuGetPublish:    nugetPublish,
 		CargoPublish:    cargoPublish,
 		PyPIPublish:     pypiPublish,
+		GoModulePublish: goModulePublish,
 		GitHubAuth:      githubAuth,
 		Sessions:        sessionStore,
 		Audit:           auditLogger,
@@ -698,6 +707,7 @@ func main() {
 			extendOSVIngestRoutes,
 			extendMavenRoutes,
 			extendPyPIRoutes,
+			extendGoModuleRoutes,
 		),
 
 		Buckets:           bucketStore,

@@ -52,9 +52,16 @@ const (
 	PermissionHelmRegistriesRead        Permission = "helm_registries:read"
 	PermissionHelmRegistriesWrite       Permission = "helm_registries:write"
 	PermissionHelmRegistriesChartsWrite Permission = "helm_registries:charts:write"
-	PermissionOrgMembershipsWrite       Permission = "org_memberships:write"
-	PermissionSSOConnectionsWrite       Permission = "sso_connections:write"
-	PermissionUpstreamAccessWrite       Permission = "upstream_access:write"
+	// PermissionGoModulesWrite gates the admin-API upload endpoint for a
+	// tenant's own Go modules (enterprise/gomodpublish) — unlike
+	// npm/maven/nuget/cargo/pypi:publish, this isn't an ecosystem
+	// adapter route (GOPROXY has no public write protocol to mimic — see
+	// the self-hosted publish design's Group B), so it follows this
+	// section's ordinary admin-API resource:action shape instead.
+	PermissionGoModulesWrite      Permission = "go_modules:write"
+	PermissionOrgMembershipsWrite Permission = "org_memberships:write"
+	PermissionSSOConnectionsWrite Permission = "sso_connections:write"
+	PermissionUpstreamAccessWrite Permission = "upstream_access:write"
 
 	// Phase 4 (the RBAC model review) — gates
 	// enterprise/customroles' /tenants/:tenant_id/roles admin API (list
@@ -154,6 +161,7 @@ func AllPermissions() []Permission {
 		PermissionHelmRegistriesRead,
 		PermissionHelmRegistriesWrite,
 		PermissionHelmRegistriesChartsWrite,
+		PermissionGoModulesWrite,
 		PermissionOrgMembershipsWrite,
 		PermissionSSOConnectionsWrite,
 		PermissionUpstreamAccessWrite,
