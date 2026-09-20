@@ -14,6 +14,23 @@ every file's `url` to kurra's own `/pypi/files/` route. `GET
 /pypi/files/{name}/{path}` is cache-through — a specific file is
 immutable once published.
 
+A tenant can also use kurra as the *origin* for its own PyPI projects —
+an **enterprise-only capability** (`api.Deps.PyPIPublish`), same split
+npm/Maven/NuGet/Cargo's own publish support makes: every request checks
+a tenant's own uploaded project first (looked up by its PEP
+503-normalized name — lowercase, runs of `-`/`_`/`.` collapsed to a
+single `-`, the only case/separator-insensitive key PyPI itself treats
+as the same project), falling through to the pypi.org mirror only if
+nothing's been uploaded by that name. `twine upload`'s real Warehouse
+legacy-upload multipart `POST /pypi/legacy/` is implemented (digests are
+always server-computed from the uploaded bytes, never the client's own
+declared `md5_digest`/`sha256_digest`/`blake2_256_digest` — see the
+integrity note in the self-hosted publish design). No wire-
+protocol delete — Warehouse's own upload API has none — so removing an
+uploaded release is an `/api/v1` admin endpoint instead. See
+the architecture doc's "Extending kurra" section for the
+`api.PyPIPublishExtension` seam this plugs into.
+
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
 
@@ -34,6 +51,9 @@ instead.
 - HTTP Basic inbound auth (password = token), verified live against a
   real `pip install` (twice, to confirm an actual cache hit on the
   second run).
+- **Enterprise-only:** self-hosted publish — a tenant's own uploaded
+  releases, kurra as origin rather than a mirror. See the paragraph
+  above and `enterprise/pypipublish`.
 
 ## Missing features / known gaps
 
@@ -46,5 +66,7 @@ instead.
   requests. Only the cached file path gets any of those.
 - Single fixed upstream pair — no per-tenant private-index hostname the
   way Docker/Helm support.
-- No `pip upload`/Warehouse write API — read-only cache, as with every
-  other package-manager ecosystem here.
+- **Self-hosted publish's own documented gap**: there's no wire-protocol
+  delete to mimic (real PyPI/Warehouse only allows removal through its
+  web UI), so an uploaded release can only be removed via the admin API
+  — see the self-hosted publish design's PyPI section.
