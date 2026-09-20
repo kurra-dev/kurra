@@ -12,10 +12,12 @@
 // cookie, never a token.
 import type {
   AdvisoryQuarantineVerdict,
+  AllowlistEntry,
   ArtifactDetail,
   ArtifactDownload,
   ArtifactSummary,
   Bucket,
+  BucketTestConnectionResponse,
   ChartMetadata,
   Credential,
   CredentialedEcosystem,
@@ -45,6 +47,7 @@ import type {
   SSOProtocol,
   Tenant,
   Token,
+  TokenScope,
   Upstream,
   UsageCounters,
 } from "./types";
@@ -401,6 +404,57 @@ export const api = {
     ) => request<Bucket>("PUT", `/api/v1/tenants/${tenantID}/bucket`, body),
     deleteBucket: (tenantID: string) =>
       request<void>("DELETE", `/api/v1/tenants/${tenantID}/bucket`),
+    testBucketConnection: (tenantID: string) =>
+      request<BucketTestConnectionResponse>(
+        "POST",
+        `/api/v1/tenants/${tenantID}/bucket/test-connection`,
+      ),
+
+    // enterprise/upstreamaccess — 404s outright on an OSS build (the
+    // route family itself is //go:build enterprise), same "feature
+    // absent, not merely locked" posture api.APIError already models.
+    allowlistEntries: (tenantID: string, upstreamID: string) =>
+      request<{ data: AllowlistEntry[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/upstreams/${upstreamID}/access/allowlist`,
+      ).then(unwrap),
+    addAllowlistEntry: (tenantID: string, upstreamID: string, cidr: string) =>
+      request<AllowlistEntry>(
+        "POST",
+        `/api/v1/tenants/${tenantID}/upstreams/${upstreamID}/access/allowlist`,
+        { cidr },
+      ),
+    removeAllowlistEntry: (
+      tenantID: string,
+      upstreamID: string,
+      cidr: string,
+    ) => {
+      const q = new URLSearchParams({ cidr });
+      return request<void>(
+        "DELETE",
+        `/api/v1/tenants/${tenantID}/upstreams/${upstreamID}/access/allowlist?${q.toString()}`,
+      );
+    },
+    tokenScopes: (tenantID: string, upstreamID: string) =>
+      request<{ data: TokenScope[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/upstreams/${upstreamID}/access/token-scopes`,
+      ).then(unwrap),
+    addTokenScope: (tenantID: string, upstreamID: string, tokenID: string) =>
+      request<TokenScope>(
+        "POST",
+        `/api/v1/tenants/${tenantID}/upstreams/${upstreamID}/access/token-scopes`,
+        { token_id: tokenID },
+      ),
+    removeTokenScope: (
+      tenantID: string,
+      upstreamID: string,
+      tokenID: string,
+    ) =>
+      request<void>(
+        "DELETE",
+        `/api/v1/tenants/${tenantID}/upstreams/${upstreamID}/access/token-scopes/${tokenID}`,
+      ),
 
     usage: (tenantID: string) =>
       request<{ data: UsageCounters[] }>(

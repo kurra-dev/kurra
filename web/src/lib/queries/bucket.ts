@@ -26,6 +26,15 @@ export function usePutBucket(tenantID: string) {
   });
 }
 
+// useTestBucketConnection has no query-invalidation side effect — a
+// test doesn't change any stored config, just reports whether the
+// already-saved one actually works.
+export function useTestBucketConnection(tenantID: string) {
+  return useMutation({
+    mutationFn: () => api.tenants.testBucketConnection(tenantID),
+  });
+}
+
 export function useDeleteBucket(tenantID: string) {
   const queryClient = useQueryClient();
   return useMutation({

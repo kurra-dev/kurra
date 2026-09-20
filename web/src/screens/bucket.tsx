@@ -7,10 +7,12 @@ import {
   usePutBucket,
   useDeleteBucket,
   useDefaultStorage,
+  useTestBucketConnection,
 } from "@/lib/queries/bucket";
 import { APIError } from "@/lib/api";
 import { PageHeader } from "@/components/page-header";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,15 +20,21 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardTitle } from "@/components/ui/card";
 
-// Single-resource form (PUT, like Settings) — not wireframed (the design
-// canvas didn't draw this screen, though it's in every wireframe's nav)
-// so this follows the same field/a11y pattern AddUpstream.dc.html
-// worked out in full. See internal/api/bucket.go's putBucketHandler.
+// RegistryBucket.dc.html draws a "Connected" badge, a raw endpoint/
+// access-key/secret-key form, and a "Test connection" button — none of
+// which match the real design: kurra's bucket model is cross-account
+// STS AssumeRole (internal/bucket's own doc — deliberately AWS-only, no
+// generic S3-compatible endpoint, no long-lived secret kurra ever
+// stores), so this uses the real bucket/region/role_arn fields instead,
+// a "Configured" badge (real: a row exists) rather than a fabricated
+// live "Connected" claim, and a real "Test connection" backed by
+// bucketTestConnectionHandler's own AssumeRole + S3 round trip.
 export function BucketScreen() {
   const { me } = useAuth();
   const bucketQuery = useBucket(me.tenant.id);
   const putBucket = usePutBucket(me.tenant.id);
   const deleteBucket = useDeleteBucket(me.tenant.id);
+  const testConnection = useTestBucketConnection(me.tenant.id);
 
   const notConfigured =
     bucketQuery.error instanceof APIError && bucketQuery.error.status === 404;
@@ -81,6 +89,11 @@ export function BucketScreen() {
 
       <div className="grid max-w-3xl gap-6 sm:grid-cols-2">
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          {existing && (
+            <Badge variant="success" className="w-fit">
+              Configured
+            </Badge>
+          )}
           {error && (
             <Alert variant="destructive">
               <AlertDescription role="alert">{error}</AlertDescription>
@@ -134,6 +147,25 @@ export function BucketScreen() {
                   ? "Save"
                   : "Configure bucket"}
             </Button>
+            {existing && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={testConnection.isPending}
+                onClick={() =>
+                  testConnection.mutate(undefined, {
+                    onSuccess: (result) =>
+                      result.ok
+                        ? toast.success("Connection succeeded")
+                        : toast.error(`Connection failed: ${result.reason}`),
+                    onError: (err) =>
+                      toast.error(`Couldn't test connection: ${(err as Error).message}`),
+                  })
+                }
+              >
+                {testConnection.isPending ? "Testing…" : "Test connection"}
+              </Button>
+            )}
             {existing && (
               <ConfirmDeleteDialog
                 trigger={

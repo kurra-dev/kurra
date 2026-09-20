@@ -148,6 +148,23 @@ export interface Upstream {
   created_at: string;
 }
 
+// enterprise/upstreamaccess.AllowlistEntry/TokenScope — per-upstream IP
+// allowlist / token-scope restrictions. Docker/Helm mirrors only
+// (upstream_id references oci_upstreams — see that package's migration
+// doc), not every credentialed ecosystem the wireframe's own picker
+// draws; RegistryAccess.dc.html's port scopes this to what the real
+// backend actually enforces. The whole route family 404s outright on an
+// OSS build (enterprise/upstreamaccess is //go:build enterprise).
+export interface AllowlistEntry {
+  upstream_id: string;
+  cidr: string;
+}
+
+export interface TokenScope {
+  upstream_id: string;
+  token_id: string;
+}
+
 // credentialedEcosystems in internal/api/admin.go — every ecosystem a
 // Credential can apply to. Terraform is deliberately excluded.
 export type CredentialedEcosystem =
@@ -204,6 +221,18 @@ export interface Bucket {
   created_at: string;
   trust_policy: string;
   bucket_policy: string;
+}
+
+// api.bucketTestConnectionResponse — a real AssumeRole + a cheap S3
+// call against the tenant's already-saved bucket, never a client-
+// supplied one (see bucketTestConnectionHandler's own doc on why:
+// kurra can only correctly assume a role whose trust policy already
+// references a real, persisted ExternalID). ok:false is a real,
+// expected outcome (the caller's own AWS setup is wrong), not an HTTP
+// error — reason is the underlying AWS SDK error text.
+export interface BucketTestConnectionResponse {
+  ok: boolean;
+  reason?: string;
 }
 
 // DefaultStorageInfo — the deployment's own default blob store, what a

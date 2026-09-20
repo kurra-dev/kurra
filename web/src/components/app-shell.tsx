@@ -54,6 +54,7 @@ const NAV_GROUPS = [
       { to: "/upstreams", label: "Upstreams" },
       { to: "/credentials", label: "Credentials" },
       { to: "/bucket", label: "Bucket" },
+      { to: "/registry-access", label: "Upstream access" },
     ],
   },
   {

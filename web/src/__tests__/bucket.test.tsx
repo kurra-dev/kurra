@@ -1,8 +1,11 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, fireEvent } from "@testing-library/react";
 
 import { BucketScreen } from "@/screens/bucket";
 import { renderWithProviders } from "@/test/render";
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 
 // Regression coverage for a real transparency gap: nothing surfaced the
 // deployment's own default blob store to the console before — only a
@@ -41,6 +44,8 @@ function stubFetch(bucketStatus: number, defaultStorage: unknown) {
 describe("BucketScreen", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    toast.success.mockClear();
+    toast.error.mockClear();
   });
 
   it("shows the real S3-compatible default store — bucket, endpoint, region — when no tenant bucket is configured", async () => {
@@ -61,5 +66,79 @@ describe("BucketScreen", () => {
       screen.getByText("http://host.docker.internal:9000"),
     ).toBeInTheDocument();
     expect(screen.getByText("us-east-1")).toBeInTheDocument();
+  });
+
+  const configuredBucket = {
+    tenant_id: "t1",
+    bucket: "acme-kurra-cache",
+    region: "us-west-2",
+    role_arn: "arn:aws:iam::123456789012:role/kurra-cache",
+    external_id: "cg_ext_abc123",
+    created_at: "2026-01-01T00:00:00Z",
+    trust_policy: "{}",
+    bucket_policy: "{}",
+  };
+
+  function stubConfiguredBucket(testConnectionBody: unknown) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/bucket/test-connection")) {
+          expect(init?.method).toBe("POST");
+          return Promise.resolve(
+            new Response(JSON.stringify(testConnectionBody), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }
+        // GET .../bucket — already configured.
+        return Promise.resolve(
+          new Response(JSON.stringify(configuredBucket), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      }),
+    );
+  }
+
+  it("shows a real Configured badge (not a fabricated live-connectivity claim) once a bucket is saved", async () => {
+    stubConfiguredBucket({ ok: true });
+    renderWithProviders(<BucketScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Configured")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole("button", { name: "Test connection" }),
+    ).toBeInTheDocument();
+  });
+
+  it("Test connection reports a real success", async () => {
+    stubConfiguredBucket({ ok: true });
+    renderWithProviders(<BucketScreen />);
+
+    const button = await screen.findByRole("button", { name: "Test connection" });
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith("Connection succeeded");
+    });
+  });
+
+  it("Test connection reports a real failure with the underlying reason, not a generic error", async () => {
+    stubConfiguredBucket({ ok: false, reason: "AccessDenied: not authorized to perform sts:AssumeRole" });
+    renderWithProviders(<BucketScreen />);
+
+    const button = await screen.findByRole("button", { name: "Test connection" });
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        "Connection failed: AccessDenied: not authorized to perform sts:AssumeRole",
+      );
+    });
   });
 });
