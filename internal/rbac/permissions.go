@@ -41,6 +41,7 @@ const (
 	PermissionNPMPublish       Permission = "npm:publish"
 	PermissionMavenPublish     Permission = "maven:publish"
 	PermissionNuGetPublish     Permission = "nuget:publish"
+	PermissionCargoPublish     Permission = "cargo:publish"
 
 	// Enterprise
 	PermissionGovernanceRead            Permission = "governance:read"
@@ -143,6 +144,7 @@ func AllPermissions() []Permission {
 		PermissionNPMPublish,
 		PermissionMavenPublish,
 		PermissionNuGetPublish,
+		PermissionCargoPublish,
 		PermissionGovernanceRead,
 		PermissionGovernanceWrite,
 		PermissionSBOMRead,

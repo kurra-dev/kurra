@@ -64,10 +64,17 @@ func cargoHandler(deps Deps) gin.HandlerFunc {
 		path := strings.TrimPrefix(c.Param("path"), "/")
 
 		if path == "config.json" {
-			cargoConfigHandler(c)
+			cargoConfigHandler(c, deps)
 			return
 		}
 		if crate, version, ok := cargoParseDownloadPath(path); ok {
+			// Try a tenant's own published crate first (an
+			// enterprise-only capability — see CargoPublishExtension),
+			// falling through to the mirror only if nothing's been
+			// published by this exact (crate, version).
+			if deps.CargoPublish != nil && deps.CargoPublish.ServeDownload(c, PrincipalFrom(c), crate, version) {
+				return
+			}
 			serveArtifact(c, deps, registry.Artifact{
 				Ecosystem: "cargo",
 				Name:      crate,
@@ -76,8 +83,88 @@ func cargoHandler(deps Deps) gin.HandlerFunc {
 			})
 			return
 		}
+		if crate, ok := cargoParseOwnersPath(path); ok {
+			if deps.CargoPublish != nil {
+				deps.CargoPublish.HandleOwnersGet(c, crate)
+				return
+			}
+			c.String(http.StatusNotFound, "unknown ecosystem")
+			return
+		}
 		cargoIndexHandler(c, deps, path)
 	}
+}
+
+// cargoWriteHandler dispatches every PUT under /cargo/*path — `cargo
+// publish` (api/v1/crates/new) and `cargo unyank`/`cargo owner --add`
+// (the other two write actions cargo's protocol sends as a PUT) — only
+// ever registered when deps.CargoPublish is non-nil (see router.go).
+func cargoWriteHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		path := strings.TrimPrefix(c.Param("path"), "/")
+
+		if path == "api/v1/crates/new" {
+			deps.CargoPublish.HandlePublish(c)
+			return
+		}
+		if crate, version, ok := cargoParseYankPath(path, "unyank"); ok {
+			deps.CargoPublish.HandleUnyank(c, crate, version)
+			return
+		}
+		if crate, ok := cargoParseOwnersPath(path); ok {
+			deps.CargoPublish.HandleOwnersMutate(c, crate)
+			return
+		}
+		c.String(http.StatusNotFound, "unknown cargo write path")
+	}
+}
+
+// cargoDeleteHandler dispatches every DELETE under /cargo/*path —
+// `cargo yank` (api/v1/crates/{crate}/{version}/yank) and `cargo owner
+// --remove` (api/v1/crates/{crate}/owners) — only ever registered when
+// deps.CargoPublish is non-nil (see router.go).
+func cargoDeleteHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		path := strings.TrimPrefix(c.Param("path"), "/")
+
+		if crate, version, ok := cargoParseYankPath(path, "yank"); ok {
+			deps.CargoPublish.HandleYank(c, crate, version)
+			return
+		}
+		if crate, ok := cargoParseOwnersPath(path); ok {
+			deps.CargoPublish.HandleOwnersMutate(c, crate)
+			return
+		}
+		c.String(http.StatusNotFound, "unknown cargo write path")
+	}
+}
+
+// cargoParseYankPath matches "api/v1/crates/{crate}/{version}/<suffix>"
+// where suffix is "yank" or "unyank".
+func cargoParseYankPath(path, suffix string) (crate, version string, ok bool) {
+	rest, ok := strings.CutPrefix(path, "api/v1/crates/")
+	if !ok {
+		return "", "", false
+	}
+	rest, ok = strings.CutSuffix(rest, "/"+suffix)
+	if !ok {
+		return "", "", false
+	}
+	crate, version, ok = strings.Cut(rest, "/")
+	if !ok || crate == "" || version == "" {
+		return "", "", false
+	}
+	return crate, version, true
+}
+
+// cargoParseOwnersPath matches "api/v1/crates/{crate}/owners".
+func cargoParseOwnersPath(path string) (crate string, ok bool) {
+	rest, ok := strings.CutPrefix(path, "api/v1/crates/")
+	if !ok {
+		return "", false
+	}
+	crate, ok = strings.CutSuffix(rest, "/owners")
+	return crate, ok && crate != ""
 }
 
 // cargoParseDownloadPath matches crates.io's own historical "dl" shape
@@ -103,10 +190,13 @@ func cargoParseDownloadPath(path string) (crate, version string, ok bool) {
 // kurra's own download route; "auth-required" is forced to true so
 // cargo keeps sending its token on every later index/download request to
 // this registry (every kurra route requires one regardless of what
-// upstream crates.io itself demands). "api" is left pointing at the real
-// crates.io: kurra is a pull-through read cache, it doesn't implement
-// the publish/yank/owners web API.
-func cargoConfigHandler(c *gin.Context) {
+// upstream crates.io itself demands). "api" is rewritten to kurra's own
+// base only when publishing is configured (deps.CargoPublish != nil) —
+// process-wide, matching every other publish route's own registration
+// granularity (see the self-hosted publish design's Task 0
+// decision) — left pointing at the real crates.io otherwise, unchanged
+// from before publish support existed.
+func cargoConfigHandler(c *gin.Context, deps Deps) {
 	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, cargoIndexUpstream+"/config.json", nil)
 	if err != nil {
 		c.String(http.StatusInternalServerError, "bad upstream request")
@@ -131,7 +221,7 @@ func cargoConfigHandler(c *gin.Context) {
 		return
 	}
 
-	rewritten, err := rewriteCargoConfig(body, c)
+	rewritten, err := rewriteCargoConfig(body, c, deps)
 	if err != nil {
 		// Fall back to the unmodified upstream body rather than failing
 		// the request outright over a rewrite issue.
@@ -142,8 +232,9 @@ func cargoConfigHandler(c *gin.Context) {
 }
 
 // rewriteCargoConfig points "dl" at kurra's own download route and
-// forces "auth-required" — see cargoConfigHandler.
-func rewriteCargoConfig(body []byte, c *gin.Context) ([]byte, error) {
+// forces "auth-required"; "api" is rewritten too, only when
+// deps.CargoPublish is configured — see cargoConfigHandler.
+func rewriteCargoConfig(body []byte, c *gin.Context, deps Deps) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, err
@@ -151,6 +242,9 @@ func rewriteCargoConfig(body []byte, c *gin.Context) ([]byte, error) {
 
 	doc["dl"] = SelfBaseURL(c) + "/cargo/api/v1/crates"
 	doc["auth-required"] = true
+	if deps.CargoPublish != nil {
+		doc["api"] = SelfBaseURL(c) + "/cargo"
+	}
 
 	return json.Marshal(doc)
 }
@@ -173,6 +267,17 @@ func cargoIndexHandler(c *gin.Context, deps Deps, path string) {
 	}
 
 	principal := PrincipalFrom(c)
+
+	// Try a tenant's own published crate first (an enterprise-only
+	// capability — see CargoPublishExtension), falling through to the
+	// mirror only if nothing's been published by this name. Server-built
+	// from Store rows, so this bypasses the mirror's live-proxy/cache
+	// entirely for a tenant-published crate — same split every other
+	// ecosystem's publish support makes.
+	if deps.CargoPublish != nil && deps.CargoPublish.ServeIndex(c, principal, name) {
+		return
+	}
+
 	art := registry.Artifact{Ecosystem: "cargo", Name: name}
 	if !checkReputationGate(c, deps, principal, art) {
 		return

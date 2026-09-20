@@ -463,6 +463,12 @@ func main() {
 	// needed here.
 	nugetPublish := newNuGetPublishExtension(database, gateway, usageStore, entitlementChecker)
 
+	// Publishing a tenant's own Cargo crates is likewise an
+	// enterprise-only capability — nil in the OSS build. See
+	// newCargoPublishExtension's _oss.go/_enterprise.go twins and
+	// api.CargoPublishExtension's doc.
+	cargoPublish := newCargoPublishExtension(database, gateway, usageStore, entitlementChecker)
+
 	// entitlementChecker (what this deployment is actually licensed for)
 	// was already resolved and verified at the very top of main — see the
 	// comment there and the licensing design.
@@ -650,6 +656,7 @@ func main() {
 		NpmPublish:      npmPublish,
 		MavenPublish:    mavenPublish,
 		NuGetPublish:    nugetPublish,
+		CargoPublish:    cargoPublish,
 		GitHubAuth:      githubAuth,
 		Sessions:        sessionStore,
 		Audit:           auditLogger,

@@ -82,6 +82,7 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionNPMPublish,
 		rbac.PermissionMavenPublish,
 		rbac.PermissionNuGetPublish,
+		rbac.PermissionCargoPublish,
 		rbac.PermissionUpstreamsWrite,
 		rbac.PermissionCredentialsWrite,
 		rbac.PermissionBucketWrite,

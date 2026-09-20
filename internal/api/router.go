@@ -81,6 +81,28 @@ type NuGetPublishExtension interface {
 	HandleDelete(c *gin.Context)
 }
 
+// CargoPublishExtension optionally serves a tenant's own published Cargo
+// crate instead of (or alongside) the index.crates.io mirror — see
+// Deps.CargoPublish's doc. ServeIndex/ServeDownload try a GET against a
+// tenant's own published crate, reporting false (caller falls through to
+// the mirror) if none exists by that name. HandlePublish is the full PUT
+// handler (`cargo publish`); HandleYank/HandleUnyank/HandleOwnersGet/
+// HandleOwnersMutate take the crate (and, for yank/unyank, version)
+// already parsed by the caller, since cargo's own protocol packs several
+// distinct write actions under one wildcard route the same way its GET
+// side already does (see cargo.go's cargoHandler doc) — only ever
+// registered on /cargo/*path's PUT/DELETE methods when Deps.CargoPublish
+// is non-nil.
+type CargoPublishExtension interface {
+	ServeIndex(c *gin.Context, principal auth.Principal, name string) (served bool)
+	ServeDownload(c *gin.Context, principal auth.Principal, name, version string) (served bool)
+	HandlePublish(c *gin.Context)
+	HandleYank(c *gin.Context, crate, version string)
+	HandleUnyank(c *gin.Context, crate, version string)
+	HandleOwnersGet(c *gin.Context, crate string)
+	HandleOwnersMutate(c *gin.Context, crate string)
+}
+
 // HelmRegistryExtension optionally backs tenant-hosted virtual Helm
 // registries — see Deps.HelmRegistries's doc. CountRegistries backs
 // HostnameQuotaOK's shared hostname-claim quota (an oci_upstreams mirror
@@ -254,6 +276,16 @@ type Deps struct {
 	// NuGetPublishExtension's doc and the architecture doc's "Extending
 	// kurra" section.
 	NuGetPublish NuGetPublishExtension
+
+	// CargoPublish optionally serves a tenant's own published Cargo
+	// crates. Nil (the default) means every /cargo/ request is the
+	// index.crates.io mirror (with config.json's "api" field left
+	// pointing at the real service, unchanged from before this
+	// existed), and PUT/DELETE aren't registered at all. A real
+	// implementation is an enterprise-only capability — see
+	// CargoPublishExtension's doc and the architecture doc's "Extending
+	// kurra" section.
+	CargoPublish CargoPublishExtension
 
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
@@ -523,8 +555,19 @@ func NewRouter(deps Deps) http.Handler {
 	engine.GET("/go/*module", withGoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), goModHandler(deps))
 
 	// Cargo (Rust) — see cargo.go's cargoHandler doc for why this is one
-	// route rather than three.
+	// route rather than three. `cargo publish`/yank/unyank/owners back a
+	// tenant's own published crates — an enterprise-only capability (see
+	// CargoPublishExtension), so PUT/DELETE are only registered at all
+	// when deps.CargoPublish is non-nil; both are single wildcard routes
+	// for the same gin routing reason the GET side already is (see
+	// cargoHandler's doc) — cargoWriteHandler/cargoDeleteHandler dispatch
+	// internally by sub-path. Same write-vs-read gating posture as every
+	// other publish route: RequirePermission(rbac.PermissionCargoPublish).
 	engine.GET("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), cargoHandler(deps))
+	if deps.CargoPublish != nil {
+		engine.PUT("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionCargoPublish), cargoWriteHandler(deps))
+		engine.DELETE("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionCargoPublish), cargoDeleteHandler(deps))
+	}
 
 	// Maven — see maven.go. PUT (mvn deploy) back a tenant's own deployed
 	// artifacts — an enterprise-only capability (see
