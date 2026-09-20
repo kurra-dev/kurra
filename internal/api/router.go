@@ -15,6 +15,7 @@ import (
 
 	"github.com/kurra-dev/kurra/docs/openapi"
 	"github.com/kurra-dev/kurra/internal/advisory"
+	"github.com/kurra-dev/kurra/internal/aptupstream"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/bucket"
@@ -233,14 +234,24 @@ func (rs ProfileResolvers) ResolveProfile(ctx context.Context, userID string) (P
 
 // Deps holds every dependency the API layer routes requests to.
 type Deps struct {
-	Registry    *registry.Manager
-	Gateway     *cache.Gateway
-	Tokens      auth.TokenStore
-	Tenancy     tenancy.Store
-	Org         org.Store
-	Upstreams   upstream.Store
-	Credentials credential.Store
-	Usage       usage.Store
+	Registry  *registry.Manager
+	Gateway   *cache.Gateway
+	Tokens    auth.TokenStore
+	Tenancy   tenancy.Store
+	Org       org.Store
+	Upstreams upstream.Store
+	// AptUpstreams is a tenant's configured apt repository upstreams
+	// (Debian main, security updates, a PPA, a vendor repo, ...) — apt's
+	// own multi-upstream store, path-slug addressed rather than
+	// hostname-claimed like Upstreams above (apt's sources.list URI has
+	// no forced-addressing constraint requiring a dedicated hostname per
+	// upstream). Unlike the enterprise-gated *PublishExtension fields
+	// below, this is unconditionally wired — apt pull-through, like
+	// every other ecosystem's, is a base-tier capability. See
+	// internal/aptupstream and the apt ecosystem design.
+	AptUpstreams aptupstream.Store
+	Credentials  credential.Store
+	Usage        usage.Store
 
 	// Catalog backs artifact search/inspect (internal/api/artifacts.go) —
 	// nil until cmd/kurra wires a postgres-backed catalog.Store, in which
@@ -709,6 +720,16 @@ func NewRouter(deps Deps) http.Handler {
 	if deps.MavenPublish != nil {
 		engine.PUT("/maven/*path", withMavenAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionMavenPublish), deps.MavenPublish.HandlePut)
 	}
+
+	// apt — see apt.go's aptHandler doc. Unlike docker/helm below, apt's
+	// sources.list URI has no forced-addressing constraint, so a tenant's
+	// (possibly several, simultaneous) configured upstreams are
+	// dispatched by a path segment on this engine — {upstream_slug} —
+	// rather than by Host. One wildcard route, dispatched internally by
+	// sub-path, same gin-routing reason cargoHandler's own single route
+	// is (see its doc). Pull-through only for now — no PUT/DELETE; see
+	// the apt ecosystem design's non-goals.
+	engine.GET("/apt/*path", withAptAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), aptHandler(deps))
 
 	// Docker/OCI + Helm are NOT here — see oci.go's NewHostRouter doc
 	// comment. Real OCI clients only ever address "<host>/v2/..." with no
