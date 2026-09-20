@@ -128,6 +128,62 @@ definitions:
       user_id:
         type: string
     type: object
+  enterprise_provenance.builderResponse:
+    properties:
+      id:
+        type: string
+      run_invocation_uri:
+        type: string
+      source_ref:
+        type: string
+      source_repository:
+        type: string
+      workflow_ref:
+        type: string
+    type: object
+  enterprise_provenance.ingestRequest:
+    properties:
+      digest:
+        type: string
+      ecosystem:
+        type: string
+      evidence:
+        description: base64, format depends on Scheme
+        type: string
+      name:
+        type: string
+      scheme:
+        type: string
+    type: object
+  enterprise_provenance.statementResponse:
+    properties:
+      builder:
+        $ref: '#/definitions/enterprise_provenance.builderResponse'
+      created_at:
+        type: string
+      digest:
+        type: string
+      ecosystem:
+        type: string
+      error:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      predicate_type:
+        type: string
+      scheme:
+        type: string
+      signing_key_id:
+        type: string
+      status:
+        type: string
+      trust_root:
+        type: string
+      verified_at:
+        type: string
+    type: object
   enterprise_sbom.downloadResponse:
     properties:
       expires_at:
@@ -273,9 +329,41 @@ definitions:
       message:
         type: string
     type: object
+  github_com_kurra-dev_kurra_internal_aptupstream.Upstream:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      slug:
+        description: |-
+          Slug is the URL path segment identifying this upstream within its
+          tenant's own apt routes: GET /apt/{slug}/dists/... . Unique per
+          tenant, not global.
+        type: string
+      tenant_id:
+        type: string
+      upstream_base:
+        description: |-
+          UpstreamBase is the real repository's base URL, e.g.
+          "https://deb.debian.org/debian" — dists/ and pool/ are resolved
+          relative to this, same as internal/registry/maven's Upstream field.
+        type: string
+    type: object
   github_com_kurra-dev_kurra_internal_auth.Token:
     properties:
       created_at:
+        type: string
+      created_by:
+        description: |-
+          CreatedBy is the attributed tenancy.User.ID — empty for a token
+          with no attributed user (e.g. the bootstrap admin token, minted
+          outside CreateToken). The web console resolves this to a display
+          name/email itself (it already has the tenant's user list in hand
+          for the "attribute to" picker) rather than this package reaching
+          into tenancy.Store just to resolve one string.
         type: string
       id:
         type: string
@@ -345,6 +433,26 @@ definitions:
       description:
         type: string
       key:
+        type: string
+    type: object
+  github_com_kurra-dev_kurra_internal_tenancy.Invite:
+    properties:
+      consumed_at:
+        type: string
+      created_at:
+        type: string
+      expires_at:
+        type: string
+      github_login:
+        type: string
+      id:
+        type: string
+      invited_by:
+        description: user id; "" if the inviter was later deleted
+        type: string
+      role:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Role'
+      tenant_id:
         type: string
     type: object
   github_com_kurra-dev_kurra_internal_tenancy.Membership:
@@ -566,13 +674,38 @@ definitions:
       version:
         type: string
     type: object
+  internal_api.attestationKind:
+    enum:
+    - not_available
+    - terraform_gpg_signature
+    - slsa_provenance
+    type: string
+    x-enum-comments:
+      attestationKindSLSAProvenance: tenant-supplied Sigstore bundle for a self-produced
+        artifact
+      attestationKindTerraformGPGSig: upstream-proxied provider, pinned HashiCorp
+        key
+    x-enum-varnames:
+    - attestationKindNotAvailable
+    - attestationKindTerraformGPGSig
+    - attestationKindSLSAProvenance
   internal_api.attestationStatus:
     properties:
+      kind:
+        $ref: '#/definitions/internal_api.attestationKind'
       reason:
         type: string
       signing_key:
-        $ref: '#/definitions/internal_api.signingKey'
+        allOf:
+        - $ref: '#/definitions/internal_api.signingKey'
+        description: terraform_gpg_signature only
+      slsa:
+        allOf:
+        - $ref: '#/definitions/internal_api.slsaProvenanceDetail'
+        description: slsa_provenance only
       status:
+        type: string
+      verified_at:
         type: string
     type: object
   internal_api.bucketResponse:
@@ -597,6 +730,13 @@ definitions:
         description: paste as RoleARN's trust policy
         type: string
     type: object
+  internal_api.bucketTestConnectionResponse:
+    properties:
+      ok:
+        type: boolean
+      reason:
+        type: string
+    type: object
   internal_api.checksums:
     properties:
       sha1:
@@ -604,6 +744,35 @@ definitions:
       sha256:
         type: string
       sri:
+        type: string
+    type: object
+  internal_api.completeOnboardingBody:
+    properties:
+      org_name:
+        type: string
+      tenant_name:
+        type: string
+      token:
+        type: string
+    type: object
+  internal_api.completeSelectOrganizationBody:
+    properties:
+      organization_id:
+        type: string
+      token:
+        type: string
+    type: object
+  internal_api.createAptUpstreamRequest:
+    properties:
+      name:
+        type: string
+      slug:
+        description: |-
+          Slug is the URL path segment identifying this upstream:
+          GET /apt/{slug}/... . Unique per tenant, not global — see
+          internal/aptupstream.
+        type: string
+      upstream_base:
         type: string
     type: object
   internal_api.createCredentialRequest:
@@ -617,12 +786,26 @@ definitions:
         type: string
       upstream_id:
         description: |-
-          UpstreamID scopes this credential to one tenant-configured OCI
-          upstream (see POST .../upstreams) — required for "docker"/"helm",
-          must be empty for every other ecosystem, which has one fixed
-          upstream per tenant.
+          UpstreamID scopes this credential to one tenant-configured
+          upstream — an internal/upstream row (see POST .../upstreams) for
+          "docker"/"helm", or an internal/aptupstream row (see
+          POST .../apt-upstreams) for "apt" — required for those three
+          (see isMultiUpstreamEcosystem), must be empty for every other
+          ecosystem, which has one fixed upstream per tenant.
         type: string
       username:
+        type: string
+    type: object
+  internal_api.createInviteRequest:
+    properties:
+      github_login:
+        type: string
+      role:
+        type: string
+    type: object
+  internal_api.createMyTokenRequest:
+    properties:
+      name:
         type: string
     type: object
   internal_api.createTenantRequest:
@@ -688,6 +871,8 @@ definitions:
         type: boolean
       sbom:
         type: boolean
+      slsa_provenance:
+        type: boolean
       sso:
         type: boolean
       typosquat_detection:
@@ -749,6 +934,21 @@ definitions:
       tenant:
         $ref: '#/definitions/internal_api.meTenant'
       user_id:
+        type: string
+    type: object
+  internal_api.meSessionResponse:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      ip:
+        type: string
+      is_current:
+        type: boolean
+      last_seen_at:
+        type: string
+      user_agent:
         type: string
     type: object
   internal_api.meTenant:
@@ -836,6 +1036,17 @@ definitions:
       tag:
         type: string
     type: object
+  internal_api.organizationChoice:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      role:
+        type: string
+      tenant_count:
+        type: integer
+    type: object
   internal_api.packageSummary:
     properties:
       download_count:
@@ -922,6 +1133,11 @@ definitions:
       worst_severity:
         type: string
     type: object
+  internal_api.selectOrganizationNewOrgBody:
+    properties:
+      token:
+        type: string
+    type: object
   internal_api.sessionResponse:
     properties:
       expires_at:
@@ -948,6 +1164,23 @@ definitions:
       key_id:
         type: string
       name:
+        type: string
+    type: object
+  internal_api.slsaProvenanceDetail:
+    properties:
+      builder_id:
+        type: string
+      predicate_type:
+        type: string
+      run_invocation_uri:
+        type: string
+      source_ref:
+        type: string
+      source_repository:
+        type: string
+      trust_root:
+        type: string
+      workflow_ref:
         type: string
     type: object
   internal_api.tenantUserResponse:
@@ -1012,6 +1245,8 @@ definitions:
     type: object
   saas.planResponse:
     properties:
+      display_price:
+        type: string
       features:
         items:
           type: string
@@ -1023,6 +1258,21 @@ definitions:
       plan_id:
         type: string
       price_id:
+        type: string
+    type: object
+  saas.subscriptionResponse:
+    properties:
+      features:
+        items:
+          type: string
+        type: array
+      max_tenants:
+        type: integer
+      max_upstreams:
+        type: integer
+      plan_id:
+        type: string
+      status:
         type: string
     type: object
 info:
@@ -1065,6 +1315,186 @@ paths:
       security:
       - BearerAuth: []
       summary: Get the caller's own identity
+      tags:
+      - admin
+  /api/v1/me/organizations/onboarding-token:
+    post:
+      description: |-
+        Mints a fresh onboarding token carrying the caller's own user_id, for the
+        web console's org switcher to redirect through the ordinary onboarding
+        screen — the same "+ Create a new organization" flow already reachable
+        from Select organization at sign-in time.
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              onboarding_token:
+                type: string
+            type: object
+        "403":
+          description: 'forbidden: unattributed token'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Start creating an additional organization
+      tags:
+      - admin
+  /api/v1/me/sessions:
+    delete:
+      description: |-
+        Available to any authenticated principal, any role. Never ends the
+        session making this very request.
+      responses:
+        "204":
+          description: no body
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Log out my other sessions
+      tags:
+      - admin
+    get:
+      description: Available to any authenticated principal, any role.
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/internal_api.meSessionResponse'
+                type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List my active sessions
+      tags:
+      - admin
+  /api/v1/me/sessions/{session_id}:
+    delete:
+      description: |-
+        Available to any authenticated principal, any role. 403s for the
+        caller's own current session — use the ordinary sign-out flow for that.
+      parameters:
+      - description: Session ID
+        in: path
+        name: session_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: 'forbidden: can''t log out your own current session here'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Log out one of my other sessions
+      tags:
+      - admin
+  /api/v1/me/tokens:
+    get:
+      description: |-
+        Available to any authenticated principal, any role — never any other
+        user's tokens, regardless of what the caller's role would otherwise let
+        them see via GET /tenants/{tenant_id}/tokens.
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.Token'
+                type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List my personal API tokens
+      tags:
+      - admin
+    post:
+      description: |-
+        Available to any authenticated principal, any role — always attributed
+        to the caller and scoped to their own current role, matching the
+        real CreateToken signature. See createTokenHandler for the tenant-wide,
+        admin-only equivalent.
+      parameters:
+      - description: Token name
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api.createMyTokenRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.Token'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "422":
+          description: 'validation_error: missing name'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Create a personal API token
+      tags:
+      - admin
+  /api/v1/me/tokens/{token_id}:
+    delete:
+      description: |-
+        Available to any authenticated principal, any role — 404s for a
+        token_id that isn't one of the caller's own.
+      parameters:
+      - description: Token ID
+        in: path
+        name: token_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Revoke one of my personal API tokens
       tags:
       - admin
   /api/v1/organizations:
@@ -1275,6 +1705,36 @@ paths:
       tags:
       - admin
       - enterprise
+  /api/v1/organizations/{org_id}/billing/subscription:
+    get:
+      description: Requires OrgRoleOwner on org_id (licensed) or org membership (OSS
+        default), plus billing:read. An organization with no subscription at all reports
+        plan_id "" — the console's own synthetic Free tier.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/saas.subscriptionResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Get the organization's current subscription
+      tags:
+      - admin
+      - enterprise
   /api/v1/organizations/{org_id}/entitlements:
     get:
       description: Requires RoleReadOnly on org_id.
@@ -1399,7 +1859,7 @@ paths:
       description: Requires RoleAdmin on org_id and FeatureOSVProactiveSync. Stops
         the hourly delta-sync coordinator from fanning out further work for this ecosystem
         — already-ingested osv_vulnerabilities/osv_affected_packages rows are left
-        in place, not purged (see the OSV ingestion design §11).
+        in place, not purged.
       parameters:
       - description: Organization ID
         in: path
@@ -1664,7 +2124,7 @@ paths:
     post:
       description: |-
         Requires RoleAdmin on org_id. Creating an organization itself isn't
-        self-serve — see the architecture doc's bootstrap section.
+        self-serve.
       parameters:
       - description: Organization ID
         in: path
@@ -1779,9 +2239,9 @@ paths:
   /api/v1/organizations/{org_id}/tenants/mine:
     get:
       description: |-
-        Requires RoleReadOnly on org_id. Returns every tenant of org_id where the
-        caller's own email has an account — the set they can re-scope their
-        session into via POST /tenants/{tenant_id}/sessions.
+        Returns every tenant of org_id (any organization, not only the caller's
+        current one) where the caller's own email has an account — the set they
+        can re-scope their session into via POST /tenants/{tenant_id}/sessions.
       parameters:
       - description: Organization ID
         in: path
@@ -1925,6 +2385,114 @@ paths:
       security:
       - BearerAuth: []
       summary: Rename a tenant
+      tags:
+      - admin
+  /api/v1/tenants/{tenant_id}/apt-upstreams:
+    get:
+      description: Requires RoleReadOnly on tenant_id.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/github_com_kurra-dev_kurra_internal_aptupstream.Upstream'
+                type: array
+              meta:
+                $ref: '#/definitions/internal_api.paginationMeta'
+            type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List apt upstreams
+      tags:
+      - admin
+    post:
+      description: Requires RoleAdmin on tenant_id.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Apt upstream
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api.createAptUpstreamRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_aptupstream.Upstream'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "409":
+          description: 'conflict: slug already in use for this tenant'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "422":
+          description: 'validation_error: bad name/slug/upstream_base'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Create an apt upstream
+      tags:
+      - admin
+  /api/v1/tenants/{tenant_id}/apt-upstreams/{upstream_id}:
+    delete:
+      description: Requires RoleAdmin on tenant_id.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Apt upstream ID
+        in: path
+        name: upstream_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Delete an apt upstream
       tags:
       - admin
   /api/v1/tenants/{tenant_id}/artifacts:
@@ -2290,6 +2858,104 @@ paths:
       summary: Look up one cached artifact's details
       tags:
       - admin
+  /api/v1/tenants/{tenant_id}/artifacts/provenance:
+    get:
+      description: Requires RoleReadOnly on tenant_id. Most recent first, optionally
+        narrowed by ecosystem/name.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Filter by ecosystem
+        in: query
+        name: ecosystem
+        type: string
+      - description: Filter by package/repo name
+        in: query
+        name: name
+        type: string
+      - description: Pagination cursor from a previous response
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/enterprise_provenance.statementResponse'
+                type: array
+            type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List a tenant's recorded provenance statements
+      tags:
+      - admin
+      - enterprise
+    post:
+      description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id. scheme
+        selects which verification mechanism handles evidence -- "sigstore_bundle"
+        (a raw Sigstore Bundle JSON, base64-encoded) is the only implemented scheme
+        today. A bundle that fails cryptographic verification, or whose subject digest
+        doesn't match the request's digest, is still recorded (status "failed") --
+        visible via GET, not just a bare error -- so a security team can see a bad
+        attestation was attempted, not just that the request failed.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Evidence to verify
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/enterprise_provenance.ingestRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/enterprise_provenance.statementResponse'
+        "400":
+          description: 'bad_request: missing fields, unknown scheme, or unparseable
+            evidence'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "422":
+          description: 'validation_error: evidence parsed but failed verification'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Submit a build-provenance bundle for verification
+      tags:
+      - admin
+      - enterprise
   /api/v1/tenants/{tenant_id}/artifacts/versions:
     get:
       description: Requires RoleReadOnly on tenant_id. Backs a package detail page's
@@ -2435,6 +3101,38 @@ paths:
       summary: Set the tenant's S3 bucket
       tags:
       - admin
+  /api/v1/tenants/{tenant_id}/bucket/test-connection:
+    post:
+      description: |-
+        Requires RoleReadOnly on tenant_id. Performs a real AssumeRole + a cheap S3
+        call against the tenant's already-saved bucket config — never client-supplied
+        values. A connectivity failure is reported as ok:false with a reason, not an
+        HTTP error status.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.bucketTestConnectionResponse'
+        "404":
+          description: 'not_found: no bucket configured, or this deployment has no
+            bucket-testing capability configured'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Test the tenant's configured S3 bucket
+      tags:
+      - admin
   /api/v1/tenants/{tenant_id}/credentials:
     get:
       description: Requires RoleReadOnly on tenant_id. Secrets are never included.
@@ -2545,6 +3243,42 @@ paths:
       summary: Delete an upstream credential
       tags:
       - admin
+  /api/v1/tenants/{tenant_id}/go-modules:
+    post:
+      description: 'Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry
+        licensed for the organization. Multipart form: "module" (the module path,
+        unescaped — e.g. "example.com/acme/foo"), "version" (e.g. "v1.0.0"), "zip"
+        (the module source zip, matching golang.org/x/mod/zip''s own "<module>@<version>/"
+        layout requirement).'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      responses:
+        "201":
+          description: '{ok: true}'
+          schema:
+            type: object
+        "400":
+          description: 'bad_request: invalid module/version/zip'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "409":
+          description: 'conflict: version already published'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Upload a tenant's own Go module
+      tags:
+      - admin
+      - enterprise
   /api/v1/tenants/{tenant_id}/helm-registries:
     get:
       description: Requires RoleReadOnly on tenant_id.
@@ -2776,6 +3510,156 @@ paths:
       tags:
       - admin
       - enterprise
+  /api/v1/tenants/{tenant_id}/invites:
+    get:
+      description: |-
+        Requires RoleReadOnly on tenant_id. Live (unconsumed) invites only — an
+        accepted invite stops appearing here once internal/githubauth's provision()
+        consumes it.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Invite'
+            type: array
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List pending GitHub invites
+      tags:
+      - admin
+    post:
+      description: |-
+        Requires RoleAdmin on tenant_id. Pre-authorizes github_login (case-insensitive)
+        for this tenant under role — internal/githubauth's provision() consumes it on
+        that login's first "Sign in with GitHub", instead of the ordinary onboarding/
+        signup-disabled paths. Expires after tenancy.DefaultInviteExpiry if never accepted.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: GitHub login + role
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api.createInviteRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Invite'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "409":
+          description: 'conflict: this tenant already has a live pending invite for
+            this login'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "422":
+          description: 'validation_error: missing github_login, or bad role'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Invite a GitHub login
+      tags:
+      - admin
+  /api/v1/tenants/{tenant_id}/invites/{invite_id}:
+    delete:
+      description: Requires RoleAdmin on tenant_id.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Invite ID
+        in: path
+        name: invite_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "404":
+          description: 'not_found: invite_id not found, or not in this tenant'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Revoke a pending GitHub invite
+      tags:
+      - admin
+  /api/v1/tenants/{tenant_id}/maven-packages/{group_id}/{artifact_id}/{version}:
+    delete:
+      description: Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry
+        licensed for the organization — mvn deploy's own wire protocol has no delete,
+        so this is the only way to remove a published version.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Maven groupId
+        in: path
+        name: group_id
+        required: true
+        type: string
+      - description: Maven artifactId
+        in: path
+        name: artifact_id
+        required: true
+        type: string
+      - description: Version to delete
+        in: path
+        name: version
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Delete a tenant's own deployed Maven artifact version
+      tags:
+      - admin
+      - enterprise
   /api/v1/tenants/{tenant_id}/oci-images/chart-metadata:
     get:
       description: Requires RoleReadOnly on tenant_id. Backs a package detail page's
@@ -2988,6 +3872,48 @@ paths:
       summary: List one OCI repo's known tags
       tags:
       - admin
+  /api/v1/tenants/{tenant_id}/pypi-packages/{name}/{version}:
+    delete:
+      description: Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry
+        licensed for the organization — twine upload's own wire protocol has no delete,
+        so this is the only way to remove an uploaded release.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: PyPI project name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Version to delete
+        in: path
+        name: version
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Delete a tenant's own uploaded PyPI release
+      tags:
+      - admin
+      - enterprise
   /api/v1/tenants/{tenant_id}/roles:
     get:
       description: Every system role plus tenant_id's own custom roles. Requires roles:read.
@@ -3432,9 +4358,9 @@ paths:
     post:
       description: |-
         Session-authenticated only (no bearer token). Mints a new session scoped
-        to tenant_id, provided it's in the caller's own organization and a
-        tenancy.User with the caller's own email exists there, then revokes the
-        session this request was authenticated with.
+        to tenant_id, provided a tenancy.User with the caller's own email exists
+        there — regardless of which organization tenant_id belongs to — then
+        revokes the session this request was authenticated with.
       parameters:
       - description: Tenant ID to switch into
         in: path
@@ -3460,8 +4386,7 @@ paths:
           schema:
             $ref: '#/definitions/internal_api.APIError'
         "404":
-          description: 'not_found: tenant_id doesn''t exist, or belongs to a different
-            organization'
+          description: 'not_found: tenant_id doesn''t exist'
           schema:
             $ref: '#/definitions/internal_api.APIError'
         "500":
@@ -3532,6 +4457,40 @@ paths:
       summary: Set tenant settings
       tags:
       - admin
+  /api/v1/tenants/{tenant_id}/terraform-modules:
+    post:
+      description: 'Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry
+        licensed for the organization. Multipart form: "namespace", "name", "system"
+        (target provider, e.g. "aws"), "version", "archive" (the module source tarball).'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      responses:
+        "201":
+          description: '{ok: true}'
+          schema:
+            type: object
+        "400":
+          description: 'bad_request: missing/invalid fields'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+        "409":
+          description: 'conflict: version already published'
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Upload a tenant's own Terraform module
+      tags:
+      - admin
+      - enterprise
   /api/v1/tenants/{tenant_id}/tokens:
     get:
       description: |-
@@ -4085,6 +5044,44 @@ paths:
       summary: Create a tenant user
       tags:
       - admin
+  /api/v1/tenants/{tenant_id}/users/{user_id}:
+    delete:
+      description: |-
+        Requires RoleAdmin on tenant_id. Permanently deletes the user, not just
+        their role — see tenancy.Store.DeleteUser's doc. A caller can't remove
+        themselves this way — same self-action guard as everywhere else a
+        principal could otherwise lock themselves out.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: User ID
+        in: path
+        name: user_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: 'forbidden: can''t remove your own account'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Remove a tenant user
+      tags:
+      - admin
   /api/v1/tenants/{tenant_id}/users/{user_id}/role:
     put:
       description: |-
@@ -4166,6 +5163,43 @@ paths:
       summary: Revoke all of a user's sessions
       tags:
       - admin
+  /apt/{path}:
+    get:
+      description: |-
+        path is "{upstream_slug}/{rest}", where rest is an ordinary apt
+        repository-relative path (dists/... or pool/...) — see
+        https://wiki.debian.org/DebianRepository/Format. Release/InRelease/
+        Release.gpg and the logical Packages[.gz|.xz] path are live-proxied,
+        mutable, and never cached; pool/ files and by-hash/ index files are
+        cache-through, immutable once published.
+      parameters:
+      - description: '{upstream_slug}/{apt repository-relative path}'
+        in: path
+        name: path
+        required: true
+        type: string
+      responses:
+        "200":
+          description: Release/Packages bytes, or the requested .deb
+          schema:
+            type: object
+        "400":
+          description: invalid apt path
+          schema:
+            type: string
+        "404":
+          description: unknown apt upstream, or unrecognized route
+          schema:
+            type: string
+        "502":
+          description: upstream unavailable
+          schema:
+            type: string
+      security:
+      - BasicAuth: []
+      summary: apt repository protocol
+      tags:
+      - apt
   /cargo/{path}:
     get:
       description: |-
@@ -4195,6 +5229,79 @@ paths:
       security:
       - BearerAuth: []
       summary: Cargo sparse registry protocol
+      tags:
+      - cargo
+  /cargo/api/v1/crates/{crate}/{version}/unyank:
+    put:
+      responses:
+        "200":
+          description: '{ok: true}'
+          schema:
+            type: object
+      security:
+      - BearerAuth: []
+      summary: cargo unyank
+      tags:
+      - cargo
+  /cargo/api/v1/crates/{crate}/{version}/yank:
+    delete:
+      responses:
+        "200":
+          description: '{ok: true}'
+          schema:
+            type: object
+      security:
+      - BearerAuth: []
+      summary: cargo yank
+      tags:
+      - cargo
+  /cargo/api/v1/crates/{crate}/owners:
+    get:
+      responses:
+        "200":
+          description: '{users: [{id, login, name}]}'
+          schema:
+            type: object
+      security:
+      - BearerAuth: []
+      summary: cargo owner --list
+      tags:
+      - cargo
+    put:
+      responses:
+        "200":
+          description: '{ok: true, msg}'
+          schema:
+            type: object
+      security:
+      - BearerAuth: []
+      summary: cargo owner --add / --remove
+      tags:
+      - cargo
+  /cargo/api/v1/crates/new:
+    put:
+      description: <u32 LE metadata length><metadata JSON><u32 LE .crate length><.crate
+        bytes>.
+      responses:
+        "200":
+          description: '{warnings: {...}}'
+          schema:
+            type: object
+        "400":
+          description: '{errors: [{detail}]}'
+          schema:
+            type: object
+        "403":
+          description: '{errors: [{detail}]} — not licensed'
+          schema:
+            type: object
+        "409":
+          description: '{errors: [{detail}]} — version already published'
+          schema:
+            type: object
+      security:
+      - BearerAuth: []
+      summary: cargo publish
       tags:
       - cargo
   /charts/{name}/{versionfile}:
@@ -4317,6 +5424,40 @@ paths:
       security:
       - BasicAuth: []
       summary: Maven 2 repository protocol
+      tags:
+      - maven
+    put:
+      description: |-
+        PUT of one Maven 2 layout path. A checksum sidecar (.sha1/.md5/...) is
+        accepted and discarded — kurra always serves its own, server-computed
+        from the real content. A real content path already deployed is rejected
+        (409) — Maven artifacts are immutable per-path once deployed.
+      parameters:
+      - description: Maven 2 repository layout path
+        in: path
+        name: path
+        required: true
+        type: string
+      responses:
+        "201":
+          description: deployed
+          schema:
+            type: string
+        "400":
+          description: invalid maven path
+          schema:
+            type: string
+        "403":
+          description: not licensed
+          schema:
+            type: string
+        "409":
+          description: already deployed
+          schema:
+            type: string
+      security:
+      - BasicAuth: []
+      summary: mvn deploy
       tags:
       - maven
   /npm/{pkg}:
@@ -4521,6 +5662,65 @@ paths:
       summary: NuGet v3 service index
       tags:
       - nuget
+  /nuget/v3/push:
+    put:
+      description: |-
+        Multipart PUT with the .nupkg under the "package" field. The package
+        id/version are read from the .nupkg's own embedded .nuspec, never a
+        separate client-declared value.
+      responses:
+        "201":
+          description: pushed
+          schema:
+            type: string
+        "400":
+          description: invalid package
+          schema:
+            type: string
+        "403":
+          description: not licensed
+          schema:
+            type: string
+        "409":
+          description: version already pushed
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: nuget push
+      tags:
+      - nuget
+  /nuget/v3/push/{id}/{version}:
+    delete:
+      parameters:
+      - description: Package ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version to delete
+        in: path
+        name: version
+        required: true
+        type: string
+      responses:
+        "200":
+          description: deleted
+          schema:
+            type: string
+        "403":
+          description: not licensed
+          schema:
+            type: string
+        "404":
+          description: not found
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: nuget delete
+      tags:
+      - nuget
   /oauth/github/callback:
     get:
       description: |-
@@ -4568,6 +5768,195 @@ paths:
       summary: GitHub login
       tags:
       - auth
+  /oauth/github/onboarding:
+    get:
+      description: |-
+        Decodes an onboarding token (minted by the GitHub OAuth callback for a
+        brand-new identity, or by POST .../select-organization/new-organization
+        for an existing one) without consuming it, so the create-organization
+        screen can show who's signing in before any form submission.
+      parameters:
+      - description: Signed onboarding token from the redirect
+        in: query
+        name: token
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              avatar_url:
+                type: string
+              has_existing_membership:
+                type: boolean
+              login:
+                type: string
+              name:
+                type: string
+            type: object
+        "400":
+          description: 'bad_request: missing/invalid/expired token'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      summary: Onboarding identity lookup
+      tags:
+      - oauth
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Consumes a single-use onboarding token and creates a new organization +
+        tenant with the given names (a brand-new admin User + Identity too,
+        unless the token represents an existing identity adding an additional
+        organization), then signs the browser in exactly like the ordinary
+        GitHub OAuth callback does.
+      parameters:
+      - description: token plus the operator-typed names
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api.completeOnboardingBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              ok:
+                type: boolean
+            type: object
+        "400":
+          description: 'bad_request: invalid request body'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "422":
+          description: 'validation_error: missing/invalid token, org_name, or tenant_name'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      summary: Complete onboarding
+      tags:
+      - oauth
+  /oauth/github/select-organization:
+    get:
+      description: |-
+        Decodes a select-organization token without consuming it, and lists every
+        organization this identity currently has a live membership in — queried
+        fresh, not trusted from the token, since membership can change between
+        the original callback and this read.
+      parameters:
+      - description: Signed select-organization token from the redirect
+        in: query
+        name: token
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              avatar_url:
+                type: string
+              login:
+                type: string
+              name:
+                type: string
+              organizations:
+                items:
+                  $ref: '#/definitions/internal_api.organizationChoice'
+                type: array
+            type: object
+        "400":
+          description: 'bad_request: missing/invalid/expired token'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      summary: Select-organization identity + choices
+      tags:
+      - oauth
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Consumes a single-use select-organization token and signs into a tenant
+        the identity has verified membership in within organization_id.
+      parameters:
+      - description: token plus the chosen organization
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api.completeSelectOrganizationBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              ok:
+                type: boolean
+            type: object
+        "400":
+          description: 'bad_request: invalid request body'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "404":
+          description: 'not_found: no membership in organization_id'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "422":
+          description: 'validation_error: invalid/expired/already-used token'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      summary: Complete select-organization
+      tags:
+      - oauth
+  /oauth/github/select-organization/new-organization:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Consumes a select-organization token and mints a fresh onboarding token
+        (with the identity's existing user_id attached) so the client can reuse
+        the same onboarding screen to add an additional organization.
+      parameters:
+      - description: the select-organization token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api.selectOrganizationNewOrgBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              onboarding_token:
+                type: string
+            type: object
+        "422":
+          description: 'validation_error: invalid/expired/already-used token'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      summary: Switch to create-a-new-organization
+      tags:
+      - oauth
   /oauth/logout:
     post:
       description: |-
@@ -4738,6 +6127,34 @@ paths:
       security:
       - BasicAuth: []
       summary: Fetch a PyPI package file
+      tags:
+      - pypi
+  /pypi/legacy/:
+    post:
+      description: |-
+        multipart/form-data per Warehouse's legacy upload API (PEP
+        instructions: https://warehouse.pypa.io/api-reference/legacy.html).
+        name/version are read from the form's own "name"/"version" fields.
+      responses:
+        "200":
+          description: ok
+          schema:
+            type: string
+        "400":
+          description: invalid upload payload
+          schema:
+            type: string
+        "403":
+          description: not licensed
+          schema:
+            type: string
+        "409":
+          description: file already uploaded
+          schema:
+            type: string
+      security:
+      - BasicAuth: []
+      summary: twine upload
       tags:
       - pypi
   /pypi/simple/{name}/:

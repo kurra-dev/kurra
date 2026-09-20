@@ -53,6 +53,269 @@
                 }
             }
         },
+        "/api/v1/me/organizations/onboarding-token": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mints a fresh onboarding token carrying the caller's own user_id, for the\nweb console's org switcher to redirect through the ordinary onboarding\nscreen — the same \"+ Create a new organization\" flow already reachable\nfrom Select organization at sign-in time.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Start creating an additional organization",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "onboarding_token": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: unattributed token",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/sessions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Available to any authenticated principal, any role.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List my active sessions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/internal_api.meSessionResponse"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Available to any authenticated principal, any role. Never ends the\nsession making this very request.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Log out my other sessions",
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/sessions/{session_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Available to any authenticated principal, any role. 403s for the\ncaller's own current session — use the ordinary sign-out flow for that.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Log out one of my other sessions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "session_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden: can't log out your own current session here",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/tokens": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Available to any authenticated principal, any role — never any other\nuser's tokens, regardless of what the caller's role would otherwise let\nthem see via GET /tenants/{tenant_id}/tokens.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List my personal API tokens",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.Token"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Available to any authenticated principal, any role — always attributed\nto the caller and scoped to their own current role, matching the\nreal CreateToken signature. See createTokenHandler for the tenant-wide,\nadmin-only equivalent.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Create a personal API token",
+                "parameters": [
+                    {
+                        "description": "Token name",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.createMyTokenRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.Token"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: missing name",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/tokens/{token_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Available to any authenticated principal, any role — 404s for a\ntoken_id that isn't one of the caller's own.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Revoke one of my personal API tokens",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Token ID",
+                        "name": "token_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/organizations": {
             "get": {
                 "security": [
@@ -366,6 +629,50 @@
                 }
             }
         },
+        "/api/v1/organizations/{org_id}/billing/subscription": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires OrgRoleOwner on org_id (licensed) or org membership (OSS default), plus billing:read. An organization with no subscription at all reports plan_id \"\" — the console's own synthetic Free tier.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Get the organization's current subscription",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/saas.subscriptionResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/organizations/{org_id}/entitlements": {
             "get": {
                 "security": [
@@ -555,7 +862,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on org_id and FeatureOSVProactiveSync. Stops the hourly delta-sync coordinator from fanning out further work for this ecosystem — already-ingested osv_vulnerabilities/osv_affected_packages rows are left in place, not purged (see the OSV ingestion design §11).",
+                "description": "Requires RoleAdmin on org_id and FeatureOSVProactiveSync. Stops the hourly delta-sync coordinator from fanning out further work for this ecosystem — already-ingested osv_vulnerabilities/osv_affected_packages rows are left in place, not purged.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -954,7 +1261,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on org_id. Creating an organization itself isn't\nself-serve — see the architecture doc's bootstrap section.",
+                "description": "Requires RoleAdmin on org_id. Creating an organization itself isn't\nself-serve.",
                 "tags": [
                     "admin"
                 ],
@@ -1012,7 +1319,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on org_id. Returns every tenant of org_id where the\ncaller's own email has an account — the set they can re-scope their\nsession into via POST /tenants/{tenant_id}/sessions.",
+                "description": "Returns every tenant of org_id (any organization, not only the caller's\ncurrent one) where the caller's own email has an account — the set they\ncan re-scope their session into via POST /tenants/{tenant_id}/sessions.",
                 "tags": [
                     "admin"
                 ],
@@ -1340,6 +1647,175 @@
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
                         }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/apt-upstreams": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleReadOnly on tenant_id.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List apt upstreams",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_aptupstream.Upstream"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Create an apt upstream",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Apt upstream",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.createAptUpstreamRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_aptupstream.Upstream"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: slug already in use for this tenant",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: bad name/slug/upstream_base",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/apt-upstreams/{upstream_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Delete an apt upstream",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Apt upstream ID",
+                        "name": "upstream_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
                     },
                     "500": {
                         "description": "internal_error",
@@ -1868,6 +2344,145 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/artifacts/provenance": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleReadOnly on tenant_id. Most recent first, optionally narrowed by ecosystem/name.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "List a tenant's recorded provenance statements",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by ecosystem",
+                        "name": "ecosystem",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by package/repo name",
+                        "name": "name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Pagination cursor from a previous response",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/enterprise_provenance.statementResponse"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. scheme selects which verification mechanism handles evidence -- \"sigstore_bundle\" (a raw Sigstore Bundle JSON, base64-encoded) is the only implemented scheme today. A bundle that fails cryptographic verification, or whose subject digest doesn't match the request's digest, is still recorded (status \"failed\") -- visible via GET, not just a bare error -- so a security team can see a bad attestation was attempted, not just that the request failed.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Submit a build-provenance bundle for verification",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Evidence to verify",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_provenance.ingestRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_provenance.statementResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: missing fields, unknown scheme, or unparseable evidence",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: evidence parsed but failed verification",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/artifacts/versions": {
             "get": {
                 "security": [
@@ -2085,6 +2700,49 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/bucket/test-connection": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleReadOnly on tenant_id. Performs a real AssumeRole + a cheap S3\ncall against the tenant's already-saved bucket config — never client-supplied\nvalues. A connectivity failure is reported as ok:false with a reason, not an\nHTTP error status.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Test the tenant's configured S3 bucket",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.bucketTestConnectionResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: no bucket configured, or this deployment has no bucket-testing capability configured",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/credentials": {
             "get": {
                 "security": [
@@ -2249,6 +2907,56 @@
                         "description": "internal_error",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/go-modules": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry licensed for the organization. Multipart form: \"module\" (the module path, unescaped — e.g. \"example.com/acme/foo\"), \"version\" (e.g. \"v1.0.0\"), \"zip\" (the module source zip, matching golang.org/x/mod/zip's own \"\u003cmodule\u003e@\u003cversion\u003e/\" layout requirement).",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Upload a tenant's own Go module",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "{ok: true}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid module/version/zip",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: version already published",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     }
                 }
@@ -2596,6 +3304,223 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/invites": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleReadOnly on tenant_id. Live (unconsumed) invites only — an\naccepted invite stops appearing here once internal/githubauth's provision()\nconsumes it.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List pending GitHub invites",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Invite"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id. Pre-authorizes github_login (case-insensitive)\nfor this tenant under role — internal/githubauth's provision() consumes it on\nthat login's first \"Sign in with GitHub\", instead of the ordinary onboarding/\nsignup-disabled paths. Expires after tenancy.DefaultInviteExpiry if never accepted.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Invite a GitHub login",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "GitHub login + role",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.createInviteRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Invite"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: this tenant already has a live pending invite for this login",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: missing github_login, or bad role",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/invites/{invite_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Revoke a pending GitHub invite",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Invite ID",
+                        "name": "invite_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "404": {
+                        "description": "not_found: invite_id not found, or not in this tenant",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/maven-packages/{group_id}/{artifact_id}/{version}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry licensed for the organization — mvn deploy's own wire protocol has no delete, so this is the only way to remove a published version.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Delete a tenant's own deployed Maven artifact version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Maven groupId",
+                        "name": "group_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Maven artifactId",
+                        "name": "artifact_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version to delete",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/oci-images/chart-metadata": {
             "get": {
                 "security": [
@@ -2887,6 +3812,67 @@
                         "description": "internal_error",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/pypi-packages/{name}/{version}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry licensed for the organization — twine upload's own wire protocol has no delete, so this is the only way to remove an uploaded release.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Delete a tenant's own uploaded PyPI release",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "PyPI project name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version to delete",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     }
                 }
@@ -3530,7 +4516,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Session-authenticated only (no bearer token). Mints a new session scoped\nto tenant_id, provided it's in the caller's own organization and a\ntenancy.User with the caller's own email exists there, then revokes the\nsession this request was authenticated with.",
+                "description": "Session-authenticated only (no bearer token). Mints a new session scoped\nto tenant_id, provided a tenancy.User with the caller's own email exists\nthere — regardless of which organization tenant_id belongs to — then\nrevokes the session this request was authenticated with.",
                 "tags": [
                     "admin"
                 ],
@@ -3570,7 +4556,7 @@
                         }
                     },
                     "404": {
-                        "description": "not_found: tenant_id doesn't exist, or belongs to a different organization",
+                        "description": "not_found: tenant_id doesn't exist",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
                         }
@@ -3664,6 +4650,56 @@
                         "description": "internal_error",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/terraform-modules": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry licensed for the organization. Multipart form: \"namespace\", \"name\", \"system\" (target provider, e.g. \"aws\"), \"version\", \"archive\" (the module source tarball).",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Upload a tenant's own Terraform module",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "{ok: true}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: missing/invalid fields",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: version already published",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     }
                 }
@@ -4504,6 +5540,59 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/users/{user_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on tenant_id. Permanently deletes the user, not just\ntheir role — see tenancy.Store.DeleteUser's doc. A caller can't remove\nthemselves this way — same self-action guard as everywhere else a\nprincipal could otherwise lock themselves out.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Remove a tenant user",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden: can't remove your own account",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/users/{user_id}/role": {
             "put": {
                 "security": [
@@ -4617,6 +5706,177 @@
                         "description": "internal_error",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/apt/{path}": {
+            "get": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "path is \"{upstream_slug}/{rest}\", where rest is an ordinary apt\nrepository-relative path (dists/... or pool/...) — see\nhttps://wiki.debian.org/DebianRepository/Format. Release/InRelease/\nRelease.gpg and the logical Packages[.gz|.xz] path are live-proxied,\nmutable, and never cached; pool/ files and by-hash/ index files are\ncache-through, immutable once published.",
+                "tags": [
+                    "apt"
+                ],
+                "summary": "apt repository protocol",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "{upstream_slug}/{apt repository-relative path}",
+                        "name": "path",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Release/Packages bytes, or the requested .deb",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid apt path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown apt upstream, or unrecognized route",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "upstream unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/cargo/api/v1/crates/new": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "\u003cu32 LE metadata length\u003e\u003cmetadata JSON\u003e\u003cu32 LE .crate length\u003e\u003c.crate bytes\u003e.",
+                "tags": [
+                    "cargo"
+                ],
+                "summary": "cargo publish",
+                "responses": {
+                    "200": {
+                        "description": "{warnings: {...}}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "{errors: [{detail}]}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "{errors: [{detail}]} — not licensed",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "409": {
+                        "description": "{errors: [{detail}]} — version already published",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
+        "/cargo/api/v1/crates/{crate}/owners": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "cargo"
+                ],
+                "summary": "cargo owner --list",
+                "responses": {
+                    "200": {
+                        "description": "{users: [{id, login, name}]}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "cargo"
+                ],
+                "summary": "cargo owner --add / --remove",
+                "responses": {
+                    "200": {
+                        "description": "{ok: true, msg}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
+        "/cargo/api/v1/crates/{crate}/{version}/unyank": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "cargo"
+                ],
+                "summary": "cargo unyank",
+                "responses": {
+                    "200": {
+                        "description": "{ok: true}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
+        "/cargo/api/v1/crates/{crate}/{version}/yank": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "cargo"
+                ],
+                "summary": "cargo yank",
+                "responses": {
+                    "200": {
+                        "description": "{ok: true}",
+                        "schema": {
+                            "type": "object"
                         }
                     }
                 }
@@ -4829,6 +6089,53 @@
                     },
                     "502": {
                         "description": "upstream unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "PUT of one Maven 2 layout path. A checksum sidecar (.sha1/.md5/...) is\naccepted and discarded — kurra always serves its own, server-computed\nfrom the real content. A real content path already deployed is rejected\n(409) — Maven artifacts are immutable per-path once deployed.",
+                "tags": [
+                    "maven"
+                ],
+                "summary": "mvn deploy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Maven 2 repository layout path",
+                        "name": "path",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "deployed",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid maven path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "not licensed",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "409": {
+                        "description": "already deployed",
                         "schema": {
                             "type": "string"
                         }
@@ -5123,6 +6430,95 @@
                 }
             }
         },
+        "/nuget/v3/push": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Multipart PUT with the .nupkg under the \"package\" field. The package\nid/version are read from the .nupkg's own embedded .nuspec, never a\nseparate client-declared value.",
+                "tags": [
+                    "nuget"
+                ],
+                "summary": "nuget push",
+                "responses": {
+                    "201": {
+                        "description": "pushed",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid package",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "not licensed",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "409": {
+                        "description": "version already pushed",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/nuget/v3/push/{id}/{version}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "nuget"
+                ],
+                "summary": "nuget delete",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Package ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version to delete",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "deleted",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "not licensed",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "not found",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/oauth/github/callback": {
             "get": {
                 "description": "Exchanges the authorization code, fetches the account's identity from\nthe GitHub API, provisions/resolves the kurra user for it, and signs in.",
@@ -5183,6 +6579,268 @@
                 "responses": {
                     "302": {
                         "description": "redirect to github.com/login/oauth/authorize"
+                    }
+                }
+            }
+        },
+        "/oauth/github/onboarding": {
+            "get": {
+                "description": "Decodes an onboarding token (minted by the GitHub OAuth callback for a\nbrand-new identity, or by POST .../select-organization/new-organization\nfor an existing one) without consuming it, so the create-organization\nscreen can show who's signing in before any form submission.",
+                "tags": [
+                    "oauth"
+                ],
+                "summary": "Onboarding identity lookup",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Signed onboarding token from the redirect",
+                        "name": "token",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "avatar_url": {
+                                    "type": "string"
+                                },
+                                "has_existing_membership": {
+                                    "type": "boolean"
+                                },
+                                "login": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: missing/invalid/expired token",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Consumes a single-use onboarding token and creates a new organization +\ntenant with the given names (a brand-new admin User + Identity too,\nunless the token represents an existing identity adding an additional\norganization), then signs the browser in exactly like the ordinary\nGitHub OAuth callback does.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "oauth"
+                ],
+                "summary": "Complete onboarding",
+                "parameters": [
+                    {
+                        "description": "token plus the operator-typed names",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.completeOnboardingBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "ok": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid request body",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: missing/invalid token, org_name, or tenant_name",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/oauth/github/select-organization": {
+            "get": {
+                "description": "Decodes a select-organization token without consuming it, and lists every\norganization this identity currently has a live membership in — queried\nfresh, not trusted from the token, since membership can change between\nthe original callback and this read.",
+                "tags": [
+                    "oauth"
+                ],
+                "summary": "Select-organization identity + choices",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Signed select-organization token from the redirect",
+                        "name": "token",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "avatar_url": {
+                                    "type": "string"
+                                },
+                                "login": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "organizations": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/internal_api.organizationChoice"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: missing/invalid/expired token",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Consumes a single-use select-organization token and signs into a tenant\nthe identity has verified membership in within organization_id.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "oauth"
+                ],
+                "summary": "Complete select-organization",
+                "parameters": [
+                    {
+                        "description": "token plus the chosen organization",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.completeSelectOrganizationBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "ok": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid request body",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: no membership in organization_id",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid/expired/already-used token",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/oauth/github/select-organization/new-organization": {
+            "post": {
+                "description": "Consumes a select-organization token and mints a fresh onboarding token\n(with the identity's existing user_id attached) so the client can reuse\nthe same onboarding screen to add an additional organization.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "oauth"
+                ],
+                "summary": "Switch to create-a-new-organization",
+                "parameters": [
+                    {
+                        "description": "the select-organization token",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.selectOrganizationNewOrgBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "onboarding_token": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid/expired/already-used token",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
                     }
                 }
             }
@@ -5416,6 +7074,46 @@
                     },
                     "502": {
                         "description": "upstream unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/pypi/legacy/": {
+            "post": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "multipart/form-data per Warehouse's legacy upload API (PEP\ninstructions: https://warehouse.pypa.io/api-reference/legacy.html).\nname/version are read from the form's own \"name\"/\"version\" fields.",
+                "tags": [
+                    "pypi"
+                ],
+                "summary": "twine upload",
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid upload payload",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "not licensed",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "409": {
+                        "description": "file already uploaded",
                         "schema": {
                             "type": "string"
                         }
@@ -6363,6 +8061,91 @@
                 }
             }
         },
+        "enterprise_provenance.builderResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "run_invocation_uri": {
+                    "type": "string"
+                },
+                "source_ref": {
+                    "type": "string"
+                },
+                "source_repository": {
+                    "type": "string"
+                },
+                "workflow_ref": {
+                    "type": "string"
+                }
+            }
+        },
+        "enterprise_provenance.ingestRequest": {
+            "type": "object",
+            "properties": {
+                "digest": {
+                    "type": "string"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "evidence": {
+                    "description": "base64, format depends on Scheme",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "scheme": {
+                    "type": "string"
+                }
+            }
+        },
+        "enterprise_provenance.statementResponse": {
+            "type": "object",
+            "properties": {
+                "builder": {
+                    "$ref": "#/definitions/enterprise_provenance.builderResponse"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "digest": {
+                    "type": "string"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "predicate_type": {
+                    "type": "string"
+                },
+                "scheme": {
+                    "type": "string"
+                },
+                "signing_key_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "trust_root": {
+                    "type": "string"
+                },
+                "verified_at": {
+                    "type": "string"
+                }
+            }
+        },
         "enterprise_sbom.downloadResponse": {
             "type": "object",
             "properties": {
@@ -6585,10 +8368,39 @@
                 }
             }
         },
+        "github_com_kurra-dev_kurra_internal_aptupstream.Upstream": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "slug": {
+                    "description": "Slug is the URL path segment identifying this upstream within its\ntenant's own apt routes: GET /apt/{slug}/dists/... . Unique per\ntenant, not global.",
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "upstream_base": {
+                    "description": "UpstreamBase is the real repository's base URL, e.g.\n\"https://deb.debian.org/debian\" — dists/ and pool/ are resolved\nrelative to this, same as internal/registry/maven's Upstream field.",
+                    "type": "string"
+                }
+            }
+        },
         "github_com_kurra-dev_kurra_internal_auth.Token": {
             "type": "object",
             "properties": {
                 "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "description": "CreatedBy is the attributed tenancy.User.ID — empty for a token\nwith no attributed user (e.g. the bootstrap admin token, minted\noutside CreateToken). The web console resolves this to a display\nname/email itself (it already has the tenant's user list in hand\nfor the \"attribute to\" picker) rather than this package reaching\ninto tenancy.Store just to resolve one string.",
                     "type": "string"
                 },
                 "id": {
@@ -6673,6 +8485,36 @@
                     "type": "string"
                 },
                 "key": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_kurra-dev_kurra_internal_tenancy.Invite": {
+            "type": "object",
+            "properties": {
+                "consumed_at": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "github_login": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "invited_by": {
+                    "description": "user id; \"\" if the inviter was later deleted",
+                    "type": "string"
+                },
+                "role": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Role"
+                },
+                "tenant_id": {
                     "type": "string"
                 }
             }
@@ -6981,16 +8823,52 @@
                 }
             }
         },
+        "internal_api.attestationKind": {
+            "type": "string",
+            "enum": [
+                "not_available",
+                "terraform_gpg_signature",
+                "slsa_provenance"
+            ],
+            "x-enum-comments": {
+                "attestationKindSLSAProvenance": "tenant-supplied Sigstore bundle for a self-produced artifact",
+                "attestationKindTerraformGPGSig": "upstream-proxied provider, pinned HashiCorp key"
+            },
+            "x-enum-varnames": [
+                "attestationKindNotAvailable",
+                "attestationKindTerraformGPGSig",
+                "attestationKindSLSAProvenance"
+            ]
+        },
         "internal_api.attestationStatus": {
             "type": "object",
             "properties": {
+                "kind": {
+                    "$ref": "#/definitions/internal_api.attestationKind"
+                },
                 "reason": {
                     "type": "string"
                 },
                 "signing_key": {
-                    "$ref": "#/definitions/internal_api.signingKey"
+                    "description": "terraform_gpg_signature only",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_api.signingKey"
+                        }
+                    ]
+                },
+                "slsa": {
+                    "description": "slsa_provenance only",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_api.slsaProvenanceDetail"
+                        }
+                    ]
                 },
                 "status": {
+                    "type": "string"
+                },
+                "verified_at": {
                     "type": "string"
                 }
             }
@@ -7027,6 +8905,17 @@
                 }
             }
         },
+        "internal_api.bucketTestConnectionResponse": {
+            "type": "object",
+            "properties": {
+                "ok": {
+                    "type": "boolean"
+                },
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_api.checksums": {
             "type": "object",
             "properties": {
@@ -7037,6 +8926,46 @@
                     "type": "string"
                 },
                 "sri": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.completeOnboardingBody": {
+            "type": "object",
+            "properties": {
+                "org_name": {
+                    "type": "string"
+                },
+                "tenant_name": {
+                    "type": "string"
+                },
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.completeSelectOrganizationBody": {
+            "type": "object",
+            "properties": {
+                "organization_id": {
+                    "type": "string"
+                },
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.createAptUpstreamRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "slug": {
+                    "description": "Slug is the URL path segment identifying this upstream:\nGET /apt/{slug}/... . Unique per tenant, not global — see\ninternal/aptupstream.",
+                    "type": "string"
+                },
+                "upstream_base": {
                     "type": "string"
                 }
             }
@@ -7055,10 +8984,29 @@
                     "type": "string"
                 },
                 "upstream_id": {
-                    "description": "UpstreamID scopes this credential to one tenant-configured OCI\nupstream (see POST .../upstreams) — required for \"docker\"/\"helm\",\nmust be empty for every other ecosystem, which has one fixed\nupstream per tenant.",
+                    "description": "UpstreamID scopes this credential to one tenant-configured\nupstream — an internal/upstream row (see POST .../upstreams) for\n\"docker\"/\"helm\", or an internal/aptupstream row (see\nPOST .../apt-upstreams) for \"apt\" — required for those three\n(see isMultiUpstreamEcosystem), must be empty for every other\necosystem, which has one fixed upstream per tenant.",
                     "type": "string"
                 },
                 "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.createInviteRequest": {
+            "type": "object",
+            "properties": {
+                "github_login": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.createMyTokenRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
                     "type": "string"
                 }
             }
@@ -7147,6 +9095,9 @@
                 "sbom": {
                     "type": "boolean"
                 },
+                "slsa_provenance": {
+                    "type": "boolean"
+                },
                 "sso": {
                     "type": "boolean"
                 },
@@ -7216,6 +9167,29 @@
                     "$ref": "#/definitions/internal_api.meTenant"
                 },
                 "user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.meSessionResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "is_current": {
+                    "type": "boolean"
+                },
+                "last_seen_at": {
+                    "type": "string"
+                },
+                "user_agent": {
                     "type": "string"
                 }
             }
@@ -7351,6 +9325,23 @@
                 }
             }
         },
+        "internal_api.organizationChoice": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "tenant_count": {
+                    "type": "integer"
+                }
+            }
+        },
         "internal_api.packageSummary": {
             "type": "object",
             "properties": {
@@ -7461,6 +9452,14 @@
                 }
             }
         },
+        "internal_api.selectOrganizationNewOrgBody": {
+            "type": "object",
+            "properties": {
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_api.sessionResponse": {
             "type": "object",
             "properties": {
@@ -7500,6 +9499,32 @@
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.slsaProvenanceDetail": {
+            "type": "object",
+            "properties": {
+                "builder_id": {
+                    "type": "string"
+                },
+                "predicate_type": {
+                    "type": "string"
+                },
+                "run_invocation_uri": {
+                    "type": "string"
+                },
+                "source_ref": {
+                    "type": "string"
+                },
+                "source_repository": {
+                    "type": "string"
+                },
+                "trust_root": {
+                    "type": "string"
+                },
+                "workflow_ref": {
                     "type": "string"
                 }
             }
@@ -7600,6 +9625,9 @@
         "saas.planResponse": {
             "type": "object",
             "properties": {
+                "display_price": {
+                    "type": "string"
+                },
                 "features": {
                     "type": "array",
                     "items": {
@@ -7616,6 +9644,29 @@
                     "type": "string"
                 },
                 "price_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "saas.subscriptionResponse": {
+            "type": "object",
+            "properties": {
+                "features": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "max_tenants": {
+                    "type": "integer"
+                },
+                "max_upstreams": {
+                    "type": "integer"
+                },
+                "plan_id": {
+                    "type": "string"
+                },
+                "status": {
                     "type": "string"
                 }
             }

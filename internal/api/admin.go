@@ -646,7 +646,7 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Create a tenant
 // @Description	Requires RoleAdmin on org_id. Creating an organization itself isn't
-// @Description	self-serve — see the architecture doc's bootstrap section.
+// @Description	self-serve.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			org_id	path	string					true	"Organization ID"
