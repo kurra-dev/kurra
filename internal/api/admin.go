@@ -364,6 +364,69 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// removeTenantUserHandler permanently deletes a user from tenant_id —
+// "Remove" on the web console's Users screen. A User row is scoped to
+// exactly one tenant (tenancy.Store.DeleteUser's doc), so this is a
+// real delete, not a membership downgrade: their Membership row goes
+// with it via the database's own cascade, and any API token they
+// created is kept with created_by cleared, not deleted. Doesn't revoke
+// their active sessions in this tenant; pair with DELETE
+// .../users/{user_id}/sessions first for a leaked-credential concern.
+//
+// @Summary		Remove a tenant user
+// @Description	Requires RoleAdmin on tenant_id. Permanently deletes the user, not just
+// @Description	their role — see tenancy.Store.DeleteUser's doc. A caller can't remove
+// @Description	themselves this way — same self-action guard as everywhere else a
+// @Description	principal could otherwise lock themselves out.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			user_id		path	string	true	"User ID"
+// @Success		204	"no body"
+// @Failure		403	{object}	APIError	"forbidden: can't remove your own account"
+// @Failure		404	{object}	APIError	"not_found"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/users/{user_id} [delete]
+func removeTenantUserHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+
+		userID := c.Param("user_id")
+		if userID == PrincipalFrom(c).UserID {
+			WriteError(c, http.StatusForbidden, CodeForbidden, "can't remove your own account")
+			return
+		}
+
+		user, err := deps.Tenancy.GetUser(c.Request.Context(), userID)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "user lookup")
+			return
+		}
+		if user.TenantID != tenantID {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
+			return
+		}
+
+		err = deps.Tenancy.DeleteUser(c.Request.Context(), userID)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "remove user")
+			return
+		}
+		c.AbortWithStatus(http.StatusNoContent)
+	}
+}
+
 // revokeTokenHandler revokes an existing API token.
 //
 // @Summary		Revoke an API token

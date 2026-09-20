@@ -258,6 +258,17 @@ type Store interface {
 	// upserts rather than erroring on a duplicate key.
 	AddMembership(ctx context.Context, userID, tenantID string, role Role) (Membership, error)
 	GetMembership(ctx context.Context, userID, tenantID string) (Membership, error)
+	// DeleteUser permanently deletes id's User row — "Remove" on the web
+	// console's Users screen (internal/api's removeTenantUserHandler).
+	// A User row is scoped to exactly one tenant (users.tenant_id is
+	// NOT NULL — the same person having access to a different tenant is
+	// a separate User row sharing their email, see GetUserByEmail's
+	// doc), so this is a real delete, not a soft one: their Membership
+	// row (if any) goes with it via the database's own ON DELETE
+	// CASCADE, and any API token they created keeps existing with
+	// created_by set to NULL (ON DELETE SET NULL) rather than being
+	// deleted. Returns ErrNotFound if id doesn't exist.
+	DeleteUser(ctx context.Context, id string) error
 }
 
 // NpmUpstreamSettingsKey is the EffectiveSettings key a tenant's own

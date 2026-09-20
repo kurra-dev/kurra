@@ -136,6 +136,7 @@ func (fakeTenancy) AddMembership(ctx context.Context, userID, tenantID string, r
 func (fakeTenancy) GetMembership(ctx context.Context, userID, tenantID string) (tenancy.Membership, error) {
 	return tenancy.Membership{}, nil
 }
+func (fakeTenancy) DeleteUser(ctx context.Context, id string) error { return nil }
 func (fakeTenancy) UpdateTenant(ctx context.Context, id, name string) (tenancy.Tenant, error) {
 	return tenancy.Tenant{}, nil
 }

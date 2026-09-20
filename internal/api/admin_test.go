@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -226,6 +227,13 @@ func (f *fakeAdminTenancyStore) AddMembership(ctx context.Context, userID, tenan
 }
 func (f *fakeAdminTenancyStore) GetMembership(ctx context.Context, userID, tenantID string) (tenancy.Membership, error) {
 	return tenancy.Membership{}, nil
+}
+func (f *fakeAdminTenancyStore) DeleteUser(ctx context.Context, id string) error {
+	if _, ok := f.users[id]; !ok {
+		return tenancy.ErrNotFound
+	}
+	delete(f.users, id)
+	return nil
 }
 
 func newListOrgTenantsRequest(orgID string) (*gin.Context, *httptest.ResponseRecorder) {
@@ -668,6 +676,66 @@ func TestPutTenantUserRoleHandler(t *testing.T) {
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
 
 		putTenantUserRoleHandler(deps)(c)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestRemoveTenantUserHandler(t *testing.T) {
+	t.Run("removes an existing tenant user's membership", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
+		}}
+		deps := Deps{Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/u1", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+
+		removeTenantUserHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if _, err := tenancyStore.GetUser(context.Background(), "u1"); !errors.Is(err, tenancy.ErrNotFound) {
+			t.Fatalf("expected u1 to be removed, GetUser err = %v", err)
+		}
+	})
+
+	t.Run("403s a caller trying to remove their own membership", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"admin-1": {ID: "admin-1", TenantID: "t1", Email: "me@example.com"},
+		}}
+		deps := Deps{Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/admin-1", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "admin-1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+
+		removeTenantUserHandler(deps)(c)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("404s a user_id with no membership in this tenant", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{}}
+		deps := Deps{Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/ghost", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "ghost"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+
+		removeTenantUserHandler(deps)(c)
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())

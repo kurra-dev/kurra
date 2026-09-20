@@ -598,6 +598,7 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.POST("/users", RequireAdminPermission(rbac.PermissionUsersWrite), createTenantUserHandler(deps))
 	tenants.GET("/users", RequireAdminPermission(rbac.PermissionUsersRead), listTenantUsersHandler(deps))
 	tenants.PUT("/users/:user_id/role", RequireAdminPermission(rbac.PermissionUsersWrite), putTenantUserRoleHandler(deps))
+	tenants.DELETE("/users/:user_id", RequireAdminPermission(rbac.PermissionUsersWrite), removeTenantUserHandler(deps))
 	// Force-logout — see revokeUserSessionsHandler's doc. Only meaningful
 	// (and only registered) once Sessions is configured; nothing to
 	// revoke otherwise.

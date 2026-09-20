@@ -18,6 +18,8 @@ export const mockMe: Me = {
     "org_tenants:read",
     "sbom:retry",
     "tokens:write",
+    "users:write",
+    "sessions:revoke",
   ],
   tenant: {
     id: "t1",

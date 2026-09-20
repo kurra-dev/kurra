@@ -171,6 +171,19 @@ func (s *onboardingTenancyStore) GetMembership(ctx context.Context, userID, tena
 	}
 	return tenancy.Membership{}, tenancy.ErrNotFound
 }
+func (s *onboardingTenancyStore) DeleteUser(ctx context.Context, id string) error {
+	if _, ok := s.users[id]; !ok {
+		return tenancy.ErrNotFound
+	}
+	delete(s.users, id)
+	for i, m := range s.memberships {
+		if m.UserID == id {
+			s.memberships = append(s.memberships[:i], s.memberships[i+1:]...)
+			break
+		}
+	}
+	return nil
+}
 func (s *onboardingTenancyStore) ListTenantsForOrg(ctx context.Context, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
 	return tenancy.TenantPage{}, nil
 }

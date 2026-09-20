@@ -417,4 +417,22 @@ func (s *Store) GetMembership(ctx context.Context, userID, tenantID string) (ten
 	return m, nil
 }
 
+// DeleteUser relies on the users/memberships/api_tokens FK constraints
+// (see the core migration) to do the right thing on the rest of the
+// row's data — no application-level cleanup needed here.
+func (s *Store) DeleteUser(ctx context.Context, id string) error {
+	res, err := s.db.NewDelete().Model((*dbUser)(nil)).Where("id = ?", id).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return tenancy.ErrNotFound
+	}
+	return nil
+}
+
 var _ tenancy.Store = (*Store)(nil)

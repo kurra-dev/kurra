@@ -247,6 +247,19 @@ export const api = {
         "GET",
         `/api/v1/tenants/${tenantID}/users`,
       ).then(unwrap),
+    // Cursor-paginated variant of users() above, for the Users screen's
+    // own list — see tokenPage's doc for why this exists alongside the
+    // single-page version rather than replacing it (tokens.tsx's
+    // "attribute to" picker and rbac.tsx both only need a first page).
+    userPage: (tenantID: string, params: { cursor?: string } = {}) => {
+      const q = new URLSearchParams();
+      if (params.cursor) q.set("cursor", params.cursor);
+      const qs = q.toString();
+      return request<{ data: import("./types").TenantUser[]; meta: ListArtifactsMeta }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/users${qs ? `?${qs}` : ""}`,
+      );
+    },
     createUser: (tenantID: string, email: string) =>
       request<import("./types").TenantUser>(
         "POST",
@@ -267,6 +280,11 @@ export const api = {
         "DELETE",
         `/api/v1/tenants/${tenantID}/users/${userID}/sessions`,
       ),
+    // Permanently deletes userID's account — a User row is scoped to
+    // exactly one tenant, so this is a real delete, not a role/access
+    // downgrade. See removeTenantUserHandler's doc.
+    removeUser: (tenantID: string, userID: string) =>
+      request<void>("DELETE", `/api/v1/tenants/${tenantID}/users/${userID}`),
 
     // Phase 4 custom-role CRUD (enterprise/customroles/routes.go). GET
     // routes work at any license tier — the five system roles plus this
