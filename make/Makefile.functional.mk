@@ -14,7 +14,7 @@
 # `make dev-up-ee` instead — see their own section's comment below.
 
 .PHONY: test-functional
-test-functional: test-functional-npm test-functional-pypi test-functional-nuget test-functional-gomod test-functional-cargo test-functional-maven test-functional-docker test-functional-helm test-functional-terraform ## Run every scripted ecosystem functional test
+test-functional: test-functional-npm test-functional-pypi test-functional-nuget test-functional-gomod test-functional-cargo test-functional-maven test-functional-docker test-functional-helm test-functional-terraform test-functional-apt ## Run every scripted ecosystem functional test
 
 .PHONY: test-functional-npm
 test-functional-npm: ## npm install + cache-hit through kurra (tests/npm)
@@ -51,6 +51,10 @@ test-functional-helm: ## helm pull (OCI) cache-hit through kurra against ghcr.io
 .PHONY: test-functional-terraform
 test-functional-terraform: ## terraform init provider-archive cache-hit through kurra (tests/terraform)
 	./tests/scripts/functional-terraform.sh
+
+.PHONY: test-functional-apt
+test-functional-apt: ## apt (Debian repo format) cache-hit through kurra, plus upstream admin CRUD (tests/apt, curl — see script header)
+	./tests/scripts/functional-apt.sh
 
 # Publish-flow tests — a tenant's own artifacts, kurra as origin rather
 # than a mirror. Enterprise-only (entitlement.FeaturePrivateRegistry):
