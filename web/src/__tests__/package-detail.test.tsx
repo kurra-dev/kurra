@@ -74,7 +74,7 @@ const artifactBody = {
   download_count: 3,
   checksums: { sha256: "sha256hex", sha1: "sha1hex", sri: "sha512-sri" },
   vulnerabilities: { status: "not_available", reason: "no scanner configured" },
-  attestations: { status: "not_available", reason: "no attestation backend configured" },
+  attestations: { kind: "not_available", status: "not_available", reason: "no attestation backend configured" },
   governance: { decision: "allow" },
 };
 
@@ -633,8 +633,10 @@ describe("PackageDetail", () => {
       path: url,
       platform: "linux_amd64",
       attestations: {
+        kind: "terraform_gpg_signature",
         status: "verified",
-        reason: "SHA256SUMS + GPG signature verified against key C874011F0AB405110D0210553436 5D9472D7468F at 2026-09-03T12:00:00Z",
+        reason: "SHA256SUMS + GPG signature verified against key C874011F0AB405110D0210553436 5D9472D7468F",
+        verified_at: "2026-09-03T12:00:00Z",
         signing_key: {
           key_id: "34365D9472D7468F",
           fingerprint: "C874011F0AB405110D02105534365D9472D7468F",
@@ -764,6 +766,116 @@ describe("PackageDetail", () => {
     // One "Download" per verification file, plus the (mocked) Actions
     // menu's own Download button for the currently-selected zip row.
     expect(screen.getAllByRole("button", { name: "Download" }).length).toBe(3);
+  });
+
+  // Regression test: a self-published npm package with a real, verified
+  // SLSA/in-toto build-provenance statement (enterprise/npmpublish's
+  // native `npm publish --provenance` hook, see
+  // the SLSA attestation design) must show as verified in the
+  // TrustLedger's Build provenance row — not the not_available
+  // placeholder GenericSection's own Signature verification card renders
+  // for every other GenericSection-shaped ecosystem (that card is about
+  // a *proxied* artifact's authenticity, a different check — see
+  // provenance-panel.tsx's doc for why this is a separate row, not that
+  // card, for npm-published specifically).
+  it("shows a self-published npm package's verified SLSA provenance in the TrustLedger", async () => {
+    const npmPublishedVersions = {
+      data: [
+        { ...versionsBody.data[0], ecosystem: "npm-published", name: "@acme/widget", version: "1.0.0", path: "widget-1.0.0.tgz" },
+      ],
+      meta: { has_more: false },
+    };
+    const npmPublishedArtifact = {
+      ...artifactBody,
+      ecosystem: "npm-published",
+      name: "@acme/widget",
+      version: "1.0.0",
+      path: "widget-1.0.0.tgz",
+      attestations: {
+        kind: "slsa_provenance",
+        status: "verified",
+        reason: "",
+        verified_at: "2026-09-10T08:00:00Z",
+        slsa: {
+          predicate_type: "https://slsa.dev/provenance/v1",
+          builder_id: "https://token.actions.githubusercontent.com",
+          source_repository: "https://github.com/acme/widget",
+          source_ref: "refs/heads/main",
+          workflow_ref: "https://github.com/acme/widget/.github/workflows/release.yml@refs/heads/main",
+          trust_root: "sigstore_public_good",
+        },
+      },
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: string | URL) => {
+        const u = String(input);
+        const body = u.includes("/entitlements")
+          ? { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true, slsa_provenance: true }
+          : u.includes("/artifacts/versions")
+            ? npmPublishedVersions
+            : npmPublishedArtifact;
+        return Promise.resolve(
+          new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),
+        );
+      }),
+    );
+
+    renderWithProviders(
+      <PackageDetail params={{ ecosystem: "npm-published", name: "@acme/widget" }} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("sha256hex")).toBeInTheDocument();
+    });
+
+    expect(screen.getByText("Build provenance")).toBeInTheDocument();
+    expect(screen.getByText(/Sigstore-verified build from https:\/\/github\.com\/acme\/widget/)).toBeInTheDocument();
+    expect(screen.getByText("verified")).toBeInTheDocument();
+    expect(screen.getByText(/token\.actions\.githubusercontent\.com/)).toBeInTheDocument();
+    expect(screen.queryByText(/Enterprise feature\./)).not.toBeInTheDocument();
+  });
+
+  it("locks the Build provenance row when slsa_provenance isn't entitled", async () => {
+    const npmPublishedVersions = {
+      data: [
+        { ...versionsBody.data[0], ecosystem: "npm-published", name: "@acme/widget", version: "1.0.0", path: "widget-1.0.0.tgz" },
+      ],
+      meta: { has_more: false },
+    };
+    const npmPublishedArtifact = {
+      ...artifactBody,
+      ecosystem: "npm-published",
+      name: "@acme/widget",
+      version: "1.0.0",
+      path: "widget-1.0.0.tgz",
+      attestations: { kind: "not_available", status: "not_available", reason: "no attestation backend configured" },
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: string | URL) => {
+        const u = String(input);
+        const body = u.includes("/entitlements")
+          ? { max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: true, slsa_provenance: false }
+          : u.includes("/artifacts/versions")
+            ? npmPublishedVersions
+            : npmPublishedArtifact;
+        return Promise.resolve(
+          new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),
+        );
+      }),
+    );
+
+    renderWithProviders(
+      <PackageDetail params={{ ecosystem: "npm-published", name: "@acme/widget" }} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Build provenance")).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Enterprise feature\./)).toBeInTheDocument();
   });
 
   // Unit tests for the selection logic itself — deliberately not driven

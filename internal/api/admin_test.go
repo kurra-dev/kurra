@@ -935,4 +935,35 @@ func TestGetEntitlementsHandler(t *testing.T) {
 			t.Fatalf("got %+v, want every other feature still false", got)
 		}
 	})
+
+	// Same regression class as artifact_governance/typosquat_detection
+	// above — without this, package-detail's SLSA provenance TrustLedger
+	// row has nothing to gate its locked/upsell state on.
+	t.Run("reports slsa_provenance when the license grants it", func(t *testing.T) {
+		deps := Deps{Entitlement: &fakeEntitlementChecker{
+			features: map[entitlement.Feature]bool{entitlement.FeatureSLSAProvenance: true},
+		}}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
+		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReadOnly})
+
+		getEntitlementsHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got entitlementsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if !got.SLSAProvenance {
+			t.Fatalf("got %+v, want SLSAProvenance true", got)
+		}
+		if got.SSO || got.AdvancedRBAC || got.SBOM || got.ArtifactGovernance || got.CustomRoles || got.TyposquatDetection {
+			t.Fatalf("got %+v, want every other feature still false", got)
+		}
+	})
 }

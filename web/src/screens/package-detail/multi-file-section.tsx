@@ -7,7 +7,6 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { NotAvailableBanner } from "@/components/not-available-banner";
 import { LocalDateTime } from "@/components/local-time";
 import {
-  renderAttestationReason,
   SigningKeyPanel,
   VerificationFileRow,
   VulnerabilitiesCard,
@@ -119,14 +118,15 @@ export function MultiFileSection({
           {ecosystem === "terraform" && (
             <Card>
               <CardTitle className="mb-3">Signature Verification</CardTitle>
-              {a.attestations.status === "verified" ? (
+              {a.attestations.kind === "terraform_gpg_signature" ? (
                 <>
                   <Alert>
                     <AlertDescription>
                       <div className="flex items-center gap-2">
                         <Badge variant="success">Verified</Badge>
                         <span className="text-text-muted">
-                          {renderAttestationReason(a.attestations.reason)}
+                          {a.attestations.reason} at{" "}
+                          <LocalDateTime iso={a.attestations.verified_at} />
                         </span>
                       </div>
                     </AlertDescription>

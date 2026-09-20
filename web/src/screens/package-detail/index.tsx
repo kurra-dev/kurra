@@ -43,6 +43,7 @@ import { GenericSection } from "./generic-section";
 import { GovernancePanel } from "./governance-panel";
 import { MultiFileSection } from "./multi-file-section";
 import { OCISection } from "./oci-section";
+import { ProvenancePanel } from "./provenance-panel";
 import { ReputationPanel } from "./reputation-panel";
 import { TrustLedger } from "./trust-ledger";
 import { VersionPicker } from "./version-picker";
@@ -363,6 +364,15 @@ export function PackageDetail({
   // fetch in this file.
   const isNpm = params.ecosystem === "npm";
   const advisoryVerdicts = useAdvisoryQuarantineVerdicts(me.tenant.id, isNpm);
+  // The one real backend build-provenance verification has today (see
+  // provenance-panel.tsx's doc) — no other ecosystem's attestations is
+  // ever Kind "slsa_provenance", so gating on ecosystem rather than
+  // switching on Kind alone avoids a permanently "no provenance
+  // attached" row on every ordinary proxied package's page. There's no
+  // dedicated browse UI for self-published npm packages yet (see
+  // the SLSA attestation design's known gap) — this only renders
+  // for a direct link to one today.
+  const isNpmPublished = params.ecosystem === "npm-published";
   const advisoryVerdict = advisoryVerdicts.data?.find(
     (v) => v.name === params.name && v.version === selected?.version,
   );
@@ -779,6 +789,14 @@ export function PackageDetail({
               artifact={a}
               verdict={advisoryVerdict}
               unlocked={entitlements.data?.advisory_quarantine}
+              entitlementsLoading={entitlements.isLoading}
+            />
+          )}
+
+          {isNpmPublished && (
+            <ProvenancePanel
+              attestations={a.attestations}
+              unlocked={entitlements.data?.slsa_provenance}
               entitlementsLoading={entitlements.isLoading}
             />
           )}

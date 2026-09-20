@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
 
@@ -129,53 +128,22 @@ export function Sha256Cell({ query }: { query: FileDetailsQuery }) {
   );
 }
 
-// attestationReasonPattern picks the GPG key fingerprint and verification
-// timestamp out of a "verified" attestations.reason string — matches
-// terraformAttestationStatus's Sprintf exactly (internal/api/
-// terraform_attestation.go): "SHA256SUMS + GPG signature verified against
-// key <fingerprint> at <RFC3339 timestamp>". reason is otherwise
-// free-text/not machine-parsed (see types.ts's VerifiedAttestation doc),
-// so a backend wording change just falls back to the plain string below —
-// this only styles the two dynamic pieces, never blocks on parsing them.
-const attestationReasonPattern = /^(.*\bkey )([0-9A-Fa-f]+)(\s+at\s+)(\S+)$/;
-
-// renderAttestationReason re-renders attestations.reason with the key
-// fingerprint in an inline code block (it's illegible as running prose)
-// and the timestamp through LocalDateTime (local time, UTC on hover) —
-// see attestationReasonPattern's doc for why a plain string still ends up
-// here on a parse miss.
-export function renderAttestationReason(reason: string): ReactNode {
-  const match = attestationReasonPattern.exec(reason);
-  if (!match) return reason;
-  // Every group is mandatory in attestationReasonPattern (no "?"), so a
-  // successful match guarantees all four are set — TS's
-  // noUncheckedIndexedAccess just can't see that through a capture array.
-  const [prefix, key, middle, timestamp] = [match[1]!, match[2]!, match[3]!, match[4]!];
-  return (
-    <>
-      {prefix}
-      <code className="rounded-[var(--radius)] bg-surface-alt px-1 py-0.5 font-mono text-xs">
-        {key}
-      </code>
-      {middle}
-      <LocalDateTime iso={timestamp} />
-    </>
-  );
-}
-
 // AttestationCell renders one multi-file table row's signature-
 // verification status — same per-row lookup as Sha256Cell, since
-// ArtifactSummary never carries it either. "Not verified" covers both a
-// row kurra genuinely hasn't checked (every non-Terraform ecosystem, or
-// a Terraform archive cached before this feature existed) and one still
-// loading its detail — the tooltip (query.data's real reason, once
-// loaded) is what distinguishes them.
+// ArtifactSummary never carries it either. This table only ever shows a
+// Terraform archive (MULTI_FILE_ECOSYSTEMS' only ecosystem with a real
+// per-row check — see AttestationStatus's doc), so the Kind check below
+// is really just future-proofing: a "not verified" row here is always
+// either genuinely unchecked or still loading — the tooltip (query.data's
+// real reason, once loaded) is what distinguishes them. Narrowed on Kind,
+// not a bare status check, so a failed slsa_provenance row elsewhere
+// never renders as "Verified" through this same cell.
 export function AttestationCell({ query }: { query: FileDetailsQuery }) {
   if (query.isLoading) {
     return <span className="text-xs text-text-muted">Loading…</span>;
   }
   const attestations = query.data?.attestations;
-  if (attestations?.status === "verified") {
+  if (attestations?.kind === "terraform_gpg_signature" && attestations.status === "verified") {
     return (
       <span title={attestations.reason}>
         <Badge variant="success">Verified</Badge>

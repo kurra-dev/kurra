@@ -267,6 +267,7 @@ export interface Entitlements {
   osv_proactive_sync: boolean;
   private_registry: boolean;
   distributed_runtime: boolean;
+  slsa_provenance: boolean;
 }
 
 // enterprise/saas.planResponse — one purchasable plan (GET
@@ -439,22 +440,72 @@ export interface SigningKey {
   expires_at?: string;
 }
 
-// api.artifactDetail's "verified" attestations shape — currently only a
-// Terraform provider archive kurra has checked against its SHA256SUMS +
-// GPG signature (internal/registry/terraform's package doc); reason is
-// human-readable text naming the signing key fingerprint and when it was
-// verified, not machine-parsed. signing_key is that same key's public
-// identity, for display alongside the reason text.
-export interface VerifiedAttestation {
+// api.attestationStatus's "not_available" shape — no real verification
+// backend has anything to say for this artifact (every ecosystem kurra
+// hasn't wired one for, or a row cached before this feature existed).
+export interface AttestationNotAvailable {
+  kind: "not_available";
+  status: "not_available";
+  reason: string;
+}
+
+// api.attestationStatus's Terraform shape — a provider archive kurra has
+// checked against its SHA256SUMS + GPG signature (internal/registry/
+// terraform's package doc). Always "verified": a GPG check either finds
+// and verifies the signature or reports not_available, never a "failed"
+// state of its own. reason is human-readable text naming the signing key
+// fingerprint, not machine-parsed (verified_at used to be baked into this
+// same string and regex-scraped back out client-side — now its own real
+// field). signing_key is that same key's public identity, for display
+// alongside the reason text.
+export interface TerraformGPGSignatureAttestation {
+  kind: "terraform_gpg_signature";
   status: "verified";
   reason: string;
+  verified_at: string;
   signing_key?: SigningKey;
 }
 
-// attestations is NotAvailable for every ecosystem kurra has no
-// verification backend for, or once real support like Terraform's above
-// exists.
-export type AttestationStatus = NotAvailable | VerifiedAttestation;
+// api.slsaProvenanceDetail — populated only alongside a "verified"
+// SLSAProvenanceAttestation. Builder/source fields come from the
+// Sigstore bundle's Fulcio certificate + in-toto predicate, never from
+// anything the publisher merely claimed — see
+// the SLSA attestation design.
+export interface SLSAProvenanceDetail {
+  predicate_type: string;
+  builder_id: string;
+  source_repository?: string;
+  source_ref?: string;
+  workflow_ref?: string;
+  run_invocation_uri?: string;
+  trust_root: string;
+}
+
+// api.attestationStatus's SLSA shape — a tenant-supplied Sigstore bundle
+// (from `npm publish --provenance` today, verified inline against the
+// self-published tarball's own digest) for a self-produced artifact,
+// distinct from Terraform's proxied-provider check above. Unlike
+// Terraform, a "failed" attestation is a real, persisted outcome — a bad
+// or tampered bundle someone tried to attach — not just "nothing to
+// show," so reason/verified_at stay meaningful on both statuses; slsa is
+// only ever set once status is "verified".
+export interface SLSAProvenanceAttestation {
+  kind: "slsa_provenance";
+  status: "verified" | "failed";
+  reason: string;
+  verified_at?: string;
+  slsa?: SLSAProvenanceDetail;
+}
+
+// attestations is AttestationNotAvailable for every ecosystem kurra has
+// no verification backend for; otherwise whichever real backend actually
+// produced this result — see attestationStatus's own doc
+// (internal/api/artifacts.go) for why Kind, not a bare status check,
+// is what a caller should switch on.
+export type AttestationStatus =
+  | AttestationNotAvailable
+  | TerraformGPGSignatureAttestation
+  | SLSAProvenanceAttestation;
 
 // api.governanceStatus — mirrors policy.Verdict; "allow" is every
 // artifact's status on an OSS/unlicensed build, since

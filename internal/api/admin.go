@@ -766,6 +766,7 @@ type entitlementsResponse struct {
 	OSVProactiveSync   bool `json:"osv_proactive_sync"`
 	PrivateRegistry    bool `json:"private_registry"`
 	DistributedRuntime bool `json:"distributed_runtime"`
+	SLSAProvenance     bool `json:"slsa_provenance"`
 }
 
 // getEntitlementsHandler returns what organizationID is currently
@@ -869,6 +870,13 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			resp.DistributedRuntime = distributedRuntime
+
+			slsaProvenance, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureSLSAProvenance)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.SLSAProvenance = slsaProvenance
 		}
 		c.JSON(http.StatusOK, resp)
 	}
