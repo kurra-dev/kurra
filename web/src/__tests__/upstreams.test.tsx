@@ -15,6 +15,23 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   };
 });
 
+function jsonResponse(body: unknown) {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+const upstreamFixture = {
+  id: "up1",
+  tenant_id: "t1",
+  name: "Docker Hub",
+  hostname: "mirror.acme.internal",
+  upstream_host: "registry-1.docker.io",
+  ecosystem: "docker",
+  created_at: "2026-08-01T00:00:00Z",
+};
+
 describe("Upstreams", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -67,6 +84,64 @@ describe("Upstreams", () => {
 
     await waitFor(() => {
       expect(screen.getByText("mirror.acme.internal")).toBeInTheDocument();
+    });
+  });
+
+  it("links to Credentials when a mirror upstream has none configured yet", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: string | URL) => {
+        const url = String(input);
+        if (url.endsWith("/upstreams")) {
+          return Promise.resolve(jsonResponse({ data: [upstreamFixture] }));
+        }
+        if (url.endsWith("/credentials")) {
+          return Promise.resolve(jsonResponse({ data: [] }));
+        }
+        return Promise.resolve(jsonResponse({}));
+      }),
+    );
+
+    renderWithProviders(<Upstreams />);
+
+    await waitFor(() => {
+      expect(screen.getByText("None — add one")).toBeInTheDocument();
+    });
+  });
+
+  it("shows the attached credential's scheme when one is configured", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: string | URL) => {
+        const url = String(input);
+        if (url.endsWith("/upstreams")) {
+          return Promise.resolve(jsonResponse({ data: [upstreamFixture] }));
+        }
+        if (url.endsWith("/credentials")) {
+          return Promise.resolve(
+            jsonResponse({
+              data: [
+                {
+                  id: "cred1",
+                  tenant_id: "t1",
+                  ecosystem: "docker",
+                  upstream_id: "up1",
+                  scheme: "basic",
+                  username: "svc-account",
+                  created_at: "2026-08-01T00:00:00Z",
+                },
+              ],
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse({}));
+      }),
+    );
+
+    renderWithProviders(<Upstreams />);
+
+    await waitFor(() => {
+      expect(screen.getByText("basic — svc-account")).toBeInTheDocument();
     });
   });
 });

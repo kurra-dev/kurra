@@ -3,6 +3,7 @@ import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
 import { useUpstreams, useDeleteUpstream } from "@/lib/queries/upstreams";
+import { useCredentials } from "@/lib/queries/credentials";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { ProposedBanner } from "@/components/proposed-banner";
@@ -26,7 +27,18 @@ import {
 export function Upstreams() {
   const { me } = useAuth();
   const upstreams = useUpstreams(me.tenant.id);
+  const credentials = useCredentials(me.tenant.id);
   const deleteUpstream = useDeleteUpstream(me.tenant.id);
+
+  // Matches RegistryOCIMirrors.dc.html's "Credential" column — the
+  // credential.UpstreamID link (see internal/credential.Credential's
+  // doc), not a guess: a mirror upstream with none configured yet
+  // fetches anonymous, same as any other unauthenticated upstream.
+  const credentialByUpstreamID = new Map(
+    (credentials.data ?? [])
+      .filter((c) => c.upstream_id)
+      .map((c) => [c.upstream_id as string, c]),
+  );
 
   return (
     <div>
@@ -72,6 +84,7 @@ export function Upstreams() {
                 <TableHead>Name</TableHead>
                 <TableHead>Hostname</TableHead>
                 <TableHead>Upstream host</TableHead>
+                <TableHead>Credential</TableHead>
                 <TableHead>Health</TableHead>
                 <TableHead>
                   <span className="sr-only">Actions</span>
@@ -79,7 +92,9 @@ export function Upstreams() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {upstreams.data.map((up) => (
+              {upstreams.data.map((up) => {
+                const cred = credentialByUpstreamID.get(up.id);
+                return (
                 <TableRow key={up.id}>
                   <TableCell>
                     <Badge>{up.ecosystem}</Badge>
@@ -90,6 +105,21 @@ export function Upstreams() {
                   </TableCell>
                   <TableCell className="font-mono text-xs text-text-muted">
                     {up.upstream_host}
+                  </TableCell>
+                  <TableCell className="text-text-muted">
+                    {cred ? (
+                      <>
+                        {cred.scheme}
+                        {cred.username ? ` — ${cred.username}` : ""}
+                      </>
+                    ) : (
+                      <Link
+                        to="/credentials"
+                        className="text-accent hover:underline"
+                      >
+                        None — add one
+                      </Link>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline">Not tracked</Badge>
@@ -122,7 +152,8 @@ export function Upstreams() {
                     />
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         </>

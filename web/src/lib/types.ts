@@ -164,6 +164,23 @@ export const CREDENTIALED_ECOSYSTEMS: CredentialedEcosystem[] = [
   "helm",
 ];
 
+// The fixed default upstream host each non-OCI ecosystem's
+// registry.Adapter hardcodes today (internal/registry/<eco>/<eco>.go's
+// defaultUpstream constant) — docker/helm have no fixed default at all,
+// since a mirror upstream is provisioned per hostname instead (see
+// Upstreams.tsx). None of these six are overridable from the web console
+// yet (npm has a real per-tenant override, but it lives in tenant
+// Settings, not here — see internal/tenancy.NpmUpstreamSettingsKey), so
+// this is display-only until that changes.
+export const DEFAULT_UPSTREAM_HOSTS: Partial<Record<CredentialedEcosystem, string>> = {
+  npm: "registry.npmjs.org",
+  pypi: "pypi.org",
+  nuget: "api.nuget.org",
+  go: "proxy.golang.org",
+  cargo: "crates.io",
+  maven: "repo1.maven.org",
+};
+
 export type CredentialScheme = "bearer" | "basic" | "raw";
 
 // credential.Credential

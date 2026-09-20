@@ -11,6 +11,7 @@ import { useUpstreams } from "@/lib/queries/upstreams";
 import { APIError } from "@/lib/api";
 import {
   CREDENTIALED_ECOSYSTEMS,
+  DEFAULT_UPSTREAM_HOSTS,
   type CredentialedEcosystem,
   type CredentialScheme,
 } from "@/lib/types";
@@ -91,8 +92,9 @@ export function Credentials() {
           <TableHeader>
             <TableRow>
               <TableHead>Ecosystem</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>Upstream</TableHead>
               <TableHead>Scheme</TableHead>
-              <TableHead>Attached upstream</TableHead>
               <TableHead>
                 <span className="sr-only">Actions</span>
               </TableHead>
@@ -105,14 +107,21 @@ export function Credentials() {
                   <Badge>{cred.ecosystem}</Badge>
                 </TableCell>
                 <TableCell>
-                  {cred.scheme}
-                  {cred.username ? ` — ${cred.username}` : ""}
+                  <Badge variant="outline">
+                    {cred.upstream_id ? "Mirror" : "Default"}
+                  </Badge>
                 </TableCell>
                 <TableCell className="font-mono text-xs text-text-muted">
                   {cred.upstream_id
                     ? (upstreamByID.get(cred.upstream_id)?.hostname ??
                       cred.upstream_id)
-                    : "—"}
+                    : (DEFAULT_UPSTREAM_HOSTS[
+                        cred.ecosystem as CredentialedEcosystem
+                      ] ?? "—")}
+                </TableCell>
+                <TableCell>
+                  {cred.scheme}
+                  {cred.username ? ` — ${cred.username}` : ""}
                 </TableCell>
                 <TableCell className="text-right">
                   <ConfirmDeleteDialog
@@ -238,7 +247,7 @@ function AddCredentialDialog({
           </Select>
         </div>
 
-        {needsUpstream && (
+        {needsUpstream ? (
           <div className="space-y-1.5">
             <Label htmlFor="cred-upstream">
               Upstream{" "}
@@ -262,7 +271,20 @@ function AddCredentialDialog({
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-xs text-text-muted">
+              {ecosystem} clients resolve the registry from the hostname in
+              the image reference itself — pick which mirror hostname (see
+              Upstreams) this credential authenticates.
+            </p>
           </div>
+        ) : (
+          <p className="text-xs text-text-muted">
+            Applies to {ecosystem}&apos;s default upstream (
+            <span className="font-mono">
+              {DEFAULT_UPSTREAM_HOSTS[ecosystem]}
+            </span>
+            ).
+          </p>
         )}
 
         <div className="space-y-1.5">
