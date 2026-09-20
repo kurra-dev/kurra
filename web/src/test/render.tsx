@@ -14,6 +14,7 @@ export const mockMe: Me = {
   // the full 35-key catalog.
   permissions: [
     "governance:read",
+    "governance:write",
     "org_memberships:write",
     "org_tenants:read",
     "sbom:retry",

@@ -2,7 +2,7 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import { screen, within, waitFor, fireEvent } from "@testing-library/react";
 
 import { Governance } from "@/screens/governance";
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, mockMe } from "@/test/render";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
@@ -29,12 +29,29 @@ const overrides = [
     set_at: "2026-09-01T00:00:00Z",
   },
   {
+    ecosystem: "npm",
+    name: "event-stream",
+    version: "3.3.6",
+    decision: "quarantine",
+    reason: "flagged for review",
+    set_by: "u1",
+    set_at: "2026-09-01T00:00:00Z",
+  },
+  {
     ecosystem: "pypi",
     name: "evil-pkg",
     decision: "block",
     reason: "known malicious",
     set_by: "u2",
     set_at: "2026-08-01T00:00:00Z",
+  },
+  {
+    ecosystem: "npm",
+    name: "osv-flagged-pkg",
+    decision: "block",
+    reason: "GHSA-xxxx-xxxx-xxxx",
+    set_by: "",
+    set_at: "2026-08-15T00:00:00Z",
   },
 ];
 
@@ -102,8 +119,9 @@ describe("Governance", () => {
     await waitFor(() => {
       expect(screen.getByText("left-pad")).toBeInTheDocument();
     });
+    expect(screen.getByText("event-stream")).toBeInTheDocument();
     expect(screen.queryByText("evil-pkg")).not.toBeInTheDocument();
-    expect(screen.getByText("Escalate")).toBeInTheDocument();
+    expect(screen.getAllByText("Escalate")).toHaveLength(2);
   });
 
   it("switches to the Denylisted tab", async () => {
@@ -163,7 +181,8 @@ describe("Governance", () => {
       expect(screen.getByText("left-pad")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByText("Escalate"));
+    const row = screen.getByText("left-pad").closest("tr")!;
+    fireEvent.click(within(row).getByText("Escalate"));
 
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith(
@@ -195,7 +214,8 @@ describe("Governance", () => {
       expect(screen.getByText("left-pad")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Release" }));
+    const row = screen.getByText("left-pad").closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Release" }));
     const dialog = screen.getByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Release" }));
 
@@ -204,5 +224,95 @@ describe("Governance", () => {
         "left-pad released back to allow",
       );
     });
+  });
+
+  it("hides checkboxes and Escalate/Release when the caller lacks governance:write", async () => {
+    stubFetch({
+      max_tenants: 0,
+      max_upstreams: 0,
+      sso: false,
+      advanced_rbac: false,
+      artifact_governance: true,
+    });
+
+    renderWithProviders(<Governance />, {
+      me: {
+        ...mockMe,
+        permissions: mockMe.permissions.filter(
+          (p) => p !== "governance:write",
+        ),
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("left-pad")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByText("Escalate")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Release" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("bulk-releases every selected isolated artifact", async () => {
+    stubFetch({
+      max_tenants: 0,
+      max_upstreams: 0,
+      sso: false,
+      advanced_rbac: false,
+      artifact_governance: true,
+    });
+
+    renderWithProviders(<Governance />);
+    await waitFor(() => {
+      expect(screen.getByText("left-pad")).toBeInTheDocument();
+    });
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Select all isolated artifacts" }),
+    );
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+
+    // The bulk-action bar's Release button is the first in DOM order,
+    // ahead of the per-row ones.
+    fireEvent.click(screen.getAllByRole("button", { name: "Release" })[0]!);
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Release" }));
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith(
+        "Released 2 artifacts back to allow",
+      );
+    });
+  });
+
+  it("shows 'No manual override to clear' for an automated denylist row, with no checkbox", async () => {
+    stubFetch({
+      max_tenants: 0,
+      max_upstreams: 0,
+      sso: false,
+      advanced_rbac: false,
+      artifact_governance: true,
+    });
+
+    renderWithProviders(<Governance />);
+    await waitFor(() => {
+      expect(screen.getByText("left-pad")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: /Denylisted/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText("osv-flagged-pkg")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText("No manual override to clear"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", { name: "Select osv-flagged-pkg" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: "Select evil-pkg" }),
+    ).toBeInTheDocument();
   });
 });
