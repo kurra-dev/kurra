@@ -170,6 +170,7 @@ export function Governance() {
       <PageHeader
         title="Governance"
         subtitle="Artifacts manually isolated or denylisted across this tenant."
+        level="panel"
       />
 
       <EnterprisePanel

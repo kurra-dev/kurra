@@ -44,15 +44,14 @@ describe("AppShell nav", () => {
     vi.unstubAllGlobals();
   });
 
-  it("hides Governance and Security advisories for a principal with neither permission, and points Organization at its one always-visible tab (Usage)", () => {
+  it("hides Compliance for a principal with no governance:read, and points Organization at its one always-visible tab (Usage)", () => {
     stubMatchMedia();
 
     renderWithProviders(<AppShell>content</AppShell>, {
       me: { ...mockMe, permissions: [] },
     });
 
-    expect(screen.queryByText("Governance")).not.toBeInTheDocument();
-    expect(screen.queryByText("Security advisories")).not.toBeInTheDocument();
+    expect(screen.queryByText("Compliance")).not.toBeInTheDocument();
     expect(screen.getByText("Organization").closest("a")).toHaveAttribute(
       "href",
       "/organization/usage",
@@ -72,15 +71,17 @@ describe("AppShell nav", () => {
     );
   });
 
-  it("shows Governance and Security advisories for governance:read alone — covers auditor, which the old role-name check excluded", () => {
+  it("shows Compliance, pointed at Governance, for governance:read alone — covers auditor, which the old role-name check excluded", () => {
     stubMatchMedia();
 
     renderWithProviders(<AppShell>content</AppShell>, {
       me: { ...mockMe, role: "auditor", permissions: ["governance:read"] },
     });
 
-    expect(screen.getByText("Governance")).toBeInTheDocument();
-    expect(screen.getByText("Security advisories")).toBeInTheDocument();
+    expect(screen.getByText("Compliance").closest("a")).toHaveAttribute(
+      "href",
+      "/compliance/governance",
+    );
   });
 
   it("points Organization at Org settings for a custom role bundling org_memberships:write — takes priority over the always-available Tenants/Usage tabs", () => {
@@ -98,16 +99,18 @@ describe("AppShell nav", () => {
       "href",
       "/organization/settings",
     );
-    expect(screen.queryByText("Governance")).not.toBeInTheDocument();
+    expect(screen.queryByText("Compliance")).not.toBeInTheDocument();
   });
 
-  it("shows Governance/Security advisories and points Organization at Org settings for a principal with every permission (e.g. admin)", () => {
+  it("shows Compliance and points Organization at Org settings for a principal with every permission (e.g. admin)", () => {
     stubMatchMedia();
 
     renderWithProviders(<AppShell>content</AppShell>, { me: mockMe });
 
-    expect(screen.getByText("Governance")).toBeInTheDocument();
-    expect(screen.getByText("Security advisories")).toBeInTheDocument();
+    expect(screen.getByText("Compliance").closest("a")).toHaveAttribute(
+      "href",
+      "/compliance/governance",
+    );
     expect(screen.getByText("Organization").closest("a")).toHaveAttribute(
       "href",
       "/organization/settings",

@@ -36,36 +36,30 @@ function storedSidebarCollapsed(): boolean {
 
 // The "Core Flows v3" wireframe's 5-section nav (Search / Registry /
 // Access / Compliance / Organization) — see
-// the wireframe migration tracker. Registry/Access/Organization
-// are now real consolidated tabbed pages (see *-layout.tsx), so each is
-// one flat nav link, matching the wireframe's own flat sidebar — the
-// tabs live inside the page, not as an expandable sidebar list anymore.
-// Compliance isn't consolidated yet (its own tab-merge — Governance +
-// a not-yet-real Policies tab — is a separate, not-yet-started
-// migration step), so it keeps the previous expandable-children
-// treatment for now; NAV_GROUPS below only ever holds groups still in
-// that interim shape. Settings doesn't fit any of the 5 sections and has
-// no wireframe at all yet, so it stays as its own standalone item below
-// the divider. The old Dashboard item that used to sit alongside it has
-// been retired — its stat cards moved into Organization -> Usage, and
-// Search is the landing page now.
+// the wireframe migration tracker. Registry/Access/Compliance/
+// Organization are now all real consolidated tabbed pages (see
+// *-layout.tsx), so each is one flat nav link, matching the wireframe's
+// own flat sidebar — the tabs live inside the page, not as an
+// expandable sidebar list anymore (compliance-layout.tsx is the last of
+// the four — Governance + Security advisories, its two previous
+// expandable-group children, plus a new not-yet-real Policies tab).
+// Compliance is the one flat link that's still conditionally rendered
+// rather than always shown: both of its real tabs require
+// governance:read, so — like the expandable group it replaced — the
+// whole nav item disappears for a caller with neither, rather than
+// linking somewhere that 403s. Settings doesn't fit any of the 5
+// sections and has no wireframe at all yet, so it stays as its own
+// standalone item below the divider. The old Dashboard item that used
+// to sit alongside it has been retired — its stat cards moved into
+// Organization -> Usage, and Search is the landing page now.
 const NAV_LINKS = [
   { to: "/registry/upstreams", label: "Registry", icon: Archive },
   { to: "/access/users", label: "Access", icon: Users },
-] as const;
-
-const NAV_GROUPS = [
   {
+    to: "/compliance/governance",
     label: "Compliance",
     icon: Shield,
-    children: [
-      { to: "/governance", label: "Governance", permission: "governance:read" },
-      {
-        to: "/security",
-        label: "Security advisories",
-        permission: "governance:read",
-      },
-    ],
+    permission: "governance:read",
   },
 ] as const;
 
@@ -222,56 +216,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-label="Main"
         >
           {flatNavLink("/packages", "Search", Search, isCollapsed, () => setNavOpen(false))}
-          {NAV_LINKS.map((item) =>
+          {NAV_LINKS.filter(
+            (item) => !("permission" in item) || me.permissions.includes(item.permission),
+          ).map((item) =>
             flatNavLink(item.to, item.label, item.icon, isCollapsed, () => setNavOpen(false)),
           )}
-
-          {NAV_GROUPS.map((group) => {
-            const visibleChildren = group.children.filter(
-              (c) => !("permission" in c) || me.permissions.includes(c.permission),
-            );
-            if (visibleChildren.length === 0) return null;
-            const Icon = group.icon;
-            if (isCollapsed) {
-              const first = visibleChildren[0]!;
-              return (
-                <Link
-                  key={group.label}
-                  to={first.to}
-                  onClick={() => setNavOpen(false)}
-                  title={group.label}
-                  className="flex w-9 items-center justify-center rounded-[var(--radius)] p-2 text-text-muted hover:bg-surface-alt hover:text-text"
-                  activeProps={{
-                    className:
-                      "flex w-9 items-center justify-center rounded-[var(--radius)] bg-accent-soft p-2 text-text",
-                  }}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              );
-            }
-            return (
-              <div key={group.label} className="mt-2 first:mt-0">
-                <div className="flex items-center gap-2 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-text-muted">
-                  <Icon className="h-3.5 w-3.5 opacity-85" aria-hidden="true" />
-                  {group.label}
-                </div>
-                <div className="flex flex-col gap-1">
-                  {visibleChildren.map((child) => (
-                    <Link
-                      key={child.to}
-                      to={child.to}
-                      onClick={() => setNavOpen(false)}
-                      className={navLinkClass}
-                      activeProps={{ className: navLinkActiveClass }}
-                    >
-                      {child.label}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
 
           {flatNavLink(organizationHref, "Organization", Building2, isCollapsed, () => setNavOpen(false))}
 

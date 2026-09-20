@@ -60,6 +60,7 @@ export function SecurityAdvisories() {
       <PageHeader
         title="Security advisories"
         subtitle="Cached packages with known npm advisories on file, across every version this tenant has pulled."
+        level="panel"
       />
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
