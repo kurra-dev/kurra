@@ -476,8 +476,10 @@ func main() {
 	// Deploying a tenant's own Maven artifacts is likewise an
 	// enterprise-only capability — nil in the OSS build. See
 	// newMavenPublishExtension's _oss.go/_enterprise.go twins and
-	// api.MavenPublishExtension's doc.
-	mavenPublish, extendMavenRoutes := newMavenPublishExtension(database, gateway, usageStore, entitlementChecker)
+	// api.MavenPublishExtension's doc. provenanceIngester threaded through
+	// the same way npmpublish's is, so HandlePut can recognize a real
+	// Maven Central .sigstore.json sibling inline.
+	mavenPublish, extendMavenRoutes := newMavenPublishExtension(database, gateway, usageStore, entitlementChecker, provenanceIngester)
 
 	// Pushing a tenant's own NuGet packages is likewise an
 	// enterprise-only capability — nil in the OSS build. See
@@ -496,8 +498,10 @@ func main() {
 	// Uploading a tenant's own PyPI releases is likewise an
 	// enterprise-only capability — nil in the OSS build. See
 	// newPyPIPublishExtension's _oss.go/_enterprise.go twins and
-	// api.PyPIPublishExtension's doc.
-	pypiPublish, extendPyPIRoutes := newPyPIPublishExtension(database, gateway, usageStore, entitlementChecker)
+	// api.PyPIPublishExtension's doc. provenanceIngester threaded through
+	// the same way npmpublish's is, so HandleUpload can recognize a real
+	// PEP 740 attestations field inline.
+	pypiPublish, extendPyPIRoutes := newPyPIPublishExtension(database, gateway, usageStore, entitlementChecker, provenanceIngester)
 
 	// Uploading a tenant's own Go modules is likewise an enterprise-only
 	// capability — nil in the OSS build. See

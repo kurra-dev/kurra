@@ -42,7 +42,7 @@ const (
 func TestLookupArtifactHandler_SLSAProvenance(t *testing.T) {
 	rec := catalog.Record{
 		Ecosystem: "npm-published", Name: "@acme/widget", Version: "1.0.0", Path: "widget-1.0.0.tgz",
-		SizeBytes: 2048, SHA256: "irrelevant-here-see-sriToSHA512Digest", SRI: sriDigest,
+		SizeBytes: 2048, SHA256: "6d67a2b4e7f14d8b31b8b52648866fa717f45a1eb70e83002f4331d07e953717", SRI: sriDigest,
 	}
 
 	newRequest := func(deps Deps, query string) *httptest.ResponseRecorder {
@@ -131,6 +131,63 @@ func TestLookupArtifactHandler_SLSAProvenance(t *testing.T) {
 			t.Fatalf("Status = %q, want not_available", body.Attestations.Status)
 		}
 	})
+
+	// PyPI/Maven's real evidence carries a sha256 subject digest, not
+	// sha512 like npm — confirmed against a real PyPI attestation and a
+	// real Maven .sigstore.json (see the SLSA attestation design).
+	// This exercises candidateDigests' sha256-direct match, the first
+	// candidate tried, rather than npm's sha512-from-sri fallback above.
+	t.Run("reports a verified SLSA statement keyed by the record's own sha256 (PyPI/Maven-shaped)", func(t *testing.T) {
+		pypiRec := catalog.Record{
+			Ecosystem: "pypi-published", Name: "acme-widget", Version: "1.0.0", Path: "acme_widget-1.0.0-py3-none-any.whl",
+			SizeBytes: 4096, SHA256: "6d67a2b4e7f14d8b31b8b52648866fa717f45a1eb70e83002f4331d07e953717",
+		}
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{
+			"pypi-published/acme-widget/1.0.0/acme_widget-1.0.0-py3-none-any.whl": pypiRec,
+		}}
+		prov := &fakeProvenanceReader{byKey: map[string]ProvenanceStatement{
+			"pypi-published|acme-widget|sha256:6d67a2b4e7f14d8b31b8b52648866fa717f45a1eb70e83002f4331d07e953717": {
+				Status:           "verified",
+				PredicateType:    "https://docs.pypi.org/attestations/publish/v1",
+				BuilderID:        "https://token.actions.githubusercontent.com",
+				SourceRepository: "https://github.com/acme/widget",
+				TrustRoot:        "sigstore_public_good",
+			},
+		}}
+		w := newRequest(Deps{Catalog: reader, Provenance: prov}, "ecosystem=pypi-published&name=acme-widget&version=1.0.0&path=acme_widget-1.0.0-py3-none-any.whl")
+
+		var body artifactDetail
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Attestations.Kind != attestationKindSLSAProvenance || body.Attestations.Status != "verified" {
+			t.Fatalf("Attestations = %+v, want a verified slsa_provenance result", body.Attestations)
+		}
+	})
+}
+
+func TestCandidateDigests(t *testing.T) {
+	t.Run("sha256 first, then sha512-from-sri, in that order", func(t *testing.T) {
+		got := candidateDigests("deadbeef", sriDigest)
+		want := []string{"sha256:deadbeef", hexDigest}
+		if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+			t.Fatalf("candidateDigests = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("sha256 only when sri is absent (PyPI/Maven have no sri today)", func(t *testing.T) {
+		got := candidateDigests("deadbeef", "")
+		if len(got) != 1 || got[0] != "sha256:deadbeef" {
+			t.Fatalf("candidateDigests = %v, want [sha256:deadbeef]", got)
+		}
+	})
+
+	t.Run("empty when neither checksum is available", func(t *testing.T) {
+		got := candidateDigests("", "")
+		if len(got) != 0 {
+			t.Fatalf("candidateDigests = %v, want empty", got)
+		}
+	})
 }
 
 func TestSriToSHA512Digest(t *testing.T) {
@@ -144,7 +201,7 @@ func TestSriToSHA512Digest(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects a sha256-flavored sri — every real provenance backend today is sha512-keyed", func(t *testing.T) {
+	t.Run("rejects a sha256-flavored sri — sri is always sha512-encoded regardless of ecosystem", func(t *testing.T) {
 		_, ok := sriToSHA512Digest("sha256-deadbeef")
 		if ok {
 			t.Error("ok = true, want false for a non-sha512 sri")

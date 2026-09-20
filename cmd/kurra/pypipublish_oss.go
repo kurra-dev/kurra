@@ -16,6 +16,6 @@ import (
 // tenant's own PyPI releases is an enterprise-only capability. See the
 // enterprise-tagged twin of this file and api.PyPIPublishExtension's
 // doc.
-func newPyPIPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker) (api.PyPIPublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+func newPyPIPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, provenanceIngester any) (api.PyPIPublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	return nil, nil
 }

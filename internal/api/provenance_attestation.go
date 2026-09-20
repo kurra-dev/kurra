@@ -48,18 +48,10 @@ type ProvenanceStatement struct {
 // ("sha512-<base64>" — the encoding every populate path in this codebase
 // computes unconditionally, regardless of ecosystem; see
 // cache.Gateway's populate/PopulateFromBytes) into the "sha512:<hex>"
-// form enterprise/npmpublish's provenance ingestion keys its
-// Subject.Digest by. This isn't an arbitrary re-encoding: npm's own real
-// SLSA provenance bundle carries a sha512 subject digest (matching npm's
-// own `integrity` convention, confirmed against a real npm attestation —
-// see the SLSA attestation design), not sha256, so the record's own
-// sha256 field can never match what got verified and stored. Every real
-// provenance backend today happens to be sha512-keyed because sri always
-// is; a future ecosystem whose real evidence carries a sha256 (or other)
-// subject digest would need its own conversion here, not a
-// generalization of this one — see Subject.Digest's own "<algorithm>:
-// <hex>" doc for why the format is deliberately not hardcoded further
-// upstream.
+// form a real evidence bundle's own subject digest sometimes matches —
+// npm's own SLSA provenance bundle carries a sha512 subject digest
+// (matching npm's `integrity` convention, confirmed against a real npm
+// attestation — see the SLSA attestation design), not sha256.
 func sriToSHA512Digest(sri string) (digest string, ok bool) {
 	const prefix = "sha512-"
 	if !strings.HasPrefix(sri, prefix) {
@@ -72,25 +64,53 @@ func sriToSHA512Digest(sri string) (digest string, ok bool) {
 	return "sha512:" + hex.EncodeToString(raw), true
 }
 
+// candidateDigests returns every digest form a real provenance backend
+// might have keyed Subject.Digest by for this record, tried in order —
+// there is no single universal algorithm: npm's real Sigstore bundle
+// subject digest is sha512 (matching npm's own `integrity` field), while
+// PyPI's and Maven's are both sha256 (confirmed against a real PyPI
+// attestation and a real Maven .sigstore.json — see
+// the SLSA attestation design), matching each ecosystem's own native
+// checksum convention rather than one shared choice. Exactly one
+// candidate can ever have a real row for a given record, so trying both
+// in sequence is unambiguous, not a guess.
+func candidateDigests(sha256Hex, sri string) []string {
+	var out []string
+	if sha256Hex != "" {
+		out = append(out, "sha256:"+sha256Hex)
+	}
+	if d, ok := sriToSHA512Digest(sri); ok {
+		out = append(out, d)
+	}
+	return out
+}
+
 // slsaAttestationStatus tries deps.Provenance for ecosystem/name, keyed
-// by the digest sriToSHA512Digest derives from sri, reporting ok=false
-// whenever there's nothing real to show — a nil Provenance (OSS build,
-// or an enterprise build with the feature not yet wired), an sri kurra
-// can't convert (no checksum computed for this record yet — see
-// lookupArtifactHandler), a genuine "never ingested" miss, or a read
-// failure (logged, not surfaced — same posture terraformAttestationStatus's
-// own failure path already uses). Callers fall through to another
-// attestation kind on ok=false, same convention terraformAttestationStatus
-// itself follows.
-func slsaAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosystem, name, sri string) (attestationStatus, bool) {
-	digest, ok := sriToSHA512Digest(sri)
-	if deps.Provenance == nil || !ok {
+// by each of candidateDigests' forms in turn, reporting ok=false whenever
+// there's nothing real to show — a nil Provenance (OSS build, or an
+// enterprise build with the feature not yet wired), no candidate digest
+// at all (no checksum computed for this record yet — see
+// lookupArtifactHandler), a genuine "never ingested" miss on every
+// candidate, or a read failure (logged, not surfaced — same posture
+// terraformAttestationStatus's own failure path already uses). Callers
+// fall through to another attestation kind on ok=false, same convention
+// terraformAttestationStatus itself follows.
+func slsaAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosystem, name, sha256Hex, sri string) (attestationStatus, bool) {
+	if deps.Provenance == nil {
 		return attestationStatus{}, false
 	}
-	stmt, found, err := deps.Provenance.GetStatement(ctx, tenantID, ecosystem, name, digest)
-	if err != nil {
-		slog.WarnContext(ctx, "get provenance statement failed", "ecosystem", ecosystem, "name", name, "err", err)
-		return attestationStatus{}, false
+	var stmt ProvenanceStatement
+	found := false
+	for _, digest := range candidateDigests(sha256Hex, sri) {
+		var err error
+		stmt, found, err = deps.Provenance.GetStatement(ctx, tenantID, ecosystem, name, digest)
+		if err != nil {
+			slog.WarnContext(ctx, "get provenance statement failed", "ecosystem", ecosystem, "name", name, "err", err)
+			return attestationStatus{}, false
+		}
+		if found {
+			break
+		}
 	}
 	if !found {
 		return attestationStatus{}, false
@@ -127,8 +147,8 @@ func slsaAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosystem, 
 // "npm-published"-shaped or "terraform"-shaped, never both), but this
 // dispatcher doesn't assume that — it just tries SLSA, then Terraform, in
 // order, same pattern a third real kind would extend.
-func attestationsForDetail(ctx context.Context, deps Deps, tenantID, ecosystem, name, version, path, sri, platform string) attestationStatus {
-	if status, ok := slsaAttestationStatus(ctx, deps, tenantID, ecosystem, name, sri); ok {
+func attestationsForDetail(ctx context.Context, deps Deps, tenantID, ecosystem, name, version, path, sha256Hex, sri, platform string) attestationStatus {
+	if status, ok := slsaAttestationStatus(ctx, deps, tenantID, ecosystem, name, sha256Hex, sri); ok {
 		return status
 	}
 	return terraformAttestationStatus(ctx, deps, tenantID, ecosystem, name, version, platform)

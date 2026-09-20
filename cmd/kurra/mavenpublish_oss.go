@@ -16,6 +16,6 @@ import (
 // tenant's own Maven artifacts is an enterprise-only capability. See the
 // enterprise-tagged twin of this file and api.MavenPublishExtension's
 // doc.
-func newMavenPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker) (api.MavenPublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+func newMavenPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, provenanceIngester any) (api.MavenPublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	return nil, nil
 }
