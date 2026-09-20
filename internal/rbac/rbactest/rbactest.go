@@ -89,6 +89,7 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionBucketWrite,
 		rbac.PermissionHelmRegistriesChartsWrite,
 		rbac.PermissionGoModulesWrite,
+		rbac.PermissionTerraformModulesWrite,
 	},
 
 	// auditor: read access across compliance-relevant surfaces, including

@@ -23,6 +23,16 @@ var (
 	terraformModulesUpstream   = "https://registry.terraform.io/v1/modules"
 )
 
+// publishedModuleMarkerPrefix is an unexported copy of
+// enterprise/tfmodulepublish.PublishedModuleMarkerPrefix's own value —
+// internal/api can't import an enterprise-tagged package (the OSS build
+// must still compile), and this is small/self-contained enough that
+// duplicating it beats inventing a shared seam just for one constant
+// (same call npm/maven/cargo/pypi's own small helpers already made
+// against their enterprise twins). See terraformModuleArchiveHandler's
+// doc for how this is used.
+const publishedModuleMarkerPrefix = "kurra-published-module:"
+
 // Expected routes (added to internal/api/router.go by whoever integrates
 // this adapter — not this file, see the task's hard constraints):
 //
@@ -35,8 +45,8 @@ var (
 //	GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}  -> terraformProviderArchiveHandler(deps)  (self-authenticates off {enc} — see its doc)
 //	GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{enc}      -> terraformProviderVerificationFileHandler(deps) (self-authenticates off {enc} — same as above)
 //	GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{enc}    -> terraformProviderVerificationFileHandler(deps) (self-authenticates off {enc} — same as above)
-//	GET /terraform/modules/v1/{namespace}/{name}/{system}/versions                      -> withTerraformAuth(terraformModuleVersionsHandler)
-//	GET /terraform/modules/v1/{namespace}/{name}/{system}/{version}/download            -> withTerraformAuth(terraformModuleDownloadMetaHandler)
+//	GET /terraform/modules/v1/{namespace}/{name}/{system}/versions                      -> withTerraformAuth(terraformModuleVersionsHandler(deps))
+//	GET /terraform/modules/v1/{namespace}/{name}/{system}/{version}/download            -> withTerraformAuth(terraformModuleDownloadMetaHandler(deps))
 //	GET /terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}       -> terraformModuleArchiveHandler(deps)    (self-authenticates off {enc} — see its doc)
 //
 // {enc} is an EncodeUpstreamURL-encoded upstream archive URL plus the
@@ -271,10 +281,21 @@ func terraformProviderVerificationFileHandler(deps Deps) gin.HandlerFunc {
 // @Success		200	{object}	object	"Terraform module versions JSON document"
 // @Failure		502	{string}	string	"upstream unavailable"
 // @Router			/terraform/modules/v1/{namespace}/{name}/{system}/versions [get]
-func terraformModuleVersionsHandler(c *gin.Context) {
-	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/versions", terraformModulesUpstream,
-		c.Param("namespace"), c.Param("name"), c.Param("system"))
-	terraformProxyJSON(c, upstreamURL, nil)
+func terraformModuleVersionsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		namespace, name, system := c.Param("namespace"), c.Param("name"), c.Param("system")
+
+		// Try a tenant's own uploaded module first (an enterprise-only
+		// capability — see TerraformModulePublishExtension), falling
+		// through to the mirror only if nothing's been uploaded by this
+		// namespace/name/system.
+		if deps.TerraformModulePublish != nil && deps.TerraformModulePublish.ServeVersions(c, PrincipalFrom(c), namespace, name, system) {
+			return
+		}
+
+		upstreamURL := fmt.Sprintf("%s/%s/%s/%s/versions", terraformModulesUpstream, namespace, name, system)
+		terraformProxyJSON(c, upstreamURL, nil)
+	}
 }
 
 // terraformModuleDownloadMetaHandler live-proxies the module download
@@ -305,38 +326,47 @@ func terraformModuleVersionsHandler(c *gin.Context) {
 // @Success		204	"source in the X-Terraform-Get response header"
 // @Failure		502	{string}	string	"upstream unavailable"
 // @Router			/terraform/modules/v1/{namespace}/{name}/{system}/{version}/download [get]
-func terraformModuleDownloadMetaHandler(c *gin.Context) {
-	namespace, name, system, version := c.Param("namespace"), c.Param("name"), c.Param("system"), c.Param("version")
-	principal := PrincipalFrom(c)
-	upstreamURL := fmt.Sprintf("%s/%s/%s/%s/%s/download", terraformModulesUpstream, namespace, name, system, version)
+func terraformModuleDownloadMetaHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		namespace, name, system, version := c.Param("namespace"), c.Param("name"), c.Param("system"), c.Param("version")
+		principal := PrincipalFrom(c)
 
-	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, upstreamURL, nil)
-	if err != nil {
-		c.String(http.StatusInternalServerError, "bad upstream request")
-		return
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		c.String(http.StatusBadGateway, "upstream unavailable")
-		return
-	}
-	defer func() { _ = resp.Body.Close() }()
+		// Try a tenant's own uploaded module first — see
+		// terraformModuleVersionsHandler's identical fallthrough above.
+		if deps.TerraformModulePublish != nil && deps.TerraformModulePublish.ServeDownloadMeta(c, principal, namespace, name, system, version) {
+			return
+		}
 
-	if resp.StatusCode != http.StatusNoContent {
-		c.AbortWithStatus(resp.StatusCode)
-		_, _ = io.Copy(c.Writer, resp.Body) // best-effort relay of the upstream error body — the client already has the real status code
-		return
-	}
+		upstreamURL := fmt.Sprintf("%s/%s/%s/%s/%s/download", terraformModulesUpstream, namespace, name, system, version)
 
-	source := resp.Header.Get("X-Terraform-Get")
-	if terraformIsCacheableModuleSource(source) {
-		enc := tfregistry.EncodeUpstreamURL(source, principal.TenantID)
-		archivePath := fmt.Sprintf("/terraform/modules/v1/archive/%s/%s/%s/%s/%s",
-			namespace, name, system, version, enc)
-		source = SelfBaseURL(c) + archivePath
+		req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, upstreamURL, nil)
+		if err != nil {
+			c.String(http.StatusInternalServerError, "bad upstream request")
+			return
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			c.String(http.StatusBadGateway, "upstream unavailable")
+			return
+		}
+		defer func() { _ = resp.Body.Close() }()
+
+		if resp.StatusCode != http.StatusNoContent {
+			c.AbortWithStatus(resp.StatusCode)
+			_, _ = io.Copy(c.Writer, resp.Body) // best-effort relay of the upstream error body — the client already has the real status code
+			return
+		}
+
+		source := resp.Header.Get("X-Terraform-Get")
+		if terraformIsCacheableModuleSource(source) {
+			enc := tfregistry.EncodeUpstreamURL(source, principal.TenantID)
+			archivePath := fmt.Sprintf("/terraform/modules/v1/archive/%s/%s/%s/%s/%s",
+				namespace, name, system, version, enc)
+			source = SelfBaseURL(c) + archivePath
+		}
+		c.Header("X-Terraform-Get", source)
+		c.AbortWithStatus(http.StatusNoContent)
 	}
-	c.Header("X-Terraform-Get", source)
-	c.AbortWithStatus(http.StatusNoContent)
 }
 
 // terraformIsCacheableModuleSource reports whether source is a plain
@@ -378,15 +408,36 @@ func terraformIsCacheableModuleSource(source string) bool {
 // @Router			/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc} [get]
 func terraformModuleArchiveHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// {enc} is decoded the same way regardless of mirror-vs-published
+		// origin — real signature verification, real short expiry, same
+		// as every other archive route here. A tenant's own uploaded
+		// module has no upstream URL to sign, so ServeDownloadMeta signs
+		// publishedModuleMarkerPrefix + its own coordinates instead (see
+		// tfmodulepublish's doc) — recognized here by that prefix, before
+		// falling through to the mirror's own upstream-URL fetch. This
+		// still gets the full protection a real signed/expiring/tenant-
+		// bound token gives (see tfregistry.EncodeUpstreamURL's doc): a
+		// forged or expired token is rejected identically either way.
 		upstreamURL, ok := withTerraformArchivePrincipal(c)
 		if !ok {
 			return
 		}
-		allowed, release := checkTenantRateLimit(c, deps, PrincipalFrom(c), writeRateLimited)
+		principal := PrincipalFrom(c)
+		allowed, release := checkTenantRateLimit(c, deps, principal, writeRateLimited)
 		if !allowed {
 			return
 		}
 		defer release()
+
+		if strings.HasPrefix(upstreamURL, publishedModuleMarkerPrefix) && deps.TerraformModulePublish != nil {
+			namespace, name, system, version := c.Param("namespace"), c.Param("name"), c.Param("system"), c.Param("version")
+			if deps.TerraformModulePublish.ServeArchive(c, principal, namespace, name, system, version) {
+				return
+			}
+			c.AbortWithStatus(http.StatusNotFound)
+			return
+		}
+
 		serveArtifact(c, deps, registry.Artifact{
 			Ecosystem: "terraform",
 			Name:      fmt.Sprintf("modules/%s/%s/%s", c.Param("namespace"), c.Param("name"), c.Param("system")),

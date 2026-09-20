@@ -462,7 +462,7 @@ func TestTerraformModuleDownloadMetaHandler_RewritesCacheableSource(t *testing.T
 		{Key: "version", Value: "5.19.0"},
 	}
 	withTestPrincipal(c)
-	terraformModuleDownloadMetaHandler(c)
+	terraformModuleDownloadMetaHandler(Deps{})(c)
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rec.Code)
@@ -507,7 +507,7 @@ func TestTerraformModuleDownloadMetaHandler_PassesThroughNonCacheableSource(t *t
 		{Key: "version", Value: "5.19.0"},
 	}
 	withTestPrincipal(c)
-	terraformModuleDownloadMetaHandler(c)
+	terraformModuleDownloadMetaHandler(Deps{})(c)
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rec.Code)

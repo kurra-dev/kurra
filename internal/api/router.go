@@ -137,6 +137,27 @@ type GoModulePublishExtension interface {
 	ServeContent(c *gin.Context, principal auth.Principal, escapedModule, version, ext string) (served bool)
 }
 
+// TerraformModulePublishExtension optionally serves a tenant's own
+// uploaded Terraform module instead of (or alongside) the
+// registry.terraform.io mirror — see Deps.TerraformModulePublish's doc.
+// Same Group B shape as GoModulePublishExtension: no write method here
+// at all, since the module registry protocol has no public write API to
+// mimic — the write side is a plain /api/v1 admin route registered
+// directly (enterprise/tfmodulepublish.RegisterRoutes, via
+// ExtendRoutes). ServeVersions backs the versions-list route;
+// ServeDownloadMeta backs the download-metadata route's 204 +
+// X-Terraform-Get redirect, pointed at kurra's own archive route using
+// tfmodulepublish.PublishedArchiveSentinel instead of a signed upstream-
+// URL token (there's no upstream URL to sign); ServeArchive backs that
+// archive route once terraformModuleArchiveHandler recognizes the
+// sentinel. All three report false (caller falls through to the mirror)
+// if nothing's been uploaded by that namespace/name/system(/version).
+type TerraformModulePublishExtension interface {
+	ServeVersions(c *gin.Context, principal auth.Principal, namespace, name, system string) (served bool)
+	ServeDownloadMeta(c *gin.Context, principal auth.Principal, namespace, name, system, version string) (served bool)
+	ServeArchive(c *gin.Context, principal auth.Principal, namespace, name, system, version string) (served bool)
+}
+
 // HelmRegistryExtension optionally backs tenant-hosted virtual Helm
 // registries — see Deps.HelmRegistries's doc. CountRegistries backs
 // HostnameQuotaOK's shared hostname-claim quota (an oci_upstreams mirror
@@ -336,6 +357,14 @@ type Deps struct {
 	// capability — see GoModulePublishExtension's doc and
 	// the architecture doc's "Extending kurra" section.
 	GoModulePublish GoModulePublishExtension
+
+	// TerraformModulePublish optionally serves a tenant's own uploaded
+	// Terraform modules. Nil (the default) means every module-registry
+	// request is the registry.terraform.io mirror, and the admin upload
+	// endpoint isn't registered at all. A real implementation is an
+	// enterprise-only capability — see TerraformModulePublishExtension's
+	// doc and the architecture doc's "Extending kurra" section.
+	TerraformModulePublish TerraformModulePublishExtension
 
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
@@ -726,8 +755,8 @@ func NewRouter(deps Deps) http.Handler {
 	providersGroup.GET("/archive/:namespace/:type/:version/signature/:enc", terraformProviderVerificationFileHandler(deps))
 
 	modulesGroup := engine.Group("/terraform/modules/v1")
-	modulesGroup.GET("/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformModuleVersionsHandler)
-	modulesGroup.GET("/:namespace/:name/:system/:version/download", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformModuleDownloadMetaHandler)
+	modulesGroup.GET("/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformModuleVersionsHandler(deps))
+	modulesGroup.GET("/:namespace/:name/:system/:version/download", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformModuleDownloadMetaHandler(deps))
 	// Not withTerraformAuth / TenantRateLimit — see the provider archive
 	// route's comment above; same self-authenticating shape.
 	modulesGroup.GET("/archive/:namespace/:name/:system/:version/:enc", terraformModuleArchiveHandler(deps))

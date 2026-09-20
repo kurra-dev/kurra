@@ -483,6 +483,14 @@ func main() {
 	// write protocol) — see extendGoModuleRoutes.
 	goModulePublish, extendGoModuleRoutes := newGoModulePublishExtension(database, gateway, usageStore, entitlementChecker)
 
+	// Uploading a tenant's own Terraform modules is likewise an
+	// enterprise-only capability — nil in the OSS build. See
+	// newTerraformModulePublishExtension's _oss.go/_enterprise.go twins
+	// and api.TerraformModulePublishExtension's doc. Same admin-API-only
+	// write side as Go modules — the module registry protocol has no
+	// public write protocol either.
+	terraformModulePublish, extendTerraformModuleRoutes := newTerraformModulePublishExtension(database, gateway, usageStore, entitlementChecker)
+
 	// entitlementChecker (what this deployment is actually licensed for)
 	// was already resolved and verified at the very top of main — see the
 	// comment there and the licensing design.
@@ -666,17 +674,18 @@ func main() {
 		// second enterprise-specific interface.
 		Blocklist: gateway.Blocklist,
 
-		HelmRegistries:  helmRegistryExt,
-		NpmPublish:      npmPublish,
-		MavenPublish:    mavenPublish,
-		NuGetPublish:    nugetPublish,
-		CargoPublish:    cargoPublish,
-		PyPIPublish:     pypiPublish,
-		GoModulePublish: goModulePublish,
-		GitHubAuth:      githubAuth,
-		Sessions:        sessionStore,
-		Audit:           auditLogger,
-		DevLoginHandler: devLoginHandler,
+		HelmRegistries:         helmRegistryExt,
+		NpmPublish:             npmPublish,
+		MavenPublish:           mavenPublish,
+		NuGetPublish:           nugetPublish,
+		CargoPublish:           cargoPublish,
+		PyPIPublish:            pypiPublish,
+		GoModulePublish:        goModulePublish,
+		TerraformModulePublish: terraformModulePublish,
+		GitHubAuth:             githubAuth,
+		Sessions:               sessionStore,
+		Audit:                  auditLogger,
+		DevLoginHandler:        devLoginHandler,
 
 		// createTenantSessionHandler's defaults for a switched-to
 		// session — the same values githubauth.Handler.signIn already
@@ -708,6 +717,7 @@ func main() {
 			extendMavenRoutes,
 			extendPyPIRoutes,
 			extendGoModuleRoutes,
+			extendTerraformModuleRoutes,
 		),
 
 		Buckets:           bucketStore,
