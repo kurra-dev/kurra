@@ -7,7 +7,10 @@
 // well-known real OCI registries (Docker Hub, GHCR, Quay,
 // registry.k8s.io — see wellKnownOCIUpstreams) for exercising the real
 // outbound challenge-response fetch (internal/registry/oci) against
-// actual upstream traffic rather than the throwaway local one, and the
+// actual upstream traffic rather than the throwaway local one, an apt
+// upstream pointed at the real deb.debian.org mirror (apt has no local
+// throwaway registry to seed the way docker does — a real public mirror
+// is the only anonymous option — see docs/apt/README.md), and the
 // fixed user a `-tags devlogin` server binary signs in as (see
 // seedDevLoginUser and internal/devlogin's package doc). Exists so
 // `terraform login localhost:8080` and `docker login localhost:8081`
@@ -15,7 +18,8 @@
 // Config.OCIAddr's doc comment) work immediately after `make dev-up`,
 // with no copy-pasted token or manual admin-API call. See
 // the architecture doc and tests/docker/README.md /
-// tests/terraform/README.md's "Local dev stack" sections.
+// tests/terraform/README.md / tests/apt/README.md's "Local dev stack"
+// sections.
 //
 // Idempotent the same way cmd/kurra's own bootstrap is: a no-op
 // against a database that already has a tenant, so re-running `make
@@ -30,6 +34,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	aptupstreampg "github.com/kurra-dev/kurra/internal/aptupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/db"
@@ -141,7 +146,12 @@ func main() {
 		}
 	}
 
-	slog.Info("devseed: seeded default organization/tenant, admin token, docker upstreams, and dev login user",
+	aptUpstreamStore := aptupstreampg.New(database)
+	if _, err := aptUpstreamStore.CreateUpstream(ctx, tenant.ID, "Debian bookworm", "debian", "https://deb.debian.org/debian"); err != nil {
+		log.Fatalf("create apt upstream: %v", err)
+	}
+
+	slog.Info("devseed: seeded default organization/tenant, admin token, docker upstreams, apt upstream, and dev login user",
 		"organization_id", organization.ID,
 		"tenant_id", tenant.ID,
 		"admin_token", DevToken,
