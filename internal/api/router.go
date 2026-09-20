@@ -604,6 +604,9 @@ func NewRouter(deps Deps) http.Handler {
 		admin.DELETE("/me/sessions", revokeMyOtherSessionsHandler(deps))
 		admin.DELETE("/me/sessions/:session_id", revokeMySessionHandler(deps))
 	}
+	// "+ Create organization" from the org/tenant switcher — see
+	// createMyOrganizationOnboardingTokenHandler's doc.
+	admin.POST("/me/organizations/onboarding-token", createMyOrganizationOnboardingTokenHandler(deps))
 
 	// Each RequireAdminPermission below uses the permission string 1.4's
 	// audited catalog assigns this route (see
