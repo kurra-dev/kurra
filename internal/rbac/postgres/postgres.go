@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -160,6 +161,10 @@ func (s *Store) GetRole(ctx context.Context, id string) (rbac.Role, error) {
 // vice versa) must never be observable. See rbac.Store's doc for the
 // error-translation contract.
 func (s *Store) CreateRole(ctx context.Context, tenantID, name, description string, permissionKeys []string) (rbac.Role, error) {
+	if slices.ContainsFunc(permissionKeys, rbac.IsOrgScoped) {
+		return rbac.Role{}, rbac.ErrOrgScopedPermission
+	}
+
 	var out rbac.Role
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// Explicit collision check against the system roles: the
@@ -211,6 +216,10 @@ func (s *Store) CreateRole(ctx context.Context, tenantID, name, description stri
 // UpdateRole replaces name, description, and the full permission bundle
 // in one transaction (PUT semantics, not a merge — see rbac.Store's doc).
 func (s *Store) UpdateRole(ctx context.Context, id, name, description string, permissionKeys []string) (rbac.Role, error) {
+	if slices.ContainsFunc(permissionKeys, rbac.IsOrgScoped) {
+		return rbac.Role{}, rbac.ErrOrgScopedPermission
+	}
+
 	var out rbac.Role
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		existing := new(dbRole)

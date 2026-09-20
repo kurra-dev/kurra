@@ -20,6 +20,7 @@ export const mockMe: Me = {
     "tokens:write",
     "users:write",
     "sessions:revoke",
+    "roles:write",
   ],
   tenant: {
     id: "t1",

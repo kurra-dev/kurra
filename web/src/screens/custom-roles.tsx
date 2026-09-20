@@ -26,6 +26,7 @@ import {
 // no actions rather than disabled buttons that only fail on click.
 export function CustomRoles() {
   const { me } = useAuth();
+  const canWrite = me.permissions.includes("roles:write");
   const entitlements = useEntitlements(me.organization.id);
   const licensed = !!entitlements.data?.custom_roles;
   const roles = useRoles(me.tenant.id, licensed);
@@ -46,7 +47,8 @@ export function CustomRoles() {
         title="Custom roles"
         subtitle="Every system role plus this tenant's own — build one when the fixed five don't fit."
         action={
-          licensed && (
+          licensed &&
+          canWrite && (
             <Button asChild>
               <Link to="/rbac/roles/new">+ Create role</Link>
             </Button>
@@ -60,6 +62,20 @@ export function CustomRoles() {
         unlocked={licensed}
         loading={entitlements.isLoading}
         upsell="Upgrade to create, edit, and delete this tenant's own roles from the full permission catalog. The five system roles stay available on every tier."
+        preview={
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-sm font-semibold">Release Manager</div>
+              <code className="font-mono text-[11px] text-text-muted">
+                artifacts:read, oci_images:read, governance:write
+              </code>
+            </div>
+            <div className="flex gap-3 text-sm">
+              <span>Edit</span>
+              <span>Delete</span>
+            </div>
+          </div>
+        }
       >
         {roles.isLoading && <Skeleton className="h-40 w-full" />}
 
@@ -95,7 +111,7 @@ export function CustomRoles() {
                       <PermissionSummary role={role} />
                     </TableCell>
                     <TableCell className="text-right">
-                      {role.is_system ? (
+                      {role.is_system || !canWrite ? (
                         <span className="text-text-muted">—</span>
                       ) : (
                         <div className="flex justify-end gap-3">

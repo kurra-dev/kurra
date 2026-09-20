@@ -61,16 +61,30 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       "usage:read",
       "settings:read",
       "settings:write",
-      "org_settings:read",
-      "org_settings:write",
-      "org_tenants:write",
-      "entitlements:read",
-      "org_memberships:write",
-      "sso_connections:write",
       "upstream_access:write",
     ],
   },
 ];
+
+// ORG_SCOPED_KEYS mirrors internal/rbac.OrgScopedPermissions() exactly —
+// catalog entries whose real route lives under /organizations/:org_id,
+// reaching across every tenant in the org (or the org's own record)
+// rather than staying inside the one tenant a custom role is scoped to.
+// The server already rejects these (rbac.ErrOrgScopedPermission); this
+// is groupPermissions' client-side mirror so the form doesn't even
+// offer them as a checkbox to begin with, rather than letting a caller
+// select one and only finding out it's invalid on submit.
+export const ORG_SCOPED_KEYS = new Set<string>([
+  "org_tenants:read",
+  "org_tenants:write",
+  "org_settings:read",
+  "org_settings:write",
+  "entitlements:read",
+  "organizations:read",
+  "organizations:write",
+  "org_memberships:write",
+  "sso_connections:write",
+]);
 
 // ENTERPRISE_KEYS mirrors permissions.go's "Enterprise" block exactly —
 // used to badge a permission (or a whole group, when every key in it is
@@ -100,6 +114,10 @@ export const ENTERPRISE_KEYS = new Set<string>([
 export function groupPermissions<T extends { key: string }>(
   catalog: T[],
 ): { title: string; enterprise: boolean; items: T[] }[] {
+  // Dropped entirely, not just left out of every named group — see
+  // ORG_SCOPED_KEYS' doc. Without this they'd still surface via the
+  // trailing "Other" group below.
+  catalog = catalog.filter((p) => !ORG_SCOPED_KEYS.has(p.key));
   const byKey = new Map(catalog.map((p) => [p.key, p]));
   const seen = new Set<string>();
   const groups = PERMISSION_GROUPS.map((g) => {

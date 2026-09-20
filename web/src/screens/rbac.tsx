@@ -9,6 +9,7 @@ import { ROLES, ROLE_LABELS } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { EnterprisePanel } from "@/components/enterprise-panel";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
@@ -29,6 +30,7 @@ import { Card, CardTitle, CardDescription } from "@/components/ui/card";
 
 export function RBAC() {
   const { me } = useAuth();
+  const canWrite = me.permissions.includes("users:write");
   const users = useTenantUsers(me.tenant.id);
   const setRole = useSetUserRole(me.tenant.id);
   const entitlements = useEntitlements(me.organization.id);
@@ -66,41 +68,47 @@ export function RBAC() {
                   <TableRow key={u.id}>
                     <TableCell>{u.email}</TableCell>
                     <TableCell>
-                      <Select
-                        value={u.role || undefined}
-                        onValueChange={(v) =>
-                          setRole.mutate(
-                            { userID: u.id, role: v },
-                            {
-                              onSuccess: () =>
-                                toast.success(`${u.email} is now ${v}`),
-                              onError: (err) =>
-                                toast.error(
-                                  `Couldn't set role: ${(err as Error).message}`,
-                                ),
-                            },
-                          )
-                        }
-                      >
-                        <SelectTrigger
-                          aria-label={`Role for ${u.email}`}
-                          className="max-w-56"
+                      {canWrite ? (
+                        <Select
+                          value={u.role || undefined}
+                          onValueChange={(v) =>
+                            setRole.mutate(
+                              { userID: u.id, role: v },
+                              {
+                                onSuccess: () =>
+                                  toast.success(`${u.email} is now ${v}`),
+                                onError: (err) =>
+                                  toast.error(
+                                    `Couldn't set role: ${(err as Error).message}`,
+                                  ),
+                              },
+                            )
+                          }
                         >
-                          <SelectValue placeholder="No role — pick one" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ROLES.map((r) => (
-                            <SelectItem key={r} value={r}>
-                              {r}
-                            </SelectItem>
-                          ))}
-                          {customRoleNames.map((name) => (
-                            <SelectItem key={name} value={name}>
-                              {name} (custom)
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                          <SelectTrigger
+                            aria-label={`Role for ${u.email}`}
+                            className="max-w-56"
+                          >
+                            <SelectValue placeholder="No role — pick one" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {ROLES.map((r) => (
+                              <SelectItem key={r} value={r}>
+                                {r}
+                              </SelectItem>
+                            ))}
+                            {customRoleNames.map((name) => (
+                              <SelectItem key={name} value={name}>
+                                {name} (custom)
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : u.role ? (
+                        <Badge>{u.role}</Badge>
+                      ) : (
+                        <span className="text-text-muted">No role</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

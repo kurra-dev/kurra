@@ -88,3 +88,32 @@ func TestGetSystemRoleByName_UnknownReturnsNotFound(t *testing.T) {
 		t.Fatalf("err = %v, want rbac.ErrNotFound", err)
 	}
 }
+
+// TestCreateRole_RejectsOrgScopedPermission guards the fix this session
+// made for a real gap: a tenant-scoped custom role used to be able to
+// persist an organization-level permission (e.g. organizations:write)
+// with nothing rejecting it, since ErrInvalidPermissionKey only ever
+// caught a key the catalog doesn't recognize at all — an org-scoped key
+// is a perfectly real catalog entry, just the wrong scope for a role
+// CreateRole always creates as tenant-scoped.
+func TestCreateRole_RejectsOrgScopedPermission(t *testing.T) {
+	store := NewStore()
+	_, err := store.CreateRole(context.Background(), "tenant-1", "Org Peeker", "",
+		[]string{string(rbac.PermissionArtifactsRead), string(rbac.PermissionOrganizationsWrite)})
+	if err != rbac.ErrOrgScopedPermission {
+		t.Fatalf("err = %v, want rbac.ErrOrgScopedPermission", err)
+	}
+}
+
+func TestUpdateRole_RejectsOrgScopedPermission(t *testing.T) {
+	store := NewStore()
+	role, err := store.CreateRole(context.Background(), "tenant-1", "Starts Fine", "", []string{string(rbac.PermissionArtifactsRead)})
+	if err != nil {
+		t.Fatalf("CreateRole: %v", err)
+	}
+	_, err = store.UpdateRole(context.Background(), role.ID, role.Name, role.Description,
+		[]string{string(rbac.PermissionOrgSettingsRead)})
+	if err != rbac.ErrOrgScopedPermission {
+		t.Fatalf("err = %v, want rbac.ErrOrgScopedPermission", err)
+	}
+}

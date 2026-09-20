@@ -74,6 +74,42 @@ const (
 	PermissionTenantsWrite       Permission = "tenants:write"
 )
 
+// OrgScopedPermissions are the catalog keys whose route lives under
+// /organizations/:org_id — reaching across every tenant in the org, or
+// the org's own record, rather than staying inside the one tenant a
+// custom role is scoped to — see ErrOrgScopedPermission's doc.
+// Everything else in the catalog is fair game for a tenant-scoped
+// custom role, including tenants:read/write and settings:read/write
+// (both gate only the calling tenant's own record/settings, nested
+// under /tenants/:tenant_id like any other tenant-scoped route — org_
+// tenants:* is the one that reaches OTHER tenants under the org).
+func OrgScopedPermissions() []Permission {
+	return []Permission{
+		PermissionOrgTenantsRead,
+		PermissionOrgTenantsWrite,
+		PermissionOrgSettingsRead,
+		PermissionOrgSettingsWrite,
+		PermissionEntitlementsRead,
+		PermissionOrganizationsRead,
+		PermissionOrganizationsWrite,
+		PermissionOrgMembershipsWrite,
+		PermissionSSOConnectionsWrite,
+	}
+}
+
+// IsOrgScoped reports whether key is one of OrgScopedPermissions' —
+// checked against the raw wire string, not the typed Permission
+// constant, since CreateRole/UpdateRole's permissionKeys arrive as
+// caller-supplied strings, not compiled-in constants.
+func IsOrgScoped(key string) bool {
+	for _, p := range OrgScopedPermissions() {
+		if string(p) == key {
+			return true
+		}
+	}
+	return false
+}
+
 // AllPermissions returns every catalog entry — see
 // TestRBACPermissions_GoConstantsMatchSeededCatalog (internal/db) for the
 // mechanical check that this list and the DB's seeded permissions.key

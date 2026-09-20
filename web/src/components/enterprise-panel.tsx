@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Lock } from "lucide-react";
 
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // EnterprisePanel is the "locked state, never a missing nav item"
@@ -12,12 +11,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 // OrgSSO.dc.html's licensed/locked toggle. Originally screens/org.tsx-
 // local (Org RBAC, SSO); extracted so screens/package-detail's
 // governance panel can reuse it exactly rather than duplicating it.
+//
+// Locked state is a blurred preview + a mailto contact link, not a
+// dead "View plans" button — there's no in-app purchase flow to send
+// anyone to yet (see the wireframe migration tracker's
+// CreateCustomRole.dc.html row). `preview` is the illustrative content
+// shown blurred behind the overlay; callers that don't have one worth
+// building get a generic set of placeholder bars instead.
 export function EnterprisePanel({
   title,
   description,
   unlocked,
   loading,
   upsell,
+  preview,
   children,
 }: {
   title: string;
@@ -25,6 +32,7 @@ export function EnterprisePanel({
   unlocked?: boolean;
   loading: boolean;
   upsell: string;
+  preview?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -44,21 +52,33 @@ export function EnterprisePanel({
       {!loading && !unlocked && (
         <div
           aria-disabled="true"
-          className="flex flex-col items-center gap-2 rounded-[var(--radius)] border border-dashed border-border bg-surface-alt px-4 py-8 text-center"
+          className="relative overflow-hidden rounded-[var(--radius)] border border-border"
         >
-          <Lock className="h-5 w-5 text-text-muted" aria-hidden="true" />
-          <p className="text-sm text-text-muted">
-            <b className="text-text">Enterprise feature.</b> {upsell}
-          </p>
-          <Button size="sm" variant="outline" className="mt-1" asChild>
+          <div
+            className="pointer-events-none select-none space-y-2 p-4 opacity-50 blur-[2px]"
+            aria-hidden="true"
+          >
+            {preview ?? (
+              <>
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-4 w-5/6" />
+              </>
+            )}
+          </div>
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-alt/70 px-4 py-8 text-center">
+            <Lock className="h-5 w-5 text-text-muted" aria-hidden="true" />
+            <p className="text-sm font-semibold text-text">
+              Not included in your current plan
+            </p>
+            <p className="max-w-xs text-xs text-text-muted">{upsell}</p>
             <a
-              href="https://kurra.dev/pricing"
-              target="_blank"
-              rel="noreferrer"
+              href={`mailto:sales@kurra.dev?subject=${encodeURIComponent(`Upgrading to unlock ${title}`)}`}
+              className="mt-1 text-sm font-medium text-accent hover:underline"
             >
-              View plans
+              Contact sales →
             </a>
-          </Button>
+          </div>
         </div>
       )}
     </Card>

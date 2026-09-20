@@ -7,10 +7,15 @@ import { useEntitlements } from "@/lib/queries/org";
 import {
   usePermissions,
   useRole,
+  useRoles,
   useCreateRole,
   useUpdateRole,
 } from "@/lib/queries/roles";
-import { groupPermissions, ENTERPRISE_KEYS } from "@/lib/permission-groups";
+import {
+  groupPermissions,
+  ENTERPRISE_KEYS,
+  ORG_SCOPED_KEYS,
+} from "@/lib/permission-groups";
 import { APIError } from "@/lib/api";
 import { PageHeader } from "@/components/page-header";
 import { EnterprisePanel } from "@/components/enterprise-panel";
@@ -19,6 +24,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
 
 // Create/edit — matches CustomRoleForm.dc.html. Every checkbox comes
 // from the real GET /permissions catalog (usePermissions), grouped
@@ -29,6 +41,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 // list's cache, since this screen is directly reachable by URL.
 export function CustomRoleForm({ roleId }: { roleId?: string }) {
   const { me } = useAuth();
+  const canWrite = me.permissions.includes("roles:write");
   const navigate = useNavigate();
   const isEdit = !!roleId;
 
@@ -36,6 +49,11 @@ export function CustomRoleForm({ roleId }: { roleId?: string }) {
   const licensed = !!entitlements.data?.custom_roles;
   const permissions = usePermissions();
   const existing = useRole(me.tenant.id, roleId ?? "");
+  // Only needed for the create-mode "Start from" template picker below —
+  // sourced from the same list custom-roles.tsx already fetches, not a
+  // second round trip on that screen.
+  const roles = useRoles(me.tenant.id, licensed && !isEdit);
+  const systemRoles = (roles.data ?? []).filter((r) => r.is_system);
   const createRole = useCreateRole(me.tenant.id);
   const updateRole = useUpdateRole(me.tenant.id);
 
@@ -70,6 +88,22 @@ export function CustomRoleForm({ roleId }: { roleId?: string }) {
       else next.add(key);
       return next;
     });
+  }
+
+  // "Start from" a system role's baseline (CreateCustomRole.dc.html) —
+  // filtered through the same ORG_SCOPED_KEYS exclusion the rendered
+  // catalog already uses, so a template never pre-selects a permission
+  // that has no checkbox to un-select it with.
+  function applyTemplate(roleName: string) {
+    if (roleName === "__blank__") {
+      setSelected(new Set());
+      return;
+    }
+    const template = systemRoles.find((r) => r.name === roleName);
+    if (!template) return;
+    setSelected(
+      new Set(template.permissions.filter((k) => !ORG_SCOPED_KEYS.has(k))),
+    );
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -135,9 +169,18 @@ export function CustomRoleForm({ roleId }: { roleId?: string }) {
           </Alert>
         )}
 
+        {!canWrite && (
+          <Alert variant="destructive">
+            <AlertDescription role="alert">
+              You don&apos;t have permission to{" "}
+              {isEdit ? "edit" : "create"} custom roles.
+            </AlertDescription>
+          </Alert>
+        )}
+
         {loading && <Skeleton className="h-96 w-full" />}
 
-        {!loading && !notFound && !isImmutable && (
+        {!loading && !notFound && !isImmutable && canWrite && (
           <form onSubmit={handleSubmit} noValidate>
             {error && (
               <Alert variant="destructive" className="mb-4">
@@ -147,19 +190,44 @@ export function CustomRoleForm({ roleId }: { roleId?: string }) {
 
             <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
               <div className="min-w-0 space-y-5">
-                <div className="max-w-md space-y-1.5">
-                  <Label htmlFor="role-name">
-                    Name{" "}
-                    <span className="font-normal text-text-muted">
-                      Required
-                    </span>
-                  </Label>
-                  <Input
-                    id="role-name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Deploy Bot"
-                  />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="role-name">
+                      Name{" "}
+                      <span className="font-normal text-text-muted">
+                        Required
+                      </span>
+                    </Label>
+                    <Input
+                      id="role-name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="e.g. Deploy Bot"
+                    />
+                  </div>
+                  {!isEdit && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="role-start-from">Start from</Label>
+                      <Select
+                        onValueChange={applyTemplate}
+                        defaultValue="__blank__"
+                      >
+                        <SelectTrigger id="role-start-from">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__blank__">
+                            Blank (no permissions)
+                          </SelectItem>
+                          {systemRoles.map((r) => (
+                            <SelectItem key={r.id} value={r.name}>
+                              {r.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                 </div>
                 <div className="max-w-md space-y-1.5">
                   <Label htmlFor="role-desc">

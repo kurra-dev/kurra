@@ -2,7 +2,7 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import { screen, within, waitFor, fireEvent } from "@testing-library/react";
 
 import { CustomRoles } from "@/screens/custom-roles";
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, mockMe } from "@/test/render";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
@@ -113,7 +113,9 @@ describe("CustomRoles", () => {
     renderWithProviders(<CustomRoles />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enterprise feature\./)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Not included in your current plan/),
+      ).toBeInTheDocument();
     });
     expect(screen.queryByText("Deploy Bot")).not.toBeInTheDocument();
   });
@@ -131,6 +133,28 @@ describe("CustomRoles", () => {
     // System roles carry no Edit/Delete actions.
     expect(screen.queryByLabelText("Edit admin")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Edit Deploy Bot")).toBeInTheDocument();
+  });
+
+  it("hides Create/Edit/Delete when the caller lacks roles:write", async () => {
+    stubFetch(true);
+
+    renderWithProviders(<CustomRoles />, {
+      me: {
+        ...mockMe,
+        permissions: mockMe.permissions.filter((p) => p !== "roles:write"),
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Deploy Bot")).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByRole("link", { name: "+ Create role" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Edit Deploy Bot")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Delete Deploy Bot"),
+    ).not.toBeInTheDocument();
   });
 
   it("deletes a custom role after confirmation", async () => {

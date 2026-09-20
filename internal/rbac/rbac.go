@@ -52,6 +52,19 @@ var ErrDuplicateName = errors.New("rbac: a role with this name already exists")
 // raw FK-violation 500.
 var ErrInvalidPermissionKey = errors.New("rbac: unknown permission key")
 
+// ErrOrgScopedPermission is returned by CreateRole/UpdateRole when
+// permissionKeys names a real catalog key, but one that only makes
+// sense at the organization level (org_settings:*, organizations:*,
+// tenants:*, org_tenants:*, entitlements:read — see
+// OrgScopedPermissions) — every role this package creates is
+// tenant-scoped (CreateRole takes a tenantID; there is no
+// organization-scoped custom-role concept), so a tenant-scoped role
+// granting one of these would let its holder act outside the tenant it
+// was even created in. Distinct from ErrInvalidPermissionKey (that's an
+// unknown key entirely; this is a real key, wrong scope) so the admin
+// API can give a more specific 422 message than "unknown permission."
+var ErrOrgScopedPermission = errors.New("rbac: permission is organization-scoped, not valid for a tenant role")
+
 // PermissionInfo is a catalog entry's full wire shape (key + description)
 // — Phase 4's `GET /permissions` DTO. Distinct from the typed Permission
 // string constants in permissions.go (decision 15): those are for

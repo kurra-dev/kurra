@@ -72,6 +72,23 @@ function stubFetch() {
       if (url.includes("/roles/custom-1")) {
         return Promise.resolve(jsonResponse(existingRole));
       }
+      if (url.endsWith("/roles") && (!init?.method || init.method === "GET")) {
+        return Promise.resolve(
+          jsonResponse({
+            data: [
+              {
+                id: "read_only",
+                name: "read_only",
+                description: "Read-only across the tenant.",
+                is_system: true,
+                permissions: ["users:read"],
+                created_at: "2026-01-01T00:00:00Z",
+                updated_at: "2026-01-01T00:00:00Z",
+              },
+            ],
+          }),
+        );
+      }
       if (url.endsWith("/roles") && init?.method === "POST") {
         const body = JSON.parse(init.body as string);
         return Promise.resolve(
@@ -154,6 +171,26 @@ describe("CustomRoleForm", () => {
 
     expect(await screen.findByText("Name is required.")).toBeInTheDocument();
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("offers a 'Start from' template picker in create mode only", async () => {
+    stubFetch();
+    const { unmount } = renderWithProviders(<CustomRoleForm />);
+    await waitFor(() => {
+      expect(screen.getByText("users:read")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole("combobox", { name: "Start from" }),
+    ).toHaveTextContent("Blank (no permissions)");
+    unmount();
+
+    renderWithProviders(<CustomRoleForm roleId="custom-1" />);
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("Access Reviewer")).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByRole("combobox", { name: "Start from" }),
+    ).not.toBeInTheDocument();
   });
 
   it("prefills the form in edit mode and blocks editing a system role", async () => {

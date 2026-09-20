@@ -320,11 +320,15 @@ func (s *Store) DeleteRole(ctx context.Context, id string) error {
 }
 
 // validatePermissionKeys mirrors the Postgres store's
-// role_permissions.permission_key FK: every key must be a real catalog
-// entry.
+// role_permissions.permission_key FK (every key must be a real catalog
+// entry) and its org-scoped rejection (rbac.ErrOrgScopedPermission) —
+// every role this store creates is tenant-scoped, same as Postgres.
 func validatePermissionKeys(keys []string) (map[string]struct{}, error) {
 	out := make(map[string]struct{}, len(keys))
 	for _, k := range keys {
+		if rbac.IsOrgScoped(k) {
+			return nil, rbac.ErrOrgScopedPermission
+		}
 		valid := false
 		for _, p := range rbac.AllPermissions() {
 			if string(p) == k {

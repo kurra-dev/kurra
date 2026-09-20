@@ -82,7 +82,9 @@ describe("Governance", () => {
     renderWithProviders(<Governance />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enterprise feature\./)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Not included in your current plan/),
+      ).toBeInTheDocument();
     });
   });
 
