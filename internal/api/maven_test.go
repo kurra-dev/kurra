@@ -2,9 +2,11 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -68,26 +70,44 @@ func (fakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage
 	return nil, nil
 }
 
-// fakeCredentialStore is a minimal credential.Store for asserting that a
-// migrated metadata handler attaches a configured tenant credential —
-// mirrors internal/cache's own private fakeCredentialStore (cache_test.go),
+// fakeCredentialStore is a working in-memory credential.Store — mirrors
+// internal/cache's own private fakeCredentialStore (cache_test.go),
 // which can't be imported cross-package. Shared across this package's
 // *_test.go files, same as newTestContext/callHandler/withTestPrincipal
 // below.
 type fakeCredentialStore struct {
-	byKey map[[3]string]credential.Resolved
+	byKey  map[[3]string]credential.Resolved // tenantID, ecosystem, upstreamID
+	nextID int
 }
 
 func newFakeCredentialStore() *fakeCredentialStore {
 	return &fakeCredentialStore{byKey: make(map[[3]string]credential.Resolved)}
 }
 
+// set pre-seeds a resolved credential directly, for tests that don't go
+// through SetCredential's request-shaped path.
 func (s *fakeCredentialStore) set(tenantID, ecosystem, upstreamID string, resolved credential.Resolved) {
+	resolved.TenantID = tenantID
+	resolved.Ecosystem = ecosystem
+	resolved.UpstreamID = upstreamID
+	if resolved.ID == "" {
+		s.nextID++
+		resolved.ID = fmt.Sprintf("fake-cred-%d", s.nextID)
+	}
 	s.byKey[[3]string{tenantID, ecosystem, upstreamID}] = resolved
 }
 
 func (s *fakeCredentialStore) SetCredential(ctx context.Context, tenantID, ecosystem, upstreamID, scheme, username, secret string) (credential.Credential, error) {
-	panic("not used by these tests")
+	s.nextID++
+	resolved := credential.Resolved{
+		Credential: credential.Credential{
+			ID: fmt.Sprintf("fake-cred-%d", s.nextID), TenantID: tenantID, Ecosystem: ecosystem,
+			UpstreamID: upstreamID, Scheme: scheme, Username: username, CreatedAt: time.Now(),
+		},
+		Secret: secret,
+	}
+	s.byKey[[3]string{tenantID, ecosystem, upstreamID}] = resolved
+	return resolved.Credential, nil
 }
 
 func (s *fakeCredentialStore) GetCredential(ctx context.Context, tenantID, ecosystem, upstreamID string) (credential.Resolved, error) {
@@ -99,11 +119,23 @@ func (s *fakeCredentialStore) GetCredential(ctx context.Context, tenantID, ecosy
 }
 
 func (s *fakeCredentialStore) ListCredentials(ctx context.Context, tenantID string, filter credential.ListFilter) (credential.CredentialPage, error) {
-	panic("not used by these tests")
+	var page credential.CredentialPage
+	for _, r := range s.byKey {
+		if r.TenantID == tenantID {
+			page.Records = append(page.Records, r.Credential)
+		}
+	}
+	return page, nil
 }
 
 func (s *fakeCredentialStore) DeleteCredential(ctx context.Context, tenantID, id string) error {
-	panic("not used by these tests")
+	for k, r := range s.byKey {
+		if r.TenantID == tenantID && r.ID == id {
+			delete(s.byKey, k)
+			return nil
+		}
+	}
+	return credential.ErrNotFound
 }
 
 // newTestContext builds a *gin.Context for a direct handler-invocation test
