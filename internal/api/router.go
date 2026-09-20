@@ -51,6 +51,21 @@ type NpmPublishExtension interface {
 	HandleDelete(c *gin.Context)
 }
 
+// MavenPublishExtension optionally serves a tenant's own deployed Maven
+// artifact instead of (or alongside) the repo1.maven.org mirror — see
+// Deps.MavenPublish's doc. ServeArtifact/ServeMetadata try a GET against
+// a tenant's own deployed package, reporting false (caller falls through
+// to the mirror) if none exists by that path. HandlePut is the full PUT
+// handler (mvn deploy) — only ever registered on /maven/*path when
+// Deps.MavenPublish is non-nil. Unlike npm, there's no wire-protocol
+// delete — see enterprise/mavenpublish's RegisterRoutes for the
+// admin-API equivalent.
+type MavenPublishExtension interface {
+	ServeArtifact(c *gin.Context, principal auth.Principal, path string) (served bool)
+	ServeMetadata(c *gin.Context, principal auth.Principal, path string) (served bool)
+	HandlePut(c *gin.Context)
+}
+
 // HelmRegistryExtension optionally backs tenant-hosted virtual Helm
 // registries — see Deps.HelmRegistries's doc. CountRegistries backs
 // HostnameQuotaOK's shared hostname-claim quota (an oci_upstreams mirror
@@ -203,6 +218,17 @@ type Deps struct {
 	// see NpmPublishExtension's doc and the architecture doc's
 	// "Extending kurra" section.
 	NpmPublish NpmPublishExtension
+
+	// MavenPublish optionally serves a tenant's own deployed Maven
+	// artifacts — Maven's analog of NpmPublish: no separate "registry"
+	// resource, a tenant's packages live under their tenant ID directly
+	// on the existing /maven/ route. Nil (the default) means every
+	// /maven/ request is the repo1.maven.org mirror, and PUT isn't
+	// registered at all — unchanged from before this existed. A real
+	// implementation is an enterprise-only capability — see
+	// MavenPublishExtension's doc and the architecture doc's "Extending
+	// kurra" section.
+	MavenPublish MavenPublishExtension
 
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
@@ -465,8 +491,18 @@ func NewRouter(deps Deps) http.Handler {
 	// route rather than three.
 	engine.GET("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), cargoHandler(deps))
 
-	// Maven — see maven.go.
+	// Maven — see maven.go. PUT (mvn deploy) back a tenant's own deployed
+	// artifacts — an enterprise-only capability (see
+	// MavenPublishExtension), so only registered at all when
+	// deps.MavenPublish is non-nil. Same write-vs-read gating posture as
+	// npm's PUT above: RequirePermission(rbac.PermissionMavenPublish),
+	// not just token validity. No DELETE here — mvn deploy's own wire
+	// protocol has no delete; see enterprise/mavenpublish.RegisterRoutes
+	// for the admin-API equivalent.
 	engine.GET("/maven/*path", withMavenAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), mavenHandler(deps))
+	if deps.MavenPublish != nil {
+		engine.PUT("/maven/*path", withMavenAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionMavenPublish), deps.MavenPublish.HandlePut)
+	}
 
 	// Docker/OCI + Helm are NOT here — see oci.go's NewHostRouter doc
 	// comment. Real OCI clients only ever address "<host>/v2/..." with no

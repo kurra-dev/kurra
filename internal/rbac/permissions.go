@@ -39,6 +39,7 @@ const (
 	PermissionEntitlementsRead Permission = "entitlements:read"
 	PermissionOCIPush          Permission = "oci:push"
 	PermissionNPMPublish       Permission = "npm:publish"
+	PermissionMavenPublish     Permission = "maven:publish"
 
 	// Enterprise
 	PermissionGovernanceRead            Permission = "governance:read"
@@ -139,6 +140,7 @@ func AllPermissions() []Permission {
 		PermissionEntitlementsRead,
 		PermissionOCIPush,
 		PermissionNPMPublish,
+		PermissionMavenPublish,
 		PermissionGovernanceRead,
 		PermissionGovernanceWrite,
 		PermissionSBOMRead,
