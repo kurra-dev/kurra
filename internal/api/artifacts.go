@@ -477,7 +477,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 			artifactSummary: recordToSummary(rec),
 			Checksums:       checksums{SHA256: rec.SHA256, SHA1: rec.SHA1, SRI: rec.SRI},
 			Vulnerabilities: vulnerabilitiesForDetail(ctx, deps, ecosystem, name, rec.Version, rec.Path),
-			Attestations:    attestationsForDetail(ctx, deps, tenantID, ecosystem, name, version, path, rec.SHA256, rec.Platform),
+			Attestations:    attestationsForDetail(ctx, deps, tenantID, ecosystem, name, version, path, rec.SRI, rec.Platform),
 			Governance:      governanceStatus{Decision: policy.Allow.String()},
 		}
 		if deps.Blocklist != nil {

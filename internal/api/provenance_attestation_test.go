@@ -27,10 +27,22 @@ func (f *fakeProvenanceReader) GetStatement(ctx context.Context, tenantID, ecosy
 	return stmt, ok, nil
 }
 
+// sriDigest/hexDigest are the same underlying sha512 sum (of the literal
+// bytes "digest123"), just in the two encodings sriToSHA512Digest bridges
+// — SRI (what a catalog.Record's own SRI field always carries) and the
+// "sha512:<hex>" form enterprise/npmpublish's real provenance ingestion
+// keys Subject.Digest by. Computed once via `openssl dgst -sha512`, not
+// hand-typed, so a fixture bug here can't silently mask a real
+// conversion bug in sriToSHA512Digest.
+const (
+	sriDigest = "sha512-lLi2ncX4PQRYn6i+Tjk6Ss8m8GOHfLHE8vg8MFkvVZzc2H6D0uoGu5S/Zx1c1StM3MaLuLMi4SNA25bMgEdAag=="
+	hexDigest = "sha512:94b8b69dc5f83d04589fa8be4e393a4acf26f063877cb1c4f2f83c30592f559cdcd87e83d2ea06bb94bf671d5cd52b4cdcc68bb8b322e12340db96cc8047406a"
+)
+
 func TestLookupArtifactHandler_SLSAProvenance(t *testing.T) {
 	rec := catalog.Record{
 		Ecosystem: "npm-published", Name: "@acme/widget", Version: "1.0.0", Path: "widget-1.0.0.tgz",
-		SizeBytes: 2048, SHA256: "digest123",
+		SizeBytes: 2048, SHA256: "irrelevant-here-see-sriToSHA512Digest", SRI: sriDigest,
 	}
 
 	newRequest := func(deps Deps, query string) *httptest.ResponseRecorder {
@@ -49,7 +61,7 @@ func TestLookupArtifactHandler_SLSAProvenance(t *testing.T) {
 		}}
 		verifiedAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 		prov := &fakeProvenanceReader{byKey: map[string]ProvenanceStatement{
-			"npm-published|@acme/widget|digest123": {
+			"npm-published|@acme/widget|" + hexDigest: {
 				Status:           "verified",
 				PredicateType:    "https://slsa.dev/provenance/v1",
 				BuilderID:        "https://token.actions.githubusercontent.com",
@@ -117,6 +129,39 @@ func TestLookupArtifactHandler_SLSAProvenance(t *testing.T) {
 		}
 		if body.Attestations.Status != "not_available" {
 			t.Fatalf("Status = %q, want not_available", body.Attestations.Status)
+		}
+	})
+}
+
+func TestSriToSHA512Digest(t *testing.T) {
+	t.Run("converts a real sri value to the sha512:<hex> form Subject.Digest uses", func(t *testing.T) {
+		digest, ok := sriToSHA512Digest(sriDigest)
+		if !ok {
+			t.Fatal("ok = false, want true")
+		}
+		if digest != hexDigest {
+			t.Errorf("digest = %q, want %q", digest, hexDigest)
+		}
+	})
+
+	t.Run("rejects a sha256-flavored sri — every real provenance backend today is sha512-keyed", func(t *testing.T) {
+		_, ok := sriToSHA512Digest("sha256-deadbeef")
+		if ok {
+			t.Error("ok = true, want false for a non-sha512 sri")
+		}
+	})
+
+	t.Run("rejects malformed base64 rather than panicking", func(t *testing.T) {
+		_, ok := sriToSHA512Digest("sha512-not valid base64!!")
+		if ok {
+			t.Error("ok = true, want false for unparseable base64")
+		}
+	})
+
+	t.Run("rejects an empty sri (no checksum computed for this record yet)", func(t *testing.T) {
+		_, ok := sriToSHA512Digest("")
+		if ok {
+			t.Error("ok = true, want false for an empty sri")
 		}
 	})
 }

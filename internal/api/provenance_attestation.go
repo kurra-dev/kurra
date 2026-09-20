@@ -2,7 +2,10 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"log/slog"
+	"strings"
 	"time"
 )
 
@@ -41,17 +44,47 @@ type ProvenanceStatement struct {
 	VerifiedAt       time.Time
 }
 
-// slsaAttestationStatus tries deps.Provenance for ecosystem/name/digest,
-// reporting ok=false whenever there's nothing real to show — a nil
-// Provenance (OSS build, or an enterprise build with the feature not yet
-// wired), an empty digest (no artifact.checksums.sha256 computed for this
-// record — see lookupArtifactHandler), a genuine "never ingested" miss,
-// or a read failure (logged, not surfaced — same posture
-// terraformAttestationStatus's own failure path already uses). Callers
-// fall through to another attestation kind on ok=false, same convention
-// terraformAttestationStatus itself follows.
-func slsaAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosystem, name, digest string) (attestationStatus, bool) {
-	if deps.Provenance == nil || digest == "" {
+// sriToSHA512Digest converts a catalog record's own sri field
+// ("sha512-<base64>" — the encoding every populate path in this codebase
+// computes unconditionally, regardless of ecosystem; see
+// cache.Gateway's populate/PopulateFromBytes) into the "sha512:<hex>"
+// form enterprise/npmpublish's provenance ingestion keys its
+// Subject.Digest by. This isn't an arbitrary re-encoding: npm's own real
+// SLSA provenance bundle carries a sha512 subject digest (matching npm's
+// own `integrity` convention, confirmed against a real npm attestation —
+// see the SLSA attestation design), not sha256, so the record's own
+// sha256 field can never match what got verified and stored. Every real
+// provenance backend today happens to be sha512-keyed because sri always
+// is; a future ecosystem whose real evidence carries a sha256 (or other)
+// subject digest would need its own conversion here, not a
+// generalization of this one — see Subject.Digest's own "<algorithm>:
+// <hex>" doc for why the format is deliberately not hardcoded further
+// upstream.
+func sriToSHA512Digest(sri string) (digest string, ok bool) {
+	const prefix = "sha512-"
+	if !strings.HasPrefix(sri, prefix) {
+		return "", false
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(sri, prefix))
+	if err != nil {
+		return "", false
+	}
+	return "sha512:" + hex.EncodeToString(raw), true
+}
+
+// slsaAttestationStatus tries deps.Provenance for ecosystem/name, keyed
+// by the digest sriToSHA512Digest derives from sri, reporting ok=false
+// whenever there's nothing real to show — a nil Provenance (OSS build,
+// or an enterprise build with the feature not yet wired), an sri kurra
+// can't convert (no checksum computed for this record yet — see
+// lookupArtifactHandler), a genuine "never ingested" miss, or a read
+// failure (logged, not surfaced — same posture terraformAttestationStatus's
+// own failure path already uses). Callers fall through to another
+// attestation kind on ok=false, same convention terraformAttestationStatus
+// itself follows.
+func slsaAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosystem, name, sri string) (attestationStatus, bool) {
+	digest, ok := sriToSHA512Digest(sri)
+	if deps.Provenance == nil || !ok {
 		return attestationStatus{}, false
 	}
 	stmt, found, err := deps.Provenance.GetStatement(ctx, tenantID, ecosystem, name, digest)
@@ -94,8 +127,8 @@ func slsaAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosystem, 
 // "npm-published"-shaped or "terraform"-shaped, never both), but this
 // dispatcher doesn't assume that — it just tries SLSA, then Terraform, in
 // order, same pattern a third real kind would extend.
-func attestationsForDetail(ctx context.Context, deps Deps, tenantID, ecosystem, name, version, path, digest, platform string) attestationStatus {
-	if status, ok := slsaAttestationStatus(ctx, deps, tenantID, ecosystem, name, digest); ok {
+func attestationsForDetail(ctx context.Context, deps Deps, tenantID, ecosystem, name, version, path, sri, platform string) attestationStatus {
+	if status, ok := slsaAttestationStatus(ctx, deps, tenantID, ecosystem, name, sri); ok {
 		return status
 	}
 	return terraformAttestationStatus(ctx, deps, tenantID, ecosystem, name, version, platform)
