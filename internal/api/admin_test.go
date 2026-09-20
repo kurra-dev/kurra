@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,6 +107,11 @@ type fakeAdminTenancyStore struct {
 	// can exercise the "reached via direct Membership, no per-tenant
 	// tenancy.User row" path createTenantSessionHandler's doc describes.
 	memberships map[string]bool
+	// invites backs CreateInvite/ListInvites/RevokeInvite/
+	// FindPendingInviteByLogin — a real in-memory set (not stubs) so
+	// invites_test.go can exercise the duplicate-pending-invite 409 and
+	// tenant-isolation cases for real, keyed by invite id.
+	invites map[string]tenancy.Invite
 }
 
 func (f *fakeAdminTenancyStore) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
@@ -251,6 +257,82 @@ func (f *fakeAdminTenancyStore) DeleteUser(ctx context.Context, id string) error
 	}
 	delete(f.users, id)
 	return nil
+}
+
+func (f *fakeAdminTenancyStore) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string) (tenancy.Invite, error) {
+	login := strings.ToLower(githubLogin)
+	for _, inv := range f.invites {
+		if inv.TenantID == tenantID && inv.GitHubLogin == login && inv.ConsumedAt == nil {
+			return tenancy.Invite{}, tenancy.ErrInviteAlreadyPending
+		}
+	}
+	if f.invites == nil {
+		f.invites = make(map[string]tenancy.Invite)
+	}
+	id := "invite-" + strconv.Itoa(len(f.invites))
+	inv := tenancy.Invite{
+		ID:          id,
+		TenantID:    tenantID,
+		GitHubLogin: login,
+		Role:        role,
+		InvitedBy:   invitedBy,
+		ExpiresAt:   time.Now().Add(tenancy.DefaultInviteExpiry),
+		CreatedAt:   time.Now(),
+	}
+	f.invites[id] = inv
+	return inv, nil
+}
+
+func (f *fakeAdminTenancyStore) ListInvites(ctx context.Context, tenantID string) ([]tenancy.Invite, error) {
+	var out []tenancy.Invite
+	for _, inv := range f.invites {
+		if inv.TenantID == tenantID && inv.ConsumedAt == nil {
+			out = append(out, inv)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeAdminTenancyStore) ConsumeInvite(ctx context.Context, inviteID string) error {
+	inv, ok := f.invites[inviteID]
+	if !ok || inv.ConsumedAt != nil {
+		return tenancy.ErrNotFound
+	}
+	now := time.Now()
+	inv.ConsumedAt = &now
+	f.invites[inviteID] = inv
+	return nil
+}
+
+func (f *fakeAdminTenancyStore) RevokeInvite(ctx context.Context, tenantID, inviteID string) error {
+	inv, ok := f.invites[inviteID]
+	if !ok || inv.TenantID != tenantID {
+		return tenancy.ErrNotFound
+	}
+	delete(f.invites, inviteID)
+	return nil
+}
+
+// FindPendingInviteByLogin picks the oldest matching invite when more
+// than one tenant has a live pending invite for the same login — same
+// deterministic tie-break as the real postgres.Store.
+func (f *fakeAdminTenancyStore) FindPendingInviteByLogin(ctx context.Context, githubLogin string) (tenancy.Invite, error) {
+	login := strings.ToLower(githubLogin)
+	var oldest tenancy.Invite
+	found := false
+	for _, inv := range f.invites {
+		if inv.GitHubLogin != login || inv.ConsumedAt != nil || !inv.ExpiresAt.After(time.Now()) {
+			continue
+		}
+		if !found || inv.CreatedAt.Before(oldest.CreatedAt) {
+			oldest = inv
+			found = true
+		}
+	}
+	if !found {
+		return tenancy.Invite{}, tenancy.ErrNotFound
+	}
+	return oldest, nil
 }
 
 func newListOrgTenantsRequest(orgID string) (*gin.Context, *httptest.ResponseRecorder) {

@@ -14,12 +14,34 @@ function jsonResponse(body: unknown) {
 function stubFetch({
   users = [],
   hasMore = false,
+  invites = [],
 }: {
   users?: unknown[];
   hasMore?: boolean;
+  invites?: unknown[];
 } = {}) {
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-    if (url.includes("/users") && (!init || init.method === undefined || init.method === "GET")) {
+    const method = init?.method ?? "GET";
+    if (url.includes("/invites") && method === "GET") {
+      return Promise.resolve(jsonResponse(invites));
+    }
+    if (url.includes("/invites") && method === "POST") {
+      const body = JSON.parse((init?.body as string) ?? "{}");
+      return Promise.resolve(
+        jsonResponse({
+          id: "invite-new",
+          tenant_id: "t1",
+          github_login: body.github_login,
+          role: body.role,
+          expires_at: "2026-12-01T00:00:00Z",
+          created_at: "2026-01-01T00:00:00Z",
+        }),
+      );
+    }
+    if (url.includes("/invites") && method === "DELETE") {
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    if (url.includes("/users") && method === "GET") {
       return Promise.resolve(
         jsonResponse({ data: users, meta: { has_more: hasMore, next_cursor: hasMore ? "next" : undefined } }),
       );
@@ -144,6 +166,139 @@ describe("Users", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Load more")).toBeInTheDocument();
+    });
+  });
+
+  it("lists pending invites with a Revoke button when the caller has users:write", async () => {
+    stubFetch({
+      invites: [
+        {
+          id: "invite-1",
+          tenant_id: "t1",
+          github_login: "octocat",
+          role: "member",
+          invited_by: mockMe.user_id,
+          expires_at: "2026-12-01T00:00:00Z",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    });
+
+    renderWithProviders(<Users />);
+
+    await waitFor(() => expect(screen.getByText("Pending invites")).toBeInTheDocument());
+    expect(screen.getByText("octocat")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revoke invite for octocat" })).toBeInTheDocument();
+  });
+
+  it("hides + Invite by GitHub and Revoke outright when the caller lacks users:write", async () => {
+    stubFetch({
+      invites: [
+        {
+          id: "invite-1",
+          tenant_id: "t1",
+          github_login: "octocat",
+          role: "member",
+          expires_at: "2026-12-01T00:00:00Z",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    });
+
+    renderWithProviders(<Users />, {
+      me: { ...mockMe, permissions: mockMe.permissions.filter((p) => p !== "users:write") },
+    });
+
+    await waitFor(() => expect(screen.getByText("Pending invites")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "+ Invite by GitHub" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Revoke invite for octocat" })).not.toBeInTheDocument();
+  });
+
+  it("creates an invite via the dialog", async () => {
+    const fetchMock = stubFetch();
+    renderWithProviders(<Users />);
+
+    await waitFor(() => expect(screen.getByText("No users added yet")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "+ Invite by GitHub" }));
+
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/GitHub username/), {
+      target: { value: "octocat" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Invite" }));
+
+    await waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(
+        ([url, init]) =>
+          (url as string).includes("/invites") && (init as RequestInit | undefined)?.method === "POST",
+      );
+      expect(posts).toHaveLength(1);
+      const body = JSON.parse((posts[0][1] as RequestInit).body as string);
+      expect(body).toEqual({ github_login: "octocat", role: "member" });
+    });
+  });
+
+  it("surfaces a 409 duplicate-invite error inline in the dialog", async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if ((url as string).includes("/invites") && method === "POST") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ error: { code: "conflict", message: "this tenant already has a pending invite for this github login" } }),
+            { status: 409, headers: { "content-type": "application/json" } },
+          ),
+        );
+      }
+      if ((url as string).includes("/invites")) return Promise.resolve(jsonResponse([]));
+      if ((url as string).includes("/users")) {
+        return Promise.resolve(jsonResponse({ data: [], meta: { has_more: false } }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithProviders(<Users />);
+
+    await waitFor(() => expect(screen.getByText("No users added yet")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "+ Invite by GitHub" }));
+
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/GitHub username/), {
+      target: { value: "octocat" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Invite" }));
+
+    expect(
+      await within(dialog).findByText("this tenant already has a pending invite for this github login"),
+    ).toBeInTheDocument();
+  });
+
+  it("revokes a pending invite", async () => {
+    const fetchMock = stubFetch({
+      invites: [
+        {
+          id: "invite-1",
+          tenant_id: "t1",
+          github_login: "octocat",
+          role: "member",
+          expires_at: "2026-12-01T00:00:00Z",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    });
+
+    renderWithProviders(<Users />);
+    await waitFor(() => expect(screen.getByText("octocat")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Revoke invite for octocat" }));
+
+    await waitFor(() => {
+      const deletes = fetchMock.mock.calls.filter(
+        ([url, init]) =>
+          (url as string).includes("/invites/invite-1") &&
+          (init as RequestInit | undefined)?.method === "DELETE",
+      );
+      expect(deletes).toHaveLength(1);
     });
   });
 });

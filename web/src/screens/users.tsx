@@ -9,10 +9,15 @@ import {
   useRevokeUserSessions,
   useRemoveTenantUser,
 } from "@/lib/queries/users";
+import { useInvites, useCreateInvite, useRevokeInvite } from "@/lib/queries/invites";
+import { useRoles } from "@/lib/queries/roles";
+import { useEntitlements } from "@/lib/queries/org";
 import { APIError } from "@/lib/api";
+import { ROLES, ROLE_LABELS } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { LocalDate } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -36,16 +41,29 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
 
-// "Add user" not "Invite" — there's no invitation-email system behind
-// this yet, just POST .../users creating the row directly. See
-// createTenantUserHandler's doc.
+// "Add user" (POST .../users) creates a directory-only stub — no
+// membership, no way to ever sign in, see createTenantUserHandler's
+// doc. "Invite by GitHub" (POST .../invites) is the functional
+// counterpart: it pre-authorizes a GitHub login for real sign-in on
+// their first "Sign in with GitHub". Kept as two distinct actions, not
+// merged — see the GitHub invite design.
 export function Users() {
   const { me } = useAuth();
   const users = useInfiniteTenantUsers(me.tenant.id);
+  const invites = useInvites(me.tenant.id);
   const revokeSessions = useRevokeUserSessions(me.tenant.id);
   const removeUser = useRemoveTenantUser(me.tenant.id);
+  const revokeInvite = useRevokeInvite(me.tenant.id);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   // users:write gates add/remove (matches createTenantUserHandler's/
@@ -98,15 +116,26 @@ export function Users() {
         subtitle={`Who has access to the ${me.tenant.name} tenant.`}
         action={
           canWrite && (
-            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-              <DialogTrigger asChild>
-                <Button>+ Add user</Button>
-              </DialogTrigger>
-              <AddUserDialog
-                tenantID={me.tenant.id}
-                onDone={() => setDialogOpen(false)}
-              />
-            </Dialog>
+            <div className="flex items-center gap-2">
+              <Dialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline">+ Invite by GitHub</Button>
+                </DialogTrigger>
+                <InviteByGitHubDialog
+                  tenantID={me.tenant.id}
+                  onDone={() => setInviteDialogOpen(false)}
+                />
+              </Dialog>
+              <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button>+ Add user</Button>
+                </DialogTrigger>
+                <AddUserDialog
+                  tenantID={me.tenant.id}
+                  onDone={() => setDialogOpen(false)}
+                />
+              </Dialog>
+            </div>
           )
         }
       />
@@ -272,6 +301,70 @@ export function Users() {
           )}
         </>
       )}
+
+      {!invites.isLoading && (invites.data ?? []).length > 0 && (
+        <div className="mt-8">
+          <h2 className="mb-3 text-sm font-medium text-text">Pending invites</h2>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>GitHub login</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Invited by</TableHead>
+                <TableHead>Expires</TableHead>
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {(invites.data ?? []).map((invite) => {
+                // Best-effort: the inviter shows up here only if they're
+                // also on the currently-loaded page(s) of results — good
+                // enough for a secondary column, not worth a dedicated
+                // lookup endpoint.
+                const inviter = results.find((u) => u.id === invite.invited_by);
+                return (
+                  <TableRow key={invite.id}>
+                    <TableCell>{invite.github_login}</TableCell>
+                    <TableCell>
+                      <Badge>{invite.role}</Badge>
+                    </TableCell>
+                    <TableCell className="text-text-muted">
+                      {inviter?.email ?? invite.invited_by ?? "—"}
+                    </TableCell>
+                    <TableCell className="text-text-muted">
+                      <LocalDate iso={invite.expires_at} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {canWrite && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Revoke invite for ${invite.github_login}`}
+                          disabled={revokeInvite.isPending}
+                          onClick={() =>
+                            revokeInvite.mutate(invite.id, {
+                              onSuccess: () =>
+                                toast.success(`Revoked invite for ${invite.github_login}`),
+                              onError: (err) =>
+                                toast.error(
+                                  `Couldn't revoke invite: ${(err as Error).message}`,
+                                ),
+                            })
+                          }
+                        >
+                          Revoke
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
     </div>
   );
 }
@@ -333,6 +426,105 @@ function AddUserDialog({
         <DialogFooter>
           <Button type="submit" disabled={createUser.isPending}>
             {createUser.isPending ? "Adding…" : "Add user"}
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  );
+}
+
+function InviteByGitHubDialog({
+  tenantID,
+  onDone,
+}: {
+  tenantID: string;
+  onDone: () => void;
+}) {
+  const { me } = useAuth();
+  const createInvite = useCreateInvite(tenantID);
+  const entitlements = useEntitlements(me.organization.id);
+  // Same "don't fetch until entitlements say unlocked" posture as
+  // tokens.tsx's CreateTokenDialog — this reuses the exact same role
+  // picker (system roles + this tenant's own custom roles).
+  const roles = useRoles(tenantID, !!entitlements.data?.custom_roles);
+  const customRoleNames = (roles.data ?? [])
+    .filter((r) => !r.is_system)
+    .map((r) => r.name)
+    .sort((a, b) => a.localeCompare(b));
+  const [githubLogin, setGithubLogin] = useState("");
+  const [role, setRole] = useState<string>("member");
+  const [error, setError] = useState<string | null>(null);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!githubLogin) {
+      setError("GitHub username is required.");
+      return;
+    }
+    createInvite.mutate(
+      { githubLogin, role },
+      {
+        onSuccess: () => {
+          toast.success(`Invited ${githubLogin}`);
+          onDone();
+        },
+        onError: (err) =>
+          setError(err instanceof APIError ? err.message : "Couldn't create invite."),
+      },
+    );
+  }
+
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>Invite by GitHub</DialogTitle>
+        <DialogDescription>
+          Pre-authorizes this GitHub account — signing in via GitHub for the first
+          time lands them straight into {me.tenant.name} with the role below, no
+          separate acceptance step.
+        </DialogDescription>
+      </DialogHeader>
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription role="alert">{error}</AlertDescription>
+          </Alert>
+        )}
+        <div className="space-y-1.5">
+          <Label htmlFor="invite-github-login">
+            GitHub username <span className="font-normal text-text-muted">Required</span>
+          </Label>
+          <Input
+            id="invite-github-login"
+            value={githubLogin}
+            onChange={(e) => setGithubLogin(e.target.value)}
+            placeholder="octocat"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="invite-role">Role</Label>
+          <Select value={role} onValueChange={setRole}>
+            <SelectTrigger id="invite-role">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ROLES.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {ROLE_LABELS[r]}
+                </SelectItem>
+              ))}
+              {customRoleNames.map((roleName) => (
+                <SelectItem key={roleName} value={roleName}>
+                  {roleName} (custom)
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <DialogFooter>
+          <Button type="submit" disabled={createInvite.isPending}>
+            {createInvite.isPending ? "Inviting…" : "Invite"}
           </Button>
         </DialogFooter>
       </form>

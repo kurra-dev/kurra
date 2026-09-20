@@ -681,6 +681,10 @@ func (h *Handler) provision(ctx context.Context, subject, email string, profile 
 		span.SetAttributes(attribute.String("githubauth.outcome", "existing_user"))
 		return user.ID, user.TenantID, nil
 	case errors.Is(err, ErrNotFound):
+		if invite, ierr := h.Tenancy.FindPendingInviteByLogin(ctx, profile.Login); ierr == nil {
+			span.SetAttributes(attribute.String("githubauth.outcome", "new_user_invite"))
+			return h.provisionFromInvite(ctx, subject, email, profile, invite)
+		}
 		switch {
 		case h.Config.DefaultTenantID != "":
 			span.SetAttributes(attribute.String("githubauth.outcome", "new_user_default_tenant"))
@@ -712,6 +716,32 @@ func (h *Handler) provisionIntoDefaultTenant(ctx context.Context, subject, email
 		return "", "", err
 	}
 	return user.ID, h.Config.DefaultTenantID, nil
+}
+
+// provisionFromInvite lands a brand-new GitHub identity straight into
+// invite's tenant/role — modeled on provisionIntoDefaultTenant above,
+// but sourcing tenant+role from the invite instead of Config, and
+// consuming the invite once done. No ErrOnboardingRequired/
+// ErrSelectOrganizationRequired: the whole point of a pre-authorized
+// invite is skipping both interactive screens entirely, so this
+// resolves synchronously inside the callback, same as
+// provisionIntoDefaultTenant — no signed token needed to survive a
+// browser round-trip.
+func (h *Handler) provisionFromInvite(ctx context.Context, subject, email string, profile Profile, invite tenancy.Invite) (userID, tenantID string, err error) {
+	user, err := h.Tenancy.CreateUser(ctx, invite.TenantID, email)
+	if err != nil {
+		return "", "", err
+	}
+	if _, err := h.Tenancy.AddMembership(ctx, user.ID, invite.TenantID, invite.Role); err != nil {
+		return "", "", err
+	}
+	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, profile); err != nil {
+		return "", "", err
+	}
+	if err := h.Tenancy.ConsumeInvite(ctx, invite.ID); err != nil {
+		return "", "", err
+	}
+	return user.ID, invite.TenantID, nil
 }
 
 // deriveOrgSlug builds a slug for a self-signup-created organization

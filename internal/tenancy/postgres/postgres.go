@@ -7,9 +7,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/driver/pgdriver"
 
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/pagination"
@@ -433,6 +435,140 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 		return tenancy.ErrNotFound
 	}
 	return nil
+}
+
+// CreateInvite resolves role the same way AddMembership does
+// (rbac.Store.ResolveRoleForTenant) rather than storing a plain role
+// name — see dbPendingInvite's doc. isUniqueViolation on the insert
+// means pending_invites_tenant_login_pending_idx already has a live row
+// for this (tenant_id, lower(github_login)) pair.
+func (s *Store) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string) (tenancy.Invite, error) {
+	resolved, err := s.rbac.ResolveRoleForTenant(ctx, tenantID, string(role))
+	if err != nil {
+		return tenancy.Invite{}, fmt.Errorf("resolve role %q for tenant %q: %w", role, tenantID, err)
+	}
+
+	row := &dbPendingInvite{
+		TenantID:    tenantID,
+		GitHubLogin: strings.ToLower(githubLogin),
+		RoleID:      resolved.ID,
+		ExpiresAt:   time.Now().Add(tenancy.DefaultInviteExpiry),
+	}
+	if invitedBy != "" {
+		row.InvitedBy = &invitedBy
+	}
+	_, err = s.db.NewInsert().Model(row).Returning("*").Exec(ctx)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return tenancy.Invite{}, tenancy.ErrInviteAlreadyPending
+		}
+		return tenancy.Invite{}, err
+	}
+	inv := row.toDomain()
+	inv.Role = role // the validated input, not a re-read of the row
+	return inv, nil
+}
+
+// ListInvites returns tenantID's live pending invites, newest first.
+func (s *Store) ListInvites(ctx context.Context, tenantID string) ([]tenancy.Invite, error) {
+	var rows []dbPendingInvite
+	err := s.db.NewSelect().Model(&rows).
+		Where("tenant_id = ? AND consumed_at IS NULL", tenantID).
+		OrderExpr("created_at DESC").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	invites := make([]tenancy.Invite, len(rows))
+	for i, row := range rows {
+		roleName, err := roleNameByID(ctx, s.db, row.RoleID)
+		if err != nil {
+			return nil, err
+		}
+		inv := row.toDomain()
+		inv.Role = roleName
+		invites[i] = inv
+	}
+	return invites, nil
+}
+
+// RevokeInvite deletes the row outright — see tenancy.Store.RevokeInvite's
+// doc for why this doesn't reuse consumed_at.
+func (s *Store) RevokeInvite(ctx context.Context, tenantID, inviteID string) error {
+	res, err := s.db.NewDelete().Model((*dbPendingInvite)(nil)).
+		Where("id = ? AND tenant_id = ?", inviteID, tenantID).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return tenancy.ErrNotFound
+	}
+	return nil
+}
+
+// FindPendingInviteByLogin matches case-insensitively (github_login is
+// stored lower-cased by CreateInvite, but lower() here too in case that
+// ever changes) and filters expiry in the query itself — an expired
+// invite is indistinguishable from "no invite" to every caller. Nothing
+// scopes this to one tenant (the whole point is resolving a brand-new
+// GitHub identity that doesn't belong anywhere yet), so more than one
+// tenant can hold a live pending invite for the same login at once;
+// oldest-created wins, deterministically, rather than leaving the
+// choice to whatever order Postgres happens to return matching rows in.
+func (s *Store) FindPendingInviteByLogin(ctx context.Context, githubLogin string) (tenancy.Invite, error) {
+	row := new(dbPendingInvite)
+	err := s.db.NewSelect().Model(row).
+		Where("lower(github_login) = lower(?) AND consumed_at IS NULL AND expires_at > now()", githubLogin).
+		OrderExpr("created_at ASC").
+		Limit(1).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return tenancy.Invite{}, tenancy.ErrNotFound
+	}
+	if err != nil {
+		return tenancy.Invite{}, err
+	}
+	roleName, err := roleNameByID(ctx, s.db, row.RoleID)
+	if err != nil {
+		return tenancy.Invite{}, err
+	}
+	inv := row.toDomain()
+	inv.Role = roleName
+	return inv, nil
+}
+
+// ConsumeInvite only updates a row still unconsumed — RowsAffected == 0
+// covers both "doesn't exist" and "already consumed" as ErrNotFound,
+// same posture as RevokeInvite.
+func (s *Store) ConsumeInvite(ctx context.Context, inviteID string) error {
+	res, err := s.db.NewUpdate().Model((*dbPendingInvite)(nil)).
+		Set("consumed_at = now()").
+		Where("id = ? AND consumed_at IS NULL", inviteID).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return tenancy.ErrNotFound
+	}
+	return nil
+}
+
+// isUniqueViolation reports whether err is a Postgres unique-violation
+// (SQLSTATE 23505) — same helper as internal/upstream/postgres's.
+func isUniqueViolation(err error) bool {
+	var pgErr pgdriver.Error
+	return errors.As(err, &pgErr) && pgErr.Field('C') == "23505"
 }
 
 var _ tenancy.Store = (*Store)(nil)

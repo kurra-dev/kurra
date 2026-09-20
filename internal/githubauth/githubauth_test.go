@@ -103,7 +103,13 @@ func (fakeStore) UpdateProfile(ctx context.Context, externalSubject string, prof
 // settings lookup falls back to Config's defaults (the same tolerated
 // failure path its own doc describes), without this fake needing to
 // fake a real org.Store round trip too.
-type fakeTenancy struct{}
+//
+// invite, when set, is what FindPendingInviteByLogin matches — zero
+// value (nil) means "no pending invite," the default every existing
+// test case relies on.
+type fakeTenancy struct {
+	invite *tenancy.Invite
+}
 
 func (fakeTenancy) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
 	return tenancy.Tenant{}, nil
@@ -155,6 +161,23 @@ func (fakeTenancy) ListTenantsForOrg(ctx context.Context, organizationID string,
 }
 func (fakeTenancy) GetUserByEmail(ctx context.Context, tenantID, email string) (tenancy.User, error) {
 	return tenancy.User{}, errors.New("not found")
+}
+func (fakeTenancy) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string) (tenancy.Invite, error) {
+	return tenancy.Invite{}, nil
+}
+func (fakeTenancy) ListInvites(ctx context.Context, tenantID string) ([]tenancy.Invite, error) {
+	return nil, nil
+}
+func (fakeTenancy) RevokeInvite(ctx context.Context, tenantID, inviteID string) error { return nil }
+func (fakeTenancy) ConsumeInvite(ctx context.Context, inviteID string) error          { return nil }
+
+// FindPendingInviteByLogin matches f.invite case-insensitively when set
+// — see fakeTenancy's doc.
+func (f fakeTenancy) FindPendingInviteByLogin(ctx context.Context, githubLogin string) (tenancy.Invite, error) {
+	if f.invite != nil && strings.EqualFold(f.invite.GitHubLogin, githubLogin) {
+		return *f.invite, nil
+	}
+	return tenancy.Invite{}, tenancy.ErrNotFound
 }
 
 var _ org.Store = fakeOrg{}
@@ -401,6 +424,95 @@ func TestCallbackHandler_CapturesAndRefreshesProfile(t *testing.T) {
 	}
 	if store.identity.ExternalLogin != "octocat-renamed" {
 		t.Fatalf("second login: identity.ExternalLogin = %q, want refreshed to %q", store.identity.ExternalLogin, "octocat-renamed")
+	}
+}
+
+// invitedTenancy embeds fakeTenancy (so FindPendingInviteByLogin still
+// resolves from its invite field) but records AddMembership's role and
+// ConsumeInvite's argument — TestCallbackHandler_ProvisionsFromInvite's
+// way of confirming provisionFromInvite used the invite's role, not
+// Config.DefaultRole, and actually marked the invite accepted.
+type invitedTenancy struct {
+	fakeTenancy
+	gotRole    tenancy.Role
+	consumedID string
+}
+
+func (t *invitedTenancy) AddMembership(ctx context.Context, userID, tenantID string, role tenancy.Role) (tenancy.Membership, error) {
+	t.gotRole = role
+	return tenancy.Membership{UserID: userID, TenantID: tenantID, Role: role}, nil
+}
+func (t *invitedTenancy) ConsumeInvite(ctx context.Context, inviteID string) error {
+	t.consumedID = inviteID
+	return nil
+}
+
+// capturingSessions embeds fakeSessions but records the tenantID Create
+// was called with — TestCallbackHandler_ProvisionsFromInvite's way of
+// confirming the browser session actually lands in the invited tenant,
+// not Config.DefaultTenantID.
+type capturingSessions struct {
+	fakeSessions
+	gotTenantID string
+}
+
+func (s *capturingSessions) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (string, session.Session, error) {
+	s.gotTenantID = tenantID
+	return "cgs_test", session.Session{ExpiresAt: time.Now().Add(time.Hour)}, nil
+}
+
+// TestCallbackHandler_ProvisionsFromInvite confirms a brand-new GitHub
+// login matching a pending invite lands directly in the invite's
+// tenant/role — bypassing Config.DefaultTenantID entirely, even though
+// it's configured here specifically to prove the invite branch is
+// checked first (see provision()'s doc).
+func TestCallbackHandler_ProvisionsFromInvite(t *testing.T) {
+	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/login/oauth/access_token":
+			_ = json.NewEncoder(w).Encode(githubTokenResponse{AccessToken: "gh-token"}) //nolint:gosec // test fixture, not a real credential
+		case "/user":
+			_ = json.NewEncoder(w).Encode(githubUser{ID: 42, Login: "octocat", Email: strPtr("person@example.com")})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer github.Close()
+
+	tenancyStore := &invitedTenancy{fakeTenancy: fakeTenancy{invite: &tenancy.Invite{
+		ID: "invite-1", TenantID: "invited-tenant", GitHubLogin: "octocat", Role: tenancy.RoleSecurityManager,
+	}}}
+	sessions := &capturingSessions{}
+	h := &Handler{
+		Store:    fakeStore{},
+		Tenancy:  tenancyStore,
+		Org:      fakeOrg{},
+		Sessions: sessions,
+		Config: Config{
+			ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "default-tenant",
+			SessionMaxLifetime: time.Hour, SessionIdleTimeout: time.Hour,
+		},
+	}
+	h.httpClient = githubTestClient(github.URL)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/oauth/github/callback?code=abc&state=the-state", nil)
+	req.AddCookie(&http.Cookie{Name: oauthStateCookie, Value: "the-state"}) //nolint:gosec
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.CallbackHandler()(c)
+
+	if rec.Code != http.StatusFound {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if sessions.gotTenantID != "invited-tenant" {
+		t.Fatalf("session tenant = %q, want the invited tenant %q, not Config.DefaultTenantID", sessions.gotTenantID, "invited-tenant")
+	}
+	if tenancyStore.gotRole != tenancy.RoleSecurityManager {
+		t.Fatalf("AddMembership role = %q, want the invite's role %q", tenancyStore.gotRole, tenancy.RoleSecurityManager)
+	}
+	if tenancyStore.consumedID != "invite-1" {
+		t.Fatalf("ConsumeInvite called with %q, want %q", tenancyStore.consumedID, "invite-1")
 	}
 }
 

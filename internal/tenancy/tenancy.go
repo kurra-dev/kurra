@@ -15,6 +15,19 @@ import (
 // exist.
 var ErrNotFound = errors.New("tenancy: not found")
 
+// ErrInviteAlreadyPending is returned by CreateInvite when tenantID
+// already has a live (unconsumed) pending invite for the same GitHub
+// login — see pending_invites_tenant_login_pending_idx.
+var ErrInviteAlreadyPending = errors.New("tenancy: invite already pending for this github login")
+
+// DefaultInviteExpiry is how long a pending invite (CreateInvite) stays
+// live before FindPendingInviteByLogin stops matching it. No
+// interactive step to survive (contrast githubauth's 15-minute
+// onboarding token), so this is long enough that "invite someone, they
+// get to it Monday" isn't a problem, short enough that a stale invite
+// for someone who never joined doesn't linger indefinitely.
+const DefaultInviteExpiry = 14 * 24 * time.Hour
+
 // Role names a membership/token's system role — one of the five bundles
 // internal/rbac's migration seeds. Since the RBAC model review's
 // Phase 3 cutover, this is a display/lookup name only: enforcement is
@@ -120,6 +133,28 @@ type Membership struct {
 	// not part of this type's wire shape.
 	RoleID    string    `json:"-"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// Invite pre-authorizes a GitHub login for tenant membership before that
+// person has ever signed in — see internal/githubauth's provision(),
+// which consumes a matching live invite on that login's first sign-in
+// instead of falling through to the ordinary onboarding-required/
+// signup-disabled paths. Scoped to one tenant + one role, matching
+// Membership's own shape (an org with multiple tenants needs one invite
+// per tenant, same as AddMembership does) — see
+// the GitHub invite design.
+type Invite struct {
+	ID          string `json:"id"`
+	TenantID    string `json:"tenant_id"`
+	GitHubLogin string `json:"github_login"`
+	Role        Role   `json:"role"`
+	// RoleID is the resolved roles.id backing Role — same internal
+	// wiring detail as Membership.RoleID, never serialized.
+	RoleID     string     `json:"-"`
+	InvitedBy  string     `json:"invited_by,omitempty"` // user id; "" if the inviter was later deleted
+	ExpiresAt  time.Time  `json:"expires_at"`
+	ConsumedAt *time.Time `json:"consumed_at,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
 }
 
 // TenantListFilter narrows ListTenantsForOrg/ListSwitchableTenants's
@@ -269,6 +304,40 @@ type Store interface {
 	// created_by set to NULL (ON DELETE SET NULL) rather than being
 	// deleted. Returns ErrNotFound if id doesn't exist.
 	DeleteUser(ctx context.Context, id string) error
+
+	// CreateInvite pre-authorizes githubLogin for tenantID under role —
+	// see Invite's doc. Lower-cases githubLogin before matching/storing
+	// (GitHub logins are case-insensitive). Returns
+	// ErrInviteAlreadyPending if tenantID already has a live pending
+	// invite for the same login.
+	CreateInvite(ctx context.Context, tenantID, githubLogin string, role Role, invitedBy string) (Invite, error)
+	// ListInvites returns tenantID's live (unconsumed) pending invites —
+	// backs the web console's Users screen "Pending invites" section.
+	ListInvites(ctx context.Context, tenantID string) ([]Invite, error)
+	// RevokeInvite deletes a pending invite outright — an admin revoking
+	// one means "this never happened," distinct from CreateInvite's
+	// audit-trail-preserving consume-on-accept (which sets consumed_at
+	// rather than deleting). Returns ErrNotFound if inviteID doesn't
+	// exist under tenantID.
+	RevokeInvite(ctx context.Context, tenantID, inviteID string) error
+	// FindPendingInviteByLogin looks up a live (unconsumed, unexpired)
+	// invite by GitHub login (case-insensitive) — internal/githubauth's
+	// provision() calls this for every brand-new GitHub identity, before
+	// falling back to DefaultTenantID/AllowSignup. Not tenant-scoped —
+	// the whole point is resolving an identity that doesn't belong
+	// anywhere yet — so more than one tenant can hold a live invite for
+	// the same login at once; the oldest-created one wins, deterministically.
+	// Returns ErrNotFound on no match, including an expired or
+	// already-consumed invite.
+	FindPendingInviteByLogin(ctx context.Context, githubLogin string) (Invite, error)
+	// ConsumeInvite marks inviteID accepted (consumed_at = now()) rather
+	// than deleting it — preserves an audit trail of who accepted what,
+	// matching the org/tenant soft-delete convention used elsewhere.
+	// Called by internal/githubauth's provisionFromInvite once the
+	// invited GitHub login's User/Membership/Identity are created.
+	// Returns ErrNotFound if inviteID doesn't exist or is already
+	// consumed.
+	ConsumeInvite(ctx context.Context, inviteID string) error
 }
 
 // NpmUpstreamSettingsKey is the EffectiveSettings key a tenant's own
