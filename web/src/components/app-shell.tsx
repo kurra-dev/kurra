@@ -5,7 +5,6 @@ import {
   Archive,
   BookOpen,
   Building2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Github,
@@ -23,7 +22,7 @@ import { useAuth, signOut } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { SwitcherDialog } from "@/components/switcher-dialog";
+import { OrgSwitcher } from "@/components/org-switcher";
 
 const SIDEBAR_STORAGE_KEY = "kurra-sidebar-collapsed";
 
@@ -117,7 +116,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const initials = (me.name || me.login || me.tenant.name)
     .slice(0, 2)
     .toUpperCase();
-  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(storedSidebarCollapsed);
 
@@ -409,23 +407,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <button
-              type="button"
-              onClick={() => setSwitcherOpen(true)}
-              className="flex min-w-0 items-center gap-1.5 truncate rounded-[var(--radius)] px-2 py-1 text-sm text-text-muted hover:bg-surface-alt"
-            >
-              <span className="truncate">{me.organization.name}</span>{" "}
-              <span aria-hidden="true">/</span>{" "}
-              <b className="truncate font-semibold text-text">
-                {me.tenant.name}
-              </b>
-              <ChevronDown
-                className="h-3.5 w-3.5 shrink-0"
-                aria-hidden="true"
-              />
-            </button>
+            <OrgSwitcher />
           </div>
-          <SwitcherDialog open={switcherOpen} onOpenChange={setSwitcherOpen} />
           <div className="flex shrink-0 items-center gap-3">
             <Link to="/account" aria-label="Account">
               <Avatar title={`${me.name || me.login || me.user_id} — ${me.role}`}>

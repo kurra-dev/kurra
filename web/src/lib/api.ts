@@ -821,5 +821,16 @@ export const api = {
       request<void>("DELETE", `/api/v1/me/sessions/${sessionID}`),
     revokeOtherSessions: () =>
       request<void>("DELETE", "/api/v1/me/sessions"),
+
+    // Mints a fresh onboarding token carrying the caller's own user_id —
+    // the org/tenant switcher's "+ Create organization" action. The
+    // caller redirects to /dashboard/onboarding?token=... with it,
+    // reusing the exact same screen/endpoint select-organization.tsx's
+    // own "+ Create a new organization" already drives.
+    createOrganizationOnboardingToken: () =>
+      request<{ onboarding_token: string }>(
+        "POST",
+        "/api/v1/me/organizations/onboarding-token",
+      ),
   },
 };

@@ -59,3 +59,11 @@ export function useRevokeMyOtherSessions() {
       queryClient.invalidateQueries({ queryKey: mySessionsKey }),
   });
 }
+
+// Backs the org/tenant switcher's "+ Create organization" action — see
+// api.myAccount.createOrganizationOnboardingToken's doc.
+export function useCreateMyOrganizationOnboardingToken() {
+  return useMutation({
+    mutationFn: () => api.myAccount.createOrganizationOnboardingToken(),
+  });
+}
