@@ -269,6 +269,41 @@ export interface Entitlements {
   distributed_runtime: boolean;
 }
 
+// enterprise/saas.planResponse — one purchasable plan (GET
+// .../billing/plans). Only exists on a "saas"-tagged build (kurra's own
+// hosted product) — every self-hosted deployment (OSS or licensed
+// enterprise) 404s this route entirely, since there's no Stripe
+// integration to list plans from. features are raw entitlement.Feature
+// strings — the exact same vocabulary Entitlements' own boolean keys
+// use, so both render through the same FEATURE_CATALOG
+// (lib/entitlements.ts). display_price is operator-authored text (e.g.
+// "$199 / month"), never a real Stripe amount this backend never reads —
+// absent entirely for a plan with no fixed price to show (a Contact-
+// sales tier).
+export interface Plan {
+  price_id: string;
+  plan_id: string;
+  features: string[];
+  max_tenants: number;
+  max_upstreams: number;
+  display_price?: string;
+}
+
+// enterprise/saas.subscriptionResponse — the organization's current
+// plan (GET .../billing/subscription), the read route
+// Billing.dc.html's own gap-note flagged as missing: listing what's
+// purchasable and starting a purchase already existed, but nothing
+// answered "what is this org on right now." plan_id "" means no
+// subscription row exists at all — the console's own synthetic Free
+// tier, never a real catalog entry (there's no $0 Stripe price for it).
+export interface Subscription {
+  plan_id: string;
+  features: string[];
+  max_tenants: number;
+  max_upstreams: number;
+  status?: string;
+}
+
 // rbac.PermissionInfo — one GET /permissions catalog entry. Available to
 // any authenticated principal regardless of license (decision 9), since
 // the web console renders the full catalog even in a custom-roles

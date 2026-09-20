@@ -38,6 +38,7 @@ import type {
   PackageSearchParams,
   PackageSummary,
   PermissionInfo,
+  Plan,
   RoleRecord,
   SBOMDownload,
   SBOMStatus,
@@ -45,6 +46,7 @@ import type {
   SettingsMap,
   SSOConnection,
   SSOProtocol,
+  Subscription,
   Tenant,
   Token,
   TokenScope,
@@ -794,6 +796,27 @@ export const api = {
       request<Entitlements>(
         "GET",
         `/api/v1/organizations/${orgID}/entitlements`,
+      ),
+
+    // enterprise/saas — 404s outright on a deployment not built with
+    // -tags saas (kurra's own self-hosted OSS/enterprise builds never
+    // have Stripe wired at all), same "feature absent, not merely
+    // locked" posture as api.APIError already models elsewhere.
+    billingPlans: (orgID: string) =>
+      request<{ data: Plan[] }>(
+        "GET",
+        `/api/v1/organizations/${orgID}/billing/plans`,
+      ).then(unwrap),
+    billingSubscription: (orgID: string) =>
+      request<Subscription>(
+        "GET",
+        `/api/v1/organizations/${orgID}/billing/subscription`,
+      ),
+    billingCheckout: (orgID: string, priceID: string) =>
+      request<{ checkout_url: string }>(
+        "POST",
+        `/api/v1/organizations/${orgID}/billing/checkout`,
+        { price_id: priceID },
       ),
 
     // Enterprise-only — see types.ts's doc on OrgMembership/SSOConnection.

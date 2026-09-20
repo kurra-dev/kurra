@@ -8,7 +8,7 @@ import { useUpstreams } from "@/lib/queries/upstreams";
 import { useTokens } from "@/lib/queries/tokens";
 import { useEntitlements } from "@/lib/queries/org";
 import { useOrgTenants } from "@/lib/queries/org-tenants";
-import type { Entitlements } from "@/lib/types";
+import { FEATURE_CATALOG } from "@/lib/entitlements";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,67 +20,6 @@ import {
   TableHead,
   TableCell,
 } from "@/components/ui/table";
-
-// Human-facing catalog for entitlementsResponse's feature booleans — see
-// internal/entitlement.Feature's doc for what each one actually gates.
-// Keyed by the same JSON field the API returns, so a feature added there
-// only needs a row added here, not a new lookup mechanism.
-const FEATURE_CATALOG: {
-  key: keyof Entitlements;
-  label: string;
-  description: string;
-}[] = [
-  {
-    key: "sso",
-    label: "Single sign-on",
-    description: "SAML/OIDC login for org members.",
-  },
-  {
-    key: "advanced_rbac",
-    label: "Advanced RBAC",
-    description: "Org-level roles and per-upstream access control.",
-  },
-  {
-    key: "custom_roles",
-    label: "Custom roles",
-    description: "Tenant-defined permission bundles.",
-  },
-  {
-    key: "artifact_governance",
-    label: "Artifact governance",
-    description: "Manual block/quarantine overrides on packages.",
-  },
-  {
-    key: "advisory_quarantine",
-    label: "Automatic advisory quarantine",
-    description: "Auto-quarantine driven by upstream advisory data.",
-  },
-  {
-    key: "osv_proactive_sync",
-    label: "Proactive vulnerability sync",
-    description: "Background OSV ingestion, ahead of pull-through traffic.",
-  },
-  {
-    key: "typosquat_detection",
-    label: "Typosquat detection",
-    description: "Fast-path name-abuse detection on package requests.",
-  },
-  {
-    key: "sbom",
-    label: "SBOM generation",
-    description: "Automatic SBOM generation for docker/helm artifacts.",
-  },
-  {
-    key: "private_registry",
-    label: "Private registry",
-    description: "Publish your own packages through kurra (npm, Helm).",
-  },
-  {
-    key: "distributed_runtime",
-    label: "Distributed rate limiting",
-    description: "HA-correct rate limiting and quota tracking across replicas.",
-  },
-];
 
 export function Usage() {
   const { me } = useAuth();
@@ -179,7 +118,12 @@ export function Usage() {
       </Card>
 
       <Card className="mb-6">
-        <CardTitle>Entitlements</CardTitle>
+        <div className="flex items-center justify-between">
+          <CardTitle>Entitlements</CardTitle>
+          <Link to="/billing" className="text-sm font-medium text-accent hover:underline">
+            View plans →
+          </Link>
+        </div>
         <CardDescription className="mb-3">
           What this organization's license currently enables.
         </CardDescription>
