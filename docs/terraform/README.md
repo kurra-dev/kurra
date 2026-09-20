@@ -25,6 +25,31 @@ own download route (`EncodeUpstreamURL`/`DecodeUpstreamURL`) — see
 [flows.md](flows.md) and [auth.md](auth.md) for why that signature is
 load-bearing, not cosmetic.
 
+A tenant can also use kurra as the *origin* for its own Terraform
+modules — an **enterprise-only capability**
+(`api.Deps.TerraformModulePublish`), same "Group B" shape as Go modules:
+the module registry protocol has no public write API either (Terraform
+Cloud's own module publish is a proprietary VCS-webhook flow, not
+something the `terraform` CLI itself pushes to), so uploading is a plain
+`POST /api/v1/tenants/{tenant_id}/terraform-modules` admin endpoint
+(multipart: `namespace`, `name`, `system`, `version`, and the module
+source `archive`), not an ecosystem-adapter route. Every module-registry
+read route still checks a tenant's own uploaded module first, falling
+through to the mirror only if nothing's been uploaded by that
+namespace/name/system. The download-metadata route's real 204 +
+`X-Terraform-Get` redirect is preserved for a published module too —
+pointed at kurra's own archive route with a genuine signed, tenant-
+bound, short-lived token (reusing the exact `EncodeUpstreamURL`/
+`DecodeUpstreamURL` machinery above, with a marker string standing in
+for the upstream URL there isn't one of), not an unauthenticated
+shortcut — the archive route has no bearer-token auth of its own by
+design, so this is load-bearing here too. See the architecture doc's
+"Extending kurra" section for the `api.TerraformModulePublishExtension`
+seam this plugs into. Terraform *provider* publish is an explicit
+non-goal — see the self-hosted publish design's Terraform
+section for why (GPG signing infra is a meaningfully larger, separate
+design).
+
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
 
@@ -54,6 +79,11 @@ load-bearing, not cosmetic.
   mechanism is confirmed working live; the literal `terraform login`
   command itself needs a real browser, not exercised in a headless
   environment.
+- **Enterprise-only:** self-hosted publish — a tenant's own uploaded
+  modules, kurra as origin rather than a mirror, via an admin-API upload
+  endpoint (the module registry protocol itself has no write API).
+  Terraform provider publish is not included — see the paragraph above
+  and `enterprise/tfmodulepublish`.
 
 ## Missing features / known gaps
 
