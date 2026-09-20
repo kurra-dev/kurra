@@ -108,6 +108,24 @@ func (s *Store) GetUpstreamByHostname(ctx context.Context, hostname string) (ups
 	return row.toDomain(), nil
 }
 
+// GetUpstream is the tenant-scoped point lookup — see upstream.Store's
+// doc on why a mismatched tenantID is folded into the same ErrNotFound
+// as a nonexistent id, not a separate "forbidden" outcome.
+func (s *Store) GetUpstream(ctx context.Context, tenantID, id string) (upstream.Upstream, error) {
+	row := new(dbUpstream)
+	err := s.db.NewSelect().Model(row).
+		Where("id = ?", id).
+		Where("tenant_id = ?", tenantID).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return upstream.Upstream{}, upstream.ErrNotFound
+	}
+	if err != nil {
+		return upstream.Upstream{}, err
+	}
+	return row.toDomain(), nil
+}
+
 // ListUpstreams keyset-paginates by (created_at, id) — id as the
 // tiebreaker since created_at alone isn't unique (two upstreams can be
 // created in the same instant). filter.Cursor, when set, is the opaque

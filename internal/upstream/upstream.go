@@ -56,6 +56,14 @@ type UpstreamPage struct {
 type Store interface {
 	CreateUpstream(ctx context.Context, tenantID, name, hostname, upstreamHost, ecosystem string) (Upstream, error)
 	GetUpstreamByHostname(ctx context.Context, hostname string) (Upstream, error)
+	// GetUpstream is the tenant-scoped point lookup by ID — the ownership
+	// check any tenant-scoped route naming an upstream by ID (rather than
+	// by hostname) needs before acting on it, same posture as
+	// DeleteUpstream's own (tenantID, id) scoping. Returns ErrNotFound
+	// both when id doesn't exist at all and when it belongs to a
+	// different tenant — deliberately indistinguishable, so a caller
+	// can never learn a real ID exists in someone else's tenant.
+	GetUpstream(ctx context.Context, tenantID, id string) (Upstream, error)
 	ListUpstreams(ctx context.Context, tenantID string, filter ListFilter) (UpstreamPage, error)
 	// CountUpstreams is the exact row count behind api.HostnameQuotaOK's
 	// shared hostname-claim quota check (see enterprise/helmvirtual's

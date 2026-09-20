@@ -117,6 +117,70 @@ func TestListUpstreams_Pagination(t *testing.T) {
 	}
 }
 
+// TestGetUpstream_TenantScoped confirms GetUpstream folds a real ID
+// belonging to a DIFFERENT tenant into the same ErrNotFound a genuinely
+// nonexistent ID gets — see upstream.Store.GetUpstream's own doc on why
+// this indistinguishability matters (a caller must never learn a real
+// upstream ID exists in someone else's tenant). This is the exact
+// ownership check enterprise/upstreamaccess's admin routes now perform
+// before touching a tenant-supplied upstream_id.
+func TestGetUpstream_TenantScoped(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	rbacStore := rbacpg.New(database)
+	orgStore := orgpg.New(database)
+	tenancyStore := tenancypg.New(database, rbacStore)
+	upstreamStore := upstreampg.New(database)
+
+	org1, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenant1, err := tenancyStore.CreateTenant(ctx, org1.ID, "Acme", uniqueSlug("tenant"))
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	org2, err := orgStore.CreateOrganization(ctx, "Widget Co", uniqueSlug("org"))
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenant2, err := tenancyStore.CreateTenant(ctx, org2.ID, "Widget Co", uniqueSlug("tenant"))
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+
+	up, err := upstreamStore.CreateUpstream(ctx, tenant1.ID, "mirror", uniqueSlug("host")+".example.com", "registry-1.docker.io", "docker")
+	if err != nil {
+		t.Fatalf("CreateUpstream: %v", err)
+	}
+
+	got, err := upstreamStore.GetUpstream(ctx, tenant1.ID, up.ID)
+	if err != nil || got.ID != up.ID {
+		t.Fatalf("GetUpstream (own tenant): got (%+v, %v), want (%+v, nil)", got, err, up)
+	}
+
+	if _, err := upstreamStore.GetUpstream(ctx, tenant2.ID, up.ID); !errors.Is(err, upstream.ErrNotFound) {
+		t.Fatalf("GetUpstream (different tenant): got %v, want upstream.ErrNotFound", err)
+	}
+
+	if _, err := upstreamStore.GetUpstream(ctx, tenant1.ID, "00000000-0000-0000-0000-000000000000"); !errors.Is(err, upstream.ErrNotFound) {
+		t.Fatalf("GetUpstream (nonexistent id): got %v, want upstream.ErrNotFound", err)
+	}
+}
+
 func uniqueSlug(prefix string) string {
 	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }

@@ -330,6 +330,15 @@ func (f *fakeUpstreamStore) GetUpstreamByHostname(ctx context.Context, hostname 
 	return u, nil
 }
 
+func (f *fakeUpstreamStore) GetUpstream(ctx context.Context, tenantID, id string) (upstream.Upstream, error) {
+	for _, u := range f.byHostname {
+		if u.ID == id && u.TenantID == tenantID {
+			return u, nil
+		}
+	}
+	return upstream.Upstream{}, upstream.ErrNotFound
+}
+
 // ListUpstreams keyset-paginates by (created_at, id) — the in-memory
 // mirror of upstream/postgres.Store.ListUpstreams's real query, so a
 // handler test exercising pagination against this fake gets the same

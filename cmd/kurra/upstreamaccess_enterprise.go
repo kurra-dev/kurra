@@ -20,7 +20,7 @@ func newUpstreamAccessChecker(database *bun.DB, entitlementChecker entitlement.C
 	store := upstreamaccesspg.New(database)
 	checker := &upstreamaccess.Checker{Store: store, Entitlement: entitlementChecker}
 	extendRoutes := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-		upstreamaccess.RegisterAdminRoutes(admin, store)
+		upstreamaccess.RegisterAdminRoutes(admin, store, deps.Upstreams)
 	}
 	return checker, extendRoutes
 }
