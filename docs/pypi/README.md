@@ -24,12 +24,12 @@ as the same project), falling through to the pypi.org mirror only if
 nothing's been uploaded by that name. `twine upload`'s real Warehouse
 legacy-upload multipart `POST /pypi/legacy/` is implemented (digests are
 always server-computed from the uploaded bytes, never the client's own
-declared `md5_digest`/`sha256_digest`/`blake2_256_digest` — see the
-integrity note in the self-hosted publish design). No wire-
-protocol delete — Warehouse's own upload API has none — so removing an
-uploaded release is an `/api/v1` admin endpoint instead. See
-the architecture doc's "Extending kurra" section for the
-`api.PyPIPublishExtension` seam this plugs into.
+declared `md5_digest`/`sha256_digest`/`blake2_256_digest` — the same
+integrity invariant every self-hosted publish path in this codebase
+follows). No wire-protocol delete — Warehouse's own upload API has
+none — so removing an uploaded release is an `/api/v1` admin endpoint
+instead. `api.PyPIPublishExtension` is the extension-point seam this
+plugs into.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -47,13 +47,47 @@ instead.
 - Simple-index live-proxy with file-URL rewriting, JSON-only (PEP 691).
 - Cache-through file fetch, with the same coalescing/fetch-mode/outbound-
   credential support every fixed-upstream ecosystem gets from
-  `cache.Gateway` — see the architecture doc.
+  `cache.Gateway`.
 - HTTP Basic inbound auth (password = token), verified live against a
   real `pip install` (twice, to confirm an actual cache hit on the
   second run).
 - **Enterprise-only:** self-hosted publish — a tenant's own uploaded
   releases, kurra as origin rather than a mirror. See the paragraph
   above and `enterprise/pypipublish`.
+
+## SLSA/in-toto build provenance — enterprise-only
+
+`twine upload` under GitHub trusted publishing sends PEP 740's own
+`attestations` field inline, in the same multipart body as the file —
+"SHALL be a JSON array" of one-or-more Attestation objects per the spec,
+so a single upload can carry more than one (e.g. from more than one
+publisher). `HandleUpload` recognizes the field and verifies each entry
+with `enterprise/provenance.Ingester` after the file is durably stored:
+
+- **PEP 740's Attestation object is not a Sigstore Bundle.** Its own spec
+  text describes a deliberately simplified schema (`version`,
+  `verification_material`, `envelope`) — confirmed against a real fetched
+  example, not assumed. `pep740ToSigstoreBundle` re-shapes one into a
+  canonical Bundle before verification; the one piece that *is*
+  byte-compatible is `verification_material.transparency_entries[]`,
+  already shaped exactly like a real Bundle's `tlogEntries[]`.
+- The subject digest checked is the uploaded file's own **sha256** —
+  PyPI's real subject-digest algorithm (confirmed against a real fetched
+  attestation), unlike npm's sha512. Sigstore verification itself (trust
+  root, Fulcio/Rekor checks, Builder identity from the certificate) works
+  the same way as npm's — see that ecosystem's doc for the shared
+  mechanics.
+- Never blocks the upload either way, gated by
+  `entitlement.FeatureSLSAProvenance`, and surfaces on the same
+  package-detail lookup — same posture as npm's identical feature.
+  `ecosystem=pypi-published` packages now get a real catalog row too
+  (fixed alongside this feature).
+- Verified end-to-end against two real, live-fetched, cross-checked
+  artifacts (pip 25.2's actual wheel and PyPI's actual attestation for
+  it, via `pypi.org`'s integrity API), not fabricated fixtures.
+
+The same generic fallback API described in `docs/npm/README.md` is also
+available here.
 
 ## Missing features / known gaps
 
@@ -68,5 +102,4 @@ instead.
   way Docker/Helm support.
 - **Self-hosted publish's own documented gap**: there's no wire-protocol
   delete to mimic (real PyPI/Warehouse only allows removal through its
-  web UI), so an uploaded release can only be removed via the admin API
-  — see the self-hosted publish design's PyPI section.
+  web UI), so an uploaded release can only be removed via the admin API.

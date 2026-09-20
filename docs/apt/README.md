@@ -16,8 +16,7 @@ segment** on kurra's one shared listener — `GET /apt/{upstream_slug}/...`
 prefix with no equivalent of Docker's forced `<host>/v2/...` addressing.
 This is a materially simpler mechanism than OCI's `NewHostRouter`/
 per-request-engine dispatch: one ordinary wildcard route on the existing
-gin engine, the slug resolved and parsed like any other path segment. See
-the apt ecosystem design for the full design writeup.
+gin engine, the slug resolved and parsed like any other path segment.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -64,8 +63,7 @@ the apt ecosystem design for the full design writeup.
   fundamental, not a scheduling gap: kurra cannot GPG-sign a
   Release/InRelease file on a tenant's behalf without holding their
   private key, the same non-goal already scoped out of Terraform
-  provider publish. See the apt ecosystem design's "why publish
-  is out of scope" section.
+  provider publish.
 - **Binary packages only** — `Sources` (source-package indices) isn't
   served.
 - **No `Contents-*`, `Translation-*`, or `*.pdiff` incremental-patch
@@ -75,8 +73,7 @@ the apt ecosystem design for the full design writeup.
   performance gap, not a correctness one.
 - **Not verified against a real `apt-get update`/`apt install`** — only
   curl and a real Debian mirror's raw bytes were exercised (see
-  the apt task list branch 3/4/5's live-verification notes
-  and `tests/apt/README.md`). The embedded-credential-is-HTTP-Basic
+  `tests/apt/README.md`). The embedded-credential-is-HTTP-Basic
   behavior is a high-confidence inference from Debian's own docs
   (`apt_auth.conf(5)`), not a directly confirmed spec guarantee.
 - Same as every multi-upstream ecosystem's metadata path: the live-proxy

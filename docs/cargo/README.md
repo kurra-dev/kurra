@@ -31,9 +31,8 @@ are real state transitions, not stubs. The served sparse-index document
 is built from stored version rows on every read, remapping each
 dependency's publish-payload `version_req` key to the index format's
 own `req` key — see the gap below for what that remap doesn't yet cover.
-`cargo owner` is a documented no-op stub — see the gap below. See
-the architecture doc's "Extending kurra" section for the
-`api.CargoPublishExtension` seam this plugs into.
+`cargo owner` is a documented no-op stub — see the gap below.
+`api.CargoPublishExtension` is the extension-point seam this plugs into.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -53,6 +52,19 @@ the architecture doc's "Extending kurra" section for the
   `publish`/`yank`/`unyank`. See the paragraph above and
   `enterprise/cargopublish`.
 
+## SLSA/in-toto build provenance
+
+`cargo publish`'s wire format is a rigid two-part frame (`[u32
+json_len][json metadata][u32 crate_len][crate bytes]`), with no room for
+an attestation attachment without crates.io itself changing the
+protocol (open upstream issues track this; not shipped) — a real,
+permanent protocol limit, not something more kurra-side work would
+close. No native hook exists here the way npm/PyPI/Maven have. The
+generic fallback API (`POST/GET
+/api/v1/tenants/{tenant_id}/artifacts/provenance` — see
+`docs/npm/README.md`) still works against a self-published crate today;
+nothing populates it automatically yet.
+
 ## Missing features / known gaps
 
 - **Nothing here has been run against a real `cargo`/`rustc` binary** —
@@ -67,8 +79,7 @@ the architecture doc's "Extending kurra" section for the
   sparse-index file) bypass `cache.Gateway` — no credential, no
   per-upstream rate limit, no coalescing, no conditional requests.
 - Single fixed upstream pair — no per-tenant private-registry hostname.
-- **Self-hosted publish's own documented gaps** (see
-  the self-hosted publish design's Cargo section): a dependency
+- **Self-hosted publish's own documented gaps**: a dependency
   renamed via `package = "..."` in `Cargo.toml` (the publish payload's
   `explicit_name_in_toml`) isn't remapped to the index format's
   `package` key — only the far more common `version_req` -> `req` rename

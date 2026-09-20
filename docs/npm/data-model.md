@@ -7,8 +7,8 @@ credential row (`internal/credential`), keyed by tenant + ecosystem name
 — npm has one upstream per tenant at a time (see README.md), so there's
 no per-upstream row to scope it to the way Docker/Helm need — and
 `npm_upstream_url`, a raw key on `tenancy.Tenant.Settings`/
-`org.Organization.Settings` (no dedicated table — see
-the architecture doc's "New settings key" pattern).
+`org.Organization.Settings` (no dedicated table — the same "New settings
+key" pattern every per-tenant knob in this codebase uses).
 
 ```mermaid
 erDiagram

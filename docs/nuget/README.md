@@ -27,9 +27,8 @@ rewritten, to kurra's own `PUT /nuget/v3/push`; unlike
 has publishing wired in — an unconfigured/OSS deployment leaves it
 pointing at the real service. `nuget delete`'s real wire-protocol
 `DELETE` is implemented too (as a full removal — see the gap below for
-the unlist-vs-delete simplification this makes). See
-the architecture doc's "Extending kurra" section for the
-`api.NuGetPublishExtension` seam this plugs into.
+the unlist-vs-delete simplification this makes).
+`api.NuGetPublishExtension` is the extension-point seam this plugs into.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -44,6 +43,18 @@ the architecture doc's "Extending kurra" section for the
 - **Enterprise-only:** self-hosted publish — a tenant's own pushed
   packages, kurra as origin rather than a mirror. See the paragraph
   above and `enterprise/nugetpublish`.
+
+## SLSA/in-toto build provenance
+
+NuGet's real push protocol (`multipart/form-data` with the `.nupkg` as
+its one part) has no attestation slot to recognize inline — neither
+`dotnet nuget push` nor `nuget push` send anything beyond the package
+today, so there's no native hook here the way npm/PyPI/Maven have (a
+kurra-specific extra multipart part would need a *custom* publisher-side
+tool, not just recognition on kurra's side). The generic fallback API
+(`POST/GET /api/v1/tenants/{tenant_id}/artifacts/provenance` — see
+`docs/npm/README.md`) still works against a self-hosted NuGet package
+today; nothing populates it automatically yet.
 
 ## Missing features / known gaps
 
@@ -65,8 +76,8 @@ the architecture doc's "Extending kurra" section for the
 - Single fixed upstream — no per-tenant private-feed hostname.
 - **Self-hosted publish's own documented simplification**: `nuget
   delete` is treated as a full removal, not a real NuGet.org-style
-  unlist (hidden from the index, still resolvable by direct URL) — see
-  the self-hosted publish design's NuGet section. The auth-scheme
-  risk noted above applies equally to the push/delete routes, since they
+  unlist (hidden from the index, still resolvable by direct URL). The
+  auth-scheme risk noted above applies equally to the push/delete routes,
+  since they
   reuse the same `withNugetAuth` middleware — worth live-verifying
   before relying on either in production.

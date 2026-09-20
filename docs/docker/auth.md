@@ -11,9 +11,9 @@ dev-up`'s local stack and the standalone `tests/docker/example/run.sh`.
 
 ## kurra's own outbound fetch: now the same challenge-response dance
 
-Helm's mirror and Docker's mirror share the exact same code here — see
-the architecture doc's OCI design decisions — but it bit harder for
-Docker in practice, since Docker Hub enforces the challenge flow even for
+Helm's mirror and Docker's mirror share the exact same code here, but it
+bit harder for Docker in practice, since Docker Hub enforces the challenge
+flow even for
 public images (confirmed live: Docker Hub's own `401` +
 `WWW-Authenticate` used to relay straight back through kurra
 untouched) where plenty of real-world Helm OCI registries don't.

@@ -20,13 +20,15 @@ A tenant can also use kurra as the *origin* for its own Maven artifacts
 split npm's own publish support makes: every request checks a tenant's
 own deployed groupId:artifactId first, falling through to the
 repo1.maven.org mirror only if nothing's been deployed by that exact
-path. `mvn deploy`'s `PUT` is implemented for real (checksum sidecars
-are accepted but discarded — kurra always serves its own, server-
-computed from the actual stored bytes); `mvn deploy`'s own wire protocol
+path. `mvn deploy`'s `PUT` is implemented for real: checksum sidecars
+(`.sha1`/`.md5`/`.sha256`/`.sha512`/`.asc`) are accepted but discarded —
+kurra always serves its own, server-computed from the actual stored
+bytes — with one real-evidence exception, a `.sigstore.json` sibling
+(see "SLSA/in-toto build provenance" below), which is kept and verified,
+not discarded. `mvn deploy`'s own wire protocol
 has no delete, so removing a deployed version is an admin-API endpoint
-instead (`enterprise/mavenpublish.RegisterRoutes`). See
-the architecture doc's "Extending kurra" section for the
-`api.MavenPublishExtension` seam this plugs into.
+instead (`enterprise/mavenpublish.RegisterRoutes`).
+`api.MavenPublishExtension` is the extension-point seam this plugs into.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -44,6 +46,48 @@ the architecture doc's "Extending kurra" section for the
 - **Enterprise-only:** self-hosted publish — a tenant's own `mvn deploy`
   artifacts, kurra as origin rather than a mirror. See the paragraph
   above and `enterprise/mavenpublish`.
+- **Enterprise-only:** SLSA/in-toto build provenance for a deployed
+  artifact — see below.
+
+## SLSA/in-toto build provenance — enterprise-only
+
+Maven Central's own Sigstore-signing convention PUTs a `.sigstore.json`
+sibling right after the jar it signs, the same way a `.asc`/`.sha1`
+sidecar already arrives — `HandlePut` recognizes the `.sigstore.json`
+suffix as its own case (not folded into the discarded-checksum list
+above, since this one is real cryptographic evidence to keep and verify)
+and verifies it with `enterprise/provenance.Ingester`:
+
+- **A real `.sigstore.json` needs no format translation** — confirmed
+  against one fetched from Maven Central
+  (`dev.sigstore:sigstore-maven-plugin`): it's already a canonical
+  Sigstore Bundle. Unlike npm/PyPI's real evidence, though, it's a bare
+  `messageSignature`/`hashedrekord` bundle — Fulcio-backed proof of *who
+  signed this exact artifact*, with no DSSE/in-toto predicate carrying a
+  builder identity or source-repo claim. Builder identity (source
+  repository, ref, workflow) still comes through correctly, because it's
+  read from the Fulcio certificate itself, not the (absent) payload — the
+  same verifier code path npm/PyPI use handles this shape without any
+  Maven-specific logic.
+- The subject digest checked is the artifact's own **sha256**, matching
+  Maven's own native checksum convention (confirmed against the same
+  real fetched example).
+- **PUT order isn't guaranteed** — a `.sigstore.json` sibling can arrive
+  before or after the content it signs. If the content doesn't exist yet,
+  the bytes are held in an in-memory pending map and verified once the
+  content PUT arrives; if the content already exists, verified
+  immediately. In-memory only: a server restart between the two PUTs
+  loses a still-pending sibling.
+- Never blocks the deploy either way, gated by
+  `entitlement.FeatureSLSAProvenance`, and surfaces on the same
+  package-detail lookup — same posture as npm/PyPI. Deployed artifacts
+  now get a real catalog row too (fixed alongside this feature).
+- Verified end-to-end, in both PUT orderings, against a real, live-fetched
+  jar + `.sigstore.json` pair from Maven Central, not a fabricated
+  fixture.
+
+The same generic fallback API described in `docs/npm/README.md` is also
+available here.
 
 ## Missing features / known gaps
 
@@ -68,8 +112,7 @@ the architecture doc's "Extending kurra" section for the
   bypasses `cache.Gateway` — no credential, no per-upstream rate limit,
   no coalescing, no conditional requests.
 - Single fixed upstream — no per-tenant private-repository hostname.
-- **Self-hosted publish scope limitations** (see
-  the self-hosted publish design's Maven section): only
+- **Self-hosted publish scope limitations**: only
   release-level `maven-metadata.xml` is server-built for a tenant's own
   deployed package — snapshot-build metadata isn't. Deploy-time checksum
   sidecars (`.sha1`/`.md5`) are accepted and discarded, never trusted —

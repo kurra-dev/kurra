@@ -34,13 +34,13 @@ Credential management and the private-upstream setting are the two
 per-tenant knobs npm has:
 
 - Credentials: `/api/v1/tenants/{tenantID}/credentials` — see
-  `internal/credential` and the architecture doc. `POST` with
+  `internal/credential`. `POST` with
   `{"ecosystem":"npm","scheme":"bearer","secret":"<npm token>"}` (role
   `admin`); `GET`/`DELETE` as usual (`read_only`/`admin`).
 - Private upstream: `npm_upstream_url` on a tenant's (or organization's)
   settings, through the existing tenant/org settings endpoints — no
-  npm-specific admin route. See README.md and
-  the architecture doc's "New settings key" pattern.
+  npm-specific admin route. See README.md — this is the same "New
+  settings key" pattern every per-tenant knob in this codebase uses.
 - Advisory-driven quarantine (enterprise-only, opt-in): the same generic
   tenant/org settings endpoints set `npm_advisory_quarantine_enabled` /
   `npm_advisory_quarantine_severity` / `npm_advisory_block_severity` — no

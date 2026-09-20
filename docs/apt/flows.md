@@ -88,5 +88,4 @@ sequenceDiagram
 
 Verified for real against a live `dev-up` stack (not just this diagram):
 an upstream created via the admin API was immediately pullable by slug
-in the same session, no propagation delay or cache warm-up needed — see
-the apt task list branch 4's verification notes.
+in the same session, no propagation delay or cache warm-up needed.

@@ -43,12 +43,11 @@ bound, short-lived token (reusing the exact `EncodeUpstreamURL`/
 `DecodeUpstreamURL` machinery above, with a marker string standing in
 for the upstream URL there isn't one of), not an unauthenticated
 shortcut — the archive route has no bearer-token auth of its own by
-design, so this is load-bearing here too. See the architecture doc's
-"Extending kurra" section for the `api.TerraformModulePublishExtension`
-seam this plugs into. Terraform *provider* publish is an explicit
-non-goal — see the self-hosted publish design's Terraform
-section for why (GPG signing infra is a meaningfully larger, separate
-design).
+design, so this is load-bearing here too. `api.TerraformModulePublishExtension`
+is the extension-point seam this plugs into (see "Extending kurra" in the
+architecture docs). Terraform *provider* publish is an explicit
+non-goal — GPG signing infra for a self-published provider is a
+meaningfully larger, separate design.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -84,6 +83,47 @@ design).
   endpoint (the module registry protocol itself has no write API).
   Terraform provider publish is not included — see the paragraph above
   and `enterprise/tfmodulepublish`.
+- **Signature verification for a proxied provider archive — OSS/core,
+  not enterprise-gated.** `internal/registry/terraform/attestation.go`
+  checks a provider release's `SHA256SUMS` file against its
+  `shasums_signature_url` detached GPG signature, verified against
+  HashiCorp's own pinned public key (`hashicorp_pubkey.asc`) — the
+  provider-registry protocol's own mandatory signing requirement
+  (`terraform init` itself refuses an unsigned release), not something
+  kurra added. Surfaces on the package-detail lookup as
+  `terraform_gpg_signature`, alongside the signing key's public identity.
+  This proves *authenticity* (whoever holds HashiCorp's key signed these
+  checksums) — see "SLSA/in-toto build provenance" below for why that's a
+  different, narrower guarantee than the SLSA/in-toto kind other
+  ecosystems get.
+
+## SLSA/in-toto build provenance
+
+**Not built for either provider or module self-publish.** Two separate,
+protocol-level reasons, not one gap closable the same way:
+
+- **Providers**: the provider-registry protocol's mandatory signing slot
+  (`shasums_signature_url` + `signing_keys.gpg_public_keys[]` — see the
+  proxied-provider signature verification above) proves *authenticity*,
+  not *build provenance* — nothing in that spec carries an in-toto
+  predicate, a builder identity, or a source-repo claim. A future
+  self-published-provider feature would extend the *same* GPG-
+  verification logic to a tenant-registered key set instead of
+  HashiCorp's pinned one (not a new crypto implementation, and not
+  Sigstore-based at all) — but that feature doesn't exist yet
+  (`enterprise/tfmodulepublish` only covers modules, see the paragraph
+  above). Even once built, it fills the same authenticity role
+  `terraform_gpg_signature` fills today, under a different
+  `attestationKind` (tenant's own key, not HashiCorp's) — real SLSA/
+  in-toto build provenance for a provider still has no protocol slot to
+  ride in, self-published or not.
+- **Modules**: the module registry protocol's `download` response is a
+  bare `download_url` — no signing metadata field of any kind, for a
+  proxied *or* a self-published module. The generic fallback API
+  (`POST/GET /api/v1/tenants/{tenant_id}/artifacts/provenance` — see
+  `docs/npm/README.md`) is the only mechanism regardless of investment
+  here, and works against a self-published module today; nothing
+  populates it automatically yet.
 
 ## Missing features / known gaps
 

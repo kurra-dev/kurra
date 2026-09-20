@@ -19,7 +19,7 @@ the request's `Host` header on kurra's one shared listener
 (`internal/api.NewHostRouter`). That configured set is also the
 allowlist — kurra will never fetch from a host that isn't one of
 them (an earlier revision took the registry host from the request path
-itself, an SSRF hole; see the architecture doc).
+itself, an SSRF hole, since fixed).
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -54,8 +54,7 @@ itself, an SSRF hole; see the architecture doc).
   known to be exhausted, kurra fails fast *before* calling upstream
   again, instead of finding out via another 429. Ground truth from
   Docker Hub itself, a supplement to (not a replacement for) the
-  predictive per-upstream token bucket. See the architecture doc's
-  "Extending kurra" section.
+  predictive per-upstream token bucket.
 - **HA-safe rate limiting** *(enterprise)*: both the per-upstream token
   bucket and the quota store above can run backed by Valkey instead of
   per-process memory, so N replicas behind a load balancer share one
@@ -69,6 +68,21 @@ itself, an SSRF hole; see the architecture doc).
 
 ## Missing features / known gaps
 
+- **No SLSA/in-toto build provenance ingestion.** `docker buildx attest
+  --push` / `actions/attest-build-provenance --push-to-registry` push the
+  attestation as a second manifest, referencing the image's digest via
+  either a real OCI 1.1 Referrers-API `subject` descriptor (still
+  digest-addressed) or, on a registry that doesn't advertise Referrers-API
+  support (GHCR itself doesn't, and falls back to this), a manifest
+  tagged `sha256-<digest>.att`. The `.att` fallback tag is
+  tag-addressed, and hits the exact restriction directly below — a real
+  `.att` push 400s the same way any other tag-addressed manifest push
+  does. npm/PyPI/Maven all have a working native ingestion hook (see
+  their own docs); this ecosystem doesn't yet, and it's this restriction
+  specifically that's in the way, not a missing verifier — the same
+  Sigstore-verification engine those three use would work here unchanged
+  once a manifest can actually land. See `docs/helm/README.md` for why a
+  Helm **virtual registry** isn't blocked the same way.
 - **Push is monolithic-only and digest-addressed-manifest-only.**
   Chunked upload's `PATCH` byte-range semantics don't map onto S3
   multipart; tag-addressed manifest push would need kurra to become

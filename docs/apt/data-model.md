@@ -25,10 +25,8 @@ erDiagram
 
 `apt_upstreams` is deliberately a separate table/package
 (`internal/aptupstream`) from `oci_upstreams`
-(`internal/upstream`), not a generalization of it — see
-the apt ecosystem design's "why a new package instead of
-generalizing" section. The two structural differences from
-`oci_upstreams`:
+(`internal/upstream`), not a generalization of it. The two structural
+differences from `oci_upstreams`:
 
 - **No `registry_hostname_claims` row.** apt is dispatched by URL path
   segment, not by matching the request's `Host` header, so there's no
@@ -48,8 +46,7 @@ generalizing" section. The two structural differences from
   cascade-deletes its credential at the DB level — both delete handlers
   do it explicitly now (`deleteOrphanedUpstreamCredential`, best-effort,
   logged not fatal). This was a real, live bug on OCI's existing delete
-  handler until it was fixed alongside apt's own — see
-  the apt task list branch 5.
+  handler until it was fixed alongside apt's own.
 
 Cached bytes live in `storage.Store`, keyed by
 `registry.Artifact{Ecosystem:"apt", UpstreamID:<apt_upstreams.id>,
@@ -69,5 +66,4 @@ way it already omitted an empty `Version` (OCI's own case), after a
 literal `"//"` in the resulting storage key 400'd a real S3-compatible
 backend's `HeadObject` instead of the plain 404 an uncached key should
 produce. Caught live against `deb.debian.org` through a real `dev-up`
-stack, not by a unit test against a fake store — see
-the apt ecosystem design's "a real bug this surfaced" section.
+stack, not by a unit test against a fake store.

@@ -5,13 +5,12 @@ the `"helm"` ecosystem label. A **mirror** is a pull-through cache in front
 of a real, OCI-based Helm chart registry — the same code as Docker/OCI
 (`internal/registry/oci`, `internal/api/oci.go`), just labelled `"helm"`
 instead of `"docker"`. A **virtual registry** — an enterprise-only
-capability, see `api.HelmRegistryExtension` and the architecture doc's
-"Extending kurra" section — has no upstream at all: kurra is the origin
-for whatever a tenant pushes or uploads to it (`enterprise/helmregistry`,
-`enterprise/helmchart`, `enterprise/manifesttag`, `enterprise/helmvirtual`).
-A tenant can have any number of both,
-each on its own hostname, dispatched by `internal/api.NewHostRouter`
-purely on the request's `Host` header.
+capability, see `api.HelmRegistryExtension` — has no upstream at all:
+kurra is the origin for whatever a tenant pushes or uploads to it
+(`enterprise/helmregistry`, `enterprise/helmchart`,
+`enterprise/manifesttag`, `enterprise/helmvirtual`). A tenant can have
+any number of both, each on its own hostname, dispatched by
+`internal/api.NewHostRouter` purely on the request's `Host` header.
 
 The two share one hostname-claim ledger (`registry_hostname_claims` — a
 hostname can't belong to a mirror and a virtual registry at once) and one
@@ -31,7 +30,7 @@ handlers, and a mirror can never become a virtual registry or vice versa.
 - [auth.md](auth.md) — how a request authenticates and what RBAC gates it.
 
 For the parts of this that are genuinely shared with Docker (not
-Helm-specific), see the architecture doc and
+Helm-specific), see `docs/docker/README.md` and
 `tests/docker/README.md`/`tests/helm/README.md` — this folder documents
 the Helm-specific shape and doesn't repeat that material.
 
@@ -79,6 +78,18 @@ pushed it — see [flows.md](flows.md) for exactly how.
 
 ## Missing features / known gaps
 
+- **No SLSA/in-toto build provenance ingestion, on either surface.** A
+  **mirror**'s push path shares Docker's exact restriction — see
+  `docs/docker/README.md`'s own SLSA note; a real `.att` fallback-tag
+  attestation push 400s the same way there. A **virtual registry**
+  already lifts the tag-addressed-push restriction generally (it has its
+  own tag→digest index to update — see "OCI push against a mirror" below)
+  and so isn't blocked by that *same* restriction — but nothing today
+  actually recognizes or verifies a `.att`-tagged (or Referrers-API
+  `subject`-linked) manifest as an attestation on either surface; a chart
+  pushed alongside one just lands as an ordinary extra tag/manifest,
+  unexamined. Not built, not the same architectural dead-end the mirror
+  path is.
 - A mirror can only front an **OCI-based** Helm registry — there's no way
   to mirror a classic `index.yaml` repo (a legacy ChartMuseum instance, a
   GitHub-Pages-hosted repo). A tenant wanting that content cached has to
@@ -110,4 +121,4 @@ pushed it — see [flows.md](flows.md) for exactly how.
 - The virtual-registry monolithic push's 307-redirect-to-tenant-bucket
   path for non-`GET` methods hasn't been verified against a real client's
   HTTP stack replaying the request body across the redirect — same
-  caveat the architecture doc notes for OCI push generally.
+  caveat noted for OCI push generally (see `docs/docker/README.md`).

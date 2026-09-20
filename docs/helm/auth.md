@@ -1,9 +1,9 @@
 # Helm — authentication and authorization
 
-Three separate auth wrappers cover Helm traffic, matching
-the architecture doc's "each ecosystem owns its own auth wrapper"
-pattern — a scheme change for one can't silently start being accepted (or
-required) by another.
+Three separate auth wrappers cover Helm traffic, matching the "each
+ecosystem owns its own auth wrapper" pattern used throughout this
+codebase — a scheme change for one can't silently start being accepted
+(or required) by another.
 
 ## Admin API — `withAdminAuth`
 

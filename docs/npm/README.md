@@ -9,8 +9,8 @@ first and falls through to the mirror only if no package by that name has
 been published — the two never collide by design (see
 `npmPublishedEcosystem`'s storage-key scoping in
 `enterprise/npmpublish`), but a tenant's own name always wins if it
-somehow does. See the architecture doc's "Extending kurra" section for
-the `api.NpmPublishExtension` seam this plugs into.
+somehow does. `api.NpmPublishExtension` is the extension-point seam this
+plugs into.
 
 `internal/registry/npm` fetches tarballs and (as a
 `registry.MetadataAdapter`) metadata from whichever upstream applies;
@@ -45,8 +45,8 @@ upstream to fetch from or cache against.
   `cache.Gateway.FetchMetadataLive` (`registry.MetadataAdapter`) — rate-limited
   against the same per-upstream budget as the tarball path
   (`cache.upstreamLimiter`), with a tenant's configured outbound credential
-  attached the same way `fetchUpstream` attaches one for tarballs (see
-  the architecture doc's design decisions). Concurrent identical metadata
+  attached the same way `fetchUpstream` attaches one for tarballs.
+  Concurrent identical metadata
   requests are coalesced (`singleflightDoValue`, not `cache.Gateway`'s
   storage-miss `inflight` group — the whole response is read into memory
   here, so there's no streaming-to-disk hazard to avoid). Conditional
@@ -59,9 +59,9 @@ upstream to fetch from or cache against.
 - Cache-through tarball fetch, with the same single-flight coalescing,
   fetch-mode choice (cache-first/direct), and outbound-credential support.
 - **A tenant can configure their own private npm upstream**
-  (`npm_upstream_url`, a `tenancy.EffectiveSettings` key — see
-  `cache.ResolveFetchMode`'s "New settings key" pattern in
-  the architecture doc), read by `resolveNpmAdapter`
+  (`npm_upstream_url`, a `tenancy.EffectiveSettings` key — the same "New
+  settings key" pattern `cache.ResolveFetchMode` and every other
+  per-tenant knob in this codebase use), read by `resolveNpmAdapter`
   (`internal/api/npm.go`). Unset (the default) means every tenant mirrors
   `registry.npmjs.org`, unchanged from before this existed. Deliberately
   **one upstream per tenant**, resolved from the authenticated principal
@@ -137,6 +137,55 @@ upstream to fetch from or cache against.
   HTTP requests through `api.NewRouter`. npm's undocumented unpublish
   wire protocol (below) was originally reverse-engineered against a real
   `npm` CLI.
+
+### SLSA/in-toto build provenance — enterprise-only
+
+`npm publish --provenance` (GitHub/GitLab trusted publishing) sends the
+signed attestation bundle inline, as a second `_attachments` entry
+alongside the tarball — no separate upload step, no extra CI tooling
+beyond what a tenant's pipeline already runs. `HandlePublish` recognizes
+it by its `<name>-<version>.sigstore` filename suffix and verifies it
+with `enterprise/provenance.Ingester` after the tarball is durably
+stored:
+
+- The bundle's own DSSE subject digest is checked against the tarball's
+  own **sha512** — npm's real provenance bundle carries a sha512 subject
+  (matching npm's own `integrity` convention), not sha256, and the
+  verifier is keyed to that per-ecosystem, not one hardcoded algorithm.
+- Verification is a real Sigstore Bundle check
+  (`github.com/sigstore/sigstore-go`) against an embedded, offline
+  Sigstore public-good trust root by default (an org can configure its
+  own via the existing `PUT .../organizations/{org_id}/settings`
+  endpoint) — DSSE signature, Fulcio certificate chain, and Rekor
+  transparency-log inclusion, not just "a signature exists somewhere."
+  Builder identity (source repository, ref, workflow, run URL) comes from
+  the Fulcio certificate's own OIDC extensions, never from anything the
+  publish payload merely claims.
+- **Never blocks the publish either way** — a missing, malformed, or
+  cryptographically failed attestation is recorded (a failed attempt is
+  still a real, visible fact — "someone tried to attach a bad
+  attestation to this exact version") but doesn't 400/409 the publish
+  itself; there's no policy-enforcement gate on this yet, matching
+  `cache.Gateway.Scanner`/`Policy`'s existing "seam, not a hard gate"
+  posture elsewhere in this codebase.
+- Surfaces on the same package-detail lookup every other ecosystem's
+  `attestations` field already uses (`GET .../artifacts/lookup`) — a
+  self-published package (`ecosystem=npm-published`) now also gets a
+  real `cached_artifacts` catalog row (fixed alongside this feature; it
+  didn't before), so it's actually reachable through that lookup at all.
+- Gated by `entitlement.FeatureSLSAProvenance` — a downgraded org keeps
+  serving whatever was already verified while licensed, same posture as
+  SBOM/private-registry. `Extension.Provenance` is nil-safe: an
+  unlicensed or OSS build just skips recognition, the publish still
+  succeeds as if the attachment weren't there.
+- Verified end-to-end against two real, live-fetched, mutually-consistent
+  artifacts (the actual npm tarball for `sigstore@5.0.0` and its actual
+  attestation from `registry.npmjs.org`), not fabricated fixtures.
+
+A generic fallback API also exists
+(`POST/GET /api/v1/tenants/{tenant_id}/artifacts/provenance`) for
+attaching evidence out-of-band — a tenant whose CI produced a bundle a
+different way, or any other ecosystem's evidence.
 
 ### Advisory-driven quarantine — enterprise-only
 

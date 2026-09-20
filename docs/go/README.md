@@ -28,10 +28,10 @@ through to the mirror only if nothing's been uploaded by that path.
 Upload validates the zip for real against
 [`golang.org/x/mod/zip`](https://pkg.go.dev/golang.org/x/mod/zip)'s own
 module-zip rules (the `<module>@<version>/` layout, size limits, no
-symlinks, `go.mod` naming). See the architecture doc's "Extending
-kurra" section for the `api.GoModulePublishExtension` seam this plugs
-into, and the self-hosted publish design's "Group B" for why this
-ecosystem's publish support looks different from every other one.
+symlinks, `go.mod` naming). `api.GoModulePublishExtension` is the
+extension-point seam this plugs into — this ecosystem's publish support
+looks different from every other one specifically because GOPROXY itself
+has no write protocol to adapt, unlike npm/PyPI/Maven/NuGet/Cargo.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -50,6 +50,20 @@ ecosystem's publish support looks different from every other one.
   upload endpoint (GOPROXY itself has no write protocol). See the
   paragraph above and `enterprise/gomodpublish`.
 
+## SLSA/in-toto build provenance
+
+GOPROXY has no publish protocol whatsoever to carry an attestation in —
+a module is "published" by pushing a VCS tag, and `proxy.golang.org`
+only ever mirrors, never accepts an upload (see the upload endpoint
+above, which is entirely kurra's own admin-API invention with no
+upstream protocol to match). There's no wire slot to recognize the way
+npm/PyPI/Maven have, for the same reason kurra's own upload endpoint
+had to be invented rather than implementing something real GOPROXY
+defines. The generic fallback API (`POST/GET
+/api/v1/tenants/{tenant_id}/artifacts/provenance` — see
+`docs/npm/README.md`) still works against a self-published module today;
+nothing populates it automatically yet.
+
 ## Missing features / known gaps
 
 - **`go`'s own HTTP client refuses to send *any* credentials — bearer,
@@ -60,8 +74,8 @@ ecosystem's publish support looks different from every other one.
   This isn't a wrong scheme — `withGoAuth`'s Bearer choice is right — it's
   a structural gap: auth against `/go/*` is unverifiable with a real `go`
   binary until kurra sits behind TLS. `KURRA_TLS_CERT_FILE`/
-  `_KEY_FILE` (the architecture doc) is the fix; full loop-closure still
-  needs a CA-trusted cert, not just any TLS termination.
+  `_KEY_FILE` is the fix; full loop-closure still needs a CA-trusted
+  cert, not just any TLS termination.
 - Same as npm/PyPI/NuGet: the `@latest`/`@v/list` live-proxy bypasses
   `cache.Gateway` — no credential, no per-upstream rate limit, no
   coalescing, no conditional requests.
@@ -74,5 +88,4 @@ ecosystem's publish support looks different from every other one.
   (`golang.org/x/mod/semver`), falling back to the highest prerelease if
   nothing else exists — real proxy.golang.org's own selection is more
   involved. The served `.info` document's `Time` field is the upload
-  time, not a real VCS tag timestamp (kurra has no VCS to ask). See
-  the self-hosted publish design's Go modules section.
+  time, not a real VCS tag timestamp (kurra has no VCS to ask).
