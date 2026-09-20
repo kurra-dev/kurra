@@ -7,6 +7,7 @@ import { useTenantUsage } from "@/lib/queries/usage";
 import { useUpstreams } from "@/lib/queries/upstreams";
 import { useTokens } from "@/lib/queries/tokens";
 import { useEntitlements } from "@/lib/queries/org";
+import { useOrgTenants } from "@/lib/queries/org-tenants";
 import type { Entitlements } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
@@ -87,6 +88,10 @@ export function Usage() {
   const upstreams = useUpstreams(me.tenant.id);
   const tokens = useTokens(me.tenant.id);
   const entitlements = useEntitlements(me.organization.id);
+  // Org-scoped, not tenant-scoped — max_tenants caps the whole
+  // organization's tenant count, same as OrgSettings.dc.html's
+  // "Tenants: N of M used" row.
+  const orgTenants = useOrgTenants(me.organization.id);
 
   const upstreamCount = upstreams.data?.length ?? 0;
   const maxUpstreams = me.tenant.max_upstreams;
@@ -95,12 +100,46 @@ export function Usage() {
       ? Math.min(100, Math.round((upstreamCount / maxUpstreams) * 100))
       : 0;
 
+  const tenantCount = orgTenants.data?.length ?? 0;
+  const maxTenants = entitlements.data?.max_tenants ?? 0;
+  const tenantPct =
+    maxTenants > 0
+      ? Math.min(100, Math.round((tenantCount / maxTenants) * 100))
+      : 0;
+
   return (
     <div>
       <PageHeader
         title="Usage & entitlements"
         subtitle="How close this tenant is to its plan limits, and what it's actually using."
       />
+
+      {maxTenants > 0 && (
+        <Card className="mb-6 max-w-md">
+          <CardTitle>Tenants</CardTitle>
+          <div className="mt-1 flex items-baseline justify-between text-sm">
+            <span>
+              {tenantCount} of {maxTenants} used
+            </span>
+            <Link
+              to="/tenants"
+              className="text-accent underline underline-offset-2 hover:text-accent-hover"
+            >
+              Manage tenants →
+            </Link>
+          </div>
+          <div
+            className="mt-2 h-2 overflow-hidden rounded-full bg-surface-alt"
+            role="img"
+            aria-label={`${tenantCount} of ${maxTenants} tenants used`}
+          >
+            <div
+              className="h-full bg-accent"
+              style={{ width: `${tenantPct}%` }}
+            />
+          </div>
+        </Card>
+      )}
 
       {maxUpstreams > 0 && (
         <Card className="mb-6 max-w-md">

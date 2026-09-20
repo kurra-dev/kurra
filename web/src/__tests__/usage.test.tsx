@@ -2,7 +2,7 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 
 import { Usage } from "@/screens/usage";
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, mockMe } from "@/test/render";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual =
@@ -44,6 +44,42 @@ describe("Usage", () => {
 
     await waitFor(() => {
       expect(screen.getByText("2 active")).toBeInTheDocument();
+    });
+  });
+
+  it("shows the real org tenant count against the entitlement's max_tenants cap", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes("/entitlements")) {
+          return Promise.resolve(
+            jsonResponse({
+              max_tenants: 10,
+              max_upstreams: 0,
+              sso: false,
+              advanced_rbac: false,
+              artifact_governance: false,
+            }),
+          );
+        }
+        if (url.endsWith(`/organizations/${mockMe.organization.id}/tenants`)) {
+          return Promise.resolve(
+            jsonResponse({
+              data: [
+                { id: "t1", organization_id: mockMe.organization.id, name: "Production", slug: "production", max_upstreams: 10, created_at: "2026-01-01T00:00:00Z" },
+                { id: "t2", organization_id: mockMe.organization.id, name: "Staging", slug: "staging", max_upstreams: 10, created_at: "2026-01-01T00:00:00Z" },
+              ],
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ data: [] }));
+      }),
+    );
+
+    renderWithProviders(<Usage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("2 of 10 used")).toBeInTheDocument();
     });
   });
 });
