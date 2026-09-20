@@ -16,6 +16,17 @@ the source of truth for what each ecosystem's protocol/auth shape
 actually is — the scripts just automate the "does it still work"
 follow-through.
 
+Each of PyPI/Maven/NuGet/Cargo/Go modules/Terraform (modules) also has
+a **"Publish flow"** section — a tenant using kurra as the *origin* for
+its own artifacts, not just a mirror. That's an enterprise-only
+capability (`entitlement.FeaturePrivateRegistry`), so it needs
+`make dev-up-ee` running instead of the plain `make dev-up` above (see
+"Prerequisites" below) — the scripted equivalents are a separate
+aggregate for the same reason: `make test-functional-publish` (or
+`make test-functional-<ecosystem>-publish` for one at a time).
+Terraform *provider* publish isn't implemented — modules only, see
+`tests/terraform/README.md`.
+
 ## Prerequisites
 
 ```sh
@@ -30,6 +41,14 @@ If it already ran in a previous session, reset to a clean slate first:
 ```sh
 make db-reset
 ```
+
+For a "Publish flow" section specifically, use `make dev-up-ee` instead
+of `make run`/`make dev-up` — it needs the enterprise build and a
+license with `private_registry` in its feature set, which `dev-up-ee`
+mints locally (see `make/Makefile.enterprise.mk`'s `license-generate`
+target). It seeds the same fixed dev token as `make dev-up`
+(`cg_dev_local_only_never_use_in_prod`, `cmd/devseed`) on the same
+`https://localhost:8080`, so nothing else below changes.
 
 On first run against an empty database, the server logs a one-time admin
 token and the organization/tenant it belongs to:

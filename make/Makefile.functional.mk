@@ -9,7 +9,9 @@
 # Requires `make setup-dev && make dev-up` already running — these
 # targets don't start the stack themselves (CI's functional.yml does;
 # locally, bring it up once and re-run any target below against it as
-# you iterate).
+# you iterate). The `*-publish` targets further down are the exception:
+# publishing a tenant's own artifacts is enterprise-only, so they need
+# `make dev-up-ee` instead — see their own section's comment below.
 
 .PHONY: test-functional
 test-functional: test-functional-npm test-functional-pypi test-functional-nuget test-functional-gomod test-functional-cargo test-functional-maven test-functional-docker test-functional-helm test-functional-terraform ## Run every scripted ecosystem functional test
@@ -49,3 +51,38 @@ test-functional-helm: ## helm pull (OCI) cache-hit through kurra against ghcr.io
 .PHONY: test-functional-terraform
 test-functional-terraform: ## terraform init provider-archive cache-hit through kurra (tests/terraform)
 	./tests/scripts/functional-terraform.sh
+
+# Publish-flow tests — a tenant's own artifacts, kurra as origin rather
+# than a mirror. Enterprise-only (entitlement.FeaturePrivateRegistry):
+# needs `make dev-up-ee` running (not the OSS `make dev-up` the targets
+# above use), so these are a separate aggregate, not part of plain
+# `test-functional`. Terraform *provider* publish isn't implemented (see
+# tests/terraform/README.md), so there's no functional-terraform-publish
+# provider counterpart — modules only.
+
+.PHONY: test-functional-publish
+test-functional-publish: test-functional-maven-publish test-functional-nuget-publish test-functional-pypi-publish test-functional-cargo-publish test-functional-gomod-publish test-functional-terraform-publish ## Run every scripted ecosystem publish-flow test (needs make dev-up-ee)
+
+.PHONY: test-functional-maven-publish
+test-functional-maven-publish: ## mvn deploy-shaped publish flow through kurra (tests/maven, curl — see script header)
+	./tests/scripts/functional-maven-publish.sh
+
+.PHONY: test-functional-nuget-publish
+test-functional-nuget-publish: ## nuget push-shaped publish flow through kurra (tests/nuget, curl — see script header)
+	./tests/scripts/functional-nuget-publish.sh
+
+.PHONY: test-functional-pypi-publish
+test-functional-pypi-publish: ## twine upload-shaped publish flow through kurra (tests/pypi, curl — see script header)
+	./tests/scripts/functional-pypi-publish.sh
+
+.PHONY: test-functional-cargo-publish
+test-functional-cargo-publish: ## cargo publish/yank-shaped publish flow through kurra (tests/cargo, curl — see script header)
+	./tests/scripts/functional-cargo-publish.sh
+
+.PHONY: test-functional-gomod-publish
+test-functional-gomod-publish: ## Go module admin-API publish flow through kurra (tests/gomod, curl — see script header)
+	./tests/scripts/functional-gomod-publish.sh
+
+.PHONY: test-functional-terraform-publish
+test-functional-terraform-publish: ## Terraform module admin-API publish flow through kurra (tests/terraform, curl — see script header)
+	./tests/scripts/functional-terraform-publish.sh

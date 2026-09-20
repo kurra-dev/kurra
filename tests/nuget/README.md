@@ -45,3 +45,73 @@ dotnet nuget add source http://localhost:8080/nuget/v3/index.json \
 mkdir -p /tmp/kurra-nuget-test && cd /tmp/kurra-nuget-test
 dotnet new console -o . && dotnet add package Newtonsoft.Json --version 13.0.3 --source kurra
 ```
+
+## Publish flow (enterprise-only — `make dev-up-ee`)
+
+Self-hosted publish — a tenant's own pushed packages, kurra as *origin*
+rather than a mirror — is gated behind
+`entitlement.FeaturePrivateRegistry`. `make dev-up`'s OSS build never
+has it; bring up `make dev-up-ee` instead (mints a fully-featured local
+dev license — see `make/Makefile.enterprise.mk`).
+
+`nuget push`'s real wire protocol is a multipart `PUT` with the `.nupkg`
+under a `package` form field — id/version are read from the package's
+own embedded `.nuspec`, never a separate client-declared value. Build a
+minimal real `.nupkg` (a zip with one `.nuspec` at its root) first:
+
+```sh
+mkdir -p /tmp/kurra-nuget-publish && cd /tmp/kurra-nuget-publish
+cat > PublishTest.nuspec <<'EOF'
+<?xml version="1.0"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>PublishTest</id>
+    <version>1.0.0</version>
+    <authors>kurra</authors>
+    <description>kurra publish-flow smoke test</description>
+  </metadata>
+</package>
+EOF
+zip PublishTest.1.0.0.nupkg PublishTest.nuspec
+```
+
+```sh
+curl -s -o /dev/null -w "%{http_code}\n" -X PUT \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
+  -F "package=@PublishTest.1.0.0.nupkg" \
+  http://localhost:8080/nuget/v3/push
+# -> 201
+
+# NuGet's own flat-container convention lowercases the id
+curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
+  http://localhost:8080/nuget/v3-flatcontainer/publishtest/1.0.0/publishtest.1.0.0.nupkg
+# -> 200
+
+curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
+  http://localhost:8080/nuget/v3-flatcontainer/publishtest/index.json
+# -> {"versions":["1.0.0"]}
+
+# Re-pushing the exact same version is rejected — immutable once pushed
+curl -s -o /dev/null -w "%{http_code}\n" -X PUT \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
+  -F "package=@PublishTest.1.0.0.nupkg" \
+  http://localhost:8080/nuget/v3/push
+# -> 409
+```
+
+`nuget delete`'s real wire protocol *does* have a delete — unlike
+Maven/PyPI, no admin-API detour needed (kurra treats it as a full
+removal, not a real NuGet.org-style unlist — a documented
+simplification, see the self-hosted publish design):
+
+```sh
+curl -s -o /dev/null -w "%{http_code}\n" -X DELETE \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
+  http://localhost:8080/nuget/v3/push/publishtest/1.0.0
+# -> 200
+```
+
+Confirm with `../README.md`'s usage check — a *tenant's own* pushed
+packages are tracked under `Ecosystem` `"nuget-published"`, separately
+from the `"nuget"` mirror above; `CacheHitCount >= 1` once the GET
+above has run.

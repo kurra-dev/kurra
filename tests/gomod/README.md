@@ -83,3 +83,77 @@ go get github.com/pkg/errors@v0.9.1
 Re-run `go clean -modcache && go mod download github.com/pkg/errors` to
 force a second round-trip and confirm the `.zip`/`.mod`/`.info` requests
 hit kurra's cache (`../README.md`'s usage check again).
+
+## Publish flow (enterprise-only — `make dev-up-ee`)
+
+Self-hosted publish — a tenant's own uploaded modules, kurra as *origin*
+rather than a mirror — is gated behind
+`entitlement.FeaturePrivateRegistry`. `make dev-up`'s OSS build never
+has it; bring up `make dev-up-ee` instead (mints a fully-featured local
+dev license — see `make/Makefile.enterprise.mk`).
+
+Unlike every other ecosystem, GOPROXY has no public write protocol at
+all to mimic (modules are "published" by pushing to VCS), so uploading
+is a plain `/api/v1` admin endpoint, not a `/go/` route — the auth
+caveat above (the real `go` tool refusing credentials over plain HTTP)
+doesn't apply here at all, since this is `curl` speaking a kurra-native
+admin API, not the GOPROXY protocol.
+
+```sh
+mkdir -p /tmp/kurra-gomod-publish/example.com/kurra/publish-test@v1.0.0
+cd /tmp/kurra-gomod-publish
+cat > example.com/kurra/publish-test@v1.0.0/go.mod <<'EOF'
+module example.com/kurra/publish-test
+
+go 1.21
+EOF
+rm -f module.zip
+# -D: no directory entries — golang.org/x/mod/zip requires every entry's
+# path to itself start with "<module>@<version>/"; a plain directory
+# entry for "example.com/" alone doesn't and fails validation.
+zip -qrD module.zip example.com/kurra/publish-test@v1.0.0
+```
+
+```sh
+curl -s -o /dev/null -w "%{http_code}\n" -X POST \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
+  -F "module=example.com/kurra/publish-test" -F "version=v1.0.0" \
+  -F "zip=@module.zip" \
+  http://localhost:8080/api/v1/tenants/<tenant-id>/go-modules
+# -> 201
+
+curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
+  http://localhost:8080/go/example.com/kurra/publish-test/@v/list
+# -> v1.0.0
+
+curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
+  http://localhost:8080/go/example.com/kurra/publish-test/@latest
+# -> {"Version":"v1.0.0","Time":"..."} — highest non-prerelease version by real semver precedence
+
+curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
+  http://localhost:8080/go/example.com/kurra/publish-test/@v/v1.0.0.mod
+# -> the go.mod content, extracted from inside the uploaded zip at upload time
+
+curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
+  http://localhost:8080/go/example.com/kurra/publish-test/@v/v1.0.0.zip
+# -> 200
+
+# Re-uploading the exact same version is rejected — immutable once published
+curl -s -o /dev/null -w "%{http_code}\n" -X POST \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
+  -F "module=example.com/kurra/publish-test" -F "version=v1.0.0" \
+  -F "zip=@module.zip" \
+  http://localhost:8080/api/v1/tenants/<tenant-id>/go-modules
+# -> 409
+```
+
+Upload validates the zip for real against `golang.org/x/mod/zip`'s own
+module-zip rules (the `<module>@<version>/` layout requirement, no
+symlinks, `go.mod` naming, size limits) — a zip whose internal layout
+doesn't match the declared `module`/`version` form fields is rejected
+with `400`, not silently accepted.
+
+Confirm with `../README.md`'s usage check — a *tenant's own* uploaded
+modules are tracked under `Ecosystem` `"go-published"`, separately from
+the `"go"` mirror above; `CacheHitCount >= 1` once the `.zip` GET above
+has run.

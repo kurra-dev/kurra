@@ -221,6 +221,77 @@ Confirm with `../README.md`'s usage check — `Ecosystem` will be
 `"terraform"` with `CacheHitCount >= 1`, for whichever provider/module
 archive request above actually hit `archive/{enc}`.
 
+## Publish flow (modules only, enterprise-only — `make dev-up-ee`)
+
+Self-hosted publish — a tenant's own uploaded modules, kurra as *origin*
+rather than a mirror — is gated behind
+`entitlement.FeaturePrivateRegistry`. `make dev-up`'s OSS build never
+has it; bring up `make dev-up-ee` instead (mints a fully-featured local
+dev license — see `make/Makefile.enterprise.mk`). **Provider** publish
+isn't implemented at all — GPG signing infrastructure is a meaningfully
+larger, separate piece of work; see the self-hosted publish design.
+
+Like Go modules, the module registry protocol has no public write API
+to mimic (Terraform Cloud's own module publish is a proprietary
+VCS-webhook flow), so uploading is a plain `/api/v1` admin endpoint,
+not a `/terraform/` route:
+
+```sh
+mkdir -p /tmp/kurra-tf-publish && cd /tmp/kurra-tf-publish
+echo 'resource "null_resource" "publish_test" {}' > main.tf
+tar -czf module.tar.gz main.tf
+```
+
+```sh
+curl -s -o /dev/null -w "%{http_code}\n" -X POST \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
+  -F "namespace=kurra" -F "name=publish-test" -F "system=aws" -F "version=1.0.0" \
+  -F "archive=@module.tar.gz" \
+  http://localhost:8080/api/v1/tenants/<tenant-id>/terraform-modules
+# -> 201
+```
+
+The read side reuses the same versions/download-metadata/archive routes
+the mirror uses above — a tenant's own uploaded module is checked first,
+falling through to the mirror only if nothing's been uploaded by that
+namespace/name/system:
+
+```sh
+curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
+  http://localhost:8080/terraform/modules/v1/kurra/publish-test/aws/versions
+# -> {"modules":[{"versions":[{"version":"1.0.0"}]}]}
+
+curl -sD - -o /dev/null -H "Authorization: Bearer $KURRA_TOKEN" \
+  http://localhost:8080/terraform/modules/v1/kurra/publish-test/aws/1.0.0/download
+# -> 204, X-Terraform-Get rewritten to kurra's own archive route — a
+#    real signed/expiring/tenant-bound token, same machinery the mirror's
+#    own {enc} archive tokens use (a marker string standing in for a real
+#    upstream URL — there isn't one), not an unauthenticated shortcut.
+#    The archive route has no bearer-token auth of its own by design
+#    (see "Routes under test" above), so this is load-bearing.
+
+# follow that X-Terraform-Get value — no Authorization header needed,
+# the token itself is the capability:
+ARCHIVE_URL=$(curl -sD - -o /dev/null -H "Authorization: Bearer $KURRA_TOKEN" \
+  http://localhost:8080/terraform/modules/v1/kurra/publish-test/aws/1.0.0/download \
+  | grep -i '^x-terraform-get:' | sed 's/^[Xx]-[Tt]erraform-[Gg]et: *//' | tr -d '\r')
+curl -s -o /dev/null -w "%{http_code}\n" "$ARCHIVE_URL"
+# -> 200
+
+# Re-uploading the exact same version is rejected — immutable once published
+curl -s -o /dev/null -w "%{http_code}\n" -X POST \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
+  -F "namespace=kurra" -F "name=publish-test" -F "system=aws" -F "version=1.0.0" \
+  -F "archive=@module.tar.gz" \
+  http://localhost:8080/api/v1/tenants/<tenant-id>/terraform-modules
+# -> 409
+```
+
+Confirm with `../README.md`'s usage check — a *tenant's own* uploaded
+modules are tracked under `Ecosystem` `"terraform-modules-published"`,
+separately from the `"terraform"` mirror above; `CacheHitCount >= 1`
+once the archive GET above has run.
+
 ## Known gaps
 
 - **Only plain http(s) module sources are cached.** The module registry

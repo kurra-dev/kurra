@@ -59,6 +59,64 @@ cd tests/maven
 mvn -s settings.xml dependency:copy-dependencies -DoutputDirectory=/tmp/kurra-maven-test
 ```
 
+## Publish flow (enterprise-only — `make dev-up-ee`)
+
+Self-hosted publish — a tenant's own `mvn deploy`d artifacts, kurra as
+*origin* rather than a mirror — is gated behind
+`entitlement.FeaturePrivateRegistry`. `make dev-up`'s OSS build never
+has it; bring up `make dev-up-ee` instead (mints a fully-featured local
+dev license — see `make/Makefile.enterprise.mk`). `$KURRA_TOKEN` and the
+Basic-auth convention are unchanged from the read side above.
+
+`mvn deploy`'s own wire protocol is a plain `PUT` of each file. Checksum
+sidecars (`.sha1`/`.md5`) are accepted and discarded — kurra always
+serves its own, computed from the stored bytes (see
+`enterprise/mavenpublish`).
+
+```sh
+BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
+
+echo "publish-test-bytes" > /tmp/publish-test-1.0.0.jar
+
+# Deploy a jar to a groupId/artifactId that doesn't exist on Maven Central
+curl -s -o /dev/null -w "%{http_code}\n" -X PUT \
+  -H "Authorization: $BASIC" --data-binary @/tmp/publish-test-1.0.0.jar \
+  http://localhost:8080/maven/dev/kurra/publish-test/1.0.0/publish-test-1.0.0.jar
+# -> 201
+
+# Read it back — served from the tenant's own storage, not repo1.maven.org
+curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
+  http://localhost:8080/maven/dev/kurra/publish-test/1.0.0/publish-test-1.0.0.jar
+# -> 200
+
+# maven-metadata.xml is server-built from what's actually been deployed
+curl -s -H "Authorization: $BASIC" \
+  http://localhost:8080/maven/dev/kurra/publish-test/maven-metadata.xml
+# -> <versions><version>1.0.0</version></versions>
+
+# Re-deploying the exact same path is rejected — immutable once published
+curl -s -o /dev/null -w "%{http_code}\n" -X PUT \
+  -H "Authorization: $BASIC" --data-binary @/tmp/publish-test-1.0.0.jar \
+  http://localhost:8080/maven/dev/kurra/publish-test/1.0.0/publish-test-1.0.0.jar
+# -> 409
+```
+
+`mvn deploy`'s own wire protocol has no delete — remove a deployed
+version through the admin API instead (`<tenant-id>` from bootstrap,
+Bearer this time, not Basic):
+
+```sh
+curl -s -o /dev/null -w "%{http_code}\n" -X DELETE \
+  -H "Authorization: Bearer $KURRA_TOKEN" \
+  http://localhost:8080/api/v1/tenants/<tenant-id>/maven-packages/dev.kurra/publish-test/1.0.0
+# -> 204
+```
+
+Confirm with `../README.md`'s usage check — a *tenant's own* deployed
+artifacts are tracked under `Ecosystem` `"maven-published"`, separately
+from the `"maven"` mirror above; `CacheHitCount >= 1` once the GET
+above has run.
+
 ## Known simplifications
 
 - No SNAPSHOT support: `-SNAPSHOT` versions publish uniquely-timestamped
