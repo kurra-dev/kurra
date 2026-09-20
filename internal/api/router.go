@@ -51,6 +51,21 @@ type NpmPublishExtension interface {
 	HandleDelete(c *gin.Context)
 }
 
+// NuGetPublishExtension optionally serves a tenant's own pushed NuGet
+// package instead of (or alongside) the api.nuget.org mirror — see
+// Deps.NuGetPublish's doc. ServeVersions/ServePackageFile try a GET
+// against a tenant's own pushed package, reporting false (caller falls
+// through to the mirror) if none exists by that id. HandlePush/
+// HandleDelete are the full PUT/DELETE handlers (`nuget push`/`nuget
+// delete`) — only ever registered on /nuget/v3/push[/*] when
+// Deps.NuGetPublish is non-nil.
+type NuGetPublishExtension interface {
+	ServeVersions(c *gin.Context, principal auth.Principal, id string) (served bool)
+	ServePackageFile(c *gin.Context, principal auth.Principal, id, version, filename string) (served bool)
+	HandlePush(c *gin.Context)
+	HandleDelete(c *gin.Context)
+}
+
 // HelmRegistryExtension optionally backs tenant-hosted virtual Helm
 // registries — see Deps.HelmRegistries's doc. CountRegistries backs
 // HostnameQuotaOK's shared hostname-claim quota (an oci_upstreams mirror
