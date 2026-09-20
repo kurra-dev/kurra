@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Database, Users } from "lucide-react";
 
 import { useAuth, signOut } from "@/lib/auth";
 import {
@@ -13,7 +14,7 @@ import { APIError } from "@/lib/api";
 import type { Tenant } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
-import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { TypeToConfirmDialog } from "@/components/type-to-confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -148,7 +149,7 @@ function TenantRow({
               onDone={() => setRenameOpen(false)}
             />
           </Dialog>
-          <ConfirmDeleteDialog
+          <TypeToConfirmDialog
             trigger={
               <Button
                 variant="destructive"
@@ -158,12 +159,32 @@ function TenantRow({
                 Delete
               </Button>
             }
-            title="Delete tenant"
+            title={`Delete ${tenant.name}?`}
             description={
               isCurrent
-                ? `This permanently removes ${tenant.name} — your own current tenant. You'll be signed out immediately.`
-                : `This permanently removes ${tenant.name}. Anyone with a token or session scoped to it stops authenticating immediately.`
+                ? "This permanently deletes the tenant and everything scoped under it — your own current tenant. There is no undo, and you'll be signed out immediately."
+                : "This permanently deletes the tenant and everything scoped under it. There is no undo."
             }
+            impact={[
+              {
+                icon: <Database className="h-3.5 w-3.5" />,
+                text: (
+                  <b className="text-text">
+                    Every upstream, credential, and cached package
+                  </b>
+                ),
+              },
+              {
+                icon: <Users className="h-3.5 w-3.5" />,
+                text: (
+                  <>
+                    <b className="text-text">Every user&apos;s access</b> to{" "}
+                    {tenant.name} specifically
+                  </>
+                ),
+              },
+            ]}
+            confirmWord={tenant.name}
             confirmLabel="Delete tenant"
             pending={deleteTenant.isPending}
             onConfirm={() =>

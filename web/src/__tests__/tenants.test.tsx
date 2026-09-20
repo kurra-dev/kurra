@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { screen, waitFor, fireEvent } from "@testing-library/react";
+import { screen, within, waitFor, fireEvent } from "@testing-library/react";
 
 import { Tenants } from "@/screens/tenants";
 import { renderWithProviders, mockMe } from "@/test/render";
@@ -165,5 +165,64 @@ describe("Tenants", () => {
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith("Tenant renamed");
     });
+  });
+
+  it("requires typing the exact tenant name before Delete enables, then deletes a non-current tenant", async () => {
+    let deleted = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url.endsWith(`${tenantsPath}/t2`) && method === "DELETE") {
+          deleted = true;
+          return Promise.resolve(new Response(null, { status: 204 }));
+        }
+        if (url.endsWith(tenantsPath) && method === "GET") {
+          return Promise.resolve(
+            jsonResponse({
+              data: [
+                {
+                  id: "t2",
+                  organization_id: mockMe.organization.id,
+                  name: "Data Team",
+                  slug: "data-team",
+                  max_upstreams: 10,
+                  created_at: "2026-01-01T00:00:00Z",
+                },
+              ],
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ data: [] }));
+      }),
+    );
+
+    renderWithProviders(<Tenants />);
+    await waitFor(() => {
+      expect(screen.getByText("Data Team")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete Data Team" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    const confirmButton = within(dialog).getByRole("button", {
+      name: "Delete tenant",
+    });
+    expect(confirmButton).toBeDisabled();
+
+    const input = within(dialog).getByPlaceholderText("Data Team");
+    fireEvent.change(input, { target: { value: "wrong" } });
+    expect(confirmButton).toBeDisabled();
+
+    fireEvent.change(input, { target: { value: "Data Team" } });
+    expect(confirmButton).not.toBeDisabled();
+
+    fireEvent.click(confirmButton);
+
+    await waitFor(() => {
+      expect(deleted).toBe(true);
+    });
+    expect(toast.success).toHaveBeenCalledWith("Deleted Data Team");
   });
 });
