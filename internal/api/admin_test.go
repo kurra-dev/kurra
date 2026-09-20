@@ -101,6 +101,11 @@ type fakeAdminTenancyStore struct {
 	// test can wire up whatever a given principal should see without
 	// this fake needing to fake a real membership-join query.
 	orgsByUser map[string][]org.Organization
+	// memberships backs GetMembership/ListTenantsForUserInOrg — keyed
+	// "userID|tenantID", real presence/absence (not a stub), so tests
+	// can exercise the "reached via direct Membership, no per-tenant
+	// tenancy.User row" path createTenantSessionHandler's doc describes.
+	memberships map[string]bool
 }
 
 func (f *fakeAdminTenancyStore) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
@@ -159,7 +164,16 @@ func (f *fakeAdminTenancyStore) ListOrganizationsForUser(ctx context.Context, us
 }
 
 func (f *fakeAdminTenancyStore) ListTenantsForUserInOrg(ctx context.Context, userID, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
-	return tenancy.TenantPage{}, nil
+	var out []tenancy.Tenant
+	for _, t := range f.tenants {
+		if t.OrganizationID != organizationID {
+			continue
+		}
+		if f.memberships[userID+"|"+t.ID] {
+			out = append(out, t)
+		}
+	}
+	return tenancy.TenantPage{Records: out}, nil
 }
 
 func (f *fakeAdminTenancyStore) ListSwitchableTenants(ctx context.Context, organizationID, email string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
@@ -226,7 +240,10 @@ func (f *fakeAdminTenancyStore) AddMembership(ctx context.Context, userID, tenan
 	return tenancy.Membership{}, nil
 }
 func (f *fakeAdminTenancyStore) GetMembership(ctx context.Context, userID, tenantID string) (tenancy.Membership, error) {
-	return tenancy.Membership{}, nil
+	if !f.memberships[userID+"|"+tenantID] {
+		return tenancy.Membership{}, tenancy.ErrNotFound
+	}
+	return tenancy.Membership{UserID: userID, TenantID: tenantID, Role: tenancy.RoleAdmin}, nil
 }
 func (f *fakeAdminTenancyStore) DeleteUser(ctx context.Context, id string) error {
 	if _, ok := f.users[id]; !ok {

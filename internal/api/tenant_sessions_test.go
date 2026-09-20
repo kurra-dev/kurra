@@ -104,8 +104,10 @@ func newSwitchRequest(targetTenantID, cookie string, bearer bool) (*gin.Context,
 
 func TestCreateTenantSessionHandler(t *testing.T) {
 	// A shared fixture: org1 has two tenants (t1, t2); org2 has a third
-	// (t3), unrelated. The caller ("person@example.com") has accounts
-	// in t1 (their current tenant) and t2, but not t3.
+	// (t3), unrelated. The caller ("person@example.com") has accounts in
+	// t1 (their current tenant), t2, and t3 — the last one is a real
+	// cross-org account, same shape as someone independently added to a
+	// tenant in a second organization.
 	newDeps := func() (Deps, *fakeSwitchSessionStore) {
 		tenancyStore := &fakeAdminTenancyStore{
 			tenants: map[string]tenancy.Tenant{
@@ -116,6 +118,7 @@ func TestCreateTenantSessionHandler(t *testing.T) {
 			users: map[string]tenancy.User{
 				"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
 				"u2": {ID: "u2", TenantID: "t2", Email: "person@example.com"},
+				"u3": {ID: "u3", TenantID: "t3", Email: "person@example.com"},
 			},
 		}
 		sessions := newFakeSwitchSessionStore()
@@ -183,21 +186,31 @@ func TestCreateTenantSessionHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("404s a target tenant in a different organization, not 403", func(t *testing.T) {
-		deps, _ := newDeps()
+	t.Run("switches into a tenant of a DIFFERENT organization when a real account exists there", func(t *testing.T) {
+		deps, sessions := newDeps()
 		c, rec := newSwitchRequest("t3", "current-session", false)
 
 		createTenantSessionHandler(deps)(c)
 
-		if rec.Code != http.StatusNotFound {
-			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got sessionResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if got.TenantID != "t3" {
+			t.Fatalf("got tenant_id %q, want t3", got.TenantID)
+		}
+		if len(sessions.created) != 1 || sessions.created[0] != (createdSession{UserID: "u3", TenantID: "t3"}) {
+			t.Fatalf("Create calls = %+v, want exactly one for (u3, t3)", sessions.created)
 		}
 	})
 
-	t.Run("403s when the caller has no account in the target tenant", func(t *testing.T) {
+	t.Run("403s when the caller has no account in the target tenant, same org", func(t *testing.T) {
 		deps, _ := newDeps()
 		tenancyStore := deps.Tenancy.(*fakeAdminTenancyStore)
-		// A third tenant in the SAME org, but no user row for this email.
+		// A fourth tenant in the SAME org, but no user row for this email.
 		tenancyStore.tenants["t4"] = tenancy.Tenant{ID: "t4", OrganizationID: "org1", Name: "No Access"}
 		c, rec := newSwitchRequest("t4", "current-session", false)
 
@@ -205,6 +218,40 @@ func TestCreateTenantSessionHandler(t *testing.T) {
 
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("403s when the caller has no account in a tenant of a different org", func(t *testing.T) {
+		deps, _ := newDeps()
+		tenancyStore := deps.Tenancy.(*fakeAdminTenancyStore)
+		tenancyStore.tenants["t5"] = tenancy.Tenant{ID: "t5", OrganizationID: "org2", Name: "Unrelated Org, No Access"}
+		c, rec := newSwitchRequest("t5", "current-session", false)
+
+		createTenantSessionHandler(deps)(c)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("switches via a direct Membership when no per-tenant tenancy.User row exists", func(t *testing.T) {
+		// Same shape as an additional organization created through
+		// githubauth.Handler.CompleteOnboarding's ExistingUserID branch
+		// — a real Membership naming the caller's own current user_id,
+		// but no separate tenancy.User row for that tenant at all.
+		deps, sessions := newDeps()
+		tenancyStore := deps.Tenancy.(*fakeAdminTenancyStore)
+		tenancyStore.tenants["t6"] = tenancy.Tenant{ID: "t6", OrganizationID: "org2", Name: "Widget Co Production"}
+		tenancyStore.memberships = map[string]bool{"u1|t6": true}
+		c, rec := newSwitchRequest("t6", "current-session", false)
+
+		createTenantSessionHandler(deps)(c)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(sessions.created) != 1 || sessions.created[0] != (createdSession{UserID: "u1", TenantID: "t6"}) {
+			t.Fatalf("Create calls = %+v, want exactly one for (u1, t6) — reusing the caller's own user_id", sessions.created)
 		}
 	})
 
@@ -261,15 +308,94 @@ func TestListMyTenantsInOrgHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects a mismatched organization", func(t *testing.T) {
-		deps := Deps{Tenancy: &fakeAdminTenancyStore{}}
+	t.Run("unions in a tenant reached only via a direct Membership, no per-tenant tenancy.User row", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{
+			tenants: map[string]tenancy.Tenant{
+				"t1": {ID: "t1", OrganizationID: "org1", Name: "Platform Team"},
+				"t6": {ID: "t6", OrganizationID: "org1", Name: "Membership Only"},
+			},
+			users: map[string]tenancy.User{
+				"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
+			},
+			memberships: map[string]bool{"u1|t6": true},
+		}
+		deps := Deps{Tenancy: tenancyStore}
+
 		c, rec := newRequest("org1")
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", TenantID: "t1", UserID: "u1"})
 
 		listMyTenantsInOrgHandler(deps)(c)
 
-		if rec.Code != http.StatusForbidden {
-			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got struct {
+			Data []tenancy.Tenant `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		ids := map[string]bool{}
+		for _, t := range got.Data {
+			ids[t.ID] = true
+		}
+		if len(got.Data) != 2 || !ids["t1"] || !ids["t6"] {
+			t.Fatalf("got %+v, want exactly [t1, t6]", got.Data)
+		}
+	})
+
+	t.Run("returns every account-matched tenant of a DIFFERENT organization than the caller's current one", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{
+			tenants: map[string]tenancy.Tenant{
+				"t1": {ID: "t1", OrganizationID: "org1", Name: "Platform Team"},
+				"t3": {ID: "t3", OrganizationID: "org2", Name: "Other Org's Tenant"},
+			},
+			users: map[string]tenancy.User{
+				"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
+				"u3": {ID: "u3", TenantID: "t3", Email: "person@example.com"},
+			},
+		}
+		deps := Deps{Tenancy: tenancyStore}
+
+		// The caller's CURRENT session is org1/t1, but they're asking
+		// about org2 — a real cross-org account (u3) still resolves.
+		c, rec := newRequest("org2")
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", TenantID: "t1", UserID: "u1"})
+
+		listMyTenantsInOrgHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got struct {
+			Data []tenancy.Tenant `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if len(got.Data) != 1 || got.Data[0].ID != "t3" {
+			t.Fatalf("got %+v, want exactly [t3]", got.Data)
+		}
+	})
+
+	t.Run("an unattributed bearer token asking about a different org gets an empty list, not its own tenant", func(t *testing.T) {
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{}}
+		c, rec := newRequest("org2")
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", TenantID: "t1"}) // no UserID
+
+		listMyTenantsInOrgHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got struct {
+			Data []tenancy.Tenant `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if len(got.Data) != 0 {
+			t.Fatalf("got %+v, want an empty list", got.Data)
 		}
 	})
 
