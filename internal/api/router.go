@@ -924,6 +924,17 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/upstreams", RequireAdminPermission(rbac.PermissionUpstreamsRead), listUpstreamsHandler(deps))
 	tenants.DELETE("/upstreams/:upstream_id", RequireAdminPermission(rbac.PermissionUpstreamsWrite), deleteUpstreamHandler(deps))
 
+	// Tenant-configured apt upstreams — CRUD only, same
+	// rbac.PermissionUpstreamsRead/Write as OCI's own upstreams above (one
+	// concept, applied to a second ecosystem). Dispatch is path-slug-based
+	// on the existing /apt/*path route (apt.go's aptHandler), not a
+	// separate engine the way OCI's hostname dispatch needs — see
+	// the apt ecosystem design. Under its own "/apt-upstreams" prefix
+	// to avoid colliding with OCI's "/upstreams" resource.
+	tenants.POST("/apt-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsWrite), createAptUpstreamHandler(deps))
+	tenants.GET("/apt-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsRead), listAptUpstreamsHandler(deps))
+	tenants.DELETE("/apt-upstreams/:upstream_id", RequireAdminPermission(rbac.PermissionUpstreamsWrite), deleteAptUpstreamHandler(deps))
+
 	// Tenant-configured upstream credentials — outbound auth kurra
 	// attaches to a fetch instead of always going anonymous. See
 	// internal/credential and the architecture doc.

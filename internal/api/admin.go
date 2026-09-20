@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/aptupstream"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/credential"
@@ -1139,6 +1141,239 @@ func HostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 		return false
 	}
 	return true
+}
+
+type createAptUpstreamRequest struct {
+	Name string `json:"name"`
+	// Slug is the URL path segment identifying this upstream:
+	// GET /apt/{slug}/... . Unique per tenant, not global — see
+	// internal/aptupstream.
+	Slug         string `json:"slug"`
+	UpstreamBase string `json:"upstream_base"`
+}
+
+// IsValidAptUpstreamSlug reports whether slug is safe to use as a single
+// URL path segment: non-empty, bounded, and restricted to the same
+// unreserved character set a real apt client's sources.list URI would
+// carry without needing escaping (letters, digits, "-", "_", ".") — no
+// "/", no whitespace, no "..".
+func IsValidAptUpstreamSlug(slug string) bool {
+	if slug == "" || len(slug) > 200 || slug == "." || slug == ".." {
+		return false
+	}
+	for _, r := range slug {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// IsValidAptUpstreamBase reports whether raw looks like a safe apt
+// repository base URL: an absolute http(s) URL with a host and no
+// embedded userinfo (a tenant configures a separate credential via
+// POST .../credentials instead — see internal/credential — so a
+// user:pass@host value here would only ever be silently ignored,
+// confusing rather than useful). Unlike IsValidHostname's coarse "not
+// obviously wrong" check, UpstreamBase is interpolated directly into
+// every outbound fetch URL (internal/registry/apt.Adapter), so a
+// malformed value is worth rejecting at creation with a 422 rather than
+// failing every subsequent fetch with an opaque 502.
+func IsValidAptUpstreamBase(raw string) bool {
+	if raw == "" || len(raw) > 2000 {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	if u.Host == "" || u.User != nil {
+		return false
+	}
+	return true
+}
+
+// AptUpstreamQuotaOK reports whether tenantID may configure one more apt
+// upstream without exceeding tenant.MaxUpstreams — the same cap
+// HostnameQuotaOK enforces for OCI mirrors/virtual Helm registries,
+// reused here since it's the same underlying concept ("how many upstream
+// connections may this tenant configure"), but counted independently:
+// unlike docker/helm, apt upstreams don't share a hostname-claim ledger
+// with anything (see registry_hostname_claims), so there's no reason a
+// tenant's apt-upstream budget should compete with their OCI-mirror/
+// virtual-Helm-registry budget the way those two share one count. Writes
+// a 403 quota_exceeded and returns false if the tenant is already at its
+// limit.
+func AptUpstreamQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
+	ctx := c.Request.Context()
+	tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)
+	if err != nil {
+		WriteInternalError(c, err, "tenant lookup")
+		return false
+	}
+	limit := tenant.MaxUpstreams
+	if deps.Entitlement != nil {
+		limits, err := deps.Entitlement.LimitsFor(ctx, tenant.OrganizationID)
+		if err != nil {
+			WriteInternalError(c, err, "entitlement lookup")
+			return false
+		}
+		if limits.MaxUpstreams > 0 {
+			limit = limits.MaxUpstreams
+		}
+	}
+	if limit <= 0 {
+		return true
+	}
+
+	count, err := deps.AptUpstreams.CountUpstreams(ctx, tenantID)
+	if err != nil {
+		WriteInternalError(c, err, "apt upstream count")
+		return false
+	}
+	if count >= limit {
+		WriteError(c, http.StatusForbidden, CodeQuotaExceeded, fmt.Sprintf("tenant has reached its apt-upstream limit (%d)", limit))
+		return false
+	}
+	return true
+}
+
+// createAptUpstreamHandler creates a tenant-configured apt repository
+// upstream — see internal/aptupstream and the apt ecosystem design.
+//
+// @Summary		Create an apt upstream
+// @Description	Requires RoleAdmin on tenant_id.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenant_id	path	string						true	"Tenant ID"
+// @Param			body		body	createAptUpstreamRequest	true	"Apt upstream"
+// @Success		201	{object}	aptupstream.Upstream
+// @Failure		400	{object}	APIError	"bad_request: malformed body"
+// @Failure		409	{object}	APIError	"conflict: slug already in use for this tenant"
+// @Failure		422	{object}	APIError	"validation_error: bad name/slug/upstream_base"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/apt-upstreams [post]
+func createAptUpstreamHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+
+		var req createAptUpstreamRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+			return
+		}
+		if req.Name == "" {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is required",
+				FieldError{Field: "name", Message: "required"})
+			return
+		}
+		if !IsValidAptUpstreamSlug(req.Slug) {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "slug is required and must be a single URL path segment (letters, digits, -, _, ., no whitespace or /)",
+				FieldError{Field: "slug", Message: "required, single URL path segment"})
+			return
+		}
+		if !IsValidAptUpstreamBase(req.UpstreamBase) {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "upstream_base must be an absolute http(s) URL with no embedded credentials",
+				FieldError{Field: "upstream_base", Message: "must be an absolute http(s) URL, no embedded credentials"})
+			return
+		}
+		if !AptUpstreamQuotaOK(c, deps, tenantID) {
+			return
+		}
+
+		up, err := deps.AptUpstreams.CreateUpstream(c.Request.Context(), tenantID, req.Name, req.Slug, req.UpstreamBase)
+		if errors.Is(err, aptupstream.ErrSlugTaken) {
+			WriteError(c, http.StatusConflict, CodeConflict, "slug already in use")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "create apt upstream")
+			return
+		}
+		c.JSON(http.StatusCreated, up)
+	}
+}
+
+// listAptUpstreamsHandler lists a tenant's configured apt upstreams.
+//
+// @Summary		List apt upstreams
+// @Description	Requires RoleReadOnly on tenant_id.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
+// @Param			limit		query	int		false	"Page size (default 50, max 200)"
+// @Success		200	{object}	object{data=[]aptupstream.Upstream,meta=paginationMeta}
+// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/apt-upstreams [get]
+func listAptUpstreamsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+
+		limit, _ := strconv.Atoi(c.Query("limit"))
+		filter := aptupstream.ListFilter{Cursor: c.Query("cursor"), Limit: limit}
+		page, err := deps.AptUpstreams.ListUpstreams(c.Request.Context(), tenantID, filter)
+		if errors.Is(err, pagination.ErrInvalidCursor) {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "list apt upstreams")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"data": page.Records,
+			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+		})
+	}
+}
+
+// deleteAptUpstreamHandler removes a tenant's configured apt upstream.
+//
+// Deliberately does not touch internal/credential: as of this handler,
+// there's no way to configure a credential scoped to an apt upstream in
+// the first place (createCredentialHandler doesn't accept ecosystem=
+// "apt" yet — see the apt task list branch 5), so there's
+// nothing to clean up yet. Once that lands, this needs the same explicit
+// credential-delete deleteUpstreamHandler (OCI's own equivalent) will
+// also need by then — upstream_credentials.upstream_id has no DB-level
+// cascade onto either oci_upstreams or apt_upstreams (see the
+// apt_upstreams migration's comment).
+//
+// @Summary		Delete an apt upstream
+// @Description	Requires RoleAdmin on tenant_id.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			tenant_id		path	string	true	"Tenant ID"
+// @Param			upstream_id	path	string	true	"Apt upstream ID"
+// @Success		204	"no body"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/apt-upstreams/{upstream_id} [delete]
+func deleteAptUpstreamHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+
+		if err := deps.AptUpstreams.DeleteUpstream(c.Request.Context(), tenantID, c.Param("upstream_id")); err != nil {
+			WriteInternalError(c, err, "delete apt upstream")
+			return
+		}
+		c.AbortWithStatus(http.StatusNoContent)
+	}
 }
 
 // createCredentialHandler upserts the tenant's credential for one

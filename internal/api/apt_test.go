@@ -4,7 +4,9 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -54,48 +56,88 @@ func TestAptParsePoolFilename(t *testing.T) {
 	}
 }
 
-// fakeAptUpstreamStore is a minimal aptupstream.Store standing in for the
-// postgres implementation — only GetUpstreamBySlug is exercised by
-// aptHandler, same "just enough" posture as this package's other fake
+// fakeAptUpstreamStore is a working in-memory aptupstream.Store standing
+// in for the postgres implementation — shared across this package's apt
+// tests (aptHandler's own tests here only ever use set/GetUpstreamBySlug;
+// admin.go's apt CRUD handler tests in admin_test.go exercise the rest),
+// same "just enough, but real" posture as this package's other fake
 // stores (fakeCredentialStore, fakeUsageStore in maven_test.go).
 type fakeAptUpstreamStore struct {
-	bySlug map[[2]string]aptupstream.Upstream
+	byID   map[string]aptupstream.Upstream
+	nextID int
 }
 
 func newFakeAptUpstreamStore() *fakeAptUpstreamStore {
-	return &fakeAptUpstreamStore{bySlug: make(map[[2]string]aptupstream.Upstream)}
+	return &fakeAptUpstreamStore{byID: make(map[string]aptupstream.Upstream)}
 }
 
+// set pre-seeds a row with a caller-chosen ID, for tests that need to
+// know the ID up front rather than one CreateUpstream assigns.
 func (s *fakeAptUpstreamStore) set(tenantID, slug string, up aptupstream.Upstream) {
-	s.bySlug[[2]string{tenantID, slug}] = up
+	up.TenantID = tenantID
+	up.Slug = slug
+	s.byID[up.ID] = up
 }
 
 func (s *fakeAptUpstreamStore) CreateUpstream(ctx context.Context, tenantID, name, slug, upstreamBase string) (aptupstream.Upstream, error) {
-	panic("not used by these tests")
+	for _, up := range s.byID {
+		if up.TenantID == tenantID && up.Slug == slug {
+			return aptupstream.Upstream{}, aptupstream.ErrSlugTaken
+		}
+	}
+	s.nextID++
+	up := aptupstream.Upstream{
+		ID: "fake-" + strconv.Itoa(s.nextID), TenantID: tenantID, Name: name, Slug: slug, UpstreamBase: upstreamBase,
+		CreatedAt: time.Now(),
+	}
+	s.byID[up.ID] = up
+	return up, nil
 }
 
 func (s *fakeAptUpstreamStore) GetUpstreamBySlug(ctx context.Context, tenantID, slug string) (aptupstream.Upstream, error) {
-	up, ok := s.bySlug[[2]string{tenantID, slug}]
-	if !ok {
+	for _, up := range s.byID {
+		if up.TenantID == tenantID && up.Slug == slug {
+			return up, nil
+		}
+	}
+	return aptupstream.Upstream{}, aptupstream.ErrNotFound
+}
+
+func (s *fakeAptUpstreamStore) GetUpstream(ctx context.Context, tenantID, id string) (aptupstream.Upstream, error) {
+	up, ok := s.byID[id]
+	if !ok || up.TenantID != tenantID {
 		return aptupstream.Upstream{}, aptupstream.ErrNotFound
 	}
 	return up, nil
 }
 
-func (s *fakeAptUpstreamStore) GetUpstream(ctx context.Context, tenantID, id string) (aptupstream.Upstream, error) {
-	panic("not used by these tests")
-}
-
 func (s *fakeAptUpstreamStore) ListUpstreams(ctx context.Context, tenantID string, filter aptupstream.ListFilter) (aptupstream.UpstreamPage, error) {
-	panic("not used by these tests")
+	var page aptupstream.UpstreamPage
+	for _, up := range s.byID {
+		if up.TenantID == tenantID {
+			page.Records = append(page.Records, up)
+		}
+	}
+	return page, nil
 }
 
 func (s *fakeAptUpstreamStore) CountUpstreams(ctx context.Context, tenantID string) (int, error) {
-	panic("not used by these tests")
+	n := 0
+	for _, up := range s.byID {
+		if up.TenantID == tenantID {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (s *fakeAptUpstreamStore) DeleteUpstream(ctx context.Context, tenantID, id string) error {
-	panic("not used by these tests")
+	up, ok := s.byID[id]
+	if !ok || up.TenantID != tenantID {
+		return aptupstream.ErrNotFound
+	}
+	delete(s.byID, id)
+	return nil
 }
 
 func TestAptHandler_MetadataLiveProxied(t *testing.T) {
