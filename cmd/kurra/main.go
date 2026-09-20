@@ -585,6 +585,14 @@ func main() {
 		}()
 	}
 
+	// SLSA/in-toto build-provenance verification for a tenant's
+	// self-produced artifacts is an enterprise-only capability — nil in
+	// the OSS build, same degrade-gracefully posture as the checkers
+	// above. See newProvenanceExtension's _oss.go/_enterprise.go twins
+	// and the SLSA attestation design. Needs gateway.Settings (set
+	// above) already set, same ordering constraint as newSBOMExtension.
+	extendProvenanceRoutes := newProvenanceExtension(database, gateway, entitlementChecker)
+
 	// The proactive OSV background sync engine is an enterprise-only
 	// capability — nil in the OSS build, same degrade-gracefully posture
 	// as the checkers above. See newOSVIngestExtension's _oss.go/
@@ -712,6 +720,7 @@ func main() {
 			extendAdvisoryQuarantineRoutes,
 			extendSSORoutes,
 			extendSBOMRoutes,
+			extendProvenanceRoutes,
 			extendCustomRolesRoutes,
 			extendSaaSBillingRoutes,
 			extendOSVIngestRoutes,
