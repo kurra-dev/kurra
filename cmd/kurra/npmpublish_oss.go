@@ -14,6 +14,8 @@ import (
 // newNpmPublishExtension is nil in the OSS build — publishing a tenant's
 // own npm packages is an enterprise-only capability. See the
 // enterprise-tagged twin of this file and api.NpmPublishExtension's doc.
-func newNpmPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker) api.NpmPublishExtension {
+// provenanceIngester is accepted (and ignored) only to keep this twin's
+// signature matching the enterprise build's.
+func newNpmPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, provenanceIngester any) api.NpmPublishExtension {
 	return nil
 }

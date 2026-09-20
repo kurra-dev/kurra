@@ -15,6 +15,6 @@ import (
 // build provenance for self-produced artifacts is an enterprise-only
 // capability. See the enterprise-tagged twin of this file and
 // the SLSA attestation design.
-func newProvenanceExtension(database *bun.DB, gateway *cache.Gateway, entitlementChecker entitlement.Checker) (extendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
-	return nil
+func newProvenanceExtension(database *bun.DB, gateway *cache.Gateway, entitlementChecker entitlement.Checker) (extendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps), ingester any) {
+	return nil, nil
 }

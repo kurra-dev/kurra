@@ -24,23 +24,31 @@ import (
 //
 // gateway.Settings must already be set (same ordering constraint
 // newSBOMExtension's doc calls out) — it's the tenancy.EffectiveSettings
-// resolver the generic ingestion route uses to look up an org's custom
-// trust root override.
+// resolver the generic ingestion route (and Ingester below) use to look
+// up an org's custom trust root override.
 //
-// Deliberately doesn't return the underlying *provenance.Store/
-// provenance.Ingester yet: nothing outside this package needs it until
-// the native npm/OCI ingestion hooks and the package-detail read side
-// are wired (see the SLSA attestation design's "Native ingestion"
-// and "attestationStatus redesign" sections) — both need their own
-// OSS-safe interface seam (mirroring api.NpmPublishExtension/
-// api.ProvenanceReader), which doesn't exist yet either. Returning a
-// concrete enterprise type here now, before any OSS-side code consumes
-// it, would just have to be redesigned once those seams land.
-func newProvenanceExtension(database *bun.DB, gateway *cache.Gateway, entitlementChecker entitlement.Checker) (extendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+// ingester is returned as `any`, not the concrete *provenance.Ingester:
+// this file and its OSS twin must declare identical signatures, and
+// *provenance.Ingester doesn't exist under the OSS build tag at all (the
+// whole enterprise/provenance package is enterprise-tagged). main.go
+// threads the value straight through to newNpmPublishExtension without
+// needing to call anything on it itself; that constructor's own
+// enterprise twin type-asserts it back to *provenance.Ingester (nil-safe
+// — see its doc). If a second OSS-side consumer needs this later (e.g.
+// OCI's native hook, which — unlike npmpublish — lives outside
+// enterprise/ and so can't just import provenance directly), give it a
+// real OSS-defined interface then, mirroring api.NpmPublishExtension.
+func newProvenanceExtension(database *bun.DB, gateway *cache.Gateway, entitlementChecker entitlement.Checker) (extendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps), ingester any) {
 	store := provenancepg.New(database)
-	verifier := provenance.SigstoreVerifier{}
-
-	return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-		provenance.RegisterRoutes(admin, store, verifier, entitlementChecker, gateway.Settings)
+	ing := &provenance.Ingester{
+		Store:    store,
+		Verifier: provenance.SigstoreVerifier{},
+		Settings: gateway.Settings,
 	}
+
+	extend := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+		provenance.RegisterRoutes(admin, store, ing.Verifier, entitlementChecker, gateway.Settings)
+	}
+
+	return extend, ing
 }
