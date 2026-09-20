@@ -660,6 +660,7 @@ func main() {
 		Catalog:               catalogStore,
 		OCIImages:             ociImageStore,
 		Advisory:              advisoryResolver,
+		OSV:                   osvStore,
 		TerraformAttestations: terraformAttestationStore,
 
 		// RBAC/PermissionResolver back the fine-grained permission

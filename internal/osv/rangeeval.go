@@ -1,0 +1,142 @@
+package osv
+
+import "slices"
+
+// VersionComparator orders two version strings under one ecosystem's own
+// versioning scheme — the missing piece Range's own doc and
+// the OSV ingestion design §8 both flag as a separate,
+// per-ecosystem concern from ingestion/storage. Compare returns
+// -1/0/1 the same way strings.Compare does; err is non-nil when either
+// version string doesn't parse under this scheme at all — a malformed
+// OSV range boundary, or a cached version kurra never should have
+// accepted.
+type VersionComparator interface {
+	Compare(a, b string) (int, error)
+}
+
+// comparators is the fixed set of ecosystems Affects can evaluate
+// range-based advisories for — one VersionComparator per kurra
+// ecosystem name (see KurraToOSV). npm is a deliberate omission: it has
+// its own advisory system entirely bypassing OSV's Range shape (see
+// internal/advisory). pypi is also absent even though OSV covers it —
+// this adapter never sets a real registry.Artifact.Version for pypi
+// (see that field's own doc), so there is no real version string to
+// evaluate a comparator against yet; adding pypi's PEP 440 comparator
+// is pointless until that gap closes. docker/helm/terraform have no
+// OSV ecosystem of their own at all.
+var comparators = map[string]VersionComparator{
+	"cargo": semverComparator{},
+	"go":    goModComparator{},
+	"maven": mavenComparator{},
+	"nuget": nugetComparator{},
+}
+
+// Affects reports whether version — a real, resolved version string in
+// kurraEcosystem's own scheme — falls inside aff's affected ranges/
+// enumerated versions. ok is false when this can't be determined at
+// all: no comparator wired for kurraEcosystem, every range present is a
+// scheme Affects can't evaluate (a GIT-typed range, or a version string
+// that fails to parse), or aff carries neither Versions nor Ranges. A
+// caller must treat ok=false as "not checked," never as "not affected"
+// — see vulnerabilitiesForDetail's own honesty posture on this exact
+// distinction for npm.
+//
+// aff.Versions (OSV's exact-enumeration fast path) is checked first and
+// needs no comparator at all — a plain string match settles it whenever
+// the advisory used it (the OSV ingestion design §7).
+// Ranges only run once no exact match already resolved it, and only for
+// ranges of a type this package can evaluate.
+func Affects(kurraEcosystem, version string, aff Affected) (affected bool, ok bool) {
+	if slices.Contains(aff.Versions, version) {
+		return true, true
+	}
+
+	cmp, hasComparator := comparators[kurraEcosystem]
+	evaluatedAnyRange := false
+	for _, r := range aff.Ranges {
+		// GIT-typed ranges are commit-reachability, not a version
+		// scheme any comparator here understands — an advisory that
+		// also carries an ECOSYSTEM/SEMVER range for the same interval
+		// (the common case) still gets evaluated via that other range;
+		// skipping this one isn't a failure by itself.
+		if r.Type == "GIT" || !hasComparator {
+			continue
+		}
+		result, determined := rangeContains(cmp, version, r)
+		if !determined {
+			return false, false
+		}
+		evaluatedAnyRange = true
+		if result {
+			return true, true
+		}
+	}
+	if evaluatedAnyRange {
+		return false, true
+	}
+	// Neither Versions nor any evaluable Range — including the case
+	// where Versions was non-empty but simply didn't match: an
+	// enumerated list is a complete, authoritative answer on its own
+	// (the OSV ingestion design §7), so a miss against it with no
+	// Ranges present at all is a real, confident "not affected."
+	if len(aff.Ranges) == 0 {
+		return false, len(aff.Versions) > 0
+	}
+	return false, false
+}
+
+// rangeContains walks one Range's Events in order — required sorted
+// ascending by version per OSV's own spec — tracking whether version
+// falls inside the interval most recently opened by an "introduced"
+// event and not yet closed by a later "fixed"/"last_affected"/"limit".
+// Processing strictly in order (never returning early on a match)
+// keeps this correct for multiple disjoint introduced/fixed pairs
+// packed into one Range, since each event's own comparison only ever
+// fires relative to its own cutoff.
+func rangeContains(cmp VersionComparator, version string, r Range) (affected bool, ok bool) {
+	for _, ev := range r.Events {
+		switch {
+		case ev.Introduced != "":
+			// "0" is OSV's documented sentinel for "affected since the
+			// beginning of time" — not every scheme parses the bare
+			// string "0" as a real version, so it's never run through
+			// cmp at all.
+			if ev.Introduced == "0" {
+				affected = true
+				break
+			}
+			c, err := cmp.Compare(version, ev.Introduced)
+			if err != nil {
+				return false, false
+			}
+			if c >= 0 {
+				affected = true
+			}
+		case ev.Fixed != "":
+			c, err := cmp.Compare(version, ev.Fixed)
+			if err != nil {
+				return false, false
+			}
+			if c >= 0 {
+				affected = false
+			}
+		case ev.LastAffected != "":
+			c, err := cmp.Compare(version, ev.LastAffected)
+			if err != nil {
+				return false, false
+			}
+			if c > 0 {
+				affected = false
+			}
+		case ev.Limit != "":
+			c, err := cmp.Compare(version, ev.Limit)
+			if err != nil {
+				return false, false
+			}
+			if c >= 0 {
+				affected = false
+			}
+		}
+	}
+	return affected, true
+}

@@ -41,3 +41,29 @@ func NormalizeEcosystem(raw string) (base, release, kurraEcosystem string) {
 	base, release, _ = strings.Cut(raw, ":")
 	return base, release, osvToKurra[base]
 }
+
+// kurraToOSV is osvToKurra's reverse — built once at package init since
+// it's a fixed, small map. Every osvToKurra entry is a distinct kurra
+// ecosystem (no two OSV families ever map to the same kurra adapter
+// name), so the reverse is lossless.
+var kurraToOSV = func() map[string]string {
+	m := make(map[string]string, len(osvToKurra))
+	for osvEco, kurraEco := range osvToKurra {
+		m[kurraEco] = osvEco
+	}
+	return m
+}()
+
+// KurraToOSV resolves kurraEcosystem (kurra's own adapter name, e.g.
+// "cargo") to the OSV ecosystem string GetSyncState/SetSyncState key
+// their bookkeeping by (e.g. "crates.io") — the lookup direction a
+// consumer (internal/api's vulnerabilitiesForDetail) needs to check
+// whether an ecosystem has actually been synced before trusting
+// FindAffecting's silence as "no known advisories" rather than "never
+// checked." ok is false for an ecosystem OSV has no mapping for at all
+// (npm has its own separate advisory system and never calls this; docker/
+// helm/terraform have no OSV ecosystem of their own).
+func KurraToOSV(kurraEcosystem string) (osvEcosystem string, ok bool) {
+	osvEcosystem, ok = kurraToOSV[kurraEcosystem]
+	return osvEcosystem, ok
+}

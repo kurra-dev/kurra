@@ -25,6 +25,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/ociimage"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -270,6 +271,21 @@ type Deps struct {
 	// into this shared cache. See resolveNpmAdapter and
 	// proxyNpmSecurity's doc.
 	Advisory *advisory.Resolver
+
+	// OSV backs the generic, ecosystem-agnostic vulnerability check in
+	// vulnerabilitiesForDetail for every ecosystem npm's own separate
+	// Advisory system doesn't cover — see internal/osv's package doc
+	// and vulnerabilitiesForDetail's own doc for exactly which
+	// ecosystems that is today. nil (the default) means every one of
+	// those ecosystems reports not_available, same degrade-gracefully
+	// posture as Catalog/OCIImages above. Even non-nil, a given
+	// ecosystem still reports not_checked until its own OSV sync has
+	// completed at least once (GetSyncState) — proactive ingestion is
+	// an enterprise-only capability (enterprise/osvingest), so an OSS
+	// build's Store, though real and unconditionally wired, normally
+	// stays empty forever; this is what keeps that from silently
+	// reading as a fabricated "no known advisories."
+	OSV osv.Store
 
 	// TerraformAttestations backs the Terraform-specific signature
 	// verification result artifacts.go's lookupArtifactHandler reads back
