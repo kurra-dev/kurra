@@ -858,6 +858,13 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/users", RequireAdminPermission(rbac.PermissionUsersRead), listTenantUsersHandler(deps))
 	tenants.PUT("/users/:user_id/role", RequireAdminPermission(rbac.PermissionUsersWrite), putTenantUserRoleHandler(deps))
 	tenants.DELETE("/users/:user_id", RequireAdminPermission(rbac.PermissionUsersWrite), removeTenantUserHandler(deps))
+	// Invites — see the GitHub invite design. Same
+	// users:write/users:read split as the routes above: creating/
+	// revoking an invite is conceptually "creating/removing a user,"
+	// listing them is conceptually "reading users."
+	tenants.POST("/invites", RequireAdminPermission(rbac.PermissionUsersWrite), createInviteHandler(deps))
+	tenants.GET("/invites", RequireAdminPermission(rbac.PermissionUsersRead), listInvitesHandler(deps))
+	tenants.DELETE("/invites/:invite_id", RequireAdminPermission(rbac.PermissionUsersWrite), revokeInviteHandler(deps))
 	// Force-logout — see revokeUserSessionsHandler's doc. Only meaningful
 	// (and only registered) once Sessions is configured; nothing to
 	// revoke otherwise.

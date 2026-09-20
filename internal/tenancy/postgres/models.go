@@ -102,3 +102,39 @@ type dbMembership struct {
 func (m dbMembership) toDomain() tenancy.Membership {
 	return tenancy.Membership{UserID: m.UserID, TenantID: m.TenantID, RoleID: m.RoleID, CreatedAt: m.CreatedAt}
 }
+
+// dbPendingInvite carries no Role field, same reasoning as dbMembership
+// above — RoleID (the roles table FK) is the only role a row carries;
+// CreateInvite/ListInvites resolve the display role name via
+// roleNameByID.
+type dbPendingInvite struct {
+	bun.BaseModel `bun:"table:pending_invites,alias:pi"`
+
+	ID          string     `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	TenantID    string     `bun:"tenant_id,notnull"`
+	GitHubLogin string     `bun:"github_login,notnull"`
+	RoleID      string     `bun:"role_id,notnull"`
+	InvitedBy   *string    `bun:"invited_by"`
+	ExpiresAt   time.Time  `bun:"expires_at,notnull"`
+	ConsumedAt  *time.Time `bun:"consumed_at"`
+	CreatedAt   time.Time  `bun:"created_at,notnull,default:now()"`
+}
+
+// toDomain leaves Role (the display name) unset, same as
+// dbMembership.toDomain — the caller fills it in via roleNameByID.
+func (i dbPendingInvite) toDomain() tenancy.Invite {
+	invitedBy := ""
+	if i.InvitedBy != nil {
+		invitedBy = *i.InvitedBy
+	}
+	return tenancy.Invite{
+		ID:          i.ID,
+		TenantID:    i.TenantID,
+		GitHubLogin: i.GitHubLogin,
+		RoleID:      i.RoleID,
+		InvitedBy:   invitedBy,
+		ExpiresAt:   i.ExpiresAt,
+		ConsumedAt:  i.ConsumedAt,
+		CreatedAt:   i.CreatedAt,
+	}
+}

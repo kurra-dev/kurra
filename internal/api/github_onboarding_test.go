@@ -187,6 +187,21 @@ func (s *onboardingTenancyStore) DeleteUser(ctx context.Context, id string) erro
 func (s *onboardingTenancyStore) ListTenantsForOrg(ctx context.Context, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
 	return tenancy.TenantPage{}, nil
 }
+func (s *onboardingTenancyStore) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string) (tenancy.Invite, error) {
+	return tenancy.Invite{}, nil
+}
+func (s *onboardingTenancyStore) ListInvites(ctx context.Context, tenantID string) ([]tenancy.Invite, error) {
+	return nil, nil
+}
+func (s *onboardingTenancyStore) RevokeInvite(ctx context.Context, tenantID, inviteID string) error {
+	return nil
+}
+func (s *onboardingTenancyStore) FindPendingInviteByLogin(ctx context.Context, githubLogin string) (tenancy.Invite, error) {
+	return tenancy.Invite{}, tenancy.ErrNotFound
+}
+func (s *onboardingTenancyStore) ConsumeInvite(ctx context.Context, inviteID string) error {
+	return tenancy.ErrNotFound
+}
 
 var _ tenancy.Store = (*onboardingTenancyStore)(nil)
 

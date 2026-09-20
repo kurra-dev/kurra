@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -372,6 +373,145 @@ func TestListUsers_Pagination(t *testing.T) {
 
 	if _, err := tenancyStore.ListUsers(ctx, tenant.ID, tenancy.UserListFilter{Cursor: "not-a-valid-cursor"}); !errors.Is(err, pagination.ErrInvalidCursor) {
 		t.Fatalf("ListUsers (garbage cursor): got %v, want pagination.ErrInvalidCursor", err)
+	}
+}
+
+// TestCreateInvite_DuplicatePending confirms
+// pending_invites_tenant_login_pending_idx surfaces as
+// tenancy.ErrInviteAlreadyPending, and that it's scoped per-tenant (the
+// same login can be invited into two different tenants at once) and
+// case-insensitive.
+func TestCreateInvite_DuplicatePending(t *testing.T) {
+	orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+
+	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenantA, err := tenancyStore.CreateTenant(ctx, organization.ID, "Team A", uniqueSlug("tenant-a"))
+	if err != nil {
+		t.Fatalf("CreateTenant A: %v", err)
+	}
+	tenantB, err := tenancyStore.CreateTenant(ctx, organization.ID, "Team B", uniqueSlug("tenant-b"))
+	if err != nil {
+		t.Fatalf("CreateTenant B: %v", err)
+	}
+
+	login := uniqueSlug("octocat")
+	if _, err := tenancyStore.CreateInvite(ctx, tenantA.ID, login, tenancy.RoleMember, ""); err != nil {
+		t.Fatalf("CreateInvite: %v", err)
+	}
+	if _, err := tenancyStore.CreateInvite(ctx, tenantA.ID, strings.ToUpper(login), tenancy.RoleMember, ""); !errors.Is(err, tenancy.ErrInviteAlreadyPending) {
+		t.Fatalf("CreateInvite (case-insensitive duplicate): got %v, want tenancy.ErrInviteAlreadyPending", err)
+	}
+	if _, err := tenancyStore.CreateInvite(ctx, tenantB.ID, login, tenancy.RoleMember, ""); err != nil {
+		t.Fatalf("CreateInvite (same login, different tenant): got %v, want nil", err)
+	}
+}
+
+// TestInvite_ListFindRevoke exercises the invite lifecycle:
+// ListInvites only ever returns live (unconsumed) rows, a revoked invite
+// disappears from both ListInvites and FindPendingInviteByLogin (and can
+// be re-created afterward, since revoke deletes rather than soft-marks),
+// and FindPendingInviteByLogin is case-insensitive.
+func TestInvite_ListFindRevoke(t *testing.T) {
+	orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+
+	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Platform Team", uniqueSlug("tenant"))
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	inviter, err := tenancyStore.CreateUser(ctx, tenant.ID, "admin@example.com")
+	if err != nil {
+		t.Fatalf("CreateUser (inviter): %v", err)
+	}
+
+	login := uniqueSlug("octocat")
+	invite, err := tenancyStore.CreateInvite(ctx, tenant.ID, login, tenancy.RoleMember, inviter.ID)
+	if err != nil {
+		t.Fatalf("CreateInvite: %v", err)
+	}
+	if invite.Role != tenancy.RoleMember || invite.GitHubLogin != login || invite.InvitedBy != inviter.ID {
+		t.Fatalf("CreateInvite: got %+v, want role=member login=%s invited_by=%s", invite, login, inviter.ID)
+	}
+
+	if page, err := tenancyStore.ListInvites(ctx, tenant.ID); err != nil || len(page) != 1 || page[0].ID != invite.ID {
+		t.Fatalf("ListInvites: got (%+v, %v), want [invite]", page, err)
+	}
+
+	found, err := tenancyStore.FindPendingInviteByLogin(ctx, strings.ToUpper(login))
+	if err != nil {
+		t.Fatalf("FindPendingInviteByLogin (case-insensitive): %v", err)
+	}
+	if found.ID != invite.ID || found.Role != tenancy.RoleMember {
+		t.Fatalf("FindPendingInviteByLogin: got %+v, want id=%s role=member", found, invite.ID)
+	}
+
+	if err := tenancyStore.RevokeInvite(ctx, tenant.ID, invite.ID); err != nil {
+		t.Fatalf("RevokeInvite: %v", err)
+	}
+	if err := tenancyStore.RevokeInvite(ctx, tenant.ID, invite.ID); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("RevokeInvite (already revoked): got %v, want tenancy.ErrNotFound", err)
+	}
+	if _, err := tenancyStore.FindPendingInviteByLogin(ctx, login); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("FindPendingInviteByLogin (revoked): got %v, want tenancy.ErrNotFound", err)
+	}
+	if page, err := tenancyStore.ListInvites(ctx, tenant.ID); err != nil || len(page) != 0 {
+		t.Fatalf("ListInvites (revoked): got (%+v, %v), want (empty, nil)", page, err)
+	}
+
+	if _, err := tenancyStore.CreateInvite(ctx, tenant.ID, login, tenancy.RoleAdmin, inviter.ID); err != nil {
+		t.Fatalf("CreateInvite (re-invite after revoke): %v", err)
+	}
+}
+
+// TestFindPendingInviteByLogin_Expired confirms an expired invite is
+// indistinguishable from "no invite" to FindPendingInviteByLogin, even
+// though it's still a live (unconsumed) row for ListInvites — expiry is
+// filtered in the query, not the unique index.
+func TestFindPendingInviteByLogin_Expired(t *testing.T) {
+	orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+
+	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Platform Team", uniqueSlug("tenant"))
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+
+	login := uniqueSlug("octocat")
+	invite, err := tenancyStore.CreateInvite(ctx, tenant.ID, login, tenancy.RoleMember, "")
+	if err != nil {
+		t.Fatalf("CreateInvite: %v", err)
+	}
+
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect (backdate expiry): %v", err)
+	}
+	defer database.Close()
+	if _, err := database.NewUpdate().Table("pending_invites").
+		Set("expires_at = now() - interval '1 minute'").
+		Where("id = ?", invite.ID).
+		Exec(ctx); err != nil {
+		t.Fatalf("backdate expires_at: %v", err)
+	}
+
+	if _, err := tenancyStore.FindPendingInviteByLogin(ctx, login); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("FindPendingInviteByLogin (expired): got %v, want tenancy.ErrNotFound", err)
+	}
+	if page, err := tenancyStore.ListInvites(ctx, tenant.ID); err != nil || len(page) != 1 {
+		t.Fatalf("ListInvites (expired but unconsumed): got (%+v, %v), want [invite]", page, err)
 	}
 }
 
