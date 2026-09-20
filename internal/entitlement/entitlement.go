@@ -92,6 +92,17 @@ const (
 	// an input. Both stay a deployment-wide KURRA_VALKEY_ADDR choice,
 	// same as before this flag existed.
 	FeatureDistributedRuntime Feature = "distributed_runtime"
+	// FeatureSLSAProvenance gates verifying a tenant-supplied SLSA/in-toto
+	// build-provenance bundle for the tenant's own self-produced artifacts
+	// (enterprise/provenance) — the tenant's own CI already produced this
+	// (a GitHub Actions attestation, `npm publish --provenance`, `twine
+	// upload` under PEP 740, a Maven `.sigstore.json` sibling); kurra only
+	// verifies it, never signs a build itself. Gates only the write half
+	// (ingesting/verifying a new bundle): a downgraded organization keeps
+	// serving whatever was already recorded while licensed, same posture
+	// as FeatureSBOM/FeaturePrivateRegistry leaving already-generated/
+	// published content visible.
+	FeatureSLSAProvenance Feature = "slsa_provenance"
 )
 
 // Limits are ceilings a license offers, overriding the Organization/

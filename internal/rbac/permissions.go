@@ -65,9 +65,16 @@ const (
 	// PermissionGoModulesWrite: the module registry protocol has no
 	// public write API to mimic.
 	PermissionTerraformModulesWrite Permission = "terraform_modules:write"
-	PermissionOrgMembershipsWrite   Permission = "org_memberships:write"
-	PermissionSSOConnectionsWrite   Permission = "sso_connections:write"
-	PermissionUpstreamAccessWrite   Permission = "upstream_access:write"
+	// PermissionProvenanceRead/Write gate SLSA/in-toto build-provenance
+	// verification for a tenant's self-produced artifacts
+	// (enterprise/provenance) — read is granted broadly (informational,
+	// like sbom:read, not an enforcement decision the way governance:read
+	// is), write only to security_manager/admin, like sbom:retry.
+	PermissionProvenanceRead      Permission = "provenance:read"
+	PermissionProvenanceWrite     Permission = "provenance:write"
+	PermissionOrgMembershipsWrite Permission = "org_memberships:write"
+	PermissionSSOConnectionsWrite Permission = "sso_connections:write"
+	PermissionUpstreamAccessWrite Permission = "upstream_access:write"
 
 	// Phase 4 (the RBAC model review) — gates
 	// enterprise/customroles' /tenants/:tenant_id/roles admin API (list
@@ -169,6 +176,8 @@ func AllPermissions() []Permission {
 		PermissionHelmRegistriesChartsWrite,
 		PermissionGoModulesWrite,
 		PermissionTerraformModulesWrite,
+		PermissionProvenanceRead,
+		PermissionProvenanceWrite,
 		PermissionOrgMembershipsWrite,
 		PermissionSSOConnectionsWrite,
 		PermissionUpstreamAccessWrite,
