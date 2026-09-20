@@ -43,13 +43,15 @@ type Artifact struct {
 	Version string
 	// Path is the remaining upstream-specific path (filename, etc.).
 	Path string
-	// UpstreamID is empty for every ecosystem but docker/helm, where it's
-	// the internal/upstream.Upstream row this artifact was requested
-	// against — a tenant can configure more than one OCI upstream, so
-	// Ecosystem alone ("docker"/"helm") doesn't uniquely identify which
-	// one. Set by internal/api/oci.go from the already-resolved upstream
-	// row; used to scope both the cache key (see cache.storageKey) and
-	// credential.Store lookups to the right upstream.
+	// UpstreamID is empty for every ecosystem but docker/helm/apt, where
+	// it's the internal/upstream.Upstream (docker/helm) or
+	// internal/aptupstream.Upstream (apt) row this artifact was requested
+	// against — a tenant can configure more than one such upstream, so
+	// Ecosystem alone ("docker"/"helm"/"apt") doesn't uniquely identify
+	// which one. Set by internal/api/oci.go or internal/api/apt.go from
+	// the already-resolved upstream row; used to scope both the cache key
+	// (see cache.storageKey) and credential.Store lookups to the right
+	// upstream.
 	UpstreamID string
 	// Platform is a human-readable OS/arch label ("linux_amd64"), set
 	// only by an adapter whose own protocol hands it a real, structured
@@ -75,15 +77,22 @@ type Artifact struct {
 // until a real S3-compatible backend (deploy/docker-compose.dev.yml's
 // dev-up stack) actually cached something through it.
 //
-// Two independent things can produce that "//": an empty Version
-// (docker/helm — see its doc), handled below by omitting the segment
-// entirely rather than leaving it blank; and Path itself already
-// containing one, which happens for terraform — its Path is a raw
-// upstream URL (see internal/registry/terraform's package doc), and a
-// URL's own "://" scheme separator is a "//" before CacheKey ever joins
-// anything. collapseSlashes below normalizes that case by collapsing any
-// run of "/" in Path down to one, since Path is the only field here an
-// adapter fills in with arbitrary upstream-derived content.
+// Three independent things can produce that "//": an empty Version
+// (docker/helm — see its doc) or empty Name (apt's by-hash index files —
+// see internal/registry/apt's package doc; there's no "package name" for
+// an index file, only a UpstreamID-scoped content hash in Path), both
+// handled below by omitting the segment entirely rather than leaving it
+// blank; and Path itself already containing one, which happens for
+// terraform — its Path is a raw upstream URL (see
+// internal/registry/terraform's package doc), and a URL's own "://"
+// scheme separator is a "//" before CacheKey ever joins anything.
+// collapseSlashes below normalizes that case by collapsing any run of
+// "/" in Path down to one, since Path is the only field here an adapter
+// fills in with arbitrary upstream-derived content. The empty-Name case
+// was caught the same way the original empty-Version one was: found
+// live against a real S3-compatible backend (deploy/docker-compose.dev.yml's
+// dev-up stack), not by a unit test against a fake store — see
+// the apt task list branch 3.
 func (a Artifact) CacheKey() string {
 	path := collapseSlashes(a.Path)
 	if len(path) > maxCacheKeySegment {
@@ -95,7 +104,9 @@ func (a Artifact) CacheKey() string {
 	if a.UpstreamID != "" {
 		segments = append(segments, a.UpstreamID)
 	}
-	segments = append(segments, a.Name)
+	if a.Name != "" {
+		segments = append(segments, a.Name)
+	}
 	if a.Version != "" {
 		segments = append(segments, a.Version)
 	}

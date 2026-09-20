@@ -44,6 +44,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	advisorypg "github.com/kurra-dev/kurra/internal/advisory/postgres"
 	"github.com/kurra-dev/kurra/internal/api"
+	aptupstreampg "github.com/kurra-dev/kurra/internal/aptupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	authpg "github.com/kurra-dev/kurra/internal/auth/postgres"
@@ -313,6 +314,7 @@ func main() {
 	tokenStore := auth.NewInstrumentedTokenStore(authpg.New(database, rbacStore), providers.TracerProvider)
 	usageStore := usagepg.New(database)
 	upstreamStore := upstreampg.New(database)
+	aptUpstreamStore := aptupstreampg.New(database)
 	credentialStore := credential.NewInstrumentedStore(credentialpg.New(database), providers.TracerProvider)
 	bucketStore := bucketpg.New(database)
 	// Set below, only when cfg.AWSAssumerRoleARN is configured — see
@@ -678,6 +680,7 @@ func main() {
 		Tenancy:               tenancyStore,
 		Org:                   orgStore,
 		Upstreams:             upstreamStore,
+		AptUpstreams:          aptUpstreamStore,
 		Credentials:           credentialStore,
 		Usage:                 usageStore,
 		Catalog:               catalogStore,

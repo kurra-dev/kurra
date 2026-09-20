@@ -40,6 +40,25 @@ func TestArtifactCacheKey_EmptyVersionOmitted(t *testing.T) {
 	}
 }
 
+// TestArtifactCacheKey_EmptyNameOmitted is a regression test: apt's
+// by-hash index files (internal/api/apt.go, dists/.../by-hash/SHA256/
+// <hash>) have no "package name" — only a UpstreamID-scoped content hash
+// in Path — which used to leave a blank segment the same way an empty
+// Version did (see TestArtifactCacheKey_EmptyVersionOmitted), producing
+// the same literal "//" a real S3-compatible backend 400s on. Caught
+// live against deb.debian.org through a real dev-up stack, not by a unit
+// test against a fake store — see the apt task list branch 3.
+func TestArtifactCacheKey_EmptyNameOmitted(t *testing.T) {
+	art := Artifact{Ecosystem: "apt", UpstreamID: "up1", Path: "dists/bookworm/main/binary-amd64/by-hash/SHA256/deadbeef"}
+	want := "apt/up1/dists/bookworm/main/binary-amd64/by-hash/SHA256/deadbeef"
+	if got := art.CacheKey(); got != want {
+		t.Fatalf("CacheKey() = %q, want %q (no blank segment for empty Name)", got, want)
+	}
+	if strings.Contains(art.CacheKey(), "//") {
+		t.Fatalf("CacheKey() = %q, contains a literal \"//\"", art.CacheKey())
+	}
+}
+
 // TestArtifactCacheKey_URLPathSlashesCollapsed is a regression test:
 // terraform's Path is a raw upstream URL (internal/registry/terraform's
 // package doc), so its own "://" scheme separator put a literal "//" in
