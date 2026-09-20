@@ -19,7 +19,7 @@ import (
 // deps.TerraformAttestations wired, or an archive kurra hasn't verified
 // (recorded before this feature existed, or platform not yet cached).
 func terraformAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosystem, name, version, platform string) attestationStatus {
-	notAvailableStatus := attestationStatus{notAvailable: notAvailableAttestations}
+	notAvailableStatus := attestationStatus{notAvailable: notAvailableAttestations, Kind: attestationKindNotAvailable}
 	if ecosystem != "terraform" || deps.TerraformAttestations == nil || platform == "" {
 		return notAvailableStatus
 	}
@@ -35,11 +35,19 @@ func terraformAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosys
 	if !found {
 		return notAvailableStatus
 	}
+	// VerifiedAt used to be baked into Reason as free text, regex-scraped
+	// back out client-side (web/src/screens/package-detail/cells.tsx's
+	// renderAttestationReason) — now a real field (see attestationStatus's
+	// doc), so a second real backend (slsaAttestationStatus) didn't have
+	// to keep extending that string format.
+	verifiedAt := result.VerifiedAt
 	return attestationStatus{
 		notAvailable: notAvailable{
 			Status: "verified",
-			Reason: fmt.Sprintf("SHA256SUMS + GPG signature verified against key %s at %s", result.Key.Fingerprint, result.VerifiedAt.Format("2006-01-02T15:04:05Z07:00")),
+			Reason: fmt.Sprintf("SHA256SUMS + GPG signature verified against key %s", result.Key.Fingerprint),
 		},
+		Kind:       attestationKindTerraformGPGSig,
+		VerifiedAt: &verifiedAt,
 		SigningKey: &signingKey{
 			KeyID:       result.Key.KeyID,
 			Fingerprint: result.Key.Fingerprint,
