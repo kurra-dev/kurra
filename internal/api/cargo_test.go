@@ -5,6 +5,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/auth"
 )
 
 func TestCargoAuthToken(t *testing.T) {
@@ -34,7 +38,7 @@ func TestRewriteCargoConfig(t *testing.T) {
 
 	body := []byte(`{"dl":"https://static.crates.io/crates","api":"https://crates.io"}`)
 
-	rewritten, err := rewriteCargoConfig(body, c)
+	rewritten, err := rewriteCargoConfig(body, c, Deps{})
 	if err != nil {
 		t.Fatalf("rewriteCargoConfig: %v", err)
 	}
@@ -44,17 +48,54 @@ func TestRewriteCargoConfig(t *testing.T) {
 		t.Fatalf("dl not rewritten as expected: %s", got)
 	}
 	if !strings.Contains(got, `"api":"https://crates.io"`) {
-		t.Fatalf("api should be left pointing at the real crates.io: %s", got)
+		t.Fatalf("api should be left pointing at the real crates.io when publish isn't configured: %s", got)
 	}
 	if !strings.Contains(got, `"auth-required":true`) {
 		t.Fatalf("auth-required not forced to true: %s", got)
 	}
 }
 
+func TestRewriteCargoConfig_ApiRewrittenWhenPublishConfigured(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/cargo/config.json", nil)
+	req.Host = "kurra.example"
+	c := newTestContext(httptest.NewRecorder(), req)
+
+	body := []byte(`{"dl":"https://static.crates.io/crates","api":"https://crates.io"}`)
+
+	// A fake CargoPublish extension is enough here — rewriteCargoConfig
+	// only ever checks deps.CargoPublish != nil, never calls it.
+	rewritten, err := rewriteCargoConfig(body, c, Deps{CargoPublish: fakeCargoPublishExtension{}})
+	if err != nil {
+		t.Fatalf("rewriteCargoConfig: %v", err)
+	}
+	got := string(rewritten)
+	if !strings.Contains(got, `"api":"http://kurra.example/cargo"`) {
+		t.Fatalf("api should be rewritten to kurra's own base when publish is configured: %s", got)
+	}
+}
+
+// fakeCargoPublishExtension is a nil-method stub — only used to give
+// Deps.CargoPublish a non-nil value in TestRewriteCargoConfig_
+// ApiRewrittenWhenPublishConfigured above, which never actually calls
+// any of these.
+type fakeCargoPublishExtension struct{}
+
+func (fakeCargoPublishExtension) ServeIndex(c *gin.Context, principal auth.Principal, name string) bool {
+	return false
+}
+func (fakeCargoPublishExtension) ServeDownload(c *gin.Context, principal auth.Principal, name, version string) bool {
+	return false
+}
+func (fakeCargoPublishExtension) HandlePublish(c *gin.Context)                       {}
+func (fakeCargoPublishExtension) HandleYank(c *gin.Context, crate, version string)   {}
+func (fakeCargoPublishExtension) HandleUnyank(c *gin.Context, crate, version string) {}
+func (fakeCargoPublishExtension) HandleOwnersGet(c *gin.Context, crate string)       {}
+func (fakeCargoPublishExtension) HandleOwnersMutate(c *gin.Context, crate string)    {}
+
 func TestRewriteCargoConfig_InvalidJSON(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/cargo/config.json", nil)
 	c := newTestContext(httptest.NewRecorder(), req)
-	if _, err := rewriteCargoConfig([]byte("not json"), c); err == nil {
+	if _, err := rewriteCargoConfig([]byte("not json"), c, Deps{}); err == nil {
 		t.Fatal("expected an error for invalid upstream JSON")
 	}
 }

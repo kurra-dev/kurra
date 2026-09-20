@@ -51,6 +51,113 @@ type NpmPublishExtension interface {
 	HandleDelete(c *gin.Context)
 }
 
+// MavenPublishExtension optionally serves a tenant's own deployed Maven
+// artifact instead of (or alongside) the repo1.maven.org mirror — see
+// Deps.MavenPublish's doc. ServeArtifact/ServeMetadata try a GET against
+// a tenant's own deployed package, reporting false (caller falls through
+// to the mirror) if none exists by that path. HandlePut is the full PUT
+// handler (mvn deploy) — only ever registered on /maven/*path when
+// Deps.MavenPublish is non-nil. Unlike npm, there's no wire-protocol
+// delete — see enterprise/mavenpublish's RegisterRoutes for the
+// admin-API equivalent.
+type MavenPublishExtension interface {
+	ServeArtifact(c *gin.Context, principal auth.Principal, path string) (served bool)
+	ServeMetadata(c *gin.Context, principal auth.Principal, path string) (served bool)
+	HandlePut(c *gin.Context)
+}
+
+// NuGetPublishExtension optionally serves a tenant's own pushed NuGet
+// package instead of (or alongside) the api.nuget.org mirror — see
+// Deps.NuGetPublish's doc. ServeVersions/ServePackageFile try a GET
+// against a tenant's own pushed package, reporting false (caller falls
+// through to the mirror) if none exists by that id. HandlePush/
+// HandleDelete are the full PUT/DELETE handlers (`nuget push`/`nuget
+// delete`) — only ever registered on /nuget/v3/push[/*] when
+// Deps.NuGetPublish is non-nil.
+type NuGetPublishExtension interface {
+	ServeVersions(c *gin.Context, principal auth.Principal, id string) (served bool)
+	ServePackageFile(c *gin.Context, principal auth.Principal, id, version, filename string) (served bool)
+	HandlePush(c *gin.Context)
+	HandleDelete(c *gin.Context)
+}
+
+// CargoPublishExtension optionally serves a tenant's own published Cargo
+// crate instead of (or alongside) the index.crates.io mirror — see
+// Deps.CargoPublish's doc. ServeIndex/ServeDownload try a GET against a
+// tenant's own published crate, reporting false (caller falls through to
+// the mirror) if none exists by that name. HandlePublish is the full PUT
+// handler (`cargo publish`); HandleYank/HandleUnyank/HandleOwnersGet/
+// HandleOwnersMutate take the crate (and, for yank/unyank, version)
+// already parsed by the caller, since cargo's own protocol packs several
+// distinct write actions under one wildcard route the same way its GET
+// side already does (see cargo.go's cargoHandler doc) — only ever
+// registered on /cargo/*path's PUT/DELETE methods when Deps.CargoPublish
+// is non-nil.
+type CargoPublishExtension interface {
+	ServeIndex(c *gin.Context, principal auth.Principal, name string) (served bool)
+	ServeDownload(c *gin.Context, principal auth.Principal, name, version string) (served bool)
+	HandlePublish(c *gin.Context)
+	HandleYank(c *gin.Context, crate, version string)
+	HandleUnyank(c *gin.Context, crate, version string)
+	HandleOwnersGet(c *gin.Context, crate string)
+	HandleOwnersMutate(c *gin.Context, crate string)
+}
+
+// PyPIPublishExtension optionally serves a tenant's own uploaded PyPI
+// release instead of (or alongside) the pypi.org mirror — see
+// Deps.PyPIPublish's doc. ServeSimpleIndex/ServeFile try a GET against a
+// tenant's own uploaded project (name already PEP 503-normalized by the
+// caller), reporting false (caller falls through to the mirror) if none
+// exists by that name. HandleUpload is the full POST handler (`twine
+// upload`) — only ever registered on /pypi/legacy/ when
+// Deps.PyPIPublish is non-nil. Unlike npm/NuGet/Cargo, there's no
+// wire-protocol delete — see enterprise/pypipublish's RegisterRoutes for
+// the admin-API equivalent (same shape Maven's own admin-delete uses).
+type PyPIPublishExtension interface {
+	ServeSimpleIndex(c *gin.Context, principal auth.Principal, normalizedName string) (served bool)
+	ServeFile(c *gin.Context, principal auth.Principal, normalizedName, path string) (served bool)
+	HandleUpload(c *gin.Context)
+}
+
+// GoModulePublishExtension optionally serves a tenant's own uploaded Go
+// module instead of (or alongside) the proxy.golang.org mirror — see
+// Deps.GoModulePublish's doc. Unlike every other publish extension in
+// this file, there's no write method here at all: GOPROXY has no public
+// write protocol to mimic, so the write side is a plain /api/v1 admin
+// route registered directly (enterprise/gomodpublish.RegisterRoutes,
+// via ExtendRoutes — see the self-hosted publish design's Group
+// B), not something this interface exposes. ServeMeta handles "@latest"/
+// "@v/list" (metaPath, matching goModHandler's own two literal
+// suffixes); ServeContent handles a specific version's "info"/"mod"/
+// "zip" (ext, matching splitGoModFile's three extensions). Both report
+// false (caller falls through to the mirror) if nothing's been uploaded
+// by that path.
+type GoModulePublishExtension interface {
+	ServeMeta(c *gin.Context, principal auth.Principal, escapedModule, metaPath string) (served bool)
+	ServeContent(c *gin.Context, principal auth.Principal, escapedModule, version, ext string) (served bool)
+}
+
+// TerraformModulePublishExtension optionally serves a tenant's own
+// uploaded Terraform module instead of (or alongside) the
+// registry.terraform.io mirror — see Deps.TerraformModulePublish's doc.
+// Same Group B shape as GoModulePublishExtension: no write method here
+// at all, since the module registry protocol has no public write API to
+// mimic — the write side is a plain /api/v1 admin route registered
+// directly (enterprise/tfmodulepublish.RegisterRoutes, via
+// ExtendRoutes). ServeVersions backs the versions-list route;
+// ServeDownloadMeta backs the download-metadata route's 204 +
+// X-Terraform-Get redirect, pointed at kurra's own archive route using
+// tfmodulepublish.PublishedArchiveSentinel instead of a signed upstream-
+// URL token (there's no upstream URL to sign); ServeArchive backs that
+// archive route once terraformModuleArchiveHandler recognizes the
+// sentinel. All three report false (caller falls through to the mirror)
+// if nothing's been uploaded by that namespace/name/system(/version).
+type TerraformModulePublishExtension interface {
+	ServeVersions(c *gin.Context, principal auth.Principal, namespace, name, system string) (served bool)
+	ServeDownloadMeta(c *gin.Context, principal auth.Principal, namespace, name, system, version string) (served bool)
+	ServeArchive(c *gin.Context, principal auth.Principal, namespace, name, system, version string) (served bool)
+}
+
 // HelmRegistryExtension optionally backs tenant-hosted virtual Helm
 // registries — see Deps.HelmRegistries's doc. CountRegistries backs
 // HostnameQuotaOK's shared hostname-claim quota (an oci_upstreams mirror
@@ -203,6 +310,61 @@ type Deps struct {
 	// see NpmPublishExtension's doc and the architecture doc's
 	// "Extending kurra" section.
 	NpmPublish NpmPublishExtension
+
+	// MavenPublish optionally serves a tenant's own deployed Maven
+	// artifacts — Maven's analog of NpmPublish: no separate "registry"
+	// resource, a tenant's packages live under their tenant ID directly
+	// on the existing /maven/ route. Nil (the default) means every
+	// /maven/ request is the repo1.maven.org mirror, and PUT isn't
+	// registered at all — unchanged from before this existed. A real
+	// implementation is an enterprise-only capability — see
+	// MavenPublishExtension's doc and the architecture doc's "Extending
+	// kurra" section.
+	MavenPublish MavenPublishExtension
+
+	// NuGetPublish optionally serves a tenant's own pushed NuGet
+	// packages. Nil (the default) means every /nuget/ request is the
+	// api.nuget.org mirror (with the service index's PackagePublish
+	// resource left pointing at the real service, unchanged from before
+	// this existed), and the push route isn't registered at all. A real
+	// implementation is an enterprise-only capability — see
+	// NuGetPublishExtension's doc and the architecture doc's "Extending
+	// kurra" section.
+	NuGetPublish NuGetPublishExtension
+
+	// CargoPublish optionally serves a tenant's own published Cargo
+	// crates. Nil (the default) means every /cargo/ request is the
+	// index.crates.io mirror (with config.json's "api" field left
+	// pointing at the real service, unchanged from before this
+	// existed), and PUT/DELETE aren't registered at all. A real
+	// implementation is an enterprise-only capability — see
+	// CargoPublishExtension's doc and the architecture doc's "Extending
+	// kurra" section.
+	CargoPublish CargoPublishExtension
+
+	// PyPIPublish optionally serves a tenant's own uploaded PyPI
+	// releases. Nil (the default) means every /pypi/ request is the
+	// pypi.org mirror, and POST /pypi/legacy/ isn't registered at all.
+	// A real implementation is an enterprise-only capability — see
+	// PyPIPublishExtension's doc and the architecture doc's "Extending
+	// kurra" section.
+	PyPIPublish PyPIPublishExtension
+
+	// GoModulePublish optionally serves a tenant's own uploaded Go
+	// modules. Nil (the default) means every /go/ request is the
+	// proxy.golang.org mirror, and the admin upload endpoint isn't
+	// registered at all. A real implementation is an enterprise-only
+	// capability — see GoModulePublishExtension's doc and
+	// the architecture doc's "Extending kurra" section.
+	GoModulePublish GoModulePublishExtension
+
+	// TerraformModulePublish optionally serves a tenant's own uploaded
+	// Terraform modules. Nil (the default) means every module-registry
+	// request is the registry.terraform.io mirror, and the admin upload
+	// endpoint isn't registered at all. A real implementation is an
+	// enterprise-only capability — see TerraformModulePublishExtension's
+	// doc and the architecture doc's "Extending kurra" section.
+	TerraformModulePublish TerraformModulePublishExtension
 
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
@@ -448,6 +610,17 @@ func NewRouter(deps Deps) http.Handler {
 	pypiGroup := engine.Group("/pypi")
 	pypiGroup.GET("/simple/:name/", withPypiAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), pypiSimpleHandler(deps))
 	pypiGroup.GET("/files/:name/*path", withPypiAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), pypiFileHandler(deps))
+	// `twine upload` backs a tenant's own uploaded releases — an
+	// enterprise-only capability (see PyPIPublishExtension), so only
+	// registered at all when deps.PyPIPublish is non-nil. Same
+	// write-vs-read gating posture as every other publish route:
+	// RequirePermission(rbac.PermissionPyPIPublish). No DELETE here —
+	// twine's own wire protocol has no delete; see
+	// enterprise/pypipublish.RegisterRoutes for the admin-API
+	// equivalent.
+	if deps.PyPIPublish != nil {
+		pypiGroup.POST("/legacy/", withPypiAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionPyPIPublish), deps.PyPIPublish.HandleUpload)
+	}
 
 	nugetGroup := engine.Group("/nuget")
 	nugetGroup.GET("/v3/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetIndexHandler(deps))
@@ -457,16 +630,47 @@ func NewRouter(deps Deps) http.Handler {
 	// first (verified empirically; reversed order 404s the param route).
 	nugetGroup.GET("/v3-flatcontainer/:id/:version/:filename", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetPackageHandler(deps))
 	nugetGroup.GET("/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetVersionsHandler(deps))
+	// `nuget push`/`nuget delete` back a tenant's own pushed packages —
+	// an enterprise-only capability (see NuGetPublishExtension), so only
+	// registered at all when deps.NuGetPublish is non-nil. Same
+	// write-vs-read gating posture as npm/Maven's own PUT above:
+	// RequirePermission(rbac.PermissionNuGetPublish), not just token
+	// validity.
+	if deps.NuGetPublish != nil {
+		nugetGroup.PUT("/v3/push", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNuGetPublish), deps.NuGetPublish.HandlePush)
+		nugetGroup.DELETE("/v3/push/:id/:version", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNuGetPublish), deps.NuGetPublish.HandleDelete)
+	}
 
 	// Go modules — see gomod.go's doc comment.
 	engine.GET("/go/*module", withGoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), goModHandler(deps))
 
 	// Cargo (Rust) — see cargo.go's cargoHandler doc for why this is one
-	// route rather than three.
+	// route rather than three. `cargo publish`/yank/unyank/owners back a
+	// tenant's own published crates — an enterprise-only capability (see
+	// CargoPublishExtension), so PUT/DELETE are only registered at all
+	// when deps.CargoPublish is non-nil; both are single wildcard routes
+	// for the same gin routing reason the GET side already is (see
+	// cargoHandler's doc) — cargoWriteHandler/cargoDeleteHandler dispatch
+	// internally by sub-path. Same write-vs-read gating posture as every
+	// other publish route: RequirePermission(rbac.PermissionCargoPublish).
 	engine.GET("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), cargoHandler(deps))
+	if deps.CargoPublish != nil {
+		engine.PUT("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionCargoPublish), cargoWriteHandler(deps))
+		engine.DELETE("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionCargoPublish), cargoDeleteHandler(deps))
+	}
 
-	// Maven — see maven.go.
+	// Maven — see maven.go. PUT (mvn deploy) back a tenant's own deployed
+	// artifacts — an enterprise-only capability (see
+	// MavenPublishExtension), so only registered at all when
+	// deps.MavenPublish is non-nil. Same write-vs-read gating posture as
+	// npm's PUT above: RequirePermission(rbac.PermissionMavenPublish),
+	// not just token validity. No DELETE here — mvn deploy's own wire
+	// protocol has no delete; see enterprise/mavenpublish.RegisterRoutes
+	// for the admin-API equivalent.
 	engine.GET("/maven/*path", withMavenAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), mavenHandler(deps))
+	if deps.MavenPublish != nil {
+		engine.PUT("/maven/*path", withMavenAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionMavenPublish), deps.MavenPublish.HandlePut)
+	}
 
 	// Docker/OCI + Helm are NOT here — see oci.go's NewHostRouter doc
 	// comment. Real OCI clients only ever address "<host>/v2/..." with no
@@ -551,8 +755,8 @@ func NewRouter(deps Deps) http.Handler {
 	providersGroup.GET("/archive/:namespace/:type/:version/signature/:enc", terraformProviderVerificationFileHandler(deps))
 
 	modulesGroup := engine.Group("/terraform/modules/v1")
-	modulesGroup.GET("/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformModuleVersionsHandler)
-	modulesGroup.GET("/:namespace/:name/:system/:version/download", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformModuleDownloadMetaHandler)
+	modulesGroup.GET("/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformModuleVersionsHandler(deps))
+	modulesGroup.GET("/:namespace/:name/:system/:version/download", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformModuleDownloadMetaHandler(deps))
 	// Not withTerraformAuth / TenantRateLimit — see the provider archive
 	// route's comment above; same self-authenticating shape.
 	modulesGroup.GET("/archive/:namespace/:name/:system/:version/:enc", terraformModuleArchiveHandler(deps))

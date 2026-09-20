@@ -39,6 +39,10 @@ const (
 	PermissionEntitlementsRead Permission = "entitlements:read"
 	PermissionOCIPush          Permission = "oci:push"
 	PermissionNPMPublish       Permission = "npm:publish"
+	PermissionMavenPublish     Permission = "maven:publish"
+	PermissionNuGetPublish     Permission = "nuget:publish"
+	PermissionCargoPublish     Permission = "cargo:publish"
+	PermissionPyPIPublish      Permission = "pypi:publish"
 
 	// Enterprise
 	PermissionGovernanceRead            Permission = "governance:read"
@@ -48,9 +52,22 @@ const (
 	PermissionHelmRegistriesRead        Permission = "helm_registries:read"
 	PermissionHelmRegistriesWrite       Permission = "helm_registries:write"
 	PermissionHelmRegistriesChartsWrite Permission = "helm_registries:charts:write"
-	PermissionOrgMembershipsWrite       Permission = "org_memberships:write"
-	PermissionSSOConnectionsWrite       Permission = "sso_connections:write"
-	PermissionUpstreamAccessWrite       Permission = "upstream_access:write"
+	// PermissionGoModulesWrite gates the admin-API upload endpoint for a
+	// tenant's own Go modules (enterprise/gomodpublish) — unlike
+	// npm/maven/nuget/cargo/pypi:publish, this isn't an ecosystem
+	// adapter route (GOPROXY has no public write protocol to mimic — see
+	// the self-hosted publish design's Group B), so it follows this
+	// section's ordinary admin-API resource:action shape instead.
+	PermissionGoModulesWrite Permission = "go_modules:write"
+	// PermissionTerraformModulesWrite gates the admin-API upload
+	// endpoint for a tenant's own Terraform modules
+	// (enterprise/tfmodulepublish) — same Group B reasoning as
+	// PermissionGoModulesWrite: the module registry protocol has no
+	// public write API to mimic.
+	PermissionTerraformModulesWrite Permission = "terraform_modules:write"
+	PermissionOrgMembershipsWrite   Permission = "org_memberships:write"
+	PermissionSSOConnectionsWrite   Permission = "sso_connections:write"
+	PermissionUpstreamAccessWrite   Permission = "upstream_access:write"
 
 	// Phase 4 (the RBAC model review) — gates
 	// enterprise/customroles' /tenants/:tenant_id/roles admin API (list
@@ -139,6 +156,10 @@ func AllPermissions() []Permission {
 		PermissionEntitlementsRead,
 		PermissionOCIPush,
 		PermissionNPMPublish,
+		PermissionMavenPublish,
+		PermissionNuGetPublish,
+		PermissionCargoPublish,
+		PermissionPyPIPublish,
 		PermissionGovernanceRead,
 		PermissionGovernanceWrite,
 		PermissionSBOMRead,
@@ -146,6 +167,8 @@ func AllPermissions() []Permission {
 		PermissionHelmRegistriesRead,
 		PermissionHelmRegistriesWrite,
 		PermissionHelmRegistriesChartsWrite,
+		PermissionGoModulesWrite,
+		PermissionTerraformModulesWrite,
 		PermissionOrgMembershipsWrite,
 		PermissionSSOConnectionsWrite,
 		PermissionUpstreamAccessWrite,

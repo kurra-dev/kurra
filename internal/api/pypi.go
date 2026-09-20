@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -11,6 +12,23 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
+
+// pypiPep503NonAlnum is an unexported copy of
+// enterprise/pypipackage.NormalizeName's own regexp — internal/api can't
+// import an enterprise-tagged package (the OSS build must still
+// compile), and this is small/self-contained enough that duplicating it
+// beats inventing a shared seam just for one regex (same call npm/
+// maven/cargo's own small path-parsing helpers already made against
+// their enterprise twins).
+var pypiPep503NonAlnum = regexp.MustCompile(`[-_.]+`)
+
+// pypiNormalizeName applies PEP 503's project-name normalization —
+// see enterprise/pypipackage.NormalizeName's doc for why this matters:
+// PyPI treats two names differing only in case or separator choice as
+// the same project.
+func pypiNormalizeName(name string) string {
+	return pypiPep503NonAlnum.ReplaceAllString(strings.ToLower(name), "-")
+}
 
 // pypiFilesUpstream is the real upstream file CDN — rewritePypiFileURLs
 // matches simple-index file urls against it to rewrite them at kurra's
@@ -46,6 +64,15 @@ func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 		name := c.Param("name")
 
 		principal := PrincipalFrom(c)
+
+		// Try a tenant's own uploaded project first (an enterprise-only
+		// capability — see PyPIPublishExtension), falling through to
+		// the pypi.org mirror only if nothing's been uploaded by this
+		// (PEP 503-normalized) name.
+		if deps.PyPIPublish != nil && deps.PyPIPublish.ServeSimpleIndex(c, principal, pypiNormalizeName(name)) {
+			return
+		}
+
 		art := registry.Artifact{Ecosystem: "pypi", Name: name}
 		if !checkReputationGate(c, deps, principal, art) {
 			return
@@ -122,10 +149,19 @@ func rewritePypiFileURLs(body []byte, c *gin.Context, name string) ([]byte, erro
 // @Router			/pypi/files/{name}/{path} [get]
 func pypiFileHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		name := c.Param("name")
+		path := strings.TrimPrefix(c.Param("path"), "/")
+
+		// Try a tenant's own uploaded file first — see
+		// pypiSimpleHandler's identical fallthrough above.
+		if deps.PyPIPublish != nil && deps.PyPIPublish.ServeFile(c, PrincipalFrom(c), pypiNormalizeName(name), path) {
+			return
+		}
+
 		serveArtifact(c, deps, registry.Artifact{
 			Ecosystem: "pypi",
-			Name:      c.Param("name"),
-			Path:      strings.TrimPrefix(c.Param("path"), "/"),
+			Name:      name,
+			Path:      path,
 		})
 	}
 }

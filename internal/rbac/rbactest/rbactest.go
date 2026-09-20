@@ -80,10 +80,16 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionOrgTenantsRead,
 		rbac.PermissionOCIPush,
 		rbac.PermissionNPMPublish,
+		rbac.PermissionMavenPublish,
+		rbac.PermissionNuGetPublish,
+		rbac.PermissionCargoPublish,
+		rbac.PermissionPyPIPublish,
 		rbac.PermissionUpstreamsWrite,
 		rbac.PermissionCredentialsWrite,
 		rbac.PermissionBucketWrite,
 		rbac.PermissionHelmRegistriesChartsWrite,
+		rbac.PermissionGoModulesWrite,
+		rbac.PermissionTerraformModulesWrite,
 	},
 
 	// auditor: read access across compliance-relevant surfaces, including

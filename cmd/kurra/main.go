@@ -449,6 +449,48 @@ func main() {
 	// _oss.go/_enterprise.go twins and api.NpmPublishExtension's doc.
 	npmPublish := newNpmPublishExtension(database, gateway, usageStore, entitlementChecker)
 
+	// Deploying a tenant's own Maven artifacts is likewise an
+	// enterprise-only capability — nil in the OSS build. See
+	// newMavenPublishExtension's _oss.go/_enterprise.go twins and
+	// api.MavenPublishExtension's doc.
+	mavenPublish, extendMavenRoutes := newMavenPublishExtension(database, gateway, usageStore, entitlementChecker)
+
+	// Pushing a tenant's own NuGet packages is likewise an
+	// enterprise-only capability — nil in the OSS build. See
+	// newNuGetPublishExtension's _oss.go/_enterprise.go twins and
+	// api.NuGetPublishExtension's doc. Unlike Maven, NuGet's own wire
+	// protocol has a real delete, so there's no extendRoutes closure
+	// needed here.
+	nugetPublish := newNuGetPublishExtension(database, gateway, usageStore, entitlementChecker)
+
+	// Publishing a tenant's own Cargo crates is likewise an
+	// enterprise-only capability — nil in the OSS build. See
+	// newCargoPublishExtension's _oss.go/_enterprise.go twins and
+	// api.CargoPublishExtension's doc.
+	cargoPublish := newCargoPublishExtension(database, gateway, usageStore, entitlementChecker)
+
+	// Uploading a tenant's own PyPI releases is likewise an
+	// enterprise-only capability — nil in the OSS build. See
+	// newPyPIPublishExtension's _oss.go/_enterprise.go twins and
+	// api.PyPIPublishExtension's doc.
+	pypiPublish, extendPyPIRoutes := newPyPIPublishExtension(database, gateway, usageStore, entitlementChecker)
+
+	// Uploading a tenant's own Go modules is likewise an enterprise-only
+	// capability — nil in the OSS build. See
+	// newGoModulePublishExtension's _oss.go/_enterprise.go twins and
+	// api.GoModulePublishExtension's doc. Unlike every other ecosystem
+	// here, the write side is entirely admin-API (GOPROXY has no public
+	// write protocol) — see extendGoModuleRoutes.
+	goModulePublish, extendGoModuleRoutes := newGoModulePublishExtension(database, gateway, usageStore, entitlementChecker)
+
+	// Uploading a tenant's own Terraform modules is likewise an
+	// enterprise-only capability — nil in the OSS build. See
+	// newTerraformModulePublishExtension's _oss.go/_enterprise.go twins
+	// and api.TerraformModulePublishExtension's doc. Same admin-API-only
+	// write side as Go modules — the module registry protocol has no
+	// public write protocol either.
+	terraformModulePublish, extendTerraformModuleRoutes := newTerraformModulePublishExtension(database, gateway, usageStore, entitlementChecker)
+
 	// entitlementChecker (what this deployment is actually licensed for)
 	// was already resolved and verified at the very top of main — see the
 	// comment there and the licensing design.
@@ -632,12 +674,18 @@ func main() {
 		// second enterprise-specific interface.
 		Blocklist: gateway.Blocklist,
 
-		HelmRegistries:  helmRegistryExt,
-		NpmPublish:      npmPublish,
-		GitHubAuth:      githubAuth,
-		Sessions:        sessionStore,
-		Audit:           auditLogger,
-		DevLoginHandler: devLoginHandler,
+		HelmRegistries:         helmRegistryExt,
+		NpmPublish:             npmPublish,
+		MavenPublish:           mavenPublish,
+		NuGetPublish:           nugetPublish,
+		CargoPublish:           cargoPublish,
+		PyPIPublish:            pypiPublish,
+		GoModulePublish:        goModulePublish,
+		TerraformModulePublish: terraformModulePublish,
+		GitHubAuth:             githubAuth,
+		Sessions:               sessionStore,
+		Audit:                  auditLogger,
+		DevLoginHandler:        devLoginHandler,
 
 		// createTenantSessionHandler's defaults for a switched-to
 		// session — the same values githubauth.Handler.signIn already
@@ -666,6 +714,10 @@ func main() {
 			extendCustomRolesRoutes,
 			extendSaaSBillingRoutes,
 			extendOSVIngestRoutes,
+			extendMavenRoutes,
+			extendPyPIRoutes,
+			extendGoModuleRoutes,
+			extendTerraformModuleRoutes,
 		),
 
 		Buckets:           bucketStore,

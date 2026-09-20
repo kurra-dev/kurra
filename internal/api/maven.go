@@ -73,8 +73,17 @@ func mavenHandler(deps Deps) gin.HandlerFunc {
 			c.String(http.StatusBadRequest, "invalid maven path")
 			return
 		}
+		principal := PrincipalFrom(c)
 
 		if mavenIsMetadataPath(path) {
+			// A tenant's own deployed package's maven-metadata.xml is
+			// server-built from Store rows (see MavenPublishExtension's
+			// doc) — checked first, same split npm.go makes for its own
+			// packument, before falling through to the live-proxied
+			// mirror document.
+			if deps.MavenPublish != nil && deps.MavenPublish.ServeMetadata(c, principal, path) {
+				return
+			}
 			mavenProxyMetadata(c, deps, path)
 			return
 		}
@@ -82,6 +91,14 @@ func mavenHandler(deps Deps) gin.HandlerFunc {
 		name, version, ok := mavenParsePath(path)
 		if !ok {
 			c.String(http.StatusBadRequest, "invalid maven artifact path")
+			return
+		}
+
+		// Try a tenant's own deployed package first (an enterprise-only
+		// capability — see MavenPublishExtension), falling through to
+		// the repo1.maven.org mirror only if no file exists by this
+		// exact path.
+		if deps.MavenPublish != nil && deps.MavenPublish.ServeArtifact(c, principal, path) {
 			return
 		}
 

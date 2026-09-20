@@ -8,14 +8,28 @@ one/two, because NuGet's v3 protocol itself is three documents.
 
 `GET /nuget/v3/index.json` live-proxies the service index, rewriting only
 the `PackageBaseAddress/*` resource's `@id` to kurra's own
-flat-container route (every other resource — search, autocomplete,
-publish — is left pointing at the real service; kurra doesn't
-implement them). `GET /nuget/v3-flatcontainer/{id}/index.json`
-live-proxies the version list (mutable). `GET /nuget/v3-flatcontainer/
-{id}/{version}/{filename}` is cache-through — NuGet requires the `id`
-segment lowercase, so kurra lowercases it the same way real
-flat-container URLs do before using it as both the upstream path and the
-cache key.
+flat-container route (every other resource — search, autocomplete — is
+left pointing at the real service; kurra doesn't implement them).
+`GET /nuget/v3-flatcontainer/{id}/index.json` live-proxies the version
+list (mutable). `GET /nuget/v3-flatcontainer/{id}/{version}/{filename}`
+is cache-through — NuGet requires the `id` segment lowercase, so kurra
+lowercases it the same way real flat-container URLs do before using it
+as both the upstream path and the cache key.
+
+A tenant can also use kurra as the *origin* for its own NuGet packages
+— an **enterprise-only capability** (`api.Deps.NuGetPublish`), same
+split npm/Maven's own publish support makes: every request checks a
+tenant's own pushed package id first, falling through to the
+api.nuget.org mirror only if nothing's been pushed by that id. When
+configured, the service index's `PackagePublish/2.0.0` resource is also
+rewritten, to kurra's own `PUT /nuget/v3/push`; unlike
+`PackageBaseAddress`, this rewrite only happens for a deployment that
+has publishing wired in — an unconfigured/OSS deployment leaves it
+pointing at the real service. `nuget delete`'s real wire-protocol
+`DELETE` is implemented too (as a full removal — see the gap below for
+the unlist-vs-delete simplification this makes). See
+the architecture doc's "Extending kurra" section for the
+`api.NuGetPublishExtension` seam this plugs into.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -27,6 +41,9 @@ cache key.
   coalescing/fetch-mode/credential support as every fixed-upstream
   ecosystem.
 - Bearer-token inbound auth.
+- **Enterprise-only:** self-hosted publish — a tenant's own pushed
+  packages, kurra as origin rather than a mirror. See the paragraph
+  above and `enterprise/nugetpublish`.
 
 ## Missing features / known gaps
 
@@ -46,4 +63,10 @@ cache key.
   restore talks to the real service directly, unauthenticated by
   kurra.
 - Single fixed upstream — no per-tenant private-feed hostname.
-- No `nuget push`/package-publish support — read-only cache.
+- **Self-hosted publish's own documented simplification**: `nuget
+  delete` is treated as a full removal, not a real NuGet.org-style
+  unlist (hidden from the index, still resolvable by direct URL) — see
+  the self-hosted publish design's NuGet section. The auth-scheme
+  risk noted above applies equally to the push/delete routes, since they
+  reuse the same `withNugetAuth` middleware — worth live-verifying
+  before relying on either in production.

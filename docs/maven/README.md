@@ -15,6 +15,19 @@ a `-SNAPSHOT` version's own per-version metadata file, which resolves the
 latest timestamped build. Everything else — a specific version's `.jar`/
 `.pom`/checksum — is immutable once published and cache-through.
 
+A tenant can also use kurra as the *origin* for its own Maven artifacts
+— an **enterprise-only capability** (`api.Deps.MavenPublish`), same
+split npm's own publish support makes: every request checks a tenant's
+own deployed groupId:artifactId first, falling through to the
+repo1.maven.org mirror only if nothing's been deployed by that exact
+path. `mvn deploy`'s `PUT` is implemented for real (checksum sidecars
+are accepted but discarded — kurra always serves its own, server-
+computed from the actual stored bytes); `mvn deploy`'s own wire protocol
+has no delete, so removing a deployed version is an admin-API endpoint
+instead (`enterprise/mavenpublish.RegisterRoutes`). See
+the architecture doc's "Extending kurra" section for the
+`api.MavenPublishExtension` seam this plugs into.
+
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
 
@@ -28,6 +41,9 @@ latest timestamped build. Everything else — a specific version's `.jar`/
 - HTTP Basic inbound auth (password = token), matching the
   `~/.m2/settings.xml` `<server>` convention Maven's `wagon-http`
   transport sends.
+- **Enterprise-only:** self-hosted publish — a tenant's own `mvn deploy`
+  artifacts, kurra as origin rather than a mirror. See the paragraph
+  above and `enterprise/mavenpublish`.
 
 ## Missing features / known gaps
 
@@ -52,4 +68,9 @@ latest timestamped build. Everything else — a specific version's `.jar`/
   bypasses `cache.Gateway` — no credential, no per-upstream rate limit,
   no coalescing, no conditional requests.
 - Single fixed upstream — no per-tenant private-repository hostname.
-- No `mvn deploy`/artifact-publish support — read-only cache.
+- **Self-hosted publish scope limitations** (see
+  the self-hosted publish design's Maven section): only
+  release-level `maven-metadata.xml` is server-built for a tenant's own
+  deployed package — snapshot-build metadata isn't. Deploy-time checksum
+  sidecars (`.sha1`/`.md5`) are accepted and discarded, never trusted —
+  kurra always serves its own, computed from the stored bytes.
