@@ -11,10 +11,13 @@ companies detect and mitigate software supply-chain attacks.
 
 Phase 1's core platform (multi-tenant auth, RBAC, usage metering) and all
 nine originally-scoped ecosystems are working: npm, PyPI, NuGet, Go
-modules, Cargo, Maven, Docker/OCI, Helm, Terraform. Several have real,
-documented gaps — see the architecture doc's design decisions before
-treating any of them as production-ready. Security scanning, compliance
-policy enforcement, SSO, and self-hosted packaging aren't built yet.
+modules, Cargo, Maven, Docker/OCI, Helm, Terraform. A tenth, apt
+(Debian/Ubuntu/PPAs/vendor repos), has since been added — pull-through
+only, no self-hosted publish; see [`docs/apt/README.md`](docs/apt/README.md).
+Several have real, documented gaps — see the architecture doc's design
+decisions before treating any of them as production-ready. Security
+scanning, compliance policy enforcement, SSO, and self-hosted packaging
+aren't built yet.
 
 Product scope and phased roadmap: the product scope doc.
 Architecture — what's actually wired up vs. still just an interface:
