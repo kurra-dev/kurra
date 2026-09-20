@@ -69,20 +69,21 @@ describe("Tenants", () => {
     expect(screen.getByText("Current")).toBeInTheDocument();
   });
 
-  it("creates a tenant from the dialog", async () => {
+  it("creates a tenant from the dialog, deriving the slug client-side", async () => {
+    let postedBody: { name: string; slug: string } | undefined;
     vi.stubGlobal(
       "fetch",
       vi.fn().mockImplementation((input: string | URL, init?: RequestInit) => {
         const url = String(input);
         const method = init?.method ?? "GET";
         if (url.endsWith(tenantsPath) && method === "POST") {
-          const body = JSON.parse(init?.body as string);
+          postedBody = JSON.parse(init?.body as string);
           return Promise.resolve(
             jsonResponse({
               id: "new-tenant",
               organization_id: mockMe.organization.id,
-              name: body.name,
-              slug: body.slug,
+              name: postedBody!.name,
+              slug: postedBody!.slug,
               max_upstreams: 0,
               created_at: "2026-01-01T00:00:00Z",
             }),
@@ -99,17 +100,20 @@ describe("Tenants", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "+ New tenant" }));
-    fireEvent.change(screen.getByLabelText(/^Name/), {
+    // No Slug field at all — CreateTenant.dc.html is deliberately
+    // name-only, matching deriveSlug's real backend counterpart
+    // (deriveOrgSlug), used the same way for self-signup.
+    expect(screen.queryByLabelText(/^Slug/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^Tenant name/), {
       target: { value: "Data Team" },
-    });
-    fireEvent.change(screen.getByLabelText(/^Slug/), {
-      target: { value: "data-team" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Create tenant" }));
 
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith("Created Data Team");
     });
+    expect(postedBody?.name).toBe("Data Team");
+    expect(postedBody?.slug).toMatch(/^data-team-[0-9a-f]{8}$/);
   });
 
   it("renames a tenant from its row dialog", async () => {

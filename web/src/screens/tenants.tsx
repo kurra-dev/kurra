@@ -11,6 +11,7 @@ import {
   useDeleteOrgTenant,
 } from "@/lib/queries/org-tenants";
 import { APIError } from "@/lib/api";
+import { deriveSlug } from "@/lib/slug";
 import type { Tenant } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
@@ -35,7 +36,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
 
@@ -218,20 +218,20 @@ function CreateTenantDialog({
   orgID: string;
   onDone: () => void;
 }) {
+  const { me } = useAuth();
   const createTenant = useCreateOrgTenant(orgID);
   const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!name.trim() || !slug.trim()) {
-      setError("Name and slug are both required.");
+    if (!name.trim()) {
+      setError("Name is required.");
       return;
     }
     createTenant.mutate(
-      { name: name.trim(), slug: slug.trim() },
+      { name: name.trim(), slug: deriveSlug(name.trim()) },
       {
         onSuccess: () => {
           toast.success(`Created ${name.trim()}`);
@@ -248,10 +248,7 @@ function CreateTenantDialog({
   return (
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>New tenant</DialogTitle>
-        <DialogDescription>
-          Slug is permanent — it can't be changed after creation.
-        </DialogDescription>
+        <DialogTitle>Create a tenant</DialogTitle>
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {error && (
@@ -261,27 +258,20 @@ function CreateTenantDialog({
         )}
         <div className="space-y-1.5">
           <Label htmlFor="tenant-create-name">
-            Name{" "}
+            Tenant name{" "}
             <span className="font-normal text-text-muted">Required</span>
           </Label>
           <Input
             id="tenant-create-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Platform Team"
+            placeholder="e.g. QA"
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="tenant-create-slug">
-            Slug{" "}
-            <span className="font-normal text-text-muted">Required</span>
-          </Label>
-          <Input
-            id="tenant-create-slug"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            placeholder="platform-team"
-          />
+          <p className="text-xs text-text-muted">
+            You&apos;ll set up its object storage bucket and first credential
+            right after — every new tenant starts empty, same as{" "}
+            {me.tenant.name} did.
+          </p>
         </div>
         <DialogFooter>
           <Button type="submit" disabled={createTenant.isPending}>
