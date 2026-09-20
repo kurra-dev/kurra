@@ -26,6 +26,7 @@ import type {
   Entitlements,
   GovernanceDecision,
   GovernanceOverride,
+  Invite,
   ListArtifactsMeta,
   Me,
   MySession,
@@ -291,6 +292,22 @@ export const api = {
     // downgrade. See removeTenantUserHandler's doc.
     removeUser: (tenantID: string, userID: string) =>
       request<void>("DELETE", `/api/v1/tenants/${tenantID}/users/${userID}`),
+
+    // Pending GitHub-login invites — see the GitHub invite design.
+    // Additive to, not a replacement for, createUser/users above: an
+    // invite is the only path that actually grants a future sign-in.
+    // Unlike userPage, not paginated — listInvitesHandler returns a bare
+    // array, matching tenancy.Store.ListInvites' own unpaginated shape.
+    invites: (tenantID: string) =>
+      request<Invite[]>("GET", `/api/v1/tenants/${tenantID}/invites`),
+    createInvite: (tenantID: string, githubLogin: string, role: string) =>
+      request<Invite>(
+        "POST",
+        `/api/v1/tenants/${tenantID}/invites`,
+        { github_login: githubLogin, role },
+      ),
+    revokeInvite: (tenantID: string, inviteID: string) =>
+      request<void>("DELETE", `/api/v1/tenants/${tenantID}/invites/${inviteID}`),
 
     // Phase 4 custom-role CRUD (enterprise/customroles/routes.go). GET
     // routes work at any license tier — the five system roles plus this

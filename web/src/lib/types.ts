@@ -100,6 +100,21 @@ export interface TenantUser {
   role: string;
 }
 
+// tenancy.Invite — a pending pre-authorization of a GitHub login,
+// consumed on that login's first "Sign in with GitHub" (see
+// internal/githubauth's provision()). role is a plain string for the
+// same reason TenantUser.role is. invited_by is the inviting user's id,
+// omitted if they were later removed.
+export interface Invite {
+  id: string;
+  tenant_id: string;
+  github_login: string;
+  role: string;
+  invited_by?: string;
+  expires_at: string;
+  created_at: string;
+}
+
 // auth.Token — plaintext is only ever present exactly once, on the
 // create response. role is a plain string for the same reason
 // TenantUser.role is — see its doc.
