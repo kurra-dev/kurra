@@ -48,16 +48,55 @@ type signingKey struct {
 	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
 }
 
+// attestationKind discriminates which real verification backend (if any)
+// produced an attestationStatus. Extensible: a future
+// self-published-Terraform-provider authenticity check
+// (provenance.SchemeGPGDetachedSignature, tenant-registered keys rather
+// than HashiCorp's pinned one — see the SLSA attestation design)
+// gets its own kind here, e.g. attestationKindTerraformSelfPublishedGPGSig,
+// rather than overloading attestationKindTerraformGPGSig — the two mean
+// different things (verified against HashiCorp's key vs. a tenant's own)
+// even though both are GPG.
+type attestationKind string
+
+const (
+	attestationKindNotAvailable    attestationKind = "not_available"
+	attestationKindTerraformGPGSig attestationKind = "terraform_gpg_signature" // upstream-proxied provider, pinned HashiCorp key
+	attestationKindSLSAProvenance  attestationKind = "slsa_provenance"         // tenant-supplied Sigstore bundle for a self-produced artifact
+)
+
+// slsaProvenanceDetail is attestationStatus.SLSA's shape — only ever set
+// when Kind is attestationKindSLSAProvenance and Status is "verified"
+// (mirrors signingKey's own "no key to show for not_available" posture).
+type slsaProvenanceDetail struct {
+	PredicateType    string `json:"predicate_type"`
+	BuilderID        string `json:"builder_id"`
+	SourceRepository string `json:"source_repository,omitempty"`
+	SourceRef        string `json:"source_ref,omitempty"`
+	WorkflowRef      string `json:"workflow_ref,omitempty"`
+	RunInvocationURI string `json:"run_invocation_uri,omitempty"`
+	TrustRoot        string `json:"trust_root"`
+}
+
 // attestationStatus is artifactDetail.Attestations' shape — notAvailable's
-// status/reason, plus, once a real verification backend has actually
-// checked a signature (currently only Terraform provider archives — see
-// terraformAttestationStatus), the signing key that verification trusted.
+// status/reason, a Kind discriminator, plus whichever real verification
+// backend actually produced this result: SigningKey for Terraform's
+// existing GPG signature check (terraformAttestationStatus), SLSA for a
+// tenant-supplied Sigstore bundle on a self-produced artifact
+// (slsaAttestationStatus, provenance_attestation.go). Exactly one of
+// SigningKey/SLSA is non-nil, matching Kind; both nil for
+// not_available. VerifiedAt used to be baked into Reason as free text
+// (parsed back out client-side via regex) — now a real field, so a
+// second real backend didn't have to keep extending that string format.
 // Vulnerabilities has its own real backend now (npm only — see
 // vulnerability_status.go) with its own richer union, so it no longer
 // shares this notAvailable-embedding shape.
 type attestationStatus struct {
 	notAvailable
-	SigningKey *signingKey `json:"signing_key,omitempty"`
+	Kind       attestationKind       `json:"kind"`
+	VerifiedAt *time.Time            `json:"verified_at,omitempty"`
+	SigningKey *signingKey           `json:"signing_key,omitempty"` // terraform_gpg_signature only
+	SLSA       *slsaProvenanceDetail `json:"slsa,omitempty"`        // slsa_provenance only
 }
 
 type checksums struct {
@@ -438,7 +477,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 			artifactSummary: recordToSummary(rec),
 			Checksums:       checksums{SHA256: rec.SHA256, SHA1: rec.SHA1, SRI: rec.SRI},
 			Vulnerabilities: vulnerabilitiesForDetail(ctx, deps, ecosystem, name, rec.Version, rec.Path),
-			Attestations:    terraformAttestationStatus(ctx, deps, tenantID, ecosystem, name, version, rec.Platform),
+			Attestations:    attestationsForDetail(ctx, deps, tenantID, ecosystem, name, version, path, rec.SHA256, rec.Platform),
 			Governance:      governanceStatus{Decision: policy.Allow.String()},
 		}
 		if deps.Blocklist != nil {

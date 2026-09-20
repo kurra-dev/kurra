@@ -297,6 +297,17 @@ type Deps struct {
 	// above.
 	TerraformAttestations terraform.AttestationReader
 
+	// Provenance backs SLSA/in-toto build-provenance verification status
+	// for a self-produced artifact — artifacts.go's lookupArtifactHandler
+	// reads it back into artifactDetail.Attestations, tried before
+	// TerraformAttestations (see attestationsForDetail). nil until
+	// cmd/kurra wires enterprise/provenance's Postgres-backed store, in
+	// which case Attestations falls through to TerraformAttestations (or
+	// notAvailableAttestations if that's nil too), same
+	// degrade-gracefully posture as TerraformAttestations itself. See
+	// the SLSA attestation design.
+	Provenance ProvenanceReader
+
 	// Blocklist optionally reports an artifact's current manual
 	// governance status (denylist/isolate) on the detail response — see
 	// cache.BlocklistChecker's doc. nil (the OSS default) means every
