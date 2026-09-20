@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Layers, Database, Users } from "lucide-react";
 
 import { useAuth, signOut } from "@/lib/auth";
 import { APIError } from "@/lib/api";
@@ -10,8 +11,9 @@ import {
   useUpdateOrganization,
   useDeleteOrganization,
 } from "@/lib/queries/org";
+import { useOrgTenants } from "@/lib/queries/org-tenants";
 import { PageHeader } from "@/components/page-header";
-import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { TypeToConfirmDialog } from "@/components/type-to-confirm-dialog";
 import { EnterprisePanel } from "@/components/enterprise-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,10 +76,20 @@ export function Org() {
 // its very next request either way, so a successful delete signs out
 // rather than trying to refetch anything stale.
 function OrgIdentityPanel({ orgID }: { orgID: string }) {
+  const { me } = useAuth();
+  // Org settings' nav entry is reachable on org_memberships:write alone
+  // (it also hosts the RBAC/SSO panels below) — rename/delete both need
+  // the real organizations:write the server checks, which is a separate
+  // permission a caller might not hold. Hide both outright rather than
+  // showing a button that 403s on click.
+  const canWrite = me.permissions.includes("organizations:write");
   const queryClient = useQueryClient();
   const organization = useOrganization(orgID);
   const updateOrganization = useUpdateOrganization(orgID);
   const deleteOrganization = useDeleteOrganization(orgID);
+  // Only fetched to populate the delete-confirmation impact list below —
+  // real tenant names/count, not a guess at what's about to be destroyed.
+  const tenants = useOrgTenants(orgID);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -122,34 +134,75 @@ function OrgIdentityPanel({ orgID }: { orgID: string }) {
               id="org-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              disabled={!canWrite}
               className="max-w-sm"
             />
           </div>
-          <Button type="submit" disabled={updateOrganization.isPending}>
-            {updateOrganization.isPending ? "Saving…" : "Save"}
-          </Button>
-          <ConfirmDeleteDialog
-            trigger={
-              <Button variant="destructive" className="ml-auto">
-                Delete organization
+          {canWrite && (
+            <>
+              <Button type="submit" disabled={updateOrganization.isPending}>
+                {updateOrganization.isPending ? "Saving…" : "Save"}
               </Button>
-            }
-            title="Delete organization"
-            description={`This permanently removes ${organization.data?.name ?? "this organization"} and every tenant under it, including your own. You'll be signed out immediately.`}
-            confirmLabel="Delete organization"
-            pending={deleteOrganization.isPending}
-            onConfirm={() =>
-              deleteOrganization.mutate(undefined, {
-                onSuccess: () => signOut(queryClient),
-                onError: (err) =>
-                  toast.error(
-                    err instanceof APIError
-                      ? err.message
-                      : "Couldn't delete organization.",
-                  ),
-              })
-            }
-          />
+              <TypeToConfirmDialog
+                trigger={
+                  <Button variant="destructive" className="ml-auto">
+                    Delete organization
+                  </Button>
+                }
+                title={`Delete ${organization.data?.name ?? "this organization"}?`}
+                description="This permanently deletes the organization and everything scoped under it. There is no undo and no recovery window."
+                impact={[
+                  {
+                    icon: <Layers className="h-3.5 w-3.5" />,
+                    text: (
+                      <>
+                        <b className="text-text">
+                          {tenants.data?.length ?? "…"} tenant
+                          {tenants.data?.length === 1 ? "" : "s"}
+                        </b>
+                        {tenants.data && tenants.data.length > 0 && (
+                          <> — {tenants.data.map((t) => t.name).join(", ")}</>
+                        )}
+                      </>
+                    ),
+                  },
+                  {
+                    icon: <Database className="h-3.5 w-3.5" />,
+                    text: (
+                      <>
+                        <b className="text-text">
+                          Every credential and cached package
+                        </b>{" "}
+                        in each tenant
+                      </>
+                    ),
+                  },
+                  {
+                    icon: <Users className="h-3.5 w-3.5" />,
+                    text: (
+                      <b className="text-text">
+                        Every user&apos;s access to this organization
+                      </b>
+                    ),
+                  },
+                ]}
+                confirmWord={organization.data?.name ?? ""}
+                confirmLabel="Delete organization"
+                pending={deleteOrganization.isPending}
+                onConfirm={() =>
+                  deleteOrganization.mutate(undefined, {
+                    onSuccess: () => signOut(queryClient),
+                    onError: (err) =>
+                      toast.error(
+                        err instanceof APIError
+                          ? err.message
+                          : "Couldn't delete organization.",
+                      ),
+                  })
+                }
+              />
+            </>
+          )}
         </form>
       )}
     </div>
