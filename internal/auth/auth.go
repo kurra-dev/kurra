@@ -44,6 +44,15 @@ type Principal struct {
 	// rather than the user, since a service-account token often has no
 	// UserID at all.
 	TokenID string
+	// SessionID is the verified session's own opaque id — empty for a
+	// bearer-token-authenticated principal (TokenID above is the
+	// equivalent there). Backend-defined shape (a Postgres row uuid, a
+	// hex-encoded hash for the Valkey-backed store) — never parsed, only
+	// compared and echoed back, e.g. to mark "this session" in the web
+	// console's Account screen (internal/api's listMySessionsHandler) or
+	// to exclude it from "log out of my other sessions"
+	// (RevokeAllForUserExcept).
+	SessionID string
 	// Permissions is this principal's resolved permission set — see
 	// the RBAC model review (Phase 2). nil means it was
 	// never resolved (no rbac permission resolver wired into the with*Auth
@@ -83,6 +92,13 @@ type Token struct {
 type TokenListFilter struct {
 	Cursor string
 	Limit  int
+	// CreatedBy, when set, narrows to tokens attributed to that user —
+	// the web console's self-service "your tokens" list (internal/api's
+	// listMyTokensHandler) uses this rather than tokens:read's tenant-
+	// wide GET, both because several system roles lack tokens:read
+	// entirely and because a personal list has no business returning
+	// anyone else's tokens in the first place.
+	CreatedBy string
 }
 
 // TokenPage is one page of ListTokens's results.

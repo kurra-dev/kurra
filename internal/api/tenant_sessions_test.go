@@ -74,6 +74,18 @@ func (f *fakeSwitchSessionStore) RevokeAllForUser(ctx context.Context, userID st
 	return nil
 }
 
+func (f *fakeSwitchSessionStore) ListSessionsForUser(ctx context.Context, userID string) ([]session.Session, error) {
+	return nil, nil
+}
+
+func (f *fakeSwitchSessionStore) RevokeByID(ctx context.Context, id string) error {
+	return nil
+}
+
+func (f *fakeSwitchSessionStore) RevokeAllForUserExcept(ctx context.Context, userID, exceptID string) error {
+	return nil
+}
+
 var _ session.Store = (*fakeSwitchSessionStore)(nil)
 
 func newSwitchRequest(targetTenantID, cookie string, bearer bool) (*gin.Context, *httptest.ResponseRecorder) {

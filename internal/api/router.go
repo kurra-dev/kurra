@@ -590,6 +590,20 @@ func NewRouter(deps Deps) http.Handler {
 	// posture as /me/permissions above: it's a member-scoped view of the
 	// caller's own memberships, not a privileged listing.
 	admin.GET("/organizations", listMyOrganizationsHandler(deps))
+	// Self-service personal tokens/sessions — the web console's Account
+	// screen (avatar menu, not the sidebar; see me_self_service.go's
+	// package doc). No RequireAdminPermission on any of these: every
+	// authenticated principal, any role, manages their own tokens and
+	// sessions without needing tokens:write/sessions:revoke, which only
+	// admin holds today.
+	admin.POST("/me/tokens", createMyTokenHandler(deps))
+	admin.GET("/me/tokens", listMyTokensHandler(deps))
+	admin.DELETE("/me/tokens/:token_id", revokeMyTokenHandler(deps))
+	if deps.Sessions != nil {
+		admin.GET("/me/sessions", listMySessionsHandler(deps))
+		admin.DELETE("/me/sessions", revokeMyOtherSessionsHandler(deps))
+		admin.DELETE("/me/sessions/:session_id", revokeMySessionHandler(deps))
+	}
 
 	// Each RequireAdminPermission below uses the permission string 1.4's
 	// audited catalog assigns this route (see

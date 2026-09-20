@@ -1,0 +1,284 @@
+package api
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/pagination"
+)
+
+// This file is the self-service counterpart to admin.go's tenant-wide
+// token/session admin routes — see docs/design's Account screen: every
+// authenticated principal, any role, needs to manage their OWN personal
+// tokens and OWN sessions without needing tokens:write/sessions:revoke,
+// which only admin holds today. None of these routes carry
+// RequireAdminPermission for that reason, same posture as meHandler/
+// listPermissionsHandler/listMyOrganizationsHandler above them.
+
+// createMyTokenRequest deliberately has no role field — see
+// createMyTokenHandler's doc for why a personal token always inherits
+// the caller's own role rather than offering a picker.
+type createMyTokenRequest struct {
+	Name string `json:"name"`
+}
+
+// createMyTokenHandler mints a personal API token for the calling
+// principal — always attributed to them (never req.UserID, which
+// doesn't exist on this request type at all) and always at their own
+// current role, never an admin-chosen one. That's not just the
+// wireframe's own copy ("skips the role picker entirely — inherits the
+// current session's role") but a real security requirement: unlike
+// createTokenHandler (which only admin can reach, and only ever sets a
+// role admin explicitly chose), a self-service route reachable by every
+// role must never let the caller mint themselves a MORE privileged
+// token than they already hold.
+//
+// @Summary		Create a personal API token
+// @Description	Available to any authenticated principal, any role — always attributed
+// @Description	to the caller and scoped to their own current role, matching the
+// @Description	real CreateToken signature. See createTokenHandler for the tenant-wide,
+// @Description	admin-only equivalent.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			body	body	createMyTokenRequest	true	"Token name"
+// @Success		201	{object}	auth.Token
+// @Failure		400	{object}	APIError	"bad_request: malformed body"
+// @Failure		422	{object}	APIError	"validation_error: missing name"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/me/tokens [post]
+func createMyTokenHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req createMyTokenRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+			return
+		}
+		if req.Name == "" {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is required",
+				FieldError{Field: "name", Message: "is required"})
+			return
+		}
+
+		principal := PrincipalFrom(c)
+		token, err := deps.Tokens.CreateToken(c.Request.Context(), principal.TenantID, req.Name, principal.Role, principal.UserID)
+		if err != nil {
+			WriteInternalError(c, err, "create my token")
+			return
+		}
+		c.JSON(http.StatusCreated, token)
+	}
+}
+
+// listMyTokensHandler lists the caller's own personal tokens — a
+// separate surface from listTokensHandler (GET /tenants/{id}/tokens)
+// rather than that route filtered client-side, for two real reasons:
+// tokens:read isn't held by every role (auditor has neither
+// tokens:read nor tokens:write), and a personal-token list has no
+// business returning anyone else's tokens as raw response data just
+// because a caller happened to also hold tokens:read.
+//
+// @Summary		List my personal API tokens
+// @Description	Available to any authenticated principal, any role — never any other
+// @Description	user's tokens, regardless of what the caller's role would otherwise let
+// @Description	them see via GET /tenants/{tenant_id}/tokens.
+// @Tags			admin
+// @Security		BearerAuth
+// @Success		200	{object}	object{data=[]auth.Token}
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/me/tokens [get]
+func listMyTokensHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		principal := PrincipalFrom(c)
+		page, err := deps.Tokens.ListTokens(c.Request.Context(), principal.TenantID, auth.TokenListFilter{
+			CreatedBy: principal.UserID,
+			Limit:     pagination.MaxLimit,
+		})
+		if err != nil {
+			WriteInternalError(c, err, "list my tokens")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"data": page.Records})
+	}
+}
+
+// revokeMyTokenHandler revokes one of the caller's own personal
+// tokens — 404s (not 403) for a token_id that exists but belongs to
+// someone else, same "don't confirm existence" posture as every other
+// tenant-scoped lookup in this file. Ownership is checked by listing
+// the caller's own tokens rather than adding a GetToken(id) method
+// just for this one call site.
+//
+// @Summary		Revoke one of my personal API tokens
+// @Description	Available to any authenticated principal, any role — 404s for a
+// @Description	token_id that isn't one of the caller's own.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			token_id	path	string	true	"Token ID"
+// @Success		204	"no body"
+// @Failure		404	{object}	APIError	"not_found"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/me/tokens/{token_id} [delete]
+func revokeMyTokenHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		principal := PrincipalFrom(c)
+		tokenID := c.Param("token_id")
+		ctx := c.Request.Context()
+
+		page, err := deps.Tokens.ListTokens(ctx, principal.TenantID, auth.TokenListFilter{
+			CreatedBy: principal.UserID,
+			Limit:     pagination.MaxLimit,
+		})
+		if err != nil {
+			WriteInternalError(c, err, "list my tokens")
+			return
+		}
+		owned := false
+		for _, t := range page.Records {
+			if t.ID == tokenID {
+				owned = true
+				break
+			}
+		}
+		if !owned {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "token not found")
+			return
+		}
+
+		if err := deps.Tokens.RevokeToken(ctx, principal.TenantID, tokenID); err != nil {
+			WriteInternalError(c, err, "revoke my token")
+			return
+		}
+		c.AbortWithStatus(http.StatusNoContent)
+	}
+}
+
+// meSessionResponse is session.Session trimmed to what the Account
+// screen shows — never the session hash/id in a form anyone could
+// replay, just enough to tell sessions apart and mark the caller's own.
+type meSessionResponse struct {
+	ID         string    `json:"id"`
+	UserAgent  string    `json:"user_agent"`
+	IP         string    `json:"ip"`
+	CreatedAt  time.Time `json:"created_at"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+	IsCurrent  bool      `json:"is_current"`
+}
+
+// listMySessionsHandler lists every live session belonging to the
+// calling principal — the web console's "Active sessions" card.
+// IsCurrent compares against auth.Principal.SessionID, empty (so never
+// true) for a bearer-token-authenticated caller, which has no session
+// to mark as current in the first place.
+//
+// @Summary		List my active sessions
+// @Description	Available to any authenticated principal, any role.
+// @Tags			admin
+// @Security		BearerAuth
+// @Success		200	{object}	object{data=[]meSessionResponse}
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/me/sessions [get]
+func listMySessionsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		principal := PrincipalFrom(c)
+		sessions, err := deps.Sessions.ListSessionsForUser(c.Request.Context(), principal.UserID)
+		if err != nil {
+			WriteInternalError(c, err, "list my sessions")
+			return
+		}
+		out := make([]meSessionResponse, len(sessions))
+		for i, s := range sessions {
+			out[i] = meSessionResponse{
+				ID:         s.ID,
+				UserAgent:  s.UserAgent,
+				IP:         s.IP,
+				CreatedAt:  s.CreatedAt,
+				LastSeenAt: s.LastSeenAt,
+				IsCurrent:  s.ID == principal.SessionID,
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"data": out})
+	}
+}
+
+// revokeMySessionHandler ends one specific OTHER session of the
+// caller's — rejects a session_id matching the caller's own current
+// session (auth.Principal.SessionID) outright, since ending the
+// session making this very request needs the ordinary sign-out flow
+// (which the browser can act on immediately), not a background API
+// call whose success the current page can't act on the same way.
+//
+// @Summary		Log out one of my other sessions
+// @Description	Available to any authenticated principal, any role. 403s for the
+// @Description	caller's own current session — use the ordinary sign-out flow for that.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			session_id	path	string	true	"Session ID"
+// @Success		204	"no body"
+// @Failure		403	{object}	APIError	"forbidden: can't log out your own current session here"
+// @Failure		404	{object}	APIError	"not_found"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/me/sessions/{session_id} [delete]
+func revokeMySessionHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		principal := PrincipalFrom(c)
+		sessionID := c.Param("session_id")
+		if sessionID != "" && sessionID == principal.SessionID {
+			WriteError(c, http.StatusForbidden, CodeForbidden, "can't log out your own current session here")
+			return
+		}
+
+		ctx := c.Request.Context()
+		sessions, err := deps.Sessions.ListSessionsForUser(ctx, principal.UserID)
+		if err != nil {
+			WriteInternalError(c, err, "list my sessions")
+			return
+		}
+		found := false
+		for _, s := range sessions {
+			if s.ID == sessionID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "session not found")
+			return
+		}
+
+		if err := deps.Sessions.RevokeByID(ctx, sessionID); err != nil {
+			WriteInternalError(c, err, "revoke session")
+			return
+		}
+		c.AbortWithStatus(http.StatusNoContent)
+	}
+}
+
+// revokeMyOtherSessionsHandler is the bulk "log out of my other
+// sessions" action — RevokeAllForUserExcept leaves the caller's own
+// current session live, so this never signs the calling browser tab
+// out of itself. A bearer-token caller has an empty SessionID, which
+// RevokeAllForUserExcept treats the same as RevokeAllForUser (nothing
+// to except) — harmless: a machine token has no "current session" to
+// preserve in the first place.
+//
+// @Summary		Log out my other sessions
+// @Description	Available to any authenticated principal, any role. Never ends the
+// @Description	session making this very request.
+// @Tags			admin
+// @Security		BearerAuth
+// @Success		204	"no body"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/me/sessions [delete]
+func revokeMyOtherSessionsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		principal := PrincipalFrom(c)
+		if err := deps.Sessions.RevokeAllForUserExcept(c.Request.Context(), principal.UserID, principal.SessionID); err != nil {
+			WriteInternalError(c, err, "revoke other sessions")
+			return
+		}
+		c.AbortWithStatus(http.StatusNoContent)
+	}
+}

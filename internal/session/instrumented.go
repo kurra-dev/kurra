@@ -13,7 +13,7 @@ import (
 )
 
 // NewInstrumentedStore wraps next with an OpenTelemetry span around every
-// Create/Verify/Revoke/RevokeAllForUser call, then delegates to next
+// Store method call, then delegates to next
 // unchanged — covers whichever backend is wired in (internal/session/
 // postgres, enterprise/session/valkey) uniformly, same "wrap the
 // interface once" shape as storage.NewInstrumentedStore/auth.
@@ -86,6 +86,42 @@ func (s *instrumentedStore) RevokeAllForUser(ctx context.Context, userID string)
 	defer span.End()
 
 	err := s.next.RevokeAllForUser(ctx, userID)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return err
+}
+
+func (s *instrumentedStore) ListSessionsForUser(ctx context.Context, userID string) ([]Session, error) {
+	ctx, span := s.tracer.Start(ctx, "session.list_for_user")
+	defer span.End()
+
+	sessions, err := s.next.ListSessionsForUser(ctx, userID)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return sessions, err
+}
+
+func (s *instrumentedStore) RevokeByID(ctx context.Context, id string) error {
+	ctx, span := s.tracer.Start(ctx, "session.revoke_by_id")
+	defer span.End()
+
+	err := s.next.RevokeByID(ctx, id)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return err
+}
+
+func (s *instrumentedStore) RevokeAllForUserExcept(ctx context.Context, userID, exceptID string) error {
+	ctx, span := s.tracer.Start(ctx, "session.revoke_all_for_user_except")
+	defer span.End()
+
+	err := s.next.RevokeAllForUserExcept(ctx, userID, exceptID)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())

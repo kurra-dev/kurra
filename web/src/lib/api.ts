@@ -26,6 +26,7 @@ import type {
   GovernanceOverride,
   ListArtifactsMeta,
   Me,
+  MySession,
   OCIImageHistoryEntry,
   OCIImageTag,
   OCIManifestEntry,
@@ -794,5 +795,31 @@ export const api = {
         "DELETE",
         `/api/v1/organizations/${orgID}/sso-connections/${connectionID}`,
       ),
+  },
+
+  // The Account screen — self-service, any authenticated principal, any
+  // role (see internal/api/me_self_service.go). Deliberately separate
+  // from the tenant-wide `tenants.tokens`/`tenants.createToken` above:
+  // these routes are un-tenant-scoped in the URL (there's no :tenant_id
+  // to leak into someone else's), and createToken here takes no role or
+  // user_id field at all — the server always mints with the caller's own
+  // role and attribution, so there's nothing for the client to even try
+  // to override.
+  myAccount: {
+    tokens: () =>
+      request<{ data: Token[] }>("GET", "/api/v1/me/tokens").then(unwrap),
+    createToken: (name: string) =>
+      request<Token>("POST", "/api/v1/me/tokens", { name }),
+    revokeToken: (tokenID: string) =>
+      request<void>("DELETE", `/api/v1/me/tokens/${tokenID}`),
+
+    sessions: () =>
+      request<{ data: MySession[] }>("GET", "/api/v1/me/sessions").then(
+        unwrap,
+      ),
+    revokeSession: (sessionID: string) =>
+      request<void>("DELETE", `/api/v1/me/sessions/${sessionID}`),
+    revokeOtherSessions: () =>
+      request<void>("DELETE", "/api/v1/me/sessions"),
   },
 };

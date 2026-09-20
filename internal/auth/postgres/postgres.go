@@ -149,6 +149,9 @@ func (s *Store) ListTokens(ctx context.Context, tenantID string, filter auth.Tok
 	q := s.db.NewSelect().Model((*apiToken)(nil)).
 		Where("tenant_id = ?", tenantID).
 		Where("revoked_at IS NULL")
+	if filter.CreatedBy != "" {
+		q = q.Where("created_by = ?", filter.CreatedBy)
+	}
 	if filter.Cursor != "" {
 		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
 		if err != nil {

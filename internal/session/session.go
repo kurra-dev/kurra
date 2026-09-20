@@ -83,11 +83,33 @@ type Store interface {
 
 	// RevokeAllForUser ends every live session belonging to userID — the
 	// force-revoke primitive the session auth design D8 calls for
-	// (role change, offboarding). Not yet wired to an admin route; it
-	// exists so that route doesn't have to retrofit this later, the same
-	// way tenancy.RoleSecurityManager landed ahead of the routes that
-	// check it.
+	// (role change, offboarding), and backs the web console's admin
+	// "Sign out everywhere" action (internal/api's
+	// revokeUserSessionsHandler).
 	RevokeAllForUser(ctx context.Context, userID string) error
+
+	// ListSessionsForUser lists userID's live (non-revoked, non-expired)
+	// sessions, most-recently-active first — backs the web console's
+	// self-service Account screen ("Active sessions", internal/api's
+	// listMySessionsHandler). Session.ID is this Store implementation's
+	// own opaque identifier (a Postgres row uuid; a hex-encoded hash for
+	// the Valkey-backed store) — callers only ever compare or echo it
+	// back, never parse it.
+	ListSessionsForUser(ctx context.Context, userID string) ([]Session, error)
+
+	// RevokeByID ends one specific session by its Session.ID (not its
+	// plaintext, which nothing but the browser holding that cookie ever
+	// has) — lets a caller managing one of their OTHER sessions (from
+	// ListSessionsForUser's own result) log just that one out. A no-op,
+	// not an error, if already gone.
+	RevokeByID(ctx context.Context, id string) error
+
+	// RevokeAllForUserExcept is RevokeAllForUser, but leaves exceptID's
+	// session live — "log out of my other sessions" (internal/api's
+	// self-service Account screen), where exceptID is the caller's own
+	// current session (auth.Principal.SessionID). An empty exceptID
+	// behaves exactly like RevokeAllForUser.
+	RevokeAllForUserExcept(ctx context.Context, userID, exceptID string) error
 }
 
 // GenerateSessionID returns a new random plaintext session id and its

@@ -495,8 +495,12 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 }
 
 // fakeAdminSessionStore is a minimal session.Store for exercising
-// revokeUserSessionsHandler without a real Postgres-backed store.
+// revokeUserSessionsHandler and the self-service Account handlers
+// without a real Postgres-backed store. sessions is keyed by
+// session.Session.ID; a revoked session is deleted outright rather than
+// flagged, matching how ListSessionsForUser only ever returns live ones.
 type fakeAdminSessionStore struct {
+	sessions       map[string]session.Session
 	revokedForUser []string // records every userID RevokeAllForUser was called with
 	revokeErr      error
 }
@@ -508,6 +512,27 @@ func (f *fakeAdminSessionStore) Verify(ctx context.Context, plaintext string) (a
 	return auth.Principal{}, session.ErrInvalidSession
 }
 func (f *fakeAdminSessionStore) Revoke(ctx context.Context, plaintext string) error {
+	return nil
+}
+func (f *fakeAdminSessionStore) ListSessionsForUser(ctx context.Context, userID string) ([]session.Session, error) {
+	var out []session.Session
+	for _, s := range f.sessions {
+		if s.UserID == userID {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+func (f *fakeAdminSessionStore) RevokeByID(ctx context.Context, id string) error {
+	delete(f.sessions, id)
+	return nil
+}
+func (f *fakeAdminSessionStore) RevokeAllForUserExcept(ctx context.Context, userID, exceptID string) error {
+	for id, s := range f.sessions {
+		if s.UserID == userID && id != exceptID {
+			delete(f.sessions, id)
+		}
+	}
 	return nil
 }
 func (f *fakeAdminSessionStore) RevokeAllForUser(ctx context.Context, userID string) error {

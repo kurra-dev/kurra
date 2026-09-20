@@ -142,6 +142,7 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 		UserID:         row.UserID,
 		Role:           role,
 		RoleID:         roleID,
+		SessionID:      row.ID,
 	}, nil
 }
 
@@ -161,6 +162,54 @@ func (s *Store) RevokeAllForUser(ctx context.Context, userID string) error {
 		Where("user_id = ?", userID).
 		Where("revoked_at IS NULL").
 		Exec(ctx)
+	return err
+}
+
+func (s *Store) ListSessionsForUser(ctx context.Context, userID string) ([]session.Session, error) {
+	var rows []dbSession
+	err := s.db.NewSelect().Model(&rows).
+		Where("user_id = ?", userID).
+		Where("revoked_at IS NULL").
+		Where("expires_at > now()").
+		OrderExpr("last_seen_at DESC").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]session.Session, len(rows))
+	for i, row := range rows {
+		out[i] = session.Session{
+			ID:         row.ID,
+			UserID:     row.UserID,
+			TenantID:   row.TenantID,
+			CreatedAt:  row.CreatedAt,
+			LastSeenAt: row.LastSeenAt,
+			ExpiresAt:  row.ExpiresAt,
+			UserAgent:  row.UserAgent,
+			IP:         row.IP,
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) RevokeByID(ctx context.Context, id string) error {
+	_, err := s.db.NewUpdate().Model((*dbSession)(nil)).
+		Set("revoked_at = now()").
+		Where("id = ?", id).
+		Where("revoked_at IS NULL").
+		Exec(ctx)
+	return err
+}
+
+func (s *Store) RevokeAllForUserExcept(ctx context.Context, userID, exceptID string) error {
+	q := s.db.NewUpdate().Model((*dbSession)(nil)).
+		Set("revoked_at = now()").
+		Where("user_id = ?", userID).
+		Where("revoked_at IS NULL")
+	if exceptID != "" {
+		q = q.Where("id != ?", exceptID)
+	}
+	_, err := q.Exec(ctx)
 	return err
 }
 

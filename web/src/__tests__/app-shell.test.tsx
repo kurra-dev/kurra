@@ -9,8 +9,17 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     await importOriginal<typeof import("@tanstack/react-router")>();
   return {
     ...actual,
-    Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
-      <a href={to}>{children}</a>
+    Link: ({
+      to,
+      children,
+      ...rest
+    }: {
+      to: string;
+      children: React.ReactNode;
+    }) => (
+      <a href={to} {...rest}>
+        {children}
+      </a>
     ),
   };
 });
@@ -95,5 +104,16 @@ describe("AppShell nav", () => {
     expect(screen.getByText("Security advisories")).toBeInTheDocument();
     expect(screen.getByText("Org settings")).toBeInTheDocument();
     expect(screen.getByText("Tenants")).toBeInTheDocument();
+  });
+
+  it("links the avatar to /account — reached from the avatar, not the sidebar, regardless of role", () => {
+    stubMatchMedia();
+
+    renderWithProviders(<AppShell>content</AppShell>, { me: mockMe });
+
+    expect(screen.getByLabelText("Account")).toHaveAttribute(
+      "href",
+      "/account",
+    );
   });
 });

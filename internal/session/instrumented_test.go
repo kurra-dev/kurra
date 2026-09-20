@@ -36,6 +36,16 @@ func (s *fakeStore) Revoke(ctx context.Context, plaintext string) error { return
 
 func (s *fakeStore) RevokeAllForUser(ctx context.Context, userID string) error { return nil }
 
+func (s *fakeStore) ListSessionsForUser(ctx context.Context, userID string) ([]Session, error) {
+	return nil, nil
+}
+
+func (s *fakeStore) RevokeByID(ctx context.Context, id string) error { return nil }
+
+func (s *fakeStore) RevokeAllForUserExcept(ctx context.Context, userID, exceptID string) error {
+	return nil
+}
+
 func TestNewInstrumentedStore_PassThrough(t *testing.T) {
 	tp := sdktrace.NewTracerProvider()
 	defer func() { _ = tp.Shutdown(context.Background()) }()

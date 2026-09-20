@@ -1,0 +1,61 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api } from "../api";
+
+// Account screen — self-service tokens/sessions, scoped to the caller's
+// own identity (internal/api/me_self_service.go). Deliberately not keyed
+// by tenantID like tokensKey/usersKey elsewhere — these routes aren't
+// tenant-scoped in the URL, and the data they return is per-caller, not
+// per-tenant.
+export const myTokensKey = ["me", "tokens"] as const;
+export const mySessionsKey = ["me", "sessions"] as const;
+
+export function useMyTokens() {
+  return useQuery({
+    queryKey: myTokensKey,
+    queryFn: api.myAccount.tokens,
+  });
+}
+
+export function useCreateMyToken() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.myAccount.createToken(name),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: myTokensKey }),
+  });
+}
+
+export function useRevokeMyToken() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (tokenID: string) => api.myAccount.revokeToken(tokenID),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: myTokensKey }),
+  });
+}
+
+export function useMySessions() {
+  return useQuery({
+    queryKey: mySessionsKey,
+    queryFn: api.myAccount.sessions,
+  });
+}
+
+export function useRevokeMySession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sessionID: string) => api.myAccount.revokeSession(sessionID),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: mySessionsKey }),
+  });
+}
+
+export function useRevokeMyOtherSessions() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.myAccount.revokeOtherSessions(),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: mySessionsKey }),
+  });
+}

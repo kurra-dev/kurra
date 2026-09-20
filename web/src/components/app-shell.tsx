@@ -427,10 +427,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <SwitcherDialog open={switcherOpen} onOpenChange={setSwitcherOpen} />
           <div className="flex shrink-0 items-center gap-3">
-            <Avatar title={`${me.name || me.login || me.user_id} — ${me.role}`}>
-              {me.avatar_url && <AvatarImage src={me.avatar_url} alt="" />}
-              <AvatarFallback>{initials}</AvatarFallback>
-            </Avatar>
+            <Link to="/account" aria-label="Account">
+              <Avatar title={`${me.name || me.login || me.user_id} — ${me.role}`}>
+                {me.avatar_url && <AvatarImage src={me.avatar_url} alt="" />}
+                <AvatarFallback>{initials}</AvatarFallback>
+              </Avatar>
+            </Link>
             <Button
               variant="ghost"
               size="sm"

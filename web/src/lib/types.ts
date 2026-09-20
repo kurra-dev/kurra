@@ -119,6 +119,20 @@ export interface Token {
   created_by?: string;
 }
 
+// meSessionResponse (internal/api/me_self_service.go) — one browser
+// session for the Account screen's "Active sessions" card. user_agent/ip
+// are the raw values the session was created with — no server-side
+// geolocation exists, so the screen renders them as-is rather than
+// inventing a city/country the wireframe shows.
+export interface MySession {
+  id: string;
+  user_agent: string;
+  ip: string;
+  created_at: string;
+  last_seen_at: string;
+  is_current: boolean;
+}
+
 // upstream.Upstream — ecosystem is always "docker" or "helm"; every
 // other ecosystem has a fixed public upstream, no row here. See
 // createUpstreamHandler's doc.
