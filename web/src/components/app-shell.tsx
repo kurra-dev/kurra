@@ -263,26 +263,24 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {flatNavLink(organizationHref, "/organization", "Organization", Building2, isCollapsed, pathname, () => setNavOpen(false))}
         </nav>
-        {showCollapseToggle && (
-          <div
-            className={
-              isCollapsed
-                ? "mx-2 mt-auto flex flex-col-reverse items-center gap-2.5 border-t border-border pt-3"
-                : "mx-3 mt-auto flex items-center justify-end gap-2 border-t border-border pt-3"
-            }
-          >
+        {/* Collapsed: the toggle keeps its own row above the icon stack —
+            plenty of vertical room in a 56px-wide rail, and pairing it
+            inline with two more icons there would crowd the column.
+            Expanded: merged into the docs/GitHub row below instead of a
+            separate right-aligned row of its own — three icon buttons,
+            one row, one style (was the sidebar's own visible
+            misalignment: the toggle sat alone above, plain hover style,
+            while docs/GitHub got the bordered-box treatment). */}
+        {showCollapseToggle && isCollapsed && (
+          <div className="mx-2 mt-auto flex flex-col-reverse items-center gap-2.5 border-t border-border pt-3">
             <button
               type="button"
               onClick={toggleCollapsed}
-              aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius)] text-text-muted hover:bg-surface-alt hover:text-text"
             >
-              {isCollapsed ? (
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
         )}
@@ -290,9 +288,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           className={
             isCollapsed
               ? "mx-2 mt-2 flex flex-col items-center gap-2"
-              : showCollapseToggle
-                ? "mx-3 mt-2 flex items-center gap-2"
-                : "mx-3 mt-auto flex items-center gap-2 border-t border-border pt-3"
+              : "mx-3 mt-auto flex items-center gap-2 border-t border-border pt-3"
           }
         >
           <a
@@ -315,6 +311,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <Github className="h-4 w-4" aria-hidden="true" />
           </a>
+          {showCollapseToggle && !isCollapsed && (
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="ml-auto flex items-center justify-center rounded-[var(--radius)] border border-border bg-surface-alt p-2.5 text-text-muted hover:bg-surface hover:text-text"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </>
     );
@@ -402,7 +409,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                     Profile settings
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={toggleTheme}>
+                <DropdownMenuItem
+                  onSelect={(e) => {
+                    e.preventDefault();
+                    toggleTheme();
+                  }}
+                >
                   {theme === "dark" ? (
                     <Sun aria-hidden="true" />
                   ) : (
@@ -419,7 +431,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </DropdownMenu>
           </div>
         </header>
-        <main className="flex-1 overflow-auto px-4 py-6 sm:px-8 sm:py-7">
+        <main className="flex-1 overflow-auto overscroll-contain px-4 py-6 sm:px-8 sm:py-7">
           {children}
         </main>
       </div>
