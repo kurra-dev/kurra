@@ -54,7 +54,7 @@ func withNpmAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.Handl
 // @Description	or a tenant's configured private upstream, dist.tarball URLs rewritten
 // @Description	to point back here) when pkg has no "/-/" tarball segment, or a tarball
 // @Description	fetch (cached, for the mirror; direct, for a published package) when it
-// @Description	does. pkg captures the whole remaining path — it's not a single path
+// @Description	does. pkg captures the whole remaining path; it's not a single path
 // @Description	segment.
 // @Tags			npm
 // @Security		BearerAuth
@@ -200,7 +200,7 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, name 
 // @Tags			npm
 // @Security		BearerAuth
 // @Param			pkg	path	string	true	"-/npm/v1/security/advisories/bulk or -/npm/v1/security/audits/quick"
-// @Success		200	{object}	object	"advisory/audit response — cache-composed or relayed verbatim"
+// @Success		200	{object}	object	"advisory/audit response: cache-composed or relayed verbatim"
 // @Failure		401	{string}	string	"missing/invalid token"
 // @Failure		404	{string}	string	"unknown subpath"
 // @Failure		413	{string}	string	"body too large"

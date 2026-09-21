@@ -1,6 +1,6 @@
-# apt — API flows
+# apt: API flows
 
-## InRelease / Packages — live-proxied metadata, never cached
+## InRelease / Packages: live-proxied metadata, never cached
 
 ```mermaid
 sequenceDiagram
@@ -25,13 +25,13 @@ sequenceDiagram
 ```
 
 `dists/{suite}/{component}/binary-{arch}/Packages[.gz|.xz]` follows the
-identical shape — same `FetchMetadataLive` call, ETag-conditional
+identical shape: same `FetchMetadataLive` call, ETag-conditional
 against upstream on a second request. Neither this nor `InRelease`/
 `Release`/`Release.gpg` ever reach `storage.Store`: `FetchMetadataLive`'s
 own in-memory ETag-revalidation cache only saves bandwidth to upstream,
 it isn't a durable cache the way a pool file's is.
 
-## by-hash / pool — cache-through, immutable once published
+## by-hash / pool: cache-through, immutable once published
 
 ```mermaid
 sequenceDiagram
@@ -61,7 +61,7 @@ sequenceDiagram
 ```
 
 `dists/.../by-hash/{algo}/{hash}` follows this exact same cache-through
-shape — the only difference from a pool file is that `Name`/`Version`
+shape: the only difference from a pool file is that `Name`/`Version`
 stay empty (an index file has no package name), which is what surfaced
 the `CacheKey()` empty-`Name` bug documented in
 [data-model.md](data-model.md).

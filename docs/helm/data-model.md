@@ -1,4 +1,4 @@
-# Helm — data model
+# Helm: data model
 
 Five tables are relevant to Helm, two of them (`oci_upstreams`,
 `registry_hostname_claims`) shared with Docker/OCI and not Helm-specific
@@ -69,14 +69,14 @@ erDiagram
   hostname. `UNIQUE(hostname)` on each stops a collision *within* one
   table; `registry_hostname_claims` is what stops a collision *across*
   them (Postgres can't express a `UNIQUE` constraint spanning two
-  tables). It's a write-path-only ledger — `NewHostRouter`'s per-request
+  tables). It's a write-path-only ledger: `NewHostRouter`'s per-request
   lookup never queries it, only `CreateRegistry`/`CreateUpstream`/their
   `Delete` counterparts touch it, transactionally with the row they're
   claiming or releasing a hostname for. A given hostname is claimed by
-  at most one of `helm_registries` or `oci_upstreams` at a time — the
+  at most one of `helm_registries` or `oci_upstreams` at a time: the
   diagram shows both relationships because either table *can* be the
   claimant, not because one hostname claim links to both simultaneously.
-- `helm_chart_tags` is `enterprise/manifesttag`'s table — it's the
+- `helm_chart_tags` is `enterprise/manifesttag`'s table: it's the
   tag→digest index a virtual registry needs because, unlike a mirror, it
   has no real upstream to defer tag resolution to live. One row per
   `(registry_id, repository, tag)`; re-pushing a tag overwrites it, same
@@ -86,17 +86,17 @@ erDiagram
   `Chart.yaml` (keywords, maintainers, home, icon, dependencies, ...) so
   `GET /index.yaml` can re-embed it without `enterprise/helmchart` tracking
   every possible `Chart.yaml` field.
-- Neither catalog table stores chart bytes — `content_digest` /
+- Neither catalog table stores chart bytes: `content_digest` /
   `digest` are storage keys, not foreign keys to a DB row. The actual
   blob lives in `storage.Store` (local disk, S3, or a tenant's own
   bucket) under a key built from `registry.Artifact{Ecosystem: "helm",
   Name, Path: "blobs/"+digest or "manifests/"+digest, UpstreamID:
   registryID}`. `Name` is what makes classic and OCI storage keys
-  independent for the same chart content — classic scopes by chart name,
-  OCI scopes by repository path — which is why syncing the two catalogs
+  independent for the same chart content: classic scopes by chart name,
+  OCI scopes by repository path. That's why syncing the two catalogs
   (see [flows.md](flows.md)) writes the bytes to *both* keys rather than
   pointing one catalog at the other's.
 - An `oci_upstreams` row's `ecosystem` column (`"docker"` or `"helm"`)
-  is a caching/metering label, not a routing key — `internal/api/
+  is a caching/metering label, not a routing key: `internal/api/
   oci.go`'s handlers are identical either way. It has no Helm-specific
   columns; a mirror only ever proxies OCI wire traffic, never classic.

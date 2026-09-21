@@ -19,7 +19,7 @@ type putBucketRequest struct {
 	ForcePathStyle  bool            `json:"force_path_style,omitempty"`  // AuthModeStatic; required by most self-hosted S3-compatible backends
 	RoleARN         string          `json:"role_arn,omitempty"`          // AuthModeAssumeRole; the tenant's own IAM role, created in their AWS account ahead of time
 	AccessKeyID     string          `json:"access_key_id,omitempty"`     // AuthModeStatic
-	SecretAccessKey string          `json:"secret_access_key,omitempty"` // AuthModeStatic; write-only — never returned, see bucketResponse
+	SecretAccessKey string          `json:"secret_access_key,omitempty"` // AuthModeStatic; write-only, never returned, see bucketResponse
 }
 
 // bucketResponse embeds bucket.Bucket in full — none of its fields are
@@ -31,8 +31,8 @@ type putBucketRequest struct {
 // follow-up call.
 type bucketResponse struct {
 	bucket.Bucket
-	TrustPolicy  string `json:"trust_policy,omitempty"`  // AuthModeAssumeRole only — paste as RoleARN's trust policy
-	BucketPolicy string `json:"bucket_policy,omitempty"` // AuthModeAssumeRole only — paste as the bucket's own bucket policy
+	TrustPolicy  string `json:"trust_policy,omitempty"`  // AuthModeAssumeRole only: paste as RoleARN's trust policy
+	BucketPolicy string `json:"bucket_policy,omitempty"` // AuthModeAssumeRole only: paste as the bucket's own bucket policy
 }
 
 // putBucketHandler upserts the tenant's own S3-compatible bucket.
@@ -42,8 +42,8 @@ type bucketResponse struct {
 // @Summary		Set the tenant's S3-compatible bucket
 // @Description	Requires RoleAdmin on tenant_id. auth_mode "assume_role" (real AWS, cross-account
 // @Description	STS) returns the IAM trust policy and bucket policy documents the tenant pastes
-// @Description	into their own AWS account. auth_mode "static" (any S3-compatible endpoint —
-// @Description	MinIO/RustFS/real AWS — with a long-lived access key) requires this deployment
+// @Description	into their own AWS account. auth_mode "static" (any S3-compatible endpoint,
+// @Description	e.g. MinIO/RustFS/real AWS, with a long-lived access key) requires this deployment
 // @Description	to allow tenant buckets at all (KURRA_TENANT_BUCKETS_REQUIRED, or an operator
 // @Description	assumer role for "assume_role").
 // @Tags			admin
@@ -179,7 +179,7 @@ func toBucketResponse(deps Deps, b bucket.Bucket) bucketResponse {
 // own env/compose config; this only makes them visible in the console
 // too, instead of only in kurra's own startup log line.
 type DefaultStorageInfo struct {
-	Kind     string `json:"kind"` // always "s3" — kurra has no other storage backend
+	Kind     string `json:"kind"` // always "s3": kurra has no other storage backend
 	Bucket   string `json:"bucket,omitempty"`
 	Endpoint string `json:"endpoint,omitempty"` // empty means real AWS, not a custom/rustfs endpoint
 	Region   string `json:"region,omitempty"`
@@ -191,7 +191,7 @@ type DefaultStorageInfo struct {
 // authenticated principal can see, not a tenant resource gated by role.
 //
 // @Summary		Get the deployment's default blob store
-// @Description	No secrets — bucket/endpoint/region only. Every authenticated principal can see this, any role — it's deployment-wide config, not a tenant resource.
+// @Description	No secrets: bucket/endpoint/region only. Every authenticated principal can see this, any role; it's deployment-wide config, not a tenant resource.
 // @Tags			admin
 // @Security		BearerAuth
 // @Success		200	{object}	DefaultStorageInfo
@@ -256,7 +256,7 @@ type bucketTestConnectionResponse struct {
 // @Summary		Test the tenant's configured S3-compatible bucket
 // @Description	Requires RoleReadOnly on tenant_id. Performs a real connectivity check (STS
 // @Description	AssumeRole + a cheap S3 call for auth_mode assume_role; a direct S3 call for
-// @Description	auth_mode static) against the tenant's already-saved bucket config — never
+// @Description	auth_mode static) against the tenant's already-saved bucket config, never
 // @Description	client-supplied values. A connectivity failure is reported as ok:false with a
 // @Description	reason, not an HTTP error status.
 // @Tags			admin

@@ -36,7 +36,7 @@ type Credential struct {
 	UpstreamID string `json:"upstream_id,omitempty"`
 	// Scheme is how Secret gets attached: "bearer" (Authorization: Bearer
 	// <secret>), "basic" (HTTP Basic, Username/secret), or "raw"
-	// (Authorization: <secret>, unprefixed — Cargo's own convention).
+	// (Authorization: <secret>, unprefixed, Cargo's own convention).
 	Scheme    string    `json:"scheme"`
 	Username  string    `json:"username,omitempty"` // basic only; not secret
 	CreatedAt time.Time `json:"created_at"`

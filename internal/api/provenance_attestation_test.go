@@ -166,6 +166,69 @@ func TestLookupArtifactHandler_SLSAProvenance(t *testing.T) {
 	})
 }
 
+// TestAttestationsForDetail_NotAvailableReason locks in notAvailableReason's
+// dispatch: a fixed-upstream ecosystem with a known public registry gets
+// that registry named, an ecosystem without one (a tenant-configured
+// upstream, or anything else not in registryDisplayName) gets the
+// generic-but-honest "this upstream" wording, a self-published ecosystem
+// gets told it isn't proxied at all, and terraform's own sub-case
+// messaging (terraformAttestationStatus's "wrong ecosystem" placeholder,
+// here reached via platform=="" for ecosystem=="terraform" itself) is
+// left untouched by the dispatcher-level override.
+func TestAttestationsForDetail_NotAvailableReason(t *testing.T) {
+	deps := Deps{} // Provenance and TerraformAttestations both nil — every path falls through to "not available"
+
+	tests := []struct {
+		name       string
+		ecosystem  string
+		wantKind   attestationKind
+		wantReason string
+	}{
+		{
+			name:       "npm names its real public registry",
+			ecosystem:  "npm",
+			wantKind:   attestationKindNotAvailable,
+			wantReason: "npm's registry doesn't publish a per-package signature kurra can verify — nothing to check for this proxied artifact.",
+		},
+		{
+			name:       "pypi names its real public registry",
+			ecosystem:  "pypi",
+			wantKind:   attestationKindNotAvailable,
+			wantReason: "PyPI doesn't publish a per-package signature kurra can verify — nothing to check for this proxied artifact.",
+		},
+		{
+			name:       "docker has no single registry to name — tenant-configured upstream",
+			ecosystem:  "docker",
+			wantKind:   attestationKindNotAvailable,
+			wantReason: "This upstream doesn't publish a signature kurra can verify — nothing to check for this proxied artifact.",
+		},
+		{
+			name:       "npm-published isn't proxied at all",
+			ecosystem:  "npm-published",
+			wantKind:   attestationKindNotAvailable,
+			wantReason: "This is a self-published artifact, not proxied from a public registry — signature verification isn't available for it yet.",
+		},
+		{
+			name:       "terraform keeps terraformAttestationStatus's own generic reason, untouched by the ecosystem override",
+			ecosystem:  "terraform",
+			wantKind:   attestationKindNotAvailable,
+			wantReason: notAvailableAttestations.Reason,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := attestationsForDetail(context.Background(), deps, "t1", tt.ecosystem, "some-package", "1.0.0", "path", "sha256hex", "sri", "")
+			if got.Kind != tt.wantKind {
+				t.Fatalf("Kind = %q, want %q", got.Kind, tt.wantKind)
+			}
+			if got.Reason != tt.wantReason {
+				t.Fatalf("Reason = %q, want %q", got.Reason, tt.wantReason)
+			}
+		})
+	}
+}
+
 func TestCandidateDigests(t *testing.T) {
 	t.Run("sha256 first, then sha512-from-sri, in that order", func(t *testing.T) {
 		got := candidateDigests("deadbeef", sriDigest)

@@ -31,21 +31,21 @@ type meResponse struct {
 	Organization meOrganization `json:"organization"`
 
 	// Permissions is this principal's resolved permission set (see
-	// auth.Principal.Permissions), sorted for a stable response — the web
+	// auth.Principal.Permissions), sorted for a stable response. The web
 	// console gates real UI (nav items, action buttons) on membership in
 	// this list instead of the display-only Role name above, so a tenant's
 	// own custom role shows/hides exactly what its actual permission
 	// bundle allows, not just what the five system role *names* would
 	// have. Empty, not omitted, for a principal no resolver ran for
-	// (Permissions == nil on the principal — see its own doc) so the web
+	// (Permissions == nil on the principal, see its own doc) so the web
 	// console can tell "resolved to nothing" from "field missing" the same
 	// way HasPermission does server-side.
 	Permissions []string `json:"permissions"`
 
-	// Login/Name/AvatarURL are display-only, resolved via deps.Profile —
+	// Login/Name/AvatarURL are display-only, resolved via deps.Profile,
 	// see Deps.Profile's doc. Omitted entirely for a principal no
 	// resolver knows (a machine token, or Profile unset), not just
-	// empty strings — the web console treats their absence as "fall
+	// empty strings: the web console treats their absence as "fall
 	// back to initials," not "an account with a blank name."
 	Login     string `json:"login,omitempty"`
 	Name      string `json:"name,omitempty"`
@@ -61,7 +61,7 @@ type meResponse struct {
 // the session auth design.
 //
 // @Summary		Get the caller's own identity
-// @Description	Works for any authenticated principal, any role — a bearer token or a
+// @Description	Works for any authenticated principal, any role: a bearer token or a
 // @Description	session cookie alike. Resolves tenant/organization display name and slug
 // @Description	so the web console doesn't need a second call just to render its own nav.
 // @Tags			admin

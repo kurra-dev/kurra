@@ -1,4 +1,3 @@
-import { Check, X } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 
 import { useAuth } from "@/lib/auth";
@@ -8,10 +7,10 @@ import { useUpstreams } from "@/lib/queries/upstreams";
 import { useTokens } from "@/lib/queries/tokens";
 import { useEntitlements } from "@/lib/queries/org";
 import { useOrgTenants } from "@/lib/queries/org-tenants";
-import { FEATURE_CATALOG } from "@/lib/entitlements";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EntitlementsFeatureTable } from "@/components/entitlements-feature-table";
 import {
   Table,
   TableHeader,
@@ -130,50 +129,7 @@ export function Usage() {
         </CardDescription>
         {entitlements.isLoading && <Skeleton className="h-48 w-full" />}
         {entitlements.data && (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Feature</TableHead>
-                <TableHead>Included</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {FEATURE_CATALOG.map((feature) => {
-                const enabled = Boolean(entitlements.data[feature.key]);
-                return (
-                  <TableRow key={feature.key}>
-                    <TableCell>
-                      <div className="font-medium text-text">
-                        {feature.label}
-                      </div>
-                      <div className="text-xs text-text-muted">
-                        {feature.description}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {enabled ? (
-                        <span
-                          className="inline-flex items-center gap-1.5 text-sm font-medium text-success"
-                          aria-label={`${feature.label}: included`}
-                        >
-                          <Check className="h-4 w-4" aria-hidden="true" />
-                          Included
-                        </span>
-                      ) : (
-                        <span
-                          className="inline-flex items-center gap-1.5 text-sm text-text-muted"
-                          aria-label={`${feature.label}: not included`}
-                        >
-                          <X className="h-4 w-4" aria-hidden="true" />
-                          Not included
-                        </span>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+          <EntitlementsFeatureTable entitlements={entitlements.data} />
         )}
       </Card>
 

@@ -1,6 +1,6 @@
-# Maven — data model
+# Maven: data model
 
-No Maven-specific table — same shape as [npm](../npm/data-model.md): the
+No Maven-specific table. Same shape as [npm](../npm/data-model.md): the
 only per-tenant state is a generic outbound-credential row keyed by
 tenant + `ecosystem:"maven"`.
 
@@ -22,6 +22,6 @@ erDiagram
 
 Cached bytes live in `storage.Store`, keyed by
 `registry.Artifact{Ecosystem:"maven", Name:<groupId:artifactId>,
-Version:<version>, Path:<full Maven-2-layout path>}.CacheKey()` — `Path`
+Version:<version>, Path:<full Maven-2-layout path>}.CacheKey()`: `Path`
 is the full repo-relative path, not just a filename, since that's already
 what `Fetch` needs to request upstream verbatim.

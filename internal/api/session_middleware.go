@@ -13,7 +13,7 @@ import (
 // is configured — see Deps.Sessions's doc.
 //
 // @Summary		Log out
-// @Description	Revokes the caller's browser session and clears its cookie. Idempotent —
+// @Description	Revokes the caller's browser session and clears its cookie. Idempotent:
 // @Description	an absent or already-invalid session is a no-op success, not an error.
 // @Tags			auth
 // @Success		204	"logged out"

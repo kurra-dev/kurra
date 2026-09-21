@@ -207,7 +207,7 @@ export function PyPIFilesTable({
                 {row.parsed.type}
               </span>
             </TableCell>
-            <TableCell className="whitespace-nowrap font-mono text-xs">{row.parsed.tag || "—"}</TableCell>
+            <TableCell className="whitespace-nowrap font-mono text-xs">{row.parsed.tag || "–"}</TableCell>
             <TableCell className="whitespace-nowrap">{formatBytes(row.size_bytes)}</TableCell>
             <TableCell>
               <Sha256Cell query={details[i] ?? { isLoading: true }} />

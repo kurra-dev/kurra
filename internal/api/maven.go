@@ -57,8 +57,8 @@ func mavenParsePath(path string) (name, version string, ok bool) {
 // @Summary		Maven 2 repository protocol
 // @Description	path captures the whole remaining Maven 2 layout path
 // @Description	(groupPath/artifactId/version/filename). maven-metadata.xml (and its
-// @Description	checksums) are live-proxied, mutable; everything else — a specific
-// @Description	version's jar/pom/checksum — is cache-through, immutable once published.
+// @Description	checksums) are live-proxied, mutable; everything else (a specific
+// @Description	version's jar/pom/checksum) is cache-through, immutable once published.
 // @Tags			maven
 // @Security		BasicAuth
 // @Param			path	path	string	true	"Maven 2 repository layout path"

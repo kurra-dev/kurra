@@ -1,12 +1,12 @@
-# GitHub login — API reference
+# GitHub login: API reference
 
 The `/oauth/github/*` routes are only registered at all when the
-feature is configured — see [README.md](README.md#4-configure-kurra).
+feature is configured. See [README.md](README.md#4-configure-kurra).
 None of them exist (plain 404) on an unconfigured deployment; there's no
 way to probe whether GitHub login is available without a successful
 `KURRA_GITHUB_*` setup. `POST /oauth/logout` is registered independently
 whenever a session store is configured at all (`deps.Sessions != nil`),
-regardless of GitHub login specifically — see [auth.md](auth.md).
+regardless of GitHub login specifically. See [auth.md](auth.md).
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
@@ -15,13 +15,13 @@ regardless of GitHub login specifically — see [auth.md](auth.md).
 | `GET` | `/oauth/github/onboarding` | onboarding `token` query param | Read-only: decodes the token without consuming it, for the "create your organization" screen to render who's signing in. |
 | `POST` | `/oauth/github/onboarding` | onboarding `token` in body | Consumes the token, creates a new Organization + Tenant (+ User + Identity, unless the token already carries an existing user), and signs in. |
 | `GET` | `/oauth/github/select-organization` | select-organization `token` query param | Read-only: decodes the token and lists every organization the identity currently has live membership in. |
-| `POST` | `/oauth/github/select-organization` | select-organization `token` in body | Consumes the token and signs into a tenant within the chosen `organization_id` — membership is re-verified server-side, never trusted from the request. |
+| `POST` | `/oauth/github/select-organization` | select-organization `token` in body | Consumes the token and signs into a tenant within the chosen `organization_id`: membership is re-verified server-side, never trusted from the request. |
 | `POST` | `/oauth/github/select-organization/new-organization` | select-organization `token` in body | Consumes the select-organization token and mints a fresh onboarding token (carrying the caller's existing user id), for the picker's "+ Create a new organization" action. |
 | `POST` | `/oauth/logout` | `kurra_session` cookie + `X-Kurra-Session` header | Revokes the current session and clears the cookie. |
 
-## `GET /oauth/github/callback` — success
+## `GET /oauth/github/callback`: success
 
-Signs the browser in and redirects — there is no JSON response and no
+Signs the browser in and redirects: there is no JSON response and no
 content negotiation on this route; it's only ever hit by a browser
 mid-redirect, never a programmatic client (contrast
 `internal/api/terraform_oauth.go`'s login, which does have to serve a
@@ -30,11 +30,11 @@ non-browser caller):
 | Outcome | Response |
 |---|---|
 | Returning identity, one organization; or a brand-new identity matched by a pending invite; or a brand-new identity under fixed-tenant mode | `302` to the validated `next` cookie if one was set, else `/dashboard/`. `Set-Cookie: kurra_session=...` (`Secure`, `HttpOnly`, `SameSite=Lax`). |
-| Brand-new identity, self-signup mode, no invite | `302` to `/dashboard/onboarding?token=<signed onboarding token>` — no session yet. |
-| Returning identity with live membership in more than one organization | `302` to `/dashboard/select-organization?token=<signed select-organization token>` — no session yet. |
+| Brand-new identity, self-signup mode, no invite | `302` to `/dashboard/onboarding?token=<signed onboarding token>`, no session yet. |
+| Returning identity with live membership in more than one organization | `302` to `/dashboard/select-organization?token=<signed select-organization token>`, no session yet. |
 
-A token that was minted the old way — a long-lived `cg_...` API token
-handed back once on login — is **not** produced by this flow. Minting
+A token that was minted the old way (a long-lived `cg_...` API token
+handed back once on login) is **not** produced by this flow. Minting
 one is a separate, in-app action from the web console's Tokens screen
 (`POST /api/v1/tenants/{tenantID}/tokens`) once signed in.
 
@@ -57,7 +57,7 @@ already-signed-in identity adding an *additional* organization (via
 `POST /api/v1/me/organizations/onboarding-token`), rather than a
 brand-new GitHub identity.
 
-**`POST`** — body:
+**`POST`**, body:
 
 ```json
 { "token": "...", "org_name": "Acme Inc", "tenant_name": "Production" }
@@ -67,8 +67,8 @@ brand-new GitHub identity.
 |---|---|
 | `200` `{"ok": true}` | Success. `Set-Cookie: kurra_session=...`. |
 | `400` | Malformed request body. |
-| `422` `validation_error` | `org_name`/`tenant_name` empty, or `token` invalid/expired/already-used — each as a `FieldError` on the relevant field. |
-| `500` `internal_error` | Organization/tenant/user creation or session creation failed after a valid token was consumed — the token is spent either way; see [flows.md](flows.md#failure-partway-through). |
+| `422` `validation_error` | `org_name`/`tenant_name` empty, or `token` invalid/expired/already-used: each as a `FieldError` on the relevant field. |
+| `500` `internal_error` | Organization/tenant/user creation or session creation failed after a valid token was consumed: the token is spent either way; see [flows.md](flows.md#failure-partway-through). |
 
 ## `GET`/`POST /oauth/github/select-organization`
 
@@ -87,10 +87,10 @@ brand-new GitHub identity.
 ```
 
 Queried live against current membership on every call, not read from
-the token — membership can change between the original callback and
+the token: membership can change between the original callback and
 this screen loading.
 
-**`POST`** — body:
+**`POST`**, body:
 
 ```json
 { "token": "...", "organization_id": "org_1" }
@@ -100,14 +100,14 @@ this screen loading.
 |---|---|
 | `200` `{"ok": true}` | Success. `Set-Cookie: kurra_session=...`. |
 | `400` | Malformed request body. |
-| `404` `not_found` | The identity has no live membership in `organization_id` — re-verified server-side regardless of what the token or request claims. |
+| `404` `not_found` | The identity has no live membership in `organization_id`: re-verified server-side regardless of what the token or request claims. |
 | `422` `validation_error` | `token` invalid/expired/already-used. |
 | `500` `internal_error` | Listing tenants or creating the session failed. |
 
 ## `POST /oauth/github/select-organization/new-organization`
 
-Body: `{ "token": "..." }`. Success: `200 {"onboarding_token": "..."}`
-— hand this straight to `GET`/`POST /oauth/github/onboarding` as if it
+Body: `{ "token": "..." }`. Success: `200 {"onboarding_token": "..."}`:
+hand this straight to `GET`/`POST /oauth/github/onboarding` as if it
 were the token from a brand-new signup. `422 validation_error` if the
 select-organization token is invalid/expired/already-used.
 
@@ -120,23 +120,23 @@ read by a human mid-login in a browser, not parsed by a client:
 | Status | When |
 |---|---|
 | `400` | Missing/mismatched `state` cookie; GitHub returned `?error=...` (the user denied authorization, or GitHub itself rejected the request); the code exchange failed (invalid/expired code, or GitHub returned an OAuth error). |
-| `403` | A brand-new GitHub identity, no pending invite, and neither `KURRA_GITHUB_DEFAULT_TENANT_ID` nor `KURRA_GITHUB_ALLOW_SIGNUP` configured — self-signup is disabled and there's nowhere for this account to land. |
-| `502` | The GitHub API call itself failed (network error, non-`200` from `api.github.com`) — distinct from `400` since this is kurra→GitHub failing, not the browser→kurra request being malformed. |
-| `500` | A generic branded HTML error page (`writeInternalErrorPage`) — provisioning or session creation failed after a valid identity was already resolved. The real error is only logged server-side, never shown to the browser. |
+| `403` | A brand-new GitHub identity, no pending invite, and neither `KURRA_GITHUB_DEFAULT_TENANT_ID` nor `KURRA_GITHUB_ALLOW_SIGNUP` configured: self-signup is disabled and there's nowhere for this account to land. |
+| `502` | The GitHub API call itself failed (network error, non-`200` from `api.github.com`): distinct from `400` since this is kurra→GitHub failing, not the browser→kurra request being malformed. |
+| `500` | A generic branded HTML error page (`writeInternalErrorPage`): provisioning or session creation failed after a valid identity was already resolved. The real error is only logged server-side, never shown to the browser. |
 
 ## `POST /oauth/logout`
 
 Requires the `X-Kurra-Session` header (any non-empty value) on top of
-the `kurra_session` cookie — the same CSRF requirement every
+the `kurra_session` cookie: the same CSRF requirement every
 state-changing session-authenticated request has, see
 [auth.md](auth.md). Revokes the session server-side (best-effort,
-idempotent — an already-gone session is exactly what a successful
+idempotent: an already-gone session is exactly what a successful
 logout leaves behind anyway) and clears the cookie. Always `204 No
 Content` on success; `403` if the header is missing.
 
 ## Revoking access this flow granted
 
-There's no dedicated "revoke this GitHub login" route — revoke whatever
+There's no dedicated "revoke this GitHub login" route; revoke whatever
 the login actually created:
 
 - **The current session**: `POST /oauth/logout` above, or from another
@@ -148,11 +148,11 @@ the login actually created:
   /api/v1/tenants/{tenantID}/users/{userID}/sessions`.
 - **A `cg_...` API token** minted separately from the Tokens screen
   after signing in: the ordinary token-management route, `DELETE
-  /api/v1/tenants/{tenantID}/tokens/{tokenID}` — unaffected by
+  /api/v1/tenants/{tenantID}/tokens/{tokenID}`, unaffected by
   revoking a session, since a token and a session are independent
   credentials once issued.
 
 Revoking a session or token never deletes the underlying
-`github_identities` row — the next GitHub login from the same account
+`github_identities` row: the next GitHub login from the same account
 is treated as a *returning* login (a fresh session, no reprovisioning),
 not a brand-new one. See [data-model.md](data-model.md).

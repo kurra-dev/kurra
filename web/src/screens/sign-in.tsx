@@ -68,7 +68,7 @@ export function SignIn({ next }: SignInProps) {
           <div className="mt-[88px] max-w-[460px]">
             <p className="text-[15px] leading-[1.75] text-primary-foreground/75">
               A caching gateway for the package registries your builds
-              already depend on — cached, scanned, and policy-checked
+              already depend on: cached, scanned, and policy-checked
               before anything reaches a build.
             </p>
             <div className="mt-[22px] flex flex-wrap gap-[7px]">
@@ -106,7 +106,7 @@ export function SignIn({ next }: SignInProps) {
             Continue with GitHub
           </Button>
           <p className="mt-[18px] text-[11px] leading-[1.55] text-text-muted">
-            GitHub OAuth only — there&apos;s no email/password form, and no
+            GitHub OAuth only: there&apos;s no email/password form, and no
             SSO option is shown here, since kurra can&apos;t yet tell which
             org you belong to before you authenticate. If your org has
             SAML/OIDC configured, GitHub sign-in still gets you in; your

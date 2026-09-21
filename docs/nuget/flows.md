@@ -1,4 +1,4 @@
-# NuGet — API flows
+# NuGet: API flows
 
 ```mermaid
 sequenceDiagram

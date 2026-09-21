@@ -1,7 +1,7 @@
 {
     "swagger": "2.0",
     "info": {
-        "description": "HTTP Basic; the token goes in the password field, no username required.\nWhat pip/Maven send — see internal/api/auth_middleware.go.",
+        "description": "HTTP Basic; the token goes in the password field, no username required.\nWhat pip/Maven send. See internal/api/auth_middleware.go.",
         "title": "kurra API",
         "contact": {},
         "version": "1.0"
@@ -10,7 +10,7 @@
     "paths": {
         "/.well-known/terraform.json": {
             "get": {
-                "description": "https://developer.hashicorp.com/terraform/internals/remote-service-discovery.\nUnauthenticated by design — it's how the CLI learns where to send\ncredentials in the first place.",
+                "description": "https://developer.hashicorp.com/terraform/internals/remote-service-discovery.\nUnauthenticated by design: it's how the CLI learns where to send\ncredentials in the first place.",
                 "tags": [
                     "terraform"
                 ],
@@ -32,7 +32,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Works for any authenticated principal, any role — a bearer token or a\nsession cookie alike. Resolves tenant/organization display name and slug\nso the web console doesn't need a second call just to render its own nav.",
+                "description": "Works for any authenticated principal, any role: a bearer token or a\nsession cookie alike. Resolves tenant/organization display name and slug\nso the web console doesn't need a second call just to render its own nav.",
                 "tags": [
                     "admin"
                 ],
@@ -60,7 +60,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Mints a fresh onboarding token carrying the caller's own user_id, for the\nweb console's org switcher to redirect through the ordinary onboarding\nscreen — the same \"+ Create a new organization\" flow already reachable\nfrom Select organization at sign-in time.",
+                "description": "Mints a fresh onboarding token carrying the caller's own user_id, for the\nweb console's org switcher to redirect through the ordinary onboarding\nscreen: the same \"+ Create a new organization\" flow already reachable\nfrom Select organization at sign-in time.",
                 "tags": [
                     "admin"
                 ],
@@ -152,7 +152,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Available to any authenticated principal, any role. 403s for the\ncaller's own current session — use the ordinary sign-out flow for that.",
+                "description": "Available to any authenticated principal, any role. 403s for the\ncaller's own current session. Use the ordinary sign-out flow for that.",
                 "tags": [
                     "admin"
                 ],
@@ -198,7 +198,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Available to any authenticated principal, any role — never any other\nuser's tokens, regardless of what the caller's role would otherwise let\nthem see via GET /tenants/{tenant_id}/tokens.",
+                "description": "Available to any authenticated principal, any role: never any other\nuser's tokens, regardless of what the caller's role would otherwise let\nthem see via GET /tenants/{tenant_id}/tokens.",
                 "tags": [
                     "admin"
                 ],
@@ -232,7 +232,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Available to any authenticated principal, any role — always attributed\nto the caller and scoped to their own current role, matching the\nreal CreateToken signature. See createTokenHandler for the tenant-wide,\nadmin-only equivalent.",
+                "description": "Available to any authenticated principal, any role: always attributed\nto the caller and scoped to their own current role, matching the\nreal CreateToken signature. See createTokenHandler for the tenant-wide,\nadmin-only equivalent.",
                 "tags": [
                     "admin"
                 ],
@@ -283,7 +283,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Available to any authenticated principal, any role — 404s for a\ntoken_id that isn't one of the caller's own.",
+                "description": "Available to any authenticated principal, any role: 404s for a\ntoken_id that isn't one of the caller's own.",
                 "tags": [
                     "admin"
                 ],
@@ -323,7 +323,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns organizations the caller has a membership in, via any of their\ntenant memberships. No permission gate — available to any authenticated\nprincipal. An unattributed bearer token (e.g. the bootstrap admin token,\nwhich has no UserID) has no membership set to enumerate — it gets back\njust its own organization instead of an empty list.",
+                "description": "Returns organizations the caller has a membership in, via any of their\ntenant memberships. No permission gate: available to any authenticated\nprincipal. An unattributed bearer token (e.g. the bootstrap admin token,\nwhich has no UserID) has no membership set to enumerate; it gets back\njust its own organization instead of an empty list.",
                 "tags": [
                     "admin"
                 ],
@@ -636,7 +636,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires OrgRoleOwner on org_id (licensed) or org membership (OSS default), plus billing:read. An organization with no subscription at all reports plan_id \"\" — the console's own synthetic Free tier.",
+                "description": "Requires OrgRoleOwner on org_id (licensed) or org membership (OSS default), plus billing:read. An organization with no subscription at all reports plan_id \"\": the console's own synthetic Free tier.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -699,6 +699,51 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/internal_api.entitlementsResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/members": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleReadOnly on org_id. One entry per distinct email across every\ntenant in the organization, each carrying the tenants/roles they already hold.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List an organization's members",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.OrgMember"
+                                    }
+                                }
+                            }
                         }
                     },
                     "500": {
@@ -862,7 +907,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on org_id and FeatureOSVProactiveSync. Stops the hourly delta-sync coordinator from fanning out further work for this ecosystem — already-ingested osv_vulnerabilities/osv_affected_packages rows are left in place, not purged.",
+                "description": "Requires RoleAdmin on org_id and FeatureOSVProactiveSync. Stops the hourly delta-sync coordinator from fanning out further work for this ecosystem; already-ingested osv_vulnerabilities/osv_affected_packages rows are left in place, not purged.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -910,7 +955,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on org_id and FeatureOSVProactiveSync. ecosystem is OSV's own directory name (e.g. \"npm\", \"PyPI\"), not kurra's adapter name. Idempotent: enabling an already-enabled ecosystem is a no-op, it does not re-trigger bootstrap. Enqueues a one-time full-archive bootstrap (BootstrapArgs) — the hourly delta-sync coordinator picks this ecosystem up automatically from then on.",
+                "description": "Requires RoleAdmin on org_id and FeatureOSVProactiveSync. ecosystem is OSV's own directory name (e.g. \"npm\", \"PyPI\"), not kurra's adapter name. Idempotent: enabling an already-enabled ecosystem is a no-op, it does not re-trigger bootstrap. Enqueues a one-time full-archive bootstrap (BootstrapArgs); the hourly delta-sync coordinator picks this ecosystem up automatically from then on.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -934,10 +979,10 @@
                 ],
                 "responses": {
                     "202": {
-                        "description": "no body — bootstrap enqueued"
+                        "description": "no body: bootstrap enqueued"
                     },
                     "204": {
-                        "description": "no body — already enabled"
+                        "description": "no body: already enabled"
                     },
                     "400": {
                         "description": "bad_request: ecosystem has no kurra adapter",
@@ -1096,7 +1141,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on org_id. The client secret is write-only — never\nechoed back, here or by GET; the response is metadata only.",
+                "description": "Requires RoleAdmin on org_id. The client secret is write-only: never\nechoed back, here or by GET; the response is metadata only.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -1319,7 +1364,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns every tenant of org_id (any organization, not only the caller's\ncurrent one) where the caller's own email has an account — the set they\ncan re-scope their session into via POST /tenants/{tenant_id}/sessions.",
+                "description": "Returns every tenant of org_id (any organization, not only the caller's\ncurrent one) where the caller's own email has an account, the set they\ncan re-scope their session into via POST /tenants/{tenant_id}/sessions.",
                 "tags": [
                     "admin"
                 ],
@@ -1494,6 +1539,77 @@
                 }
             }
         },
+        "/api/v1/organizations/{org_id}/tenants/{tenant_id}/members": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on org_id. Creates the tenant_id-scoped User row for\nemail if none exists yet (a User row is always tenant-scoped: see\ntenancy.Store's doc), then upserts their membership at role.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Grant an org member access to a tenant",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Email + role",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.grantOrgTenantMemberRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Membership"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: tenant_id not found, or belongs to a different organization",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: missing email, or bad role",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/permissions": {
             "get": {
                 "security": [
@@ -1537,7 +1653,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "No secrets — bucket/endpoint/region only. Every authenticated principal can see this, any role — it's deployment-wide config, not a tenant resource.",
+                "description": "No secrets: bucket/endpoint/region only. Every authenticated principal can see this, any role; it's deployment-wide config, not a tenant resource.",
                 "tags": [
                     "admin"
                 ],
@@ -1833,7 +1949,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. One row per (ecosystem, name), not per version — see version_count. Cursor-paginated.",
+                "description": "Requires RoleReadOnly on tenant_id. One row per (ecosystem, name), not per version. See version_count. Cursor-paginated.",
                 "tags": [
                     "admin"
                 ],
@@ -2037,7 +2153,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. Same ecosystem/name/version/path query convention as .../artifacts/lookup — see that handler's doc. status \"not_available\" (still 200, see artifactDownloadResponse's doc) means this tenant's resolved storage backend can't mint a presigned URL — no S3-compatible bucket configured, or the blob has since been evicted from storage.",
+                "description": "Requires RoleReadOnly on tenant_id. Same ecosystem/name/version/path query convention as .../artifacts/lookup. See that handler's doc. status \"not_available\" (still 200, see artifactDownloadResponse's doc) means this tenant's resolved storage backend can't mint a presigned URL: no S3-compatible bucket configured, or the blob has since been evicted from storage.",
                 "tags": [
                     "admin"
                 ],
@@ -2066,7 +2182,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Version — omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)",
+                        "description": "Version: omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)",
                         "name": "version",
                         "in": "query"
                     },
@@ -2157,7 +2273,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. decision is \"block\" (denylist — permanent deny), \"quarantine\" (isolate — deny pending review), or \"allow\" (explicitly allow, overriding any automated quarantine); re-setting an existing override replaces it.",
+                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. decision is \"block\" (denylist: permanent deny), \"quarantine\" (isolate: deny pending review), or \"allow\" (explicitly allow, overriding any automated quarantine); re-setting an existing override replaces it.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -2214,7 +2330,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. ecosystem/name/version are query parameters — see lookupArtifactHandler's identical reasoning in the kurra repo for why (names/paths can contain \"/\"). version omitted clears the whole-name override, not any version-specific one underneath it.",
+                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. ecosystem/name/version are query parameters: see lookupArtifactHandler's identical reasoning in the kurra repo for why (names/paths can contain \"/\"). version omitted clears the whole-name override, not any version-specific one underneath it.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -2244,7 +2360,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Version — omitted clears the whole-name override",
+                        "description": "Version: omitted clears the whole-name override",
                         "name": "version",
                         "in": "query"
                     }
@@ -2275,7 +2391,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. ecosystem/name/version/path are query parameters, not path segments — an artifact's name/path can itself contain \"/\" (scoped npm names, Maven groupId:artifactId, arbitrary upstream paths), which a URL-encoded path segment can't carry reliably through net/http's router. See enterprise/upstreamaccess/routes.go's identical reasoning for CIDR. version is optional — empty for npm/PyPI (whose version already lives in the Path filename) and docker/helm (no version concept at all, only a manifest/blob digest in Path) — see registry.Artifact.Version's doc; path is the one field guaranteed non-empty for every ecosystem, so it's required instead.",
+                "description": "Requires RoleReadOnly on tenant_id. ecosystem/name/version/path are query parameters, not path segments: an artifact's name/path can itself contain \"/\" (scoped npm names, Maven groupId:artifactId, arbitrary upstream paths), which a URL-encoded path segment can't carry reliably through net/http's router. See enterprise/upstreamaccess/routes.go's identical reasoning for CIDR. version is optional: empty for npm/PyPI (whose version already lives in the Path filename) and docker/helm (no version concept at all, only a manifest/blob digest in Path). See registry.Artifact.Version's doc; path is the one field guaranteed non-empty for every ecosystem, so it's required instead.",
                 "tags": [
                     "admin"
                 ],
@@ -2304,7 +2420,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Version — omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)",
+                        "description": "Version: omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)",
                         "name": "version",
                         "in": "query"
                     },
@@ -2490,7 +2606,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's version selector — most-recently-cached first. Cursor-paginated. Accepts the same platform/path/sha/size/downloads/cached/accessed qualifiers as the package list endpoint (see its packageQueryFilter), narrowing which of this one package's versions come back.",
+                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's version selector: most-recently-cached first. Cursor-paginated. Accepts the same platform/path/sha/size/downloads/cached/accessed qualifiers as the package list endpoint (see its packageQueryFilter), narrowing which of this one package's versions come back.",
                 "tags": [
                     "admin"
                 ],
@@ -2611,7 +2727,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. auth_mode \"assume_role\" (real AWS, cross-account\nSTS) returns the IAM trust policy and bucket policy documents the tenant pastes\ninto their own AWS account. auth_mode \"static\" (any S3-compatible endpoint —\nMinIO/RustFS/real AWS — with a long-lived access key) requires this deployment\nto allow tenant buckets at all (KURRA_TENANT_BUCKETS_REQUIRED, or an operator\nassumer role for \"assume_role\").",
+                "description": "Requires RoleAdmin on tenant_id. auth_mode \"assume_role\" (real AWS, cross-account\nSTS) returns the IAM trust policy and bucket policy documents the tenant pastes\ninto their own AWS account. auth_mode \"static\" (any S3-compatible endpoint,\ne.g. MinIO/RustFS/real AWS, with a long-lived access key) requires this deployment\nto allow tenant buckets at all (KURRA_TENANT_BUCKETS_REQUIRED, or an operator\nassumer role for \"assume_role\").",
                 "tags": [
                     "admin"
                 ],
@@ -2707,7 +2823,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. Performs a real connectivity check (STS\nAssumeRole + a cheap S3 call for auth_mode assume_role; a direct S3 call for\nauth_mode static) against the tenant's already-saved bucket config — never\nclient-supplied values. A connectivity failure is reported as ok:false with a\nreason, not an HTTP error status.",
+                "description": "Requires RoleReadOnly on tenant_id. Performs a real connectivity check (STS\nAssumeRole + a cheap S3 call for auth_mode assume_role; a direct S3 call for\nauth_mode static) against the tenant's already-saved bucket config, never\nclient-supplied values. A connectivity failure is reported as ok:false with a\nreason, not an HTTP error status.",
                 "tags": [
                     "admin"
                 ],
@@ -2814,7 +2930,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. The secret is write-only — never echoed\nback, here or by GET; the response is metadata only.",
+                "description": "Requires RoleAdmin on tenant_id. The secret is write-only: never echoed\nback, here or by GET; the response is metadata only.",
                 "tags": [
                     "admin"
                 ],
@@ -2919,7 +3035,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry licensed for the organization. Multipart form: \"module\" (the module path, unescaped — e.g. \"example.com/acme/foo\"), \"version\" (e.g. \"v1.0.0\"), \"zip\" (the module source zip, matching golang.org/x/mod/zip's own \"\u003cmodule\u003e@\u003cversion\u003e/\" layout requirement).",
+                "description": "Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry licensed for the organization. Multipart form: \"module\" (the module path, unescaped, e.g. \"example.com/acme/foo\"), \"version\" (e.g. \"v1.0.0\"), \"zip\" (the module source zip, matching golang.org/x/mod/zip's own \"\u003cmodule\u003e@\u003cversion\u003e/\" layout requirement).",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -3311,7 +3427,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. Live (unconsumed) invites only — an\naccepted invite stops appearing here once internal/githubauth's provision()\nconsumes it.",
+                "description": "Requires RoleReadOnly on tenant_id. Live (unconsumed) invites only; an\naccepted invite stops appearing here once internal/githubauth's provision()\nconsumes it.",
                 "tags": [
                     "admin"
                 ],
@@ -3349,7 +3465,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. Pre-authorizes github_login (case-insensitive)\nfor this tenant under role — internal/githubauth's provision() consumes it on\nthat login's first \"Sign in with GitHub\", instead of the ordinary onboarding/\nsignup-disabled paths. Expires after tenancy.DefaultInviteExpiry if never accepted.",
+                "description": "Requires RoleAdmin on tenant_id. Pre-authorizes github_login (case-insensitive)\nfor this tenant under role; internal/githubauth's provision() consumes it on\nthat login's first \"Sign in with GitHub\", instead of the ordinary onboarding/\nsignup-disabled paths. Expires after tenancy.DefaultInviteExpiry if never accepted.",
                 "tags": [
                     "admin"
                 ],
@@ -3460,7 +3576,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry licensed for the organization — mvn deploy's own wire protocol has no delete, so this is the only way to remove a published version.",
+                "description": "Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry licensed for the organization: mvn deploy's own wire protocol has no delete, so this is the only way to remove a published version.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -3528,7 +3644,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's Chart metadata card — chart/app version, description, dependencies, and maintainers, extracted from the chart config blob's own JSON body, transparently recorded the first time kurra downloaded that config blob from upstream (internal/api/oci_helm_chart_metadata.go). found is false (not 404) for a config digest kurra has never downloaded, downloaded before this recorded it, or that isn't a Helm chart config at all.",
+                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's Chart metadata card: chart/app version, description, dependencies, and maintainers, extracted from the chart config blob's own JSON body, transparently recorded the first time kurra downloaded that config blob from upstream (internal/api/oci_helm_chart_metadata.go). found is false (not 404) for a config digest kurra has never downloaded, downloaded before this recorded it, or that isn't a Helm chart config at all.",
                 "tags": [
                     "admin"
                 ],
@@ -3600,7 +3716,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's Layers panel — the per-layer \"created by\" command extracted from the image config blob's own \"history\" array, transparently recorded the first time kurra downloaded that config blob from upstream (internal/api/oci_image_history.go). Empty (not 404) for a config digest kurra has never downloaded, or downloaded before this recorded it.",
+                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's Layers panel: the per-layer \"created by\" command extracted from the image config blob's own \"history\" array, transparently recorded the first time kurra downloaded that config blob from upstream (internal/api/oci_image_history.go). Empty (not 404) for a config digest kurra has never downloaded, or downloaded before this recorded it.",
                 "tags": [
                     "admin"
                 ],
@@ -3672,7 +3788,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's Layers panel — the config/layer/child-manifest breakdown of one manifest digest, recorded the last time kurra actually saw that manifest's bytes (a tag-addressed pull, a digest-addressed pull, or a push). Empty (not 404) for a digest kurra has never seen.",
+                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's Layers panel: the config/layer/child-manifest breakdown of one manifest digest, recorded the last time kurra actually saw that manifest's bytes (a tag-addressed pull, a digest-addressed pull, or a push). Empty (not 404) for a digest kurra has never seen.",
                 "tags": [
                     "admin"
                 ],
@@ -3744,7 +3860,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's Version selector for a docker/helm repo — the tag a user actually pulled, not the raw manifest/blob digests internal/api/artifacts.go's /artifacts/versions returns for every other ecosystem. Most-recently-resolved first. Empty (not 404) for a repo that's only ever been pulled by explicit digest, or for any non-OCI ecosystem.",
+                "description": "Requires RoleReadOnly on tenant_id. Backs a package detail page's Version selector for a docker/helm repo: the tag a user actually pulled, not the raw manifest/blob digests internal/api/artifacts.go's /artifacts/versions returns for every other ecosystem. Most-recently-resolved first. Empty (not 404) for a repo that's only ever been pulled by explicit digest, or for any non-OCI ecosystem.",
                 "tags": [
                     "admin"
                 ],
@@ -3824,7 +3940,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry licensed for the organization — twine upload's own wire protocol has no delete, so this is the only way to remove an uploaded release.",
+                "description": "Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry licensed for the organization: twine upload's own wire protocol has no delete, so this is the only way to remove an uploaded release.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -3929,7 +4045,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires roles:write and a FeatureCustomRoles license (decision 2 — a stronger\ngate than most enterprise features get: an unlicensed tenant creating a working\ncustom role would otherwise be a real bypass, not just inert configuration).",
+                "description": "Requires roles:write and a FeatureCustomRoles license (decision 2, a stronger\ngate than most enterprise features get: an unlicensed tenant creating a working\ncustom role would otherwise be a real bypass, not just inert configuration).",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -4049,7 +4165,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Full replace, not a merge — permissions omitted from the body are removed.\nRequires roles:write and a FeatureCustomRoles license. role_id must be one of\ntenant_id's own custom roles — a system role's own copy can never be edited,\nat any license tier (decision 12).",
+                "description": "Full replace, not a merge: permissions omitted from the body are removed.\nRequires roles:write and a FeatureCustomRoles license. role_id must be one of\ntenant_id's own custom roles; a system role's own copy can never be edited,\nat any license tier (decision 12).",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -4131,7 +4247,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires roles:write and a FeatureCustomRoles license. Refused (409) for a\nsystem role (immutable, decision 12) or a custom role still assigned to a\nmembership or token (decision 8 — the role_id FK stays RESTRICT).",
+                "description": "Requires roles:write and a FeatureCustomRoles license. Refused (409) for a\nsystem role (immutable, decision 12) or a custom role still assigned to a\nmembership or token (decision 8, the role_id FK stays RESTRICT).",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -4191,7 +4307,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. digest is a manifest digest (docker/helm only, per the SBOM design v1 scope) — the same value returned in the package detail page's manifest lookup. status \"not_available\" (a 200, not a 404 — same convention as artifactDownloadResponse in the kurra repo) means generation was never triggered for this artifact at all.",
+                "description": "Requires RoleReadOnly on tenant_id. digest is a manifest digest (docker/helm only, per the SBOM design v1 scope), the same value returned in the package detail page's manifest lookup. status \"not_available\" (a 200, not a 404; same convention as artifactDownloadResponse in the kurra repo) means generation was never triggered for this artifact at all.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -4207,7 +4323,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Ecosystem — docker or helm",
+                        "description": "Ecosystem: docker or helm",
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
@@ -4256,7 +4372,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. Same query convention as GET /sbom. status \"not_available\" covers both \"not ready yet\" and \"no presignable storage backend configured\" — see downloadResponse's doc.",
+                "description": "Requires RoleReadOnly on tenant_id. Same query convention as GET /sbom. status \"not_available\" covers both \"not ready yet\" and \"no presignable storage backend configured\". See downloadResponse's doc.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -4272,7 +4388,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Ecosystem — docker or helm",
+                        "description": "Ecosystem: docker or helm",
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
@@ -4321,7 +4437,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. Re-enqueues generation for a document currently in status \"failed\" — a no-op (still 200) for any other status, since River's own unique-job ByState already treats a fresh insert as safe once the prior job reached a terminal state.",
+                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. Re-enqueues generation for a document currently in status \"failed\": a no-op (still 200) for any other status, since River's own unique-job ByState already treats a fresh insert as safe once the prior job reached a terminal state.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -4337,7 +4453,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Ecosystem — docker or helm",
+                        "description": "Ecosystem: docker or helm",
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
@@ -4392,7 +4508,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id — same governance:read permission GET .../security/advisory-quarantine already uses (same \"why is this artifact flagged\" admin persona). Every (ecosystem, name, version) this tenant currently has cached that also has 1+ advisory on file — raw advisory data, ungated by license. decision is only populated for an organization licensed for advisory_quarantine.",
+                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id: same governance:read permission GET .../security/advisory-quarantine already uses (same \"why is this artifact flagged\" admin persona). Every (ecosystem, name, version) this tenant currently has cached that also has 1+ advisory on file: raw advisory data, ungated by license. decision is only populated for an organization licensed for advisory_quarantine.",
                 "tags": [
                     "admin"
                 ],
@@ -4470,7 +4586,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. Every (ecosystem, name, version) this tenant has evaluated advisories for, including policy.Allow rows — see Verdict's doc.",
+                "description": "Requires RoleSecurityManager (or RoleAdmin) on tenant_id. Every (ecosystem, name, version) this tenant has evaluated advisories for, including policy.Allow rows: see Verdict's doc.",
                 "tags": [
                     "admin",
                     "enterprise"
@@ -4516,7 +4632,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Session-authenticated only (no bearer token). Mints a new session scoped\nto tenant_id, provided a tenancy.User with the caller's own email exists\nthere — regardless of which organization tenant_id belongs to — then\nrevokes the session this request was authenticated with.",
+                "description": "Session-authenticated only (no bearer token). Mints a new session scoped\nto tenant_id, provided a tenancy.User with the caller's own email exists\nthere, regardless of which organization tenant_id belongs to, then\nrevokes the session this request was authenticated with.",
                 "tags": [
                     "admin"
                 ],
@@ -4577,7 +4693,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. Returns the *effective* settings —\nthe tenant's own settings with the organization's value winning per key\non conflict; see tenancy.EffectiveSettings.",
+                "description": "Requires RoleReadOnly on tenant_id. Returns the *effective* settings:\nthe tenant's own settings with the organization's value winning per key\non conflict; see tenancy.EffectiveSettings.",
                 "tags": [
                     "admin"
                 ],
@@ -4776,7 +4892,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. The plaintext token is returned exactly\nonce, in this response — it is never retrievable again afterward. Attributed\nto the calling principal by default, or to user_id (see POST .../users) when set.",
+                "description": "Requires RoleAdmin on tenant_id. The plaintext token is returned exactly\nonce, in this response; it is never retrievable again afterward. Attributed\nto the calling principal by default, or to user_id (see POST .../users) when set.",
                 "tags": [
                     "admin"
                 ],
@@ -4939,7 +5055,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. ecosystem must be \"docker\" or \"helm\" — the\nonly ecosystems dispatched by hostname (see internal/api/oci.go); every\nother ecosystem has one fixed upstream per tenant, configured only via\ncredentials, not this endpoint. Counts against the tenant's shared\nupstream/helm-registry hostname quota (tenant.MaxUpstreams).",
+                "description": "Requires RoleAdmin on tenant_id. ecosystem must be \"docker\" or \"helm\", the\nonly ecosystems dispatched by hostname (see internal/api/oci.go); every\nother ecosystem has one fixed upstream per tenant, configured only via\ncredentials, not this endpoint. Counts against the tenant's shared\nupstream/helm-registry hostname quota (tenant.MaxUpstreams).",
                 "tags": [
                     "admin"
                 ],
@@ -5425,7 +5541,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. role is empty for a user created but\nnot yet assigned a role — see PUT .../users/{user_id}/role.",
+                "description": "Requires RoleReadOnly on tenant_id. role is empty for a user created but\nnot yet assigned a role. See PUT .../users/{user_id}/role.",
                 "tags": [
                     "admin"
                 ],
@@ -5489,7 +5605,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. Does not itself create a token or send\nan invitation — pair with POST .../tokens' user_id to mint one for them.",
+                "description": "Requires RoleAdmin on tenant_id. Does not itself create a token or send\nan invitation: pair with POST .../tokens' user_id to mint one for them.",
                 "tags": [
                     "admin"
                 ],
@@ -5547,7 +5663,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. Permanently deletes the user, not just\ntheir role — see tenancy.Store.DeleteUser's doc. A caller can't remove\nthemselves this way — same self-action guard as everywhere else a\nprincipal could otherwise lock themselves out.",
+                "description": "Requires RoleAdmin on tenant_id. Permanently deletes the user, not just\ntheir role. See tenancy.Store.DeleteUser's doc. A caller can't remove\nthemselves this way, same self-action guard as everywhere else a\nprincipal could otherwise lock themselves out.",
                 "tags": [
                     "admin"
                 ],
@@ -5600,7 +5716,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. Upserts the membership — works whether\nuser_id already has a role or not.",
+                "description": "Requires RoleAdmin on tenant_id. Upserts the membership: works whether\nuser_id already has a role or not.",
                 "tags": [
                     "admin"
                 ],
@@ -5671,7 +5787,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. Force-logs-out every browser session\ncurrently signed in as user_id. Does not touch that user's API tokens —\nsee DELETE .../tokens/{token_id} for those.",
+                "description": "Requires RoleAdmin on tenant_id. Force-logs-out every browser session\ncurrently signed in as user_id. Does not touch that user's API tokens;\nsee DELETE .../tokens/{token_id} for those.",
                 "tags": [
                     "admin"
                 ],
@@ -5718,7 +5834,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "path is \"{upstream_slug}/{rest}\", where rest is an ordinary apt\nrepository-relative path (dists/... or pool/...) — see\nhttps://wiki.debian.org/DebianRepository/Format. Release/InRelease/\nRelease.gpg and the logical Packages[.gz|.xz] path are live-proxied,\nmutable, and never cached; pool/ files and by-hash/ index files are\ncache-through, immutable once published.",
+                "description": "path is \"{upstream_slug}/{rest}\", where rest is an ordinary apt\nrepository-relative path (dists/... or pool/...): see\nhttps://wiki.debian.org/DebianRepository/Format. Release/InRelease/\nRelease.gpg and the logical Packages[.gz|.xz] path are live-proxied,\nmutable, and never cached; pool/ files and by-hash/ index files are\ncache-through, immutable once published.",
                 "tags": [
                     "apt"
                 ],
@@ -5786,13 +5902,13 @@
                         }
                     },
                     "403": {
-                        "description": "{errors: [{detail}]} — not licensed",
+                        "description": "{errors: [{detail}]}: not licensed",
                         "schema": {
                             "type": "object"
                         }
                     },
                     "409": {
-                        "description": "{errors: [{detail}]} — version already published",
+                        "description": "{errors: [{detail}]}: version already published",
                         "schema": {
                             "type": "object"
                         }
@@ -6060,7 +6176,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "path captures the whole remaining Maven 2 layout path\n(groupPath/artifactId/version/filename). maven-metadata.xml (and its\nchecksums) are live-proxied, mutable; everything else — a specific\nversion's jar/pom/checksum — is cache-through, immutable once published.",
+                "description": "path captures the whole remaining Maven 2 layout path\n(groupPath/artifactId/version/filename). maven-metadata.xml (and its\nchecksums) are live-proxied, mutable; everything else (a specific\nversion's jar/pom/checksum) is cache-through, immutable once published.",
                 "tags": [
                     "maven"
                 ],
@@ -6101,7 +6217,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "PUT of one Maven 2 layout path. A checksum sidecar (.sha1/.md5/...) is\naccepted and discarded — kurra always serves its own, server-computed\nfrom the real content. A real content path already deployed is rejected\n(409) — Maven artifacts are immutable per-path once deployed.",
+                "description": "PUT of one Maven 2 layout path. A checksum sidecar (.sha1/.md5/...) is\naccepted and discarded; kurra always serves its own, server-computed\nfrom the real content. A real content path already deployed is rejected\n(409): Maven artifacts are immutable per-path once deployed.",
                 "tags": [
                     "maven"
                 ],
@@ -6150,7 +6266,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "A tenant's own published package (see PUT), if one exists by this\nname; otherwise package metadata (live-proxied from registry.npmjs.org\nor a tenant's configured private upstream, dist.tarball URLs rewritten\nto point back here) when pkg has no \"/-/\" tarball segment, or a tarball\nfetch (cached, for the mirror; direct, for a published package) when it\ndoes. pkg captures the whole remaining path — it's not a single path\nsegment.",
+                "description": "A tenant's own published package (see PUT), if one exists by this\nname; otherwise package metadata (live-proxied from registry.npmjs.org\nor a tenant's configured private upstream, dist.tarball URLs rewritten\nto point back here) when pkg has no \"/-/\" tarball segment, or a tarball\nfetch (cached, for the mirror; direct, for a published package) when it\ndoes. pkg captures the whole remaining path; it's not a single path\nsegment.",
                 "tags": [
                     "npm"
                 ],
@@ -6248,7 +6364,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "advisory/audit response — cache-composed or relayed verbatim",
+                        "description": "advisory/audit response: cache-composed or relayed verbatim",
                         "schema": {
                             "type": "object"
                         }
@@ -6547,7 +6663,7 @@
                 ],
                 "responses": {
                     "302": {
-                        "description": "signed in — redirects into the app with a session cookie set"
+                        "description": "signed in: redirects into the app with a session cookie set"
                     },
                     "400": {
                         "description": "invalid state, denied authorization, or code exchange failed",
@@ -6560,7 +6676,7 @@
         },
         "/oauth/github/login": {
             "get": {
-                "description": "Redirects to GitHub's OAuth2 authorization endpoint. See\ninternal/githubauth's package doc — kurra's OSS-baseline human login.",
+                "description": "Redirects to GitHub's OAuth2 authorization endpoint. See\ninternal/githubauth's package doc: kurra's OSS-baseline human login.",
                 "produces": [
                     "text/html"
                 ],
@@ -6686,7 +6802,7 @@
         },
         "/oauth/github/select-organization": {
             "get": {
-                "description": "Decodes a select-organization token without consuming it, and lists every\norganization this identity currently has a live membership in — queried\nfresh, not trusted from the token, since membership can change between\nthe original callback and this read.",
+                "description": "Decodes a select-organization token without consuming it, and lists every\norganization this identity currently has a live membership in: queried\nfresh, not trusted from the token, since membership can change between\nthe original callback and this read.",
                 "tags": [
                     "oauth"
                 ],
@@ -6847,7 +6963,7 @@
         },
         "/oauth/logout": {
             "post": {
-                "description": "Revokes the caller's browser session and clears its cookie. Idempotent —\nan absent or already-invalid session is a no-op success, not an error.",
+                "description": "Revokes the caller's browser session and clears its cookie. Idempotent:\nan absent or already-invalid session is a no-op success, not an error.",
                 "tags": [
                     "auth"
                 ],
@@ -6913,7 +7029,7 @@
         },
         "/oauth/terraform/authz": {
             "get": {
-                "description": "https://developer.hashicorp.com/terraform/internals/login-protocol.\nValidates the request and redirects into the web console's own\n\"Authorize the Terraform CLI\" confirmation screen — see this file's\npackage doc. Not behind auth: this endpoint *is* the login step.",
+                "description": "https://developer.hashicorp.com/terraform/internals/login-protocol.\nValidates the request and redirects into the web console's own\n\"Authorize the Terraform CLI\" confirmation screen: see this file's\npackage doc. Not behind auth: this endpoint *is* the login step.",
                 "tags": [
                     "terraform"
                 ],
@@ -7166,7 +7282,7 @@
         },
         "/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}": {
             "get": {
-                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above — not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant. See withTerraformArchivePrincipal.",
+                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above, not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant. See withTerraformArchivePrincipal.",
                 "tags": [
                     "terraform"
                 ],
@@ -7231,7 +7347,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies registry.terraform.io's module version list — mutable as\nnew versions publish.",
+                "description": "Live-proxies registry.terraform.io's module version list, mutable as\nnew versions publish.",
                 "tags": [
                     "terraform"
                 ],
@@ -7282,7 +7398,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies registry.terraform.io's download endpoint: a 204 with the\nsource in X-Terraform-Get, rewritten to kurra's own archive route\nwhen it's a single cacheable http(s) URL (see\nterraformIsCacheableModuleSource — git/hg/S3/GCS sources and\ngo-getter subdir suffixes are passed through unrewritten, a known gap).",
+                "description": "Live-proxies registry.terraform.io's download endpoint: a 204 with the\nsource in X-Terraform-Get, rewritten to kurra's own archive route\nwhen it's a single cacheable http(s) URL (see\nterraformIsCacheableModuleSource: git/hg/S3/GCS sources and\ngo-getter subdir suffixes are passed through unrewritten, a known gap).",
                 "tags": [
                     "terraform"
                 ],
@@ -7332,7 +7448,7 @@
         },
         "/terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{enc}": {
             "get": {
-                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above — not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant. See withTerraformArchivePrincipal.",
+                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above, not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant. See withTerraformArchivePrincipal.",
                 "tags": [
                     "terraform"
                 ],
@@ -7385,7 +7501,7 @@
         },
         "/terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{enc}": {
             "get": {
-                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above — not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant. See withTerraformArchivePrincipal.",
+                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above, not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant. See withTerraformArchivePrincipal.",
                 "tags": [
                     "terraform"
                 ],
@@ -7438,7 +7554,7 @@
         },
         "/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}": {
             "get": {
-                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above — not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant. See withTerraformArchivePrincipal.",
+                "description": "enc is a signed, expiring capability minted by the download-metadata\nroute above, not a bearer-token route like its siblings; {enc} itself\ncarries the requesting tenant. See withTerraformArchivePrincipal.",
                 "tags": [
                     "terraform"
                 ],
@@ -7510,7 +7626,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies registry.terraform.io's provider version list — mutable\nas new versions publish.",
+                "description": "Live-proxies registry.terraform.io's provider version list, mutable\nas new versions publish.",
                 "tags": [
                     "terraform"
                 ],
@@ -7619,7 +7735,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on kurra's own host.",
+                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched; see NewHostRouter), never on kurra's own host.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -7638,7 +7754,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-hosted virtual Helm-OCI registry hostname\n(Host-header dispatched — see NewHostRouter) — never on kurra's own\nhost. Mirror upstreams don't accept pushes.",
+                "description": "Served on any tenant-hosted virtual Helm-OCI registry hostname\n(Host-header dispatched; see NewHostRouter), never on kurra's own\nhost. Mirror upstreams don't accept pushes.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -7666,7 +7782,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-hosted virtual Helm-OCI registry hostname\n(Host-header dispatched — see NewHostRouter) — never on kurra's own\nhost. Mirror upstreams don't accept pushes.",
+                "description": "Served on any tenant-hosted virtual Helm-OCI registry hostname\n(Host-header dispatched; see NewHostRouter), never on kurra's own\nhost. Mirror upstreams don't accept pushes.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -7708,7 +7824,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on kurra's own host. May\n307-redirect to a presigned storage URL instead of streaming.",
+                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched; see NewHostRouter), never on kurra's own host. May\n307-redirect to a presigned storage URL instead of streaming.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -7755,7 +7871,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on kurra's own host.",
+                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched; see NewHostRouter), never on kurra's own host.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -7797,7 +7913,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on kurra's own host. Only\nthe tenant-hosted virtual case actually accepts a push; a mirror\nupstream is pull-through only.",
+                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched; see NewHostRouter), never on kurra's own host. Only\nthe tenant-hosted virtual case actually accepts a push; a mirror\nupstream is pull-through only.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -7841,7 +7957,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched — see NewHostRouter) — never on kurra's own host.",
+                "description": "Served on any tenant-configured docker/helm mirror hostname, or any\ntenant-hosted virtual Helm-OCI registry hostname (Host-header\ndispatched; see NewHostRouter), never on kurra's own host.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -8388,7 +8504,7 @@
                     "type": "string"
                 },
                 "upstream_base": {
-                    "description": "UpstreamBase is the real repository's base URL, e.g.\n\"https://deb.debian.org/debian\" — dists/ and pool/ are resolved\nrelative to this, same as internal/registry/maven's Upstream field.",
+                    "description": "UpstreamBase is the real repository's base URL, e.g.\n\"https://deb.debian.org/debian\". dists/ and pool/ are resolved\nrelative to this, same as internal/registry/maven's Upstream field.",
                     "type": "string"
                 }
             }
@@ -8400,7 +8516,7 @@
                     "type": "string"
                 },
                 "created_by": {
-                    "description": "CreatedBy is the attributed tenancy.User.ID — empty for a token\nwith no attributed user (e.g. the bootstrap admin token, minted\noutside CreateToken). The web console resolves this to a display\nname/email itself (it already has the tenant's user list in hand\nfor the \"attribute to\" picker) rather than this package reaching\ninto tenancy.Store just to resolve one string.",
+                    "description": "CreatedBy is the attributed tenancy.User.ID: empty for a token\nwith no attributed user (e.g. the bootstrap admin token, minted\noutside CreateToken). The web console resolves this to a display\nname/email itself (it already has the tenant's user list in hand\nfor the \"attribute to\" picker) rather than this package reaching\ninto tenancy.Store just to resolve one string.",
                     "type": "string"
                 },
                 "id": {
@@ -8449,7 +8565,7 @@
                     "type": "string"
                 },
                 "scheme": {
-                    "description": "Scheme is how Secret gets attached: \"bearer\" (Authorization: Bearer\n\u003csecret\u003e), \"basic\" (HTTP Basic, Username/secret), or \"raw\"\n(Authorization: \u003csecret\u003e, unprefixed — Cargo's own convention).",
+                    "description": "Scheme is how Secret gets attached: \"bearer\" (Authorization: Bearer\n\u003csecret\u003e), \"basic\" (HTTP Basic, Username/secret), or \"raw\"\n(Authorization: \u003csecret\u003e, unprefixed, Cargo's own convention).",
                     "type": "string"
                 },
                 "tenant_id": {
@@ -8547,6 +8663,37 @@
                 }
             }
         },
+        "github_com_kurra-dev_kurra_internal_tenancy.OrgMember": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "tenants": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.OrgMemberTenant"
+                    }
+                }
+            }
+        },
+        "github_com_kurra-dev_kurra_internal_tenancy.OrgMemberTenant": {
+            "type": "object",
+            "properties": {
+                "role": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Role"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "tenant_name": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_kurra-dev_kurra_internal_tenancy.OrgRole": {
             "type": "string",
             "enum": [
@@ -8628,7 +8775,7 @@
                     "type": "string"
                 },
                 "ecosystem": {
-                    "description": "\"docker\" or \"helm\" — registry.Adapter name / usage label",
+                    "description": "\"docker\" or \"helm\": registry.Adapter name / usage label",
                     "type": "string"
                 },
                 "hostname": {
@@ -8695,7 +8842,7 @@
                     "type": "string"
                 },
                 "kind": {
-                    "description": "always \"s3\" — kurra has no other storage backend",
+                    "description": "always \"s3\": kurra has no other storage backend",
                     "type": "string"
                 },
                 "region": {
@@ -8762,7 +8909,7 @@
                     "type": "string"
                 },
                 "platform": {
-                    "description": "Platform is a human-readable OS/arch label (\"linux_amd64\") — see\nregistry.Artifact.Platform's doc. Omitted for every ecosystem but\nTerraform's provider archives, where more than one cached row can\nshare ecosystem/name/version and differ only by platform.",
+                    "description": "Platform is a human-readable OS/arch label (\"linux_amd64\"), see\nregistry.Artifact.Platform's doc. Omitted for every ecosystem but\nTerraform's provider archives, where more than one cached row can\nshare ecosystem/name/version and differ only by platform.",
                     "type": "string"
                 },
                 "reputation": {
@@ -8823,7 +8970,7 @@
                     "type": "string"
                 },
                 "platform": {
-                    "description": "Platform is a human-readable OS/arch label (\"linux_amd64\") — see\nregistry.Artifact.Platform's doc. Omitted for every ecosystem but\nTerraform's provider archives, where more than one cached row can\nshare ecosystem/name/version and differ only by platform.",
+                    "description": "Platform is a human-readable OS/arch label (\"linux_amd64\"), see\nregistry.Artifact.Platform's doc. Omitted for every ecosystem but\nTerraform's provider archives, where more than one cached row can\nshare ecosystem/name/version and differ only by platform.",
                     "type": "string"
                 },
                 "size_bytes": {
@@ -8888,25 +9035,25 @@
             "type": "object",
             "properties": {
                 "access_key_id": {
-                    "description": "AccessKeyID applies only to AuthModeStatic — not secret (an access\nkey id is an identifier, not a credential), safe to return over the\nadmin API. Its paired secret never is; see ResolvedBucket.",
+                    "description": "AccessKeyID applies only to AuthModeStatic. Not secret (an access\nkey id is an identifier, not a credential), safe to return over the\nadmin API. Its paired secret never is; see ResolvedBucket.",
                     "type": "string"
                 },
                 "auth_mode": {
                     "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_bucket.AuthMode"
                 },
                 "bucket": {
-                    "description": "Name is the bucket's own name — called Name, not Bucket, purely so\nResolvedBucket can embed this type without its own field name\ncolliding with the embedded type's name (Go's promoted-field rules\nwould otherwise make `resolved.Bucket` ambiguous between \"the\nembedded Bucket struct\" and \"its Bucket field\"). Still serializes\nas \"bucket\" over the wire — see the json tag.",
+                    "description": "Name is the bucket's own name, called Name, not Bucket, purely so\nResolvedBucket can embed this type without its own field name\ncolliding with the embedded type's name (Go's promoted-field rules\nwould otherwise make `resolved.Bucket` ambiguous between \"the\nembedded Bucket struct\" and \"its Bucket field\"). Still serializes\nas \"bucket\" over the wire, see the json tag.",
                     "type": "string"
                 },
                 "bucket_policy": {
-                    "description": "AuthModeAssumeRole only — paste as the bucket's own bucket policy",
+                    "description": "AuthModeAssumeRole only: paste as the bucket's own bucket policy",
                     "type": "string"
                 },
                 "created_at": {
                     "type": "string"
                 },
                 "endpoint": {
-                    "description": "Endpoint/ForcePathStyle apply to both auth modes (a self-hosted\nendpoint doesn't strictly require static credentials — an operator\nrunning their own STS-compatible IAM could still assume a role\nagainst it), though AuthModeAssumeRole against real AWS leaves\nEndpoint empty.",
+                    "description": "Endpoint/ForcePathStyle apply to both auth modes (a self-hosted\nendpoint doesn't strictly require static credentials: an operator\nrunning their own STS-compatible IAM could still assume a role\nagainst it), though AuthModeAssumeRole against real AWS leaves\nEndpoint empty.",
                     "type": "string"
                 },
                 "external_id": {
@@ -8919,14 +9066,14 @@
                     "type": "string"
                 },
                 "role_arn": {
-                    "description": "RoleARN/ExternalID apply only to AuthModeAssumeRole. ExternalID is\nkurra-generated; never customer-supplied — see GenerateExternalID.",
+                    "description": "RoleARN/ExternalID apply only to AuthModeAssumeRole. ExternalID is\nkurra-generated, never customer-supplied; see GenerateExternalID.",
                     "type": "string"
                 },
                 "tenant_id": {
                     "type": "string"
                 },
                 "trust_policy": {
-                    "description": "AuthModeAssumeRole only — paste as RoleARN's trust policy",
+                    "description": "AuthModeAssumeRole only: paste as RoleARN's trust policy",
                     "type": "string"
                 }
             }
@@ -8988,7 +9135,7 @@
                     "type": "string"
                 },
                 "slug": {
-                    "description": "Slug is the URL path segment identifying this upstream:\nGET /apt/{slug}/... . Unique per tenant, not global — see\ninternal/aptupstream.",
+                    "description": "Slug is the URL path segment identifying this upstream:\nGET /apt/{slug}/... . Unique per tenant, not global, see\ninternal/aptupstream.",
                     "type": "string"
                 },
                 "upstream_base": {
@@ -9010,7 +9157,7 @@
                     "type": "string"
                 },
                 "upstream_id": {
-                    "description": "UpstreamID scopes this credential to one tenant-configured\nupstream — an internal/upstream row (see POST .../upstreams) for\n\"docker\"/\"helm\", or an internal/aptupstream row (see\nPOST .../apt-upstreams) for \"apt\" — required for those three\n(see isMultiUpstreamEcosystem), must be empty for every other\necosystem, which has one fixed upstream per tenant.",
+                    "description": "UpstreamID scopes this credential to one tenant-configured\nupstream: an internal/upstream row (see POST .../upstreams) for\n\"docker\"/\"helm\", or an internal/aptupstream row (see\nPOST .../apt-upstreams) for \"apt\". Required for those three\n(see isMultiUpstreamEcosystem), must be empty for every other\necosystem, which has one fixed upstream per tenant.",
                     "type": "string"
                 },
                 "username": {
@@ -9066,7 +9213,7 @@
                     "type": "string"
                 },
                 "user_id": {
-                    "description": "UserID optionally attributes the minted token to a tenancy.User\ncreated via POST .../users, instead of the calling principal (the\ndefault when empty, unchanged from before this field existed).\nMust belong to tenantID. This is how a multi-admin tenant issues an\naccountable token to a specific person — and, in the enterprise\nbuild, the only way (short of enterprise/sso) an organization ever\ngets a real, UserID-bearing token to grant its first org-level\nrole to. See enterprise/orgrbac's package doc.",
+                    "description": "UserID optionally attributes the minted token to a tenancy.User\ncreated via POST .../users, instead of the calling principal (the\ndefault when empty, unchanged from before this field existed).\nMust belong to tenantID. This is how a multi-admin tenant issues an\naccountable token to a specific person, and, in the enterprise\nbuild, the only way (short of enterprise/sso) an organization ever\ngets a real, UserID-bearing token to grant its first org-level\nrole to. See enterprise/orgrbac's package doc.",
                     "type": "string"
                 }
             }
@@ -9149,6 +9296,17 @@
                 }
             }
         },
+        "internal_api.grantOrgTenantMemberRequest": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_api.meOrganization": {
             "type": "object",
             "properties": {
@@ -9170,7 +9328,7 @@
                     "type": "string"
                 },
                 "login": {
-                    "description": "Login/Name/AvatarURL are display-only, resolved via deps.Profile —\nsee Deps.Profile's doc. Omitted entirely for a principal no\nresolver knows (a machine token, or Profile unset), not just\nempty strings — the web console treats their absence as \"fall\nback to initials,\" not \"an account with a blank name.\"",
+                    "description": "Login/Name/AvatarURL are display-only, resolved via deps.Profile,\nsee Deps.Profile's doc. Omitted entirely for a principal no\nresolver knows (a machine token, or Profile unset), not just\nempty strings: the web console treats their absence as \"fall\nback to initials,\" not \"an account with a blank name.\"",
                     "type": "string"
                 },
                 "name": {
@@ -9180,7 +9338,7 @@
                     "$ref": "#/definitions/internal_api.meOrganization"
                 },
                 "permissions": {
-                    "description": "Permissions is this principal's resolved permission set (see\nauth.Principal.Permissions), sorted for a stable response — the web\nconsole gates real UI (nav items, action buttons) on membership in\nthis list instead of the display-only Role name above, so a tenant's\nown custom role shows/hides exactly what its actual permission\nbundle allows, not just what the five system role *names* would\nhave. Empty, not omitted, for a principal no resolver ran for\n(Permissions == nil on the principal — see its own doc) so the web\nconsole can tell \"resolved to nothing\" from \"field missing\" the same\nway HasPermission does server-side.",
+                    "description": "Permissions is this principal's resolved permission set (see\nauth.Principal.Permissions), sorted for a stable response. The web\nconsole gates real UI (nav items, action buttons) on membership in\nthis list instead of the display-only Role name above, so a tenant's\nown custom role shows/hides exactly what its actual permission\nbundle allows, not just what the five system role *names* would\nhave. Empty, not omitted, for a principal no resolver ran for\n(Permissions == nil on the principal, see its own doc) so the web\nconsole can tell \"resolved to nothing\" from \"field missing\" the same\nway HasPermission does server-side.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -9428,7 +9586,7 @@
                     "type": "string"
                 },
                 "secret_access_key": {
-                    "description": "AuthModeStatic; write-only — never returned, see bucketResponse",
+                    "description": "AuthModeStatic; write-only, never returned, see bucketResponse",
                     "type": "string"
                 }
             }
@@ -9476,11 +9634,11 @@
                     "type": "integer"
                 },
                 "checked_at": {
-                    "description": "CheckedAt is a plain time.Time, not a pointer — always set\n(ListForTenant only ever returns rows that were actually checked),\nunlike vulnerabilityStatus.CheckedAt's optional pointer.",
+                    "description": "CheckedAt is a plain time.Time, not a pointer: always set\n(ListForTenant only ever returns rows that were actually checked),\nunlike vulnerabilityStatus.CheckedAt's optional pointer.",
                     "type": "string"
                 },
                 "decision": {
-                    "description": "Decision is nil when the caller's organization isn't licensed for\nadvisory_quarantine (or Deps.Blocklist itself isn't configured) —\n\"not evaluated,\" distinct from an explicit \"allow\" — never a\nsilent allow. Set from the same Deps.Blocklist.Check verdict\nartifactDetail.Governance already reflects for this exact\n(ecosystem, name, version), so a manual override still wins here\ntoo. See listSecurityAdvisoriesHandler.",
+                    "description": "Decision is nil when the caller's organization isn't licensed for\nadvisory_quarantine (or Deps.Blocklist itself isn't configured):\n\"not evaluated,\" distinct from an explicit \"allow,\" never a\nsilent allow. Set from the same Deps.Blocklist.Check verdict\nartifactDetail.Governance already reflects for this exact\n(ecosystem, name, version), so a manual override still wins here\ntoo. See listSecurityAdvisoriesHandler.",
                     "type": "string"
                 },
                 "ecosystem": {
@@ -9722,7 +9880,7 @@
             "type": "basic"
         },
         "BearerAuth": {
-            "description": "`Bearer \u003ctoken\u003e` — kurra's own API token, minted via the admin API.",
+            "description": "`Bearer \u003ctoken\u003e`, kurra's own API token, minted via the admin API.",
             "type": "apiKey",
             "name": "Authorization",
             "in": "header"

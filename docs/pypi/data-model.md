@@ -1,6 +1,6 @@
-# PyPI — data model
+# PyPI: data model
 
-No PyPI-specific table — same shape as [npm](../npm/data-model.md): the
+No PyPI-specific table. Same shape as [npm](../npm/data-model.md): the
 only per-tenant state is a generic outbound-credential row keyed by
 tenant + `ecosystem:"pypi"`.
 

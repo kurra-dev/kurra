@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Database, Users } from "lucide-react";
+import { AlertTriangle, Database, Users } from "lucide-react";
 
 import { useAuth } from "@/lib/auth";
 import { useOrgTenants, useUpdateOrgTenant, useDeleteOrgTenant } from "@/lib/queries/org-tenants";
@@ -116,11 +116,11 @@ export function TenantSettings({ tenantID }: { tenantID: string }) {
   }
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="space-y-6">
       <PageHeader
         level="page"
         title={tenant.name}
-        subtitle={`Tenant settings — ${tenant.slug}`}
+        subtitle={`Tenant settings: ${tenant.slug}`}
         action={
           <Button asChild variant="outline">
             <Link to="/organization/tenants">← Back to Tenants</Link>
@@ -129,7 +129,8 @@ export function TenantSettings({ tenantID }: { tenantID: string }) {
       />
 
       {!isOwn && (
-        <Alert>
+        <Alert variant="warning">
+          <AlertTriangle aria-hidden="true" />
           <AlertDescription className="flex items-center justify-between gap-4">
             <span>
               You&apos;re viewing this tenant from {me.tenant.name}. Object
@@ -185,7 +186,7 @@ export function TenantSettings({ tenantID }: { tenantID: string }) {
       <Card>
         <CardTitle>Ecosystem access</CardTitle>
         <CardDescription className="mb-3">
-          Turn off an ecosystem tenant-wide until it&apos;s been reviewed —
+          Turn off an ecosystem tenant-wide until it&apos;s been reviewed:
           any request against it is rejected rather than fetched.
           Docker/Helm/Apt aren&apos;t listed here: remove their upstreams
           instead, on the Upstreams screen.
@@ -201,7 +202,7 @@ export function TenantSettings({ tenantID }: { tenantID: string }) {
       <Card>
         <CardTitle>Advanced settings</CardTitle>
         <CardDescription className="mb-3">
-          Every other tenant setting — see the architecture doc.
+          Every other tenant setting: see the architecture doc.
         </CardDescription>
         <EffectiveSettingsForm
           settings={settings}
@@ -220,7 +221,7 @@ export function TenantSettings({ tenantID }: { tenantID: string }) {
           disabledReason={
             isOwn
               ? undefined
-              : `Read-only — switch into ${tenant.name} to change these.`
+              : `Read-only: switch into ${tenant.name} to change these.`
           }
         />
       </Card>
@@ -234,7 +235,7 @@ export function TenantSettings({ tenantID }: { tenantID: string }) {
           <BucketScreen embedded />
         ) : (
           <p className="text-sm text-text-muted">
-            Only viewable while signed into {tenant.name} — switch in above
+            Only viewable while signed into {tenant.name}: switch in above
             to see or change its bucket configuration.
           </p>
         )}
@@ -250,7 +251,7 @@ export function TenantSettings({ tenantID }: { tenantID: string }) {
           title={`Delete ${tenant.name}?`}
           description={
             isOwn
-              ? "This permanently deletes the tenant and everything scoped under it — your own current tenant. There is no undo, and you'll be signed out immediately."
+              ? "This permanently deletes the tenant and everything scoped under it (your own current tenant). There is no undo, and you'll be signed out immediately."
               : "This permanently deletes the tenant and everything scoped under it. There is no undo."
           }
           impact={[

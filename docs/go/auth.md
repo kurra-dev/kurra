@@ -1,7 +1,7 @@
-# Go modules — authentication and authorization
+# Go modules: authentication and authorization
 
 `withGoAuth` requires `Authorization: Bearer <kurra-token>`, matching
-npm/NuGet's convention — correct in principle, but **unverifiable against
+npm/NuGet's convention, correct in principle but **unverifiable against
 a real `go` binary over plain HTTP**: the `go` command's own HTTP client
 refuses to attach any credentials at all (bearer, Basic, or netrc/
 `GOAUTH`) to a plain-`http://` `GOPROXY` URL, confirmed by reading
@@ -12,12 +12,12 @@ kurra is served over TLS (`KURRA_TLS_CERT_FILE`/`_KEY_FILE`).
 `tests/gomod/README.md`'s `curl`-based auth check is what's actually been
 exercised; the real `go` CLI run there uses a temporarily-unauthenticated
 route to at least verify the protocol shape. No RBAC beyond token
-validity — the fetch path is read-only.
+validity: the fetch path is read-only.
 
 ## Outbound credential
 
 A tenant can configure an outbound credential for the `go` ecosystem so
 kurra's fetch to `proxy.golang.org` (or a private module proxy, if
 reconfigured) is authenticated. Attached only on the cached `.info`/
-`.mod`/`.zip` path — the live-proxied `@latest`/`@v/list` requests are
+`.mod`/`.zip` path: the live-proxied `@latest`/`@v/list` requests are
 always anonymous, same gap as every other fixed-upstream ecosystem here.

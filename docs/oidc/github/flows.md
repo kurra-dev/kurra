@@ -1,4 +1,4 @@
-# GitHub login — flows
+# GitHub login: flows
 
 Every flow below shares the same first three round trips (browser →
 kurra → GitHub → kurra); what differs is what `provision` decides to do
@@ -58,7 +58,7 @@ sequenceDiagram
 ## First login, matched by a pending invite
 
 Checked *before* the fixed-tenant/self-signup branch, regardless of
-which mode is configured — a pre-authorized invite (created via the
+which mode is configured: a pre-authorized invite (created via the
 admin API, keyed by GitHub login) skips both interactive screens
 entirely and resolves synchronously, the same shape as the fixed-tenant
 path above but sourcing tenant/role from the invite instead of `Config`:
@@ -80,7 +80,7 @@ sequenceDiagram
 
 ## First login, self-signup deployment (`KURRA_GITHUB_ALLOW_SIGNUP=true`, no fixed tenant)
 
-No invite, no fixed tenant to join — `provision` can't resolve a
+No invite, no fixed tenant to join: `provision` can't resolve a
 tenant synchronously, so it hands the browser off to an interactive
 screen instead of guessing an organization name:
 
@@ -111,7 +111,7 @@ sequenceDiagram
     Note over Br: client navigates to /dashboard/packages on 200
 ```
 
-The organization's creator is always made `RoleAdmin` of it — this path
+The organization's creator is always made `RoleAdmin` of it: this path
 ignores `KURRA_GITHUB_DEFAULT_ROLE` entirely, which only applies on the
 fixed-tenant path above.
 
@@ -133,9 +133,9 @@ sequenceDiagram
 ```
 
 No new `tenancy.User`, `Membership`, or `github_identities` row is
-created — only a fresh session — but the identity's `external_login`/
+created, only a fresh session, but the identity's `external_login`/
 `name`/`avatar_url` columns *are* refreshed from the GitHub profile on
-every login (`UpdateProfile`, best-effort — a failure here is logged and
+every login (`UpdateProfile`, best-effort: a failure here is logged and
 doesn't fail the login).
 
 ## Returning login, more than one organization
@@ -170,7 +170,7 @@ sequenceDiagram
 ```
 
 Multi-*tenant* membership **within** one organization doesn't trigger
-this screen — that's what the ordinary org/tenant switcher already
+this screen: that's what the ordinary org/tenant switcher already
 covers once signed in.
 
 ## "+ Create a new organization" from the select-organization screen
@@ -193,7 +193,7 @@ sequenceDiagram
 From here it's the same `POST /oauth/github/onboarding` as the
 brand-new-signup flow above, except `CompleteOnboarding` sees
 `ExistingUserID` set and only runs `AddMembership(ExistingUserID,
-newTenant.ID, RoleAdmin)` — it does **not** create a second
+newTenant.ID, RoleAdmin)`: it does **not** create a second
 `tenancy.User`/`github_identities` row for the same GitHub subject
 (`Identity` is keyed 1:1 by subject).
 
@@ -206,8 +206,8 @@ current session.
 
 ## Failure partway through
 
-Any failure before `provision` is called — bad `state`, GitHub denying
-authorization, a failed code exchange, a failed GitHub API call — stops
+Any failure before `provision` is called (bad `state`, GitHub denying
+authorization, a failed code exchange, a failed GitHub API call) stops
 the flow with the plain-text status codes in
 [api.md](api.md#failure-responses), before any database write happens
 at all.
@@ -216,17 +216,17 @@ A failure *during* provisioning or session creation (a database error
 between `CreateUser` and `CreateSession`, or between
 `ParseAndConsumeOnboardingToken` and `CreateSession`) is different: the
 earlier writes may already have committed even though the browser only
-ever sees a generic `500` error page (`writeInternalErrorPage` — a
+ever sees a generic `500` error page (`writeInternalErrorPage`: a
 fixed, branded HTML page; the real error is logged server-side, never
 shown). This is self-healing, not a stuck state:
 
 - On the fixed-tenant/invite path, retrying `GET /oauth/github/login`
   re-runs the whole OAuth exchange, and `provision` takes the
-  *returning-login* branch this time — `GetIdentity` finds the row
+  *returning-login* branch this time: `GetIdentity` finds the row
   already written, and only `CreateSession` runs.
 - On the self-signup path, a failure between `CreateOrganization` and
   `CreateSession` leaves an orphaned organization with no session
-  issued — since `OnboardingToken`/`SelectOrganizationToken` are
+  issued: since `OnboardingToken`/`SelectOrganizationToken` are
   single-use, the operator has to log in again from scratch, which
   finds `GetIdentity` still unset (no `CreateIdentity` call ever
   succeeded), and either lands in a fresh onboarding attempt (a second

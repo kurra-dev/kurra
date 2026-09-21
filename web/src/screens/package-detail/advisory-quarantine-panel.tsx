@@ -43,7 +43,7 @@ export function AdvisoryQuarantinePanel({
     >
       {a.governance.source === "manual" && (
         <p className="mt-1 text-[11.5px] text-text-muted">
-          Overridden by a manual decision — see Governance above.
+          Overridden by a manual decision: see Governance above.
         </p>
       )}
 

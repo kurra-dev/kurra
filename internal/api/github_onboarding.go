@@ -135,7 +135,7 @@ type organizationChoice struct {
 //
 // @Summary		Select-organization identity + choices
 // @Description	Decodes a select-organization token without consuming it, and lists every
-// @Description	organization this identity currently has a live membership in — queried
+// @Description	organization this identity currently has a live membership in: queried
 // @Description	fresh, not trusted from the token, since membership can change between
 // @Description	the original callback and this read.
 // @Tags			oauth

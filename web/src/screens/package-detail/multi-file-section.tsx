@@ -70,7 +70,7 @@ export function MultiFileSection({
           iso={platformRows.reduce((latest, r) => (r.cached_at > latest ? r.cached_at : latest), "")}
         />
       ) : (
-        "—"
+        "–"
       ),
     },
     {

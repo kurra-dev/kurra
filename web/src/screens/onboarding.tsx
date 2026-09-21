@@ -40,7 +40,7 @@ export function Onboarding({ token }: { token: string }) {
         setLoadError(
           err instanceof APIError
             ? err.message
-            : "This link is invalid or has expired — go back and sign in again.",
+            : "This link is invalid or has expired. Go back and sign in again.",
         );
       });
     return () => {
@@ -62,7 +62,7 @@ export function Onboarding({ token }: { token: string }) {
     } catch (err) {
       setPending(false);
       setSubmitError(
-        err instanceof APIError ? err.message : "Something went wrong — try again.",
+        err instanceof APIError ? err.message : "Something went wrong. Try again.",
       );
     }
   }
@@ -90,7 +90,7 @@ export function Onboarding({ token }: { token: string }) {
                 <div className="text-[11.5px] text-text-muted">
                   {info.has_existing_membership
                     ? "via GitHub"
-                    : "via GitHub — not yet a member of any organization"}
+                    : "via GitHub, not yet a member of any organization"}
                 </div>
               </div>
             </div>
@@ -130,7 +130,7 @@ export function Onboarding({ token }: { token: string }) {
                   required
                 />
                 <p className="mt-1.5 text-[11px] text-text-muted">
-                  You can rename this or add more tenants later — see
+                  You can rename this or add more tenants later. See
                   Organization → Tenants.
                 </p>
               </div>
@@ -157,7 +157,7 @@ export function Onboarding({ token }: { token: string }) {
                   Joining an existing org instead? Ask an admin there to
                   invite your GitHub account under Access → Users. Next
                   time you sign in, you&apos;ll land straight in their
-                  console — this screen only appears for an identity with
+                  console. This screen only appears for an identity with
                   no membership at all.
                 </p>
               </>

@@ -79,7 +79,7 @@ func withTerraformAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin
 //
 // @Summary		Terraform service discovery
 // @Description	https://developer.hashicorp.com/terraform/internals/remote-service-discovery.
-// @Description	Unauthenticated by design — it's how the CLI learns where to send
+// @Description	Unauthenticated by design: it's how the CLI learns where to send
 // @Description	credentials in the first place.
 // @Tags			terraform
 // @Success		200	{object}	object	"providers.v1/modules.v1/login.v1 service discovery document"
@@ -104,7 +104,7 @@ func terraformDiscoveryHandler(c *gin.Context) {
 // The response body carries no download URLs, so nothing needs rewriting.
 //
 // @Summary		Terraform provider versions
-// @Description	Live-proxies registry.terraform.io's provider version list — mutable
+// @Description	Live-proxies registry.terraform.io's provider version list, mutable
 // @Description	as new versions publish.
 // @Tags			terraform
 // @Security		BearerAuth
@@ -181,7 +181,7 @@ func terraformProviderDownloadMetaHandler(c *gin.Context) {
 //
 // @Summary		Fetch a Terraform provider archive
 // @Description	enc is a signed, expiring capability minted by the download-metadata
-// @Description	route above — not a bearer-token route like its siblings; {enc} itself
+// @Description	route above, not a bearer-token route like its siblings; {enc} itself
 // @Description	carries the requesting tenant. See withTerraformArchivePrincipal.
 // @Tags			terraform
 // @Param			namespace	path	string	true	"Provider namespace"
@@ -236,7 +236,7 @@ func terraformProviderArchiveHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Fetch a Terraform provider's SHASUMS file or its detached GPG signature
 // @Description	enc is a signed, expiring capability minted by the download-metadata
-// @Description	route above — not a bearer-token route like its siblings; {enc} itself
+// @Description	route above, not a bearer-token route like its siblings; {enc} itself
 // @Description	carries the requesting tenant. See withTerraformArchivePrincipal.
 // @Tags			terraform
 // @Param			namespace	path	string	true	"Provider namespace"
@@ -271,7 +271,7 @@ func terraformProviderVerificationFileHandler(deps Deps) gin.HandlerFunc {
 // same mutability reasoning as the provider equivalent.
 //
 // @Summary		Terraform module versions
-// @Description	Live-proxies registry.terraform.io's module version list — mutable as
+// @Description	Live-proxies registry.terraform.io's module version list, mutable as
 // @Description	new versions publish.
 // @Tags			terraform
 // @Security		BearerAuth
@@ -315,7 +315,7 @@ func terraformModuleVersionsHandler(deps Deps) gin.HandlerFunc {
 // @Description	Live-proxies registry.terraform.io's download endpoint: a 204 with the
 // @Description	source in X-Terraform-Get, rewritten to kurra's own archive route
 // @Description	when it's a single cacheable http(s) URL (see
-// @Description	terraformIsCacheableModuleSource — git/hg/S3/GCS sources and
+// @Description	terraformIsCacheableModuleSource: git/hg/S3/GCS sources and
 // @Description	go-getter subdir suffixes are passed through unrewritten, a known gap).
 // @Tags			terraform
 // @Security		BearerAuth
@@ -395,7 +395,7 @@ func terraformIsCacheableModuleSource(source string) bool {
 //
 // @Summary		Fetch a Terraform module source archive
 // @Description	enc is a signed, expiring capability minted by the download-metadata
-// @Description	route above — not a bearer-token route like its siblings; {enc} itself
+// @Description	route above, not a bearer-token route like its siblings; {enc} itself
 // @Description	carries the requesting tenant. See withTerraformArchivePrincipal.
 // @Tags			terraform
 // @Param			namespace	path	string	true	"Module namespace"

@@ -40,13 +40,13 @@ type securityAdvisoryRow struct {
 	Version       string `json:"version"`
 	WorstSeverity string `json:"worst_severity"`
 	AdvisoryCount int    `json:"advisory_count"`
-	// CheckedAt is a plain time.Time, not a pointer — always set
+	// CheckedAt is a plain time.Time, not a pointer: always set
 	// (ListForTenant only ever returns rows that were actually checked),
 	// unlike vulnerabilityStatus.CheckedAt's optional pointer.
 	CheckedAt time.Time `json:"checked_at"`
 	// Decision is nil when the caller's organization isn't licensed for
-	// advisory_quarantine (or Deps.Blocklist itself isn't configured) —
-	// "not evaluated," distinct from an explicit "allow" — never a
+	// advisory_quarantine (or Deps.Blocklist itself isn't configured):
+	// "not evaluated," distinct from an explicit "allow," never a
 	// silent allow. Set from the same Deps.Blocklist.Check verdict
 	// artifactDetail.Governance already reflects for this exact
 	// (ecosystem, name, version), so a manual override still wins here
@@ -55,7 +55,7 @@ type securityAdvisoryRow struct {
 }
 
 // @Summary		List this tenant's cached packages with known advisories
-// @Description	Requires RoleSecurityManager (or RoleAdmin) on tenant_id — same governance:read permission GET .../security/advisory-quarantine already uses (same "why is this artifact flagged" admin persona). Every (ecosystem, name, version) this tenant currently has cached that also has 1+ advisory on file — raw advisory data, ungated by license. decision is only populated for an organization licensed for advisory_quarantine.
+// @Description	Requires RoleSecurityManager (or RoleAdmin) on tenant_id: same governance:read permission GET .../security/advisory-quarantine already uses (same "why is this artifact flagged" admin persona). Every (ecosystem, name, version) this tenant currently has cached that also has 1+ advisory on file: raw advisory data, ungated by license. decision is only populated for an organization licensed for advisory_quarantine.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id		path	string	true	"Tenant ID"

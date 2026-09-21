@@ -131,7 +131,7 @@ export function VersionPicker({
           </div>
           {items.length > FILTER_THRESHOLD && (
             <div className="border-t border-border bg-surface-alt px-3 py-1.5 text-[10.5px] text-text-muted">
-              {items.length} {totalLabel} total — scroll or filter
+              {items.length} {totalLabel} total. Scroll or filter
             </div>
           )}
         </div>

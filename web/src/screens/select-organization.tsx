@@ -42,7 +42,7 @@ export function SelectOrganization({ token }: { token: string }) {
         setLoadError(
           err instanceof APIError
             ? err.message
-            : "This link is invalid or has expired — go back and sign in again.",
+            : "This link is invalid or has expired. Go back and sign in again.",
         );
       });
     return () => {
@@ -62,7 +62,7 @@ export function SelectOrganization({ token }: { token: string }) {
     } catch (err) {
       setPendingOrgID(null);
       setActionError(
-        err instanceof APIError ? err.message : "Something went wrong — try again.",
+        err instanceof APIError ? err.message : "Something went wrong. Try again.",
       );
     }
   }
@@ -77,7 +77,7 @@ export function SelectOrganization({ token }: { token: string }) {
     } catch (err) {
       setCreatingNewOrg(false);
       setActionError(
-        err instanceof APIError ? err.message : "Something went wrong — try again.",
+        err instanceof APIError ? err.message : "Something went wrong. Try again.",
       );
     }
   }
@@ -96,7 +96,7 @@ export function SelectOrganization({ token }: { token: string }) {
                 Signed in as {info.login}
               </div>
               <div className="text-[11.5px] text-text-muted">
-                via GitHub — member of {info.organizations.length}{" "}
+                via GitHub, member of {info.organizations.length}{" "}
                 {info.organizations.length === 1 ? "organization" : "organizations"}
               </div>
             </div>
@@ -106,7 +106,7 @@ export function SelectOrganization({ token }: { token: string }) {
             </h1>
             <p className="mb-5 text-[12.5px] leading-[1.55] text-text-muted">
               This GitHub identity belongs to more than one kurra
-              organization. Pick one to continue — you can switch anytime
+              organization. Pick one to continue; you can switch anytime
               from the org switcher in the top bar.
             </p>
 

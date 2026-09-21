@@ -65,7 +65,7 @@ export function RegistryAccess() {
       {upstreams.data && upstreams.data.length === 0 && (
         <EmptyState
           title="No mirrors to restrict yet"
-          description="Per-upstream access control applies to Docker/Helm mirrors — add one from Upstreams first."
+          description="Per-upstream access control applies to Docker/Helm mirrors. Add one from Upstreams first."
           action={
             <Button asChild className="mt-1.5">
               <Link to="/registry/upstreams/new">+ Add upstream</Link>
@@ -93,7 +93,7 @@ export function RegistryAccess() {
               <SelectContent>
                 {upstreams.data.map((u) => (
                   <SelectItem key={u.id} value={u.id}>
-                    {u.ecosystem} — {u.hostname}
+                    {u.ecosystem}, {u.hostname}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -139,7 +139,7 @@ function AllowlistCard({
     <Card>
       <CardTitle>IP allowlist</CardTitle>
       <CardDescription className="mb-3">
-        If set, only requests to this upstream from a listed CIDR range are permitted — everything else is
+        If set, only requests to this upstream from a listed CIDR range are permitted. Everything else is
         rejected before it reaches the real upstream.
       </CardDescription>
 
@@ -230,7 +230,7 @@ function TokenScopesCard({
     <Card>
       <CardTitle>Token scopes</CardTitle>
       <CardDescription className="mb-3">
-        Restrict this upstream to specific tokens — a token not listed here is refused even if its role would
+        Restrict this upstream to specific tokens: a token not listed here is refused even if its role would
         otherwise allow the pull. Leave empty to allow every token with access to this tenant.
       </CardDescription>
 

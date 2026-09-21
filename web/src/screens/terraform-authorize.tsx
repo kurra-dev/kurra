@@ -60,7 +60,7 @@ export function TerraformAuthorize({
       setError(
         err instanceof APIError
           ? err.message
-          : "Something went wrong — try again.",
+          : "Something went wrong. Try again.",
       );
     }
   }
@@ -85,13 +85,13 @@ export function TerraformAuthorize({
         </h1>
         {missingField ? (
           <p className="text-sm text-danger">
-            This link is missing required parameters — go back to your terminal
+            This link is missing required parameters. Go back to your terminal
             and re-run <code>terraform login</code>.
           </p>
         ) : (
           <>
             <p className="mb-5 text-[12.5px] leading-[1.55] text-text-muted">
-              Your terminal is waiting for this — running{" "}
+              Your terminal is waiting for this: running{" "}
               <code>terraform login</code> opened this tab to generate an API
               token (client &quot;{search.client_id}&quot;) and hand it back
               to the CLI.
@@ -112,8 +112,8 @@ export function TerraformAuthorize({
             </div>
 
             <p className="mb-[22px] rounded-[var(--radius)] border border-border bg-surface-alt px-3.5 py-2.5 text-[11.5px] leading-[1.6] text-text-muted">
-              This creates a personal API token — the same kind you&apos;d
-              create yourself under Account → Your tokens — scoped to your
+              This creates a personal API token (the same kind you&apos;d
+              create yourself under Account → Your tokens) scoped to your
               existing permissions. It grants nothing beyond what you can
               already do signed in.
             </p>

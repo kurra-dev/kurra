@@ -33,11 +33,11 @@ export const ROLES: Role[] = [
 ];
 
 export const ROLE_LABELS: Record<Role, string> = {
-  admin: "Admin — full tenant config",
-  security_manager: "Security manager — governance overrides and SBOM retry",
-  member: "Member — day-to-day use, can self-serve a token",
-  read_only: "Read-only — view everything, change nothing",
-  auditor: "Auditor — compliance visibility, including governance history",
+  admin: "Admin: full tenant config",
+  security_manager: "Security manager: governance overrides and SBOM retry",
+  member: "Member: day-to-day use, can self-serve a token",
+  read_only: "Read-only: view everything, change nothing",
+  auditor: "Auditor: compliance visibility, including governance history",
 };
 
 // api.meResponse

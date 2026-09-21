@@ -37,7 +37,7 @@ type createMyTokenRequest struct {
 // token than they already hold.
 //
 // @Summary		Create a personal API token
-// @Description	Available to any authenticated principal, any role — always attributed
+// @Description	Available to any authenticated principal, any role: always attributed
 // @Description	to the caller and scoped to their own current role, matching the
 // @Description	real CreateToken signature. See createTokenHandler for the tenant-wide,
 // @Description	admin-only equivalent.
@@ -81,7 +81,7 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 // because a caller happened to also hold tokens:read.
 //
 // @Summary		List my personal API tokens
-// @Description	Available to any authenticated principal, any role — never any other
+// @Description	Available to any authenticated principal, any role: never any other
 // @Description	user's tokens, regardless of what the caller's role would otherwise let
 // @Description	them see via GET /tenants/{tenant_id}/tokens.
 // @Tags			admin
@@ -112,7 +112,7 @@ func listMyTokensHandler(deps Deps) gin.HandlerFunc {
 // just for this one call site.
 //
 // @Summary		Revoke one of my personal API tokens
-// @Description	Available to any authenticated principal, any role — 404s for a
+// @Description	Available to any authenticated principal, any role: 404s for a
 // @Description	token_id that isn't one of the caller's own.
 // @Tags			admin
 // @Security		BearerAuth
@@ -212,7 +212,7 @@ func listMySessionsHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Log out one of my other sessions
 // @Description	Available to any authenticated principal, any role. 403s for the
-// @Description	caller's own current session — use the ordinary sign-out flow for that.
+// @Description	caller's own current session. Use the ordinary sign-out flow for that.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			session_id	path	string	true	"Session ID"

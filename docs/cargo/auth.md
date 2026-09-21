@@ -1,14 +1,14 @@
-# Cargo — authentication and authorization
+# Cargo: authentication and authorization
 
 `withCargoAuth` requires the kurra token as a **raw, unscoped**
-`Authorization: <token>` header — no `Bearer` prefix, unlike npm/NuGet.
+`Authorization: <token>` header: no `Bearer` prefix, unlike npm/NuGet.
 Per RFC 3139 ("registry auth") and the current Cargo Book: "Cargo
 includes the Authorization header for requests that require
 authentication. The header value is the API token." **Not verified
-against a real `cargo`/`rustc` binary** — neither is available in any
-environment this was built in — so this is the ecosystem with the least
+against a real `cargo`/`rustc` binary**: neither is available in any
+environment this was built in, so this is the ecosystem with the least
 real-client confidence in its auth scheme; see `tests/cargo/README.md`.
-No RBAC beyond token validity — the fetch path is read-only.
+No RBAC beyond token validity: the fetch path is read-only.
 
 ## The `auth-required` bootstrap
 
@@ -26,6 +26,6 @@ dance.
 A tenant can configure an outbound credential for the `cargo` ecosystem
 (`Scheme:"raw"`, matching kurra's own inbound convention) so
 kurra's fetch to `static.crates.io` is authenticated. Attached only
-on the cached `.crate` download — both live-proxied routes (`config.json`,
+on the cached `.crate` download: both live-proxied routes (`config.json`,
 the sparse-index file) are always anonymous, same gap as every other
 fixed-upstream ecosystem here.

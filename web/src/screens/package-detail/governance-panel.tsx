@@ -128,7 +128,7 @@ export function GovernancePanel({
             />
           ) : (
             <span className="text-xs text-text-muted">
-              Automated decision — no manual override to clear.
+              Automated decision. No manual override to clear.
             </span>
           )}
         </div>

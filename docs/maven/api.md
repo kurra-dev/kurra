@@ -1,4 +1,4 @@
-# Maven — API reference
+# Maven: API reference
 
 ## Wire protocol
 
@@ -13,4 +13,4 @@ One route, `GET /maven/*path`, dispatched by filename:
 
 `/api/v1/tenants/{tenantID}/credentials` with `{"ecosystem":"maven",
 "scheme":"basic","username":"<settings.xml username>","secret":"<password
-or token>"}` — see `internal/credential`. No Maven-specific admin routes.
+or token>"}`: see `internal/credential`. No Maven-specific admin routes.

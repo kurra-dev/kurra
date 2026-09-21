@@ -204,7 +204,7 @@ export function OCISection({
                                 className="max-w-xs truncate font-mono text-xs text-text-muted"
                                 title={e.role === "layer" ? layerHistoryByPosition.get(e.position) : undefined}
                               >
-                                {e.role === "layer" ? layerHistoryByPosition.get(e.position) ?? "—" : "—"}
+                                {e.role === "layer" ? layerHistoryByPosition.get(e.position) ?? "–" : "–"}
                               </TableCell>
                             )}
                             {!isHelmChart && (
@@ -233,7 +233,7 @@ export function OCISection({
                                               className="max-w-xs truncate font-mono text-xs text-text-muted"
                                               title={ce.role === "layer" ? childLayerHistoryByPosition.get(ce.position) : undefined}
                                             >
-                                              {ce.role === "layer" ? childLayerHistoryByPosition.get(ce.position) ?? "—" : "—"}
+                                              {ce.role === "layer" ? childLayerHistoryByPosition.get(ce.position) ?? "–" : "–"}
                                             </TableCell>
                                           )}
                                           <TableCell className="whitespace-nowrap text-text-muted">not scanned</TableCell>
@@ -265,7 +265,7 @@ export function OCISection({
                     </div>
                     <div>
                       <dt className="text-text-muted">App version</dt>
-                      <dd className="font-mono text-xs">{chartMetadata.data.data.app_version || "—"}</dd>
+                      <dd className="font-mono text-xs">{chartMetadata.data.data.app_version || "–"}</dd>
                     </div>
                     {chartMetadata.data.data.description && (
                       <div className="col-span-2">
@@ -293,7 +293,7 @@ export function OCISection({
                     )}
                   </dl>
                 ) : (
-                  <NotAvailableBanner reason="kurra hasn't parsed this chart's Chart.yaml yet — pulled before this existed, or its config blob was never downloaded." />
+                  <NotAvailableBanner reason="kurra hasn't parsed this chart's Chart.yaml yet: pulled before this existed, or its config blob was never downloaded." />
                 )}
               </Card>
             )}

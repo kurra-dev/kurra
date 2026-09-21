@@ -96,7 +96,7 @@ describe("Tokens", () => {
     await waitFor(() => expect(screen.getByText("Mine")).toBeInTheDocument());
     expect(screen.getByText("You")).toBeInTheDocument();
     expect(screen.getByText("marcus@example.com")).toBeInTheDocument();
-    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.getByText("–")).toBeInTheDocument();
   });
 
   it("shows a Load more button only when the page reports has_more, and follows the cursor on click", async () => {

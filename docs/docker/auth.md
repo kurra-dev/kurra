@@ -1,6 +1,6 @@
-# Docker / OCI — authentication and authorization
+# Docker / OCI: authentication and authorization
 
-Identical mechanism to Helm's mirror side — see
+Identical mechanism to Helm's mirror side. See
 [docs/helm/auth.md](../helm/auth.md) for the full write-up of
 `withOCIAuth`, the `/v2/token` echo-back design, `requireHostTenant`
 (tenant-ownership enforcement on every hostname-routed request), and
@@ -20,7 +20,7 @@ untouched) where plenty of real-world Helm OCI registries don't.
 `registry/oci.Adapter.fetch` now runs that challenge-response dance
 client-side: the resource request 401s, the `WWW-Authenticate: Bearer`
 challenge is parsed, a token is exchanged at the challenge's realm
-(anonymous when no tenant credential is configured — Docker Hub still
+(anonymous when no tenant credential is configured: Docker Hub still
 hands back an anonymous pull-scoped token for that case, which is what
 makes a public image resolve at all; credentialed against the realm
 otherwise, via `FetchWithCredential`), and the resource request is
@@ -29,14 +29,14 @@ retried with the resulting bearer token. Unit-tested
 `registry-1.docker.io` for the anonymous case. A registry that accepts a
 credential directly on the resource request without ever challenging (a
 local dev registry, some private ECRs once IAM auth is otherwise
-satisfied) still works too — the retry only fires on an actual 401.
+satisfied) still works too; the retry only fires on an actual 401.
 
 ## Docker Hub quota is separate from auth
 
-The `RateLimit-*`/`Retry-After` signal `cache.UpstreamQuota` tracks — an
-enterprise-only capability, see [data-model.md](data-model.md) — is
+The `RateLimit-*`/`Retry-After` signal `cache.UpstreamQuota` tracks (an
+enterprise-only capability, see [data-model.md](data-model.md)) is
 Docker Hub telling kurra "you've used up your *pull* budget," not an
-authentication or authorization concern — it short-circuits a request
+authentication or authorization concern: it short-circuits a request
 before it's sent, but a request
 that does reach Docker Hub still goes through the exact same fetch path
 either way.

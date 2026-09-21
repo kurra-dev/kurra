@@ -62,7 +62,7 @@ export function Billing() {
       />
 
       {notAvailable && (
-        <NotAvailableBanner reason="This deployment isn't running kurra's hosted billing — self-hosted builds (OSS or licensed enterprise) have no Stripe integration to purchase a plan through. Contact your kurra representative to change your license instead." />
+        <NotAvailableBanner reason="This deployment isn't running kurra's hosted billing: self-hosted builds (OSS or licensed enterprise) have no Stripe integration to purchase a plan through. Contact your kurra representative to change your license instead." />
       )}
 
       {!notAvailable && (plans.isLoading || subscription.isLoading) && (
@@ -138,7 +138,7 @@ function FreeCard({ isCurrent }: { isCurrent: boolean }) {
         </Button>
       ) : (
         <p className="text-center text-xs text-text-muted">
-          Downgrading isn&apos;t self-serve yet — contact support.
+          Downgrading isn&apos;t self-serve yet. Contact support.
         </p>
       )}
     </div>

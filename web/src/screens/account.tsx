@@ -60,8 +60,12 @@ export function Account() {
     <div>
       <PageHeader
         title="Account"
-        subtitle="Reached from the avatar, not the sidebar — this page is yours regardless of role."
+        subtitle="Reached from the avatar, not the sidebar: this page is yours regardless of role."
       />
+
+      <Badge className="mb-6">
+        Available to every role: no elevated permission needed for anything below
+      </Badge>
 
       <Card className="mb-6">
         <div className="flex items-center gap-4">
@@ -101,7 +105,7 @@ function MyTokensCard() {
         <div>
           <CardTitle>Your tokens</CardTitle>
           <CardDescription>
-            Personal API tokens, scoped to your own identity — separate
+            Personal API tokens, scoped to your own identity, separate
             from the tenant-wide tokens under Access. Every role can
             create one; it never needs an admin to act on your behalf.
           </CardDescription>
@@ -131,7 +135,7 @@ function MyTokensCard() {
 
       {tokens.data && tokens.data.length === 0 && (
         <p className="py-4 text-center text-sm text-text-muted">
-          No personal tokens yet — create one to authenticate a CLI or
+          No personal tokens yet. Create one to authenticate a CLI or
           script as yourself.
         </p>
       )}
@@ -178,7 +182,7 @@ function MyTokensCard() {
                       </Button>
                     }
                     title="Revoke token"
-                    description={`This immediately invalidates "${tok.name}" — anything still using it starts failing on its next request.`}
+                    description={`This immediately invalidates "${tok.name}". Anything still using it starts failing on its next request.`}
                     confirmLabel="Revoke"
                     pending={revokeToken.isPending}
                     onConfirm={() =>
@@ -232,7 +236,7 @@ function CreateMyTokenDialog({
         <DialogTitle>Create token</DialogTitle>
         <DialogDescription>
           The secret is shown exactly once, right after this. No role to
-          pick — a personal token always gets your own current
+          pick: a personal token always gets your own current
           permissions, and changes if your role does.
         </DialogDescription>
       </DialogHeader>
@@ -331,7 +335,7 @@ function MySessionsCard() {
           <CardTitle>Active sessions</CardTitle>
           <CardDescription>
             Everywhere you&apos;re currently signed in. Logging out other
-            sessions needs no elevated permission — it only ever affects
+            sessions needs no elevated permission: it only ever affects
             your own identity.
           </CardDescription>
         </div>

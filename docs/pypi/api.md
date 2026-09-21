@@ -1,4 +1,4 @@
-# PyPI — API reference
+# PyPI: API reference
 
 ## Wire protocol
 
@@ -11,5 +11,5 @@
 
 `/api/v1/tenants/{tenantID}/credentials` with `{"ecosystem":"pypi",
 "scheme":"basic","username":"__token__","secret":"<pypi token>"}` (or
-`"bearer"`/`"raw"` for a private index that expects something else) — see
+`"bearer"`/`"raw"` for a private index that expects something else). See
 `internal/credential`. No PyPI-specific admin routes.

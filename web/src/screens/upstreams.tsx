@@ -49,7 +49,7 @@ export function Upstreams() {
         title="Upstreams"
         subtitle={
           upstreams.data
-            ? `${upstreams.data.length} Docker/Helm mirror${upstreams.data.length === 1 ? "" : "s"} configured — see Credentials for every fixed-upstream ecosystem`
+            ? `${upstreams.data.length} Docker/Helm mirror${upstreams.data.length === 1 ? "" : "s"} configured. See Credentials for every fixed-upstream ecosystem.`
             : "Where this tenant's cache pulls Docker/Helm images from"
         }
         action={
@@ -64,7 +64,7 @@ export function Upstreams() {
       {upstreams.data && upstreams.data.length === 0 && (
         <EmptyState
           title="No upstreams configured yet"
-          description="Nothing is mirrored until a Docker or Helm upstream is added — every other ecosystem (npm, PyPI, and 5 more) is configured from Credentials instead, since it already has one fixed public registry."
+          description="Nothing is mirrored until a Docker or Helm upstream is added: every other ecosystem (npm, PyPI, and 5 more) is configured from Credentials instead, since it already has one fixed public registry."
           action={
             <Button asChild className="mt-1.5">
               <Link to="/registry/upstreams/new">+ Add upstream</Link>
@@ -77,7 +77,7 @@ export function Upstreams() {
         <>
           <ProposedBanner>
             The Health column (status, last fetch) isn&apos;t backed by any
-            field on the upstream API yet — see the functional design §3.3 / §6.
+            field on the upstream API yet: see the functional design §3.3 / §6.
             Shown as &quot;Not tracked&quot; rather than a fabricated status.
           </ProposedBanner>
           <Table>
@@ -113,14 +113,14 @@ export function Upstreams() {
                     {cred ? (
                       <>
                         {cred.scheme}
-                        {cred.username ? ` — ${cred.username}` : ""}
+                        {cred.username ? `, ${cred.username}` : ""}
                       </>
                     ) : (
                       <Link
                         to="/registry/credentials"
                         className="text-accent hover:underline"
                       >
-                        None — add one
+                        None, add one
                       </Link>
                     )}
                   </TableCell>
@@ -139,7 +139,7 @@ export function Upstreams() {
                         </Button>
                       }
                       title="Remove upstream"
-                      description={`This permanently removes "${up.hostname}" — anything already cached from it stays, but new requests stop resolving through this mirror.`}
+                      description={`This permanently removes "${up.hostname}". Anything already cached from it stays, but new requests stop resolving through this mirror.`}
                       confirmLabel="Remove"
                       pending={deleteUpstream.isPending}
                       onConfirm={() =>
@@ -206,7 +206,7 @@ function AptUpstreamsSection({
       {upstreams.data && upstreams.data.length === 0 && (
         <EmptyState
           title="No apt upstreams configured yet"
-          description="Add one to mirror a Debian/Ubuntu-style repository — Debian and Ubuntu's own archives, or a private one."
+          description="Add one to mirror a Debian/Ubuntu-style repository: Debian and Ubuntu's own archives, or a private one."
           action={
             <Button asChild variant="outline" className="mt-1.5">
               <Link to="/registry/upstreams/new-apt">+ Add apt upstream</Link>
@@ -242,14 +242,14 @@ function AptUpstreamsSection({
                     {cred ? (
                       <>
                         {cred.scheme}
-                        {cred.username ? ` — ${cred.username}` : ""}
+                        {cred.username ? `, ${cred.username}` : ""}
                       </>
                     ) : (
                       <Link
                         to="/registry/credentials"
                         className="text-accent hover:underline"
                       >
-                        None — add one
+                        None, add one
                       </Link>
                     )}
                   </TableCell>
@@ -265,7 +265,7 @@ function AptUpstreamsSection({
                         </Button>
                       }
                       title="Remove apt upstream"
-                      description={`This permanently removes "${up.name}" — anything already cached from it stays, but new requests stop resolving through it.`}
+                      description={`This permanently removes "${up.name}". Anything already cached from it stays, but new requests stop resolving through it.`}
                       confirmLabel="Remove"
                       pending={deleteUpstream.isPending}
                       onConfirm={() =>

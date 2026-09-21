@@ -91,7 +91,7 @@ describe("Credentials", () => {
       expect(screen.getByText("mirror.acme.internal")).toBeInTheDocument();
     });
     expect(screen.getByText("Mirror")).toBeInTheDocument();
-    expect(screen.getByText("basic — svc-account")).toBeInTheDocument();
+    expect(screen.getByText("basic, svc-account")).toBeInTheDocument();
   });
 
   it("revokes a credential", async () => {

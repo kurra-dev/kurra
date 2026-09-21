@@ -49,7 +49,7 @@ export function RBAC() {
     <div>
       <PageHeader
         level="panel"
-        title="RBAC — tenant roles"
+        title="RBAC: tenant roles"
         subtitle="Assign what each user in this tenant can do."
       />
 
@@ -90,7 +90,7 @@ export function RBAC() {
                             aria-label={`Role for ${u.email}`}
                             className="max-w-56"
                           >
-                            <SelectValue placeholder="No role — pick one" />
+                            <SelectValue placeholder="No role, pick one" />
                           </SelectTrigger>
                           <SelectContent>
                             {ROLES.map((r) => (
@@ -126,7 +126,7 @@ export function RBAC() {
             <Card key={r}>
               <CardTitle>{r}</CardTitle>
               <CardDescription>
-                {ROLE_LABELS[r].replace(/^[^—]+— /, "")}
+                {ROLE_LABELS[r].replace(/^[^:]+:\s*/, "")}
               </CardDescription>
             </Card>
           ))}

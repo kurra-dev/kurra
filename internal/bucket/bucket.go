@@ -49,18 +49,18 @@ const (
 // carries the decrypted secret.
 type Bucket struct {
 	TenantID string `json:"tenant_id"`
-	// Name is the bucket's own name — called Name, not Bucket, purely so
+	// Name is the bucket's own name, called Name, not Bucket, purely so
 	// ResolvedBucket can embed this type without its own field name
 	// colliding with the embedded type's name (Go's promoted-field rules
 	// would otherwise make `resolved.Bucket` ambiguous between "the
 	// embedded Bucket struct" and "its Bucket field"). Still serializes
-	// as "bucket" over the wire — see the json tag.
+	// as "bucket" over the wire, see the json tag.
 	Name     string   `json:"bucket"`
 	Region   string   `json:"region"`
 	AuthMode AuthMode `json:"auth_mode"`
 
 	// Endpoint/ForcePathStyle apply to both auth modes (a self-hosted
-	// endpoint doesn't strictly require static credentials — an operator
+	// endpoint doesn't strictly require static credentials: an operator
 	// running their own STS-compatible IAM could still assume a role
 	// against it), though AuthModeAssumeRole against real AWS leaves
 	// Endpoint empty.
@@ -68,11 +68,11 @@ type Bucket struct {
 	ForcePathStyle bool   `json:"force_path_style,omitempty"`
 
 	// RoleARN/ExternalID apply only to AuthModeAssumeRole. ExternalID is
-	// kurra-generated; never customer-supplied — see GenerateExternalID.
+	// kurra-generated, never customer-supplied; see GenerateExternalID.
 	RoleARN    string `json:"role_arn,omitempty"`
 	ExternalID string `json:"external_id,omitempty"`
 
-	// AccessKeyID applies only to AuthModeStatic — not secret (an access
+	// AccessKeyID applies only to AuthModeStatic. Not secret (an access
 	// key id is an identifier, not a credential), safe to return over the
 	// admin API. Its paired secret never is; see ResolvedBucket.
 	AccessKeyID string `json:"access_key_id,omitempty"`

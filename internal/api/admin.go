@@ -85,9 +85,9 @@ type createUpstreamRequest struct {
 type createCredentialRequest struct {
 	Ecosystem string `json:"ecosystem"`
 	// UpstreamID scopes this credential to one tenant-configured
-	// upstream — an internal/upstream row (see POST .../upstreams) for
+	// upstream: an internal/upstream row (see POST .../upstreams) for
 	// "docker"/"helm", or an internal/aptupstream row (see
-	// POST .../apt-upstreams) for "apt" — required for those three
+	// POST .../apt-upstreams) for "apt". Required for those three
 	// (see isMultiUpstreamEcosystem), must be empty for every other
 	// ecosystem, which has one fixed upstream per tenant.
 	UpstreamID string `json:"upstream_id"`
@@ -124,7 +124,7 @@ type createTokenRequest struct {
 	// created via POST .../users, instead of the calling principal (the
 	// default when empty, unchanged from before this field existed).
 	// Must belong to tenantID. This is how a multi-admin tenant issues an
-	// accountable token to a specific person — and, in the enterprise
+	// accountable token to a specific person, and, in the enterprise
 	// build, the only way (short of enterprise/sso) an organization ever
 	// gets a real, UserID-bearing token to grant its first org-level
 	// role to. See enterprise/orgrbac's package doc.
@@ -139,7 +139,7 @@ type createTenantUserRequest struct {
 //
 // @Summary		Create an API token
 // @Description	Requires RoleAdmin on tenant_id. The plaintext token is returned exactly
-// @Description	once, in this response — it is never retrievable again afterward. Attributed
+// @Description	once, in this response; it is never retrievable again afterward. Attributed
 // @Description	to the calling principal by default, or to user_id (see POST .../users) when set.
 // @Tags			admin
 // @Security		BearerAuth
@@ -212,7 +212,7 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Create a tenant user
 // @Description	Requires RoleAdmin on tenant_id. Does not itself create a token or send
-// @Description	an invitation — pair with POST .../tokens' user_id to mint one for them.
+// @Description	an invitation: pair with POST .../tokens' user_id to mint one for them.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string						true	"Tenant ID"
@@ -257,7 +257,7 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		List tenant users
 // @Description	Requires RoleReadOnly on tenant_id. role is empty for a user created but
-// @Description	not yet assigned a role — see PUT .../users/{user_id}/role.
+// @Description	not yet assigned a role. See PUT .../users/{user_id}/role.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
@@ -324,7 +324,7 @@ type putTenantUserRoleRequest struct {
 // the web console's RBAC screen.
 //
 // @Summary		Set a tenant user's role
-// @Description	Requires RoleAdmin on tenant_id. Upserts the membership — works whether
+// @Description	Requires RoleAdmin on tenant_id. Upserts the membership: works whether
 // @Description	user_id already has a role or not.
 // @Tags			admin
 // @Security		BearerAuth
@@ -392,8 +392,8 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Remove a tenant user
 // @Description	Requires RoleAdmin on tenant_id. Permanently deletes the user, not just
-// @Description	their role — see tenancy.Store.DeleteUser's doc. A caller can't remove
-// @Description	themselves this way — same self-action guard as everywhere else a
+// @Description	their role. See tenancy.Store.DeleteUser's doc. A caller can't remove
+// @Description	themselves this way, same self-action guard as everywhere else a
 // @Description	principal could otherwise lock themselves out.
 // @Tags			admin
 // @Security		BearerAuth
@@ -521,7 +521,7 @@ func listTokensHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Revoke all of a user's sessions
 // @Description	Requires RoleAdmin on tenant_id. Force-logs-out every browser session
-// @Description	currently signed in as user_id. Does not touch that user's API tokens —
+// @Description	currently signed in as user_id. Does not touch that user's API tokens;
 // @Description	see DELETE .../tokens/{token_id} for those.
 // @Tags			admin
 // @Security		BearerAuth
@@ -934,7 +934,7 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 // getTenantSettingsHandler returns the tenant's effective settings.
 //
 // @Summary		Get tenant settings
-// @Description	Requires RoleReadOnly on tenant_id. Returns the *effective* settings —
+// @Description	Requires RoleReadOnly on tenant_id. Returns the *effective* settings:
 // @Description	the tenant's own settings with the organization's value winning per key
 // @Description	on conflict; see tenancy.EffectiveSettings.
 // @Tags			admin
@@ -995,7 +995,7 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 // createUpstreamHandler configures a tenant's OCI (Docker/Helm) mirror upstream.
 //
 // @Summary		Create an upstream mirror
-// @Description	Requires RoleAdmin on tenant_id. ecosystem must be "docker" or "helm" — the
+// @Description	Requires RoleAdmin on tenant_id. ecosystem must be "docker" or "helm", the
 // @Description	only ecosystems dispatched by hostname (see internal/api/oci.go); every
 // @Description	other ecosystem has one fixed upstream per tenant, configured only via
 // @Description	credentials, not this endpoint. Counts against the tenant's shared
@@ -1238,7 +1238,7 @@ func HostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 type createAptUpstreamRequest struct {
 	Name string `json:"name"`
 	// Slug is the URL path segment identifying this upstream:
-	// GET /apt/{slug}/... . Unique per tenant, not global — see
+	// GET /apt/{slug}/... . Unique per tenant, not global, see
 	// internal/aptupstream.
 	Slug         string `json:"slug"`
 	UpstreamBase string `json:"upstream_base"`
@@ -1471,7 +1471,7 @@ func deleteAptUpstreamHandler(deps Deps) gin.HandlerFunc {
 // the architecture doc.
 //
 // @Summary		Set an upstream credential
-// @Description	Requires RoleAdmin on tenant_id. The secret is write-only — never echoed
+// @Description	Requires RoleAdmin on tenant_id. The secret is write-only: never echoed
 // @Description	back, here or by GET; the response is metadata only.
 // @Tags			admin
 // @Security		BearerAuth

@@ -594,7 +594,7 @@ export function PackageDetail({
     return (
       <div>
         <PageHeader title={params.name} subtitle={params.ecosystem} action={<Badge>{params.ecosystem}</Badge>} />
-        <NotAvailableBanner reason="This package isn't in the cache — it may have been evicted, or never fetched." />
+        <NotAvailableBanner reason="This package isn't in the cache. It may have been evicted, or never fetched." />
       </div>
     );
   }
@@ -629,7 +629,7 @@ export function PackageDetail({
       <div>
         <PageHeader title={params.name} subtitle={params.ecosystem} action={<Badge>{params.ecosystem}</Badge>} />
         {versionSelector}
-        <NotAvailableBanner reason="This artifact isn't in the cache — it may have been evicted, or never fetched." />
+        <NotAvailableBanner reason="This artifact isn't in the cache. It may have been evicted, or never fetched." />
       </div>
     );
   }
@@ -669,7 +669,7 @@ export function PackageDetail({
               onDownload={handleDownload}
               downloadPending={downloadArtifact.isPending}
               downloadDisabled={downloadArtifact.isPending || !a}
-              downloadTitle={!a ? "This image was pulled by tag and was never stored — nothing to download." : undefined}
+              downloadTitle={!a ? "This image was pulled by tag and was never stored, so there's nothing to download." : undefined}
               installCommand={installCommand(params.ecosystem, params.name, installVersion)}
               onIsolate={focusGovernance}
               onDenylist={focusGovernance}

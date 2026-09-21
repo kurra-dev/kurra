@@ -1,4 +1,4 @@
-# NuGet — API reference
+# NuGet: API reference
 
 ## Wire protocol
 
@@ -11,5 +11,5 @@
 ## Admin API (shared, not NuGet-specific)
 
 `/api/v1/tenants/{tenantID}/credentials` with `{"ecosystem":"nuget",
-"scheme":"bearer","secret":"<api key>"}` — see `internal/credential`. No
+"scheme":"bearer","secret":"<api key>"}`: see `internal/credential`. No
 NuGet-specific admin routes.

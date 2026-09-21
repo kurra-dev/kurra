@@ -1,6 +1,6 @@
-# NuGet — data model
+# NuGet: data model
 
-No NuGet-specific table — same shape as [npm](../npm/data-model.md): the
+No NuGet-specific table. Same shape as [npm](../npm/data-model.md): the
 only per-tenant state is a generic outbound-credential row keyed by
 tenant + `ecosystem:"nuget"`.
 

@@ -157,7 +157,7 @@ export function SecurityAdvisories() {
                         {r.worst_severity}
                       </Badge>
                     ) : (
-                      "—"
+                      "–"
                     )}
                   </TableCell>
                   <TableCell className="text-text-muted">{r.advisory_count}</TableCell>

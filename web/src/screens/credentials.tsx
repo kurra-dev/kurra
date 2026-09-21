@@ -100,7 +100,7 @@ export function Credentials() {
       {credentials.data && credentials.data.length === 0 && (
         <EmptyState
           title="No credentials configured yet"
-          description="Every upstream fetch goes out anonymous until a credential is attached — needed for private or rate-limited registries."
+          description="Every upstream fetch goes out anonymous until a credential is attached, needed for private or rate-limited registries."
         />
       )}
 
@@ -134,11 +134,11 @@ export function Credentials() {
                       cred.upstream_id)
                     : (DEFAULT_UPSTREAM_HOSTS[
                         cred.ecosystem as CredentialedEcosystem
-                      ] ?? "—")}
+                      ] ?? "–")}
                 </TableCell>
                 <TableCell>
                   {cred.scheme}
-                  {cred.username ? ` — ${cred.username}` : ""}
+                  {cred.username ? `, ${cred.username}` : ""}
                 </TableCell>
                 <TableCell className="text-right">
                   <ConfirmDeleteDialog
@@ -297,8 +297,8 @@ function AddCredentialDialog({
             </Select>
             <p className="text-xs text-text-muted">
               {isApt
-                ? "Apt resolves the repository from the slug in the request path — pick which apt upstream (see Upstreams) this credential authenticates."
-                : `${ecosystem} clients resolve the registry from the hostname in the image reference itself — pick which mirror hostname (see Upstreams) this credential authenticates.`}
+                ? "Apt resolves the repository from the slug in the request path: pick which apt upstream (see Upstreams) this credential authenticates."
+                : `${ecosystem} clients resolve the registry from the hostname in the image reference itself: pick which mirror hostname (see Upstreams) this credential authenticates.`}
             </p>
           </div>
         ) : (
@@ -324,7 +324,7 @@ function AddCredentialDialog({
               <SelectItem value="bearer">Bearer token</SelectItem>
               <SelectItem value="basic">Basic auth</SelectItem>
               <SelectItem value="raw">
-                Raw (unprefixed) — Cargo's convention
+                Raw (unprefixed), Cargo's convention
               </SelectItem>
             </SelectContent>
           </Select>

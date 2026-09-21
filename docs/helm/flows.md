@@ -1,4 +1,4 @@
-# Helm — API flows
+# Helm: API flows
 
 Five flows cover everything Helm-specific: the shared auth handshake, a
 mirror pull, a virtual-registry OCI push (with its catalog sync), a
@@ -9,7 +9,7 @@ here.
 
 ## Auth handshake (mirror and virtual registry both)
 
-Every `/v2/*` route — mirror or virtual registry — sits behind the same
+Every `/v2/*` route, mirror or virtual registry, sits behind the same
 `withOCIAuth` middleware and the same real distribution-spec challenge, so
 `helm`/`docker`/`oras` all authenticate identically regardless of which
 kind of registry they're pointed at.
@@ -39,7 +39,7 @@ sequenceDiagram
 ## Mirror: `helm pull oci://mirror-host/repo --version v`
 
 `Host` resolves to an `oci_upstreams` row (`upstreamCache`); everything
-below runs through `internal/registry/oci` + `internal/api/oci.go` —
+below runs through `internal/registry/oci` + `internal/api/oci.go`:
 identical to a Docker pull, see `tests/docker/README.md`.
 
 ```mermaid
@@ -80,7 +80,7 @@ sequenceDiagram
 
 ## Virtual registry: `helm push oci://vhost/charts` (OCI, with classic sync)
 
-No upstream involved anywhere — every write lands directly in kurra's
+No upstream involved anywhere: every write lands directly in kurra's
 own storage and catalogs.
 
 ```mermaid
@@ -168,7 +168,7 @@ sequenceDiagram
 ## Registry deletion
 
 GC runs synchronously, *before* the rows it needs as its worklist are
-removed — the one place this ecosystem's GC isn't detached/best-effort,
+removed: the one place this ecosystem's GC isn't detached/best-effort,
 because there's no "orphan check" needed once the registry itself is
 gone.
 

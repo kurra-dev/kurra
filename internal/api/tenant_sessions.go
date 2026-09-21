@@ -32,7 +32,7 @@ import (
 //
 // @Summary		List tenants I can switch into
 // @Description	Returns every tenant of org_id (any organization, not only the caller's
-// @Description	current one) where the caller's own email has an account — the set they
+// @Description	current one) where the caller's own email has an account, the set they
 // @Description	can re-scope their session into via POST /tenants/{tenant_id}/sessions.
 // @Tags			admin
 // @Security		BearerAuth
@@ -146,7 +146,7 @@ type sessionResponse struct {
 // @Summary		Switch my session to a tenant
 // @Description	Session-authenticated only (no bearer token). Mints a new session scoped
 // @Description	to tenant_id, provided a tenancy.User with the caller's own email exists
-// @Description	there — regardless of which organization tenant_id belongs to — then
+// @Description	there, regardless of which organization tenant_id belongs to, then
 // @Description	revokes the session this request was authenticated with.
 // @Tags			admin
 // @Security		BearerAuth

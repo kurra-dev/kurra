@@ -106,7 +106,7 @@ export function Sha256Cell({ query }: { query: FileDetailsQuery }) {
   }
   const sha256 = query.data?.checksums.sha256;
   if (!sha256) {
-    return <span className="text-xs text-text-muted">—</span>;
+    return <span className="text-xs text-text-muted">–</span>;
   }
   return (
     <div className="flex items-center gap-2">
@@ -221,7 +221,7 @@ export function VerificationFileRow({
           {lastPathSegment(row.path)}
         </div>
         <code className="block truncate font-mono text-xs">
-          {detail.isLoading ? "Loading…" : (detail.data?.checksums.sha256 ?? "—")}
+          {detail.isLoading ? "Loading…" : (detail.data?.checksums.sha256 ?? "–")}
         </code>
       </div>
       <Button type="button" size="sm" variant="outline" onClick={onDownload}>

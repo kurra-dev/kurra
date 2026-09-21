@@ -124,7 +124,7 @@ func ociChartMetadataToSummary(m ociimage.ChartMetadata) ociChartMetadataSummary
 }
 
 // @Summary		List one OCI repo's known tags
-// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Version selector for a docker/helm repo — the tag a user actually pulled, not the raw manifest/blob digests internal/api/artifacts.go's /artifacts/versions returns for every other ecosystem. Most-recently-resolved first. Empty (not 404) for a repo that's only ever been pulled by explicit digest, or for any non-OCI ecosystem.
+// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Version selector for a docker/helm repo: the tag a user actually pulled, not the raw manifest/blob digests internal/api/artifacts.go's /artifacts/versions returns for every other ecosystem. Most-recently-resolved first. Empty (not 404) for a repo that's only ever been pulled by explicit digest, or for any non-OCI ecosystem.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
@@ -176,7 +176,7 @@ func listOCITagsHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Get one manifest's structure
-// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Layers panel — the config/layer/child-manifest breakdown of one manifest digest, recorded the last time kurra actually saw that manifest's bytes (a tag-addressed pull, a digest-addressed pull, or a push). Empty (not 404) for a digest kurra has never seen.
+// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Layers panel: the config/layer/child-manifest breakdown of one manifest digest, recorded the last time kurra actually saw that manifest's bytes (a tag-addressed pull, a digest-addressed pull, or a push). Empty (not 404) for a digest kurra has never seen.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
@@ -218,7 +218,7 @@ func getOCIManifestHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Get one image config's build history
-// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Layers panel — the per-layer "created by" command extracted from the image config blob's own "history" array, transparently recorded the first time kurra downloaded that config blob from upstream (internal/api/oci_image_history.go). Empty (not 404) for a config digest kurra has never downloaded, or downloaded before this recorded it.
+// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Layers panel: the per-layer "created by" command extracted from the image config blob's own "history" array, transparently recorded the first time kurra downloaded that config blob from upstream (internal/api/oci_image_history.go). Empty (not 404) for a config digest kurra has never downloaded, or downloaded before this recorded it.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id		path	string	true	"Tenant ID"
@@ -260,7 +260,7 @@ func getOCIImageHistoryHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Get one Helm chart's Chart.yaml-derived metadata
-// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Chart metadata card — chart/app version, description, dependencies, and maintainers, extracted from the chart config blob's own JSON body, transparently recorded the first time kurra downloaded that config blob from upstream (internal/api/oci_helm_chart_metadata.go). found is false (not 404) for a config digest kurra has never downloaded, downloaded before this recorded it, or that isn't a Helm chart config at all.
+// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Chart metadata card: chart/app version, description, dependencies, and maintainers, extracted from the chart config blob's own JSON body, transparently recorded the first time kurra downloaded that config blob from upstream (internal/api/oci_helm_chart_metadata.go). found is false (not 404) for a config digest kurra has never downloaded, downloaded before this recorded it, or that isn't a Helm chart config at all.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id		path	string	true	"Tenant ID"

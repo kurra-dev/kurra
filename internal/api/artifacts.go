@@ -28,8 +28,48 @@ import (
 
 // notAvailableAttestations is this file's fixed placeholder value for
 // every ecosystem attestationStatus has no real verification backend
-// for — see the package doc comment above.
+// for — see the package doc comment above. attestationsForDetail
+// replaces Reason with notAvailableReason's ecosystem-aware text before
+// this ever reaches a caller; this generic wording only survives for
+// terraform's own sub-cases (parse failure, lookup error, not yet
+// verified), which keep terraformAttestationStatus's own framing.
 var notAvailableAttestations = notAvailable{Status: "not_available", Reason: "no attestation backend configured"}
+
+// registryDisplayName names the real public registry a fixed-upstream
+// ecosystem proxies from, for attestation "not available" messaging
+// only — not a routing table (see internal/registry/<eco>'s own
+// defaultUpstream for the actual fetch URL, which this must stay
+// consistent with but doesn't import to avoid pulling every adapter
+// package into this one just for a display string). docker/helm/apt
+// aren't here: each tenant points those at its own configured upstream
+// host (RegistryOCIMirrors/Upstreams), so there's no single registry
+// name to give. terraform isn't here either — its own sub-case
+// messaging in terraformAttestationStatus already explains itself.
+var registryDisplayName = map[string]string{
+	"npm":   "npm's registry",
+	"pypi":  "PyPI",
+	"go":    "the Go module proxy",
+	"cargo": "crates.io",
+	"maven": "Maven Central",
+	"nuget": "NuGet.org",
+}
+
+// notAvailableReason explains, per ecosystem, why there's nothing for
+// kurra to verify on a proxied artifact — distinct from
+// notAvailableAttestations' generic wording, which reads like a
+// deployment gap rather than a fact about the upstream. A self-published
+// ecosystem (the "-published" suffix convention — see
+// provenance-panel.tsx) isn't proxied at all, so it gets its own honest
+// wording instead of either bucket above.
+func notAvailableReason(ecosystem string) string {
+	if strings.HasSuffix(ecosystem, "-published") {
+		return "This is a self-published artifact, not proxied from a public registry — signature verification isn't available for it yet."
+	}
+	if display, ok := registryDisplayName[ecosystem]; ok {
+		return fmt.Sprintf("%s doesn't publish a per-package signature kurra can verify — nothing to check for this proxied artifact.", display)
+	}
+	return "This upstream doesn't publish a signature kurra can verify — nothing to check for this proxied artifact."
+}
 
 type notAvailable struct {
 	Status string `json:"status"`
@@ -128,7 +168,7 @@ type artifactSummary struct {
 	Name      string `json:"name"`
 	Version   string `json:"version"`
 	Path      string `json:"path"`
-	// Platform is a human-readable OS/arch label ("linux_amd64") — see
+	// Platform is a human-readable OS/arch label ("linux_amd64"), see
 	// registry.Artifact.Platform's doc. Omitted for every ecosystem but
 	// Terraform's provider archives, where more than one cached row can
 	// share ecosystem/name/version and differ only by platform.
@@ -215,7 +255,7 @@ func recordToSummary(r catalog.Record) artifactSummary {
 }
 
 // @Summary		Search cached packages
-// @Description	Requires RoleReadOnly on tenant_id. One row per (ecosystem, name), not per version — see version_count. Cursor-paginated.
+// @Description	Requires RoleReadOnly on tenant_id. One row per (ecosystem, name), not per version. See version_count. Cursor-paginated.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id			path	string	true	"Tenant ID"
@@ -371,7 +411,7 @@ func queryOptionalTime(c *gin.Context, key string) (*time.Time, error) {
 }
 
 // @Summary		List one package's cached versions
-// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's version selector — most-recently-cached first. Cursor-paginated. Accepts the same platform/path/sha/size/downloads/cached/accessed qualifiers as the package list endpoint (see its packageQueryFilter), narrowing which of this one package's versions come back.
+// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's version selector: most-recently-cached first. Cursor-paginated. Accepts the same platform/path/sha/size/downloads/cached/accessed qualifiers as the package list endpoint (see its packageQueryFilter), narrowing which of this one package's versions come back.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
@@ -433,13 +473,13 @@ func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Look up one cached artifact's details
-// @Description	Requires RoleReadOnly on tenant_id. ecosystem/name/version/path are query parameters, not path segments — an artifact's name/path can itself contain "/" (scoped npm names, Maven groupId:artifactId, arbitrary upstream paths), which a URL-encoded path segment can't carry reliably through net/http's router. See enterprise/upstreamaccess/routes.go's identical reasoning for CIDR. version is optional — empty for npm/PyPI (whose version already lives in the Path filename) and docker/helm (no version concept at all, only a manifest/blob digest in Path) — see registry.Artifact.Version's doc; path is the one field guaranteed non-empty for every ecosystem, so it's required instead.
+// @Description	Requires RoleReadOnly on tenant_id. ecosystem/name/version/path are query parameters, not path segments: an artifact's name/path can itself contain "/" (scoped npm names, Maven groupId:artifactId, arbitrary upstream paths), which a URL-encoded path segment can't carry reliably through net/http's router. See enterprise/upstreamaccess/routes.go's identical reasoning for CIDR. version is optional: empty for npm/PyPI (whose version already lives in the Path filename) and docker/helm (no version concept at all, only a manifest/blob digest in Path). See registry.Artifact.Version's doc; path is the one field guaranteed non-empty for every ecosystem, so it's required instead.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"
 // @Param			name		query	string	true	"Package name"
-// @Param			version		query	string	false	"Version — omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)"
+// @Param			version		query	string	false	"Version: omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)"
 // @Param			path		query	string	true	"Remaining upstream-specific path"
 // @Success		200	{object}	artifactDetail
 // @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name/path"
@@ -509,13 +549,13 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Get a presigned download URL for a cached artifact
-// @Description	Requires RoleReadOnly on tenant_id. Same ecosystem/name/version/path query convention as .../artifacts/lookup — see that handler's doc. status "not_available" (still 200, see artifactDownloadResponse's doc) means this tenant's resolved storage backend can't mint a presigned URL — no S3-compatible bucket configured, or the blob has since been evicted from storage.
+// @Description	Requires RoleReadOnly on tenant_id. Same ecosystem/name/version/path query convention as .../artifacts/lookup. See that handler's doc. status "not_available" (still 200, see artifactDownloadResponse's doc) means this tenant's resolved storage backend can't mint a presigned URL: no S3-compatible bucket configured, or the blob has since been evicted from storage.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"
 // @Param			name		query	string	true	"Package name"
-// @Param			version		query	string	false	"Version — omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)"
+// @Param			version		query	string	false	"Version: omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)"
 // @Param			path		query	string	true	"Remaining upstream-specific path"
 // @Success		200	{object}	artifactDownloadResponse
 // @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name/path"

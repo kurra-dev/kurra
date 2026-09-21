@@ -1,6 +1,6 @@
-# Cargo — data model
+# Cargo: data model
 
-No Cargo-specific table — same shape as [npm](../npm/data-model.md): the
+No Cargo-specific table, same shape as [npm](../npm/data-model.md): the
 only per-tenant state is a generic outbound-credential row keyed by
 tenant + `ecosystem:"cargo"`.
 

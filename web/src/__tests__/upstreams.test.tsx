@@ -92,8 +92,8 @@ describe("Upstreams", () => {
     renderWithProviders(<Upstreams />);
 
     await waitFor(() => {
-      expect(screen.getByText("None — add one")).toBeInTheDocument();
-    });
+      expect(screen.getByText("None, add one")).toBeInTheDocument();
+});
   });
 
   it("shows the attached credential's scheme when one is configured", async () => {
@@ -128,7 +128,7 @@ describe("Upstreams", () => {
     renderWithProviders(<Upstreams />);
 
     await waitFor(() => {
-      expect(screen.getByText("basic — svc-account")).toBeInTheDocument();
+      expect(screen.getByText("basic, svc-account")).toBeInTheDocument();
     });
   });
 
@@ -163,7 +163,7 @@ describe("Upstreams", () => {
       expect(screen.getByText("debian")).toBeInTheDocument();
     });
     expect(screen.getByText("https://deb.debian.org/debian")).toBeInTheDocument();
-    expect(screen.getByText("None — add one")).toBeInTheDocument();
+    expect(screen.getByText("None, add one")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "+ Add apt upstream" }),
     ).toHaveAttribute("href", "/registry/upstreams/new-apt");

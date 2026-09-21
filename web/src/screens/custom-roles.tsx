@@ -46,7 +46,7 @@ export function CustomRoles() {
       <PageHeader
         level="panel"
         title="Custom roles"
-        subtitle="Every system role plus this tenant's own — build one when the fixed five don't fit."
+        subtitle="Every system role plus this tenant's own: build one when the fixed five don't fit."
         action={
           licensed &&
           canWrite && (
@@ -113,7 +113,7 @@ export function CustomRoles() {
                     </TableCell>
                     <TableCell className="text-right">
                       {role.is_system || !canWrite ? (
-                        <span className="text-text-muted">—</span>
+                        <span className="text-text-muted">–</span>
                       ) : (
                         <div className="flex justify-end gap-3">
                           <Button variant="ghost" size="sm" asChild>
@@ -136,7 +136,7 @@ export function CustomRoles() {
                               </Button>
                             }
                             title="Delete custom role"
-                            description={`This permanently removes "${role.name}". Anyone still assigned it keeps their access until you reassign them — deletion is blocked while it's still in use.`}
+                            description={`This permanently removes "${role.name}". Anyone still assigned it keeps their access until you reassign them; deletion is blocked while it's still in use.`}
                             confirmLabel="Delete"
                             pending={deleteRole.isPending}
                             onConfirm={() =>
@@ -159,12 +159,12 @@ export function CustomRoles() {
             </Table>
             {customRoles.length === 0 && (
               <p className="mt-4 text-center text-sm text-text-muted">
-                No custom roles yet — create one to get started.
+                No custom roles yet. Create one to get started.
               </p>
             )}
             <p className="mt-4 text-xs text-text-muted">
-              Deleting a role still assigned to a user or token is blocked —
-              reassign everyone off it first. This mirrors the API&apos;s own{" "}
+              Deleting a role still assigned to a user or token is blocked.
+              Reassign everyone off it first. This mirrors the API&apos;s own{" "}
               <code className="font-mono">409 conflict</code> response, not a
               client-side guess.
             </p>

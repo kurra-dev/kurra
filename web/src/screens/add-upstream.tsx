@@ -45,7 +45,7 @@ export function AddUpstream() {
     }
     if (hostnameInvalid) {
       setError(
-        "Hostname must not contain whitespace or a scheme/path — just the bare host clients connect to.",
+        "Hostname must not contain whitespace or a scheme/path, just the bare host clients connect to.",
       );
       return;
     }
@@ -125,7 +125,7 @@ export function AddUpstream() {
             aria-describedby="hostname-hint"
           />
           <p id="hostname-hint" className="text-xs text-text-muted">
-            The bare hostname clients connect to — no scheme, no path. Must be
+            The bare hostname clients connect to, no scheme, no path. Must be
             unique across this tenant.
           </p>
         </div>

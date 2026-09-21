@@ -1,4 +1,4 @@
-# Docker / OCI — data model
+# Docker / OCI: data model
 
 ```mermaid
 erDiagram
@@ -31,21 +31,21 @@ erDiagram
 ```
 
 `registry_hostname_claims` is the same shared ledger [Helm's virtual
-registries](../helm/data-model.md) claim from — a hostname belongs to at
+registries](../helm/data-model.md) claim from: a hostname belongs to at
 most one of `oci_upstreams` or `helm_registries` at a time. See that
 file's "Reading this" section for why the diagram there shows both
 relationships without implying a hostname claims both simultaneously.
 
-## Docker Hub quota — not a Postgres table
+## Docker Hub quota: not a Postgres table
 
 `cache.UpstreamQuota`'s snapshot (`Limit`, `Remaining`, `ResetAt`,
-`ObservedAt`) — a real implementation is an enterprise-only capability —
+`ObservedAt`; a real implementation is an enterprise-only capability)
 lives in **Valkey** (`quota.ValkeyStore`) or an in-memory map
 (`quota.MemStore`, single-replica/test posture), never in
-Postgres — it's a short-lived, best-effort cache of Docker Hub's own
+Postgres: it's a short-lived, best-effort cache of Docker Hub's own
 signal, not durable state kurra is the source of truth for. Keyed by
 `"dockerhub-quota:" + tenantID + ":" + upstreamHost`
-(`cache.quotaKey`) — unambiguous per tenant+upstream since kurra's
+(`cache.quotaKey`): unambiguous per tenant+upstream since kurra's
 outbound fetch is scoped that way already (see
 [auth.md](auth.md)). A lookup failure fails open (treated as "nothing
 observed yet"), since this is a proactive optimization, not a hard
@@ -54,7 +54,7 @@ limiter. A real `cache.UpstreamQuota` implementation is enterprise-only.
 Manifest/blob bytes live in `storage.Store`, keyed by
 `registry.Artifact{Ecosystem:"docker", Name:<repository>,
 Path:"manifests/"+digest or "blobs/"+digest,
-UpstreamID:<oci_upstreams.id>}.CacheKey()` — `UpstreamID` is what lets
+UpstreamID:<oci_upstreams.id>}.CacheKey()`: `UpstreamID` is what lets
 two tenants' independently-configured `"docker"`-labelled upstreams
 share the ecosystem name without colliding in storage or in the
 per-upstream rate limiter.

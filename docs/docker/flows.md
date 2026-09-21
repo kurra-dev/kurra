@@ -1,7 +1,7 @@
-# Docker / OCI — API flows
+# Docker / OCI: API flows
 
 The auth handshake (`GET /v2/` → `401` challenge → `GET /v2/token` → real
-pull/push) is identical to Helm's mirror path — see
+pull/push) is identical to Helm's mirror path. See
 [docs/helm/flows.md](../helm/flows.md#auth-handshake-mirror-and-virtual-registry-both)
 rather than repeating it here. The two flows below are Docker-specific:
 a pull with the Docker Hub quota short-circuit, and a push.

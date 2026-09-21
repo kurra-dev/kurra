@@ -150,7 +150,7 @@ function AddOrgRoleDialog({
   const candidates = (members.data ?? []).flatMap((m) =>
     m.tenants.map((t) => ({
       userID: t.user_id,
-      label: `${m.email} — ${t.tenant_name}`,
+      label: `${m.email}, ${t.tenant_name}`,
     })),
   );
 
@@ -181,7 +181,7 @@ function AddOrgRoleDialog({
       <DialogHeader>
         <DialogTitle>Grant org role</DialogTitle>
         <DialogDescription>
-          Attaches to one specific tenant account — someone with access in
+          Attaches to one specific tenant account: someone with access in
           more than one tenant needs a separate grant per tenant.
         </DialogDescription>
       </DialogHeader>
@@ -224,12 +224,12 @@ function AddOrgRoleDialog({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="owner">Owner — full org control</SelectItem>
+              <SelectItem value="owner">Owner: full org control</SelectItem>
               <SelectItem value="auditor">
-                Auditor — read-only, cross-tenant
+                Auditor: read-only, cross-tenant
               </SelectItem>
               <SelectItem value="viewer">
-                Viewer — same as an ordinary tenant admin, read-only
+                Viewer: same as an ordinary tenant admin, read-only
               </SelectItem>
             </SelectContent>
           </Select>

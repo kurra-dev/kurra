@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Link } from "@tanstack/react-router";
 import { Layers, Database, Users } from "lucide-react";
 
 import { useAuth, signOut } from "@/lib/auth";
@@ -12,9 +13,12 @@ import {
   useDeleteOrganization,
 } from "@/lib/queries/org";
 import { useOrgTenants } from "@/lib/queries/org-tenants";
+import { useUpstreams } from "@/lib/queries/upstreams";
 import { PageHeader } from "@/components/page-header";
 import { TypeToConfirmDialog } from "@/components/type-to-confirm-dialog";
 import { EnterprisePanel } from "@/components/enterprise-panel";
+import { EntitlementsFeatureTable } from "@/components/entitlements-feature-table";
+import { Card, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,10 +48,12 @@ export function Org() {
 
       <OrgIdentityPanel orgID={me.organization.id} />
 
+      <EntitlementsPanel orgID={me.organization.id} />
+
       <div className="grid gap-4 sm:grid-cols-2">
         <EnterprisePanel
           title="Org-level roles"
-          description="Owner / Auditor / Member — access across every tenant in the org."
+          description="Owner / Auditor / Member: access across every tenant in the org."
           unlocked={entitlements.data?.advanced_rbac}
           loading={entitlements.isLoading}
           upsell="Upgrade to assign org-wide roles across all tenants."
@@ -64,6 +70,103 @@ export function Org() {
         >
           <SSOPanel orgID={me.organization.id} />
         </EnterprisePanel>
+      </div>
+    </div>
+  );
+}
+
+// EntitlementsPanel is what this organization's license actually
+// enables — the two quota rows plus the same Included/Not-included
+// feature table Usage & entitlements shows for this one tenant (see
+// EntitlementsFeatureTable's doc). Org-wide framing here: tenant count
+// against the org's own max_tenants, and the org-wide "upstreams per
+// tenant" cap read off the tenant this session happens to be in (every
+// tenant in an org shares the same cap — see tenancy.Tenant.MaxUpstreams
+// — so there's no "which tenant" ambiguity to resolve).
+function EntitlementsPanel({ orgID }: { orgID: string }) {
+  const { me } = useAuth();
+  const entitlements = useEntitlements(orgID);
+  const orgTenants = useOrgTenants(orgID);
+  const upstreams = useUpstreams(me.tenant.id);
+
+  const tenantCount = orgTenants.data?.length ?? 0;
+  const maxTenants = entitlements.data?.max_tenants ?? 0;
+  const tenantPct = maxTenants > 0 ? Math.min(100, Math.round((tenantCount / maxTenants) * 100)) : 0;
+
+  const upstreamCount = upstreams.data?.length ?? 0;
+  const maxUpstreams = me.tenant.max_upstreams;
+  const upstreamPct =
+    maxUpstreams > 0 ? Math.min(100, Math.round((upstreamCount / maxUpstreams) * 100)) : 0;
+
+  return (
+    <Card className="mb-4">
+      <div className="flex items-center justify-between">
+        <CardTitle>Entitlements</CardTitle>
+        <Link to="/billing" className="text-sm font-medium text-accent hover:underline">
+          View plans →
+        </Link>
+      </div>
+      <CardDescription className="mb-3">
+        What this organization is actually paying for.
+      </CardDescription>
+
+      {(entitlements.isLoading || orgTenants.isLoading || upstreams.isLoading) && (
+        <Skeleton className="h-24 w-full" />
+      )}
+
+      {entitlements.data && !orgTenants.isLoading && !upstreams.isLoading && (
+        <>
+          {(maxTenants > 0 || maxUpstreams > 0) && (
+            <div className="mb-4 grid gap-4 sm:grid-cols-2">
+              {maxTenants > 0 && (
+                <QuotaBar label="Tenants" used={tenantCount} max={maxTenants} pct={tenantPct} />
+              )}
+              {maxUpstreams > 0 && (
+                <QuotaBar
+                  label="Upstreams per tenant"
+                  used={upstreamCount}
+                  max={maxUpstreams}
+                  pct={upstreamPct}
+                />
+              )}
+            </div>
+          )}
+          <EntitlementsFeatureTable entitlements={entitlements.data} />
+        </>
+      )}
+    </Card>
+  );
+}
+
+// QuotaBar is one "N of M used" row with its progress bar — Tenants and
+// Upstreams-per-tenant share this exact shape, each hidden by its caller
+// (not here) when max is 0 rather than rendering a meaningless "of 0",
+// same guard usage.tsx's own Upstreams card already uses.
+function QuotaBar({
+  label,
+  used,
+  max,
+  pct,
+}: {
+  label: string;
+  used: number;
+  max: number;
+  pct: number;
+}) {
+  return (
+    <div>
+      <div className="flex items-baseline justify-between text-sm">
+        <span className="text-text-muted">{label}</span>
+        <span className="font-medium text-text">
+          {used} of {max} used
+        </span>
+      </div>
+      <div
+        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-alt"
+        role="img"
+        aria-label={`${used} of ${max} ${label.toLowerCase()} used`}
+      >
+        <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -161,7 +264,7 @@ function OrgIdentityPanel({ orgID }: { orgID: string }) {
                           {tenants.data?.length === 1 ? "" : "s"}
                         </b>
                         {tenants.data && tenants.data.length > 0 && (
-                          <> — {tenants.data.map((t) => t.name).join(", ")}</>
+                          <>: {tenants.data.map((t) => t.name).join(", ")}</>
                         )}
                       </>
                     ),

@@ -1,4 +1,4 @@
-# Maven — API flows
+# Maven: API flows
 
 ```mermaid
 sequenceDiagram

@@ -328,7 +328,7 @@ function ColdStartChecklist({
     <div className="mx-auto max-w-xl">
       <h1 className="mb-1.5 text-base font-bold text-text">Nothing to search yet</h1>
       <p className="mb-4 text-[12.5px] leading-relaxed text-text-muted">
-        This tenant hasn't cached anything — there's no credential configured for any ecosystem
+        This tenant hasn't cached anything: there's no credential configured for any ecosystem
         yet, so there's nothing for kurra to fetch through. Two quick steps and this list fills in
         on its own as your team works.
       </p>
@@ -344,7 +344,7 @@ function ColdStartChecklist({
         <ChecklistRow
           done={bucketConnected}
           title="Connect object storage"
-          description="Every cached byte lives in an S3-compatible bucket you control — nothing can be cached anywhere until one's connected."
+          description="Every cached byte lives in an S3-compatible bucket you control: nothing can be cached anywhere until one's connected."
           cta={{
             to: "/organization/tenants/$tenantId",
             params: { tenantId: tenantID },
@@ -354,7 +354,7 @@ function ColdStartChecklist({
         <ChecklistRow
           done={hasCredentials}
           title="Add your first credential"
-          description="Pick one ecosystem to start with — npm, PyPI, Docker, whatever your team pulls most. Add the rest later."
+          description="Pick one ecosystem to start with: npm, PyPI, Docker, whatever your team pulls most. Add the rest later."
           cta={{ to: "/registry/credentials", label: "Add credential" }}
         />
         <ChecklistRow

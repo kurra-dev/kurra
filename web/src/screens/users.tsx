@@ -8,22 +8,32 @@ import {
   useCreateTenantUser,
   useRevokeUserSessions,
   useRemoveTenantUser,
+  useSetUserRole,
 } from "@/lib/queries/users";
 import { useInvites, useCreateInvite, useRevokeInvite } from "@/lib/queries/invites";
 import { useRoles } from "@/lib/queries/roles";
 import { useEntitlements } from "@/lib/queries/org";
 import { APIError } from "@/lib/api";
 import { ROLES, ROLE_LABELS } from "@/lib/types";
+import { initialsFromEmail } from "@/lib/initials";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { LocalDate } from "@/components/local-time";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
 import {
   Table,
   TableHeader,
@@ -41,13 +51,6 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@/components/ui/select";
 
 // "Add user" (POST .../users) creates a directory-only stub — no
 // membership, no way to ever sign in, see createTenantUserHandler's
@@ -62,9 +65,18 @@ export function Users() {
   const revokeSessions = useRevokeUserSessions(me.tenant.id);
   const removeUser = useRemoveTenantUser(me.tenant.id);
   const revokeInvite = useRevokeInvite(me.tenant.id);
+  const setRole = useSetUserRole(me.tenant.id);
+  const entitlements = useEntitlements(me.organization.id);
+  const roles = useRoles(me.tenant.id, !!entitlements.data?.custom_roles);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkRole, setBulkRole] = useState<string>("");
+
+  const customRoleNames = (roles.data ?? [])
+    .filter((r) => !r.is_system)
+    .map((r) => r.name)
+    .sort((a, b) => a.localeCompare(b));
 
   // users:write gates add/remove (matches createTenantUserHandler's/
   // removeTenantUserHandler's own RequireAdminPermission check exactly);
@@ -102,10 +114,25 @@ export function Users() {
       if (failures === 0) {
         toast.success(`Removed ${ids.length} ${ids.length === 1 ? "user" : "users"}`);
       } else {
-        toast.error(`Removed ${ids.length - failures} of ${ids.length} — ${failures} failed`);
+        toast.error(`Removed ${ids.length - failures} of ${ids.length}, ${failures} failed`);
       }
       setSelected(new Set());
     });
+  }
+
+  function bulkSetRole(ids: string[], role: string) {
+    Promise.allSettled(ids.map((id) => setRole.mutateAsync({ userID: id, role }))).then(
+      (outcomes) => {
+        const failures = outcomes.filter((o) => o.status === "rejected").length;
+        if (failures === 0) {
+          toast.success(`Changed role for ${ids.length} ${ids.length === 1 ? "user" : "users"}`);
+        } else {
+          toast.error(`Changed ${ids.length - failures} of ${ids.length}, ${failures} failed`);
+        }
+        setSelected(new Set());
+        setBulkRole("");
+      },
+    );
   }
 
   return (
@@ -145,7 +172,7 @@ export function Users() {
       {!users.isLoading && results.length === 0 && (
         <EmptyState
           title="No users added yet"
-          description="Add someone by email, then give them a role from RBAC — signing in via GitHub also provisions a user automatically."
+          description="Add someone by email, then give them a role from RBAC. Signing in via GitHub also provisions a user automatically."
         />
       )}
 
@@ -157,6 +184,26 @@ export function Users() {
                 {selected.size} selected
               </span>
               <div className="flex items-center gap-2">
+                <Select
+                  value={bulkRole}
+                  onValueChange={(role) => bulkSetRole([...selected], role)}
+                >
+                  <SelectTrigger className="h-9 min-h-0 w-40 bg-surface py-1" aria-label="Change role to">
+                    <SelectValue placeholder="Change role to…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ROLES.map((r) => (
+                      <SelectItem key={r} value={r}>
+                        {ROLE_LABELS[r]}
+                      </SelectItem>
+                    ))}
+                    {customRoleNames.map((roleName) => (
+                      <SelectItem key={roleName} value={roleName}>
+                        {roleName} (custom)
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <ConfirmDeleteDialog
                   trigger={
                     <Button variant="destructive" size="sm">
@@ -164,7 +211,7 @@ export function Users() {
                     </Button>
                   }
                   title="Remove users"
-                  description={`This permanently deletes ${selected.size} ${selected.size === 1 ? "account" : "accounts"} from ${me.tenant.name} — this can't be undone.`}
+                  description={`This permanently deletes ${selected.size} ${selected.size === 1 ? "account" : "accounts"} from ${me.tenant.name}. This can't be undone.`}
                   confirmLabel="Remove"
                   pending={removeUser.isPending}
                   onConfirm={() => removeMany([...selected])}
@@ -193,6 +240,7 @@ export function Users() {
                 )}
                 <TableHead>User</TableHead>
                 <TableHead>Role</TableHead>
+                <TableHead>Added</TableHead>
                 <TableHead>
                   <span className="sr-only">Actions</span>
                 </TableHead>
@@ -216,8 +264,15 @@ export function Users() {
                       </TableCell>
                     )}
                     <TableCell>
-                      {u.email}
-                      {isSelf && <span className="ml-1.5 text-xs text-text-muted">(you)</span>}
+                      <div className="flex items-center gap-2.5">
+                        <Avatar className="h-7 w-7 text-[10px]">
+                          <AvatarFallback>{initialsFromEmail(u.email)}</AvatarFallback>
+                        </Avatar>
+                        <span>
+                          {u.email}
+                          {isSelf && <span className="ml-1.5 text-xs text-text-muted">(you)</span>}
+                        </span>
+                      </div>
                     </TableCell>
                     <TableCell>
                       {u.role ? (
@@ -227,9 +282,12 @@ export function Users() {
                           to="/access/rbac"
                           className="text-sm text-text-muted underline hover:text-text"
                         >
-                          No role — assign in RBAC
+                          No role, assign in RBAC
                         </Link>
                       )}
+                    </TableCell>
+                    <TableCell className="text-text-muted">
+                      <LocalDate iso={u.created_at} />
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-2">
@@ -265,7 +323,7 @@ export function Users() {
                               </Button>
                             }
                             title="Remove user"
-                            description={`This permanently deletes ${u.email}'s account in ${me.tenant.name} — this can't be undone.`}
+                            description={`This permanently deletes ${u.email}'s account in ${me.tenant.name}. This can't be undone.`}
                             confirmLabel="Remove"
                             pending={removeUser.isPending}
                             onConfirm={() =>
@@ -331,7 +389,7 @@ export function Users() {
                       <Badge>{invite.role}</Badge>
                     </TableCell>
                     <TableCell className="text-text-muted">
-                      {inviter?.email ?? invite.invited_by ?? "—"}
+                      {inviter?.email ?? invite.invited_by ?? "–"}
                     </TableCell>
                     <TableCell className="text-text-muted">
                       <LocalDate iso={invite.expires_at} />
@@ -402,7 +460,7 @@ function AddUserDialog({
       <DialogHeader>
         <DialogTitle>Add user</DialogTitle>
         <DialogDescription>
-          Creates the user record — pair with RBAC to give them a role.
+          Creates the user record. Pair with RBAC to give them a role.
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -480,7 +538,7 @@ function InviteByGitHubDialog({
       <DialogHeader>
         <DialogTitle>Invite by GitHub</DialogTitle>
         <DialogDescription>
-          Pre-authorizes this GitHub account — signing in via GitHub for the first
+          Pre-authorizes this GitHub account: signing in via GitHub for the first
           time lands them straight into {me.tenant.name} with the role below, no
           separate acceptance step.
         </DialogDescription>

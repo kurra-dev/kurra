@@ -73,7 +73,7 @@ export function Tokens() {
   // other attribution falls back to email, and an unattributed token
   // (the bootstrap admin token) shows an em dash.
   function createdByLabel(userID: string | undefined): string {
-    if (!userID) return "—";
+    if (!userID) return "–";
     if (userID === me.user_id) return me.name || me.login || "You";
     return usersByID.get(userID) ?? "Unknown user";
   }
@@ -114,7 +114,7 @@ export function Tokens() {
       {!tokens.isLoading && results.length === 0 && (
         <EmptyState
           title="No tokens issued yet"
-          description="A token is what a CLI, CI job, or package manager authenticates with — create one to start pulling through this tenant's cache."
+          description="A token is what a CLI, CI job, or package manager authenticates with. Create one to start pulling through this tenant's cache."
         />
       )}
 
@@ -164,7 +164,7 @@ export function Tokens() {
                           </Button>
                         }
                         title="Revoke token"
-                        description={`This immediately invalidates "${tok.name}" — anything still using it starts failing on its next request.`}
+                        description={`This immediately invalidates "${tok.name}". Anything still using it starts failing on its next request.`}
                         confirmLabel="Revoke"
                         pending={revokeToken.isPending}
                         onConfirm={() =>

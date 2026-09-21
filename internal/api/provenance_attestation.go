@@ -151,5 +151,13 @@ func attestationsForDetail(ctx context.Context, deps Deps, tenantID, ecosystem, 
 	if status, ok := slsaAttestationStatus(ctx, deps, tenantID, ecosystem, name, sha256Hex, sri); ok {
 		return status
 	}
-	return terraformAttestationStatus(ctx, deps, tenantID, ecosystem, name, version, platform)
+	status := terraformAttestationStatus(ctx, deps, tenantID, ecosystem, name, version, platform)
+	// terraform's own sub-cases (parse failure, lookup error, not yet
+	// verified) keep terraformAttestationStatus's own reason — only the
+	// "wrong ecosystem entirely" fallback gets replaced with wording
+	// about *this* ecosystem's registry, see notAvailableReason's doc.
+	if status.Kind == attestationKindNotAvailable && ecosystem != "terraform" {
+		status.Reason = notAvailableReason(ecosystem)
+	}
+	return status
 }

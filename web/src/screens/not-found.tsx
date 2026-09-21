@@ -45,7 +45,7 @@ export function NotFound() {
           Page not found
         </h1>
         <p className="mb-6 text-sm text-text-muted">
-          There&apos;s nothing at this address — it may have moved, or never
+          There&apos;s nothing at this address: it may have moved, or never
           existed.
         </p>
         <Button asChild className="w-full">

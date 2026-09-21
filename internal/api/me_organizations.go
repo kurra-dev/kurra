@@ -38,7 +38,7 @@ import (
 // @Summary		Start creating an additional organization
 // @Description	Mints a fresh onboarding token carrying the caller's own user_id, for the
 // @Description	web console's org switcher to redirect through the ordinary onboarding
-// @Description	screen — the same "+ Create a new organization" flow already reachable
+// @Description	screen: the same "+ Create a new organization" flow already reachable
 // @Description	from Select organization at sign-in time.
 // @Tags			admin
 // @Security		BearerAuth

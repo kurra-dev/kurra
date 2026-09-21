@@ -21,9 +21,9 @@ import (
 //
 // @Summary		List my organizations
 // @Description	Returns organizations the caller has a membership in, via any of their
-// @Description	tenant memberships. No permission gate — available to any authenticated
+// @Description	tenant memberships. No permission gate: available to any authenticated
 // @Description	principal. An unattributed bearer token (e.g. the bootstrap admin token,
-// @Description	which has no UserID) has no membership set to enumerate — it gets back
+// @Description	which has no UserID) has no membership set to enumerate; it gets back
 // @Description	just its own organization instead of an empty list.
 // @Tags			admin
 // @Security		BearerAuth

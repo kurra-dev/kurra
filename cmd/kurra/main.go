@@ -4,7 +4,7 @@
 // @version					1.0
 // @description				Caching gateway for package registries. This spec covers kurra's own
 // @description				admin API (/api/v1/...) plus the ecosystem pull-through routes it exposes
-// @description				for npm/PyPI/NuGet/Go/Cargo/Maven/Terraform — see the architecture doc for
+// @description				for npm/PyPI/NuGet/Go/Cargo/Maven/Terraform: see the architecture doc for
 // @description				what's deliberately left out (OCI/Docker and Helm registry protocol
 // @description				traffic, dispatched by Host header to a per-tenant-hostname engine rather
 // @description				than a route on this one).
@@ -12,10 +12,10 @@
 // @securityDefinitions.apikey	BearerAuth
 // @in							header
 // @name						Authorization
-// @description				`Bearer <token>` — kurra's own API token, minted via the admin API.
+// @description				`Bearer <token>`, kurra's own API token, minted via the admin API.
 // @securityDefinitions.basic	BasicAuth
 // @description				HTTP Basic; the token goes in the password field, no username required.
-// @description				What pip/Maven send — see internal/api/auth_middleware.go.
+// @description				What pip/Maven send. See internal/api/auth_middleware.go.
 package main
 
 import (

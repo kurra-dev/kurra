@@ -1,4 +1,4 @@
-# npm — API flows
+# npm: API flows
 
 ## Mirror read (registry.npmjs.org, or a tenant's private upstream)
 
@@ -54,12 +54,12 @@ sequenceDiagram
 ```
 
 The metadata leg goes through `cache.Gateway.FetchMetadataLive`, not
-`Fetch`/`FetchWithMode` — it shares the tarball leg's per-upstream rate
+`Fetch`/`FetchWithMode`. It shares the tarball leg's per-upstream rate
 limiter and credential resolution, but deliberately never touches
 `storage.Store`: the document is mutable, so every request still
 revalidates live with upstream (via `If-None-Match`) rather than being
 served from a cache hit. `Up` here is whichever adapter
-`resolveNpmAdapter` resolves — `registry.npmjs.org` by default, or a
+`resolveNpmAdapter` resolves: `registry.npmjs.org` by default, or a
 tenant's own configured `npm_upstream_url`. See [README.md](README.md).
 
 ## Publish
@@ -91,7 +91,7 @@ sequenceDiagram
     CG-->>Npm: 200 packument
 ```
 
-Unpublish is not this simple a round trip — see README.md's "npm's own
+Unpublish is not this simple a round trip. See README.md's "npm's own
 unpublish wire protocol" section for the two different real shapes npm
 CLI actually sends, reverse-engineered against a live client
 (`npm_publish_livecli_test.go`).

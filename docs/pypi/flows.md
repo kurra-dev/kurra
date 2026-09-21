@@ -1,4 +1,4 @@
-# PyPI — API flows
+# PyPI: API flows
 
 ```mermaid
 sequenceDiagram

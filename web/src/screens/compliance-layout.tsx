@@ -16,7 +16,7 @@ export function ComplianceLayout() {
     <div>
       <PageHeader
         title="Compliance"
-        subtitle="Manual overrides, known advisories, and policy — where kurra's cache diverges from a plain pass-through."
+        subtitle="Manual overrides, known advisories, and policy: where kurra's cache diverges from a plain pass-through."
       />
       <PageTabs
         tabs={[

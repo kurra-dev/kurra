@@ -7,6 +7,21 @@ import { renderWithProviders, mockMe } from "@/test/render";
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
+// Org now renders a real <Link> (EntitlementsPanel's "View plans"), same
+// reason usage.test.tsx already stubs this — useLinkProps throws outside
+// a RouterProvider, which renderWithProviders doesn't supply (see its
+// own doc: QueryClientProvider + AuthProvider only).
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+      <a href={to}>{children}</a>
+    ),
+  };
+});
+
 // Regression coverage for the shape bug fixed in 4.6: enterprise/orgrbac
 // and enterprise/sso's list routes were migrated to snake_case fields +
 // the {"data": [...]} envelope (enterprise commit f3291f0), but the web
@@ -67,7 +82,11 @@ function stubFetch() {
       if (url.endsWith("/tenants")) {
         return Promise.resolve(jsonResponse({ data: [] }));
       }
-      return Promise.resolve(jsonResponse({}));
+      // EntitlementsPanel's own queries (upstreams for this tenant, org
+      // members for the delete-org impact list) — neither is under test
+      // here, so an empty envelope is enough to keep react-query from
+      // warning about undefined data.
+      return Promise.resolve(jsonResponse({ data: [] }));
     }),
   );
 }

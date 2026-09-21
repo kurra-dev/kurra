@@ -435,7 +435,7 @@ describe("PackageDetail", () => {
       expect(screen.getByText("Escalate to denylist")).toBeInTheDocument();
     });
     expect(screen.queryByText("Clear override")).not.toBeInTheDocument();
-    expect(screen.getByText(/no manual override to clear/)).toBeInTheDocument();
+    expect(screen.getByText(/No manual override to clear/)).toBeInTheDocument();
   });
 
   it("shows the auto-quarantine panel's matched advisories, cross-linked to the Vulnerabilities card", async () => {

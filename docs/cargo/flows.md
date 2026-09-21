@@ -1,4 +1,4 @@
-# Cargo — API flows
+# Cargo: API flows
 
 ## First contact: the `auth-required` bootstrap
 

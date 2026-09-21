@@ -47,7 +47,7 @@ export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) {
     throw new Error(
-      "useAuth() called outside <AuthProvider> — every /dashboard/* screen needs one",
+      "useAuth() called outside <AuthProvider>: every /dashboard/* screen needs one",
     );
   }
   return ctx;

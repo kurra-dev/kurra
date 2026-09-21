@@ -232,7 +232,7 @@ type grantOrgTenantMemberRequest struct {
 //
 // @Summary		Grant an org member access to a tenant
 // @Description	Requires RoleAdmin on org_id. Creates the tenant_id-scoped User row for
-// @Description	email if none exists yet (a User row is always tenant-scoped — see
+// @Description	email if none exists yet (a User row is always tenant-scoped: see
 // @Description	tenancy.Store's doc), then upserts their membership at role.
 // @Tags			admin
 // @Security		BearerAuth

@@ -23,7 +23,7 @@ type createInviteRequest struct {
 //
 // @Summary		Invite a GitHub login
 // @Description	Requires RoleAdmin on tenant_id. Pre-authorizes github_login (case-insensitive)
-// @Description	for this tenant under role — internal/githubauth's provision() consumes it on
+// @Description	for this tenant under role; internal/githubauth's provision() consumes it on
 // @Description	that login's first "Sign in with GitHub", instead of the ordinary onboarding/
 // @Description	signup-disabled paths. Expires after tenancy.DefaultInviteExpiry if never accepted.
 // @Tags			admin
@@ -79,7 +79,7 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 // — backs the web console's Users screen "Pending invites" section.
 //
 // @Summary		List pending GitHub invites
-// @Description	Requires RoleReadOnly on tenant_id. Live (unconsumed) invites only — an
+// @Description	Requires RoleReadOnly on tenant_id. Live (unconsumed) invites only; an
 // @Description	accepted invite stops appearing here once internal/githubauth's provision()
 // @Description	consumes it.
 // @Tags			admin

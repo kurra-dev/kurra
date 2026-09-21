@@ -140,10 +140,10 @@ export function CustomRoleForm({ roleId }: { roleId?: string }) {
         level="panel"
         title={
           isEdit
-            ? `Edit role${existing.data ? ` — ${existing.data.name}` : ""}`
+            ? `Edit role${existing.data ? `: ${existing.data.name}` : ""}`
             : "Create custom role"
         }
-        subtitle="Choose exactly what this role can do. Every permission below comes straight from GET /permissions — nothing here is invented past what the API actually enforces."
+        subtitle="Choose exactly what this role can do. Every permission below comes straight from GET /permissions: nothing here is invented past what the API actually enforces."
       />
 
       <EnterprisePanel
@@ -164,7 +164,7 @@ export function CustomRoleForm({ roleId }: { roleId?: string }) {
         {isImmutable && (
           <Alert variant="destructive">
             <AlertDescription role="alert">
-              System roles are immutable — &quot;{existing.data?.name}&quot;
+              System roles are immutable: &quot;{existing.data?.name}&quot;
               can&apos;t be edited or deleted at any license tier.
             </AlertDescription>
           </Alert>

@@ -184,7 +184,7 @@ function CreateTenantDialog({
         orgID={orgID}
         tenant={createdTenant}
         title={`Add members to ${createdTenant.name}?`}
-        description="Optional — grant any of your org's existing members access now, or skip and do it later from the tenant's Settings page."
+        description="Optional: grant any of your org's existing members access now, or skip and do it later from the tenant's Settings page."
         skipLabel="Skip for now"
         onDone={onDone}
       />
@@ -215,7 +215,7 @@ function CreateTenantDialog({
           />
           <p className="text-xs text-text-muted">
             You&apos;ll set up its object storage bucket and first credential
-            right after — every new tenant starts empty, same as{" "}
+            right after: every new tenant starts empty, same as{" "}
             {me.tenant.name} did.
           </p>
         </div>

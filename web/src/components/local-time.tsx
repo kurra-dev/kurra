@@ -32,7 +32,7 @@ function LocalTimestamp({
 }) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
-    return <span className={className}>—</span>;
+    return <span className={className}>–</span>;
   }
   return (
     <time dateTime={iso} title={utcTitle(iso, options)} className={className}>

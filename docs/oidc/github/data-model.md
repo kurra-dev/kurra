@@ -1,4 +1,4 @@
-# GitHub login — data model
+# GitHub login: data model
 
 **Two tables**, `github_identities`
 ([migration](../../../internal/db/migrations/20260901110000_github_identities.tx.up.sql),
@@ -7,12 +7,12 @@ and `sessions`
 ([migration](../../../internal/db/migrations/20260901120000_sessions.tx.up.sql),
 shared with every other login flow's browser sessions, not GitHub-specific),
 plus the generic tables every login flow in kurra shares (`users`,
-`memberships`, `api_tokens` — `internal/db`'s core schema). No
+`memberships`, `api_tokens`: `internal/db`'s core schema). No
 GitHub-specific config table: unlike `enterprise/sso`'s
 `sso_connections`, there's exactly one GitHub OAuth App per deployment,
 configured entirely through environment variables
 (`KURRA_GITHUB_CLIENT_ID`/`_CLIENT_SECRET`/`_DEFAULT_TENANT_ID`/
-`_DEFAULT_ROLE`/`_ALLOW_SIGNUP` — see [README.md](README.md)), so
+`_DEFAULT_ROLE`/`_ALLOW_SIGNUP`; see [README.md](README.md)), so
 there's nothing per-organization to persist.
 
 ## `github_identities`
@@ -30,15 +30,15 @@ CREATE TABLE github_identities (
 
 | Column | Meaning |
 |---|---|
-| `external_subject` | GitHub's numeric account ID, as a decimal string — never the `login`/username, which can be renamed. Primary key: one row per GitHub account that has ever logged in, deployment-wide (not scoped to a connection, since there's only one). |
-| `tenancy_user_id` | The `users.id` row provisioned for this account on first login. `ON DELETE CASCADE`: deleting the `tenancy.User` (e.g. via an admin API user-removal path, if/when one exists) also drops the identity mapping — a subsequent login from the same GitHub account is treated as brand new, provisioning a fresh user rather than erroring against a dangling reference. |
-| `created_at` | When this GitHub account first logged in — not updated on subsequent logins. |
-| `external_login` / `name` / `avatar_url` | A display-profile snapshot from `GET /user`, added by a later migration. Refreshed on **every** login (`UpdateProfile`, best-effort — a failure here is logged and never fails the login), unlike `created_at`, since a GitHub display name or avatar can change over time while the account's numeric identity can't. |
+| `external_subject` | GitHub's numeric account ID, as a decimal string: never the `login`/username, which can be renamed. Primary key: one row per GitHub account that has ever logged in, deployment-wide (not scoped to a connection, since there's only one). |
+| `tenancy_user_id` | The `users.id` row provisioned for this account on first login. `ON DELETE CASCADE`: deleting the `tenancy.User` (e.g. via an admin API user-removal path, if/when one exists) also drops the identity mapping: a subsequent login from the same GitHub account is treated as brand new, provisioning a fresh user rather than erroring against a dangling reference. |
+| `created_at` | When this GitHub account first logged in, not updated on subsequent logins. |
+| `external_login` / `name` / `avatar_url` | A display-profile snapshot from `GET /user`, added by a later migration. Refreshed on **every** login (`UpdateProfile`, best-effort: a failure here is logged and never fails the login), unlike `created_at`, since a GitHub display name or avatar can change over time while the account's numeric identity can't. |
 
 ## `sessions`
 
-Shared by every login flow that ends in a browser session — GitHub
-login today, an enterprise SSO callback tomorrow — not created or
+Shared by every login flow that ends in a browser session (GitHub
+login today, an enterprise SSO callback tomorrow), not created or
 queried by anything in `internal/githubauth` beyond calling
 `session.Store.Create`:
 
@@ -60,7 +60,7 @@ CREATE INDEX idx_sessions_user ON sessions(user_id);
 ```
 
 `session_hash` is an unsalted SHA-256 hash of the cookie's plaintext
-value — the same rationale as `api_tokens.token_hash`: appropriate for
+value; the same rationale as `api_tokens.token_hash`: appropriate for
 a high-entropy random value, not a password. The plaintext is never
 stored, only handed to the browser once at creation. `idle_timeout_ms`
 is captured per-row at creation time (resolved from the owning
@@ -77,15 +77,15 @@ timeout) instant and explicit rather than relying only on
 
 - **No GitHub OAuth access/refresh token.** The token obtained during
   the exchange (`exchangeCode`) is used exactly once, in-memory, to
-  call the GitHub API, then discarded — never persisted, never reusable
+  call the GitHub API, then discarded: never persisted, never reusable
   to call the GitHub API again later on the account's behalf. kurra
   only ever needs the identity it reveals at login time, not ongoing
   access to GitHub itself.
-- **No plaintext session id.** Only `session_hash` — see above.
+- **No plaintext session id.** Only `session_hash`. See above.
 - **No onboarding/select-organization token state.** Despite
   authorizing a real action (creating an organization, choosing which
   one to sign into), `OnboardingToken`/`SelectOrganizationToken` are
-  never written to any table — they're HMAC-signed, expiring, opaque
+  never written to any table: they're HMAC-signed, expiring, opaque
   bearer strings the token itself carries every field needed to
   redeem it, with single-use enforcement done by an in-process,
   in-memory nonce map instead of a database row. See
@@ -93,7 +93,7 @@ timeout) instant and explicit rather than relying only on
 
 ## Compared to `enterprise/sso`'s `sso_identities`
 
-Same core shape, minus a `connection_id` — this table's rows aren't
+Same core shape, minus a `connection_id`: this table's rows aren't
 scoped to a per-organization connection, because there is no
 per-organization connection to scope them to:
 
@@ -105,6 +105,6 @@ per-organization connection to scope them to:
 | Provisioning target | invite, else `DefaultTenantID`/`DefaultRole`, else a self-signup-created org (see [auth.md](auth.md)) | `Connection.DefaultTenantID`/`DefaultRole`, per connection |
 
 An operator who needs the same GitHub account provisioned differently
-per organization — or a non-GitHub IdP entirely — needs
+per organization, or a non-GitHub IdP entirely, needs
 `enterprise/sso`'s per-connection model instead; this table's
 single-global-connection shape can't express that.

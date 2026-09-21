@@ -167,7 +167,7 @@ function AddSSOConnectionDialog({
     setError(null);
     if (!defaultTenantID) {
       setError(
-        "Default tenant is required — where a new user provisioned through this connection lands.",
+        "Default tenant is required: where a new user provisioned through this connection lands.",
       );
       return;
     }
@@ -294,7 +294,7 @@ function AddSSOConnectionDialog({
           <p className="text-xs text-text-muted">
             {defaultTenantIsOwn
               ? `One of the five system roles, or one of ${me.tenant.name}'s own custom roles.`
-              : "One of the five system roles — this session can't list a different tenant's custom roles, so only system roles are offered here for it."}
+              : "One of the five system roles: this session can't list a different tenant's custom roles, so only system roles are offered here for it."}
           </p>
         </div>
 

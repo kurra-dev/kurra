@@ -1,4 +1,4 @@
-# Terraform — API flows
+# Terraform: API flows
 
 ## `terraform init`: provider discovery through cached archive fetch
 
@@ -42,10 +42,10 @@ sequenceDiagram
 ```
 
 `Path` is deliberately the **decoded plain URL**, not the signed `{enc}`
-token itself — the token embeds an expiry, so two independent requests
+token itself: the token embeds an expiry, so two independent requests
 for the identical artifact would otherwise mint different tokens and
 therefore different cache keys, silently defeating caching entirely (a
-real regression this project hit once — see
+real regression this project hit once: see
 `TestTerraformProviderArchiveHandler_IndependentTokensShareCache`).
 
 ## Module download: the go-getter cacheable/passthrough split
@@ -69,7 +69,7 @@ sequenceDiagram
     end
 ```
 
-## `terraform login` / `tofu login` — browser already has a kurra session
+## `terraform login` / `tofu login`: browser already has a kurra session
 
 ```mermaid
 sequenceDiagram
@@ -104,11 +104,11 @@ sequenceDiagram
     Note over CLI: writes access_token into credentials.tfrc.json — independently listable/revocable, not the session cookie reused
 ```
 
-## `terraform login` / `tofu login` — no session yet
+## `terraform login` / `tofu login`: no session yet
 
 Same as above, except the SPA's own `beforeLoad` check on
 `/dashboard/terraform-authorize` finds no session. It bounces through
-sign-in and back to the exact same screen (client-side — both routes live
+sign-in and back to the exact same screen (client-side, both routes live
 in the same SPA router), then continues into the flow above once signed
 in:
 

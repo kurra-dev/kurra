@@ -1,6 +1,6 @@
-# Go modules — data model
+# Go modules: data model
 
-No Go-modules-specific table — same shape as [npm](../npm/data-model.md):
+No Go-modules-specific table. Same shape as [npm](../npm/data-model.md):
 the only per-tenant state is a generic outbound-credential row keyed by
 tenant + `ecosystem:"go"`.
 
@@ -22,5 +22,5 @@ erDiagram
 
 Cached bytes live in `storage.Store`, keyed by
 `registry.Artifact{Ecosystem:"go", Name:<module path>,
-Version:<version>, Path:"info"|"mod"|"zip"}.CacheKey()` — three separate
+Version:<version>, Path:"info"|"mod"|"zip"}.CacheKey()`: three separate
 storage entries per version.

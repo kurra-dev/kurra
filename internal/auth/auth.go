@@ -78,7 +78,7 @@ type Token struct {
 	// the first time. Left unset by CreateToken (a brand-new token has
 	// never been used); populated by ListTokens.
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
-	// CreatedBy is the attributed tenancy.User.ID — empty for a token
+	// CreatedBy is the attributed tenancy.User.ID: empty for a token
 	// with no attributed user (e.g. the bootstrap admin token, minted
 	// outside CreateToken). The web console resolves this to a display
 	// name/email itself (it already has the tenant's user list in hand

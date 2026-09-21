@@ -132,7 +132,7 @@ export function Governance() {
         );
       } else {
         toast.error(
-          `Released ${targets.length - failures} of ${targets.length} — ${failures} failed`,
+          `Released ${targets.length - failures} of ${targets.length}; ${failures} failed`,
         );
       }
       setSelected(new Set());
@@ -158,7 +158,7 @@ export function Governance() {
         );
       } else {
         toast.error(
-          `Escalated ${targets.length - failures} of ${targets.length} — ${failures} failed`,
+          `Escalated ${targets.length - failures} of ${targets.length}; ${failures} failed`,
         );
       }
       setSelected(new Set());
@@ -332,10 +332,10 @@ export function Governance() {
                         className="max-w-xs truncate text-text-muted"
                         title={o.reason}
                       >
-                        {o.reason || "—"}
+                        {o.reason || "–"}
                       </TableCell>
                       <TableCell className="text-text-muted">
-                        {o.set_by || "—"}
+                        {o.set_by || "–"}
                       </TableCell>
                       <TableCell className="text-text-muted">
                         <LocalDateTime iso={o.set_at} />

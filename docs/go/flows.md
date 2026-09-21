@@ -1,4 +1,4 @@
-# Go modules — API flows
+# Go modules: API flows
 
 ```mermaid
 sequenceDiagram
@@ -32,5 +32,5 @@ sequenceDiagram
 ```
 
 `module` in the route already arrives case-escaped by the `go` tool
-itself (an uppercase letter becomes `!`+lowercase) — passed through
+itself (an uppercase letter becomes `!`+lowercase). It's passed through
 verbatim to upstream and as the cache key, never re-escaped by kurra.

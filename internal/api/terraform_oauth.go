@@ -192,7 +192,7 @@ func terraformValidRedirectURI(raw string) bool {
 // @Summary		Terraform CLI login
 // @Description	https://developer.hashicorp.com/terraform/internals/login-protocol.
 // @Description	Validates the request and redirects into the web console's own
-// @Description	"Authorize the Terraform CLI" confirmation screen — see this file's
+// @Description	"Authorize the Terraform CLI" confirmation screen: see this file's
 // @Description	package doc. Not behind auth: this endpoint *is* the login step.
 // @Tags			terraform
 // @Param			redirect_uri			query	string	true	"CLI loopback redirect (127.0.0.1/localhost, advertised port range)"

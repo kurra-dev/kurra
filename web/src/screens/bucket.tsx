@@ -138,7 +138,7 @@ export function BucketScreen({ embedded }: { embedded?: boolean } = {}) {
         <PageHeader
           level="panel"
           title="Bucket"
-          subtitle="Bring your own S3-compatible bucket for this tenant's cached blobs — a real AWS account (via cross-account STS) or any self-hosted S3-compatible endpoint (MinIO, RustFS, ...)."
+          subtitle="Bring your own S3-compatible bucket for this tenant's cached blobs: a real AWS account (via cross-account STS) or any self-hosted S3-compatible endpoint (MinIO, RustFS, ...)."
         />
       )}
 
@@ -211,7 +211,7 @@ export function BucketScreen({ embedded }: { embedded?: boolean } = {}) {
                 aria-describedby="role-arn-hint"
               />
               <p id="role-arn-hint" className="text-xs text-text-muted">
-                A role in your own AWS account, created ahead of time — the
+                A role in your own AWS account, created ahead of time: the
                 trust policy below is what it needs.
               </p>
             </div>
@@ -270,7 +270,7 @@ export function BucketScreen({ embedded }: { embedded?: boolean } = {}) {
                   autoComplete="new-password"
                 />
                 <p className="text-xs text-text-muted">
-                  Write-only — kurra never displays a saved secret back.
+                  Write-only: kurra never displays a saved secret back.
                 </p>
               </div>
             </>
@@ -311,7 +311,7 @@ export function BucketScreen({ embedded }: { embedded?: boolean } = {}) {
                   </Button>
                 }
                 title="Remove bucket configuration"
-                description={`This stops Kurra from writing to "${existing.bucket}" — cached objects already there are untouched, but this tenant falls back to the deployment's default store.`}
+                description={`This stops Kurra from writing to "${existing.bucket}". Cached objects already there are untouched, but this tenant falls back to the deployment's default store.`}
                 confirmLabel="Remove"
                 pending={deleteBucket.isPending}
                 onConfirm={() =>
@@ -351,7 +351,7 @@ export function BucketScreen({ embedded }: { embedded?: boolean } = {}) {
       {notConfigured && !bucketQuery.isLoading && (
         <div className="mt-4 max-w-md">
           <p className="mb-3 text-sm text-text-muted">
-            No bucket configured yet — this tenant is using the
+            No bucket configured yet. This tenant is using the
             deployment&apos;s default blob store:
           </p>
           {defaultStorage.isLoading && <Skeleton className="h-24 w-full" />}

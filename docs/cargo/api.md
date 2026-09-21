@@ -1,4 +1,4 @@
-# Cargo — API reference
+# Cargo: API reference
 
 ## Wire protocol
 
@@ -13,5 +13,5 @@ All three shapes dispatch from one route, `GET /cargo/*path`:
 ## Admin API (shared, not Cargo-specific)
 
 `/api/v1/tenants/{tenantID}/credentials` with `{"ecosystem":"cargo",
-"scheme":"raw","secret":"<token>"}` — see `internal/credential`. No
+"scheme":"raw","secret":"<token>"}`: see `internal/credential`. No
 Cargo-specific admin routes.

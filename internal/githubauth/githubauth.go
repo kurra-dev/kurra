@@ -295,7 +295,7 @@ func isSafeRedirectPath(raw string) bool {
 //
 // @Summary		GitHub login
 // @Description	Redirects to GitHub's OAuth2 authorization endpoint. See
-// @Description	internal/githubauth's package doc — kurra's OSS-baseline human login.
+// @Description	internal/githubauth's package doc: kurra's OSS-baseline human login.
 // @Tags			auth
 // @Param			next	query	string	false	"App-relative path to return to after sign-in, e.g. from terraform_oauth.go's login.v1 bridge"
 // @Produce		html
@@ -334,7 +334,7 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 // @Produce		html
 // @Param			code	query	string	true	"Authorization code from GitHub"
 // @Param			state	query	string	true	"Must match the state set at /oauth/github/login"
-// @Success		302	"signed in — redirects into the app with a session cookie set"
+// @Success		302	"signed in: redirects into the app with a session cookie set"
 // @Failure		400	{string}	string	"invalid state, denied authorization, or code exchange failed"
 // @Router			/oauth/github/callback [get]
 func (h *Handler) CallbackHandler() gin.HandlerFunc {

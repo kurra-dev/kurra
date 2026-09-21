@@ -45,7 +45,7 @@ type Upstream struct {
 	// tenant, not global.
 	Slug string `json:"slug"`
 	// UpstreamBase is the real repository's base URL, e.g.
-	// "https://deb.debian.org/debian" — dists/ and pool/ are resolved
+	// "https://deb.debian.org/debian". dists/ and pool/ are resolved
 	// relative to this, same as internal/registry/maven's Upstream field.
 	UpstreamBase string    `json:"upstream_base"`
 	CreatedAt    time.Time `json:"created_at"`

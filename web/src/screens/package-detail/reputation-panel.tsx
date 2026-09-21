@@ -30,7 +30,7 @@ export function ReputationPanel({
       kind="Automated"
       description={
         evaluated
-          ? "Automated name-similarity check against well-known package names — not a confirmed verdict."
+          ? "Automated name-similarity check against well-known package names, not a confirmed verdict."
           : reputation.status === "error"
             ? "Reputation check temporarily unavailable."
             : reputation.reason

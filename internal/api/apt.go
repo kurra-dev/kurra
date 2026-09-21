@@ -70,7 +70,7 @@ func aptParsePoolFilename(path string) (name, version string, ok bool) {
 //
 // @Summary		apt repository protocol
 // @Description	path is "{upstream_slug}/{rest}", where rest is an ordinary apt
-// @Description	repository-relative path (dists/... or pool/...) — see
+// @Description	repository-relative path (dists/... or pool/...): see
 // @Description	https://wiki.debian.org/DebianRepository/Format. Release/InRelease/
 // @Description	Release.gpg and the logical Packages[.gz|.xz] path are live-proxied,
 // @Description	mutable, and never cached; pool/ files and by-hash/ index files are

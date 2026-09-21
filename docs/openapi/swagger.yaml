@@ -348,7 +348,7 @@ definitions:
       upstream_base:
         description: |-
           UpstreamBase is the real repository's base URL, e.g.
-          "https://deb.debian.org/debian" — dists/ and pool/ are resolved
+          "https://deb.debian.org/debian". dists/ and pool/ are resolved
           relative to this, same as internal/registry/maven's Upstream field.
         type: string
     type: object
@@ -358,7 +358,7 @@ definitions:
         type: string
       created_by:
         description: |-
-          CreatedBy is the attributed tenancy.User.ID — empty for a token
+          CreatedBy is the attributed tenancy.User.ID: empty for a token
           with no attributed user (e.g. the bootstrap admin token, minted
           outside CreateToken). The web console resolves this to a display
           name/email itself (it already has the tenant's user list in hand
@@ -405,7 +405,7 @@ definitions:
         description: |-
           Scheme is how Secret gets attached: "bearer" (Authorization: Bearer
           <secret>), "basic" (HTTP Basic, Username/secret), or "raw"
-          (Authorization: <secret>, unprefixed — Cargo's own convention).
+          (Authorization: <secret>, unprefixed, Cargo's own convention).
         type: string
       tenant_id:
         type: string
@@ -474,6 +474,26 @@ definitions:
       user_id:
         type: string
     type: object
+  github_com_kurra-dev_kurra_internal_tenancy.OrgMember:
+    properties:
+      email:
+        type: string
+      tenants:
+        items:
+          $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.OrgMemberTenant'
+        type: array
+    type: object
+  github_com_kurra-dev_kurra_internal_tenancy.OrgMemberTenant:
+    properties:
+      role:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Role'
+      tenant_id:
+        type: string
+      tenant_name:
+        type: string
+      user_id:
+        type: string
+    type: object
   github_com_kurra-dev_kurra_internal_tenancy.OrgRole:
     enum:
     - owner
@@ -532,7 +552,7 @@ definitions:
       created_at:
         type: string
       ecosystem:
-        description: '"docker" or "helm" — registry.Adapter name / usage label'
+        description: '"docker" or "helm": registry.Adapter name / usage label'
         type: string
       hostname:
         description: the full hostname clients connect to; unique
@@ -577,7 +597,7 @@ definitions:
         description: empty means real AWS, not a custom/rustfs endpoint
         type: string
       kind:
-        description: always "s3" — kurra has no other storage backend
+        description: 'always "s3": kurra has no other storage backend'
         type: string
       region:
         type: string
@@ -622,7 +642,7 @@ definitions:
         type: string
       platform:
         description: |-
-          Platform is a human-readable OS/arch label ("linux_amd64") — see
+          Platform is a human-readable OS/arch label ("linux_amd64"), see
           registry.Artifact.Platform's doc. Omitted for every ecosystem but
           Terraform's provider archives, where more than one cached row can
           share ecosystem/name/version and differ only by platform.
@@ -672,7 +692,7 @@ definitions:
         type: string
       platform:
         description: |-
-          Platform is a human-readable OS/arch label ("linux_amd64") — see
+          Platform is a human-readable OS/arch label ("linux_amd64"), see
           registry.Artifact.Platform's doc. Omitted for every ecosystem but
           Terraform's provider archives, where more than one cached row can
           share ecosystem/name/version and differ only by platform.
@@ -720,7 +740,7 @@ definitions:
     properties:
       access_key_id:
         description: |-
-          AccessKeyID applies only to AuthModeStatic — not secret (an access
+          AccessKeyID applies only to AuthModeStatic. Not secret (an access
           key id is an identifier, not a credential), safe to return over the
           admin API. Its paired secret never is; see ResolvedBucket.
         type: string
@@ -728,22 +748,22 @@ definitions:
         $ref: '#/definitions/github_com_kurra-dev_kurra_internal_bucket.AuthMode'
       bucket:
         description: |-
-          Name is the bucket's own name — called Name, not Bucket, purely so
+          Name is the bucket's own name, called Name, not Bucket, purely so
           ResolvedBucket can embed this type without its own field name
           colliding with the embedded type's name (Go's promoted-field rules
           would otherwise make `resolved.Bucket` ambiguous between "the
           embedded Bucket struct" and "its Bucket field"). Still serializes
-          as "bucket" over the wire — see the json tag.
+          as "bucket" over the wire, see the json tag.
         type: string
       bucket_policy:
-        description: AuthModeAssumeRole only — paste as the bucket's own bucket policy
+        description: 'AuthModeAssumeRole only: paste as the bucket''s own bucket policy'
         type: string
       created_at:
         type: string
       endpoint:
         description: |-
           Endpoint/ForcePathStyle apply to both auth modes (a self-hosted
-          endpoint doesn't strictly require static credentials — an operator
+          endpoint doesn't strictly require static credentials: an operator
           running their own STS-compatible IAM could still assume a role
           against it), though AuthModeAssumeRole against real AWS leaves
           Endpoint empty.
@@ -757,12 +777,12 @@ definitions:
       role_arn:
         description: |-
           RoleARN/ExternalID apply only to AuthModeAssumeRole. ExternalID is
-          kurra-generated; never customer-supplied — see GenerateExternalID.
+          kurra-generated, never customer-supplied; see GenerateExternalID.
         type: string
       tenant_id:
         type: string
       trust_policy:
-        description: AuthModeAssumeRole only — paste as RoleARN's trust policy
+        description: 'AuthModeAssumeRole only: paste as RoleARN''s trust policy'
         type: string
     type: object
   internal_api.bucketTestConnectionResponse:
@@ -804,7 +824,7 @@ definitions:
       slug:
         description: |-
           Slug is the URL path segment identifying this upstream:
-          GET /apt/{slug}/... . Unique per tenant, not global — see
+          GET /apt/{slug}/... . Unique per tenant, not global, see
           internal/aptupstream.
         type: string
       upstream_base:
@@ -822,9 +842,9 @@ definitions:
       upstream_id:
         description: |-
           UpstreamID scopes this credential to one tenant-configured
-          upstream — an internal/upstream row (see POST .../upstreams) for
+          upstream: an internal/upstream row (see POST .../upstreams) for
           "docker"/"helm", or an internal/aptupstream row (see
-          POST .../apt-upstreams) for "apt" — required for those three
+          POST .../apt-upstreams) for "apt". Required for those three
           (see isMultiUpstreamEcosystem), must be empty for every other
           ecosystem, which has one fixed upstream per tenant.
         type: string
@@ -867,7 +887,7 @@ definitions:
           created via POST .../users, instead of the calling principal (the
           default when empty, unchanged from before this field existed).
           Must belong to tenantID. This is how a multi-admin tenant issues an
-          accountable token to a specific person — and, in the enterprise
+          accountable token to a specific person, and, in the enterprise
           build, the only way (short of enterprise/sso) an organization ever
           gets a real, UserID-bearing token to grant its first org-level
           role to. See enterprise/orgrbac's package doc.
@@ -924,6 +944,13 @@ definitions:
       source:
         type: string
     type: object
+  internal_api.grantOrgTenantMemberRequest:
+    properties:
+      email:
+        type: string
+      role:
+        type: string
+    type: object
   internal_api.meOrganization:
     properties:
       id:
@@ -939,10 +966,10 @@ definitions:
         type: string
       login:
         description: |-
-          Login/Name/AvatarURL are display-only, resolved via deps.Profile —
+          Login/Name/AvatarURL are display-only, resolved via deps.Profile,
           see Deps.Profile's doc. Omitted entirely for a principal no
           resolver knows (a machine token, or Profile unset), not just
-          empty strings — the web console treats their absence as "fall
+          empty strings: the web console treats their absence as "fall
           back to initials," not "an account with a blank name."
         type: string
       name:
@@ -952,13 +979,13 @@ definitions:
       permissions:
         description: |-
           Permissions is this principal's resolved permission set (see
-          auth.Principal.Permissions), sorted for a stable response — the web
+          auth.Principal.Permissions), sorted for a stable response. The web
           console gates real UI (nav items, action buttons) on membership in
           this list instead of the display-only Role name above, so a tenant's
           own custom role shows/hides exactly what its actual permission
           bundle allows, not just what the five system role *names* would
           have. Empty, not omitted, for a principal no resolver ran for
-          (Permissions == nil on the principal — see its own doc) so the web
+          (Permissions == nil on the principal, see its own doc) so the web
           console can tell "resolved to nothing" from "field missing" the same
           way HasPermission does server-side.
         items:
@@ -1125,7 +1152,7 @@ definitions:
           AWS account ahead of time
         type: string
       secret_access_key:
-        description: AuthModeStatic; write-only — never returned, see bucketResponse
+        description: AuthModeStatic; write-only, never returned, see bucketResponse
         type: string
     type: object
   internal_api.putTenantUserRoleRequest:
@@ -1160,15 +1187,15 @@ definitions:
         type: integer
       checked_at:
         description: |-
-          CheckedAt is a plain time.Time, not a pointer — always set
+          CheckedAt is a plain time.Time, not a pointer: always set
           (ListForTenant only ever returns rows that were actually checked),
           unlike vulnerabilityStatus.CheckedAt's optional pointer.
         type: string
       decision:
         description: |-
           Decision is nil when the caller's organization isn't licensed for
-          advisory_quarantine (or Deps.Blocklist itself isn't configured) —
-          "not evaluated," distinct from an explicit "allow" — never a
+          advisory_quarantine (or Deps.Blocklist itself isn't configured):
+          "not evaluated," distinct from an explicit "allow," never a
           silent allow. Set from the same Deps.Blocklist.Check verdict
           artifactDetail.Governance already reflects for this exact
           (ecosystem, name, version), so a manual override still wins here
@@ -1329,7 +1356,7 @@ info:
   contact: {}
   description: |-
     HTTP Basic; the token goes in the password field, no username required.
-    What pip/Maven send — see internal/api/auth_middleware.go.
+    What pip/Maven send. See internal/api/auth_middleware.go.
   title: kurra API
   version: "1.0"
 paths:
@@ -1337,7 +1364,7 @@ paths:
     get:
       description: |-
         https://developer.hashicorp.com/terraform/internals/remote-service-discovery.
-        Unauthenticated by design — it's how the CLI learns where to send
+        Unauthenticated by design: it's how the CLI learns where to send
         credentials in the first place.
       responses:
         "200":
@@ -1350,7 +1377,7 @@ paths:
   /api/v1/me:
     get:
       description: |-
-        Works for any authenticated principal, any role — a bearer token or a
+        Works for any authenticated principal, any role: a bearer token or a
         session cookie alike. Resolves tenant/organization display name and slug
         so the web console doesn't need a second call just to render its own nav.
       responses:
@@ -1372,7 +1399,7 @@ paths:
       description: |-
         Mints a fresh onboarding token carrying the caller's own user_id, for the
         web console's org switcher to redirect through the ordinary onboarding
-        screen — the same "+ Create a new organization" flow already reachable
+        screen: the same "+ Create a new organization" flow already reachable
         from Select organization at sign-in time.
       responses:
         "200":
@@ -1433,7 +1460,7 @@ paths:
     delete:
       description: |-
         Available to any authenticated principal, any role. 403s for the
-        caller's own current session — use the ordinary sign-out flow for that.
+        caller's own current session. Use the ordinary sign-out flow for that.
       parameters:
       - description: Session ID
         in: path
@@ -1463,7 +1490,7 @@ paths:
   /api/v1/me/tokens:
     get:
       description: |-
-        Available to any authenticated principal, any role — never any other
+        Available to any authenticated principal, any role: never any other
         user's tokens, regardless of what the caller's role would otherwise let
         them see via GET /tenants/{tenant_id}/tokens.
       responses:
@@ -1487,7 +1514,7 @@ paths:
       - admin
     post:
       description: |-
-        Available to any authenticated principal, any role — always attributed
+        Available to any authenticated principal, any role: always attributed
         to the caller and scoped to their own current role, matching the
         real CreateToken signature. See createTokenHandler for the tenant-wide,
         admin-only equivalent.
@@ -1523,7 +1550,7 @@ paths:
   /api/v1/me/tokens/{token_id}:
     delete:
       description: |-
-        Available to any authenticated principal, any role — 404s for a
+        Available to any authenticated principal, any role: 404s for a
         token_id that isn't one of the caller's own.
       parameters:
       - description: Token ID
@@ -1551,9 +1578,9 @@ paths:
     get:
       description: |-
         Returns organizations the caller has a membership in, via any of their
-        tenant memberships. No permission gate — available to any authenticated
+        tenant memberships. No permission gate: available to any authenticated
         principal. An unattributed bearer token (e.g. the bootstrap admin token,
-        which has no UserID) has no membership set to enumerate — it gets back
+        which has no UserID) has no membership set to enumerate; it gets back
         just its own organization instead of an empty list.
       parameters:
       - description: Opaque pagination cursor from a prior response's meta.next_cursor
@@ -1757,9 +1784,9 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/billing/subscription:
     get:
-      description: Requires OrgRoleOwner on org_id (licensed) or org membership (OSS
+      description: 'Requires OrgRoleOwner on org_id (licensed) or org membership (OSS
         default), plus billing:read. An organization with no subscription at all reports
-        plan_id "" — the console's own synthetic Free tier.
+        plan_id "": the console''s own synthetic Free tier.'
       parameters:
       - description: Organization ID
         in: path
@@ -1806,6 +1833,36 @@ paths:
       security:
       - BearerAuth: []
       summary: Get an organization's entitlements
+      tags:
+      - admin
+  /api/v1/organizations/{org_id}/members:
+    get:
+      description: |-
+        Requires RoleReadOnly on org_id. One entry per distinct email across every
+        tenant in the organization, each carrying the tenants/roles they already hold.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.OrgMember'
+                type: array
+            type: object
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List an organization's members
       tags:
       - admin
   /api/v1/organizations/{org_id}/memberships:
@@ -1907,9 +1964,9 @@ paths:
   /api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/disable:
     post:
       description: Requires RoleAdmin on org_id and FeatureOSVProactiveSync. Stops
-        the hourly delta-sync coordinator from fanning out further work for this ecosystem
-        — already-ingested osv_vulnerabilities/osv_affected_packages rows are left
-        in place, not purged.
+        the hourly delta-sync coordinator from fanning out further work for this ecosystem;
+        already-ingested osv_vulnerabilities/osv_affected_packages rows are left in
+        place, not purged.
       parameters:
       - description: Organization ID
         in: path
@@ -1943,9 +2000,9 @@ paths:
       description: 'Requires RoleAdmin on org_id and FeatureOSVProactiveSync. ecosystem
         is OSV''s own directory name (e.g. "npm", "PyPI"), not kurra''s adapter name.
         Idempotent: enabling an already-enabled ecosystem is a no-op, it does not
-        re-trigger bootstrap. Enqueues a one-time full-archive bootstrap (BootstrapArgs)
-        — the hourly delta-sync coordinator picks this ecosystem up automatically
-        from then on.'
+        re-trigger bootstrap. Enqueues a one-time full-archive bootstrap (BootstrapArgs);
+        the hourly delta-sync coordinator picks this ecosystem up automatically from
+        then on.'
       parameters:
       - description: Organization ID
         in: path
@@ -1959,9 +2016,9 @@ paths:
         type: string
       responses:
         "202":
-          description: no body — bootstrap enqueued
+          description: 'no body: bootstrap enqueued'
         "204":
-          description: no body — already enabled
+          description: 'no body: already enabled'
         "400":
           description: 'bad_request: ecosystem has no kurra adapter'
           schema:
@@ -2065,7 +2122,7 @@ paths:
       - enterprise
     post:
       description: |-
-        Requires RoleAdmin on org_id. The client secret is write-only — never
+        Requires RoleAdmin on org_id. The client secret is write-only: never
         echoed back, here or by GET; the response is metadata only.
       parameters:
       - description: Organization ID
@@ -2286,11 +2343,61 @@ paths:
       summary: Rename a tenant within an organization
       tags:
       - admin
+  /api/v1/organizations/{org_id}/tenants/{tenant_id}/members:
+    post:
+      description: |-
+        Requires RoleAdmin on org_id. Creates the tenant_id-scoped User row for
+        email if none exists yet (a User row is always tenant-scoped: see
+        tenancy.Store's doc), then upserts their membership at role.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Email + role
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api.grantOrgTenantMemberRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tenancy.Membership'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "404":
+          description: 'not_found: tenant_id not found, or belongs to a different
+            organization'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "422":
+          description: 'validation_error: missing email, or bad role'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: Grant an org member access to a tenant
+      tags:
+      - admin
   /api/v1/organizations/{org_id}/tenants/mine:
     get:
       description: |-
         Returns every tenant of org_id (any organization, not only the caller's
-        current one) where the caller's own email has an account — the set they
+        current one) where the caller's own email has an account, the set they
         can re-scope their session into via POST /tenants/{tenant_id}/sessions.
       parameters:
       - description: Organization ID
@@ -2358,8 +2465,8 @@ paths:
       - admin
   /api/v1/storage:
     get:
-      description: No secrets — bucket/endpoint/region only. Every authenticated principal
-        can see this, any role — it's deployment-wide config, not a tenant resource.
+      description: 'No secrets: bucket/endpoint/region only. Every authenticated principal
+        can see this, any role; it''s deployment-wide config, not a tenant resource.'
       responses:
         "200":
           description: OK
@@ -2548,7 +2655,7 @@ paths:
   /api/v1/tenants/{tenant_id}/artifacts:
     get:
       description: Requires RoleReadOnly on tenant_id. One row per (ecosystem, name),
-        not per version — see version_count. Cursor-paginated.
+        not per version. See version_count. Cursor-paginated.
       parameters:
       - description: Tenant ID
         in: path
@@ -2685,11 +2792,11 @@ paths:
       - admin
   /api/v1/tenants/{tenant_id}/artifacts/download:
     get:
-      description: Requires RoleReadOnly on tenant_id. Same ecosystem/name/version/path
-        query convention as .../artifacts/lookup — see that handler's doc. status
-        "not_available" (still 200, see artifactDownloadResponse's doc) means this
-        tenant's resolved storage backend can't mint a presigned URL — no S3-compatible
-        bucket configured, or the blob has since been evicted from storage.
+      description: 'Requires RoleReadOnly on tenant_id. Same ecosystem/name/version/path
+        query convention as .../artifacts/lookup. See that handler''s doc. status
+        "not_available" (still 200, see artifactDownloadResponse''s doc) means this
+        tenant''s resolved storage backend can''t mint a presigned URL: no S3-compatible
+        bucket configured, or the blob has since been evicted from storage.'
       parameters:
       - description: Tenant ID
         in: path
@@ -2706,8 +2813,8 @@ paths:
         name: name
         required: true
         type: string
-      - description: Version — omitted/empty for ecosystems with no version concept
-          (npm, PyPI, docker, helm)
+      - description: 'Version: omitted/empty for ecosystems with no version concept
+          (npm, PyPI, docker, helm)'
         in: query
         name: version
         type: string
@@ -2740,10 +2847,10 @@ paths:
       - admin
   /api/v1/tenants/{tenant_id}/artifacts/governance:
     delete:
-      description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id. ecosystem/name/version
-        are query parameters — see lookupArtifactHandler's identical reasoning in
+      description: 'Requires RoleSecurityManager (or RoleAdmin) on tenant_id. ecosystem/name/version
+        are query parameters: see lookupArtifactHandler''s identical reasoning in
         the kurra repo for why (names/paths can contain "/"). version omitted clears
-        the whole-name override, not any version-specific one underneath it.
+        the whole-name override, not any version-specific one underneath it.'
       parameters:
       - description: Tenant ID
         in: path
@@ -2760,7 +2867,7 @@ paths:
         name: name
         required: true
         type: string
-      - description: Version — omitted clears the whole-name override
+      - description: 'Version: omitted clears the whole-name override'
         in: query
         name: version
         type: string
@@ -2810,10 +2917,10 @@ paths:
       - admin
       - enterprise
     post:
-      description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id. decision
-        is "block" (denylist — permanent deny), "quarantine" (isolate — deny pending
+      description: 'Requires RoleSecurityManager (or RoleAdmin) on tenant_id. decision
+        is "block" (denylist: permanent deny), "quarantine" (isolate: deny pending
         review), or "allow" (explicitly allow, overriding any automated quarantine);
-        re-setting an existing override replaces it.
+        re-setting an existing override replaces it.'
       parameters:
       - description: Tenant ID
         in: path
@@ -2851,15 +2958,15 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/artifacts/lookup:
     get:
-      description: Requires RoleReadOnly on tenant_id. ecosystem/name/version/path
-        are query parameters, not path segments — an artifact's name/path can itself
+      description: 'Requires RoleReadOnly on tenant_id. ecosystem/name/version/path
+        are query parameters, not path segments: an artifact''s name/path can itself
         contain "/" (scoped npm names, Maven groupId:artifactId, arbitrary upstream
-        paths), which a URL-encoded path segment can't carry reliably through net/http's
-        router. See enterprise/upstreamaccess/routes.go's identical reasoning for
-        CIDR. version is optional — empty for npm/PyPI (whose version already lives
+        paths), which a URL-encoded path segment can''t carry reliably through net/http''s
+        router. See enterprise/upstreamaccess/routes.go''s identical reasoning for
+        CIDR. version is optional: empty for npm/PyPI (whose version already lives
         in the Path filename) and docker/helm (no version concept at all, only a manifest/blob
-        digest in Path) — see registry.Artifact.Version's doc; path is the one field
-        guaranteed non-empty for every ecosystem, so it's required instead.
+        digest in Path). See registry.Artifact.Version''s doc; path is the one field
+        guaranteed non-empty for every ecosystem, so it''s required instead.'
       parameters:
       - description: Tenant ID
         in: path
@@ -2876,8 +2983,8 @@ paths:
         name: name
         required: true
         type: string
-      - description: Version — omitted/empty for ecosystems with no version concept
-          (npm, PyPI, docker, helm)
+      - description: 'Version: omitted/empty for ecosystems with no version concept
+          (npm, PyPI, docker, helm)'
         in: query
         name: version
         type: string
@@ -3008,11 +3115,11 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/artifacts/versions:
     get:
-      description: Requires RoleReadOnly on tenant_id. Backs a package detail page's
-        version selector — most-recently-cached first. Cursor-paginated. Accepts the
+      description: 'Requires RoleReadOnly on tenant_id. Backs a package detail page''s
+        version selector: most-recently-cached first. Cursor-paginated. Accepts the
         same platform/path/sha/size/downloads/cached/accessed qualifiers as the package
-        list endpoint (see its packageQueryFilter), narrowing which of this one package's
-        versions come back.
+        list endpoint (see its packageQueryFilter), narrowing which of this one package''s
+        versions come back.'
       parameters:
       - description: Tenant ID
         in: path
@@ -3117,8 +3224,8 @@ paths:
       description: |-
         Requires RoleAdmin on tenant_id. auth_mode "assume_role" (real AWS, cross-account
         STS) returns the IAM trust policy and bucket policy documents the tenant pastes
-        into their own AWS account. auth_mode "static" (any S3-compatible endpoint —
-        MinIO/RustFS/real AWS — with a long-lived access key) requires this deployment
+        into their own AWS account. auth_mode "static" (any S3-compatible endpoint,
+        e.g. MinIO/RustFS/real AWS, with a long-lived access key) requires this deployment
         to allow tenant buckets at all (KURRA_TENANT_BUCKETS_REQUIRED, or an operator
         assumer role for "assume_role").
       parameters:
@@ -3160,7 +3267,7 @@ paths:
       description: |-
         Requires RoleReadOnly on tenant_id. Performs a real connectivity check (STS
         AssumeRole + a cheap S3 call for auth_mode assume_role; a direct S3 call for
-        auth_mode static) against the tenant's already-saved bucket config — never
+        auth_mode static) against the tenant's already-saved bucket config, never
         client-supplied values. A connectivity failure is reported as ok:false with a
         reason, not an HTTP error status.
       parameters:
@@ -3232,7 +3339,7 @@ paths:
       - admin
     post:
       description: |-
-        Requires RoleAdmin on tenant_id. The secret is write-only — never echoed
+        Requires RoleAdmin on tenant_id. The secret is write-only: never echoed
         back, here or by GET; the response is metadata only.
       parameters:
       - description: Tenant ID
@@ -3302,7 +3409,7 @@ paths:
     post:
       description: 'Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry
         licensed for the organization. Multipart form: "module" (the module path,
-        unescaped — e.g. "example.com/acme/foo"), "version" (e.g. "v1.0.0"), "zip"
+        unescaped, e.g. "example.com/acme/foo"), "version" (e.g. "v1.0.0"), "zip"
         (the module source zip, matching golang.org/x/mod/zip''s own "<module>@<version>/"
         layout requirement).'
       parameters:
@@ -3568,7 +3675,7 @@ paths:
   /api/v1/tenants/{tenant_id}/invites:
     get:
       description: |-
-        Requires RoleReadOnly on tenant_id. Live (unconsumed) invites only — an
+        Requires RoleReadOnly on tenant_id. Live (unconsumed) invites only; an
         accepted invite stops appearing here once internal/githubauth's provision()
         consumes it.
       parameters:
@@ -3596,7 +3703,7 @@ paths:
     post:
       description: |-
         Requires RoleAdmin on tenant_id. Pre-authorizes github_login (case-insensitive)
-        for this tenant under role — internal/githubauth's provision() consumes it on
+        for this tenant under role; internal/githubauth's provision() consumes it on
         that login's first "Sign in with GitHub", instead of the ordinary onboarding/
         signup-disabled paths. Expires after tenancy.DefaultInviteExpiry if never accepted.
       parameters:
@@ -3670,9 +3777,9 @@ paths:
       - admin
   /api/v1/tenants/{tenant_id}/maven-packages/{group_id}/{artifact_id}/{version}:
     delete:
-      description: Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry
-        licensed for the organization — mvn deploy's own wire protocol has no delete,
-        so this is the only way to remove a published version.
+      description: 'Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry
+        licensed for the organization: mvn deploy''s own wire protocol has no delete,
+        so this is the only way to remove a published version.'
       parameters:
       - description: Tenant ID
         in: path
@@ -3717,12 +3824,12 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/oci-images/chart-metadata:
     get:
-      description: Requires RoleReadOnly on tenant_id. Backs a package detail page's
-        Chart metadata card — chart/app version, description, dependencies, and maintainers,
-        extracted from the chart config blob's own JSON body, transparently recorded
+      description: 'Requires RoleReadOnly on tenant_id. Backs a package detail page''s
+        Chart metadata card: chart/app version, description, dependencies, and maintainers,
+        extracted from the chart config blob''s own JSON body, transparently recorded
         the first time kurra downloaded that config blob from upstream (internal/api/oci_helm_chart_metadata.go).
         found is false (not 404) for a config digest kurra has never downloaded, downloaded
-        before this recorded it, or that isn't a Helm chart config at all.
+        before this recorded it, or that isn''t a Helm chart config at all.'
       parameters:
       - description: Tenant ID
         in: path
@@ -3769,12 +3876,12 @@ paths:
       - admin
   /api/v1/tenants/{tenant_id}/oci-images/history:
     get:
-      description: Requires RoleReadOnly on tenant_id. Backs a package detail page's
-        Layers panel — the per-layer "created by" command extracted from the image
-        config blob's own "history" array, transparently recorded the first time kurra
-        downloaded that config blob from upstream (internal/api/oci_image_history.go).
+      description: 'Requires RoleReadOnly on tenant_id. Backs a package detail page''s
+        Layers panel: the per-layer "created by" command extracted from the image
+        config blob''s own "history" array, transparently recorded the first time
+        kurra downloaded that config blob from upstream (internal/api/oci_image_history.go).
         Empty (not 404) for a config digest kurra has never downloaded, or downloaded
-        before this recorded it.
+        before this recorded it.'
       parameters:
       - description: Tenant ID
         in: path
@@ -3821,11 +3928,11 @@ paths:
       - admin
   /api/v1/tenants/{tenant_id}/oci-images/manifest:
     get:
-      description: Requires RoleReadOnly on tenant_id. Backs a package detail page's
-        Layers panel — the config/layer/child-manifest breakdown of one manifest digest,
-        recorded the last time kurra actually saw that manifest's bytes (a tag-addressed
+      description: 'Requires RoleReadOnly on tenant_id. Backs a package detail page''s
+        Layers panel: the config/layer/child-manifest breakdown of one manifest digest,
+        recorded the last time kurra actually saw that manifest''s bytes (a tag-addressed
         pull, a digest-addressed pull, or a push). Empty (not 404) for a digest kurra
-        has never seen.
+        has never seen.'
       parameters:
       - description: Tenant ID
         in: path
@@ -3872,12 +3979,12 @@ paths:
       - admin
   /api/v1/tenants/{tenant_id}/oci-images/tags:
     get:
-      description: Requires RoleReadOnly on tenant_id. Backs a package detail page's
-        Version selector for a docker/helm repo — the tag a user actually pulled,
-        not the raw manifest/blob digests internal/api/artifacts.go's /artifacts/versions
+      description: 'Requires RoleReadOnly on tenant_id. Backs a package detail page''s
+        Version selector for a docker/helm repo: the tag a user actually pulled, not
+        the raw manifest/blob digests internal/api/artifacts.go''s /artifacts/versions
         returns for every other ecosystem. Most-recently-resolved first. Empty (not
-        404) for a repo that's only ever been pulled by explicit digest, or for any
-        non-OCI ecosystem.
+        404) for a repo that''s only ever been pulled by explicit digest, or for any
+        non-OCI ecosystem.'
       parameters:
       - description: Tenant ID
         in: path
@@ -3929,9 +4036,9 @@ paths:
       - admin
   /api/v1/tenants/{tenant_id}/pypi-packages/{name}/{version}:
     delete:
-      description: Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry
-        licensed for the organization — twine upload's own wire protocol has no delete,
-        so this is the only way to remove an uploaded release.
+      description: 'Requires RoleAdmin on tenant_id, and entitlement.FeaturePrivateRegistry
+        licensed for the organization: twine upload''s own wire protocol has no delete,
+        so this is the only way to remove an uploaded release.'
       parameters:
       - description: Tenant ID
         in: path
@@ -4000,7 +4107,7 @@ paths:
       - enterprise
     post:
       description: |-
-        Requires roles:write and a FeatureCustomRoles license (decision 2 — a stronger
+        Requires roles:write and a FeatureCustomRoles license (decision 2, a stronger
         gate than most enterprise features get: an unlicensed tenant creating a working
         custom role would otherwise be a real bypass, not just inert configuration).
       parameters:
@@ -4051,7 +4158,7 @@ paths:
       description: |-
         Requires roles:write and a FeatureCustomRoles license. Refused (409) for a
         system role (immutable, decision 12) or a custom role still assigned to a
-        membership or token (decision 8 — the role_id FK stays RESTRICT).
+        membership or token (decision 8, the role_id FK stays RESTRICT).
       parameters:
       - description: Tenant ID
         in: path
@@ -4124,9 +4231,9 @@ paths:
       - enterprise
     put:
       description: |-
-        Full replace, not a merge — permissions omitted from the body are removed.
+        Full replace, not a merge: permissions omitted from the body are removed.
         Requires roles:write and a FeatureCustomRoles license. role_id must be one of
-        tenant_id's own custom roles — a system role's own copy can never be edited,
+        tenant_id's own custom roles; a system role's own copy can never be edited,
         at any license tier (decision 12).
       parameters:
       - description: Tenant ID
@@ -4184,9 +4291,9 @@ paths:
   /api/v1/tenants/{tenant_id}/sbom:
     get:
       description: Requires RoleReadOnly on tenant_id. digest is a manifest digest
-        (docker/helm only, per the SBOM design v1 scope) — the same value returned
+        (docker/helm only, per the SBOM design v1 scope), the same value returned
         in the package detail page's manifest lookup. status "not_available" (a 200,
-        not a 404 — same convention as artifactDownloadResponse in the kurra repo)
+        not a 404; same convention as artifactDownloadResponse in the kurra repo)
         means generation was never triggered for this artifact at all.
       parameters:
       - description: Tenant ID
@@ -4194,7 +4301,7 @@ paths:
         name: tenant_id
         required: true
         type: string
-      - description: Ecosystem — docker or helm
+      - description: 'Ecosystem: docker or helm'
         in: query
         name: ecosystem
         required: true
@@ -4232,14 +4339,14 @@ paths:
     get:
       description: Requires RoleReadOnly on tenant_id. Same query convention as GET
         /sbom. status "not_available" covers both "not ready yet" and "no presignable
-        storage backend configured" — see downloadResponse's doc.
+        storage backend configured". See downloadResponse's doc.
       parameters:
       - description: Tenant ID
         in: path
         name: tenant_id
         required: true
         type: string
-      - description: Ecosystem — docker or helm
+      - description: 'Ecosystem: docker or helm'
         in: query
         name: ecosystem
         required: true
@@ -4275,17 +4382,17 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/sbom/retry:
     post:
-      description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id. Re-enqueues
-        generation for a document currently in status "failed" — a no-op (still 200)
-        for any other status, since River's own unique-job ByState already treats
-        a fresh insert as safe once the prior job reached a terminal state.
+      description: 'Requires RoleSecurityManager (or RoleAdmin) on tenant_id. Re-enqueues
+        generation for a document currently in status "failed": a no-op (still 200)
+        for any other status, since River''s own unique-job ByState already treats
+        a fresh insert as safe once the prior job reached a terminal state.'
       parameters:
       - description: Tenant ID
         in: path
         name: tenant_id
         required: true
         type: string
-      - description: Ecosystem — docker or helm
+      - description: 'Ecosystem: docker or helm'
         in: query
         name: ecosystem
         required: true
@@ -4325,12 +4432,12 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/security/advisories:
     get:
-      description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id — same
+      description: 'Requires RoleSecurityManager (or RoleAdmin) on tenant_id: same
         governance:read permission GET .../security/advisory-quarantine already uses
         (same "why is this artifact flagged" admin persona). Every (ecosystem, name,
-        version) this tenant currently has cached that also has 1+ advisory on file
-        — raw advisory data, ungated by license. decision is only populated for an
-        organization licensed for advisory_quarantine.
+        version) this tenant currently has cached that also has 1+ advisory on file:
+        raw advisory data, ungated by license. decision is only populated for an organization
+        licensed for advisory_quarantine.'
       parameters:
       - description: Tenant ID
         in: path
@@ -4380,9 +4487,9 @@ paths:
       - admin
   /api/v1/tenants/{tenant_id}/security/advisory-quarantine:
     get:
-      description: Requires RoleSecurityManager (or RoleAdmin) on tenant_id. Every
+      description: 'Requires RoleSecurityManager (or RoleAdmin) on tenant_id. Every
         (ecosystem, name, version) this tenant has evaluated advisories for, including
-        policy.Allow rows — see Verdict's doc.
+        policy.Allow rows: see Verdict''s doc.'
       parameters:
       - description: Tenant ID
         in: path
@@ -4414,7 +4521,7 @@ paths:
       description: |-
         Session-authenticated only (no bearer token). Mints a new session scoped
         to tenant_id, provided a tenancy.User with the caller's own email exists
-        there — regardless of which organization tenant_id belongs to — then
+        there, regardless of which organization tenant_id belongs to, then
         revokes the session this request was authenticated with.
       parameters:
       - description: Tenant ID to switch into
@@ -4456,7 +4563,7 @@ paths:
   /api/v1/tenants/{tenant_id}/settings:
     get:
       description: |-
-        Requires RoleReadOnly on tenant_id. Returns the *effective* settings —
+        Requires RoleReadOnly on tenant_id. Returns the *effective* settings:
         the tenant's own settings with the organization's value winning per key
         on conflict; see tenancy.EffectiveSettings.
       parameters:
@@ -4593,7 +4700,7 @@ paths:
     post:
       description: |-
         Requires RoleAdmin on tenant_id. The plaintext token is returned exactly
-        once, in this response — it is never retrievable again afterward. Attributed
+        once, in this response; it is never retrievable again afterward. Attributed
         to the calling principal by default, or to user_id (see POST .../users) when set.
       parameters:
       - description: Tenant ID
@@ -4700,7 +4807,7 @@ paths:
       - admin
     post:
       description: |-
-        Requires RoleAdmin on tenant_id. ecosystem must be "docker" or "helm" — the
+        Requires RoleAdmin on tenant_id. ecosystem must be "docker" or "helm", the
         only ecosystems dispatched by hostname (see internal/api/oci.go); every
         other ecosystem has one fixed upstream per tenant, configured only via
         credentials, not this endpoint. Counts against the tenant's shared
@@ -5021,7 +5128,7 @@ paths:
     get:
       description: |-
         Requires RoleReadOnly on tenant_id. role is empty for a user created but
-        not yet assigned a role — see PUT .../users/{user_id}/role.
+        not yet assigned a role. See PUT .../users/{user_id}/role.
       parameters:
       - description: Tenant ID
         in: path
@@ -5064,7 +5171,7 @@ paths:
     post:
       description: |-
         Requires RoleAdmin on tenant_id. Does not itself create a token or send
-        an invitation — pair with POST .../tokens' user_id to mint one for them.
+        an invitation: pair with POST .../tokens' user_id to mint one for them.
       parameters:
       - description: Tenant ID
         in: path
@@ -5103,8 +5210,8 @@ paths:
     delete:
       description: |-
         Requires RoleAdmin on tenant_id. Permanently deletes the user, not just
-        their role — see tenancy.Store.DeleteUser's doc. A caller can't remove
-        themselves this way — same self-action guard as everywhere else a
+        their role. See tenancy.Store.DeleteUser's doc. A caller can't remove
+        themselves this way, same self-action guard as everywhere else a
         principal could otherwise lock themselves out.
       parameters:
       - description: Tenant ID
@@ -5140,7 +5247,7 @@ paths:
   /api/v1/tenants/{tenant_id}/users/{user_id}/role:
     put:
       description: |-
-        Requires RoleAdmin on tenant_id. Upserts the membership — works whether
+        Requires RoleAdmin on tenant_id. Upserts the membership: works whether
         user_id already has a role or not.
       parameters:
       - description: Tenant ID
@@ -5189,7 +5296,7 @@ paths:
     delete:
       description: |-
         Requires RoleAdmin on tenant_id. Force-logs-out every browser session
-        currently signed in as user_id. Does not touch that user's API tokens —
+        currently signed in as user_id. Does not touch that user's API tokens;
         see DELETE .../tokens/{token_id} for those.
       parameters:
       - description: Tenant ID
@@ -5222,7 +5329,7 @@ paths:
     get:
       description: |-
         path is "{upstream_slug}/{rest}", where rest is an ordinary apt
-        repository-relative path (dists/... or pool/...) — see
+        repository-relative path (dists/... or pool/...): see
         https://wiki.debian.org/DebianRepository/Format. Release/InRelease/
         Release.gpg and the logical Packages[.gz|.xz] path are live-proxied,
         mutable, and never cached; pool/ files and by-hash/ index files are
@@ -5347,11 +5454,11 @@ paths:
           schema:
             type: object
         "403":
-          description: '{errors: [{detail}]} — not licensed'
+          description: '{errors: [{detail}]}: not licensed'
           schema:
             type: object
         "409":
-          description: '{errors: [{detail}]} — version already published'
+          description: '{errors: [{detail}]}: version already published'
           schema:
             type: object
       security:
@@ -5455,8 +5562,8 @@ paths:
       description: |-
         path captures the whole remaining Maven 2 layout path
         (groupPath/artifactId/version/filename). maven-metadata.xml (and its
-        checksums) are live-proxied, mutable; everything else — a specific
-        version's jar/pom/checksum — is cache-through, immutable once published.
+        checksums) are live-proxied, mutable; everything else (a specific
+        version's jar/pom/checksum) is cache-through, immutable once published.
       parameters:
       - description: Maven 2 repository layout path
         in: path
@@ -5484,9 +5591,9 @@ paths:
     put:
       description: |-
         PUT of one Maven 2 layout path. A checksum sidecar (.sha1/.md5/...) is
-        accepted and discarded — kurra always serves its own, server-computed
+        accepted and discarded; kurra always serves its own, server-computed
         from the real content. A real content path already deployed is rejected
-        (409) — Maven artifacts are immutable per-path once deployed.
+        (409): Maven artifacts are immutable per-path once deployed.
       parameters:
       - description: Maven 2 repository layout path
         in: path
@@ -5548,7 +5655,7 @@ paths:
         or a tenant's configured private upstream, dist.tarball URLs rewritten
         to point back here) when pkg has no "/-/" tarball segment, or a tarball
         fetch (cached, for the mirror; direct, for a published package) when it
-        does. pkg captures the whole remaining path — it's not a single path
+        does. pkg captures the whole remaining path; it's not a single path
         segment.
       parameters:
       - description: Package name, or name/-/tarball for a tarball fetch
@@ -5589,7 +5696,7 @@ paths:
         type: string
       responses:
         "200":
-          description: advisory/audit response — cache-composed or relayed verbatim
+          description: 'advisory/audit response: cache-composed or relayed verbatim'
           schema:
             type: object
         "401":
@@ -5796,7 +5903,7 @@ paths:
       - text/html
       responses:
         "302":
-          description: signed in — redirects into the app with a session cookie set
+          description: 'signed in: redirects into the app with a session cookie set'
         "400":
           description: invalid state, denied authorization, or code exchange failed
           schema:
@@ -5808,7 +5915,7 @@ paths:
     get:
       description: |-
         Redirects to GitHub's OAuth2 authorization endpoint. See
-        internal/githubauth's package doc — kurra's OSS-baseline human login.
+        internal/githubauth's package doc: kurra's OSS-baseline human login.
       parameters:
       - description: App-relative path to return to after sign-in, e.g. from terraform_oauth.go's
           login.v1 bridge
@@ -5902,7 +6009,7 @@ paths:
     get:
       description: |-
         Decodes a select-organization token without consuming it, and lists every
-        organization this identity currently has a live membership in — queried
+        organization this identity currently has a live membership in: queried
         fresh, not trusted from the token, since membership can change between
         the original callback and this read.
       parameters:
@@ -6015,7 +6122,7 @@ paths:
   /oauth/logout:
     post:
       description: |-
-        Revokes the caller's browser session and clears its cookie. Idempotent —
+        Revokes the caller's browser session and clears its cookie. Idempotent:
         an absent or already-invalid session is a no-op success, not an error.
       responses:
         "204":
@@ -6066,7 +6173,7 @@ paths:
       description: |-
         https://developer.hashicorp.com/terraform/internals/login-protocol.
         Validates the request and redirects into the web console's own
-        "Authorize the Terraform CLI" confirmation screen — see this file's
+        "Authorize the Terraform CLI" confirmation screen: see this file's
         package doc. Not behind auth: this endpoint *is* the login step.
       parameters:
       - description: CLI loopback redirect (127.0.0.1/localhost, advertised port range)
@@ -6247,7 +6354,7 @@ paths:
         Live-proxies registry.terraform.io's download endpoint: a 204 with the
         source in X-Terraform-Get, rewritten to kurra's own archive route
         when it's a single cacheable http(s) URL (see
-        terraformIsCacheableModuleSource — git/hg/S3/GCS sources and
+        terraformIsCacheableModuleSource: git/hg/S3/GCS sources and
         go-getter subdir suffixes are passed through unrewritten, a known gap).
       parameters:
       - description: Module namespace
@@ -6285,7 +6392,7 @@ paths:
   /terraform/modules/v1/{namespace}/{name}/{system}/versions:
     get:
       description: |-
-        Live-proxies registry.terraform.io's module version list — mutable as
+        Live-proxies registry.terraform.io's module version list, mutable as
         new versions publish.
       parameters:
       - description: Module namespace
@@ -6321,7 +6428,7 @@ paths:
     get:
       description: |-
         enc is a signed, expiring capability minted by the download-metadata
-        route above — not a bearer-token route like its siblings; {enc} itself
+        route above, not a bearer-token route like its siblings; {enc} itself
         carries the requesting tenant. See withTerraformArchivePrincipal.
       parameters:
       - description: Module namespace
@@ -6410,7 +6517,7 @@ paths:
   /terraform/providers/v1/{namespace}/{type}/versions:
     get:
       description: |-
-        Live-proxies registry.terraform.io's provider version list — mutable
+        Live-proxies registry.terraform.io's provider version list, mutable
         as new versions publish.
       parameters:
       - description: Provider namespace
@@ -6441,7 +6548,7 @@ paths:
     get:
       description: |-
         enc is a signed, expiring capability minted by the download-metadata
-        route above — not a bearer-token route like its siblings; {enc} itself
+        route above, not a bearer-token route like its siblings; {enc} itself
         carries the requesting tenant. See withTerraformArchivePrincipal.
       parameters:
       - description: Provider namespace
@@ -6490,7 +6597,7 @@ paths:
     get:
       description: |-
         enc is a signed, expiring capability minted by the download-metadata
-        route above — not a bearer-token route like its siblings; {enc} itself
+        route above, not a bearer-token route like its siblings; {enc} itself
         carries the requesting tenant. See withTerraformArchivePrincipal.
       parameters:
       - description: Provider namespace
@@ -6529,7 +6636,7 @@ paths:
     get:
       description: |-
         enc is a signed, expiring capability minted by the download-metadata
-        route above — not a bearer-token route like its siblings; {enc} itself
+        route above, not a bearer-token route like its siblings; {enc} itself
         carries the requesting tenant. See withTerraformArchivePrincipal.
       parameters:
       - description: Provider namespace
@@ -6569,7 +6676,7 @@ paths:
       description: |-
         Served on any tenant-configured docker/helm mirror hostname, or any
         tenant-hosted virtual Helm-OCI registry hostname (Host-header
-        dispatched — see NewHostRouter) — never on kurra's own host.
+        dispatched; see NewHostRouter), never on kurra's own host.
       responses:
         "200":
           description: API version 2 supported
@@ -6583,7 +6690,7 @@ paths:
       description: |-
         Served on any tenant-configured docker/helm mirror hostname, or any
         tenant-hosted virtual Helm-OCI registry hostname (Host-header
-        dispatched — see NewHostRouter) — never on kurra's own host. May
+        dispatched; see NewHostRouter), never on kurra's own host. May
         307-redirect to a presigned storage URL instead of streaming.
       parameters:
       - description: Repository name (may contain slashes)
@@ -6616,7 +6723,7 @@ paths:
     post:
       description: |-
         Served on any tenant-hosted virtual Helm-OCI registry hostname
-        (Host-header dispatched — see NewHostRouter) — never on kurra's own
+        (Host-header dispatched; see NewHostRouter), never on kurra's own
         host. Mirror upstreams don't accept pushes.
       parameters:
       - description: Repository name (may contain slashes)
@@ -6636,7 +6743,7 @@ paths:
     put:
       description: |-
         Served on any tenant-hosted virtual Helm-OCI registry hostname
-        (Host-header dispatched — see NewHostRouter) — never on kurra's own
+        (Host-header dispatched; see NewHostRouter), never on kurra's own
         host. Mirror upstreams don't accept pushes.
       parameters:
       - description: Repository name (may contain slashes)
@@ -6667,7 +6774,7 @@ paths:
       description: |-
         Served on any tenant-configured docker/helm mirror hostname, or any
         tenant-hosted virtual Helm-OCI registry hostname (Host-header
-        dispatched — see NewHostRouter) — never on kurra's own host.
+        dispatched; see NewHostRouter), never on kurra's own host.
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -6697,7 +6804,7 @@ paths:
       description: |-
         Served on any tenant-configured docker/helm mirror hostname, or any
         tenant-hosted virtual Helm-OCI registry hostname (Host-header
-        dispatched — see NewHostRouter) — never on kurra's own host. Only
+        dispatched; see NewHostRouter), never on kurra's own host. Only
         the tenant-hosted virtual case actually accepts a push; a mirror
         upstream is pull-through only.
       parameters:
@@ -6730,7 +6837,7 @@ paths:
       description: |-
         Served on any tenant-configured docker/helm mirror hostname, or any
         tenant-hosted virtual Helm-OCI registry hostname (Host-header
-        dispatched — see NewHostRouter) — never on kurra's own host.
+        dispatched; see NewHostRouter), never on kurra's own host.
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -6751,8 +6858,7 @@ securityDefinitions:
   BasicAuth:
     type: basic
   BearerAuth:
-    description: '`Bearer <token>` — kurra''s own API token, minted via the admin
-      API.'
+    description: '`Bearer <token>`, kurra''s own API token, minted via the admin API.'
     in: header
     name: Authorization
     type: apiKey

@@ -39,7 +39,7 @@ export function AddAptUpstream() {
     }
     if (slugInvalid) {
       setError(
-        "Slug must be a single URL path segment — letters, digits, -, _, . only, no whitespace or /.",
+        "Slug must be a single URL path segment: letters, digits, -, _, . only, no whitespace or /.",
       );
       return;
     }
@@ -105,7 +105,7 @@ export function AddAptUpstream() {
             aria-describedby="apt-slug-hint"
           />
           <p id="apt-slug-hint" className="text-xs text-text-muted">
-            The path segment clients use — GET /apt/{slug || "<slug>"}/... .
+            The path segment clients use: GET /apt/{slug || "<slug>"}/... .
             Unique within this tenant, not global.
           </p>
         </div>
