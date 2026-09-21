@@ -19,14 +19,18 @@ import { Input } from "@/components/ui/input";
 // SearchInput's doc below), and any padding that actually widened the
 // chip would push every character after it out of alignment with the
 // real ones underneath.
-const chipClasses: Record<"qualifier" | "excluded-qualifier" | "connective", string> = {
+const chipClasses: Record<
+  "qualifier" | "excluded-qualifier" | "connective",
+  string
+> = {
   qualifier: "-mx-0.5 rounded-sm bg-accent/15 px-0.5 text-accent",
   "excluded-qualifier": "-mx-0.5 rounded-sm bg-danger/15 px-0.5 text-danger",
   // Neutral rather than accent/danger: an unquoted "and"/"or" isn't a
   // filter value or an exclusion, it's an operator being silently
   // consumed — text-muted marks that distinctly from both without
   // introducing a third brand color for a two-word vocabulary.
-  connective: "-mx-0.5 rounded-sm bg-text-muted/15 px-0.5 text-text-muted italic",
+  connective:
+    "-mx-0.5 rounded-sm bg-text-muted/15 px-0.5 text-text-muted italic",
 };
 
 export interface SearchInputProps {
@@ -37,6 +41,16 @@ export interface SearchInputProps {
   onSearch: (value: string) => void;
   placeholder?: string;
   className?: string;
+  /**
+   * Extra classes applied to both the overlay and the real input (e.g.
+   * padding to make room for a leading icon) — a single prop rather than
+   * two, since the pixel-alignment doc above requires both layers to
+   * share the same horizontal padding.
+   */
+  inputClassName?: string;
+  onFocus?: () => void;
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  autoFocus?: boolean;
 }
 
 /**
@@ -53,7 +67,18 @@ export interface SearchInputProps {
  * kept in sync whenever the input scrolls itself to keep the caret in
  * view.
  */
-export function SearchInput({ id, value, onChange, onSearch, placeholder, className }: SearchInputProps) {
+export function SearchInput({
+  id,
+  value,
+  onChange,
+  onSearch,
+  placeholder,
+  className,
+  inputClassName,
+  onFocus,
+  onKeyDown,
+  autoFocus,
+}: SearchInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
 
@@ -80,7 +105,10 @@ export function SearchInput({ id, value, onChange, onSearch, placeholder, classN
         // sits at the top, with all the box's extra height left below it.
         // flex is what makes this line sit centered like the real input's
         // does.
-        className="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre rounded-[var(--radius)] border border-transparent px-3 py-2 text-sm"
+        className={cn(
+          "pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre rounded-[var(--radius)] border border-transparent px-3 py-2 text-sm",
+          inputClassName,
+        )}
       >
         {value ? (
           // Every segment — including whitespace-only gaps — is wrapped in
@@ -92,7 +120,12 @@ export function SearchInput({ id, value, onChange, onSearch, placeholder, classN
           // keeps it — same fix's other half, alongside items-center
           // above.
           segments.map((segment, i) => (
-            <span key={i} className={segment.type === "text" ? undefined : chipClasses[segment.type]}>
+            <span
+              key={i}
+              className={
+                segment.type === "text" ? undefined : chipClasses[segment.type]
+              }
+            >
               {segment.text}
             </span>
           ))
@@ -103,6 +136,7 @@ export function SearchInput({ id, value, onChange, onSearch, placeholder, classN
       <Input
         ref={inputRef}
         id={id}
+        autoFocus={autoFocus}
         // The real placeholder stays on the actual input (for autofill/
         // screen readers) but is rendered transparent — the overlay above
         // shows the visible copy, since the overlay is what needs to
@@ -111,13 +145,18 @@ export function SearchInput({ id, value, onChange, onSearch, placeholder, classN
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onScroll={syncScroll}
+        onFocus={onFocus}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
             onSearch(value);
           }
+          onKeyDown?.(e);
         }}
-        className="relative bg-transparent text-transparent caret-text placeholder:text-transparent"
+        className={cn(
+          "relative bg-transparent text-transparent caret-text placeholder:text-transparent",
+          inputClassName,
+        )}
       />
     </div>
   );

@@ -28,6 +28,9 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     // below) rather than hardcoded, so that test can actually exercise
     // the bug it's regression-testing.
     useRouterState: () => mockPathname,
+    // GlobalSearch (in the header) calls this — no test here interacts
+    // with it, but a real useNavigate() warns without a RouterProvider.
+    useNavigate: () => vi.fn(),
   };
 });
 

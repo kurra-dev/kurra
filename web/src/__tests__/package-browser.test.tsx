@@ -17,8 +17,9 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 
 // PackageDetail's own rendering (versions, checksums, governance, ...)
 // is package-detail.test.tsx's job — mocked here to a bare marker so
-// this file stays focused on PackageBrowser's own concerns: search,
-// facets, load-more, and routing a selection to the right pane at all.
+// this file stays focused on PackageBrowser's own concerns: the
+// empty/list/split state switch, facets, load-more, and routing a
+// selection to the right pane at all.
 vi.mock("@/screens/package-detail", () => ({
   PackageDetail: ({ params }: { params: { ecosystem: string; name: string } }) => (
     <div>Detail: {params.ecosystem}/{params.name}</div>
@@ -32,10 +33,10 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-// Routes a mocked fetch by URL substring — PackageBrowser's unselected
-// right pane always queries credentials+bucket alongside the left
-// pane's own packages/artifacts query, so every test needs all three
-// answered, not just the one it cares about.
+// Routes a mocked fetch by URL substring — the split/list pane always
+// queries credentials+bucket alongside the results list (UnselectedPane's
+// own onboarding-gate probes), so every test needs all three answered,
+// not just the one it cares about.
 function stubFetch({
   packages = { data: [], meta: { has_more: false } },
   credentials = [{ id: "c1" }],
@@ -80,7 +81,7 @@ function stubFetch({
 
 // Excludes UnselectedPane's own unfiltered "has this tenant cached
 // anything at all" probe (limit=1, fired once at mount off a stable
-// query key) — these tests are about the left pane's own filtered
+// query key) — these tests are about the results list's own filtered
 // search requests, not that separate onboarding-gate check.
 function artifactsCallCount(fetchMock: ReturnType<typeof vi.fn>) {
   return fetchMock.mock.calls.filter(
@@ -93,179 +94,194 @@ describe("PackageBrowser", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders the empty state when nothing is cached yet", async () => {
-    stubFetch();
+  describe("before anything has been searched or selected", () => {
+    it("shows a centered prompt, not the results list, and fetches nothing", async () => {
+      const fetchMock = stubFetch();
 
-    renderWithProviders(<PackageBrowser />);
+      renderWithProviders(<PackageBrowser />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Nothing cached yet")).toBeInTheDocument();
+      await waitFor(() => {
+        expect(
+          screen.getByText("Search for a package above to get started."),
+        ).toBeInTheDocument();
+      });
+      // Only UnselectedPane's own onboarding-gate probes ran — the
+      // filtered results list stays disabled until a search actually
+      // happens (usePackages' own `enabled` flag).
+      expect(artifactsCallCount(fetchMock)).toBe(0);
+    });
+
+    it("shows the cold-start checklist when the tenant has no credentials configured", async () => {
+      stubFetch({ credentials: [], bucketConfigured: false });
+
+      renderWithProviders(<PackageBrowser />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Nothing to search yet")).toBeInTheDocument();
+      });
+      expect(screen.getByText("Connect object storage")).toBeInTheDocument();
+      expect(screen.getByText("Add your first credential")).toBeInTheDocument();
+      expect(screen.getByText("0 of 2 required")).toBeInTheDocument();
+    });
+
+    it("marks the checklist's storage step done when a bucket is already connected", async () => {
+      stubFetch({ credentials: [], bucketConfigured: true });
+
+      renderWithProviders(<PackageBrowser />);
+
+      await waitFor(() => {
+        expect(screen.getByText("1 of 2 required")).toBeInTheDocument();
+      });
+    });
+
+    it("shows the quiet prompt, not the checklist, when the tenant already has cached artifacts despite incomplete onboarding", async () => {
+      stubFetch({ credentials: [], bucketConfigured: false, hasAnyCached: true });
+
+      renderWithProviders(<PackageBrowser />);
+
+      await waitFor(() => {
+        expect(
+          screen.getByText("Search for a package above to get started."),
+        ).toBeInTheDocument();
+      });
+      expect(screen.queryByText("Nothing to search yet")).not.toBeInTheDocument();
     });
   });
 
-  it("renders a row per package (grouped, not per version) with its version count, and links to its detail page", async () => {
-    stubFetch({
-      packages: {
-        data: [
-          {
-            ecosystem: "npm",
-            name: "left-pad",
-            version_count: 12,
-            last_accessed_at: "2026-09-02T00:00:00Z",
-            download_count: 30,
-          },
-        ],
-        meta: { has_more: false },
-      },
+  describe("once a query has been searched", () => {
+    it("shows a full-width results list, with no search box and no detail pane, on this screen", async () => {
+      stubFetch({
+        packages: {
+          data: [
+            {
+              ecosystem: "npm",
+              name: "left-pad",
+              version_count: 12,
+              last_accessed_at: "2026-09-02T00:00:00Z",
+              download_count: 30,
+            },
+          ],
+          meta: { has_more: false },
+        },
+      });
+
+      renderWithProviders(<PackageBrowser query="left-pad" />);
+
+      await waitFor(() => {
+        expect(screen.getByText("left-pad")).toBeInTheDocument();
+      });
+      expect(screen.getByText("12 versions")).toBeInTheDocument();
+      expect(screen.getByText(/for "left-pad"/)).toBeInTheDocument();
+      // The on-page search box was removed — GlobalSearch (the header)
+      // is the only way to change the query now.
+      expect(screen.queryByPlaceholderText(/Search packages/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Detail:/)).not.toBeInTheDocument();
+
+      const link = screen.getByText("left-pad").closest("a");
+      expect(link?.getAttribute("href")).toBe("/packages");
     });
 
-    renderWithProviders(<PackageBrowser />);
+    it("translates key:value qualifiers in the query prop into request query params", async () => {
+      const fetchMock = stubFetch();
 
-    await waitFor(() => {
-      expect(screen.getByText("left-pad")).toBeInTheDocument();
-    });
-    expect(screen.getByText("12 versions")).toBeInTheDocument();
-    const link = screen.getByText("left-pad").closest("a");
-    expect(link?.getAttribute("href")).toBe("/packages");
-  });
+      renderWithProviders(
+        <PackageBrowser query="left ecosystem:npm -ecosystem:docker size:>10mb" />,
+      );
 
-  it("shows a Load more button only when the page reports has_more", async () => {
-    stubFetch({
-      packages: {
-        data: [
-          {
-            ecosystem: "npm",
-            name: "left-pad",
-            version_count: 1,
-            last_accessed_at: "2026-09-02T00:00:00Z",
-            download_count: 3,
-          },
-        ],
-        meta: { has_more: true, next_cursor: "abc" },
-      },
+      await waitFor(() => expect(artifactsCallCount(fetchMock)).toBe(1));
+      const lastCall = fetchMock.mock.calls
+        .filter(([url]) => String(url).includes("/artifacts"))
+        .at(-1)?.[0] as string;
+      expect(lastCall).toContain("name=left");
+      expect(lastCall).toContain("ecosystem=npm");
+      expect(lastCall).toContain("not_ecosystem=docker");
+      expect(lastCall).toContain("min_size_bytes=10485760");
     });
 
-    renderWithProviders(<PackageBrowser />);
+    it("shows a Load more button only when the page reports has_more", async () => {
+      stubFetch({
+        packages: {
+          data: [
+            {
+              ecosystem: "npm",
+              name: "left-pad",
+              version_count: 1,
+              last_accessed_at: "2026-09-02T00:00:00Z",
+              download_count: 3,
+            },
+          ],
+          meta: { has_more: true, next_cursor: "abc" },
+        },
+      });
 
-    await waitFor(() => {
-      expect(screen.getByText("Load more")).toBeInTheDocument();
+      renderWithProviders(<PackageBrowser query="left-pad" />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Load more")).toBeInTheDocument();
+      });
     });
-  });
 
-  it("does not search until Enter is pressed, then translates key:value qualifiers into request query params", async () => {
-    const fetchMock = stubFetch();
-    renderWithProviders(<PackageBrowser />);
-    await waitFor(() => expect(artifactsCallCount(fetchMock)).toBe(1));
+    it("toggles an ecosystem facet pill on click and includes it in the next request, on top of the existing query", async () => {
+      const fetchMock = stubFetch();
+      renderWithProviders(<PackageBrowser query="left-pad" />);
+      await waitFor(() => expect(artifactsCallCount(fetchMock)).toBe(1));
 
-    const input = screen.getByPlaceholderText(/Search packages/);
-    fireEvent.change(input, {
-      target: { value: "left ecosystem:npm -ecosystem:docker size:>10mb" },
+      fireEvent.click(screen.getByRole("button", { name: "npm" }));
+
+      await waitFor(() => expect(artifactsCallCount(fetchMock)).toBe(2));
+      const lastCall = fetchMock.mock.calls
+        .filter(([url]) => String(url).includes("/artifacts"))
+        .at(-1)?.[0] as string;
+      expect(lastCall).toContain("ecosystem=npm");
     });
 
-    // Typing alone must not trigger a re-fetch — only Enter does.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(artifactsCallCount(fetchMock)).toBe(1);
+    it("shows 'No matching packages' when the search comes back empty", async () => {
+      stubFetch();
 
-    fireEvent.keyDown(input, { key: "Enter" });
+      renderWithProviders(<PackageBrowser query="left-pad" />);
 
-    await waitFor(() => expect(artifactsCallCount(fetchMock)).toBe(2));
-    const lastCall = fetchMock.mock.calls
-      .filter(([url]) => String(url).includes("/artifacts"))
-      .at(-1)?.[0] as string;
-    expect(lastCall).toContain("name=left");
-    expect(lastCall).toContain("ecosystem=npm");
-    expect(lastCall).toContain("not_ecosystem=docker");
-    expect(lastCall).toContain("min_size_bytes=10485760");
-  });
-
-  it("highlights a recognized qualifier as a chip, distinct from plain text", async () => {
-    stubFetch();
-
-    renderWithProviders(<PackageBrowser />);
-
-    const input = screen.getByPlaceholderText(/Search packages/);
-    fireEvent.change(input, { target: { value: "left ecosystem:npm" } });
-
-    await waitFor(() => {
-      const chip = screen.getByText("ecosystem:npm");
-      expect(chip.tagName).toBe("SPAN");
-      expect(chip.className).toContain("bg-accent/15");
-    });
-  });
-
-  it("toggles an ecosystem facet pill on click and includes it in the next request, immediately (no Enter needed)", async () => {
-    const fetchMock = stubFetch();
-    renderWithProviders(<PackageBrowser />);
-    await waitFor(() => expect(artifactsCallCount(fetchMock)).toBe(1));
-
-    fireEvent.click(screen.getByRole("button", { name: "npm" }));
-
-    await waitFor(() => expect(artifactsCallCount(fetchMock)).toBe(2));
-    const lastCall = fetchMock.mock.calls
-      .filter(([url]) => String(url).includes("/artifacts"))
-      .at(-1)?.[0] as string;
-    expect(lastCall).toContain("ecosystem=npm");
-  });
-
-  it("shows the cold-start checklist when the tenant has no credentials configured", async () => {
-    stubFetch({ credentials: [], bucketConfigured: false });
-
-    renderWithProviders(<PackageBrowser />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Nothing to search yet")).toBeInTheDocument();
-    });
-    expect(screen.getByText("Connect object storage")).toBeInTheDocument();
-    expect(screen.getByText("Add your first credential")).toBeInTheDocument();
-    expect(screen.getByText("0 of 2 required")).toBeInTheDocument();
-  });
-
-  it("marks the checklist's storage step done when a bucket is already connected", async () => {
-    stubFetch({ credentials: [], bucketConfigured: true });
-
-    renderWithProviders(<PackageBrowser />);
-
-    await waitFor(() => {
-      expect(screen.getByText("1 of 2 required")).toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getByText("No matching packages")).toBeInTheDocument();
+      });
     });
   });
 
-  it("shows a quiet prompt, not the checklist, once credentials are configured and nothing is selected", async () => {
-    stubFetch({ credentials: [{ id: "c1" }] });
+  describe("once a package is selected", () => {
+    it("renders the split pane's detail side instead of the prompt", async () => {
+      stubFetch();
 
-    renderWithProviders(<PackageBrowser />);
+      renderWithProviders(<PackageBrowser selected={{ ecosystem: "npm", name: "left-pad" }} />);
 
-    await waitFor(() => {
+      await waitFor(() => {
+        expect(screen.getByText("Detail: npm/left-pad")).toBeInTheDocument();
+      });
       expect(
-        screen.getByText("Select a package from the list, or search for one."),
-      ).toBeInTheDocument();
+        screen.queryByText("Search for a package above to get started."),
+      ).not.toBeInTheDocument();
     });
-    expect(screen.queryByText("Nothing to search yet")).not.toBeInTheDocument();
-  });
 
-  it("shows the quiet prompt, not the checklist, when the tenant already has cached artifacts despite incomplete onboarding", async () => {
-    stubFetch({ credentials: [], bucketConfigured: false, hasAnyCached: true });
+    it("still fetches and shows the results list alongside the detail pane, even with no query (a direct/deep link)", async () => {
+      const fetchMock = stubFetch({
+        packages: {
+          data: [
+            {
+              ecosystem: "npm",
+              name: "left-pad",
+              version_count: 12,
+              last_accessed_at: "2026-09-02T00:00:00Z",
+              download_count: 30,
+            },
+          ],
+          meta: { has_more: false },
+        },
+      });
 
-    renderWithProviders(<PackageBrowser />);
+      renderWithProviders(<PackageBrowser selected={{ ecosystem: "npm", name: "left-pad" }} />);
 
-    await waitFor(() => {
-      expect(
-        screen.getByText("Select a package from the list, or search for one."),
-      ).toBeInTheDocument();
-    });
-    expect(screen.queryByText("Nothing to search yet")).not.toBeInTheDocument();
-  });
-
-  it("renders the detail pane instead of the prompt when a package is selected", async () => {
-    stubFetch();
-
-    renderWithProviders(<PackageBrowser selected={{ ecosystem: "npm", name: "left-pad" }} />);
-
-    await waitFor(() => {
+      await waitFor(() => expect(artifactsCallCount(fetchMock)).toBe(1));
       expect(screen.getByText("Detail: npm/left-pad")).toBeInTheDocument();
+      // The linked package's own ecosystem pill is pre-seeded active.
+      expect(screen.getByRole("button", { name: "npm" })).toHaveAttribute("aria-pressed", "true");
     });
-    expect(
-      screen.queryByText("Select a package from the list, or search for one."),
-    ).not.toBeInTheDocument();
   });
 });

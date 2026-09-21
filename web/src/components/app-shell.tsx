@@ -23,6 +23,7 @@ import { useAuth, signOut } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { OrgSwitcher } from "@/components/org-switcher";
+import { GlobalSearch } from "@/components/global-search";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -189,6 +190,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(storedSidebarCollapsed);
+  // Below md, GlobalSearch has no room to sit inline next to the org
+  // switcher and account menu — mobileSearchOpen swaps the whole header
+  // row over to it instead, same "collapse to an icon, expand to a full
+  // takeover" behavior GitHub's own header search uses.
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
   function toggleCollapsed() {
     setCollapsed((prev) => {
@@ -251,17 +257,47 @@ export function AppShell({ children }: { children: ReactNode }) {
           {!isCollapsed && "KURRA"}
         </div>
         <nav
-          className={isCollapsed ? "flex flex-col gap-1 px-2 items-center" : "flex flex-col gap-1 px-2"}
+          className={
+            isCollapsed
+              ? "flex flex-col gap-1 px-2 items-center"
+              : "flex flex-col gap-1 px-2"
+          }
           aria-label="Main"
         >
-          {flatNavLink("/packages", "/packages", "Search", Search, isCollapsed, pathname, () => setNavOpen(false))}
+          {flatNavLink(
+            "/packages",
+            "/packages",
+            "Search",
+            Search,
+            isCollapsed,
+            pathname,
+            () => setNavOpen(false),
+          )}
           {NAV_LINKS.filter(
-            (item) => !("permission" in item) || me.permissions.includes(item.permission),
+            (item) =>
+              !("permission" in item) ||
+              me.permissions.includes(item.permission),
           ).map((item) =>
-            flatNavLink(item.to, item.activeMatch, item.label, item.icon, isCollapsed, pathname, () => setNavOpen(false)),
+            flatNavLink(
+              item.to,
+              item.activeMatch,
+              item.label,
+              item.icon,
+              isCollapsed,
+              pathname,
+              () => setNavOpen(false),
+            ),
           )}
 
-          {flatNavLink(organizationHref, "/organization", "Organization", Building2, isCollapsed, pathname, () => setNavOpen(false))}
+          {flatNavLink(
+            organizationHref,
+            "/organization",
+            "Organization",
+            Building2,
+            isCollapsed,
+            pathname,
+            () => setNavOpen(false),
+          )}
         </nav>
         {/* Collapsed: the toggle keeps its own row above the icon stack —
             plenty of vertical room in a 56px-wide rail, and pairing it
@@ -369,67 +405,112 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border-strong bg-surface px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setNavOpen(true)}
-              aria-label="Open navigation"
-              className="rounded-[var(--radius)] p-1.5 text-text-muted hover:bg-surface-alt hover:text-text lg:hidden"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <OrgSwitcher />
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border-strong bg-surface px-4 sm:px-6">
+          {!mobileSearchOpen && (
+            <div className="flex min-w-0 shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setNavOpen(true)}
+                aria-label="Open navigation"
+                className="rounded-[var(--radius)] p-1.5 text-text-muted hover:bg-surface-alt hover:text-text lg:hidden"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <OrgSwitcher />
+            </div>
+          )}
+
+          {/* The permanent, majority-of-the-header search box (GitHub's
+              own top-nav search is the model) — always visible at md and
+              up, between the org switcher and the account menu. Below
+              md there's no room for it inline, so it only appears once
+              mobileSearchOpen is toggled on, taking over the whole row. */}
+          <div className="hidden min-w-0 flex-1 md:block">
+            <GlobalSearch />
           </div>
-          <div className="flex shrink-0 items-center gap-3">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="Account"
-                  title="Account"
-                  className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2.5 text-sm text-text-muted hover:bg-surface-alt hover:text-text sm:pr-3"
-                >
-                  <Avatar>
-                    {me.avatar_url && <AvatarImage src={me.avatar_url} alt="" />}
-                    <AvatarFallback>{initials}</AvatarFallback>
-                  </Avatar>
-                  <span className="hidden max-w-30 truncate font-medium sm:inline">
+
+          {mobileSearchOpen && (
+            <div className="flex min-w-0 flex-1 items-center gap-1 md:hidden">
+              <GlobalSearch autoFocus className="flex-1" />
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen(false)}
+                aria-label="Close search"
+                className="rounded-[var(--radius)] p-1.5 text-text-muted hover:bg-surface-alt hover:text-text"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+          )}
+
+          {!mobileSearchOpen && (
+            <div className="ml-auto flex shrink-0 items-center gap-1 md:hidden">
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen(true)}
+                aria-label="Search packages"
+                className="rounded-[var(--radius)] p-1.5 text-text-muted hover:bg-surface-alt hover:text-text"
+              >
+                <Search className="h-5 w-5" />
+              </button>
+            </div>
+          )}
+
+          {!mobileSearchOpen && (
+            <div className="flex shrink-0 items-center gap-3">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Account"
+                    title="Account"
+                    className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2.5 text-sm text-text-muted hover:bg-surface-alt hover:text-text sm:pr-3"
+                  >
+                    <Avatar>
+                      {me.avatar_url && (
+                        <AvatarImage src={me.avatar_url} alt="" />
+                      )}
+                      <AvatarFallback>{initials}</AvatarFallback>
+                    </Avatar>
+                    <span className="hidden max-w-30 truncate font-medium sm:inline">
+                      {me.name || me.login || "Account"}
+                    </span>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuLabel>
                     {me.name || me.login || "Account"}
-                  </span>
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
-                <DropdownMenuLabel>
-                  {me.name || me.login || "Account"}
-                </DropdownMenuLabel>
-                <DropdownMenuItem asChild>
-                  <Link to="/account">
-                    <Settings aria-hidden="true" />
-                    Profile settings
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={(e) => {
-                    e.preventDefault();
-                    toggleTheme();
-                  }}
-                >
-                  {theme === "dark" ? (
-                    <Sun aria-hidden="true" />
-                  ) : (
-                    <Moon aria-hidden="true" />
-                  )}
-                  {theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => signOut(queryClient)}>
-                  <LogOut aria-hidden="true" />
-                  Sign out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem asChild>
+                    <Link to="/account">
+                      <Settings aria-hidden="true" />
+                      Profile settings
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={(e) => {
+                      e.preventDefault();
+                      toggleTheme();
+                    }}
+                  >
+                    {theme === "dark" ? (
+                      <Sun aria-hidden="true" />
+                    ) : (
+                      <Moon aria-hidden="true" />
+                    )}
+                    {theme === "dark"
+                      ? "Switch to light mode"
+                      : "Switch to dark mode"}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => signOut(queryClient)}>
+                    <LogOut aria-hidden="true" />
+                    Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
         </header>
         <main className="flex-1 overflow-auto overscroll-contain px-4 py-6 sm:px-8 sm:py-7">
           {children}

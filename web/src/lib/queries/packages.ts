@@ -1,4 +1,9 @@
-import { useInfiniteQuery, useMutation, useQueries, useQuery } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueries,
+  useQuery,
+} from "@tanstack/react-query";
 
 import { api } from "../api";
 import type { PackageSearchParams } from "../types";
@@ -13,13 +18,21 @@ export const packagesKey = (tenantID: string, filter: PackagesFilter) =>
 
 // usePackages backs the search/list screen — cursor-paginated (see
 // api.tenants.artifacts), surfaced through React Query's own
-// useInfiniteQuery rather than hand-rolled "load more" state.
-export function usePackages(tenantID: string, filter: PackagesFilter) {
+// useInfiniteQuery rather than hand-rolled "load more" state. `enabled`
+// defaults to true (every existing caller ran unconditionally); pass
+// false to skip fetching, e.g. the header search box while its input is
+// empty, or the packages screen before anything has been searched.
+export function usePackages(
+  tenantID: string,
+  filter: PackagesFilter,
+  enabled = true,
+) {
   return useInfiniteQuery({
     queryKey: packagesKey(tenantID, filter),
     queryFn: ({ pageParam }) =>
       api.tenants.artifacts(tenantID, { ...filter, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
+    enabled,
     getNextPageParam: (lastPage) =>
       lastPage.meta.has_more ? lastPage.meta.next_cursor : undefined,
   });
@@ -88,7 +101,11 @@ export const artifactKey = (tenantID: string, params: ArtifactParams) =>
 // simplest cached row has nothing further to distinguish — so neither
 // field's mere presence can tell "no selection yet" apart from "selected
 // a row whose version/path happens to be empty."
-export function useArtifact(tenantID: string, params: ArtifactParams, enabled: boolean) {
+export function useArtifact(
+  tenantID: string,
+  params: ArtifactParams,
+  enabled: boolean,
+) {
   return useQuery({
     queryKey: artifactKey(tenantID, params),
     queryFn: () =>
@@ -116,9 +133,19 @@ export function useArtifactDetails(
 ) {
   return useQueries({
     queries: rows.map((r) => ({
-      queryKey: artifactKey(tenantID, { ecosystem, name, version: r.version, path: r.path }),
+      queryKey: artifactKey(tenantID, {
+        ecosystem,
+        name,
+        version: r.version,
+        path: r.path,
+      }),
       queryFn: () =>
-        api.tenants.artifactLookup(tenantID, { ecosystem, name, version: r.version, path: r.path }),
+        api.tenants.artifactLookup(tenantID, {
+          ecosystem,
+          name,
+          version: r.version,
+          path: r.path,
+        }),
     })),
   });
 }
