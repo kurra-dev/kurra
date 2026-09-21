@@ -16,12 +16,13 @@ import (
 )
 
 // fakeBucketStore is a real (not dumb) fake of bucket.Store — only
-// GetBucket is exercised by bucketTestConnectionHandler's tests.
+// GetBucket/ResolveBucket are exercised by bucketTestConnectionHandler's
+// tests.
 type fakeBucketStore struct {
 	byTenant map[string]bucket.Bucket
 }
 
-func (f *fakeBucketStore) SetBucket(ctx context.Context, tenantID, bucketName, region, roleARN string) (bucket.Bucket, error) {
+func (f *fakeBucketStore) SetBucket(ctx context.Context, tenantID string, params bucket.SetBucketParams) (bucket.Bucket, error) {
 	return bucket.Bucket{}, nil
 }
 func (f *fakeBucketStore) GetBucket(ctx context.Context, tenantID string) (bucket.Bucket, error) {
@@ -31,16 +32,23 @@ func (f *fakeBucketStore) GetBucket(ctx context.Context, tenantID string) (bucke
 	}
 	return b, nil
 }
+func (f *fakeBucketStore) ResolveBucket(ctx context.Context, tenantID string) (bucket.ResolvedBucket, error) {
+	b, err := f.GetBucket(ctx, tenantID)
+	if err != nil {
+		return bucket.ResolvedBucket{}, err
+	}
+	return bucket.ResolvedBucket{Bucket: b}, nil
+}
 func (f *fakeBucketStore) DeleteBucket(ctx context.Context, tenantID string) error { return nil }
 
 // fakeBucketTester is a real (not dumb) fake of bucket.Tester —
 // configurable per test case via testErr.
 type fakeBucketTester struct {
 	testErr error
-	tested  bucket.Bucket
+	tested  bucket.ResolvedBucket
 }
 
-func (f *fakeBucketTester) Test(ctx context.Context, b bucket.Bucket) error {
+func (f *fakeBucketTester) Test(ctx context.Context, b bucket.ResolvedBucket) error {
 	f.tested = b
 	return f.testErr
 }
@@ -91,7 +99,7 @@ func TestBucketTestConnectionHandler(t *testing.T) {
 	}
 
 	t.Run("no BucketTester configured: not found, not a fabricated result", func(t *testing.T) {
-		store := &fakeBucketStore{byTenant: map[string]bucket.Bucket{"t1": {TenantID: "t1", Bucket: "b", Region: "us-east-1"}}}
+		store := &fakeBucketStore{byTenant: map[string]bucket.Bucket{"t1": {TenantID: "t1", Name: "b", Region: "us-east-1"}}}
 		w := newRequest(Deps{Buckets: store})
 		if w.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", w.Code, w.Body.String())
@@ -106,7 +114,7 @@ func TestBucketTestConnectionHandler(t *testing.T) {
 	})
 
 	t.Run("a real, reachable bucket: ok:true", func(t *testing.T) {
-		configured := bucket.Bucket{TenantID: "t1", Bucket: "acme-cache", Region: "us-west-2", RoleARN: "arn:aws:iam::1:role/r", ExternalID: "e1"}
+		configured := bucket.Bucket{TenantID: "t1", Name: "acme-cache", Region: "us-west-2", RoleARN: "arn:aws:iam::1:role/r", ExternalID: "e1"}
 		tester := &fakeBucketTester{}
 		w := newRequest(Deps{Buckets: &fakeBucketStore{byTenant: map[string]bucket.Bucket{"t1": configured}}, BucketTester: tester})
 		if w.Code != http.StatusOK {
@@ -121,13 +129,13 @@ func TestBucketTestConnectionHandler(t *testing.T) {
 		}
 		// Tested the tenant's real, SAVED config — never anything
 		// client-supplied (this request had no body at all).
-		if tester.tested != configured {
-			t.Fatalf("Test called with %+v, want %+v", tester.tested, configured)
+		if tester.tested.Bucket != configured {
+			t.Fatalf("Test called with %+v, want %+v", tester.tested.Bucket, configured)
 		}
 	})
 
 	t.Run("a broken role/bucket: 200 with ok:false and the real reason, not an HTTP error", func(t *testing.T) {
-		store := &fakeBucketStore{byTenant: map[string]bucket.Bucket{"t1": {TenantID: "t1", Bucket: "b", Region: "us-east-1", RoleARN: "arn:aws:iam::1:role/r"}}}
+		store := &fakeBucketStore{byTenant: map[string]bucket.Bucket{"t1": {TenantID: "t1", Name: "b", Region: "us-east-1", RoleARN: "arn:aws:iam::1:role/r"}}}
 		w := newRequest(Deps{Buckets: store, BucketTester: &fakeBucketTester{testErr: errors.New("AccessDenied: not authorized to perform sts:AssumeRole")}})
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())

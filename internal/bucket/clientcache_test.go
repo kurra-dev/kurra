@@ -28,21 +28,27 @@ func (f *countingFakeStore) Delete(ctx context.Context, key string) error       
 var _ storage.Store = (*countingFakeStore)(nil)
 
 func TestClientCache_RebuildsOnlyWhenConfigFingerprintChanges(t *testing.T) {
-	var built []Bucket
+	var built []ResolvedBucket
 	next := 0
-	restore := newAssumeRoleStore
-	newAssumeRoleStore = func(_ stscreds.AssumeRoleAPIClient, _ time.Duration, b Bucket) storage.Store {
+	restore := newStore
+	newStore = func(_ context.Context, _ stscreds.AssumeRoleAPIClient, _ time.Duration, b ResolvedBucket) (storage.Store, error) {
 		built = append(built, b)
 		next++
-		return &countingFakeStore{n: next}
+		return &countingFakeStore{n: next}, nil
 	}
-	defer func() { newAssumeRoleStore = restore }()
+	defer func() { newStore = restore }()
 
 	c := NewClientCache(nil, time.Minute)
-	b1 := Bucket{TenantID: "t1", Bucket: "b", Region: "us-east-1", RoleARN: "arn:aws:iam::1:role/r", ExternalID: "e1"}
+	b1 := ResolvedBucket{Bucket: Bucket{TenantID: "t1", Name: "b", Region: "us-east-1", RoleARN: "arn:aws:iam::1:role/r", ExternalID: "e1"}}
 
-	s1 := c.Get("t1", b1)
-	s2 := c.Get("t1", b1) // same config -> cached, no rebuild
+	s1, err := c.Get(context.Background(), "t1", b1)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	s2, err := c.Get(context.Background(), "t1", b1) // same config -> cached, no rebuild
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
 	if s1 != s2 {
 		t.Fatalf("expected the same cached Store for an unchanged config")
 	}
@@ -52,7 +58,10 @@ func TestClientCache_RebuildsOnlyWhenConfigFingerprintChanges(t *testing.T) {
 
 	b1Changed := b1
 	b1Changed.RoleARN = "arn:aws:iam::1:role/different"
-	s3 := c.Get("t1", b1Changed)
+	s3, err := c.Get(context.Background(), "t1", b1Changed)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
 	if s3 == s2 {
 		t.Fatalf("expected a rebuilt Store after the config's role_arn changed")
 	}

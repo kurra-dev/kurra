@@ -460,14 +460,15 @@ type Deps struct {
 	Buckets bucket.Store
 	// BucketTester backs the admin console's "Test connection" action
 	// (internal/api/bucket.go's bucketTestConnectionHandler) — a real
-	// AssumeRole + cheap S3 call against the tenant's already-saved
+	// connectivity round trip (AssumeRole + a cheap S3 call, or a direct
+	// S3 call for auth_mode static) against the tenant's already-saved
 	// bucket config, deliberately never a client-supplied one (testing
-	// an arbitrary role_arn the caller doesn't actually own isn't a
-	// legitimate action for this endpoint). nil (the default, matching
-	// Buckets never being resolved either when KURRA_AWS_ASSUMER_ROLE_ARN
-	// is unset) means the route reports not_found — same degrade-
-	// gracefully posture as every other optional Deps field. See
-	// internal/bucket.Tester's doc.
+	// an arbitrary role_arn/endpoint/key the caller doesn't actually own
+	// isn't a legitimate action for this endpoint). nil (the default,
+	// matching Buckets never being resolved either when
+	// KURRA_TENANT_BUCKETS_REQUIRED is unset) means the route reports
+	// not_found — same degrade-gracefully posture as every other
+	// optional Deps field. See internal/bucket.Tester's doc.
 	BucketTester bucket.Tester
 	// AWSAssumerRoleARN is kurra's own IAM role ARN, templated into
 	// PUT .../bucket's trust-policy response — see internal/api/bucket.go.
@@ -1015,6 +1016,13 @@ func NewRouter(deps Deps) http.Handler {
 	// tenants.PUT("")/tenants.DELETE("") instead.
 	orgs.PUT("/tenants/:tenant_id", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), updateOrgTenantHandler(deps))
 	orgs.DELETE("/tenants/:tenant_id", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), deleteOrgTenantHandler(deps))
+	// Every distinct person across the org's tenants, and granting one
+	// of them access to a specific tenant — see listOrgMembersHandler/
+	// grantOrgTenantMemberHandler's docs. Same org_tenants:* permission
+	// tier as the tenant lifecycle routes just above: managing who's in
+	// a tenant, from the org level, is part of managing that tenant.
+	orgs.GET("/members", RequireAdminPermission(rbac.PermissionOrgTenantsRead), listOrgMembersHandler(deps))
+	orgs.POST("/tenants/:tenant_id/members", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), grantOrgTenantMemberHandler(deps))
 	// The tenants of org_id the caller can switch into — see
 	// listMyTenantsInOrgHandler's doc. No RequireAdminPermission: same
 	// self-scoped-read posture as /organizations above.

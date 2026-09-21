@@ -9,12 +9,12 @@
 # landed in kurra's own cache, via the same admin usage-API check each
 # README ends with. See tests/README.md.
 #
-# KURRA_TOKEN defaults to cmd/devseed's fixed dev-only token — see its
-# doc comment for why that plaintext is safe to hardcode (never valid
-# against anything but a throwaway local Postgres).
+# KURRA_TOKEN defaults to the plaintext cmd/devseed mints on `make dev-up`
+# and saves to .dev-admin-token at the repo root (see its tokenFilePath
+# doc) — a real per-run token, never a fixed committed plaintext.
 set -euo pipefail
 
-export KURRA_TOKEN="${KURRA_TOKEN:-cg_dev_local_only_never_use_in_prod}"
+export KURRA_TOKEN="${KURRA_TOKEN:-$(cat "$(git rev-parse --show-toplevel)/.dev-admin-token" 2>/dev/null || true)}"
 export KURRA_BASE_URL="${KURRA_BASE_URL:-https://localhost:8080}"
 export KURRA_OCI_URL="${KURRA_OCI_URL:-http://localhost:8081}"
 

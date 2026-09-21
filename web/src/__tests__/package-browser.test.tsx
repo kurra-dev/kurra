@@ -40,10 +40,18 @@ function stubFetch({
   packages = { data: [], meta: { has_more: false } },
   credentials = [{ id: "c1" }],
   bucketConfigured = true,
+  // Answers UnselectedPane's separate "has this tenant cached anything
+  // at all" probe (the /artifacts?limit=1 call) — defaults to whatever
+  // `packages` says so tests that don't care about the distinction keep
+  // working unchanged; pass explicitly to test them diverging (e.g. the
+  // current search's filtered result is empty but the tenant's cache
+  // as a whole isn't).
+  hasAnyCached,
 }: {
   packages?: unknown;
   credentials?: unknown[];
   bucketConfigured?: boolean;
+  hasAnyCached?: boolean;
 } = {}) {
   const fetchMock = vi.fn().mockImplementation((url: string) => {
     if (url.includes("/credentials")) return Promise.resolve(jsonResponse({ data: credentials }));
@@ -54,15 +62,30 @@ function stubFetch({
           : jsonResponse({ error: { code: "not_found", message: "no bucket configured" } }, 404),
       );
     }
-    if (url.includes("/artifacts")) return Promise.resolve(jsonResponse(packages));
+    if (url.includes("/artifacts")) {
+      if (url.includes("limit=1")) {
+        const anyCached =
+          hasAnyCached ?? ((packages as { data?: unknown[] })?.data?.length ?? 0) > 0;
+        return Promise.resolve(
+          jsonResponse({ data: anyCached ? [{ ecosystem: "npm", name: "x" }] : [], meta: { has_more: false } }),
+        );
+      }
+      return Promise.resolve(jsonResponse(packages));
+    }
     return Promise.resolve(jsonResponse({ data: [] }));
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
 
+// Excludes UnselectedPane's own unfiltered "has this tenant cached
+// anything at all" probe (limit=1, fired once at mount off a stable
+// query key) — these tests are about the left pane's own filtered
+// search requests, not that separate onboarding-gate check.
 function artifactsCallCount(fetchMock: ReturnType<typeof vi.fn>) {
-  return fetchMock.mock.calls.filter(([url]) => String(url).includes("/artifacts")).length;
+  return fetchMock.mock.calls.filter(
+    ([url]) => String(url).includes("/artifacts") && !String(url).includes("limit=1"),
+  ).length;
 }
 
 describe("PackageBrowser", () => {
@@ -209,6 +232,19 @@ describe("PackageBrowser", () => {
 
   it("shows a quiet prompt, not the checklist, once credentials are configured and nothing is selected", async () => {
     stubFetch({ credentials: [{ id: "c1" }] });
+
+    renderWithProviders(<PackageBrowser />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Select a package from the list, or search for one."),
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Nothing to search yet")).not.toBeInTheDocument();
+  });
+
+  it("shows the quiet prompt, not the checklist, when the tenant already has cached artifacts despite incomplete onboarding", async () => {
+    stubFetch({ credentials: [], bucketConfigured: false, hasAnyCached: true });
 
     renderWithProviders(<PackageBrowser />);
 

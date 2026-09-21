@@ -12,36 +12,47 @@ import (
 )
 
 type putBucketRequest struct {
-	Bucket  string `json:"bucket"`
-	Region  string `json:"region"`
-	RoleARN string `json:"role_arn"` // the tenant's own IAM role, created in their AWS account ahead of time
+	Bucket          string          `json:"bucket"`
+	Region          string          `json:"region"`
+	AuthMode        bucket.AuthMode `json:"auth_mode"`
+	Endpoint        string          `json:"endpoint,omitempty"`          // AuthModeStatic; custom S3-compatible endpoint (MinIO/RustFS), blank = real AWS
+	ForcePathStyle  bool            `json:"force_path_style,omitempty"`  // AuthModeStatic; required by most self-hosted S3-compatible backends
+	RoleARN         string          `json:"role_arn,omitempty"`          // AuthModeAssumeRole; the tenant's own IAM role, created in their AWS account ahead of time
+	AccessKeyID     string          `json:"access_key_id,omitempty"`     // AuthModeStatic
+	SecretAccessKey string          `json:"secret_access_key,omitempty"` // AuthModeStatic; write-only — never returned, see bucketResponse
 }
 
-// bucketResponse embeds bucket.Bucket in full — unlike credential.Credential
-// there's no secret to withhold; role_arn/external_id are non-sensitive
-// operational config — plus the two IAM policy documents the tenant needs
-// to paste into their AWS account, so onboarding is "PUT once, copy-paste
-// twice" rather than a separate follow-up call.
+// bucketResponse embeds bucket.Bucket in full — none of its fields are
+// secret (AccessKeyID is an identifier, not a credential; the paired
+// SecretAccessKey never appears on bucket.Bucket at all — see
+// bucket.ResolvedBucket) — plus, for AuthModeAssumeRole, the two IAM
+// policy documents the tenant needs to paste into their AWS account, so
+// onboarding is "PUT once, copy-paste twice" rather than a separate
+// follow-up call.
 type bucketResponse struct {
 	bucket.Bucket
-	TrustPolicy  string `json:"trust_policy"`  // paste as RoleARN's trust policy
-	BucketPolicy string `json:"bucket_policy"` // paste as the bucket's own bucket policy
+	TrustPolicy  string `json:"trust_policy,omitempty"`  // AuthModeAssumeRole only — paste as RoleARN's trust policy
+	BucketPolicy string `json:"bucket_policy,omitempty"` // AuthModeAssumeRole only — paste as the bucket's own bucket policy
 }
 
-// putBucketHandler upserts the tenant's own cross-account S3 bucket.
+// putBucketHandler upserts the tenant's own S3-compatible bucket.
 // Idempotent-upsert (PUT), not a POST-collection like upstreams/
 // credentials, since it's "the" bucket, not one of many.
 //
-// @Summary		Set the tenant's S3 bucket
-// @Description	Requires RoleAdmin on tenant_id. Returns the IAM trust policy and bucket
-// @Description	policy documents the tenant pastes into their own AWS account.
+// @Summary		Set the tenant's S3-compatible bucket
+// @Description	Requires RoleAdmin on tenant_id. auth_mode "assume_role" (real AWS, cross-account
+// @Description	STS) returns the IAM trust policy and bucket policy documents the tenant pastes
+// @Description	into their own AWS account. auth_mode "static" (any S3-compatible endpoint —
+// @Description	MinIO/RustFS/real AWS — with a long-lived access key) requires this deployment
+// @Description	to allow tenant buckets at all (KURRA_TENANT_BUCKETS_REQUIRED, or an operator
+// @Description	assumer role for "assume_role").
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string				true	"Tenant ID"
 // @Param			body		body	putBucketRequest	true	"Bucket config"
 // @Success		200	{object}	bucketResponse
 // @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		422	{object}	APIError	"validation_error: missing/invalid bucket, region, or role_arn"
+// @Failure		422	{object}	APIError	"validation_error: missing/invalid fields for the given auth_mode"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/bucket [put]
 func putBucketHandler(deps Deps) gin.HandlerFunc {
@@ -56,38 +67,67 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		var details []FieldError
-		if req.Bucket == "" {
-			details = append(details, FieldError{Field: "bucket", Message: "is required"})
-		}
-		if req.Region == "" {
-			details = append(details, FieldError{Field: "region", Message: "is required"})
-		}
-		if !isValidRoleARN(req.RoleARN) {
-			details = append(details, FieldError{Field: "role_arn", Message: "must look like arn:aws:iam::<account>:role/<name>"})
-		}
+
+		details := validatePutBucketRequest(deps, req)
 		if len(details) > 0 {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError,
-				"bucket, region, and a valid role_arn (arn:aws:iam::<account>:role/<name>) are required", details...)
+				"bucket config is invalid for the given auth_mode", details...)
 			return
 		}
 
-		b, err := deps.Buckets.SetBucket(c.Request.Context(), tenantID, req.Bucket, req.Region, req.RoleARN)
+		b, err := deps.Buckets.SetBucket(c.Request.Context(), tenantID, bucket.SetBucketParams{
+			Bucket:          req.Bucket,
+			Region:          req.Region,
+			AuthMode:        req.AuthMode,
+			Endpoint:        req.Endpoint,
+			ForcePathStyle:  req.ForcePathStyle,
+			RoleARN:         req.RoleARN,
+			AccessKeyID:     req.AccessKeyID,
+			SecretAccessKey: req.SecretAccessKey,
+		})
 		if err != nil {
 			WriteInternalError(c, err, "set bucket")
 			return
 		}
-		c.JSON(http.StatusOK, bucketResponse{
-			Bucket:       b,
-			TrustPolicy:  trustPolicyJSON(deps.AWSAssumerRoleARN, b.ExternalID),
-			BucketPolicy: bucketPolicyJSON(req.RoleARN, req.Bucket),
-		})
+		c.JSON(http.StatusOK, toBucketResponse(deps, b))
 	}
 }
 
-// getBucketHandler returns the tenant's configured S3 bucket.
+// validatePutBucketRequest checks req's fields against its own auth_mode,
+// plus (for assume_role) that this deployment even has an assumer role
+// identity configured to assume from.
+func validatePutBucketRequest(deps Deps, req putBucketRequest) []FieldError {
+	var details []FieldError
+	if req.Bucket == "" {
+		details = append(details, FieldError{Field: "bucket", Message: "is required"})
+	}
+	if req.Region == "" {
+		details = append(details, FieldError{Field: "region", Message: "is required"})
+	}
+	switch req.AuthMode {
+	case bucket.AuthModeAssumeRole:
+		if deps.AWSAssumerRoleARN == "" {
+			details = append(details, FieldError{Field: "auth_mode", Message: "this deployment has no AWS assumer role configured — use \"static\" instead"})
+		}
+		if !isValidRoleARN(req.RoleARN) {
+			details = append(details, FieldError{Field: "role_arn", Message: "must look like arn:aws:iam::<account>:role/<name>"})
+		}
+	case bucket.AuthModeStatic:
+		if req.AccessKeyID == "" {
+			details = append(details, FieldError{Field: "access_key_id", Message: "is required"})
+		}
+		if req.SecretAccessKey == "" {
+			details = append(details, FieldError{Field: "secret_access_key", Message: "is required"})
+		}
+	default:
+		details = append(details, FieldError{Field: "auth_mode", Message: "must be \"assume_role\" or \"static\""})
+	}
+	return details
+}
+
+// getBucketHandler returns the tenant's configured S3-compatible bucket.
 //
-// @Summary		Get the tenant's S3 bucket
+// @Summary		Get the tenant's S3-compatible bucket
 // @Description	Requires RoleReadOnly on tenant_id.
 // @Tags			admin
 // @Security		BearerAuth
@@ -112,24 +152,32 @@ func getBucketHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "bucket lookup")
 			return
 		}
-		c.JSON(http.StatusOK, bucketResponse{
-			Bucket:       b,
-			TrustPolicy:  trustPolicyJSON(deps.AWSAssumerRoleARN, b.ExternalID),
-			BucketPolicy: bucketPolicyJSON(b.RoleARN, b.Bucket),
-		})
+		c.JSON(http.StatusOK, toBucketResponse(deps, b))
+	}
+}
+
+func toBucketResponse(deps Deps, b bucket.Bucket) bucketResponse {
+	if b.AuthMode != bucket.AuthModeAssumeRole {
+		return bucketResponse{Bucket: b}
+	}
+	return bucketResponse{
+		Bucket:       b,
+		TrustPolicy:  trustPolicyJSON(deps.AWSAssumerRoleARN, b.ExternalID),
+		BucketPolicy: bucketPolicyJSON(b.RoleARN, b.Name),
 	}
 }
 
 // DefaultStorageInfo describes the deployment's own default blob store —
 // what a tenant with no bucket of their own configured (PUT
-// .../tenants/{id}/bucket) actually falls back to. Populated once in
-// cmd/kurra/main.go from the same Config fields that chose the store
-// itself (see the S3Bucket check there), never re-derived from the
-// storage.Store instance — it has no "describe yourself" method and
-// shouldn't grow one just for this. No secrets: bucket/endpoint/region
-// are already visible in any deployment's own env/compose config; this
-// only makes them visible in the console too, instead of only in
-// kurra's own startup log line ("blob storage is S3-compatible").
+// .../tenants/{id}/bucket) actually falls back to, when this deployment
+// doesn't require tenant buckets (KURRA_TENANT_BUCKETS_REQUIRED unset —
+// see cache.Gateway.storageFor). Populated once in cmd/kurra/main.go from
+// the same Config fields that chose the store itself (see the S3Bucket
+// check there), never re-derived from the storage.Store instance — it has
+// no "describe yourself" method and shouldn't grow one just for this. No
+// secrets: bucket/endpoint/region are already visible in any deployment's
+// own env/compose config; this only makes them visible in the console
+// too, instead of only in kurra's own startup log line.
 type DefaultStorageInfo struct {
 	Kind     string `json:"kind"` // always "s3" — kurra has no other storage backend
 	Bucket   string `json:"bucket,omitempty"`
@@ -154,9 +202,10 @@ func getDefaultStorageHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// deleteBucketHandler removes the tenant's configured S3 bucket.
+// deleteBucketHandler removes the tenant's configured S3-compatible
+// bucket.
 //
-// @Summary		Delete the tenant's S3 bucket
+// @Summary		Delete the tenant's S3-compatible bucket
 // @Description	Requires RoleAdmin on tenant_id.
 // @Tags			admin
 // @Security		BearerAuth
@@ -189,25 +238,27 @@ func deleteBucketHandler(deps Deps) gin.HandlerFunc {
 // a discriminated success/failure, not an HTTP error status, since a
 // connectivity failure is a real, expected, non-exceptional outcome to
 // report (same posture as api.ArtifactDownload's not_available case) —
-// the caller's own AWS setup being wrong isn't a kurra-side error.
+// the caller's own AWS/S3-compatible setup being wrong isn't a kurra-side
+// error.
 type bucketTestConnectionResponse struct {
 	OK     bool   `json:"ok"`
 	Reason string `json:"reason,omitempty"`
 }
 
 // bucketTestConnectionHandler tests the tenant's already-saved bucket
-// config — never a client-supplied one. Testing an arbitrary role_arn
-// the caller typed into the form but hasn't saved isn't a legitimate
-// action here: kurra can only correctly assume a role whose trust
-// policy already references kurra's own identity and the bucket's real,
-// persisted ExternalID (see bucket.Bucket.ExternalID's doc) — an
-// unsaved edit has neither yet.
+// config — never a client-supplied one. Testing an arbitrary role_arn/
+// endpoint/access key the caller typed into the form but hasn't saved
+// isn't a legitimate action here: for auth_mode assume_role, kurra can
+// only correctly assume a role whose trust policy already references
+// kurra's own identity and the bucket's real, persisted ExternalID (see
+// bucket.Bucket.ExternalID's doc) — an unsaved edit has neither yet.
 //
-// @Summary		Test the tenant's configured S3 bucket
-// @Description	Requires RoleReadOnly on tenant_id. Performs a real AssumeRole + a cheap S3
-// @Description	call against the tenant's already-saved bucket config — never client-supplied
-// @Description	values. A connectivity failure is reported as ok:false with a reason, not an
-// @Description	HTTP error status.
+// @Summary		Test the tenant's configured S3-compatible bucket
+// @Description	Requires RoleReadOnly on tenant_id. Performs a real connectivity check (STS
+// @Description	AssumeRole + a cheap S3 call for auth_mode assume_role; a direct S3 call for
+// @Description	auth_mode static) against the tenant's already-saved bucket config — never
+// @Description	client-supplied values. A connectivity failure is reported as ok:false with a
+// @Description	reason, not an HTTP error status.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
@@ -227,7 +278,7 @@ func bucketTestConnectionHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		b, err := deps.Buckets.GetBucket(ctx, tenantID)
+		b, err := deps.Buckets.ResolveBucket(ctx, tenantID)
 		if errors.Is(err, bucket.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "bucket not configured")
 			return

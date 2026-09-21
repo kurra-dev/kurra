@@ -12,13 +12,18 @@ import (
 
 // PresignGet returns a presigned GET URL for art if it is already cached
 // under principal's tenant AND that tenant's resolved store supports
-// presigning — ok is false otherwise (no bucket configured, the resolved
-// backend doesn't implement storage.Presigner, or art isn't cached yet),
-// telling the caller to fall back to Fetch/FetchWithMode as usual.
-// Deliberately does not populate on a miss — see internal/api/oci.go's
-// blob GET handler.
+// presigning — ok is false otherwise (the resolved backend doesn't
+// implement storage.Presigner, or art isn't cached yet), telling the
+// caller to fall back to Fetch/FetchWithMode as usual. err is non-nil
+// only for a real failure — including ErrBucketNotConfigured, which the
+// caller must not treat as "fall back", since Fetch/FetchWithMode will
+// hit the same error. Deliberately does not populate on a miss — see
+// internal/api/oci.go's blob GET handler.
 func (g *Gateway) PresignGet(ctx context.Context, principal auth.Principal, art registry.Artifact, ttl time.Duration) (url string, ok bool, err error) {
-	store := g.storageFor(ctx, principal.TenantID)
+	store, err := g.storageFor(ctx, principal.TenantID)
+	if err != nil {
+		return "", false, err
+	}
 	presigner, ok := store.(storage.Presigner)
 	if !ok {
 		return "", false, nil
@@ -39,7 +44,10 @@ func (g *Gateway) PresignGet(ctx context.Context, principal auth.Principal, art 
 // whether art already exists: blobs are content-addressed, so an
 // overwrite is a no-op in practice.
 func (g *Gateway) PresignPut(ctx context.Context, principal auth.Principal, art registry.Artifact, ttl time.Duration, sha256Hex string) (url string, ok bool, err error) {
-	store := g.storageFor(ctx, principal.TenantID)
+	store, err := g.storageFor(ctx, principal.TenantID)
+	if err != nil {
+		return "", false, err
+	}
 	presigner, ok := store.(storage.Presigner)
 	if !ok {
 		return "", false, nil
@@ -53,7 +61,10 @@ func (g *Gateway) PresignPut(ctx context.Context, principal auth.Principal, art 
 // bypassing the upstream-fetch path — used when the resolved store can't
 // presign and kurra must accept an upload body itself.
 func (g *Gateway) PutDirect(ctx context.Context, principal auth.Principal, art registry.Artifact, r io.Reader) (int64, error) {
-	store := g.storageFor(ctx, principal.TenantID)
+	store, err := g.storageFor(ctx, principal.TenantID)
+	if err != nil {
+		return 0, err
+	}
 	key := storageKey(principal, art)
 
 	n, err := store.Put(ctx, key, r)
@@ -71,7 +82,10 @@ func (g *Gateway) PutDirect(ctx context.Context, principal auth.Principal, art r
 // mapping (see internal/api/gateway.go's handleFetchError) since a
 // mirror's adapter always assumes a real upstream to fall back to.
 func (g *Gateway) GetDirect(ctx context.Context, principal auth.Principal, art registry.Artifact) (io.ReadCloser, error) {
-	store := g.storageFor(ctx, principal.TenantID)
+	store, err := g.storageFor(ctx, principal.TenantID)
+	if err != nil {
+		return nil, err
+	}
 	return store.Get(ctx, storageKey(principal, art))
 }
 
@@ -79,12 +93,20 @@ func (g *Gateway) GetDirect(ctx context.Context, principal auth.Principal, art r
 // storage — used by the manifest-PUT handler to verify referenced blobs
 // exist before accepting a manifest.
 func (g *Gateway) ExistsDirect(ctx context.Context, principal auth.Principal, art registry.Artifact) (bool, error) {
-	return g.storageFor(ctx, principal.TenantID).Exists(ctx, storageKey(principal, art))
+	store, err := g.storageFor(ctx, principal.TenantID)
+	if err != nil {
+		return false, err
+	}
+	return store.Exists(ctx, storageKey(principal, art))
 }
 
 // DeleteDirect removes art from principal's tenant's storage —
 // best-effort cleanup after a failed direct upload (mirrors populate's
 // own pattern).
 func (g *Gateway) DeleteDirect(ctx context.Context, principal auth.Principal, art registry.Artifact) error {
-	return g.storageFor(ctx, principal.TenantID).Delete(ctx, storageKey(principal, art))
+	store, err := g.storageFor(ctx, principal.TenantID)
+	if err != nil {
+		return err
+	}
+	return store.Delete(ctx, storageKey(principal, art))
 }

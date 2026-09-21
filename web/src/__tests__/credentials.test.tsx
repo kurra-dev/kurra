@@ -59,7 +59,7 @@ function stubFetch() {
       if (url.includes("/credentials/") && init?.method === "DELETE") {
         return Promise.resolve(new Response(null, { status: 204 }));
       }
-      return Promise.resolve(jsonResponse({}));
+      return Promise.resolve(jsonResponse({ data: [] }));
     }),
   );
 }

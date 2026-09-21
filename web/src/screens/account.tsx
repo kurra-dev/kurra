@@ -374,13 +374,10 @@ function MySessionsCard() {
                   )}
                 </div>
                 <div className="text-xs text-text-muted">
-                  {s.is_current ? (
-                    "Active now"
-                  ) : (
-                    <>
-                      Last active <LocalDateTime iso={s.last_seen_at} />
-                    </>
-                  )}
+                  {s.is_current ? "Active now" : <>Last active <LocalDateTime iso={s.last_seen_at} /></>}
+                  {" · "}
+                  Signed in <LocalDateTime iso={s.created_at} />
+                  {s.ip && <> · {s.ip}</>}
                 </div>
               </div>
               {!s.is_current && (

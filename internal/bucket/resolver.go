@@ -20,8 +20,9 @@ const resolverCacheTTL = 30 * time.Second
 // Resolver implements cache.BucketResolver against Store + ClientCache: it
 // looks up tenantID's configured bucket row (cached), then asks
 // ClientCache for that tenant's (possibly newly built) Store. A tenant
-// with no row resolves ok=false, telling cache.Gateway to fall back to
-// its own deployment-default Storage.
+// with no row resolves ok=false, telling cache.Gateway there's nothing
+// configured — see cache.Gateway.storageFor's own doc on what it does
+// with that.
 type Resolver struct {
 	store   Store
 	clients *ClientCache
@@ -31,7 +32,7 @@ type Resolver struct {
 }
 
 type cachedRow struct {
-	bucket    Bucket
+	bucket    ResolvedBucket
 	found     bool
 	expiresAt time.Time
 }
@@ -47,14 +48,19 @@ func (r *Resolver) ResolveStore(ctx context.Context, tenantID string) (storage.S
 	if !found {
 		return nil, false, nil
 	}
-	return r.clients.Get(tenantID, b), true, nil
+	store, err := r.clients.Get(ctx, tenantID, b)
+	if err != nil {
+		return nil, false, err
+	}
+	return store, true, nil
 }
 
-// getBucket never fails: a lookup error falls back to "not found" (use the
-// deployment default), not a hard error — same posture as
-// cache.Gateway.fetchUpstream's credential-lookup miss — so this has
-// nothing to return an error for.
-func (r *Resolver) getBucket(ctx context.Context, tenantID string) (Bucket, bool) {
+// getBucket never fails: a lookup error falls back to "not found", same
+// as if the tenant genuinely had no bucket row — cache.Gateway.storageFor
+// treats both the same way (a hard error, once Buckets is configured at
+// all), so there's nothing useful to distinguish here, only a real error
+// to surface loudly.
+func (r *Resolver) getBucket(ctx context.Context, tenantID string) (ResolvedBucket, bool) {
 	r.mu.Lock()
 	entry, ok := r.entries[tenantID]
 	r.mu.Unlock()
@@ -62,7 +68,7 @@ func (r *Resolver) getBucket(ctx context.Context, tenantID string) (Bucket, bool
 		return entry.bucket, entry.found
 	}
 
-	b, err := r.store.GetBucket(ctx, tenantID)
+	b, err := r.store.ResolveBucket(ctx, tenantID)
 	found := err == nil
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		slog.ErrorContext(ctx, "bucket lookup failed", "tenantID", tenantID, "err", err)

@@ -21,8 +21,17 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
         {children}
       </a>
     ),
+    // No real RouterProvider in this test tree (Link is mocked away
+    // above instead) — AppShell's own active-nav-highlighting logic only
+    // needs a pathname to compare against, not real router state.
+    // mockPathname is set per-test (see "stays highlighted on tab 2+"
+    // below) rather than hardcoded, so that test can actually exercise
+    // the bug it's regression-testing.
+    useRouterState: () => mockPathname,
   };
 });
+
+let mockPathname = "/packages";
 
 // AppShell's nav renders unconditionally regardless of matchMedia (see
 // lib/theme.ts's useTheme), but jsdom doesn't implement it at all —
@@ -42,6 +51,7 @@ function stubMatchMedia() {
 describe("AppShell nav", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    mockPathname = "/packages";
   });
 
   it("hides Compliance for a principal with no governance:read, and points Organization at its one always-visible tab (Usage)", () => {
@@ -134,14 +144,45 @@ describe("AppShell nav", () => {
     );
   });
 
-  it("links the avatar to /account — reached from the avatar, not the sidebar, regardless of role", () => {
+  it("keeps Access/Organization highlighted on tab 2+, not just the first tab's own path", () => {
+    stubMatchMedia();
+    mockPathname = "/access/tokens";
+
+    renderWithProviders(<AppShell>content</AppShell>, { me: mockMe });
+
+    expect(screen.getByText("Access").closest("a")).toHaveClass(
+      "font-semibold",
+    );
+    // Sibling sections stay inactive — this isn't just "everything lit up".
+    expect(screen.getByText("Registry").closest("a")).not.toHaveClass(
+      "font-semibold",
+    );
+  });
+
+  // The avatar is now a Radix DropdownMenu trigger (profile
+  // settings/theme toggle/sign out live inside it) rather than a plain
+  // link — same "not worth it" posture as org-switcher.test.tsx's own
+  // comment: opening it for real needs pointer-capture support jsdom
+  // doesn't have, so this only covers the always-rendered trigger;
+  // the menu's actual contents are Playwright-verified against the real
+  // dev backend instead.
+  it("renders the avatar as a profile dropdown trigger, reached regardless of role — not a plain link to /account anymore", () => {
     stubMatchMedia();
 
     renderWithProviders(<AppShell>content</AppShell>, { me: mockMe });
 
-    expect(screen.getByLabelText("Account")).toHaveAttribute(
-      "href",
-      "/account",
-    );
+    const trigger = screen.getByLabelText("Account");
+    expect(trigger.tagName).toBe("BUTTON");
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+  });
+
+  it("retires the sidebar's own theme toggle button — it moved into the profile dropdown", () => {
+    stubMatchMedia();
+
+    renderWithProviders(<AppShell>content</AppShell>, { me: mockMe });
+
+    expect(
+      screen.queryByLabelText(/Switch to (dark|light) mode/),
+    ).not.toBeInTheDocument();
   });
 });

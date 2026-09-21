@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { screen, waitFor, fireEvent } from "@testing-library/react";
+import { screen, waitFor, fireEvent, render } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import {
   PackageDetail,
@@ -13,7 +14,8 @@ import {
   goFileRole,
   parsePyPIFilename,
 } from "@/screens/package-detail";
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, mockMe } from "@/test/render";
+import { AuthProvider } from "@/lib/auth";
 import type { ArtifactSummary } from "@/lib/types";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -876,6 +878,103 @@ describe("PackageDetail", () => {
       expect(screen.getByText("Build provenance")).toBeInTheDocument();
     });
     expect(screen.getByText(/Enterprise feature\./)).toBeInTheDocument();
+  });
+
+  // Regression test for a real bug: PackageBrowser renders one
+  // <PackageDetail> instance and just changes its `params` prop as the
+  // user clicks different rows in the left list — `selected` is
+  // internal state (see index.tsx's own `useState`/effect), so without
+  // something forcing a remount, picking a new package reused the old
+  // package's leftover version/path, sent useArtifact a version/path
+  // that doesn't exist for the new package, and got stuck on "Not yet
+  // available" until the dropdown was touched by hand. The fix is
+  // package-browser.tsx keying <PackageDetail> by ecosystem+name — this
+  // test drives that same pattern directly (a wrapper that re-keys on
+  // ecosystem+name, exactly like PackageBrowser does) to prove a
+  // same-instance-reused regression can't creep back in unnoticed.
+  it("resets to the new package's own default version when PackageBrowser's key forces a remount for a different package", async () => {
+    const otherVersions = {
+      data: [
+        { ecosystem: "npm", name: "is-array", version: "1.0.0", path: "", size_bytes: 512, cached_at: "2026-09-01T00:00:00Z", last_accessed_at: "2026-09-02T00:00:00Z", download_count: 1 },
+      ],
+      meta: { has_more: false },
+    };
+    const otherArtifact = {
+      ...artifactBody,
+      ecosystem: "npm",
+      name: "is-array",
+      version: "1.0.0",
+      checksums: { sha256: "otherpackagesha256", sha1: "othersha1", sri: "sha512-othersri" },
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: string | URL) => {
+        const u = String(input);
+        const forOther = u.includes("name=is-array");
+        if (u.includes("/entitlements")) {
+          return respond({ max_tenants: 0, max_upstreams: 0, sso: false, advanced_rbac: false, artifact_governance: false });
+        }
+        if (u.includes("/artifacts/versions")) {
+          return respond(forOther ? otherVersions : versionsBody);
+        }
+        if (u.includes("/artifacts/lookup")) {
+          // A real backend 404s a lookup for a version/path that was
+          // never cached under this name — is-array's only real
+          // version is 1.0.0, so a lookup carrying left-pad's stale
+          // 1.3.0 (what a same-instance-reused PackageDetail would send
+          // without the key fix) must fail the same way, not silently
+          // return is-array's data regardless of which version was
+          // actually asked for.
+          const expectedVersion = forOther ? "1.0.0" : "1.3.0";
+          if (!u.includes(`version=${expectedVersion}`)) {
+            return respond({ error: { code: "not_found", message: "not cached" } }, 404);
+          }
+          return respond(forOther ? otherArtifact : artifactBody);
+        }
+        return respond({ data: [] });
+      }),
+    );
+    function respond(body: unknown, status = 200) {
+      return Promise.resolve(
+        new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
+      );
+    }
+
+    // Mirrors package-browser.tsx: same params shape (no version/path —
+    // a fresh row click always clears both), keyed by ecosystem+name.
+    // Built with an explicit rerender (not renderWithProviders' own
+    // return) so the SAME QueryClientProvider/AuthProvider wrap both
+    // renders — swapping them out on rerender would just unmount
+    // everything and defeat the point of this test.
+    function Row({ params: p }: { params: { ecosystem: string; name: string } }) {
+      return <PackageDetail key={`${p.ecosystem}-${p.name}`} params={p} />;
+    }
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    function tree(p: { ecosystem: string; name: string }) {
+      return (
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider me={mockMe}>
+            <Row params={p} />
+          </AuthProvider>
+        </QueryClientProvider>
+      );
+    }
+
+    const { rerender } = render(tree({ ecosystem: "npm", name: "left-pad" }));
+    await waitFor(() => {
+      expect(screen.getByText("sha256hex")).toBeInTheDocument();
+    });
+
+    rerender(tree({ ecosystem: "npm", name: "is-array" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("otherpackagesha256")).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/isn't in the cache/)).not.toBeInTheDocument();
+    expect(screen.queryByText("sha256hex")).not.toBeInTheDocument();
   });
 
   // Unit tests for the selection logic itself — deliberately not driven

@@ -236,6 +236,58 @@ func (s *Store) ListTenantsForUserInOrg(ctx context.Context, userID, organizatio
 	return page, nil
 }
 
+// dbOrgMemberRow scans ListOrgMembers' joined query — one row per
+// (user, tenant) pair, grouped by email in Go afterward. RoleName is ""
+// for a User row with no membership yet (LEFT JOINed), same convention
+// as roleNameByID/tenantUserResponse.
+type dbOrgMemberRow struct {
+	Email      string `bun:"email"`
+	UserID     string `bun:"user_id"`
+	TenantID   string `bun:"tenant_id"`
+	TenantName string `bun:"tenant_name"`
+	RoleName   string `bun:"role_name"`
+}
+
+// ListOrgMembers joins users -> tenants (scoped to organizationID) ->
+// memberships -> roles, LEFT JOINed past memberships/roles so a User
+// row created but never assigned a role still appears (role_name "").
+// Grouped into one OrgMember per distinct email after the scan, rather
+// than in SQL, since Go-side grouping is simpler than a JSON/array_agg
+// round-trip for what's always a small (org headcount) result set.
+func (s *Store) ListOrgMembers(ctx context.Context, organizationID string) ([]tenancy.OrgMember, error) {
+	var rows []dbOrgMemberRow
+	err := s.db.NewSelect().
+		Model((*dbUser)(nil)).
+		ColumnExpr("u.email AS email, u.id AS user_id, u.tenant_id AS tenant_id, t.name AS tenant_name, COALESCE(r.name, '') AS role_name").
+		Join("JOIN tenants t ON t.id = u.tenant_id").
+		Join("LEFT JOIN memberships m ON m.user_id = u.id AND m.tenant_id = u.tenant_id").
+		Join("LEFT JOIN roles r ON r.id = m.role_id").
+		Where("t.organization_id = ? AND t.deleted_at IS NULL", organizationID).
+		OrderExpr("u.email ASC, t.name ASC").
+		Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+
+	members := make([]tenancy.OrgMember, 0, len(rows))
+	indexByEmail := make(map[string]int, len(rows))
+	for _, row := range rows {
+		i, ok := indexByEmail[row.Email]
+		if !ok {
+			i = len(members)
+			indexByEmail[row.Email] = i
+			members = append(members, tenancy.OrgMember{Email: row.Email})
+		}
+		members[i].Tenants = append(members[i].Tenants, tenancy.OrgMemberTenant{
+			TenantID:   row.TenantID,
+			TenantName: row.TenantName,
+			UserID:     row.UserID,
+			Role:       tenancy.Role(row.RoleName),
+		})
+	}
+	return members, nil
+}
+
 // ListOrganizationsForUser is implemented here rather than as a two-step
 // lookup through org.Store to avoid an N+1 — one joined query across
 // organizations/tenants/memberships, all already reachable from this

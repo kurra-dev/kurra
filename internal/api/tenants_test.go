@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -281,6 +282,187 @@ func TestDeleteOrgTenantHandler(t *testing.T) {
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org"})
 
 		deleteOrgTenantHandler(deps)(c)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func newOrgMembersRequest(orgID string) (*gin.Context, *httptest.ResponseRecorder) {
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgID+"/members", nil)
+	c.Params = gin.Params{{Key: "org_id", Value: orgID}}
+	return c, rec
+}
+
+func TestListOrgMembersHandler(t *testing.T) {
+	t.Run("groups a person's tenants/roles under one entry by email", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{
+			tenants: map[string]tenancy.Tenant{
+				"t1": {ID: "t1", OrganizationID: "org1", Name: "Platform"},
+				"t2": {ID: "t2", OrganizationID: "org1", Name: "Staging"},
+				"t3": {ID: "t3", OrganizationID: "other-org", Name: "Elsewhere"},
+			},
+			users: map[string]tenancy.User{
+				"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
+				"u2": {ID: "u2", TenantID: "t2", Email: "person@example.com"},
+				"u3": {ID: "u3", TenantID: "t3", Email: "person@example.com"},
+			},
+		}
+		deps := Deps{Tenancy: tenancyStore}
+
+		c, rec := newOrgMembersRequest("org1")
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+
+		listOrgMembersHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got struct {
+			Data []tenancy.OrgMember `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if len(got.Data) != 1 {
+			t.Fatalf("got %d members, want 1 (deduped by email): %+v", len(got.Data), got.Data)
+		}
+		member := got.Data[0]
+		if member.Email != "person@example.com" || len(member.Tenants) != 2 {
+			// t3 belongs to a different org — must not leak in.
+			t.Fatalf("got member %+v, want person@example.com with exactly org1's 2 tenants", member)
+		}
+	})
+
+	t.Run("rejects a mismatched organization", func(t *testing.T) {
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{}}
+
+		c, rec := newOrgMembersRequest("org1")
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org"})
+
+		listOrgMembersHandler(deps)(c)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func newGrantOrgTenantMemberRequest(orgID, tenantID string, body any) (*gin.Context, *httptest.ResponseRecorder) {
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	path := "/api/v1/organizations/" + orgID + "/tenants/" + tenantID + "/members"
+	if body != nil {
+		c.Request = httptest.NewRequest(http.MethodPost, path, adminJSONBody(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+	} else {
+		c.Request = httptest.NewRequest(http.MethodPost, path, nil)
+	}
+	c.Params = gin.Params{{Key: "org_id", Value: orgID}, {Key: "tenant_id", Value: tenantID}}
+	return c, rec
+}
+
+func TestGrantOrgTenantMemberHandler(t *testing.T) {
+	t.Run("creates a new tenant-scoped user for an org member with no access to this tenant yet", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+			"t1": {ID: "t1", OrganizationID: "org1", Name: "Platform"},
+		}}
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
+
+		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "member"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+
+		grantOrgTenantMemberHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		found := false
+		for _, u := range tenancyStore.users {
+			if u.TenantID == "t1" && u.Email == "person@example.com" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("expected a new t1-scoped user for person@example.com, got %+v", tenancyStore.users)
+		}
+	})
+
+	t.Run("reuses the existing tenant-scoped user instead of creating a duplicate", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{
+			tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}},
+			users:   map[string]tenancy.User{"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"}},
+		}
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
+
+		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "admin"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+
+		grantOrgTenantMemberHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(tenancyStore.users) != 1 {
+			t.Fatalf("expected the existing user to be reused, not duplicated: got %+v", tenancyStore.users)
+		}
+	})
+
+	t.Run("rejects a missing email", func(t *testing.T) {
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+			"t1": {ID: "t1", OrganizationID: "org1"},
+		}}, RBAC: rbactest.NewStore()}
+
+		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"role": "member"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+
+		grantOrgTenantMemberHandler(deps)(c)
+
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("rejects an invalid role", func(t *testing.T) {
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+			"t1": {ID: "t1", OrganizationID: "org1"},
+		}}, RBAC: rbactest.NewStore()}
+
+		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "superuser"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+
+		grantOrgTenantMemberHandler(deps)(c)
+
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("404s a tenant that belongs to a different organization, not 403", func(t *testing.T) {
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+			"t1": {ID: "t1", OrganizationID: "other-org"},
+		}}, RBAC: rbactest.NewStore()}
+
+		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "member"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+
+		grantOrgTenantMemberHandler(deps)(c)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("rejects a mismatched organization before even looking at the tenant", func(t *testing.T) {
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{}}
+
+		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "member"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org"})
+
+		grantOrgTenantMemberHandler(deps)(c)
 
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())

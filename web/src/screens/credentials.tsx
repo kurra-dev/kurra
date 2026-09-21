@@ -8,6 +8,7 @@ import {
   useDeleteCredential,
 } from "@/lib/queries/credentials";
 import { useUpstreams } from "@/lib/queries/upstreams";
+import { useAptUpstreams } from "@/lib/queries/apt-upstreams";
 import { APIError } from "@/lib/api";
 import {
   CREDENTIALED_ECOSYSTEMS,
@@ -49,16 +50,31 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 
-const OCI_ECOSYSTEMS = new Set<CredentialedEcosystem>(["docker", "helm"]);
+// Ecosystems whose credential attaches to one specific tenant-configured
+// upstream (see isMultiUpstreamEcosystem's doc) rather than that
+// ecosystem's single fixed default — docker/helm (queries/upstreams.ts)
+// and apt (queries/apt-upstreams.ts, a separate store/table entirely).
+const MULTI_UPSTREAM_ECOSYSTEMS = new Set<CredentialedEcosystem>([
+  "docker",
+  "helm",
+  "apt",
+]);
 
 export function Credentials() {
   const { me } = useAuth();
   const credentials = useCredentials(me.tenant.id);
   const upstreams = useUpstreams(me.tenant.id);
+  const aptUpstreams = useAptUpstreams(me.tenant.id);
   const deleteCredential = useDeleteCredential(me.tenant.id);
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  const upstreamByID = new Map((upstreams.data ?? []).map((u) => [u.id, u]));
+  // Keyed by id across both upstream stores — a docker/helm Upstream and
+  // an apt AptUpstream are both real, independent uuid-primary-keyed
+  // tables, so an id collision between them isn't a realistic concern.
+  const upstreamByID = new Map<string, { hostname: string }>([
+    ...(upstreams.data ?? []).map((u) => [u.id, u] as const),
+    ...(aptUpstreams.data ?? []).map((u) => [u.id, { hostname: u.slug }] as const),
+  ]);
 
   return (
     <div>
@@ -168,6 +184,7 @@ function AddCredentialDialog({
 }) {
   const createCredential = useCreateCredential(tenantID);
   const upstreams = useUpstreams(tenantID);
+  const aptUpstreams = useAptUpstreams(tenantID);
 
   const [ecosystem, setEcosystem] = useState<CredentialedEcosystem>("npm");
   const [upstreamID, setUpstreamID] = useState("");
@@ -176,10 +193,16 @@ function AddCredentialDialog({
   const [secret, setSecret] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const needsUpstream = OCI_ECOSYSTEMS.has(ecosystem);
-  const ociUpstreams = (upstreams.data ?? []).filter(
-    (u) => u.ecosystem === ecosystem,
-  );
+  const needsUpstream = MULTI_UPSTREAM_ECOSYSTEMS.has(ecosystem);
+  const isApt = ecosystem === "apt";
+  // { id, label } either way — apt's AptUpstream has no `hostname` field
+  // (it's slug-addressed, see AptUpstream's doc), so both branches
+  // normalize to the same shape the Select below renders.
+  const upstreamOptions = isApt
+    ? (aptUpstreams.data ?? []).map((u) => ({ id: u.id, label: u.slug }))
+    : (upstreams.data ?? [])
+        .filter((u) => u.ecosystem === ecosystem)
+        .map((u) => ({ id: u.id, label: u.hostname }));
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -258,24 +281,24 @@ function AddCredentialDialog({
               <SelectTrigger id="cred-upstream">
                 <SelectValue
                   placeholder={
-                    ociUpstreams.length
+                    upstreamOptions.length
                       ? "Select an upstream…"
                       : "No upstreams yet"
                   }
                 />
               </SelectTrigger>
               <SelectContent>
-                {ociUpstreams.map((u) => (
+                {upstreamOptions.map((u) => (
                   <SelectItem key={u.id} value={u.id}>
-                    {u.hostname}
+                    {u.label}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             <p className="text-xs text-text-muted">
-              {ecosystem} clients resolve the registry from the hostname in
-              the image reference itself — pick which mirror hostname (see
-              Upstreams) this credential authenticates.
+              {isApt
+                ? "Apt resolves the repository from the slug in the request path — pick which apt upstream (see Upstreams) this credential authenticates."
+                : `${ecosystem} clients resolve the registry from the hostname in the image reference itself — pick which mirror hostname (see Upstreams) this credential authenticates.`}
             </p>
           </div>
         ) : (

@@ -192,12 +192,13 @@ type Gateway struct {
 
 	// Buckets resolves a tenant's own configured storage bucket (see
 	// internal/bucket), in preference to Storage, so a SaaS customer's
-	// cached artifacts land in their own S3 bucket instead of
-	// kurra's. Nil (the default) means every tenant uses the shared
-	// Storage, unchanged from before this existed — every existing
-	// caller/test is unaffected. A resolve miss or error falls back to
-	// Storage, same posture as Credentials in fetchUpstream. See
-	// storageFor.
+	// cached artifacts land in their own S3-compatible bucket instead of
+	// kurra's shared one. Nil (the default) means every tenant uses the
+	// shared Storage, unchanged from before this existed — every existing
+	// caller/test is unaffected. Non-nil means every tenant MUST have one
+	// configured — a resolve miss or error now fails the request
+	// (ErrBucketNotConfigured) rather than silently falling back to
+	// Storage. See storageFor.
 	Buckets BucketResolver
 
 	// Settings resolves a tenant's effective settings, used to pick
@@ -411,7 +412,10 @@ func (g *Gateway) fetchWithMode(ctx context.Context, principal auth.Principal, a
 // there like any other hit. FetchModeDirect deliberately does not
 // coalesce — see fetchDirect. See the architecture doc.
 func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode) (io.ReadCloser, bool, error) {
-	store := g.storageFor(ctx, principal.TenantID)
+	store, err := g.storageFor(ctx, principal.TenantID)
+	if err != nil {
+		return nil, false, err
+	}
 	key := storageKey(principal, art)
 
 	exists, err := store.Exists(ctx, key)
@@ -593,7 +597,10 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 // there's nothing left to refuse; the caller checks Blocklist before
 // ever requesting it (see ociProxyGetAuthenticated).
 func (g *Gateway) PopulateFromBytes(ctx context.Context, principal auth.Principal, art registry.Artifact, body []byte) error {
-	store := g.storageFor(ctx, principal.TenantID)
+	store, err := g.storageFor(ctx, principal.TenantID)
+	if err != nil {
+		return err
+	}
 	key := storageKey(principal, art)
 
 	exists, err := store.Exists(ctx, key)

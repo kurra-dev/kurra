@@ -33,9 +33,9 @@ import (
 
 // Username/Password are intentionally public, fixed, and only ever
 // valid against a local dev database seeded with them (see
-// cmd/devseed's dev-login user seeding) — this is not a secret any
-// more than cmd/devseed.DevToken is; the trust boundary is "a throwaway
-// local Postgres a developer's own machine owns," same as that token.
+// cmd/devseed's dev-login user seeding) — the trust boundary is "a
+// throwaway local Postgres a developer's own machine owns," same as
+// deploy/docker-compose.dev.yml's own committed dev passwords.
 const (
 	Username = "dev@kurra.local"
 	Password = "kurra-dev-local-only-never-use-in-prod" //nolint:gosec // dev-only fixture, not a real credential — see package doc

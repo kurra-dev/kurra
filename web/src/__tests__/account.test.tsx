@@ -168,6 +168,22 @@ describe("Account", () => {
     });
   });
 
+  it("shows each session's signed-in date and IP address, not just device/last-active", async () => {
+    stubFetch();
+
+    renderWithProviders(<Account />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Chrome on macOS")).toBeInTheDocument();
+    });
+    // Both fields already travel on MySession/meSessionResponse — this
+    // regression-tests that the UI actually renders them instead of
+    // just fetching and discarding them.
+    expect(screen.getByText("203.0.113.5", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("198.51.100.7", { exact: false })).toBeInTheDocument();
+    expect(screen.getAllByText(/Signed in/).length).toBe(2);
+  });
+
   it("logs out other sessions in bulk", async () => {
     stubFetch();
 

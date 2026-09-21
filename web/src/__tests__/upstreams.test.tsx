@@ -38,14 +38,12 @@ describe("Upstreams", () => {
   });
 
   it("renders the empty state when the tenant has none configured", async () => {
+    // A fresh Response per call, not a shared singleton — this screen
+    // now fires two concurrent fetches (OCI upstreams + apt upstreams),
+    // and a Response body can only ever be read once.
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ data: [] }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
+      vi.fn().mockImplementation(() => Promise.resolve(jsonResponse({ data: [] }))),
     );
 
     renderWithProviders(<Upstreams />);
@@ -60,24 +58,13 @@ describe("Upstreams", () => {
   it("renders a row per configured upstream", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            data: [
-              {
-                id: "up1",
-                tenant_id: "t1",
-                name: "Docker Hub",
-                hostname: "mirror.acme.internal",
-                upstream_host: "registry-1.docker.io",
-                ecosystem: "docker",
-                created_at: "2026-08-01T00:00:00Z",
-              },
-            ],
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
-      ),
+      vi.fn().mockImplementation((input: string | URL) => {
+        const url = String(input);
+        if (url.endsWith("/upstreams")) {
+          return Promise.resolve(jsonResponse({ data: [upstreamFixture] }));
+        }
+        return Promise.resolve(jsonResponse({ data: [] }));
+      }),
     );
 
     renderWithProviders(<Upstreams />);
@@ -98,7 +85,7 @@ describe("Upstreams", () => {
         if (url.endsWith("/credentials")) {
           return Promise.resolve(jsonResponse({ data: [] }));
         }
-        return Promise.resolve(jsonResponse({}));
+        return Promise.resolve(jsonResponse({ data: [] }));
       }),
     );
 
@@ -134,7 +121,7 @@ describe("Upstreams", () => {
             }),
           );
         }
-        return Promise.resolve(jsonResponse({}));
+        return Promise.resolve(jsonResponse({ data: [] }));
       }),
     );
 
@@ -143,5 +130,42 @@ describe("Upstreams", () => {
     await waitFor(() => {
       expect(screen.getByText("basic — svc-account")).toBeInTheDocument();
     });
+  });
+
+  it("renders a separate apt upstreams table, with its own empty state and credential link", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: string | URL) => {
+        const url = String(input);
+        if (url.endsWith("/apt-upstreams")) {
+          return Promise.resolve(
+            jsonResponse({
+              data: [
+                {
+                  id: "apt1",
+                  tenant_id: "t1",
+                  name: "Debian bookworm",
+                  slug: "debian",
+                  upstream_base: "https://deb.debian.org/debian",
+                  created_at: "2026-08-01T00:00:00Z",
+                },
+              ],
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ data: [] }));
+      }),
+    );
+
+    renderWithProviders(<Upstreams />);
+
+    await waitFor(() => {
+      expect(screen.getByText("debian")).toBeInTheDocument();
+    });
+    expect(screen.getByText("https://deb.debian.org/debian")).toBeInTheDocument();
+    expect(screen.getByText("None — add one")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "+ Add apt upstream" }),
+    ).toHaveAttribute("href", "/registry/upstreams/new-apt");
   });
 });

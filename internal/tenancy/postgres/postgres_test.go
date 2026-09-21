@@ -259,6 +259,86 @@ func TestListSwitchableTenants(t *testing.T) {
 	}
 }
 
+// TestListOrgMembers confirms the org-wide "add an existing user"
+// picker query: one entry per distinct email across the org's tenants
+// (never a different org's, even for the same email), each carrying
+// every tenant/role pair they hold, and a User row with no role
+// assigned yet still shows up (role "") rather than being dropped.
+func TestListOrgMembers(t *testing.T) {
+	orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+	const email = "person@example.com"
+
+	orgA, err := orgStore.CreateOrganization(ctx, "Org A", uniqueSlug("org-a"))
+	if err != nil {
+		t.Fatalf("CreateOrganization A: %v", err)
+	}
+	orgB, err := orgStore.CreateOrganization(ctx, "Org B", uniqueSlug("org-b"))
+	if err != nil {
+		t.Fatalf("CreateOrganization B: %v", err)
+	}
+
+	tenantA1, err := tenancyStore.CreateTenant(ctx, orgA.ID, "Platform Team", uniqueSlug("tenant-a1"))
+	if err != nil {
+		t.Fatalf("CreateTenant A1: %v", err)
+	}
+	tenantA2, err := tenancyStore.CreateTenant(ctx, orgA.ID, "Data Team", uniqueSlug("tenant-a2"))
+	if err != nil {
+		t.Fatalf("CreateTenant A2: %v", err)
+	}
+	tenantB, err := tenancyStore.CreateTenant(ctx, orgB.ID, "Team B", uniqueSlug("tenant-b"))
+	if err != nil {
+		t.Fatalf("CreateTenant B: %v", err)
+	}
+
+	userA1, err := tenancyStore.CreateUser(ctx, tenantA1.ID, email)
+	if err != nil {
+		t.Fatalf("CreateUser A1: %v", err)
+	}
+	if _, err := tenancyStore.AddMembership(ctx, userA1.ID, tenantA1.ID, tenancy.RoleAdmin); err != nil {
+		t.Fatalf("AddMembership A1: %v", err)
+	}
+	// A User row created but never given a role — must still surface,
+	// with an empty Role, same convention as ListUsers.
+	if _, err := tenancyStore.CreateUser(ctx, tenantA2.ID, email); err != nil {
+		t.Fatalf("CreateUser A2: %v", err)
+	}
+	// Same email, but a different organization entirely — must never
+	// leak into orgA's member list.
+	if _, err := tenancyStore.CreateUser(ctx, tenantB.ID, email); err != nil {
+		t.Fatalf("CreateUser B: %v", err)
+	}
+
+	members, err := tenancyStore.ListOrgMembers(ctx, orgA.ID)
+	if err != nil {
+		t.Fatalf("ListOrgMembers: %v", err)
+	}
+	if len(members) != 1 {
+		t.Fatalf("ListOrgMembers: got %+v, want exactly one member (deduped by email)", members)
+	}
+	member := members[0]
+	if member.Email != email {
+		t.Fatalf("ListOrgMembers: got email %q, want %q", member.Email, email)
+	}
+	if len(member.Tenants) != 2 {
+		t.Fatalf("ListOrgMembers: got %+v, want exactly orgA's 2 tenants, not orgB's", member.Tenants)
+	}
+	byTenant := map[string]tenancy.OrgMemberTenant{}
+	for _, mt := range member.Tenants {
+		byTenant[mt.TenantID] = mt
+	}
+	if byTenant[tenantA1.ID].Role != tenancy.RoleAdmin {
+		t.Fatalf("ListOrgMembers: tenantA1 role = %q, want admin", byTenant[tenantA1.ID].Role)
+	}
+	if byTenant[tenantA2.ID].Role != "" {
+		t.Fatalf("ListOrgMembers: tenantA2 role = %q, want empty (no membership granted yet)", byTenant[tenantA2.ID].Role)
+	}
+
+	if members, err := tenancyStore.ListOrgMembers(ctx, orgB.ID); err != nil || len(members) != 1 || len(members[0].Tenants) != 1 {
+		t.Fatalf("ListOrgMembers(orgB): got (%+v, %v), want exactly one member with orgB's 1 tenant", members, err)
+	}
+}
+
 func TestListTenantsForOrg(t *testing.T) {
 	orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()

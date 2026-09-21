@@ -93,6 +93,51 @@ func TestStore_Get_NotFound(t *testing.T) {
 	}
 }
 
+// TestStore_BucketExists is a live regression check for the false
+// positive Tester.Test hit before storage.BucketChecker existed: a
+// HeadObject-based key-probe (Exists) alone can't tell "the bucket itself
+// doesn't exist" apart from "this particular key doesn't exist" — S3
+// returns the same generic 404 either way for a HEAD request, unlike
+// PutObject's typed NoSuchBucket. HeadBucket (BucketExists) names no key,
+// so it has no such ambiguity.
+func TestStore_BucketExists(t *testing.T) {
+	cfg := liveConfig(t)
+
+	t.Run("the real configured bucket exists", func(t *testing.T) {
+		s, err := New(context.Background(), cfg)
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		if err := s.BucketExists(context.Background()); err != nil {
+			t.Fatalf("BucketExists: %v", err)
+		}
+	})
+
+	t.Run("a bucket name that was never created fails", func(t *testing.T) {
+		bogus := cfg
+		bogus.Bucket = cfg.Bucket + "-does-not-exist-" + t.Name()
+		s, err := New(context.Background(), bogus)
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		if err := s.BucketExists(context.Background()); err == nil {
+			t.Fatal("expected BucketExists to fail against a bucket that was never created")
+		}
+		// Real AWS S3's own well-documented behavior is what motivates
+		// BucketChecker in the first place: HeadObject against a missing
+		// key in a real, existing bucket, and HeadObject against ANY key
+		// in a bucket that doesn't exist at all, both come back as the
+		// exact same generic 404 "NotFound" — a HEAD response carries no
+		// body to disambiguate, unlike PutObject's typed NoSuchBucket.
+		// Whether a given S3-compatible backend happens to also error on
+		// the latter (rustfs does, with its own generic 400 here) isn't
+		// something BucketExists can rely on — an explicit HeadBucket is
+		// the only backend-agnostic way to ask the right question.
+		exists, existsErr := s.Exists(context.Background(), "any-key")
+		t.Logf("Exists against a nonexistent bucket = (%v, %v) on this backend", exists, existsErr)
+	})
+}
+
 func TestStore_Delete_AbsentKeyIsNotAnError(t *testing.T) {
 	s := liveStore(t)
 	if err := s.Delete(context.Background(), t.Name()+"-never-existed"); err != nil {

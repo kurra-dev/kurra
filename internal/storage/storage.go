@@ -54,6 +54,32 @@ type Presigner interface {
 	PresignPut(ctx context.Context, key string, ttl time.Duration, sha256Hex string) (string, error)
 }
 
+// BucketChecker is implemented by storage.Store backends that can verify
+// the backing bucket itself is reachable, independent of any particular
+// key — e.g. S3's HeadBucket. Optional, feature-detected via a type
+// assertion, same posture as Presigner: a Store with no separate notion
+// of "the bucket" (vs. a key within it) stays a fully valid Store.
+//
+// This exists because Store.Exists alone can't reliably tell "bucket
+// missing" apart from "key missing": real AWS S3 returns the exact same
+// generic 404 "NotFound" for a HeadObject against a nonexistent key OR a
+// nonexistent bucket (a HEAD response carries no body to disambiguate,
+// unlike PutObject's typed NoSuchBucket) — an S3-compatible backend need
+// not share that specific quirk (rustfs, for one, errors differently for
+// a HeadObject against a missing bucket), but nothing guarantees it will
+// error at all. A connectivity check built only on Store.Exists(probeKey)
+// can therefore report success even when the bucket itself doesn't exist
+// — confirmed live against real AWS S3: "Test connection" succeeded, then
+// the very next real PutObject failed with NoSuchBucket. HeadBucket has
+// no such ambiguity on any backend: it names no key, so any error from it
+// means the bucket itself is the problem.
+type BucketChecker interface {
+	// BucketExists returns nil only if the bucket is reachable at all —
+	// any error (including a generic 404) means the bucket configuration
+	// itself is broken, not that some particular key is merely absent.
+	BucketExists(ctx context.Context) error
+}
+
 // ErrNotFound is returned by Get when the requested key has not been cached.
 var ErrNotFound = errNotFound{}
 

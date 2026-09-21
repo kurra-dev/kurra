@@ -19,11 +19,11 @@ cert `dev-tls-cert` always did and additionally trusts it in your login
 keychain — the exact manual `security add-trusted-cert` dance under "Run
 (terraform init)" below, automated. `make dev-up` then brings up the
 whole stack (postgres, valkey, kurra with TLS on `:8080`) and seeds a
-fixed, known admin token (`cg_dev_local_only_never_use_in_prod`,
-`cmd/devseed`) — no copy-pasted `$KURRA_TOKEN` needed:
+real minted admin token (`cmd/devseed`, printed by `make dev-up` and
+saved to `.dev-admin-token` at the repo root):
 
 ```sh
-sed "s/KURRA_TOKEN_PLACEHOLDER/cg_dev_local_only_never_use_in_prod/" \
+sed "s/KURRA_TOKEN_PLACEHOLDER/$(cat ../../.dev-admin-token)/" \
   credentials.tfrc.json.tmpl > credentials.tfrc.json
 export TF_CLI_CONFIG_FILE="$PWD/credentials.tfrc.json"
 terraform init

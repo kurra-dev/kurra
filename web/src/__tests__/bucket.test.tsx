@@ -72,6 +72,7 @@ describe("BucketScreen", () => {
     tenant_id: "t1",
     bucket: "acme-kurra-cache",
     region: "us-west-2",
+    auth_mode: "assume_role",
     role_arn: "arn:aws:iam::123456789012:role/kurra-cache",
     external_id: "cg_ext_abc123",
     created_at: "2026-01-01T00:00:00Z",
@@ -114,6 +115,39 @@ describe("BucketScreen", () => {
     expect(
       screen.getByRole("button", { name: "Test connection" }),
     ).toBeInTheDocument();
+    // assume_role mode: the trust/bucket policy documents render.
+    await waitFor(() => {
+      expect(screen.getByText("Trust policy")).toBeInTheDocument();
+    });
+  });
+
+  it("a static-auth bucket shows the endpoint/access-key fields, not the IAM role field or trust/bucket policy panels", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              tenant_id: "t1",
+              bucket: "acme-cache",
+              region: "us-east-1",
+              auth_mode: "static",
+              endpoint: "http://minio.internal:9000",
+              force_path_style: true,
+              access_key_id: "AKIAEXAMPLE",
+              created_at: "2026-01-01T00:00:00Z",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        ),
+      ),
+    );
+    renderWithProviders(<BucketScreen />);
+
+    await screen.findByDisplayValue("http://minio.internal:9000");
+    expect(screen.getByDisplayValue("AKIAEXAMPLE")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/IAM role ARN/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Trust policy")).not.toBeInTheDocument();
   });
 
   it("Test connection reports a real success", async () => {

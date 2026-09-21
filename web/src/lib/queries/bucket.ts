@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../api";
+import type { PutBucketRequest } from "../types";
 
 export const bucketKey = (tenantID: string) => ["bucket", tenantID] as const;
 
@@ -19,8 +20,7 @@ export function useBucket(tenantID: string) {
 export function usePutBucket(tenantID: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { bucket: string; region: string; role_arn: string }) =>
-      api.tenants.putBucket(tenantID, body),
+    mutationFn: (body: PutBucketRequest) => api.tenants.putBucket(tenantID, body),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: bucketKey(tenantID) }),
   });

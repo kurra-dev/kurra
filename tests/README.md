@@ -46,9 +46,8 @@ For a "Publish flow" section specifically, use `make dev-up-ee` instead
 of `make run`/`make dev-up` — it needs the enterprise build and a
 license with `private_registry` in its feature set, which `dev-up-ee`
 mints locally (see `make/Makefile.enterprise.mk`'s `license-generate`
-target). It seeds the same fixed dev token as `make dev-up`
-(`cg_dev_local_only_never_use_in_prod`, `cmd/devseed`) on the same
-`https://localhost:8080`, so nothing else below changes.
+target). It runs the same `cmd/devseed` fixture-seeding as `make dev-up`
+on the same `https://localhost:8080`, so nothing else below changes.
 
 On first run against an empty database, the server logs a one-time admin
 token and the organization/tenant it belongs to:
@@ -57,7 +56,10 @@ token and the organization/tenant it belongs to:
 {"msg":"bootstrapped default organization/tenant ...", "organization_id":"...", "tenant_id":"...", "admin_token":"cg_..."}
 ```
 
-Export the token for the ecosystem folders to use:
+`make dev-up` prints the equivalent token `cmd/devseed` mints, and saves
+it to `.dev-admin-token` at the repo root — `tests/scripts/lib.sh`
+defaults `KURRA_TOKEN` from that file, so exporting it by hand is only
+needed if you're driving a README's `curl` commands directly:
 
 ```sh
 export KURRA_TOKEN=cg_...

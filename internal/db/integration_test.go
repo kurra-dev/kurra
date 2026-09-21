@@ -527,27 +527,57 @@ func TestPlatformIntegration(t *testing.T) {
 	if _, err := bucketStore.GetBucket(ctx, tenant.ID); !errors.Is(err, bucket.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound before any bucket is configured, got %v", err)
 	}
-	b1, err := bucketStore.SetBucket(ctx, tenant.ID, "acme-cache", "us-east-1", "arn:aws:iam::123456789012:role/acme-kurra")
+	b1, err := bucketStore.SetBucket(ctx, tenant.ID, bucket.SetBucketParams{
+		Bucket: "acme-cache", Region: "us-east-1",
+		AuthMode: bucket.AuthModeAssumeRole, RoleARN: "arn:aws:iam::123456789012:role/acme-kurra",
+	})
 	if err != nil {
 		t.Fatalf("SetBucket: %v", err)
 	}
 	if b1.ExternalID == "" {
 		t.Fatal("expected SetBucket to generate an external_id")
 	}
-	b2, err := bucketStore.SetBucket(ctx, tenant.ID, "acme-cache-renamed", "us-west-2", "arn:aws:iam::123456789012:role/acme-kurra")
+	b2, err := bucketStore.SetBucket(ctx, tenant.ID, bucket.SetBucketParams{
+		Bucket: "acme-cache-renamed", Region: "us-west-2",
+		AuthMode: bucket.AuthModeAssumeRole, RoleARN: "arn:aws:iam::123456789012:role/acme-kurra",
+	})
 	if err != nil {
 		t.Fatalf("SetBucket (update): %v", err)
 	}
 	if b2.ExternalID != b1.ExternalID {
 		t.Fatalf("expected external_id to survive an update, got %q, want %q", b2.ExternalID, b1.ExternalID)
 	}
-	if b2.Bucket != "acme-cache-renamed" || b2.Region != "us-west-2" {
+	if b2.Name != "acme-cache-renamed" || b2.Region != "us-west-2" {
 		t.Fatalf("expected bucket/region to update, got %+v", b2)
 	}
 	got2, err := bucketStore.GetBucket(ctx, tenant.ID)
 	if err != nil || got2 != b2 {
 		t.Fatalf("GetBucket: %v, %+v", err, got2)
 	}
+
+	// Switching a bucket to AuthModeStatic (a self-hosted MinIO/RustFS
+	// endpoint, no AWS account at all) persists the secret encrypted —
+	// ResolveBucket recovers the plaintext, GetBucket/the raw row never
+	// carry it.
+	b3, err := bucketStore.SetBucket(ctx, tenant.ID, bucket.SetBucketParams{
+		Bucket: "acme-cache", Region: "us-east-1",
+		AuthMode: bucket.AuthModeStatic, Endpoint: "http://minio.internal:9000", ForcePathStyle: true,
+		AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "s3cr3t",
+	})
+	if err != nil {
+		t.Fatalf("SetBucket (static): %v", err)
+	}
+	if b3.AccessKeyID != "AKIAEXAMPLE" || b3.Endpoint != "http://minio.internal:9000" {
+		t.Fatalf("unexpected static bucket metadata: %+v", b3)
+	}
+	resolvedBucket, err := bucketStore.ResolveBucket(ctx, tenant.ID)
+	if err != nil {
+		t.Fatalf("ResolveBucket: %v", err)
+	}
+	if resolvedBucket.SecretAccessKey != "s3cr3t" {
+		t.Fatalf("expected ResolveBucket to decrypt the secret, got %q", resolvedBucket.SecretAccessKey)
+	}
+
 	if err := bucketStore.DeleteBucket(ctx, tenant.ID); err != nil {
 		t.Fatalf("DeleteBucket: %v", err)
 	}

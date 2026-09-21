@@ -703,7 +703,39 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "create tenant")
 			return
 		}
+
+		seedDefaultUpstreams(ctx, deps, tenant.ID)
+
 		c.JSON(http.StatusCreated, tenant)
+	}
+}
+
+// seedDefaultUpstreams gives a brand-new tenant one ready-to-use upstream
+// per convenience, the same idea cmd/devseed applies to the bootstrap
+// tenant — deliberately best-effort (logged, not surfaced to the caller
+// or allowed to fail tenant creation): a missing convenience upstream is
+// nowhere near as bad as an admin staring at a 500 after the tenant row
+// itself was already committed.
+//
+// Only apt is seeded here, not devseed's docker-hub/ghcr/quay/
+// registry-k8s-io OCI upstreams — those are keyed by a literal, globally
+// unique hostname (upstream.Store.CreateUpstream's ErrHostnameTaken; a
+// real docker/helm client only ever addresses a registry by bare
+// hostname, no tenant path segment to disambiguate). devseed gets away
+// with hardcoded hostnames like "dockerhub.local.kurra.dev" because it
+// only ever runs once, against an empty database. Auto-seeding those same
+// fixed hostnames here would make every tenant after the first fail
+// outright (ErrHostnameTaken) the moment this ran a second time — there's
+// no per-tenant hostname-namespacing scheme in this codebase to generate
+// a collision-free one instead. apt has no such constraint: its Slug is
+// unique only per-tenant (aptupstream.Store's doc), so the same "debian"
+// slug can be seeded for every tenant with no risk.
+func seedDefaultUpstreams(ctx context.Context, deps Deps, tenantID string) {
+	if deps.AptUpstreams == nil {
+		return
+	}
+	if _, err := deps.AptUpstreams.CreateUpstream(ctx, tenantID, "Debian bookworm", "debian", "https://deb.debian.org/debian"); err != nil {
+		slog.ErrorContext(ctx, "seed default apt upstream for new tenant", "tenant_id", tenantID, "error", err)
 	}
 }
 

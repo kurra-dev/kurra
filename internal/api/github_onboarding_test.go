@@ -124,6 +124,9 @@ func (s *onboardingTenancyStore) ListOrganizationsForUser(ctx context.Context, u
 func (s *onboardingTenancyStore) ListSwitchableTenants(ctx context.Context, organizationID, email string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
 	return tenancy.TenantPage{}, nil
 }
+func (s *onboardingTenancyStore) ListOrgMembers(ctx context.Context, organizationID string) ([]tenancy.OrgMember, error) {
+	return nil, nil
+}
 func (s *onboardingTenancyStore) ListTenantsForUserInOrg(ctx context.Context, userID, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
 	var out []tenancy.Tenant
 	for _, m := range s.memberships {

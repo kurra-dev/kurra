@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
@@ -8,10 +8,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Github,
+  LogOut,
   Menu,
   Moon,
   Search,
-  Settings as SettingsIcon,
+  Settings,
   Shield,
   Sun,
   Users,
@@ -21,8 +22,15 @@ import {
 import { useAuth, signOut } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
 import { OrgSwitcher } from "@/components/org-switcher";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 
 const SIDEBAR_STORAGE_KEY = "kurra-sidebar-collapsed";
 
@@ -47,16 +55,29 @@ function storedSidebarCollapsed(): boolean {
 // rather than always shown: both of its real tabs require
 // governance:read, so — like the expandable group it replaced — the
 // whole nav item disappears for a caller with neither, rather than
-// linking somewhere that 403s. Settings doesn't fit any of the 5
-// sections and has no wireframe at all yet, so it stays as its own
-// standalone item below the divider. The old Dashboard item that used
-// to sit alongside it has been retired — its stat cards moved into
+// linking somewhere that 403s. The old standalone Settings item below
+// the divider has been retired — its only non-duplicate piece (the
+// tenant settings JSON editor) moved to a per-row action on Organization
+// -> Tenants (screens/tenants.tsx); tenant rename/delete were already
+// fully superseded there. The old Dashboard item that used to sit
+// alongside Settings has also been retired — its stat cards moved into
 // Organization -> Usage, and Search is the landing page now.
 const NAV_LINKS = [
-  { to: "/registry/upstreams", label: "Registry", icon: Archive },
-  { to: "/access/users", label: "Access", icon: Users },
+  {
+    to: "/registry/upstreams",
+    activeMatch: "/registry",
+    label: "Registry",
+    icon: Archive,
+  },
+  {
+    to: "/access/users",
+    activeMatch: "/access",
+    label: "Access",
+    icon: Users,
+  },
   {
     to: "/compliance/governance",
+    activeMatch: "/compliance",
     label: "Compliance",
     icon: Shield,
     permission: "governance:read",
@@ -85,13 +106,31 @@ const navLinkActiveClass =
 // Factored out since all four need the identical collapsed/expanded
 // treatment Search already had inline before Registry/Access/
 // Organization needed the same shape.
+//
+// Computes its own active/inactive className from `pathname` against
+// `activeMatch` (the section's own root, e.g. "/access" — not `to`,
+// which is just wherever the link happens to navigate to, the first
+// tab of a multi-tab section) rather than TanStack Router's own Link
+// activeProps, for two reasons PageTabs' own doc comment already found
+// the first of: activeProps merges onto the base className instead of
+// replacing it, so Tailwind's generated stylesheet order rather than
+// JSX source order decides which of the conflicting pair wins. Second,
+// Link's own default (non-exact) active-match is plain string-prefix
+// matching against `to` itself — fine for `to === activeMatch`, but
+// wrong once `to` is one specific tab's path: every other tab of the
+// same section then fails to highlight the section's nav item at all
+// (confirmed live — tab 1 highlighted, tabs 2+ didn't).
 function flatNavLink(
   to: string,
+  activeMatch: string,
   label: string,
   Icon: typeof Search,
   isCollapsed: boolean,
+  pathname: string,
   onClick: () => void,
 ) {
+  const isActive =
+    pathname === activeMatch || pathname.startsWith(`${activeMatch}/`);
   return (
     <Link
       key={to}
@@ -99,15 +138,14 @@ function flatNavLink(
       onClick={onClick}
       title={isCollapsed ? label : undefined}
       className={
-        isCollapsed
-          ? "flex w-9 items-center justify-center rounded-[var(--radius)] p-2 text-text-muted hover:bg-surface-alt hover:text-text"
-          : navLinkClass
+        isActive
+          ? isCollapsed
+            ? "flex w-9 items-center justify-center rounded-[var(--radius)] bg-accent-soft p-2 text-text"
+            : navLinkActiveClass
+          : isCollapsed
+            ? "flex w-9 items-center justify-center rounded-[var(--radius)] p-2 text-text-muted hover:bg-surface-alt hover:text-text"
+            : navLinkClass
       }
-      activeProps={{
-        className: isCollapsed
-          ? "flex w-9 items-center justify-center rounded-[var(--radius)] bg-accent-soft p-2 text-text"
-          : navLinkActiveClass,
-      }}
     >
       {isCollapsed ? (
         <Icon className="h-4 w-4" aria-hidden="true" />
@@ -148,6 +186,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     ORGANIZATION_TABS.find(
       (t) => !("permission" in t) || me.permissions.includes(t.permission),
     )?.to ?? "/organization/usage";
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(storedSidebarCollapsed);
 
@@ -215,55 +254,23 @@ export function AppShell({ children }: { children: ReactNode }) {
           className={isCollapsed ? "flex flex-col gap-1 px-2 items-center" : "flex flex-col gap-1 px-2"}
           aria-label="Main"
         >
-          {flatNavLink("/packages", "Search", Search, isCollapsed, () => setNavOpen(false))}
+          {flatNavLink("/packages", "/packages", "Search", Search, isCollapsed, pathname, () => setNavOpen(false))}
           {NAV_LINKS.filter(
             (item) => !("permission" in item) || me.permissions.includes(item.permission),
           ).map((item) =>
-            flatNavLink(item.to, item.label, item.icon, isCollapsed, () => setNavOpen(false)),
+            flatNavLink(item.to, item.activeMatch, item.label, item.icon, isCollapsed, pathname, () => setNavOpen(false)),
           )}
 
-          {flatNavLink(organizationHref, "Organization", Building2, isCollapsed, () => setNavOpen(false))}
-
-          <div className="mt-2 border-t border-border pt-2">
-            <Link
-              to="/settings"
-              onClick={() => setNavOpen(false)}
-              title={isCollapsed ? "Settings" : undefined}
-              className={
-                isCollapsed
-                  ? "flex w-9 items-center justify-center rounded-[var(--radius)] p-2 text-text-muted hover:bg-surface-alt hover:text-text"
-                  : navLinkClass
-              }
-              activeProps={{
-                className: isCollapsed
-                  ? "flex w-9 items-center justify-center rounded-[var(--radius)] bg-accent-soft p-2 text-text"
-                  : navLinkActiveClass,
-              }}
-            >
-              {isCollapsed ? (
-                <SettingsIcon className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <span className="flex items-center gap-2.5">
-                  <SettingsIcon className="h-4 w-4 opacity-85" aria-hidden="true" />
-                  Settings
-                </span>
-              )}
-            </Link>
-          </div>
+          {flatNavLink(organizationHref, "/organization", "Organization", Building2, isCollapsed, pathname, () => setNavOpen(false))}
         </nav>
-        <div
-          className={
-            isCollapsed
-              ? "mx-2 mt-auto flex flex-col-reverse items-center gap-2.5 border-t border-border pt-3"
-              : "mx-3 mt-auto flex items-center justify-between gap-2 border-t border-border pt-3"
-          }
-        >
-          {!isCollapsed && (
-            <span className="rounded-full border border-border px-2 py-0.5 text-[10px] text-text-muted">
-              {me.role}
-            </span>
-          )}
-          {showCollapseToggle && (
+        {showCollapseToggle && (
+          <div
+            className={
+              isCollapsed
+                ? "mx-2 mt-auto flex flex-col-reverse items-center gap-2.5 border-t border-border pt-3"
+                : "mx-3 mt-auto flex items-center justify-end gap-2 border-t border-border pt-3"
+            }
+          >
             <button
               type="button"
               onClick={toggleCollapsed}
@@ -277,32 +284,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
               )}
             </button>
-          )}
-        </div>
+          </div>
+        )}
         <div
           className={
             isCollapsed
               ? "mx-2 mt-2 flex flex-col items-center gap-2"
-              : "mx-3 mt-2 flex items-center gap-2"
+              : showCollapseToggle
+                ? "mx-3 mt-2 flex items-center gap-2"
+                : "mx-3 mt-auto flex items-center gap-2 border-t border-border pt-3"
           }
         >
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={
-              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
-            }
-            title={
-              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
-            }
-            className="flex items-center justify-center rounded-[var(--radius)] border border-border bg-surface-alt p-2.5 text-text-muted hover:bg-surface hover:text-text"
-          >
-            {theme === "dark" ? (
-              <Sun className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Moon className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
           <a
             href="/docs"
             target="_blank"
@@ -329,7 +321,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-bg text-text">
+    <div className="flex h-screen overflow-hidden bg-bg text-text">
       {/* Desktop sidebar — static column, lg and up only. Width matches
           the wireframe's 180px expanded / 56px collapsed rail. */}
       <aside
@@ -383,20 +375,48 @@ export function AppShell({ children }: { children: ReactNode }) {
             <OrgSwitcher />
           </div>
           <div className="flex shrink-0 items-center gap-3">
-            <Link to="/account" aria-label="Account">
-              <Avatar title={`${me.name || me.login || me.user_id} — ${me.role}`}>
-                {me.avatar_url && <AvatarImage src={me.avatar_url} alt="" />}
-                <AvatarFallback>{initials}</AvatarFallback>
-              </Avatar>
-            </Link>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => signOut(queryClient)}
-              className="hidden sm:inline-flex"
-            >
-              Sign out
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Account"
+                  title="Account"
+                  className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2.5 text-sm text-text-muted hover:bg-surface-alt hover:text-text sm:pr-3"
+                >
+                  <Avatar>
+                    {me.avatar_url && <AvatarImage src={me.avatar_url} alt="" />}
+                    <AvatarFallback>{initials}</AvatarFallback>
+                  </Avatar>
+                  <span className="hidden max-w-30 truncate font-medium sm:inline">
+                    {me.name || me.login || "Account"}
+                  </span>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuLabel>
+                  {me.name || me.login || "Account"}
+                </DropdownMenuLabel>
+                <DropdownMenuItem asChild>
+                  <Link to="/account">
+                    <Settings aria-hidden="true" />
+                    Profile settings
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={toggleTheme}>
+                  {theme === "dark" ? (
+                    <Sun aria-hidden="true" />
+                  ) : (
+                    <Moon aria-hidden="true" />
+                  )}
+                  {theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => signOut(queryClient)}>
+                  <LogOut aria-hidden="true" />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
         <main className="flex-1 overflow-auto px-4 py-6 sm:px-8 sm:py-7">

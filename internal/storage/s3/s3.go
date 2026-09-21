@@ -177,6 +177,19 @@ func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	return out.Body, nil
 }
 
+// BucketExists implements storage.BucketChecker — see its doc on why this,
+// not Store.Exists against some probe key, is the real connectivity check
+// for the bucket itself.
+func (s *Store) BucketExists(ctx context.Context) error {
+	_, err := s.client.HeadBucket(ctx, &awss3.HeadBucketInput{
+		Bucket: aws.String(s.bucket),
+	})
+	if err != nil {
+		return fmt.Errorf("storage/s3: head bucket %s: %w", s.bucket, err)
+	}
+	return nil
+}
+
 // Exists implements storage.Store.
 func (s *Store) Exists(ctx context.Context, key string) (bool, error) {
 	_, err := s.client.HeadObject(ctx, &awss3.HeadObjectInput{
@@ -288,6 +301,7 @@ func hexToBase64(sha256Hex string) (string, error) {
 }
 
 var (
-	_ storage.Store     = (*Store)(nil)
-	_ storage.Presigner = (*Store)(nil)
+	_ storage.Store         = (*Store)(nil)
+	_ storage.Presigner     = (*Store)(nil)
+	_ storage.BucketChecker = (*Store)(nil)
 )

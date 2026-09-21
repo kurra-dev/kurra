@@ -10,6 +10,7 @@ import {
   useDeleteSSOConnection,
 } from "@/lib/queries/org";
 import { useRoles } from "@/lib/queries/roles";
+import { useOrgTenants } from "@/lib/queries/org-tenants";
 import type { SSOProtocol } from "@/lib/types";
 import { ROLES } from "@/lib/types";
 import { EmptyState } from "@/components/empty-state";
@@ -134,18 +135,25 @@ function AddSSOConnectionDialog({
   const { me } = useAuth();
   const createConnection = useCreateSSOConnection(orgID);
   const entitlements = useEntitlements(orgID);
-  // This admin's own current tenant's custom roles — the only tenant a
-  // session can list roles for (listRolesHandler's SameAdminTenant
-  // check), regardless of which tenant Default tenant ID above actually
-  // names. See the Select's own hint text.
-  const roles = useRoles(me.tenant.id, !!entitlements.data?.custom_roles);
-  const customRoleNames = (roles.data ?? [])
-    .filter((r) => !r.is_system)
-    .map((r) => r.name)
-    .sort((a, b) => a.localeCompare(b));
+  const tenants = useOrgTenants(orgID);
   const [protocol, setProtocol] = useState<SSOProtocol>("oidc");
   const [defaultTenantID, setDefaultTenantID] = useState("");
   const [defaultRole, setDefaultRole] = useState<string>("member");
+  // This admin's own current tenant's custom roles — the only tenant a
+  // session can list roles for (listRolesHandler's SameAdminTenant
+  // check). Only offered in the Select below when Default tenant above
+  // is that same tenant — for any other tenant, this session has no way
+  // to know its custom role names, so the Select only offers the 5
+  // system roles (still fully correct; that tenant's own custom roles
+  // just aren't listable here — see the field's own hint text).
+  const defaultTenantIsOwn = defaultTenantID === me.tenant.id;
+  const roles = useRoles(me.tenant.id, defaultTenantIsOwn && !!entitlements.data?.custom_roles);
+  const customRoleNames = defaultTenantIsOwn
+    ? (roles.data ?? [])
+        .filter((r) => !r.is_system)
+        .map((r) => r.name)
+        .sort((a, b) => a.localeCompare(b))
+    : [];
   const [oidcIssuer, setOidcIssuer] = useState("");
   const [oidcClientID, setOidcClientID] = useState("");
   const [oidcClientSecret, setOidcClientSecret] = useState("");
@@ -159,7 +167,7 @@ function AddSSOConnectionDialog({
     setError(null);
     if (!defaultTenantID) {
       setError(
-        "Default tenant ID is required — where a new user provisioned through this connection lands.",
+        "Default tenant is required — where a new user provisioned through this connection lands.",
       );
       return;
     }
@@ -198,7 +206,8 @@ function AddSSOConnectionDialog({
       <DialogHeader>
         <DialogTitle>Add SSO connection</DialogTitle>
         <DialogDescription>
-          Find a tenant&apos;s ID from its Settings screen.
+          A user signing in through this connection with no more specific
+          role mapping lands at Default tenant, with Default role.
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -226,15 +235,38 @@ function AddSSOConnectionDialog({
 
         <div className="space-y-1.5">
           <Label htmlFor="sso-default-tenant">
-            Default tenant ID{" "}
+            Default tenant{" "}
             <span className="font-normal text-text-muted">Required</span>
           </Label>
-          <Input
-            id="sso-default-tenant"
+          <Select
             value={defaultTenantID}
-            onChange={(e) => setDefaultTenantID(e.target.value)}
-            placeholder="uuid"
-          />
+            onValueChange={(v) => {
+              setDefaultTenantID(v);
+              // A custom role name typed for the previous tenant may not
+              // resolve for the new one — reset to a system role that's
+              // always valid everywhere, rather than leaving a stale
+              // value the submit would just 422 on.
+              setDefaultRole("member");
+            }}
+          >
+            <SelectTrigger id="sso-default-tenant">
+              <SelectValue
+                placeholder={
+                  tenants.isLoading ? "Loading tenants…" : "Select a tenant…"
+                }
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {(tenants.data ?? []).map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  {t.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-text-muted">
+            Where a new user provisioned through this connection lands.
+          </p>
         </div>
 
         <div className="space-y-1.5">
@@ -242,33 +274,27 @@ function AddSSOConnectionDialog({
             Default role{" "}
             <span className="font-normal text-text-muted">Required</span>
           </Label>
-          {/* A free-text input with suggestions, not a closed Select: a
-              custom role only resolves within its own tenant (see
-              ValidateRoleName), and Default tenant ID above can name any
-              tenant in the org, not just this admin's own — so the
-              suggestion list (this tenant's roles, the only ones this
-              session can list) can't be the only thing typeable here. */}
-          <Input
-            id="sso-default-role"
-            list="sso-default-role-suggestions"
-            value={defaultRole}
-            onChange={(e) => setDefaultRole(e.target.value)}
-            placeholder="e.g. member"
-          />
-          <datalist id="sso-default-role-suggestions">
-            {ROLES.map((r) => (
-              <option key={r} value={r} />
-            ))}
-            {customRoleNames.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
+          <Select value={defaultRole} onValueChange={setDefaultRole}>
+            <SelectTrigger id="sso-default-role">
+              <SelectValue placeholder="Select a role…" />
+            </SelectTrigger>
+            <SelectContent>
+              {ROLES.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {r}
+                </SelectItem>
+              ))}
+              {customRoleNames.map((name) => (
+                <SelectItem key={name} value={name}>
+                  {name} (custom)
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <p className="text-xs text-text-muted">
-            One of the five system roles, or a custom role belonging to{" "}
-            <em>Default tenant ID</em> above — suggestions here are only
-            {" "}{me.tenant.name}&apos;s own custom roles, the one tenant
-            this session can list; typing a different tenant&apos;s
-            custom role by its exact name still works.
+            {defaultTenantIsOwn
+              ? `One of the five system roles, or one of ${me.tenant.name}'s own custom roles.`
+              : "One of the five system roles — this session can't list a different tenant's custom roles, so only system roles are offered here for it."}
           </p>
         </div>
 

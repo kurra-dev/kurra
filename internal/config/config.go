@@ -117,13 +117,27 @@ type Config struct {
 	// tenant's bucket-owning IAM role's trust policy must allow to
 	// sts:AssumeRole (with that tenant's own ExternalID) into it.
 	// Templated into PUT /tenants/{id}/bucket's response (see
-	// internal/api/bucket.go). Empty (the default) disables tenant
-	// bucket resolution entirely — internal/bucket's STS client and
-	// ClientCache are only constructed when this is set. STS calls
+	// internal/api/bucket.go). Empty (the default) means a tenant can't
+	// use auth_mode "assume_role" (rejected by validation) — they can
+	// still use auth_mode "static" (any S3-compatible endpoint, a
+	// long-lived access key, no AWS account needed at all) as long as
+	// TenantBucketsRequired/tenant buckets are enabled at all. STS calls
 	// themselves use the AWS SDK's default credential chain (kurra's
 	// own compute identity, e.g. an EKS IRSA role) — there's no separate
 	// static credential to configure for this.
 	AWSAssumerRoleARN string
+
+	// TenantBucketsRequired, when true, wires cache.Gateway.Buckets so
+	// every tenant MUST configure their own bucket (auth_mode
+	// "assume_role" or "static") before pull-through-cache works at all —
+	// no falling back to the deployment's shared default Storage. Off by
+	// default: a self-hosted/single-tenant install (make dev-up, make
+	// run) works zero-config against the shared default bucket, exactly
+	// as before this existed. Turn this on for a real multi-tenant SaaS
+	// deployment where sharing kurra's own bucket across tenants would
+	// violate a customer's own data-isolation/compliance expectations —
+	// see cache.Gateway.storageFor.
+	TenantBucketsRequired bool
 
 	// TenantBucketPresignTTL bounds how long a presigned OCI blob GET/PUT
 	// URL (internal/api/oci.go) stays valid — long enough for a real
@@ -316,6 +330,7 @@ func Load() Config {
 
 		AWSRegion:              getEnv("KURRA_AWS_REGION", "us-east-1"),
 		AWSAssumerRoleARN:      getEnv("KURRA_AWS_ASSUMER_ROLE_ARN", ""),
+		TenantBucketsRequired:  getEnvBool("KURRA_TENANT_BUCKETS_REQUIRED"),
 		TenantBucketPresignTTL: getEnvDuration("KURRA_TENANT_BUCKET_PRESIGN_TTL", 15*time.Minute),
 
 		AdvisoryCacheTTL:         getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),

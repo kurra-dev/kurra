@@ -22,6 +22,9 @@ import (
 // direct.
 func serveArtifact(c *gin.Context, deps Deps, art registry.Artifact) {
 	principal := PrincipalFrom(c)
+	if !checkEcosystemEnabled(c, deps, principal, art) {
+		return
+	}
 	if !checkReputationGate(c, deps, principal, art) {
 		return
 	}
@@ -47,6 +50,9 @@ func serveArtifact(c *gin.Context, deps Deps, art registry.Artifact) {
 // cache.Gateway.FetchWithAdapterAndMode.
 func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, adapter registry.Adapter) {
 	principal := PrincipalFrom(c)
+	if !checkEcosystemEnabled(c, deps, principal, art) {
+		return
+	}
 	if !checkReputationGate(c, deps, principal, art) {
 		return
 	}
@@ -65,6 +71,33 @@ func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, 
 	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, art.Ecosystem, n, hit); err != nil {
 		slog.WarnContext(c.Request.Context(), "usage record failed", "err", err)
 	}
+}
+
+// checkEcosystemEnabled reports whether art.Ecosystem is allowed for
+// principal's tenant — see cache.IsEcosystemDisabled's doc. Runs before
+// checkReputationGate: no point spending a reputation check on a request
+// that's getting rejected outright anyway. deps.Gateway.Settings is nil
+// in a handful of tests that construct a bare cache.Gateway directly —
+// treated the same as "no settings resolved," same fail-open posture
+// FetchWithMode itself already takes when Settings is nil.
+func checkEcosystemEnabled(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact) bool {
+	if deps.Gateway.Settings == nil {
+		return true
+	}
+	settings, err := deps.Gateway.Settings.EffectiveSettings(c.Request.Context(), principal.TenantID)
+	if err != nil {
+		// Fails open, same posture ResolveFetchMode's own lookup-error
+		// path takes — a settings-lookup hiccup shouldn't itself start
+		// blocking every request for an ecosystem nobody actually
+		// disabled.
+		return true
+	}
+	if cache.IsEcosystemDisabled(settings, art.Ecosystem) {
+		c.String(http.StatusForbidden, "kurra: %s is disabled for this tenant\n", art.Ecosystem)
+		c.Abort()
+		return false
+	}
+	return true
 }
 
 // reputationWarningHeader carries a Suspicious verdict's reasons to the
@@ -127,6 +160,10 @@ func handleFetchError(c *gin.Context, art registry.Artifact, err error) bool {
 	}
 	if errors.Is(err, cache.ErrUnknownEcosystem) {
 		c.String(http.StatusNotFound, "unknown ecosystem")
+		return false
+	}
+	if errors.Is(err, cache.ErrBucketNotConfigured) {
+		c.String(http.StatusFailedDependency, "kurra: no storage bucket configured for this tenant — an admin must configure one before pull-through-cache works\n")
 		return false
 	}
 	var blocked *cache.ErrArtifactBlocked

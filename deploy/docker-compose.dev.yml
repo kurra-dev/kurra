@@ -53,6 +53,32 @@ x-kurra-common-env: &kurra-common-env
   KURRA_S3_ACCESS_KEY_ID: "kurra"
   KURRA_S3_SECRET_ACCESS_KEY: "kurra123"
   KURRA_S3_FORCE_PATH_STYLE: "true" # required for rustfs
+  # AES-256-GCM key (SHA-256'd — see cmd/kurra/main.go) sealing every
+  # encrypted-at-rest secret (an upstream credential, or now a tenant
+  # bucket's static auth_mode secret — internal/credential.Seal/Open).
+  # Shared across kurra/kurra-ee *and* devseed here deliberately: without
+  # a fixed key, each process falls back to its own random one
+  # (SetEncryptionKey's doc — "fine for a single instance, not for more
+  # than one"), so a secret devseed seals in its own one-shot process
+  # becomes permanently undecryptable ("cipher: message authentication
+  # failed") the moment the long-running kurra server tries to open it
+  # with its own different random key — confirmed live, the exact failure
+  # devseed's own seedTenantBucket hit before this was added. Fixed and
+  # committed deliberately, same trust boundary as this file's other
+  # dev-only passwords (postgres/rustfs) — never valid against anything
+  # but a throwaway local Postgres.
+  KURRA_CREDENTIAL_ENCRYPTION_KEY: "kurra-dev-local-only-never-use-in-prod"
+  # Requires every tenant to have its own configured bucket before
+  # pull-through-cache works — no silent fallback to the shared default
+  # store above (see cache.Gateway.storageFor). On for local dev so the
+  # devseed-seeded tenant's own rustfs bucket (cmd/devseed's
+  # seedTenantBucket) is actually what requests flow through, not just an
+  # admin-API-visible row sitting next to the same store everyone already
+  # used. Consequence: any OTHER tenant created locally (Organization ->
+  # Tenants -> New tenant) needs its own bucket configured — via the
+  # Bucket screen, auth_mode "static" against this same rustfs — before
+  # pull-through-cache works for it too.
+  KURRA_TENANT_BUCKETS_REQUIRED: "true"
 
 services:
   postgres:
@@ -283,14 +309,21 @@ services:
       timeout: 5s
       retries: 10
 
-  # One-shot: seeds a fixed, known org/tenant/project/admin token and the
-  # "docker" upstream row (cmd/devseed) before kurra starts, so
-  # `terraform login`/`docker login` work immediately with no
-  # copy-pasted token — see tests/docker/README.md and
+  # One-shot: seeds a default org/tenant, a real minted admin token (see
+  # cmd/devseed's tokenFilePath doc), the "docker" upstream row, and the
+  # tenant's own rustfs bucket (auth_mode "static", same credentials
+  # rustfs-init below sets up) — so `terraform login`/`docker login` work
+  # immediately, and the Bucket screen/admin API has a real, working
+  # tenant bucket to show against local infra, not just the deployment's
+  # shared default store. See tests/docker/README.md and
   # tests/terraform/README.md's "Local dev stack" sections. Runs `go run`
   # directly against the checked-out source rather than building its own
   # image: this is dev-only tooling, never shipped in deploy/Dockerfile's
-  # production image.
+  # production image. Reuses x-kurra-common-env's own KURRA_S3_* values
+  # (single source of truth with the "kurra" service below) rather than
+  # duplicating them — devseed doesn't need this block's other keys
+  # (KURRA_ADDR, TLS cert paths, ...), but they're harmless unused config
+  # for a process that never starts a server.
   devseed:
     profiles: ["oss", "enterprise"]
     image: golang:1.26
@@ -299,7 +332,7 @@ services:
       - ..:/src
       - kurra-gomod-cache:/go/pkg/mod
     environment:
-      KURRA_DATABASE_URL: "postgres://kurra:kurra@postgres:5432/kurra?sslmode=disable"
+      <<: *kurra-common-env
     command: ["go", "run", "./cmd/devseed"]
     depends_on:
       postgres:

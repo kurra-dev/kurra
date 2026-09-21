@@ -36,6 +36,29 @@ export function useUpdateOrgTenant(orgID: string) {
   });
 }
 
+// Every distinct person already in the org (across its tenants) — the
+// "add an existing org member" picker's data source, invalidated
+// alongside orgTenantsKey on a successful grant below so a freshly
+// granted tenant shows up in that person's own tenant list right away.
+export const orgMembersKey = (orgID: string) => ["org-members", orgID] as const;
+
+export function useOrgMembers(orgID: string) {
+  return useQuery({
+    queryKey: orgMembersKey(orgID),
+    queryFn: () => api.organizations.orgMembers(orgID),
+  });
+}
+
+export function useGrantTenantMember(orgID: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tenantID, email, role }: { tenantID: string; email: string; role: string }) =>
+      api.organizations.grantTenantMember(orgID, tenantID, { email, role }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: orgMembersKey(orgID) }),
+  });
+}
+
 // useDeleteOrgTenant does not invalidate orgTenantsKey when the deleted
 // tenant is the caller's own current one: deleting your own current
 // tenant means your own session stops authenticating on its very next

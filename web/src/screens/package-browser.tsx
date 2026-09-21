@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 
-import { usePackages } from "@/lib/queries/packages";
+import { usePackages, useHasCachedArtifacts } from "@/lib/queries/packages";
 import { useCredentials } from "@/lib/queries/credentials";
 import { useBucket } from "@/lib/queries/bucket";
 import { parsePackageQuery } from "@/lib/search-query";
@@ -237,6 +237,17 @@ export function PackageBrowser({
       <div className="min-w-0 flex-1 overflow-y-auto p-6">
         {hasSelection ? (
           <PackageDetail
+            // Keyed on ecosystem+name, not version/path — the version
+            // selector's default-selection effect only fires while its own
+            // `selected` state is unset, so without a remount here it was
+            // carrying over the previous package's stale version/path into
+            // a newly-selected package (same PackageDetail instance across
+            // clicks in the left list), landing useArtifact on a
+            // version/path that doesn't exist for the new package and
+            // showing "Not yet available" until the dropdown was touched
+            // by hand. A version-only change should still reuse the
+            // instance (that's the working case), so the key excludes it.
+            key={`${selected!.ecosystem}-${selected!.name}`}
             params={{
               ecosystem: selected!.ecosystem!,
               name: selected!.name!,
@@ -260,17 +271,23 @@ export function PackageBrowser({
 // search API doesn't support today) or the cold-start checklist
 // (PackageSearchColdStart.dc.html) for a tenant with zero credentials
 // configured — nothing to fetch through, so nothing will ever show up
-// in the list on the left.
+// in the list on the left. The checklist only makes sense while the
+// cache is actually empty: a tenant that already has cached artifacts
+// (e.g. a credential was later removed) has clearly finished onboarding
+// once, so it gets the quiet prompt instead, even if hasCredentials is
+// false right now — hasAnyCachedArtifacts, not hasCredentials alone, is
+// what decides "has this tenant been through onboarding."
 function UnselectedPane({ tenantID }: { tenantID: string }) {
   const credentials = useCredentials(tenantID);
   const bucket = useBucket(tenantID);
+  const hasAnyCachedArtifacts = useHasCachedArtifacts(tenantID);
 
-  if (credentials.isLoading || bucket.isLoading) {
+  if (credentials.isLoading || bucket.isLoading || hasAnyCachedArtifacts.isLoading) {
     return <Skeleton className="h-64 w-full" />;
   }
 
   const hasCredentials = (credentials.data?.length ?? 0) > 0;
-  if (hasCredentials) {
+  if (hasCredentials || hasAnyCachedArtifacts.data) {
     return (
       <div className="flex h-full items-center justify-center text-center text-sm text-text-muted">
         Select a package from the list, or search for one.
@@ -286,14 +303,23 @@ function UnselectedPane({ tenantID }: { tenantID: string }) {
   const bucketConnected = !(bucket.error instanceof APIError && bucket.error.status === 404);
   const doneCount = (bucketConnected ? 1 : 0) + (hasCredentials ? 1 : 0);
 
-  return <ColdStartChecklist bucketConnected={bucketConnected} hasCredentials={hasCredentials} doneCount={doneCount} />;
+  return (
+    <ColdStartChecklist
+      tenantID={tenantID}
+      bucketConnected={bucketConnected}
+      hasCredentials={hasCredentials}
+      doneCount={doneCount}
+    />
+  );
 }
 
 function ColdStartChecklist({
+  tenantID,
   bucketConnected,
   hasCredentials,
   doneCount,
 }: {
+  tenantID: string;
   bucketConnected: boolean;
   hasCredentials: boolean;
   doneCount: number;
@@ -319,7 +345,11 @@ function ColdStartChecklist({
           done={bucketConnected}
           title="Connect object storage"
           description="Every cached byte lives in an S3-compatible bucket you control — nothing can be cached anywhere until one's connected."
-          cta={{ to: "/registry/bucket", label: "Connect bucket" }}
+          cta={{
+            to: "/organization/tenants/$tenantId",
+            params: { tenantId: tenantID },
+            label: "Connect bucket",
+          }}
         />
         <ChecklistRow
           done={hasCredentials}
@@ -350,7 +380,9 @@ function ChecklistRow({
   optional?: boolean;
   title: string;
   description: string;
-  cta: { to: "/registry/bucket" | "/registry/credentials" | "/access/users"; label: string };
+  cta:
+    | { to: "/organization/tenants/$tenantId"; params: { tenantId: string }; label: string }
+    | { to: "/registry/credentials" | "/access/users"; params?: undefined; label: string };
 }) {
   return (
     <div className="flex items-center gap-3.5 px-4 py-3">
@@ -373,7 +405,9 @@ function ChecklistRow({
         <p className="mt-0.5 text-[11.5px] text-text-muted">{description}</p>
       </div>
       <Button asChild size="sm" variant={optional ? "outline" : "default"} className="shrink-0">
-        <Link to={cta.to}>{cta.label} →</Link>
+        <Link to={cta.to} params={cta.params}>
+          {cta.label} →
+        </Link>
       </Button>
     </div>
   );

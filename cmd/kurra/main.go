@@ -628,13 +628,19 @@ func main() {
 		}()
 	}
 
-	// A tenant's own S3 bucket (internal/bucket), reached via STS
-	// AssumeRole, is only resolved when KURRA_AWS_ASSUMER_ROLE_ARN is
-	// set — this is kurra's own AWS identity, needed before it can
-	// assume anything into a tenant's account. Unset (the default) means
-	// every tenant uses the shared store constructed above, unchanged
-	// from before internal/bucket existed.
-	if cfg.AWSAssumerRoleARN != "" {
+	// A tenant's own S3-compatible bucket (internal/bucket) is only
+	// resolved — and only then required, no falling back to the shared
+	// store constructed above — when KURRA_TENANT_BUCKETS_REQUIRED is
+	// set. An STS client is built either way it's needed: auth_mode
+	// "static" (any S3-compatible endpoint, a long-lived access key, no
+	// AWS account needed) never touches it, so building one costs
+	// nothing even on a deployment with no AWS presence at all;
+	// auth_mode "assume_role" additionally needs
+	// KURRA_AWS_ASSUMER_ROLE_ARN configured (validated in
+	// internal/api/bucket.go's putBucketHandler, not here — a tenant
+	// picking that mode without it configured gets a 422, not a startup
+	// failure for every other tenant on a static-only deployment).
+	if cfg.TenantBucketsRequired {
 		awsCfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.AWSRegion))
 		if err != nil {
 			log.Fatalf("load default AWS config for STS: %v", err)
@@ -646,7 +652,7 @@ func main() {
 		// bucket.Tester's own doc on why a connectivity probe must never
 		// share ClientCache's per-tenant cached client.
 		bucketTester = bucket.NewTester(stsClient, cfg.TenantBucketPresignTTL)
-		slog.Info("tenant-owned S3 buckets enabled", "assumer_role_arn", cfg.AWSAssumerRoleARN)
+		slog.Info("tenant-owned buckets required", "assumer_role_arn", cfg.AWSAssumerRoleARN)
 	}
 
 	// rateLimitRejections backs internal/api's checkTenantRateLimit — see

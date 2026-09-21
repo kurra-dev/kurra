@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
@@ -581,6 +582,13 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		url, ok, err := deps.Gateway.PresignGet(ctx, auth.Principal{TenantID: tenantID}, art, deps.PresignTTL)
+		if errors.Is(err, cache.ErrBucketNotConfigured) {
+			c.JSON(http.StatusOK, artifactDownloadResponse{
+				Status: "not_available",
+				Reason: "no storage bucket configured for this tenant — an admin must configure one first",
+			})
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "presign artifact download")
 			return

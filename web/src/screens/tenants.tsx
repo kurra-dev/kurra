@@ -1,21 +1,15 @@
-import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Database, Users } from "lucide-react";
 
-import { useAuth, signOut } from "@/lib/auth";
-import {
-  useOrgTenants,
-  useCreateOrgTenant,
-  useUpdateOrgTenant,
-  useDeleteOrgTenant,
-} from "@/lib/queries/org-tenants";
+import { useAuth } from "@/lib/auth";
+import { useOrgTenants, useCreateOrgTenant } from "@/lib/queries/org-tenants";
 import { APIError } from "@/lib/api";
 import { deriveSlug } from "@/lib/slug";
 import type { Tenant } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
-import { TypeToConfirmDialog } from "@/components/type-to-confirm-dialog";
+import { OrgMemberPicker } from "@/components/org-member-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,16 +30,19 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
 
 // Org-scoped tenant CRUD — mirrors internal/api's organizations/{org_id}/
-// tenants routes (listOrgTenantsHandler/createOrgTenantHandler/
-// updateOrgTenantHandler/deleteOrgTenantHandler). Deliberately its own
-// screen rather than a panel on screens/org: unlike that screen's
-// enterprise-gated RBAC/SSO panels, tenant management is core OSS
-// functionality, and a full list+create+rename+delete table earns its
-// own page the way Users/RBAC/Upstreams each do for their own resource.
+// tenants routes (listOrgTenantsHandler/createOrgTenantHandler). Rename,
+// delete, members, bucket, and every other tenant-scoped setting live on
+// screens/tenant-settings.tsx (one page per tenant, reached via the row's
+// own Settings link below) — this screen is just the list + create.
+// Deliberately its own screen rather than a panel on screens/org: unlike
+// that screen's enterprise-gated RBAC/SSO panels, tenant management is
+// core OSS functionality, and a full list+create table earns its own
+// page the way Users/RBAC/Upstreams each do for their own resource.
 export function Tenants() {
   const { me } = useAuth();
   const tenants = useOrgTenants(me.organization.id);
@@ -95,7 +92,6 @@ export function Tenants() {
               <TenantRow
                 key={t.id}
                 tenant={t}
-                orgID={me.organization.id}
                 isCurrent={t.id === me.tenant.id}
               />
             ))}
@@ -108,17 +104,11 @@ export function Tenants() {
 
 function TenantRow({
   tenant,
-  orgID,
   isCurrent,
 }: {
   tenant: Tenant;
-  orgID: string;
   isCurrent: boolean;
 }) {
-  const queryClient = useQueryClient();
-  const deleteTenant = useDeleteOrgTenant(orgID);
-  const [renameOpen, setRenameOpen] = useState(false);
-
   return (
     <TableRow>
       <TableCell>
@@ -133,85 +123,26 @@ function TenantRow({
         {tenant.slug}
       </TableCell>
       <TableCell className="text-right">
-        <div className="flex justify-end gap-2">
-          <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
-            <DialogTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label={`Rename ${tenant.name}`}
-              >
-                Rename
-              </Button>
-            </DialogTrigger>
-            <RenameTenantDialog
-              orgID={orgID}
-              tenant={tenant}
-              onDone={() => setRenameOpen(false)}
-            />
-          </Dialog>
-          <TypeToConfirmDialog
-            trigger={
-              <Button
-                variant="destructive"
-                size="sm"
-                aria-label={`Delete ${tenant.name}`}
-              >
-                Delete
-              </Button>
-            }
-            title={`Delete ${tenant.name}?`}
-            description={
-              isCurrent
-                ? "This permanently deletes the tenant and everything scoped under it — your own current tenant. There is no undo, and you'll be signed out immediately."
-                : "This permanently deletes the tenant and everything scoped under it. There is no undo."
-            }
-            impact={[
-              {
-                icon: <Database className="h-3.5 w-3.5" />,
-                text: (
-                  <b className="text-text">
-                    Every upstream, credential, and cached package
-                  </b>
-                ),
-              },
-              {
-                icon: <Users className="h-3.5 w-3.5" />,
-                text: (
-                  <>
-                    <b className="text-text">Every user&apos;s access</b> to{" "}
-                    {tenant.name} specifically
-                  </>
-                ),
-              },
-            ]}
-            confirmWord={tenant.name}
-            confirmLabel="Delete tenant"
-            pending={deleteTenant.isPending}
-            onConfirm={() =>
-              deleteTenant.mutate(tenant.id, {
-                onSuccess: () => {
-                  if (isCurrent) {
-                    signOut(queryClient);
-                  } else {
-                    toast.success(`Deleted ${tenant.name}`);
-                  }
-                },
-                onError: (err) =>
-                  toast.error(
-                    err instanceof APIError
-                      ? err.message
-                      : "Couldn't delete tenant.",
-                  ),
-              })
-            }
-          />
-        </div>
+        <Button asChild variant="outline" size="sm">
+          <Link to="/organization/tenants/$tenantId" params={{ tenantId: tenant.id }}>
+            Settings
+          </Link>
+        </Button>
       </TableCell>
     </TableRow>
   );
 }
 
+// CreateTenantDialog is two steps in the same dialog: name the tenant,
+// then (once it exists) optionally grant some of the org's existing
+// members access to it right away — reusing AddOrgMemberDialog's body
+// rather than making the admin close this dialog and navigate to the new
+// tenant's own Settings page (screens/tenant-settings.tsx) just to add
+// the first person. Skippable: bucket/credential setup right after is
+// still the expected next step for a genuinely empty tenant (see the
+// name field's own help text below) — this just closes the "nobody I
+// already know can get in" gap for the common case of standing up a
+// tenant for a team that already exists elsewhere in the org.
 function CreateTenantDialog({
   orgID,
   onDone,
@@ -223,6 +154,7 @@ function CreateTenantDialog({
   const createTenant = useCreateOrgTenant(orgID);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [createdTenant, setCreatedTenant] = useState<Tenant | null>(null);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -234,15 +166,28 @@ function CreateTenantDialog({
     createTenant.mutate(
       { name: name.trim(), slug: deriveSlug(name.trim()) },
       {
-        onSuccess: () => {
+        onSuccess: (tenant) => {
           toast.success(`Created ${name.trim()}`);
-          onDone();
+          setCreatedTenant(tenant);
         },
         onError: (err) =>
           setError(
             err instanceof APIError ? err.message : "Couldn't create tenant.",
           ),
       },
+    );
+  }
+
+  if (createdTenant) {
+    return (
+      <AddOrgMemberDialog
+        orgID={orgID}
+        tenant={createdTenant}
+        title={`Add members to ${createdTenant.name}?`}
+        description="Optional — grant any of your org's existing members access now, or skip and do it later from the tenant's Settings page."
+        skipLabel="Skip for now"
+        onDone={onDone}
+      />
     );
   }
 
@@ -284,73 +229,38 @@ function CreateTenantDialog({
   );
 }
 
-function RenameTenantDialog({
+// AddOrgMemberDialog is OrgMemberPicker's Dialog chrome (title,
+// description, a Done/Skip footer button) — the picker logic itself is
+// shared with screens/tenant-settings.tsx's own persistent Members
+// section, see components/org-member-picker.tsx's doc.
+function AddOrgMemberDialog({
   orgID,
   tenant,
+  title,
+  description,
+  skipLabel = "Done",
   onDone,
 }: {
   orgID: string;
   tenant: Tenant;
+  title: string;
+  description?: string;
+  skipLabel?: string;
   onDone: () => void;
 }) {
-  const updateTenant = useUpdateOrgTenant(orgID);
-  const [name, setName] = useState(tenant.name);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setName(tenant.name);
-  }, [tenant.name]);
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    if (!name.trim()) {
-      setError("Name is required.");
-      return;
-    }
-    updateTenant.mutate(
-      { tenantID: tenant.id, name: name.trim() },
-      {
-        onSuccess: () => {
-          toast.success("Tenant renamed");
-          onDone();
-        },
-        onError: (err) =>
-          setError(
-            err instanceof APIError ? err.message : "Couldn't rename tenant.",
-          ),
-      },
-    );
-  }
-
   return (
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>Rename tenant</DialogTitle>
+        <DialogTitle>{title}</DialogTitle>
+        {description && <DialogDescription>{description}</DialogDescription>}
       </DialogHeader>
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription role="alert">{error}</AlertDescription>
-          </Alert>
-        )}
-        <div className="space-y-1.5">
-          <Label htmlFor={`tenant-rename-${tenant.id}`}>
-            Name{" "}
-            <span className="font-normal text-text-muted">Required</span>
-          </Label>
-          <Input
-            id={`tenant-rename-${tenant.id}`}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </div>
-        <DialogFooter>
-          <Button type="submit" disabled={updateTenant.isPending}>
-            {updateTenant.isPending ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
-      </form>
+      <OrgMemberPicker orgID={orgID} tenant={tenant} />
+      <DialogFooter>
+        <Button variant="outline" onClick={onDone}>
+          {skipLabel}
+        </Button>
+      </DialogFooter>
     </DialogContent>
   );
 }
+

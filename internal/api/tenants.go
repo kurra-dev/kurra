@@ -175,6 +175,143 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// listOrgMembersHandler returns every distinct person (by email) with a
+// User row in any of org_id's live tenants, each carrying the (tenant,
+// role) pairs they already hold — backs the web console's "add an
+// existing org member to this tenant" picker on the tenant-creation
+// flow (see tenancy.Store.ListOrgMembers's doc for why this can't just
+// be the tenant-scoped Users list). Read-only: OrgRoleViewer is enough,
+// same tier as listOrgTenantsHandler.
+//
+// @Summary		List an organization's members
+// @Description	Requires RoleReadOnly on org_id. One entry per distinct email across every
+// @Description	tenant in the organization, each carrying the tenants/roles they already hold.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			org_id	path	string	true	"Organization ID"
+// @Success		200	{object}	object{data=[]tenancy.OrgMember}
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/organizations/{org_id}/members [get]
+func listOrgMembersHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		orgID := c.Param("org_id")
+		if !sameOrg(c, deps, orgID, tenancy.OrgRoleViewer) {
+			return
+		}
+
+		members, err := deps.Tenancy.ListOrgMembers(c.Request.Context(), orgID)
+		if err != nil {
+			WriteInternalError(c, err, "list org members")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"data": members})
+	}
+}
+
+type grantOrgTenantMemberRequest struct {
+	Email string `json:"email"`
+	Role  string `json:"role"`
+}
+
+// grantOrgTenantMemberHandler gives an existing org member (identified
+// by email — the same key GetUserByEmail/ListSwitchableTenants already
+// use to recognize "this is the same person" across a tenant boundary)
+// access to tenant_id at role. Org-scoped rather than reusing the
+// tenant-self-service POST/PUT .../users pair: SameAdminTenant on those
+// requires the caller's OWN current session tenant to equal tenant_id,
+// which nobody can satisfy for a brand-new tenant right after creating
+// it (see createOrgTenantHandler's doc — "every new tenant starts
+// empty," no admin token scoped to it exists yet). This is the
+// org-level escape hatch, gated the same sameOrg way as
+// create/update/deleteOrgTenantHandler.
+//
+// Upserts rather than requiring email be brand new to tenant_id — a
+// role change for someone who already has access here is a legitimate,
+// expected call, not an error, same posture Tenancy.AddMembership
+// itself already takes.
+//
+// @Summary		Grant an org member access to a tenant
+// @Description	Requires RoleAdmin on org_id. Creates the tenant_id-scoped User row for
+// @Description	email if none exists yet (a User row is always tenant-scoped — see
+// @Description	tenancy.Store's doc), then upserts their membership at role.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			org_id		path	string							true	"Organization ID"
+// @Param			tenant_id	path	string							true	"Tenant ID"
+// @Param			body		body	grantOrgTenantMemberRequest	true	"Email + role"
+// @Success		200	{object}	tenancy.Membership
+// @Failure		400	{object}	APIError	"bad_request: malformed body"
+// @Failure		404	{object}	APIError	"not_found: tenant_id not found, or belongs to a different organization"
+// @Failure		422	{object}	APIError	"validation_error: missing email, or bad role"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id}/members [post]
+func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		orgID := c.Param("org_id")
+		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+			return
+		}
+
+		ctx := c.Request.Context()
+		tenantID := c.Param("tenant_id")
+		tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "tenant lookup")
+			return
+		}
+		if tenant.OrganizationID != orgID {
+			// Cross-org existence must not leak — see contributing/api.md.
+			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		}
+
+		var req grantOrgTenantMemberRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+			return
+		}
+		if req.Email == "" {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "email is required",
+				FieldError{Field: "email", Message: "is required"})
+			return
+		}
+		role, ok := ValidateRoleName(ctx, deps.RBAC, tenantID, req.Role)
+		if !ok {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, RoleValidationMessage,
+				FieldError{Field: "role", Message: RoleValidationFieldMessage})
+			return
+		}
+
+		user, err := deps.Tenancy.GetUserByEmail(ctx, tenantID, req.Email)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			user, err = deps.Tenancy.CreateUser(ctx, tenantID, req.Email)
+		}
+		if err != nil {
+			WriteInternalError(c, err, "create user")
+			return
+		}
+
+		membership, err := deps.Tenancy.AddMembership(ctx, user.ID, tenantID, role)
+		if err != nil {
+			WriteInternalError(c, err, "grant membership")
+			return
+		}
+
+		if deps.Audit != nil {
+			deps.Audit.Record(ctx, audit.Event{
+				Actor:  PrincipalFrom(c).UserID,
+				Action: "tenant.member.grant",
+				Detail: fmt.Sprintf("granted %s role %q on tenant %q", req.Email, role, tenantID),
+			})
+		}
+		c.JSON(http.StatusOK, gin.H{"user": user, "membership": membership})
+	}
+}
+
 // deleteOrgTenantHandler soft-deletes tenant_id, org-scoped rather than
 // tenant-self-service — deleting a tenant is an organization-level
 // lifecycle/quota decision, the same reasoning that already puts tenant

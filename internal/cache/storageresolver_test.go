@@ -132,26 +132,25 @@ func TestGatewayFetch_TenantBucketUsedWhenConfigured(t *testing.T) {
 	}
 }
 
-func TestGatewayFetch_NoBucketConfiguredFallsBackToDefaultStorage(t *testing.T) {
+func TestGatewayFetch_NoBucketConfiguredFailsRatherThanFallingBack(t *testing.T) {
 	gw := newTestGateway(t)
 	gw.Buckets = newFakeBucketResolver() // configured, but no bucket for this tenant
 
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
-	rc, _, err := gw.Fetch(context.Background(), principal, art)
-	if err != nil {
-		t.Fatalf("Fetch: %v", err)
+	_, _, err := gw.Fetch(context.Background(), principal, art)
+	if !errors.Is(err, ErrBucketNotConfigured) {
+		t.Fatalf("Fetch: got %v, want ErrBucketNotConfigured", err)
 	}
-	rc.Close()
 
 	key := storageKey(principal, art)
-	if exists, _ := gw.Storage.Exists(context.Background(), key); !exists {
-		t.Fatal("expected the artifact to land in the deployment-default Storage")
+	if exists, _ := gw.Storage.Exists(context.Background(), key); exists {
+		t.Fatal("expected nothing to land in the deployment-default Storage once Buckets is configured — no silent fallback")
 	}
 }
 
-func TestGatewayFetch_BucketResolveErrorFallsBackToDefaultStorage(t *testing.T) {
+func TestGatewayFetch_BucketResolveErrorFailsRatherThanFallingBack(t *testing.T) {
 	gw := newTestGateway(t)
 	resolver := newFakeBucketResolver()
 	resolver.err = errors.New("boom")
@@ -160,15 +159,14 @@ func TestGatewayFetch_BucketResolveErrorFallsBackToDefaultStorage(t *testing.T) 
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
-	rc, _, err := gw.Fetch(context.Background(), principal, art)
-	if err != nil {
-		t.Fatalf("Fetch: %v", err)
+	_, _, err := gw.Fetch(context.Background(), principal, art)
+	if err == nil || errors.Is(err, ErrBucketNotConfigured) {
+		t.Fatalf("Fetch: got %v, want the wrapped resolver error (not ErrBucketNotConfigured — a lookup failure isn't the same as a real 'not configured')", err)
 	}
-	rc.Close()
 
 	key := storageKey(principal, art)
-	if exists, _ := gw.Storage.Exists(context.Background(), key); !exists {
-		t.Fatal("expected a resolver error to fall back to the deployment-default Storage rather than failing the request")
+	if exists, _ := gw.Storage.Exists(context.Background(), key); exists {
+		t.Fatal("expected a resolver error to fail the request rather than falling back to the deployment-default Storage")
 	}
 }
 

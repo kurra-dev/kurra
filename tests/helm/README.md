@@ -19,7 +19,8 @@ Helm-specific upstream config and route paths.
 `make setup-dev` (once) then `make dev-up` seeds `cmd/devseed`'s
 well-known upstreams — `ghcr.local.kurra.dev` → `ghcr.io` among them (see
 `../docker/README.md`'s "Well-known upstreams" table for the full list)
-and a fixed, known admin token (`cg_dev_local_only_never_use_in_prod`).
+and a real minted admin token (printed by `make dev-up` and saved to
+`.dev-admin-token` at the repo root).
 They're seeded with Ecosystem `"docker"`, but that's caching/metering
 metadata only, not a routing key (`wellKnownOCIUpstreams`'s doc comment)
 — a `helm` client authenticates and mirrors through one identically.

@@ -7,9 +7,9 @@ the whole stack — postgres, valkey, a throwaway registry, and kurra
 itself as one container with a dedicated OCI-only port (`:8081` — see
 `internal/config`'s `Config.OCIAddr` doc comment for why `docker login`
 needs a separate port from `terraform login`'s `:8080`, both on
-`localhost`) — and seeds a fixed, known admin token
-(`cg_dev_local_only_never_use_in_prod`, `cmd/devseed`) plus a `docker`
-upstream pointing at that registry. No copy-pasted token, no manual
+`localhost`) — and seeds a real minted admin token (`cmd/devseed`,
+printed by `make dev-up` and saved to `.dev-admin-token` at the repo
+root) plus a `docker` upstream pointing at that registry. No manual
 `upstreams` admin-API call:
 
 ```sh

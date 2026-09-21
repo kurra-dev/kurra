@@ -570,6 +570,10 @@ func OCIUploadFinalizeHandler(c *gin.Context, deps Deps, ecosystem, upstreamID s
 	// cache.Gateway.populate.
 	h := sha256.New()
 	if _, err := deps.Gateway.PutDirect(c.Request.Context(), principal, art, io.TeeReader(c.Request.Body, h)); err != nil {
+		if errors.Is(err, cache.ErrBucketNotConfigured) {
+			c.String(http.StatusFailedDependency, "kurra: no storage bucket configured for this tenant\n")
+			return
+		}
 		c.String(http.StatusInternalServerError, "upload failed")
 		return
 	}

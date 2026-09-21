@@ -2574,7 +2574,7 @@
                 "tags": [
                     "admin"
                 ],
-                "summary": "Get the tenant's S3 bucket",
+                "summary": "Get the tenant's S3-compatible bucket",
                 "parameters": [
                     {
                         "type": "string",
@@ -2611,11 +2611,11 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. Returns the IAM trust policy and bucket\npolicy documents the tenant pastes into their own AWS account.",
+                "description": "Requires RoleAdmin on tenant_id. auth_mode \"assume_role\" (real AWS, cross-account\nSTS) returns the IAM trust policy and bucket policy documents the tenant pastes\ninto their own AWS account. auth_mode \"static\" (any S3-compatible endpoint —\nMinIO/RustFS/real AWS — with a long-lived access key) requires this deployment\nto allow tenant buckets at all (KURRA_TENANT_BUCKETS_REQUIRED, or an operator\nassumer role for \"assume_role\").",
                 "tags": [
                     "admin"
                 ],
-                "summary": "Set the tenant's S3 bucket",
+                "summary": "Set the tenant's S3-compatible bucket",
                 "parameters": [
                     {
                         "type": "string",
@@ -2648,7 +2648,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: missing/invalid bucket, region, or role_arn",
+                        "description": "validation_error: missing/invalid fields for the given auth_mode",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
                         }
@@ -2671,7 +2671,7 @@
                 "tags": [
                     "admin"
                 ],
-                "summary": "Delete the tenant's S3 bucket",
+                "summary": "Delete the tenant's S3-compatible bucket",
                 "parameters": [
                     {
                         "type": "string",
@@ -2707,11 +2707,11 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. Performs a real AssumeRole + a cheap S3\ncall against the tenant's already-saved bucket config — never client-supplied\nvalues. A connectivity failure is reported as ok:false with a reason, not an\nHTTP error status.",
+                "description": "Requires RoleReadOnly on tenant_id. Performs a real connectivity check (STS\nAssumeRole + a cheap S3 call for auth_mode assume_role; a direct S3 call for\nauth_mode static) against the tenant's already-saved bucket config — never\nclient-supplied values. A connectivity failure is reported as ok:false with a\nreason, not an HTTP error status.",
                 "tags": [
                     "admin"
                 ],
-                "summary": "Test the tenant's configured S3 bucket",
+                "summary": "Test the tenant's configured S3-compatible bucket",
                 "parameters": [
                     {
                         "type": "string",
@@ -8424,6 +8424,17 @@
                 }
             }
         },
+        "github_com_kurra-dev_kurra_internal_bucket.AuthMode": {
+            "type": "string",
+            "enum": [
+                "assume_role",
+                "static"
+            ],
+            "x-enum-varnames": [
+                "AuthModeAssumeRole",
+                "AuthModeStatic"
+            ]
+        },
         "github_com_kurra-dev_kurra_internal_credential.Credential": {
             "type": "object",
             "properties": {
@@ -8876,31 +8887,46 @@
         "internal_api.bucketResponse": {
             "type": "object",
             "properties": {
+                "access_key_id": {
+                    "description": "AccessKeyID applies only to AuthModeStatic — not secret (an access\nkey id is an identifier, not a credential), safe to return over the\nadmin API. Its paired secret never is; see ResolvedBucket.",
+                    "type": "string"
+                },
+                "auth_mode": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_bucket.AuthMode"
+                },
                 "bucket": {
+                    "description": "Name is the bucket's own name — called Name, not Bucket, purely so\nResolvedBucket can embed this type without its own field name\ncolliding with the embedded type's name (Go's promoted-field rules\nwould otherwise make `resolved.Bucket` ambiguous between \"the\nembedded Bucket struct\" and \"its Bucket field\"). Still serializes\nas \"bucket\" over the wire — see the json tag.",
                     "type": "string"
                 },
                 "bucket_policy": {
-                    "description": "paste as the bucket's own bucket policy",
+                    "description": "AuthModeAssumeRole only — paste as the bucket's own bucket policy",
                     "type": "string"
                 },
                 "created_at": {
                     "type": "string"
                 },
-                "external_id": {
-                    "description": "kurra-generated; never customer-supplied — see GenerateExternalID",
+                "endpoint": {
+                    "description": "Endpoint/ForcePathStyle apply to both auth modes (a self-hosted\nendpoint doesn't strictly require static credentials — an operator\nrunning their own STS-compatible IAM could still assume a role\nagainst it), though AuthModeAssumeRole against real AWS leaves\nEndpoint empty.",
                     "type": "string"
+                },
+                "external_id": {
+                    "type": "string"
+                },
+                "force_path_style": {
+                    "type": "boolean"
                 },
                 "region": {
                     "type": "string"
                 },
                 "role_arn": {
+                    "description": "RoleARN/ExternalID apply only to AuthModeAssumeRole. ExternalID is\nkurra-generated; never customer-supplied — see GenerateExternalID.",
                     "type": "string"
                 },
                 "tenant_id": {
                     "type": "string"
                 },
                 "trust_policy": {
-                    "description": "paste as RoleARN's trust policy",
+                    "description": "AuthModeAssumeRole only — paste as RoleARN's trust policy",
                     "type": "string"
                 }
             }
@@ -9376,14 +9402,33 @@
         "internal_api.putBucketRequest": {
             "type": "object",
             "properties": {
+                "access_key_id": {
+                    "description": "AuthModeStatic",
+                    "type": "string"
+                },
+                "auth_mode": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_bucket.AuthMode"
+                },
                 "bucket": {
                     "type": "string"
+                },
+                "endpoint": {
+                    "description": "AuthModeStatic; custom S3-compatible endpoint (MinIO/RustFS), blank = real AWS",
+                    "type": "string"
+                },
+                "force_path_style": {
+                    "description": "AuthModeStatic; required by most self-hosted S3-compatible backends",
+                    "type": "boolean"
                 },
                 "region": {
                     "type": "string"
                 },
                 "role_arn": {
-                    "description": "the tenant's own IAM role, created in their AWS account ahead of time",
+                    "description": "AuthModeAssumeRole; the tenant's own IAM role, created in their AWS account ahead of time",
+                    "type": "string"
+                },
+                "secret_access_key": {
+                    "description": "AuthModeStatic; write-only — never returned, see bucketResponse",
                     "type": "string"
                 }
             }

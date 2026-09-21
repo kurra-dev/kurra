@@ -156,6 +156,9 @@ func (fakeTenancy) ListSwitchableTenants(ctx context.Context, organizationID, em
 func (fakeTenancy) ListTenantsForUserInOrg(ctx context.Context, userID, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
 	return tenancy.TenantPage{}, nil
 }
+func (fakeTenancy) ListOrgMembers(ctx context.Context, organizationID string) ([]tenancy.OrgMember, error) {
+	return nil, nil
+}
 func (fakeTenancy) ListTenantsForOrg(ctx context.Context, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
 	return tenancy.TenantPage{}, nil
 }

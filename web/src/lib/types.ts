@@ -115,6 +115,27 @@ export interface Invite {
   created_at: string;
 }
 
+// tenancy.OrgMember — one distinct person (by email) with a User row in
+// at least one of the organization's tenants, backing the "add an
+// existing org member to this tenant" picker on the tenant management
+// screen. OSS/Core, not to be confused with OrgMembership below (the
+// enterprise-only org-level Owner/Auditor/Viewer role system) — this is
+// just "which tenants does this email already have a tenant-scoped
+// account in, and at what role."
+export interface OrgMember {
+  email: string;
+  tenants: OrgMemberTenant[];
+}
+
+// tenancy.OrgMemberTenant — role is "" for a User row created but never
+// assigned one, same convention as TenantUser.role.
+export interface OrgMemberTenant {
+  tenant_id: string;
+  tenant_name: string;
+  user_id: string;
+  role: string;
+}
+
 // auth.Token — plaintext is only ever present exactly once, on the
 // create response. role is a plain string for the same reason
 // TenantUser.role is — see its doc.
@@ -163,6 +184,20 @@ export interface Upstream {
   created_at: string;
 }
 
+// aptupstream.Upstream — a tenant-configured apt repository upstream,
+// addressed by a per-tenant Slug (GET /apt/{slug}/...) rather than a
+// globally-unique hostname the way Upstream (OCI) is — see
+// internal/aptupstream's package doc for why apt doesn't share OCI's
+// literal-hostname-addressing constraint.
+export interface AptUpstream {
+  id: string;
+  tenant_id: string;
+  name: string;
+  slug: string;
+  upstream_base: string;
+  created_at: string;
+}
+
 // enterprise/upstreamaccess.AllowlistEntry/TokenScope — per-upstream IP
 // allowlist / token-scope restrictions. Docker/Helm mirrors only
 // (upstream_id references oci_upstreams — see that package's migration
@@ -183,7 +218,7 @@ export interface TokenScope {
 // credentialedEcosystems in internal/api/admin.go — every ecosystem a
 // Credential can apply to. Terraform is deliberately excluded.
 export type CredentialedEcosystem =
-  "npm" | "pypi" | "nuget" | "go" | "cargo" | "maven" | "docker" | "helm";
+  "npm" | "pypi" | "nuget" | "go" | "cargo" | "maven" | "docker" | "helm" | "apt";
 
 export const CREDENTIALED_ECOSYSTEMS: CredentialedEcosystem[] = [
   "npm",
@@ -194,6 +229,7 @@ export const CREDENTIALED_ECOSYSTEMS: CredentialedEcosystem[] = [
   "maven",
   "docker",
   "helm",
+  "apt",
 ];
 
 // The fixed default upstream host each non-OCI ecosystem's
@@ -226,16 +262,41 @@ export interface Credential {
   created_at: string;
 }
 
-// bucketResponse (bucket.Bucket + the two IAM policy documents)
+// bucket.AuthMode — "assume_role" (real AWS, cross-account STS, no
+// long-lived secret) or "static" (any S3-compatible endpoint —
+// MinIO/RustFS/real AWS — with a long-lived access key, for an operator
+// with no AWS account at all).
+export type BucketAuthMode = "assume_role" | "static";
+
+// bucketResponse (bucket.Bucket +, for auth_mode assume_role, the two
+// IAM policy documents). role_arn/external_id apply only to assume_role;
+// endpoint/force_path_style/access_key_id apply only to static (the
+// paired secret is write-only — never returned, see PutBucketRequest).
 export interface Bucket {
   tenant_id: string;
   bucket: string;
   region: string;
-  role_arn: string;
-  external_id: string;
+  auth_mode: BucketAuthMode;
+  endpoint?: string;
+  force_path_style?: boolean;
+  role_arn?: string;
+  external_id?: string;
+  access_key_id?: string;
   created_at: string;
-  trust_policy: string;
-  bucket_policy: string;
+  trust_policy?: string;
+  bucket_policy?: string;
+}
+
+// api.putBucketRequest
+export interface PutBucketRequest {
+  bucket: string;
+  region: string;
+  auth_mode: BucketAuthMode;
+  endpoint?: string;
+  force_path_style?: boolean;
+  role_arn?: string;
+  access_key_id?: string;
+  secret_access_key?: string;
 }
 
 // api.bucketTestConnectionResponse — a real AssumeRole + a cheap S3
@@ -385,6 +446,7 @@ export interface PackageSearchParams {
   cached_before?: string;
   accessed_after?: string;
   accessed_before?: string;
+  limit?: number;
 }
 
 // api.packageSummary — one browse/search-page row: one per (ecosystem,

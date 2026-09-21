@@ -13,11 +13,13 @@
 import type {
   AdvisoryQuarantineVerdict,
   AllowlistEntry,
+  AptUpstream,
   ArtifactDetail,
   ArtifactDownload,
   ArtifactSummary,
   Bucket,
   BucketTestConnectionResponse,
+  PutBucketRequest,
   ChartMetadata,
   Credential,
   CredentialedEcosystem,
@@ -34,6 +36,7 @@ import type {
   OCIImageTag,
   OCIManifestEntry,
   Organization,
+  OrgMember,
   OrgMembership,
   OrgRole,
   PackageSearchParams,
@@ -389,6 +392,29 @@ export const api = {
         `/api/v1/tenants/${tenantID}/upstreams/${upstreamID}`,
       ),
 
+    // Apt's own tenant-configured upstreams — a separate resource/store
+    // from upstreams above (OCI), addressed by slug rather than hostname
+    // — see AptUpstream's doc.
+    aptUpstreams: (tenantID: string) =>
+      request<{ data: AptUpstream[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/apt-upstreams`,
+      ).then(unwrap),
+    createAptUpstream: (
+      tenantID: string,
+      body: { name: string; slug: string; upstream_base: string },
+    ) =>
+      request<AptUpstream>(
+        "POST",
+        `/api/v1/tenants/${tenantID}/apt-upstreams`,
+        body,
+      ),
+    deleteAptUpstream: (tenantID: string, upstreamID: string) =>
+      request<void>(
+        "DELETE",
+        `/api/v1/tenants/${tenantID}/apt-upstreams/${upstreamID}`,
+      ),
+
     credentials: (tenantID: string) =>
       request<{ data: Credential[] }>(
         "GET",
@@ -417,10 +443,8 @@ export const api = {
 
     bucket: (tenantID: string) =>
       request<Bucket>("GET", `/api/v1/tenants/${tenantID}/bucket`),
-    putBucket: (
-      tenantID: string,
-      body: { bucket: string; region: string; role_arn: string },
-    ) => request<Bucket>("PUT", `/api/v1/tenants/${tenantID}/bucket`, body),
+    putBucket: (tenantID: string, body: PutBucketRequest) =>
+      request<Bucket>("PUT", `/api/v1/tenants/${tenantID}/bucket`, body),
     deleteBucket: (tenantID: string) =>
       request<void>("DELETE", `/api/v1/tenants/${tenantID}/bucket`),
     testBucketConnection: (tenantID: string) =>
@@ -802,6 +826,28 @@ export const api = {
         "GET",
         `/api/v1/organizations/${orgID}/tenants/mine`,
       ).then(unwrap),
+
+    // Every distinct person (by email) with an account somewhere in
+    // orgID, each carrying the tenants/roles they already hold — the
+    // "add an existing org member" picker's data source. OSS/Core;
+    // distinct from the enterprise-only memberships/addMembership pair
+    // below (org-level Owner/Auditor/Viewer roles) — this is about
+    // ordinary tenant-scoped accounts, not that org-role system.
+    orgMembers: (orgID: string) =>
+      request<{ data: OrgMember[] }>(
+        "GET",
+        `/api/v1/organizations/${orgID}/members`,
+      ).then(unwrap),
+    // Grants email access to tenantID at role — creates their
+    // tenant-scoped User row if they don't have one there yet (see
+    // internal/api's grantOrgTenantMemberHandler doc), or upserts the
+    // role if they already do.
+    grantTenantMember: (orgID: string, tenantID: string, body: { email: string; role: string }) =>
+      request<{ user: import("./types").TenantUser; membership: { role: string } }>(
+        "POST",
+        `/api/v1/organizations/${orgID}/tenants/${tenantID}/members`,
+        body,
+      ),
 
     settings: (orgID: string) =>
       request<SettingsMap>("GET", `/api/v1/organizations/${orgID}/settings`),

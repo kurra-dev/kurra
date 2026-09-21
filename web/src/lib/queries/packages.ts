@@ -25,6 +25,19 @@ export function usePackages(tenantID: string, filter: PackagesFilter) {
   });
 }
 
+// useHasCachedArtifacts answers "has this tenant cached anything at all" —
+// unfiltered, one row is enough. The package browser's own left-pane result
+// count can't answer this: it's scoped to whatever search/facet filter is
+// currently active, so an empty search result doesn't mean the tenant's
+// cache is actually empty (see UnselectedPane in package-browser.tsx).
+export function useHasCachedArtifacts(tenantID: string) {
+  return useQuery({
+    queryKey: ["packages-any", tenantID],
+    queryFn: () => api.tenants.artifacts(tenantID, { limit: 1 }),
+    select: (page) => page.data.length > 0,
+  });
+}
+
 export interface VersionsFilter {
   ecosystem: string;
   name: string;

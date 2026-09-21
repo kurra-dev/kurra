@@ -194,6 +194,27 @@ type UserListFilter struct {
 	Limit  int
 }
 
+// OrgMember is one distinct person (grouped by email) with a User row in
+// at least one of an organization's live tenants — see
+// Store.ListOrgMembers. Backs the web console's "add an existing org
+// member" picker: an org admin granting a new tenant's access to
+// someone they already recognize from another tenant, without needing
+// to know that person's email by heart.
+type OrgMember struct {
+	Email   string            `json:"email"`
+	Tenants []OrgMemberTenant `json:"tenants"`
+}
+
+// OrgMemberTenant is one (tenant, role) pair an OrgMember already holds.
+// Role is "" for a User row created but never assigned one — same
+// convention as tenantUserResponse/ListUsers.
+type OrgMemberTenant struct {
+	TenantID   string `json:"tenant_id"`
+	TenantName string `json:"tenant_name"`
+	UserID     string `json:"user_id"`
+	Role       Role   `json:"role,omitempty"`
+}
+
 // UserPage is one page of ListUsers's results.
 type UserPage struct {
 	Records    []User
@@ -266,6 +287,12 @@ type Store interface {
 	// results — the existing org/tenant switcher already covers moving
 	// between the rest (same reasoning as ListSwitchableTenants above).
 	ListTenantsForUserInOrg(ctx context.Context, userID, organizationID string, filter TenantListFilter) (TenantPage, error)
+	// ListOrgMembers returns every distinct person (by email) with a User
+	// row in any of organizationID's live tenants, grouped with every
+	// (tenant, role) pair they already hold there — see OrgMember's doc.
+	// Ordered by email, then tenant name. An org's total headcount is
+	// small enough this isn't paginated, same posture as ListInvites.
+	ListOrgMembers(ctx context.Context, organizationID string) ([]OrgMember, error)
 
 	CreateUser(ctx context.Context, tenantID, email string) (User, error)
 	// GetUser looks up a previously-created User by ID — used to validate
