@@ -11,6 +11,8 @@ import {
   useOrganization,
   useUpdateOrganization,
   useDeleteOrganization,
+  useOrgSettings,
+  usePutOrgSettings,
 } from "@/lib/queries/org";
 import { useOrgTenants } from "@/lib/queries/org-tenants";
 import { useUpstreams } from "@/lib/queries/upstreams";
@@ -18,6 +20,7 @@ import { PageHeader } from "@/components/page-header";
 import { TypeToConfirmDialog } from "@/components/type-to-confirm-dialog";
 import { EnterprisePanel } from "@/components/enterprise-panel";
 import { EntitlementsFeatureTable } from "@/components/entitlements-feature-table";
+import { OrgVulnerabilityFloorSection } from "@/components/org-vulnerability-floor-section";
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -70,6 +73,10 @@ export function Org() {
         >
           <SSOPanel orgID={me.organization.id} />
         </EnterprisePanel>
+      </div>
+
+      <div className="mt-4">
+        <VulnerabilityFloorPanel orgID={me.organization.id} />
       </div>
     </div>
   );
@@ -135,6 +142,44 @@ function EntitlementsPanel({ orgID }: { orgID: string }) {
         </>
       )}
     </Card>
+  );
+}
+
+// VulnerabilityFloorPanel is the org-wide half of "tune what the
+// thresholds are per tenant/org": a tenant with nothing set decides for
+// itself, same as today; setting a value here is a floor every tenant
+// gets pulled up to at minimum, not a flat pin (internal/tenancy.
+// EffectiveSettings' floorMergeSeverity — see its own doc) — a tenant
+// already stricter than the floor keeps its own choice. Same entitlement
+// gate as AdvisoryQuarantineSection (Tenant Settings' own tenant-facing
+// half of this same control), since both read/write the same
+// enterprise/advisoryquarantine settings keys, just at different scopes.
+function VulnerabilityFloorPanel({ orgID }: { orgID: string }) {
+  const entitlements = useEntitlements(orgID);
+  const orgSettings = useOrgSettings(orgID);
+  const putOrgSettings = usePutOrgSettings(orgID);
+
+  return (
+    <EnterprisePanel
+      title="Vulnerability enforcement"
+      description="Set a policy that applies across every tenant in this organization. A tenant with nothing set here decides for itself, same as today."
+      unlocked={entitlements.data?.advisory_quarantine}
+      loading={entitlements.isLoading || orgSettings.isLoading}
+      upsell="Upgrade to set an org-wide minimum vulnerability-enforcement policy."
+    >
+      <OrgVulnerabilityFloorSection
+        settings={orgSettings.data ?? {}}
+        onSave={(next) => {
+          putOrgSettings.mutate(next, {
+            onError: (err) =>
+              toast.error(
+                err instanceof APIError ? err.message : "Couldn't save settings.",
+              ),
+          });
+        }}
+        saving={putOrgSettings.isPending}
+      />
+    </EnterprisePanel>
   );
 }
 

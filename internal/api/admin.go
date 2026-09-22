@@ -1047,6 +1047,9 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 		if !validateUpstreamOverrideSettings(c, req.Settings) {
 			return
 		}
+		if !validateSeverityFloors(c, deps, tenantID, req.Settings) {
+			return
+		}
 		if err := deps.Tenancy.SetTenantSettings(c.Request.Context(), tenantID, req.Settings); err != nil {
 			WriteInternalError(c, err, "set tenant settings")
 			return

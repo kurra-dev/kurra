@@ -650,6 +650,75 @@ func TestPutTenantSettingsHandler_RejectsUnsafeNpmUpstreamURL(t *testing.T) {
 	}
 }
 
+// TestPutTenantSettingsHandler_RejectsBelowFloorSeverity is the API-side
+// counterpart to internal/tenancy's floorMergeSeverity tests: a value
+// EffectiveSettings would just silently pull back up to the floor on
+// every subsequent read/evaluation is rejected outright at write time
+// instead, so an API caller gets an explicit 422 rather than discovering
+// the no-op only by reading their own write back.
+func TestPutTenantSettingsHandler_RejectsBelowFloorSeverity(t *testing.T) {
+	cases := []struct {
+		name       string
+		settings   map[string]any
+		wantStatus int
+	}{
+		{"below the org's floor", map[string]any{tenancy.OSVBlockSeverityKey: "low"}, http.StatusUnprocessableEntity},
+		{"at the floor", map[string]any{tenancy.OSVBlockSeverityKey: "high"}, http.StatusNoContent},
+		{"above the floor", map[string]any{tenancy.OSVBlockSeverityKey: "critical"}, http.StatusNoContent},
+		{"a different floor key with no org floor set is untouched", map[string]any{tenancy.NpmAdvisoryBlockSeverityKey: "low"}, http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+				"t1": {ID: "t1", OrganizationID: "org1"},
+			}}
+			orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{
+				"org1": {ID: "org1", Settings: map[string]any{tenancy.OSVBlockSeverityKey: "high"}},
+			}}
+			deps := Deps{Tenancy: tenancyStore, Org: orgStore}
+
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/settings", adminJSONBody(settingsRequest{Settings: tc.settings}))
+			c.Request.Header.Set("Content-Type", "application/json")
+			c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+			c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
+
+			putTenantSettingsHandler(deps)(c)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+		})
+	}
+}
+
+// TestPutTenantSettingsHandler_SeverityFloorValidation_FailsOpenWithoutOrgDep
+// covers the deliberate fail-open path: an unresolvable org dependency
+// must never block an otherwise-valid settings write over an unrelated
+// lookup hiccup — same posture as IsDefaultNpmUpstream's own
+// settings-lookup error handling.
+func TestPutTenantSettingsHandler_SeverityFloorValidation_FailsOpenWithoutOrgDep(t *testing.T) {
+	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+		"t1": {ID: "t1", OrganizationID: "org1"},
+	}}
+	deps := Deps{Tenancy: tenancyStore} // deps.Org intentionally left nil
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	settings := map[string]any{tenancy.OSVBlockSeverityKey: "low"}
+	c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/settings", adminJSONBody(settingsRequest{Settings: settings}))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
+
+	putTenantSettingsHandler(deps)(c)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want %d (body: %s) — validation should fail open when deps.Org is unset", rec.Code, http.StatusNoContent, rec.Body.String())
+	}
+}
+
 func TestPutOrgSettingsHandler_RejectsUnsafeNpmUpstreamURL(t *testing.T) {
 	cases := []struct {
 		name       string

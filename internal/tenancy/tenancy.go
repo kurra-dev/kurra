@@ -6,6 +6,7 @@ package tenancy
 import (
 	"context"
 	"errors"
+	"maps"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/org"
@@ -420,11 +421,149 @@ func IsDefaultNpmUpstream(ctx context.Context, settings EffectiveSettingsResolve
 	return IsDefaultNpmUpstreamSettings(effective)
 }
 
+// NpmAdvisoryQuarantineSeverityKey/NpmAdvisoryBlockSeverityKey/
+// OSVQuarantineSeverityKey/OSVBlockSeverityKey are the four
+// enterprise/advisoryquarantine settings keys EffectiveSettings gives
+// floor, not flat-override, merge semantics — see severityFloorKeys and
+// floorMergeSeverity below. Defined here, not in enterprise/
+// advisoryquarantine, so this package's merge logic doesn't need to
+// import the enterprise submodule to know which keys to special-case;
+// enterprise/advisoryquarantine references these by name instead of
+// redefining the strings — same posture as NpmUpstreamSettingsKey above
+// (see internal/api/npm.go's own const referencing it).
+const (
+	NpmAdvisoryQuarantineSeverityKey = "npm_advisory_quarantine_severity"
+	NpmAdvisoryBlockSeverityKey      = "npm_advisory_block_severity"
+	OSVQuarantineSeverityKey         = "osv_quarantine_severity"
+	OSVBlockSeverityKey              = "osv_block_severity"
+)
+
+// severityFloorKeys is EffectiveSettings' exception list to "organization
+// always overrides" — see floorMergeSeverity's doc for what these four
+// keys get instead. Every other settings key (including the sibling
+// *_quarantine_enabled/*_block_first_pull/*_fail_closed keys — a
+// tenant's own opt-in choice, not an ordinal to compare) keeps the plain
+// override rule unchanged.
+var severityFloorKeys = map[string]bool{
+	NpmAdvisoryQuarantineSeverityKey: true,
+	NpmAdvisoryBlockSeverityKey:      true,
+	OSVQuarantineSeverityKey:         true,
+	OSVBlockSeverityKey:              true,
+}
+
+// severityRank orders the four severity strings these settings use, low
+// to high — the same "info" is deliberately absent (never a valid
+// quarantine/block threshold value — see enterprise/advisoryquarantine's
+// parseThresholdSeverity, which this mirrors) four-value vocabulary.
+var severityRank = map[string]int{
+	"low":      0,
+	"moderate": 1,
+	"high":     2,
+	"critical": 3,
+}
+
+// severityRankOf resolves v's severityRank, when v is a string
+// EffectiveSettings recognizes as a valid severity value — a wrong-typed
+// value (e.g. a tenant's stale bool from before this key meant anything)
+// reports ok=false, same "wrong-typed means absent" posture every other
+// settings accessor in this codebase already takes.
+func severityRankOf(v any) (rank int, ok bool) {
+	s, isString := v.(string)
+	if !isString {
+		return 0, false
+	}
+	rank, ok = severityRank[s]
+	return rank, ok
+}
+
+// floorMergeSeverity resolves one severityFloorKeys entry: org's value is
+// a floor on the severity vocabulary itself (low < moderate < high <
+// critical, per severityRank), not a flat pin every tenant gets forced
+// to. A tenant's threshold must sit at or above that position — low/
+// moderate under a "high" floor would trigger quarantine/block on less
+// severe findings than the organization wants, and get pulled up to the
+// floor. A tenant already at or above the floor (including one that
+// goes further towards "critical") keeps its own value untouched.
+// Defaults to the org's floor outright when the tenant has no validly-
+// ranked value of its own (unset, or a malformed string) to compare it
+// against. A malformed org value never wins a comparison it has no
+// business winning — it falls back to the tenant's own value instead,
+// the same fail-toward-the-tenant posture as an unset one, rather than
+// letting a config typo silently override a real tenant choice.
+func floorMergeSeverity(orgVal, tenantVal any) any {
+	orgRank, orgOK := severityRankOf(orgVal)
+	if !orgOK {
+		return tenantVal
+	}
+	tenantRank, tenantOK := severityRankOf(tenantVal)
+	if !tenantOK || tenantRank < orgRank {
+		return orgVal
+	}
+	return tenantVal
+}
+
+// SeverityFloorViolation names one severityFloorKeys entry a proposed
+// tenant settings write set below the organization's floor for that key
+// — see ValidateSeverityFloors.
+type SeverityFloorViolation struct {
+	Key   string
+	Floor string
+}
+
+// ValidateSeverityFloors checks the severityFloorKeys entries present in
+// proposedTenantSettings against orgSettings' floor for each (where the
+// organization has set one), returning one SeverityFloorViolation per
+// key whose value sits below its floor. Written for
+// putTenantSettingsHandler to reject such a write outright (422) rather
+// than silently persisting it: floorMergeSeverity would otherwise just
+// pull the value back up to the floor on every subsequent
+// EffectiveSettings read or advisoryquarantine evaluation anyway, making
+// the write a silent no-op from the caller's perspective — better to say
+// so upfront, the same way validateUpstreamOverrideSettings rejects an
+// unsafe npm_upstream_url outright instead of letting it through to fail
+// later. A malformed value on either side is not a violation — same
+// "wrong-typed means absent" posture as floorMergeSeverity itself: only
+// a validly-ranked tenant value genuinely below a validly-ranked org
+// floor counts.
+func ValidateSeverityFloors(proposedTenantSettings, orgSettings map[string]any) []SeverityFloorViolation {
+	var violations []SeverityFloorViolation
+	for _, key := range [...]string{
+		NpmAdvisoryQuarantineSeverityKey,
+		NpmAdvisoryBlockSeverityKey,
+		OSVQuarantineSeverityKey,
+		OSVBlockSeverityKey,
+	} {
+		tenantVal, present := proposedTenantSettings[key]
+		if !present {
+			continue
+		}
+		tenantRank, tenantOK := severityRankOf(tenantVal)
+		if !tenantOK {
+			continue
+		}
+		orgVal, hasFloor := orgSettings[key]
+		if !hasFloor {
+			continue
+		}
+		orgRank, orgOK := severityRankOf(orgVal)
+		if !orgOK {
+			continue
+		}
+		if tenantRank < orgRank {
+			violations = append(violations, SeverityFloorViolation{Key: key, Floor: orgVal.(string)})
+		}
+	}
+	return violations
+}
+
 // EffectiveSettings resolves tenantID's effective settings: the tenant's
 // own settings with the organization's value winning per key on
-// conflict — organizations can enforce policy across their tenants. No
-// specific setting keys are defined yet; this is just the storage +
-// override mechanism. See the architecture doc.
+// conflict — organizations can enforce policy across their tenants. The
+// four severityFloorKeys are the one exception: there, the organization
+// sets a minimum position on the severity vocabulary (low < moderate <
+// high < critical) that a tenant's threshold can't sit below, via
+// floorMergeSeverity — every other key keeps the plain override rule.
+// See the architecture doc.
 func EffectiveSettings(ctx context.Context, tenants Store, orgs org.Store, tenantID string) (map[string]any, error) {
 	tenant, err := tenants.GetTenant(ctx, tenantID)
 	if err != nil {
@@ -436,10 +575,12 @@ func EffectiveSettings(ctx context.Context, tenants Store, orgs org.Store, tenan
 	}
 
 	effective := make(map[string]any, len(tenant.Settings)+len(organization.Settings))
-	for k, v := range tenant.Settings {
-		effective[k] = v
-	}
+	maps.Copy(effective, tenant.Settings)
 	for k, v := range organization.Settings {
+		if severityFloorKeys[k] {
+			effective[k] = floorMergeSeverity(v, effective[k])
+			continue
+		}
 		effective[k] = v // organization always overrides
 	}
 	return effective, nil

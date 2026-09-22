@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { useOrgTenants, useUpdateOrgTenant, useDeleteOrgTenant } from "@/lib/queries/org-tenants";
 import { usePutTenantSettings } from "@/lib/queries/settings";
 import { useSwitchTenant } from "@/lib/queries/tenant";
+import { useEntitlements, useOrgSettings } from "@/lib/queries/org";
 import { APIError } from "@/lib/api";
 import { signOut } from "@/lib/auth";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,6 +17,11 @@ import { EmptyState } from "@/components/empty-state";
 import { EffectiveSettingsForm } from "@/components/effective-settings-form";
 import { OrgMemberPicker } from "@/components/org-member-picker";
 import { TypeToConfirmDialog } from "@/components/type-to-confirm-dialog";
+import { EnterprisePanel } from "@/components/enterprise-panel";
+import {
+  AdvisoryQuarantineSection,
+  ADVISORY_QUARANTINE_SETTINGS_KEYS,
+} from "@/components/advisory-quarantine-section";
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,6 +72,8 @@ export function TenantSettings({ tenantID }: { tenantID: string }) {
   const deleteTenant = useDeleteOrgTenant(me.organization.id);
   const putSettings = usePutTenantSettings(tenantID, me.organization.id);
   const switchTenant = useSwitchTenant();
+  const entitlements = useEntitlements(me.organization.id);
+  const orgSettings = useOrgSettings(me.organization.id);
 
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
@@ -198,6 +206,34 @@ export function TenantSettings({ tenantID }: { tenantID: string }) {
         />
       </Card>
 
+      <EnterprisePanel
+        title="Vulnerability enforcement"
+        description="Automatically quarantine or block a pull based on known vulnerabilities — npm's own advisory feed, and OSV.dev for Cargo, Go, Maven and NuGet. Each source is tuned independently."
+        unlocked={entitlements.data?.advisory_quarantine}
+        loading={entitlements.isLoading || orgSettings.isLoading}
+        upsell="Upgrade to automatically quarantine or block pulls with known vulnerabilities."
+      >
+        {!isOwn && (
+          <p className="mb-3 text-xs text-text-muted">
+            Read-only: switch into {tenant.name} to change these.
+          </p>
+        )}
+        <AdvisoryQuarantineSection
+          settings={settings}
+          orgSettings={orgSettings.data ?? {}}
+          onSave={(next) => {
+            putSettings.mutate(next, {
+              onError: (err) =>
+                toast.error(
+                  err instanceof APIError ? err.message : "Couldn't save settings.",
+                ),
+            });
+          }}
+          saving={putSettings.isPending}
+          disabled={!isOwn}
+        />
+      </EnterprisePanel>
+
       <Card>
         <CardTitle>Advanced settings</CardTitle>
         <CardDescription className="mb-3">
@@ -205,7 +241,7 @@ export function TenantSettings({ tenantID }: { tenantID: string }) {
         </CardDescription>
         <EffectiveSettingsForm
           settings={settings}
-          excludeKeys={["disabled_ecosystems"]}
+          excludeKeys={["disabled_ecosystems", ...ADVISORY_QUARANTINE_SETTINGS_KEYS]}
           onSave={(next) => {
             putSettings.mutate(next, {
               onSuccess: () => toast.success("Settings saved"),
