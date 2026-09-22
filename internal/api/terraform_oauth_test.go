@@ -413,3 +413,7 @@ func TestParseTerraformOAuthCode_RejectsExpired(t *testing.T) {
 		t.Fatal("expected expired code to be rejected")
 	}
 }
+
+func (f *fakeTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	return nil, nil
+}

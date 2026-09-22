@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/pagination"
@@ -224,6 +225,31 @@ func (s *Store) RevokeToken(ctx context.Context, tenantID, id string) error {
 		return tenancy.ErrNotFound
 	}
 	return nil
+}
+
+func (s *Store) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	if len(userIDs) == 0 {
+		return nil, nil
+	}
+	var rows []struct {
+		CreatedBy  string    `bun:"created_by"`
+		LastUsedAt time.Time `bun:"last_used_at"`
+	}
+	err := s.db.NewSelect().Model((*apiToken)(nil)).
+		ColumnExpr("created_by, MAX(last_used_at) AS last_used_at").
+		Where("tenant_id = ?", tenantID).
+		Where("created_by = ANY(?)", pgdialect.Array(userIDs)).
+		Where("last_used_at IS NOT NULL").
+		Group("created_by").
+		Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]time.Time, len(rows))
+	for _, r := range rows {
+		out[r.CreatedBy] = r.LastUsedAt
+	}
+	return out, nil
 }
 
 var _ auth.TokenStore = (*Store)(nil)

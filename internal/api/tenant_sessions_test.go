@@ -425,3 +425,7 @@ func TestListMyTenantsInOrgHandler(t *testing.T) {
 		}
 	})
 }
+
+func (f *fakeSwitchSessionStore) LastSeenForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	return nil, nil
+}

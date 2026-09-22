@@ -102,7 +102,7 @@ describe("PackageBrowser", () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText("Search for a package above to get started."),
+          screen.getByText("Search for a package above, or browse by ecosystem below."),
         ).toBeInTheDocument();
       });
       // Only UnselectedPane's own onboarding-gate probes ran — the
@@ -141,10 +141,44 @@ describe("PackageBrowser", () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText("Search for a package above to get started."),
+          screen.getByText("Search for a package above, or browse by ecosystem below."),
         ).toBeInTheDocument();
       });
       expect(screen.queryByText("Nothing to search yet")).not.toBeInTheDocument();
+    });
+
+    it("clicking an ecosystem pill alone, with no query typed anywhere, starts a search and shows the results list", async () => {
+      const fetchMock = stubFetch({
+        packages: {
+          data: [
+            {
+              ecosystem: "npm",
+              name: "left-pad",
+              version_count: 12,
+              last_accessed_at: "2026-09-02T00:00:00Z",
+              download_count: 30,
+            },
+          ],
+          meta: { has_more: false },
+        },
+      });
+
+      renderWithProviders(<PackageBrowser />);
+      await waitFor(() =>
+        expect(
+          screen.getByText("Search for a package above, or browse by ecosystem below."),
+        ).toBeInTheDocument(),
+      );
+      expect(artifactsCallCount(fetchMock)).toBe(0);
+
+      fireEvent.click(screen.getByRole("button", { name: "npm" }));
+
+      await waitFor(() => expect(screen.getByText("left-pad")).toBeInTheDocument());
+      expect(artifactsCallCount(fetchMock)).toBe(1);
+      const lastCall = fetchMock.mock.calls
+        .filter(([url]) => String(url).includes("/artifacts"))
+        .at(-1)?.[0] as string;
+      expect(lastCall).toContain("ecosystem=npm");
     });
   });
 
@@ -256,7 +290,7 @@ describe("PackageBrowser", () => {
         expect(screen.getByText("Detail: npm/left-pad")).toBeInTheDocument();
       });
       expect(
-        screen.queryByText("Search for a package above to get started."),
+        screen.queryByText("Search for a package above, or browse by ecosystem below."),
       ).not.toBeInTheDocument();
     });
 

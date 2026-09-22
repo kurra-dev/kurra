@@ -127,6 +127,17 @@ type TokenStore interface {
 	// (internal/api's listTokensHandler). Plaintext is always empty; only
 	// the hash is ever stored.
 	ListTokens(ctx context.Context, tenantID string, filter TokenListFilter) (TokenPage, error)
+
+	// LastUsedForUsers answers "when did a token attributed to each of
+	// userIDs last actually authenticate something," scoped to tenantID —
+	// the token half of the web console's Access → Users "Last active"
+	// column (session.Store.LastSeenForUsers is the other). Considers
+	// every token ever attributed to a user, revoked or not, and takes
+	// the most recent LastUsedAt among them — a revoked token's past
+	// activity is still real activity. A userID with no used token at all
+	// (never created one, or created one but never used it) is simply
+	// absent from the returned map, never a zero time.Time.
+	LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error)
 }
 
 // GenerateToken returns a new random plaintext token and its storage hash.

@@ -46,6 +46,10 @@ func (s *fakeStore) RevokeAllForUserExcept(ctx context.Context, userID, exceptID
 	return nil
 }
 
+func (s *fakeStore) LastSeenForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	return nil, nil
+}
+
 func TestNewInstrumentedStore_PassThrough(t *testing.T) {
 	tp := sdktrace.NewTracerProvider()
 	defer func() { _ = tp.Shutdown(context.Background()) }()

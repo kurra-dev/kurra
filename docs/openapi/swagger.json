@@ -9744,6 +9744,9 @@
                 "id": {
                     "type": "string"
                 },
+                "last_active_at": {
+                    "type": "string"
+                },
                 "role": {
                     "type": "string"
                 },

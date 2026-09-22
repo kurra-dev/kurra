@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -38,6 +39,10 @@ func (s *fakeTokenStore) RevokeToken(ctx context.Context, tenantID, id string) e
 
 func (s *fakeTokenStore) ListTokens(ctx context.Context, tenantID string, filter TokenListFilter) (TokenPage, error) {
 	return TokenPage{Records: []Token{{TenantID: tenantID}}}, nil
+}
+
+func (s *fakeTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	return nil, nil
 }
 
 func TestNewInstrumentedTokenStore_PassThrough(t *testing.T) {

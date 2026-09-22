@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -211,6 +212,30 @@ func (s *Store) RevokeAllForUserExcept(ctx context.Context, userID, exceptID str
 	}
 	_, err := q.Exec(ctx)
 	return err
+}
+
+func (s *Store) LastSeenForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	if len(userIDs) == 0 {
+		return nil, nil
+	}
+	var rows []struct {
+		UserID     string    `bun:"user_id"`
+		LastSeenAt time.Time `bun:"last_seen_at"`
+	}
+	err := s.db.NewSelect().Model((*dbSession)(nil)).
+		ColumnExpr("user_id, MAX(last_seen_at) AS last_seen_at").
+		Where("tenant_id = ?", tenantID).
+		Where("user_id = ANY(?)", pgdialect.Array(userIDs)).
+		Group("user_id").
+		Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]time.Time, len(rows))
+	for _, r := range rows {
+		out[r.UserID] = r.LastSeenAt
+	}
+	return out, nil
 }
 
 var _ session.Store = (*Store)(nil)

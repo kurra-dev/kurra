@@ -2,10 +2,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { api } from "../api";
 
-// Neither query retries — a 404 here almost always means this
-// deployment simply isn't built with -tags saas (no Stripe integration
-// at all), not a transient failure worth three retries before the
-// screen can render its "not available" state. See billing.tsx.
+// Neither query retries: both succeed with a 200 either way (real data,
+// or NotAvailable on a deployment not built with -tags saas), so there's
+// never a transient failure worth retrying before the screen can render.
+// See billing.tsx.
 
 export const billingPlansKey = (orgID: string) =>
   ["billing", "plans", orgID] as const;

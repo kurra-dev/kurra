@@ -32,6 +32,7 @@ import type {
   ListArtifactsMeta,
   Me,
   MySession,
+  NotAvailable,
   OCIImageHistoryEntry,
   OCIImageTag,
   OCIManifestEntry,
@@ -861,17 +862,20 @@ export const api = {
         `/api/v1/organizations/${orgID}/entitlements`,
       ),
 
-    // enterprise/saas — 404s outright on a deployment not built with
-    // -tags saas (kurra's own self-hosted OSS/enterprise builds never
-    // have Stripe wired at all), same "feature absent, not merely
-    // locked" posture as api.APIError already models elsewhere.
+    // enterprise/saas — a deployment not built with -tags saas (kurra's
+    // own self-hosted OSS/enterprise builds never have Stripe wired at
+    // all) reports NotAvailable here, same 200 "feature absent, not
+    // merely locked" convention as artifactDownload/sbomDownload/etc.
+    // rather than a raw 404 the browser's own console/network tab would
+    // flag as a real error — see internal/api's
+    // RegisterBillingNotAvailable. billing.tsx does the narrowing.
     billingPlans: (orgID: string) =>
-      request<{ data: Plan[] }>(
+      request<{ data: Plan[] } | NotAvailable>(
         "GET",
         `/api/v1/organizations/${orgID}/billing/plans`,
-      ).then(unwrap),
+      ),
     billingSubscription: (orgID: string) =>
-      request<Subscription>(
+      request<Subscription | NotAvailable>(
         "GET",
         `/api/v1/organizations/${orgID}/billing/subscription`,
       ),

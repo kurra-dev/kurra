@@ -110,6 +110,19 @@ type Store interface {
 	// current session (auth.Principal.SessionID). An empty exceptID
 	// behaves exactly like RevokeAllForUser.
 	RevokeAllForUserExcept(ctx context.Context, userID, exceptID string) error
+
+	// LastSeenForUsers answers "when did each of userIDs last actually do
+	// something," scoped to tenantID — backs the web console's Access →
+	// Users "Last active" column. This is Verify's own best-effort
+	// last-seen bump (see its doc), read back in bulk rather than one
+	// ListSessionsForUser call per row. Deliberately reflects *any*
+	// session's activity, live or since revoked/expired — a session
+	// ending doesn't erase the fact that its owner was once active — so
+	// this is not filtered the way ListSessionsForUser is. A userID with
+	// no session at all for tenantID is simply absent from the returned
+	// map, never a zero time.Time; callers render that as "never," not
+	// as the Unix epoch.
+	LastSeenForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error)
 }
 
 // GenerateSessionID returns a new random plaintext session id and its

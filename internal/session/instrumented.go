@@ -128,3 +128,15 @@ func (s *instrumentedStore) RevokeAllForUserExcept(ctx context.Context, userID, 
 	}
 	return err
 }
+
+func (s *instrumentedStore) LastSeenForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	ctx, span := s.tracer.Start(ctx, "session.last_seen_for_users", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
+	defer span.End()
+
+	out, err := s.next.LastSeenForUsers(ctx, tenantID, userIDs)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return out, err
+}

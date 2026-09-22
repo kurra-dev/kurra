@@ -164,3 +164,117 @@ func TestListTokens_Pagination(t *testing.T) {
 func uniqueSlug(prefix string) string {
 	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }
+
+// TestLastUsedForUsers covers: a used token attributed to a user comes
+// back with a recent time; a token that was created but never verified
+// is not enough on its own (LastUsedAt stays nil); a revoked token's
+// past use still counts; and the lookup is scoped to tenantID.
+func TestLastUsedForUsers(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	rbacStore := rbacpg.New(database)
+	orgStore := orgpg.New(database)
+	tenancyStore := tenancypg.New(database, rbacStore)
+	tokenStore := authpg.New(database, rbacStore)
+
+	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Acme", uniqueSlug("tenant"))
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	otherTenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Other", uniqueSlug("other-tenant"))
+	if err != nil {
+		t.Fatalf("CreateTenant (other): %v", err)
+	}
+
+	usedUser, err := tenancyStore.CreateUser(ctx, tenant.ID, uniqueSlug("used")+"@example.com")
+	if err != nil {
+		t.Fatalf("CreateUser (used): %v", err)
+	}
+	unusedUser, err := tenancyStore.CreateUser(ctx, tenant.ID, uniqueSlug("unused")+"@example.com")
+	if err != nil {
+		t.Fatalf("CreateUser (unused): %v", err)
+	}
+	revokedUser, err := tenancyStore.CreateUser(ctx, tenant.ID, uniqueSlug("revoked")+"@example.com")
+	if err != nil {
+		t.Fatalf("CreateUser (revoked): %v", err)
+	}
+	crossTenantUser, err := tenancyStore.CreateUser(ctx, otherTenant.ID, uniqueSlug("cross")+"@example.com")
+	if err != nil {
+		t.Fatalf("CreateUser (cross-tenant): %v", err)
+	}
+
+	usedToken, err := tokenStore.CreateToken(ctx, tenant.ID, "used", tenancy.RoleAdmin, usedUser.ID)
+	if err != nil {
+		t.Fatalf("CreateToken (used): %v", err)
+	}
+	if _, err := tokenStore.VerifyToken(ctx, usedToken.Plaintext); err != nil {
+		t.Fatalf("VerifyToken (used): %v", err)
+	}
+
+	if _, err := tokenStore.CreateToken(ctx, tenant.ID, "unused", tenancy.RoleAdmin, unusedUser.ID); err != nil {
+		t.Fatalf("CreateToken (unused): %v", err)
+	}
+
+	revokedToken, err := tokenStore.CreateToken(ctx, tenant.ID, "revoked", tenancy.RoleAdmin, revokedUser.ID)
+	if err != nil {
+		t.Fatalf("CreateToken (revoked): %v", err)
+	}
+	if _, err := tokenStore.VerifyToken(ctx, revokedToken.Plaintext); err != nil {
+		t.Fatalf("VerifyToken (revoked): %v", err)
+	}
+	if err := tokenStore.RevokeToken(ctx, tenant.ID, revokedToken.ID); err != nil {
+		t.Fatalf("RevokeToken: %v", err)
+	}
+
+	crossToken, err := tokenStore.CreateToken(ctx, otherTenant.ID, "cross", tenancy.RoleAdmin, crossTenantUser.ID)
+	if err != nil {
+		t.Fatalf("CreateToken (cross-tenant): %v", err)
+	}
+	if _, err := tokenStore.VerifyToken(ctx, crossToken.Plaintext); err != nil {
+		t.Fatalf("VerifyToken (cross-tenant): %v", err)
+	}
+
+	before := time.Now().Add(-time.Minute)
+	got, err := tokenStore.LastUsedForUsers(ctx, tenant.ID, []string{usedUser.ID, unusedUser.ID, revokedUser.ID})
+	if err != nil {
+		t.Fatalf("LastUsedForUsers: %v", err)
+	}
+
+	if used, ok := got[usedUser.ID]; !ok || used.Before(before) {
+		t.Errorf("used user: got %v, ok=%v; want a recent time", used, ok)
+	}
+	if used, ok := got[unusedUser.ID]; ok {
+		t.Errorf("unused user: got %v, want absent (token created but never verified)", used)
+	}
+	if used, ok := got[revokedUser.ID]; !ok || used.Before(before) {
+		t.Errorf("revoked user: got %v, ok=%v; want a recent time (revocation doesn't erase past use)", used, ok)
+	}
+	if _, ok := got[crossTenantUser.ID]; ok {
+		t.Errorf("cross-tenant user wasn't even in the request, but somehow came back")
+	}
+
+	gotWrongTenant, err := tokenStore.LastUsedForUsers(ctx, tenant.ID, []string{crossTenantUser.ID})
+	if err != nil {
+		t.Fatalf("LastUsedForUsers (wrong tenant): %v", err)
+	}
+	if _, ok := gotWrongTenant[crossTenantUser.ID]; ok {
+		t.Errorf("cross-tenant user: want absent when queried under a tenant they have no token in")
+	}
+}

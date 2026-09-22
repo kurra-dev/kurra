@@ -19,7 +19,7 @@ import { initialsFromEmail } from "@/lib/initials";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
-import { LocalDate } from "@/components/local-time";
+import { LocalDate, RelativeTime } from "@/components/local-time";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -241,6 +241,7 @@ export function Users() {
                 <TableHead>User</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Added</TableHead>
+                <TableHead>Last active</TableHead>
                 <TableHead>
                   <span className="sr-only">Actions</span>
                 </TableHead>
@@ -288,6 +289,13 @@ export function Users() {
                     </TableCell>
                     <TableCell className="text-text-muted">
                       <LocalDate iso={u.created_at} />
+                    </TableCell>
+                    <TableCell className="text-text-muted">
+                      {u.last_active_at ? (
+                        <RelativeTime iso={u.last_active_at} />
+                      ) : (
+                        "Never"
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-2">

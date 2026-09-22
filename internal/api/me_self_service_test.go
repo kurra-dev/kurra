@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"time"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -288,4 +289,8 @@ func TestRevokeMyOtherSessionsHandler(t *testing.T) {
 	if _, ok := sessions.sessions["other"]; !ok {
 		t.Fatal("expected another user's session to be untouched")
 	}
+}
+
+func (f *fakeMyTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	return nil, nil
 }

@@ -827,6 +827,121 @@ func TestListTenantUsersHandler(t *testing.T) {
 			t.Fatalf("got %d users, want 2 (only t1's): %+v", len(body.Data), body.Data)
 		}
 	})
+
+	t.Run("LastActiveAt is the later of session and token activity, nil for neither", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u-session-only": {ID: "u-session-only", TenantID: "t1", Email: "session-only@example.com"},
+			"u-token-only":   {ID: "u-token-only", TenantID: "t1", Email: "token-only@example.com"},
+			"u-both":         {ID: "u-both", TenantID: "t1", Email: "both@example.com"},
+			"u-neither":      {ID: "u-neither", TenantID: "t1", Email: "neither@example.com"},
+		}}
+		older := time.Now().Add(-time.Hour)
+		newer := time.Now().Add(-time.Minute)
+		deps := Deps{
+			Tenancy: tenancyStore,
+			RBAC:    rbactest.NewStore(),
+			Sessions: &fakeLastActiveSessionStore{lastSeen: map[string]time.Time{
+				"u-session-only": newer,
+				"u-both":         older, // token's own newer time should win
+			}},
+			Tokens: &fakeLastActiveTokenStore{lastUsed: map[string]time.Time{
+				"u-token-only": newer,
+				"u-both":       newer,
+			}},
+		}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/users", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		listTenantUsersHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Data []tenantUserResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		byID := make(map[string]tenantUserResponse, len(body.Data))
+		for _, u := range body.Data {
+			byID[u.ID] = u
+		}
+
+		if got := byID["u-session-only"].LastActiveAt; got == nil || !got.Equal(newer) {
+			t.Errorf("u-session-only: LastActiveAt = %v, want %v", got, newer)
+		}
+		if got := byID["u-token-only"].LastActiveAt; got == nil || !got.Equal(newer) {
+			t.Errorf("u-token-only: LastActiveAt = %v, want %v", got, newer)
+		}
+		if got := byID["u-both"].LastActiveAt; got == nil || !got.Equal(newer) {
+			t.Errorf("u-both: LastActiveAt = %v, want the later (token's) time %v", got, newer)
+		}
+		if got := byID["u-neither"].LastActiveAt; got != nil {
+			t.Errorf("u-neither: LastActiveAt = %v, want nil", got)
+		}
+	})
+
+	t.Run("degrades to token activity alone when Sessions is nil (no session.Store wired)", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
+		}}
+		used := time.Now().Add(-time.Minute)
+		deps := Deps{
+			Tenancy: tenancyStore,
+			RBAC:    rbactest.NewStore(),
+			Tokens:  &fakeLastActiveTokenStore{lastUsed: map[string]time.Time{"u1": used}},
+		}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/users", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+
+		listTenantUsersHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Data []tenantUserResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if len(body.Data) != 1 || body.Data[0].LastActiveAt == nil || !body.Data[0].LastActiveAt.Equal(used) {
+			t.Fatalf("got %+v, want one user with LastActiveAt = %v", body.Data, used)
+		}
+	})
+}
+
+// fakeLastActiveSessionStore answers LastSeenForUsers from a fixed map,
+// ignoring tenantID — TestListTenantUsersHandler's own concern is the
+// handler's later-of merge logic, not tenant scoping (session/postgres
+// and enterprise/session/valkey's own tests cover that).
+type fakeLastActiveSessionStore struct {
+	session.Store
+	lastSeen map[string]time.Time
+}
+
+func (f *fakeLastActiveSessionStore) LastSeenForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	return f.lastSeen, nil
+}
+
+// fakeLastActiveTokenStore is fakeLastActiveSessionStore's TokenStore
+// twin.
+type fakeLastActiveTokenStore struct {
+	auth.TokenStore
+	lastUsed map[string]time.Time
+}
+
+func (f *fakeLastActiveTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	return f.lastUsed, nil
 }
 
 func TestPutTenantUserRoleHandler(t *testing.T) {
@@ -1132,4 +1247,16 @@ func TestGetEntitlementsHandler(t *testing.T) {
 			t.Fatalf("got %+v, want every other feature still false", got)
 		}
 	})
+}
+
+func (f *fakeAdminTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	return nil, nil
+}
+
+func (f *fakeListTokensStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	return nil, nil
+}
+
+func (f *fakeAdminSessionStore) LastSeenForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	return nil, nil
 }

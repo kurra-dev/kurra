@@ -80,3 +80,137 @@ func TestVerify_TenantSoftDeleted(t *testing.T) {
 func uniqueSlug(prefix string) string {
 	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }
+
+// TestLastSeenForUsers covers: a user with a live session comes back
+// with a recent time; a user who never had one is simply absent from
+// the map (not a zero time.Time); a since-revoked session's activity
+// still counts (last-active means "ever," not "currently logged in");
+// and the lookup is scoped to tenantID, not global across tenants.
+func TestLastSeenForUsers(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	rbacStore := rbacpg.New(database)
+	orgStore := orgpg.New(database)
+	tenancyStore := tenancypg.New(database, rbacStore)
+	sessionStore := sessionpg.New(database)
+
+	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Acme", uniqueSlug("tenant"))
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	otherTenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Other", uniqueSlug("other-tenant"))
+	if err != nil {
+		t.Fatalf("CreateTenant (other): %v", err)
+	}
+
+	active, err := tenancyStore.CreateUser(ctx, tenant.ID, uniqueSlug("active")+"@example.com")
+	if err != nil {
+		t.Fatalf("CreateUser (active): %v", err)
+	}
+	if _, err := tenancyStore.AddMembership(ctx, active.ID, tenant.ID, tenancy.RoleAdmin); err != nil {
+		t.Fatalf("AddMembership (active): %v", err)
+	}
+	revoked, err := tenancyStore.CreateUser(ctx, tenant.ID, uniqueSlug("revoked")+"@example.com")
+	if err != nil {
+		t.Fatalf("CreateUser (revoked): %v", err)
+	}
+	if _, err := tenancyStore.AddMembership(ctx, revoked.ID, tenant.ID, tenancy.RoleAdmin); err != nil {
+		t.Fatalf("AddMembership (revoked): %v", err)
+	}
+	never, err := tenancyStore.CreateUser(ctx, tenant.ID, uniqueSlug("never")+"@example.com")
+	if err != nil {
+		t.Fatalf("CreateUser (never): %v", err)
+	}
+	// A session in a *different* tenant for the same active user — must
+	// not leak into otherTenant's own lookup below.
+	crossTenantUser, err := tenancyStore.CreateUser(ctx, otherTenant.ID, uniqueSlug("cross")+"@example.com")
+	if err != nil {
+		t.Fatalf("CreateUser (cross-tenant): %v", err)
+	}
+	if _, err := tenancyStore.AddMembership(ctx, crossTenantUser.ID, otherTenant.ID, tenancy.RoleAdmin); err != nil {
+		t.Fatalf("AddMembership (cross-tenant): %v", err)
+	}
+
+	activePlaintext, _, err := sessionStore.Create(ctx, active.ID, tenant.ID, "ua", "127.0.0.1", time.Hour, time.Hour)
+	if err != nil {
+		t.Fatalf("Create (active): %v", err)
+	}
+	if _, err := sessionStore.Verify(ctx, activePlaintext); err != nil {
+		t.Fatalf("Verify (active): %v", err)
+	}
+
+	revokedPlaintext, _, err := sessionStore.Create(ctx, revoked.ID, tenant.ID, "ua", "127.0.0.1", time.Hour, time.Hour)
+	if err != nil {
+		t.Fatalf("Create (revoked): %v", err)
+	}
+	if _, err := sessionStore.Verify(ctx, revokedPlaintext); err != nil {
+		t.Fatalf("Verify (revoked): %v", err)
+	}
+	if err := sessionStore.Revoke(ctx, revokedPlaintext); err != nil {
+		t.Fatalf("Revoke: %v", err)
+	}
+
+	crossPlaintext, _, err := sessionStore.Create(ctx, crossTenantUser.ID, otherTenant.ID, "ua", "127.0.0.1", time.Hour, time.Hour)
+	if err != nil {
+		t.Fatalf("Create (cross-tenant): %v", err)
+	}
+	if _, err := sessionStore.Verify(ctx, crossPlaintext); err != nil {
+		t.Fatalf("Verify (cross-tenant): %v", err)
+	}
+
+	before := time.Now().Add(-time.Minute)
+	got, err := sessionStore.LastSeenForUsers(ctx, tenant.ID, []string{active.ID, revoked.ID, never.ID})
+	if err != nil {
+		t.Fatalf("LastSeenForUsers: %v", err)
+	}
+
+	if seen, ok := got[active.ID]; !ok || seen.Before(before) {
+		t.Errorf("active user: got %v, ok=%v; want a recent time", seen, ok)
+	}
+	if seen, ok := got[revoked.ID]; !ok || seen.Before(before) {
+		t.Errorf("revoked user: got %v, ok=%v; want a recent time (revocation doesn't erase past activity)", seen, ok)
+	}
+	if seen, ok := got[never.ID]; ok {
+		t.Errorf("never-seen user: got %v, want absent from the map entirely", seen)
+	}
+	if _, ok := got[crossTenantUser.ID]; ok {
+		t.Errorf("cross-tenant user wasn't even in the request, but somehow came back")
+	}
+
+	// otherTenant's own lookup for the same crossTenantUser.ID must see
+	// their activity there — this isn't a global, unscoped index.
+	gotOther, err := sessionStore.LastSeenForUsers(ctx, otherTenant.ID, []string{crossTenantUser.ID})
+	if err != nil {
+		t.Fatalf("LastSeenForUsers (other tenant): %v", err)
+	}
+	if _, ok := gotOther[crossTenantUser.ID]; !ok {
+		t.Errorf("cross-tenant user: want present when queried under their own tenant")
+	}
+
+	// The same user id queried under `tenant` (where they hold no
+	// session at all) must not pick up their otherTenant activity.
+	gotWrongTenant, err := sessionStore.LastSeenForUsers(ctx, tenant.ID, []string{crossTenantUser.ID})
+	if err != nil {
+		t.Fatalf("LastSeenForUsers (wrong tenant): %v", err)
+	}
+	if _, ok := gotWrongTenant[crossTenantUser.ID]; ok {
+		t.Errorf("cross-tenant user: want absent when queried under a tenant they have no session in")
+	}
+}

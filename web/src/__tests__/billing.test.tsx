@@ -36,24 +36,32 @@ describe("Billing", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows an honest not-available banner on a deployment with no billing route at all (self-hosted)", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(() =>
-        Promise.resolve(
-          jsonResponse({ error: { code: "not_found", message: "not found" } }, 404),
-        ),
+  it("shows an honest not-available banner, not a raw error, on a deployment with no hosted billing (self-hosted)", async () => {
+    // Both endpoints 200 with NotAvailable rather than 404ing — see
+    // internal/api's RegisterBillingNotAvailable and api.ts's own doc:
+    // a self-hosted build not knowing what plan it's "on" isn't an
+    // error, it's a fact about the deployment.
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        jsonResponse({
+          status: "not_available",
+          reason: "This deployment isn't running kurra's hosted billing.",
+        }),
       ),
     );
+    vi.stubGlobal("fetch", fetchMock);
 
     renderWithProviders(<Billing />);
 
     await waitFor(() => {
       expect(
-        screen.getByText(/This deployment isn't running kurra's hosted billing/),
+        screen.getByText("This deployment isn't running kurra's hosted billing."),
       ).toBeInTheDocument();
     });
     expect(screen.queryByText("Free")).not.toBeInTheDocument();
+    // Neither query retried a non-error 200 — confirms this isn't just
+    // eventually succeeding after exhausting retries against a real 404.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("highlights Free as current when the org has no real subscription row", async () => {

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -255,6 +256,15 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 // via POST .../users but never given a role — see
 // putTenantUserRoleHandler) comes back with an empty Role, not an error.
 //
+// LastActiveAt is the later of session.Store.LastSeenForUsers (browser
+// activity) and auth.TokenStore.LastUsedForUsers (API-token activity),
+// batched once per page rather than per row for the same "N is small"
+// reason Role's per-user GetMembership already accepts. nil for a user
+// who's never done either — deps.Sessions is itself optional (nil until
+// cmd/kurra wires a session.Store up, see Deps.Sessions' doc), in which
+// case this degrades to token activity alone rather than failing the
+// whole list.
+//
 // @Summary		List tenant users
 // @Description	Requires RoleReadOnly on tenant_id. role is empty for a user created but
 // @Description	not yet assigned a role. See PUT .../users/{user_id}/role.
@@ -287,6 +297,26 @@ func listTenantUsersHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		userIDs := make([]string, len(page.Records))
+		for i, u := range page.Records {
+			userIDs[i] = u.ID
+		}
+		var lastSeen, lastUsed map[string]time.Time
+		if deps.Sessions != nil {
+			lastSeen, err = deps.Sessions.LastSeenForUsers(ctx, tenantID, userIDs)
+			if err != nil {
+				WriteInternalError(c, err, "last-seen lookup")
+				return
+			}
+		}
+		if deps.Tokens != nil {
+			lastUsed, err = deps.Tokens.LastUsedForUsers(ctx, tenantID, userIDs)
+			if err != nil {
+				WriteInternalError(c, err, "last-used lookup")
+				return
+			}
+		}
+
 		out := make([]tenantUserResponse, len(page.Records))
 		for i, u := range page.Records {
 			resp := tenantUserResponse{User: u}
@@ -297,6 +327,7 @@ func listTenantUsersHandler(deps Deps) gin.HandlerFunc {
 				WriteInternalError(c, err, "membership lookup")
 				return
 			}
+			resp.LastActiveAt = laterOf(lastSeen[u.ID], lastUsed[u.ID])
 			out[i] = resp
 		}
 		c.JSON(http.StatusOK, gin.H{
@@ -306,11 +337,27 @@ func listTenantUsersHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// laterOf returns whichever of a/b is later, as a pointer — nil if both
+// are the zero time.Time, i.e. neither map had an entry for this user
+// (LastSeenForUsers/LastUsedForUsers's own "absent, not zero" contract).
+func laterOf(a, b time.Time) *time.Time {
+	switch {
+	case a.IsZero() && b.IsZero():
+		return nil
+	case a.After(b):
+		return &a
+	default:
+		return &b
+	}
+}
+
 // tenantUserResponse embeds tenancy.User plus the role resolved from
-// their membership (empty if none — see listTenantUsersHandler's doc).
+// their membership (empty if none) and their last activity, if any
+// (nil if never — see listTenantUsersHandler's doc for both).
 type tenantUserResponse struct {
 	tenancy.User
-	Role string `json:"role"`
+	Role         string     `json:"role"`
+	LastActiveAt *time.Time `json:"last_active_at,omitempty"`
 }
 
 type putTenantUserRoleRequest struct {

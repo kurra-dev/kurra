@@ -15,8 +15,12 @@ import (
 // saas-tagged twin of this file.
 func registerSaaSMigrations() {}
 
-// newSaaSBillingExtension is a no-op outside the saas build — see the
-// saas-tagged twin of this file.
+// newSaaSBillingExtension registers api.RegisterBillingNotAvailable
+// instead of the real billing routes outside the saas build — see the
+// saas-tagged twin of this file, and RegisterBillingNotAvailable's own
+// doc for why this isn't just a no-op the way registerSaaSMigrations is.
 func newSaaSBillingExtension(database *bun.DB, entitlementChecker entitlement.Checker, auditLogger *audit.Logger) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-	return nil
+	return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+		api.RegisterBillingNotAvailable(admin, deps)
+	}
 }

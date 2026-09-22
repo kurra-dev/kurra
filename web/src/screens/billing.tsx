@@ -2,14 +2,13 @@ import { Check, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
-import { APIError } from "@/lib/api";
 import {
   useBillingPlans,
   useBillingSubscription,
   useCreateCheckout,
 } from "@/lib/queries/billing";
 import { FEATURE_CATALOG } from "@/lib/entitlements";
-import type { Plan } from "@/lib/types";
+import type { NotAvailable, Plan } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { NotAvailableBanner } from "@/components/not-available-banner";
 import { Button } from "@/components/ui/button";
@@ -34,15 +33,33 @@ function featureLabel(feature: string): string {
   return known?.label ?? feature;
 }
 
+function isNotAvailable(x: unknown): x is NotAvailable {
+  return (
+    !!x &&
+    typeof x === "object" &&
+    "status" in x &&
+    x.status === "not_available"
+  );
+}
+
 export function Billing() {
   const { me } = useAuth();
   const plans = useBillingPlans(me.organization.id);
   const subscription = useBillingSubscription(me.organization.id);
   const checkout = useCreateCheckout(me.organization.id);
 
-  const notAvailable =
-    (plans.error instanceof APIError && plans.error.status === 404) ||
-    (subscription.error instanceof APIError && subscription.error.status === 404);
+  // A deployment not built with hosted billing reports NotAvailable from
+  // both endpoints (same deployment, same answer either way) rather than
+  // 404ing — see api.ts's own doc. Checking just one is enough; either
+  // could in principle answer first.
+  const notAvailableReason = isNotAvailable(plans.data)
+    ? plans.data.reason
+    : isNotAvailable(subscription.data)
+      ? subscription.data.reason
+      : undefined;
+  const planList = plans.data && !isNotAvailable(plans.data) ? plans.data.data : undefined;
+  const currentSubscription =
+    subscription.data && !isNotAvailable(subscription.data) ? subscription.data : undefined;
 
   function handleCheckout(priceID: string) {
     checkout.mutate(priceID, {
@@ -61,11 +78,9 @@ export function Billing() {
         subtitle="Reached from every &ldquo;View plans&rdquo; link across the console."
       />
 
-      {notAvailable && (
-        <NotAvailableBanner reason="This deployment isn't running kurra's hosted billing: self-hosted builds (OSS or licensed enterprise) have no Stripe integration to purchase a plan through. Contact your kurra representative to change your license instead." />
-      )}
+      {notAvailableReason && <NotAvailableBanner reason={notAvailableReason} />}
 
-      {!notAvailable && (plans.isLoading || subscription.isLoading) && (
+      {!notAvailableReason && (plans.isLoading || subscription.isLoading) && (
         <div className="grid gap-4 sm:grid-cols-3">
           <Skeleton className="h-80 w-full" />
           <Skeleton className="h-80 w-full" />
@@ -73,14 +88,14 @@ export function Billing() {
         </div>
       )}
 
-      {!notAvailable && plans.data && subscription.data && (
+      {!notAvailableReason && planList && currentSubscription && (
         <div className="grid gap-4 sm:grid-cols-3">
-          <FreeCard isCurrent={subscription.data.plan_id === ""} />
-          {plans.data.map((plan) => (
+          <FreeCard isCurrent={currentSubscription.plan_id === ""} />
+          {planList.map((plan) => (
             <PlanCard
               key={plan.price_id}
               plan={plan}
-              isCurrent={plan.plan_id === subscription.data.plan_id}
+              isCurrent={plan.plan_id === currentSubscription.plan_id}
               onCheckout={() => handleCheckout(plan.price_id)}
               checkingOut={checkout.isPending}
             />

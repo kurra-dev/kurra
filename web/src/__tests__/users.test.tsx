@@ -66,6 +66,34 @@ describe("Users", () => {
     });
   });
 
+  it("shows a relative time for a user with recent activity, and 'Never' for one with none", async () => {
+    stubFetch({
+      users: [
+        {
+          id: "u1",
+          tenant_id: "t1",
+          email: "active@example.com",
+          created_at: "2026-01-01T00:00:00Z",
+          role: "admin",
+          last_active_at: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+        },
+        {
+          id: "u2",
+          tenant_id: "t1",
+          email: "never@example.com",
+          created_at: "2026-01-01T00:00:00Z",
+          role: "member",
+        },
+      ],
+    });
+
+    renderWithProviders(<Users />);
+
+    await waitFor(() => expect(screen.getByText("never@example.com")).toBeInTheDocument());
+    expect(screen.getByText("5 minutes ago")).toBeInTheDocument();
+    expect(screen.getByText("Never")).toBeInTheDocument();
+  });
+
   it("shows Add/Remove/checkbox affordances when the caller has users:write", async () => {
     stubFetch({
       users: [

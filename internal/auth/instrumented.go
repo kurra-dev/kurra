@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -100,4 +101,16 @@ func (s *instrumentedTokenStore) ListTokens(ctx context.Context, tenantID string
 		span.SetAttributes(attribute.Int("auth.token_count", len(page.Records)))
 	}
 	return page, err
+}
+
+func (s *instrumentedTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	ctx, span := s.tracer.Start(ctx, "auth.last_used_for_users", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
+	defer span.End()
+
+	out, err := s.next.LastUsedForUsers(ctx, tenantID, userIDs)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return out, err
 }

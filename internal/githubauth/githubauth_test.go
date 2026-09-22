@@ -220,6 +220,9 @@ func (fakeSessions) RevokeByID(ctx context.Context, id string) error { return ni
 func (fakeSessions) RevokeAllForUserExcept(ctx context.Context, userID, exceptID string) error {
 	return nil
 }
+func (fakeSessions) LastSeenForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	return nil, nil
+}
 
 // TestCallbackHandler_RedirectsToNextAfterSignIn is the end-to-end check
 // for this package's half of the terraform-login bridge: a next cookie
