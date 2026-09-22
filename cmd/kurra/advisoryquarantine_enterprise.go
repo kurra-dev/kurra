@@ -20,6 +20,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -52,12 +53,28 @@ import (
 // unrecorded, same posture as every other optional audit call site.
 //
 // resolver and syncCheckTimeout thread into checker.Resolver/
-// SyncCheckTimeout — see advisoryquarantine.Checker.checkFirstPull's
+// SyncCheckTimeout — see advisoryquarantine.Checker.checkFirstPullNPM's
 // doc. resolver is main.go's own advisoryResolver instance (the same one
 // passed to newAdvisorySweepExtension), never a second Resolver — a
 // first-pull check that happens to already be cached (another tenant's
 // audit call, or a sweep tick, beat this one to it) is then a pure cache
 // read through the exact same Store/TTL every other caller shares.
+//
+// osvStore is main.go's own osv/postgres.Store instance (Deps.OSV) —
+// threaded into checker.OSVStore for checkFirstPullOSV
+// (cargo/go/maven/nuget), never a second Store, same "one shared
+// instance" posture as resolver above.
+//
+// Does NOT return its *advisoryquarantine.Evaluator for
+// newOSVQuarantineSweepExtension to reuse, unlike resolver/osvStore
+// above: main.go itself carries no build tag and so can never hold a
+// concrete enterprise/advisoryquarantine type by name in either build.
+// newOSVQuarantineSweepExtension instead builds its own Evaluator over
+// the same database/tenancyStore/orgStore/entitlementChecker/
+// auditLogger main.go already has — Evaluator carries no state of its
+// own beyond those fields (unlike Resolver, which owns a real in-
+// process concern — its FetchBatch closure — worth sharing), so two
+// independently-built instances behave identically; see that file.
 func newAdvisoryQuarantineExtension(
 	database *bun.DB,
 	entitlementChecker entitlement.Checker,
@@ -66,6 +83,7 @@ func newAdvisoryQuarantineExtension(
 	orgStore org.Store,
 	auditLogger *audit.Logger,
 	resolver *advisory.Resolver,
+	osvStore osv.Store,
 	syncCheckTimeout time.Duration,
 	logger *slog.Logger,
 ) (cache.BlocklistChecker, func(ctx context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage), func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
@@ -76,6 +94,7 @@ func newAdvisoryQuarantineExtension(
 		Store:            store,
 		Entitlement:      entitlementChecker,
 		Resolver:         resolver,
+		OSVStore:         osvStore,
 		Evaluator:        evaluator,
 		Settings:         settings,
 		SyncCheckTimeout: syncCheckTimeout,

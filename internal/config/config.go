@@ -181,19 +181,35 @@ type Config struct {
 	AdvisorySweepInterval time.Duration
 
 	// AdvisorySyncCheckTimeout bounds enterprise/advisoryquarantine.
-	// Checker.Check's inline advisory-fetch-and-evaluate call
-	// (internal/advisory.Resolver.Resolve for a single pair, on a
-	// request's own goroutine) when a tenant has opted into
-	// npm_advisory_quarantine_block_first_pull — see
-	// docs/npm/README.md's "Advisory-driven quarantine" section and
-	// the first-pull advisory gate design. Only ever consulted for a
-	// tenant that opted in; every other request pays nothing. 3s is a
-	// starting default, unmeasured — same posture as AdvisoryCacheTTL/
-	// AdvisorySweepInterval above, revisit with real data. A timeout here
-	// fails open or closed depending on the tenant's own
-	// npm_advisory_quarantine_fail_closed setting — see Checker.Check's
-	// doc.
+	// Checker.Check's inline advisory-fetch-and-evaluate call on a
+	// request's own goroutine, for both data sources it can compute
+	// on-miss for: checkFirstPullNPM (internal/advisory.Resolver.Resolve
+	// for a single pair) when a tenant has opted into
+	// npm_advisory_quarantine_block_first_pull, and checkFirstPullOSV
+	// (osv.Store.FindAffecting) when opted into
+	// osv_quarantine_block_first_pull — see docs/npm/README.md's
+	// "Advisory-driven quarantine" section and
+	// the first-pull advisory gate design for the npm design
+	// (checkFirstPullOSV follows the same shape). Only ever consulted for
+	// a tenant that opted into one or the other; every other request
+	// pays nothing. 3s is a starting default, unmeasured — same posture
+	// as AdvisoryCacheTTL/AdvisorySweepInterval above, revisit with real
+	// data. A timeout here fails open or closed depending on the
+	// tenant's own npm_advisory_quarantine_fail_closed/
+	// osv_quarantine_fail_closed setting — see Checker.Check's doc.
 	AdvisorySyncCheckTimeout time.Duration
+
+	// OSVQuarantineSweepInterval is how often the osv.quarantine_sweep
+	// periodic job (enterprise/advisoryquarantine.SweepArgs, wired in
+	// cmd/kurra/osv_quarantine_sweep_enterprise.go) walks every cached
+	// cargo/go/maven/nuget (name, version) and re-evaluates it against
+	// kurra's own OSV.dev sync — the proactive twin of
+	// AdvisorySyncCheckTimeout's compute-on-miss path, catching an
+	// artifact cached before its OSV advisory existed (see Sweep's own
+	// doc for why this can't instead be a reactive hook off
+	// enterprise/osvingest's ingestion). 1h is a starting default,
+	// unmeasured, same reasoning as AdvisorySweepInterval.
+	OSVQuarantineSweepInterval time.Duration
 
 	// BaseURL is this kurra instance's own externally-reachable base
 	// URL — needed by any login flow that has to register a fixed
@@ -348,9 +364,10 @@ func Load() Config {
 		AllowPrivateUpstreams:  getEnvBool("KURRA_ALLOW_PRIVATE_UPSTREAMS"),
 		TenantBucketPresignTTL: getEnvDuration("KURRA_TENANT_BUCKET_PRESIGN_TTL", 15*time.Minute),
 
-		AdvisoryCacheTTL:         getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
-		AdvisorySweepInterval:    getEnvDuration("KURRA_ADVISORY_SWEEP_INTERVAL", time.Hour),
-		AdvisorySyncCheckTimeout: getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),
+		AdvisoryCacheTTL:           getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
+		AdvisorySweepInterval:      getEnvDuration("KURRA_ADVISORY_SWEEP_INTERVAL", time.Hour),
+		AdvisorySyncCheckTimeout:   getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),
+		OSVQuarantineSweepInterval: getEnvDuration("KURRA_OSV_QUARANTINE_SWEEP_INTERVAL", time.Hour),
 
 		BaseURL: getEnv("KURRA_BASE_URL", ""),
 

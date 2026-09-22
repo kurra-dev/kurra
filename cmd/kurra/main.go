@@ -415,7 +415,7 @@ func main() {
 	// compute-on-miss branch (see its doc) shares this exact same
 	// Resolver instance, never a second one, so a first-pull check that
 	// happens to already be cached is a pure cache read.
-	advisoryQuarantineChecker, advisoryQuarantineOnChange, extendAdvisoryQuarantineRoutes := newAdvisoryQuarantineExtension(database, entitlementChecker, catalogStore, tenancyStore, orgStore, auditLogger, advisoryResolver, cfg.AdvisorySyncCheckTimeout, logger)
+	advisoryQuarantineChecker, advisoryQuarantineOnChange, extendAdvisoryQuarantineRoutes := newAdvisoryQuarantineExtension(database, entitlementChecker, catalogStore, tenancyStore, orgStore, auditLogger, advisoryResolver, osvStore, cfg.AdvisorySyncCheckTimeout, logger)
 	// Resolver.Resolve calls OnChange synchronously, inline, before
 	// returning — including from Checker.checkFirstPull's own
 	// request-path call (see its doc). Left synchronous, one tenant's
@@ -448,6 +448,28 @@ func main() {
 		defer cancel()
 		if err := stopAdvisorySweep(stopCtx); err != nil {
 			slog.Error("advisory sweep job queue client stop timed out", "err", err)
+		}
+	}()
+
+	// The proactive twin of advisoryQuarantineChecker's own compute-on-
+	// miss path: a periodic sweep that re-evaluates every cached
+	// cargo/go/maven/nuget (name, version) against kurra's own OSV.dev
+	// sync, catching an artifact cached before its OSV advisory existed
+	// — see enterprise/advisoryquarantine/sweep.go's package doc.
+	// Enterprise-only, like advisoryQuarantineChecker itself — nil/no-op
+	// in the OSS build. No wiring-order dependency on
+	// advisoryResolver.OnChange above (unlike newAdvisorySweepExtension):
+	// this sweep evaluates directly against osvStore, with no OnChange
+	// signal of its own to race.
+	stopOSVQuarantineSweep, err := newOSVQuarantineSweepExtension(ctx, jobqueuePool, database, catalogStore, tenancyStore, orgStore, osvStore, entitlementChecker, auditLogger, cfg.OSVQuarantineSweepInterval, providers.TracerProvider, logger)
+	if err != nil {
+		log.Fatalf("wire osv quarantine sweep: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopOSVQuarantineSweep(stopCtx); err != nil {
+			slog.Error("osv quarantine sweep job queue client stop timed out", "err", err)
 		}
 	}()
 
