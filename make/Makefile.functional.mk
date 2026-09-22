@@ -14,7 +14,7 @@
 # `make dev-up-ee` instead — see their own section's comment below.
 
 .PHONY: test-functional
-test-functional: test-functional-npm test-functional-pypi test-functional-nuget test-functional-gomod test-functional-cargo test-functional-maven test-functional-docker test-functional-helm test-functional-terraform test-functional-apt ## Run every scripted ecosystem functional test
+test-functional: test-functional-npm test-functional-pypi test-functional-nuget test-functional-gomod test-functional-cargo test-functional-maven test-functional-docker test-functional-helm test-functional-terraform test-functional-apt test-functional-conformance ## Run every scripted ecosystem functional test
 
 .PHONY: test-functional-npm
 test-functional-npm: ## npm install + cache-hit through kurra (tests/npm)
@@ -55,6 +55,20 @@ test-functional-terraform: ## terraform init provider-archive cache-hit through 
 .PHONY: test-functional-apt
 test-functional-apt: ## apt (Debian repo format) cache-hit through kurra, plus upstream admin CRUD (tests/apt, curl — see script header)
 	./tests/scripts/functional-apt.sh
+
+# Cross-ecosystem conformance checks — not tied to one registry protocol,
+# so kept separate from the per-ecosystem targets above.
+
+.PHONY: test-functional-conformance
+test-functional-conformance: test-functional-conformance-auth test-functional-conformance-cache ## Run every cross-ecosystem conformance test
+
+.PHONY: test-functional-conformance-auth
+test-functional-conformance-auth: ## Unauthenticated pulls get 401 across bearer/Basic/OCI-challenge auth shapes (curl — see script header)
+	./tests/scripts/functional-conformance-auth.sh
+
+.PHONY: test-functional-conformance-cache
+test-functional-conformance-cache: ## Cold miss doesn't move cache_hit_count, repeat request moves it by exactly one (curl — see script header)
+	./tests/scripts/functional-conformance-cache.sh
 
 # Publish-flow tests — a tenant's own artifacts, kurra as origin rather
 # than a mirror. Enterprise-only (entitlement.FeaturePrivateRegistry):
