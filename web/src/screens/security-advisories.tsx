@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { LocalDateTime } from "@/components/local-time";
 import { Badge } from "@/components/ui/badge";
+import { EcosystemBadge } from "@/components/ecosystem-icon";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -145,7 +146,7 @@ export function SecurityAdvisories() {
                     </Link>
                   </TableCell>
                   <TableCell>
-                    <Badge>{r.ecosystem}</Badge>
+                    <EcosystemBadge ecosystem={r.ecosystem} />
                   </TableCell>
                   <TableCell>
                     {r.worst_severity ? (

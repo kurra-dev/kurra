@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/empty-state";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { EcosystemBadge } from "@/components/ecosystem-icon";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -121,7 +122,7 @@ export function Credentials() {
             {credentials.data.map((cred) => (
               <TableRow key={cred.id}>
                 <TableCell>
-                  <Badge>{cred.ecosystem}</Badge>
+                  <EcosystemBadge ecosystem={cred.ecosystem} />
                 </TableCell>
                 <TableCell>
                   <Badge variant="outline">

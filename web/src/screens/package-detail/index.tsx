@@ -26,7 +26,7 @@ import type { GovernanceDecision } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { NotAvailableBanner } from "@/components/not-available-banner";
 import { ActionsMenu } from "@/components/actions-menu";
-import { Badge } from "@/components/ui/badge";
+import { EcosystemBadge } from "@/components/ecosystem-icon";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -593,7 +593,7 @@ export function PackageDetail({
   if (versionList.length === 0 && tagList.length === 0) {
     return (
       <div>
-        <PageHeader title={params.name} subtitle={params.ecosystem} action={<Badge>{params.ecosystem}</Badge>} />
+        <PageHeader title={params.name} subtitle={params.ecosystem} action={<EcosystemBadge ecosystem={params.ecosystem} />} />
         <NotAvailableBanner reason="This package isn't in the cache. It may have been evicted, or never fetched." />
       </div>
     );
@@ -612,7 +612,7 @@ export function PackageDetail({
   if (!selected || (!manifestDigest && artifact.isLoading) || (manifestDigest && manifest.isLoading)) {
     return (
       <div>
-        <PageHeader title={params.name} subtitle={params.ecosystem} action={<Badge>{params.ecosystem}</Badge>} />
+        <PageHeader title={params.name} subtitle={params.ecosystem} action={<EcosystemBadge ecosystem={params.ecosystem} />} />
         {versionSelector}
         <Skeleton className="h-64 w-full" />
       </div>
@@ -627,7 +627,7 @@ export function PackageDetail({
   if (!manifestDigest && (artifact.isError || !artifact.data)) {
     return (
       <div>
-        <PageHeader title={params.name} subtitle={params.ecosystem} action={<Badge>{params.ecosystem}</Badge>} />
+        <PageHeader title={params.name} subtitle={params.ecosystem} action={<EcosystemBadge ecosystem={params.ecosystem} />} />
         {versionSelector}
         <NotAvailableBanner reason="This artifact isn't in the cache. It may have been evicted, or never fetched." />
       </div>
@@ -674,7 +674,7 @@ export function PackageDetail({
               onIsolate={focusGovernance}
               onDenylist={focusGovernance}
             />
-            <Badge>{displayEcosystem}</Badge>
+            <EcosystemBadge ecosystem={displayEcosystem} />
           </div>
         }
       />

@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { PACKAGE_SEARCH_ECOSYSTEMS as ECOSYSTEMS } from "@/lib/types";
 import { RelativeTime } from "@/components/local-time";
 import { EmptyState } from "@/components/empty-state";
-import { Badge } from "@/components/ui/badge";
+import { EcosystemBadge, EcosystemIcon } from "@/components/ecosystem-icon";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PackageDetail } from "@/screens/package-detail";
@@ -174,7 +174,7 @@ export function PackageBrowser({
                 )}
               >
                 <div className="flex items-center gap-2">
-                  <Badge>{p.ecosystem}</Badge>
+                  <EcosystemBadge ecosystem={p.ecosystem} />
                   <span
                     className={cn(
                       "truncate font-mono text-xs font-semibold",
@@ -265,12 +265,13 @@ function EcosystemPills({
           onClick={() => onToggle(eco)}
           aria-pressed={active.has(eco)}
           className={cn(
-            "rounded-full border px-2.5 py-1 text-[11px] font-semibold",
+            "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold",
             active.has(eco)
               ? "border-accent bg-accent text-primary-foreground"
               : "border-border-strong text-text-muted hover:bg-surface-alt",
           )}
         >
+          <EcosystemIcon ecosystem={eco} className="size-3" />
           {eco}
         </button>
       ))}

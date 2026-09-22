@@ -11,6 +11,7 @@ import { ProposedBanner } from "@/components/proposed-banner";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { EcosystemBadge } from "@/components/ecosystem-icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -100,7 +101,7 @@ export function Upstreams() {
                 return (
                 <TableRow key={up.id}>
                   <TableCell>
-                    <Badge>{up.ecosystem}</Badge>
+                    <EcosystemBadge ecosystem={up.ecosystem} />
                   </TableCell>
                   <TableCell>{up.name}</TableCell>
                   <TableCell className="font-mono text-xs">

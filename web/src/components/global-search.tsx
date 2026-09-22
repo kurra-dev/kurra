@@ -7,6 +7,7 @@ import { usePackages } from "@/lib/queries/packages";
 import { applyQualifierKey, applyQualifierValue, parsePackageQuery, suggestQualifiers } from "@/lib/search-query";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { EcosystemBadge } from "@/components/ecosystem-icon";
 import { Label } from "@/components/ui/label";
 import { SearchInput } from "@/components/search-input";
 
@@ -155,7 +156,11 @@ export function GlobalSearch({
                   onClick={() => applySuggestion(applyQualifierValue(value, v))}
                   className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-surface-alt"
                 >
-                  <Badge>{v}</Badge>
+                  {suggestion.key === "ecosystem" ? (
+                    <EcosystemBadge ecosystem={v} />
+                  ) : (
+                    <Badge>{v}</Badge>
+                  )}
                 </button>
               ))}
             </div>
@@ -183,7 +188,7 @@ export function GlobalSearch({
                   onClick={() => setOpen(false)}
                   className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-surface-alt"
                 >
-                  <Badge>{p.ecosystem}</Badge>
+                  <EcosystemBadge ecosystem={p.ecosystem} />
                   <span className="truncate font-mono text-xs font-semibold text-text">
                     {p.name}
                   </span>

@@ -15,7 +15,7 @@ import { EmptyState } from "@/components/empty-state";
 import { EnterprisePanel } from "@/components/enterprise-panel";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { LocalDateTime } from "@/components/local-time";
-import { Badge } from "@/components/ui/badge";
+import { EcosystemBadge } from "@/components/ecosystem-icon";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -310,7 +310,7 @@ export function Governance() {
                         </TableCell>
                       )}
                       <TableCell>
-                        <Badge>{o.ecosystem}</Badge>
+                        <EcosystemBadge ecosystem={o.ecosystem} />
                       </TableCell>
                       <TableCell className="font-mono text-xs">
                         <Link
