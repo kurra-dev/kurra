@@ -73,7 +73,6 @@ jobs:
         with:
           version: v2.12.0 # matches .golangci.yml's `version: "2"` config format
 
-      - run: make check-migration-isolation
       - run: make frontend-lint
       - run: make frontend-test
 

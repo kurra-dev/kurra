@@ -53,9 +53,7 @@ const migrationLockKey = 0x6b757272615f6a71 // "kurra_jq" in ASCII, as a lock ke
 // river_migration, ...) against pool. Call this alongside db.Migrate, not
 // instead of it: the two migrators own disjoint sets of tables in the
 // same database and neither knows about the other. River's migrations are
-// embedded in the river module itself, not checked-in SQL — there's
-// nothing here for make check-migration-isolation to see, since that rule
-// only governs kurra's own hand-written files under
+// embedded in the river module itself, not checked-in SQL under
 // internal/db/migrations/.
 //
 // pool is a dedicated pgx pool (internal/db.ConnectPGX), not the *sql.DB

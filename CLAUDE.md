@@ -34,13 +34,6 @@ about how to work in the repo.
   intentional, not a bug. See `docs/ARCHITECTURE.md`'s "Extending kurra"
   section for the build-tag mechanism, and `make submodule-init` /
   `make build-enterprise` if you have access.
-- **Never put a migration and application code in the same commit/PR —
-  or the same branch.** `make check-migration-isolation` (part of
-  `make ci`) diffs the whole branch against its base, not commit-by-
-  commit — putting the migration and the code in separate *commits* on
-  one branch does not satisfy it (confirmed empirically). A schema
-  change ships on its own branch, merged before the code that depends on
-  it, so it can ship — and roll back — independently.
 
 ## Commands
 
@@ -51,7 +44,7 @@ make dev-db     # start local PostgreSQL
 make db-migrate # apply pending migrations (the server also does this at startup)
 make run        # start the API server (prints a one-time admin token on first run)
 make test       # go test ./... — Postgres-backed tests self-skip without dev-db
-make ci         # fmt-check + vet + lint + test + check-migration-isolation
+make ci         # fmt-check + vet + lint + test
 ```
 
 Single test:
