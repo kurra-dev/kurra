@@ -118,6 +118,16 @@ func isMultiUpstreamEcosystem(ecosystem string) bool {
 	return ecosystem == "docker" || ecosystem == "helm" || ecosystem == "apt"
 }
 
+// errUpstreamStoreUnavailable is createCredentialHandler's ownership-check
+// fallback when the ecosystem-appropriate store (deps.Upstreams/
+// deps.AptUpstreams) is nil — real deployments always wire both (see
+// Deps.AptUpstreams's doc: "unconditionally wired... a base-tier
+// capability"), so this only happens in a test/fixture that doesn't need
+// the multi-upstream path. Failing closed here (reject) rather than
+// panicking on a nil-pointer call keeps the ownership check's security
+// property intact regardless of what's wired.
+var errUpstreamStoreUnavailable = errors.New("upstream store not configured")
+
 type createTokenRequest struct {
 	Name string `json:"name"`
 	Role string `json:"role"`
@@ -836,6 +846,9 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
+		if !validateUpstreamOverrideSettings(c, req.Settings) {
+			return
+		}
 		if err := deps.Org.SetSettings(c.Request.Context(), orgID, req.Settings); err != nil {
 			WriteInternalError(c, err, "set organization settings")
 			return
@@ -1031,6 +1044,9 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
+		if !validateUpstreamOverrideSettings(c, req.Settings) {
+			return
+		}
 		if err := deps.Tenancy.SetTenantSettings(c.Request.Context(), tenantID, req.Settings); err != nil {
 			WriteInternalError(c, err, "set tenant settings")
 			return
@@ -1078,6 +1094,18 @@ func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 		if !IsValidHostname(req.Hostname) {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "hostname is required and must not contain whitespace or a scheme/path",
 				FieldError{Field: "hostname", Message: "required, no whitespace or scheme/path"})
+			return
+		}
+		// upstream_host is the real outbound fetch target — unlike
+		// hostname above (just the inbound claim a client connects to),
+		// letting this resolve to a loopback/link-local/private address
+		// is a live SSRF: kurra's own process fetches it, and the
+		// caller is a tenant admin, not an automatically-trusted
+		// operator in a self-signup multi-tenant SaaS. See
+		// IsSafeUpstreamHost's doc.
+		if !IsSafeUpstreamHostPort(req.UpstreamHost) {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "upstream_host must be a public, resolvable host — not loopback, link-local, or a private address",
+				FieldError{Field: "upstream_host", Message: "must not resolve to a loopback/link-local/private address"})
 			return
 		}
 		if !HostnameQuotaOK(c, deps, tenantID) {
@@ -1319,7 +1347,10 @@ func IsValidAptUpstreamSlug(slug string) bool {
 // obviously wrong" check, UpstreamBase is interpolated directly into
 // every outbound fetch URL (internal/registry/apt.Adapter), so a
 // malformed value is worth rejecting at creation with a 422 rather than
-// failing every subsequent fetch with an opaque 502.
+// failing every subsequent fetch with an opaque 502. Also rejects a
+// host that resolves to a loopback/link-local/private/unspecified
+// address — see IsSafeUpstreamHost's doc for why a tenant-configured
+// fetch target can't be trusted just because it parses cleanly.
 func IsValidAptUpstreamBase(raw string) bool {
 	if raw == "" || len(raw) > 2000 {
 		return false
@@ -1332,6 +1363,9 @@ func IsValidAptUpstreamBase(raw string) bool {
 		return false
 	}
 	if u.Host == "" || u.User != nil {
+		return false
+	}
+	if !IsSafeUpstreamHost(u.Hostname()) {
 		return false
 	}
 	return true
@@ -1560,6 +1594,29 @@ func createCredentialHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "secret is required",
 				FieldError{Field: "secret", Message: "is required"})
 			return
+		}
+		// upstream_credentials' unique index is on upstream_id alone (no
+		// tenant_id component — see the ON CONFLICT clause
+		// SetCredential's postgres implementation builds), so without
+		// this ownership check a tenant could upsert a credential keyed
+		// to another tenant's upstream_id and silently overwrite theirs.
+		// GetUpstream is already tenant-scoped and returns ErrNotFound
+		// both when the id doesn't exist and when it belongs to a
+		// different tenant — same "cross-tenant existence must not leak"
+		// shape every other ownership check in this file follows.
+		if isMultiUpstreamEcosystem(req.Ecosystem) {
+			ownErr := errUpstreamStoreUnavailable
+			switch {
+			case req.Ecosystem == "apt" && deps.AptUpstreams != nil:
+				_, ownErr = deps.AptUpstreams.GetUpstream(c.Request.Context(), tenantID, req.UpstreamID)
+			case req.Ecosystem != "apt" && deps.Upstreams != nil:
+				_, ownErr = deps.Upstreams.GetUpstream(c.Request.Context(), tenantID, req.UpstreamID)
+			}
+			if ownErr != nil {
+				WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "upstream_id does not reference an existing upstream for this tenant",
+					FieldError{Field: "upstream_id", Message: "must reference an existing upstream owned by this tenant"})
+				return
+			}
 		}
 
 		cred, err := deps.Credentials.SetCredential(c.Request.Context(), tenantID, req.Ecosystem, req.UpstreamID, req.Scheme, req.Username, req.Secret)

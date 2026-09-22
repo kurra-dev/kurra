@@ -154,6 +154,12 @@ func cargoParseYankPath(path, suffix string) (crate, version string, ok bool) {
 	if !ok || crate == "" || version == "" {
 		return "", "", false
 	}
+	// See cargoParseDownloadPath's identical check below — Cut only
+	// splits on the first "/", so version can otherwise absorb extra
+	// "/"/".." segments.
+	if strings.Contains(crate, "..") || strings.Contains(version, "..") {
+		return "", "", false
+	}
 	return crate, version, true
 }
 
@@ -180,6 +186,14 @@ func cargoParseDownloadPath(path string) (crate, version string, ok bool) {
 	}
 	crate, version, ok = strings.Cut(rest, "/")
 	if !ok || crate == "" || version == "" {
+		return "", "", false
+	}
+	// Cut only splits on the *first* "/", so version can otherwise
+	// absorb extra "/"/".." segments (e.g. "foo/../../bar/download" ->
+	// crate="foo", version="../../bar") that flow into
+	// registry.Artifact.Path below and from there into a storage key
+	// (CacheKey never strips "..").
+	if strings.Contains(crate, "..") || strings.Contains(version, "..") {
 		return "", "", false
 	}
 	return crate, version, true

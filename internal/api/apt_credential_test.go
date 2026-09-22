@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/aptupstream"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -16,7 +17,9 @@ import (
 func TestCreateCredentialHandler_AcceptsAptEcosystem(t *testing.T) {
 	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
 	credentials := newFakeCredentialStore()
-	deps := Deps{Tenancy: tenancyStore, Credentials: credentials}
+	aptUpstreams := newFakeAptUpstreamStore()
+	aptUpstreams.set("t1", "vendor", aptupstream.Upstream{ID: "up1", UpstreamBase: "https://vendor.example.com/apt"})
+	deps := Deps{Tenancy: tenancyStore, Credentials: credentials, AptUpstreams: aptUpstreams}
 
 	req := createCredentialRequest{Ecosystem: "apt", UpstreamID: "up1", Scheme: "basic", Username: "deploy", Secret: "vendor-token"}
 	rec := httptest.NewRecorder()
@@ -37,6 +40,36 @@ func TestCreateCredentialHandler_AcceptsAptEcosystem(t *testing.T) {
 	}
 	if resolved.Secret != "vendor-token" || resolved.Username != "deploy" {
 		t.Fatalf("unexpected stored credential: %+v", resolved)
+	}
+}
+
+// TestCreateCredentialHandler_RejectsForeignTenantUpstreamID is a
+// regression test for the cross-tenant credential-hijack fix
+// (the 2026-09-22 security audit Finding 2): upstream_id must
+// belong to the calling tenant, not just exist somewhere.
+func TestCreateCredentialHandler_RejectsForeignTenantUpstreamID(t *testing.T) {
+	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}, "t2": {ID: "t2"}}}
+	credentials := newFakeCredentialStore()
+	aptUpstreams := newFakeAptUpstreamStore()
+	aptUpstreams.set("t2", "vendor", aptupstream.Upstream{ID: "up1", UpstreamBase: "https://vendor.example.com/apt"})
+	deps := Deps{Tenancy: tenancyStore, Credentials: credentials, AptUpstreams: aptUpstreams}
+
+	// t1 attempts to set a credential against t2's upstream_id.
+	req := createCredentialRequest{Ecosystem: "apt", UpstreamID: "up1", Scheme: "basic", Username: "attacker", Secret: "attacker-secret"}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/credentials", adminJSONBody(req))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
+
+	createCredentialHandler(deps)(c)
+
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if _, err := credentials.GetCredential(t.Context(), "t1", "apt", "up1"); err == nil {
+		t.Fatal("expected no credential to be stored for t1 against t2's upstream")
 	}
 }
 

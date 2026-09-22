@@ -10,8 +10,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
+
+// TestMain opts every test in this package out of exchangeBearerToken's
+// realm safety check (see oci.go): the challenge-response tests below
+// stand a real registry in for httptest.NewServer, which is loopback —
+// exactly what that check exists to reject from a real upstream's realm.
+// This is a controlled, this-package-only test double, not the
+// tenant-configurable-upstream scenario the check protects against.
+func TestMain(m *testing.M) {
+	netguard.SetAllowPrivate(true)
+	m.Run()
+}
 
 // testHost strips the scheme off an httptest.Server URL so it can stand
 // in for a configured mirror's Upstream host.
@@ -201,6 +213,42 @@ func TestAdapterFetch_ChallengeResponse_Anonymous(t *testing.T) {
 	rc.Close()
 	if string(body) != "blob-bytes" {
 		t.Fatalf("unexpected body: %q", body)
+	}
+}
+
+// TestAdapterFetch_ChallengeResponse_RejectsUnsafeRealm is a regression
+// test for the exchangeBearerToken SSRF fix
+// (the 2026-09-22 security audit Finding 6): with the package-wide
+// test override off, a challenge realm on loopback (indistinguishable,
+// from kurra's own process, from a real registry's 401 redirecting the
+// token fetch to an internal address) must be rejected, not followed.
+// fetchResponse's existing, unrelated-to-this-fix behavior is to fall
+// through to the original 401 on *any* failed token exchange rather than
+// surfacing a distinct error (see its own comment), so the observable
+// proof here is twofold: Fetch ultimately fails (never reaches
+// blob-bytes), and — the part that actually matters — the token
+// endpoint is never hit at all, meaning exchangeBearerToken rejected the
+// realm before ever making the request.
+func TestAdapterFetch_ChallengeResponse_RejectsUnsafeRealm(t *testing.T) {
+	netguard.SetAllowPrivate(false)
+	defer netguard.SetAllowPrivate(true) // restore TestMain's package-wide override
+
+	tokenEndpointHit := false
+	upstream := ociTokenTestServer(t, "anon-token-123", func(r *http.Request) bool {
+		tokenEndpointHit = true
+		return true
+	})
+	defer upstream.Close()
+
+	a := &Adapter{ecosystem: "docker", Upstream: testHost(t, upstream), Scheme: "http", Client: upstream.Client()}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaa"}
+
+	_, err := a.Fetch(context.Background(), art)
+	if err == nil {
+		t.Fatal("Fetch: expected an error (loopback token realm must not be followed), got nil")
+	}
+	if tokenEndpointHit {
+		t.Error("exchangeBearerToken hit the loopback token endpoint — the realm safety check did not fire")
 	}
 }
 

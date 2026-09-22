@@ -8,19 +8,19 @@ import (
 
 func TestParseOCIManifestEntries_SinglePlatformManifest(t *testing.T) {
 	body := `{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json",` +
-		`"config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"sha256:cfg","size":100},` +
+		`"config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"sha256:cf90000000000000000000000000000000000000000000000000000000000000","size":100},` +
 		`"layers":[` +
-		`{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"sha256:layer1","size":200},` +
-		`{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"sha256:layer2","size":300}]}`
+		`{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"sha256:1a1e400100000000000000000000000000000000000000000000000000000000","size":200},` +
+		`{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"sha256:1a1e400200000000000000000000000000000000000000000000000000000000","size":300}]}`
 
 	entries, ok := parseOCIManifestEntries([]byte(body))
 	if !ok {
 		t.Fatal("expected ok=true for a well-formed manifest")
 	}
 	want := []ociimage.ManifestEntry{
-		{Role: ociimage.RoleConfig, Position: 0, Digest: "sha256:cfg", MediaType: "application/vnd.oci.image.config.v1+json", SizeBytes: 100},
-		{Role: ociimage.RoleLayer, Position: 0, Digest: "sha256:layer1", MediaType: "application/vnd.oci.image.layer.v1.tar+gzip", SizeBytes: 200},
-		{Role: ociimage.RoleLayer, Position: 1, Digest: "sha256:layer2", MediaType: "application/vnd.oci.image.layer.v1.tar+gzip", SizeBytes: 300},
+		{Role: ociimage.RoleConfig, Position: 0, Digest: "sha256:cf90000000000000000000000000000000000000000000000000000000000000", MediaType: "application/vnd.oci.image.config.v1+json", SizeBytes: 100},
+		{Role: ociimage.RoleLayer, Position: 0, Digest: "sha256:1a1e400100000000000000000000000000000000000000000000000000000000", MediaType: "application/vnd.oci.image.layer.v1.tar+gzip", SizeBytes: 200},
+		{Role: ociimage.RoleLayer, Position: 1, Digest: "sha256:1a1e400200000000000000000000000000000000000000000000000000000000", MediaType: "application/vnd.oci.image.layer.v1.tar+gzip", SizeBytes: 300},
 	}
 	if len(entries) != len(want) {
 		t.Fatalf("entries = %+v, want %+v", entries, want)

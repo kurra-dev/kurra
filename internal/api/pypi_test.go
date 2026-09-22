@@ -140,3 +140,32 @@ func TestPypiSimpleHandler_RateLimitsUpstream(t *testing.T) {
 		t.Fatalf("second (rate-limited) request took only %v, want to have waited for a new token", elapsed)
 	}
 }
+
+// TestPypiFileHandler_RejectsPathTraversal is a regression test for the
+// path-traversal fix (Finding 10, the 2026-09-22 security audit):
+// name/path had no ".." check before this fix, unlike maven.go/apt.go's
+// own routes.
+func TestPypiFileHandler_RejectsPathTraversal(t *testing.T) {
+	cases := []struct {
+		name string
+		pkg  string
+		path string
+	}{
+		{"traversal in path", "somepkg", "../../../etc/passwd"},
+		{"traversal in name", "../../etc/passwd", "somefile.tar.gz"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/pypi/files/"+tc.pkg+"/"+tc.path, nil)
+			rec := httptest.NewRecorder()
+			c := newTestContext(rec, req)
+			c.Params = gin.Params{{Key: "name", Value: tc.pkg}, {Key: "path", Value: "/" + tc.path}}
+			withTestPrincipal(c)
+			callHandler(c, pypiFileHandler(Deps{}))
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}

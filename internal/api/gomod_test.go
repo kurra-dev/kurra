@@ -164,3 +164,38 @@ func TestGoModHandler_UnrecognizedSuffix404s(t *testing.T) {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}
 }
+
+// TestGoModHandler_RejectsPathTraversal is a regression test for the
+// path-traversal fix (Finding 10, the 2026-09-22 security audit):
+// module legitimately contains "/" (a real module path), so only ".."
+// is rejected — both module and version flow into a storage key.
+func TestGoModHandler_RejectsPathTraversal(t *testing.T) {
+	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: gomodFakeUsageStore{}}
+	handler := goModHandler(deps)
+
+	cases := []struct {
+		name       string
+		modulePath string
+	}{
+		{"traversal in module", "/../../etc/passwd/@v/v1.0.0.zip"},
+		{"traversal in version", "/github.com/pkg/errors/@v/../../v1.0.0.zip"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// c.Params is set directly (bypassing gin's router/URL
+			// decoding), so modulePath is used exactly as written above —
+			// a literal ".." the way it would already look by the time a
+			// real request's percent-encoding has been decoded.
+			req := httptest.NewRequest(http.MethodGet, "/go"+tc.modulePath, nil)
+			rec := httptest.NewRecorder()
+			c := newTestContext(rec, req)
+			c.Params = gin.Params{{Key: "module", Value: tc.modulePath}}
+			withTestPrincipal(c)
+			callHandler(c, handler)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}

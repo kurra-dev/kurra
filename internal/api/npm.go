@@ -122,6 +122,16 @@ func parseNpmDistTagsPath(pkgPath string) (name, tag string, ok bool) {
 // capability), otherwise the registry.npmjs.org (or configured private
 // upstream) mirror, cache-through as before.
 func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, name, tarball string) {
+	// name/tarball come straight off the *pkg wildcard route
+	// (npmHandler's strings.Cut on "/-/"), with no traversal check —
+	// unlike maven.go/apt.go's own routes, which reject ".." up front.
+	// Both flow into registry.Artifact.{Name,Path} below and from there
+	// into a storage key (CacheKey never strips ".."), so reject here,
+	// matching that existing precedent.
+	if strings.Contains(name, "..") || strings.Contains(tarball, "..") {
+		c.String(http.StatusBadRequest, "invalid npm tarball path")
+		return
+	}
 	if deps.NpmPublish != nil && deps.NpmPublish.ServeTarball(c, principal, name, tarball) {
 		return
 	}

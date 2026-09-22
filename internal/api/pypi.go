@@ -151,6 +151,10 @@ func pypiFileHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		name := c.Param("name")
 		path := strings.TrimPrefix(c.Param("path"), "/")
+		if strings.Contains(name, "..") || strings.Contains(path, "..") {
+			c.String(http.StatusBadRequest, "invalid pypi file path")
+			return
+		}
 
 		// Try a tenant's own uploaded file first — see
 		// pypiSimpleHandler's identical fallthrough above.

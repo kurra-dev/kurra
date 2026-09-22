@@ -294,6 +294,13 @@ func main() {
 			"won't be able to decrypt each other's stored upstream credentials")
 	}
 
+	api.SetAllowPrivateUpstreams(cfg.AllowPrivateUpstreams)
+	if cfg.AllowPrivateUpstreams {
+		slog.Warn("KURRA_ALLOW_PRIVATE_UPSTREAMS is set — tenant-configured upstream hosts " +
+			"may point at loopback/link-local/private addresses; never set this in a real " +
+			"multi-tenant deployment (see api.IsSafeUpstreamHost's doc)")
+	}
+
 	orgStore := orgpg.New(database)
 	// rbacStore is constructed before tenancyStore/tokenStore below: both
 	// need it to resolve a `role` request field to a role_id (a system

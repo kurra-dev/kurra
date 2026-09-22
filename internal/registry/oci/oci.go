@@ -26,6 +26,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -267,6 +268,19 @@ func (a *Adapter) exchangeBearerToken(ctx context.Context, client *http.Client, 
 	reqURL, err := url.Parse(c.realm)
 	if err != nil {
 		return "", fmt.Errorf("oci: parsing token realm %q: %w", c.realm, err)
+	}
+	// The realm is the upstream's own value, not kurra's — the
+	// distribution-spec protocol legitimately allows it to name a
+	// different host than the registry itself (Docker Hub's realm is
+	// auth.docker.io, distinct from registry-1.docker.io), so it can't
+	// just be checked against a.Upstream. But that also means a tenant
+	// who registers a real, publicly-resolvable upstream host (passing
+	// config-time validation — see internal/api.IsSafeUpstreamHost) can
+	// still have that host's 401 response redirect this token fetch to
+	// an internal address at request time. Re-checking here, not just
+	// at config time, is what actually closes that gap.
+	if !netguard.IsSafeHost(reqURL.Hostname()) {
+		return "", fmt.Errorf("oci: token realm %q is not a safe fetch target", c.realm)
 	}
 	q := reqURL.Query()
 	if c.service != "" {

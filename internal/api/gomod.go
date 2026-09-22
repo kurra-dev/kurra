@@ -75,6 +75,14 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 			c.AbortWithStatus(http.StatusNotFound)
 			return
 		}
+		// module legitimately contains "/" (a real module path), so only
+		// ".." is rejected, not "/" itself — both module and version flow
+		// into registry.Artifact.{Name,Version} below and from there into
+		// a storage key (CacheKey never strips "..").
+		if strings.Contains(module, "..") || strings.Contains(version, "..") {
+			c.AbortWithStatus(http.StatusBadRequest)
+			return
+		}
 
 		// Try a tenant's own uploaded module first (an enterprise-only
 		// capability — see GoModulePublishExtension), falling through

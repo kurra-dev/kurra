@@ -41,7 +41,14 @@ docker run -d --name kurra-example \
   -p "${KURRA_PORT}:${KURRA_PORT}" \
   -e KURRA_ADDR=":${KURRA_PORT}" \
   -e KURRA_DATABASE_URL="postgres://kurra:kurra@host.docker.internal:5432/kurra?sslmode=disable" \
+  -e KURRA_ALLOW_PRIVATE_UPSTREAMS=true \
   kurra:dev >/dev/null
+# KURRA_ALLOW_PRIVATE_UPSTREAMS: this example deliberately registers an
+# upstream_host of host.docker.internal (below) — kurra rejects a
+# tenant-configured upstream host that resolves to a loopback/link-local/
+# private address by default (SSRF hardening), so this opts back in for
+# the local-registry-standing-in-for-a-real-one scenario this script
+# exists for. Never set this against a real deployment.
 
 echo "==> Waiting for kurra to become healthy"
 for _ in $(seq 1 30); do

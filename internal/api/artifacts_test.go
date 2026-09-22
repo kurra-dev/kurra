@@ -495,13 +495,13 @@ func TestLookupArtifactHandler(t *testing.T) {
 	// enough to identify a row on their own.
 	t.Run("looks up fine with no version — npm/PyPI/docker/helm never set one", func(t *testing.T) {
 		manifestRec := catalog.Record{
-			Ecosystem: "docker", Name: "library/nginx", Path: "manifests/sha256:aaaa",
+			Ecosystem: "docker", Name: "library/nginx", Path: "manifests/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			SizeBytes: 2048, SHA256: "manifestsha256",
 		}
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{
-			"docker/library/nginx//manifests/sha256:aaaa": manifestRec,
+			"docker/library/nginx//manifests/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": manifestRec,
 		}}
-		w := newRequest(Deps{Catalog: reader}, "ecosystem=docker&name=library%2Fnginx&path=manifests%2Fsha256%3Aaaaa")
+		w := newRequest(Deps{Catalog: reader}, "ecosystem=docker&name=library%2Fnginx&path=manifests%2Fsha256%3Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
@@ -679,16 +679,16 @@ func TestDownloadArtifactHandler(t *testing.T) {
 	// in everywhere else, or this would presign the wrong object for a
 	// tenant with multiple upstreams.
 	t.Run("folds the catalog record's UpstreamID into the presigned key", func(t *testing.T) {
-		dockerRec := catalog.Record{Ecosystem: "docker", Name: "library/nginx", Path: "manifests/sha256:aaaa", UpstreamID: "up1"}
-		reader := &fakeCatalogReader{records: map[string]catalog.Record{"docker/library/nginx//manifests/sha256:aaaa": dockerRec}}
+		dockerRec := catalog.Record{Ecosystem: "docker", Name: "library/nginx", Path: "manifests/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", UpstreamID: "up1"}
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"docker/library/nginx//manifests/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": dockerRec}}
 		store := newPresigningMemStore()
-		key := "t1/" + registry.Artifact{Ecosystem: "docker", Name: "library/nginx", Path: "manifests/sha256:aaaa", UpstreamID: "up1"}.CacheKey()
+		key := "t1/" + registry.Artifact{Ecosystem: "docker", Name: "library/nginx", Path: "manifests/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", UpstreamID: "up1"}.CacheKey()
 		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("manifest-bytes"))); err != nil {
 			t.Fatalf("seed store: %v", err)
 		}
 		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), store), PresignTTL: time.Minute}
 
-		w := newRequest(deps, "ecosystem=docker&name=library%2Fnginx&path=manifests%2Fsha256%3Aaaaa")
+		w := newRequest(deps, "ecosystem=docker&name=library%2Fnginx&path=manifests%2Fsha256%3Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
 		}

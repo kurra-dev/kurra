@@ -132,3 +132,41 @@ func TestNpmMetadataGET_UsesTenantConfiguredUpstream(t *testing.T) {
 		t.Fatalf("tarball = %q, want %q (rewritten relative to the tenant's own upstream, not registry.npmjs.org)", tarball, want)
 	}
 }
+
+// TestNpmTarballGET_RejectsPathTraversal is a regression test for the
+// path-traversal fix (Finding 8, the 2026-09-22 security audit):
+// name/tarball come straight off the *pkg wildcard route with no
+// traversal check before this fix, even though they flow into a
+// storage key the same way maven's/apt's already-guarded routes do.
+func TestNpmTarballGET_RejectsPathTraversal(t *testing.T) {
+	reg := registry.NewManager()
+	reg.Register(npm.New())
+	deps := Deps{
+		Registry: reg,
+		Gateway:  cache.New(reg, memstore.New()),
+		Tokens: &fakeOCITokenStore{
+			validToken: "cg_test",
+			principal:  auth.Principal{TenantID: "t1"},
+		},
+		Usage:                &fakeOCIUsageStore{},
+		RateLimitTokens:      ratelimit.NewTokenBucket(),
+		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
+	}
+	router := NewRouter(deps)
+
+	cases := []struct {
+		name string
+		path string
+	}{
+		{"traversal in tarball", "/npm/left-pad/-/..%2f..%2f..%2fetc%2fpasswd"},
+		{"traversal in package name", "/npm/..%2f..%2fetc%2fpasswd/-/passwd-1.0.0.tgz"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := doNpmRequest(router, http.MethodGet, tc.path, "cg_test", nil)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}

@@ -118,7 +118,7 @@ func TestOCIManifestMediaType_PrefersTopLevelOverNestedConfig(t *testing.T) {
 			// The actual shape a real `helm push` (Helm v4.2.3, oras-go)
 			// generates — confirmed empirically, not hypothetical.
 			name: "real helm push manifest with no top-level mediaType defaults to the OCI manifest type",
-			body: `{"schemaVersion":2,"config":{"mediaType":"application/vnd.cncf.helm.config.v1+json","digest":"sha256:aaaa","size":1},"layers":[{"mediaType":"application/vnd.cncf.helm.chart.content.v1.tar+gzip","digest":"sha256:bbbb","size":2}]}`,
+			body: `{"schemaVersion":2,"config":{"mediaType":"application/vnd.cncf.helm.config.v1+json","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":1},"layers":[{"mediaType":"application/vnd.cncf.helm.chart.content.v1.tar+gzip","digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","size":2}]}`,
 			want: "application/vnd.oci.image.manifest.v1+json",
 		},
 		{
@@ -436,7 +436,7 @@ func TestNewHostRouter_BlobCachedOnSecondRequest(t *testing.T) {
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	do := func() *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+		req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 		req.Host = "mirror.test"
 		req.Header.Set("Authorization", "Bearer cg_test")
 		rec := httptest.NewRecorder()
@@ -460,6 +460,72 @@ func TestNewHostRouter_BlobCachedOnSecondRequest(t *testing.T) {
 	}
 }
 
+// TestNewHostRouter_BlobGet_RejectsMalformedDigest is a regression test
+// for the path-traversal fix (Finding 7,
+// the 2026-09-22 security audit): the blob GET route never
+// validated its ref was an actual "sha256:<64 hex>" digest before this
+// fix, even though it's documented as "always digest-addressed" — a
+// traversal-shaped ref must now be rejected with 400, before ever
+// reaching the adapter (so it never becomes part of a storage key).
+func TestNewHostRouter_BlobGet_RejectsMalformedDigest(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t)
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"}
+	stubOCIAdapterFactory(t, adapter)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	cases := []string{
+		"evil:..%2f..%2f..%2fetc%2fpasswd",
+		"sha256:tooshort",
+		"not-a-digest-at-all",
+	}
+	for _, ref := range cases {
+		t.Run(ref, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ref, nil)
+			req.Host = "mirror.test"
+			req.Header.Set("Authorization", "Bearer cg_test")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+			}
+		})
+	}
+	if adapter.calls != 0 {
+		t.Fatalf("expected the upstream adapter never to be called, got %d calls", adapter.calls)
+	}
+}
+
+// TestNewHostRouter_ManifestGetByDigest_RejectsMalformedDigest is
+// TestNewHostRouter_BlobGet_RejectsMalformedDigest's manifest-route
+// sibling — OCIIsDigest only checks for a ":" (the tag grammar's own
+// exclusion of it), not that what follows is a well-formed digest, so a
+// ":"-containing traversal-shaped ref used to be routed into the
+// cacheable digest path unvalidated.
+func TestNewHostRouter_ManifestGetByDigest_RejectsMalformedDigest(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t)
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: `{"schemaVersion":2}`}
+	stubOCIAdapterFactory(t, adapter)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/evil:..%2f..%2f..%2fetc%2fpasswd", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if adapter.calls != 0 {
+		t.Fatalf("expected the upstream adapter never to be called, got %d calls", adapter.calls)
+	}
+}
+
 // TestNewHostRouter_ArtifactCarriesUpstreamID checks that the resolved
 // upstream row's ID reaches the served registry.Artifact — cache.Gateway
 // needs it to keep two different upstreams' cache entries and credential
@@ -471,7 +537,7 @@ func TestNewHostRouter_ArtifactCarriesUpstreamID(t *testing.T) {
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "up-123", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
@@ -493,7 +559,7 @@ func TestNewHostRouter_ManifestByDigestCached(t *testing.T) {
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
-	req := httptest.NewRequest(http.MethodGet, "/v2/myorg/mychart/manifests/sha256:bbbb", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/myorg/mychart/manifests/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", nil)
 	req.Host = "helm-mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
@@ -524,7 +590,7 @@ func TestNewHostRouter_ManifestByDigestSetsContentTypeFromBody(t *testing.T) {
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/sha256:bbbb", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
@@ -536,8 +602,8 @@ func TestNewHostRouter_ManifestByDigestSetsContentTypeFromBody(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); ct != "application/vnd.docker.distribution.manifest.v2+json" {
 		t.Fatalf("Content-Type = %q, want the manifest's own top-level mediaType (not its nested config's)", ct)
 	}
-	if digest := rec.Header().Get("Docker-Content-Digest"); digest != "sha256:bbbb" {
-		t.Fatalf("Docker-Content-Digest = %q, want %q", digest, "sha256:bbbb")
+	if digest := rec.Header().Get("Docker-Content-Digest"); digest != "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" {
+		t.Fatalf("Docker-Content-Digest = %q, want %q", digest, "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 	}
 }
 
@@ -593,7 +659,7 @@ func TestWithOCIAuth_RejectsMissingToken(t *testing.T) {
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	req.Host = "mirror.test"
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -612,7 +678,7 @@ func TestWithOCIAuth_AcceptsBasicWithTokenAsPassword(t *testing.T) {
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	req.Host = "mirror.test"
 	req.SetBasicAuth("any-username", "cg_test")
 	rec := httptest.NewRecorder()
@@ -628,7 +694,7 @@ func TestWithOCIAuth_RejectsInvalidBasicPassword(t *testing.T) {
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	req.Host = "mirror.test"
 	req.SetBasicAuth("x", "not-a-real-token")
 	rec := httptest.NewRecorder()
@@ -655,7 +721,7 @@ func TestWithOCIAuth_RejectsCrossTenantToken(t *testing.T) {
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t2", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
@@ -689,9 +755,9 @@ func TestOCIChallenge_RepoRequestIncludesScope(t *testing.T) {
 		scope  string
 	}{
 		{http.MethodGet, "/v2/library/alpine/manifests/latest", "repository:library/alpine:pull"},
-		{http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", "repository:library/alpine:pull"},
+		{http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "repository:library/alpine:pull"},
 		{http.MethodGet, "/v2/library/alpine/tags/list", "repository:library/alpine:pull"},
-		{http.MethodPut, "/v2/library/alpine/manifests/sha256:aaaa", "repository:library/alpine:pull,push"},
+		{http.MethodPut, "/v2/library/alpine/manifests/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "repository:library/alpine:pull,push"},
 		{http.MethodPost, "/v2/library/alpine/blobs/uploads/", "repository:library/alpine:pull,push"},
 		{http.MethodPut, "/v2/library/alpine/blobs/uploads/abc", "repository:library/alpine:pull,push"},
 	}
@@ -785,7 +851,7 @@ func TestOCIDockerLoginFlow_EndToEnd(t *testing.T) {
 	}
 
 	// 3. Real pull, replaying the returned bearer token.
-	pullReq := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+	pullReq := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	pullReq.Host = "mirror.test"
 	pullReq.Header.Set("Authorization", "Bearer cg_test")
 	pullRec := httptest.NewRecorder()
@@ -825,6 +891,14 @@ func TestOCIDockerLoginFlow_EndToEnd(t *testing.T) {
 // exercises the real production adapter (ociAdapterFactory) against a
 // real HTTP server standing in for upstream, not a test double.
 func TestOCILiveProxiedRoutes_RunAuthChallengeAgainstRealUpstream(t *testing.T) {
+	// This test's "real upstream" is an httptest.Server on loopback, which
+	// exchangeBearerToken's realm safety check (Finding 6,
+	// the 2026-09-22 security audit) would otherwise reject exactly
+	// like a real attacker-controlled realm redirecting to an internal
+	// address — opt out for this controlled, this-test-only double.
+	SetAllowPrivateUpstreams(true)
+	defer SetAllowPrivateUpstreams(false)
+
 	var upstreamSrv *httptest.Server
 	upstreamSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -839,7 +913,7 @@ func TestOCILiveProxiedRoutes_RunAuthChallengeAgainstRealUpstream(t *testing.T) 
 			w.Write([]byte(`{"name":"library/alpine","tags":["latest"]}`))
 		case r.URL.Path == "/v2/library/alpine/manifests/latest":
 			w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
-			w.Header().Set("Docker-Content-Digest", "sha256:cccc")
+			w.Header().Set("Docker-Content-Digest", "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc")
 			w.Write([]byte(`{"schemaVersion":2}`))
 		default:
 			http.NotFound(w, r)
@@ -873,8 +947,8 @@ func TestOCILiveProxiedRoutes_RunAuthChallengeAgainstRealUpstream(t *testing.T) 
 	if manRec.Code != http.StatusOK {
 		t.Fatalf("tag-addressed manifest status = %d, want 200, body: %s", manRec.Code, manRec.Body.String())
 	}
-	if digest := manRec.Header().Get("Docker-Content-Digest"); digest != "sha256:cccc" {
-		t.Fatalf("Docker-Content-Digest = %q, want sha256:cccc", digest)
+	if digest := manRec.Header().Get("Docker-Content-Digest"); digest != "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" {
+		t.Fatalf("Docker-Content-Digest = %q, want sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", digest)
 	}
 }
 
@@ -919,7 +993,7 @@ func TestOCIProxyGetAuthenticated_BlocklistDeniesBeforeReachingUpstream(t *testi
 	upstreamSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		upstreamHits++
 		w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
-		w.Header().Set("Docker-Content-Digest", "sha256:cccc")
+		w.Header().Set("Docker-Content-Digest", "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc")
 		w.Write([]byte(`{"schemaVersion":2}`))
 	}))
 	defer upstreamSrv.Close()
@@ -960,7 +1034,7 @@ func TestOCIProxyGetAuthenticated_TagAddressedManifestPopulatesCatalog(t *testin
 		switch r.URL.Path {
 		case "/v2/library/alpine/manifests/latest":
 			w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
-			w.Header().Set("Docker-Content-Digest", "sha256:cccc")
+			w.Header().Set("Docker-Content-Digest", "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc")
 			w.Write([]byte(manifestBody))
 		default:
 			http.NotFound(w, r)
@@ -992,7 +1066,7 @@ func TestOCIProxyGetAuthenticated_TagAddressedManifestPopulatesCatalog(t *testin
 	// package-detail.tsx's applySelection/manifestPathPrefix).
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?ecosystem=docker&name=library%2Falpine&path=manifests%2Fsha256%3Acccc", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?ecosystem=docker&name=library%2Falpine&path=manifests%2Fsha256%3Acccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", nil)
 	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
 	lookupArtifactHandler(deps)(c)
@@ -1098,13 +1172,13 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 
 	// Pre-populate the tenant's bucket directly, bypassing a real upstream
 	// fetch — what matters here is the redirect decision, not populate.
-	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaa"}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 	if _, err := deps.Gateway.PutDirect(context.Background(), auth.Principal{TenantID: "t1"}, art, bytes.NewBufferString("blob-bytes")); err != nil {
 		t.Fatalf("PutDirect: %v", err)
 	}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaa", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()

@@ -336,6 +336,20 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 				// ociBlobGetHandler's doc for why blobs are, manifests
 				// aren't. Uses ociManifestGetHandler, not the generic
 				// serveArtifactWithAdapter — see its doc.
+				//
+				// OCIIsDigest only checks for a ":" (the tag grammar's own
+				// exclusion of it), not that what follows is an actual
+				// well-formed digest — a real client never sends anything
+				// else here, but this value still flows into
+				// registry.Artifact.Path and from there into a storage
+				// key (CacheKey never strips ".."), so it's validated for
+				// real here rather than assumed, the same way
+				// OCIUploadFinalizeHandler already validates a pushed
+				// digest.
+				if !ociDigestPattern.MatchString(parsed.Ref) {
+					c.AbortWithStatus(http.StatusBadRequest)
+					return
+				}
 				ociManifestGetHandler(c, deps, ecosystem, upstreamID, parsed, adapter)
 				return
 			}
@@ -344,9 +358,19 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 			ociProxyGetAuthenticated(c, deps, adapter, ecosystem, upstreamID, parsed.Repo, "manifests/"+parsed.Ref)
 
 		case OCIKindBlobs:
-			// Blobs are always digest-addressed and therefore immutable.
+			// Blobs are always digest-addressed and therefore immutable —
+			// unlike OCIKindManifests above, that was previously only a
+			// comment, never actually checked, even though parsed.Ref
+			// flows into registry.Artifact.Path and from there into a
+			// storage key (CacheKey never strips "..") exactly the same
+			// way. See the OCIKindManifests case's comment above for why
+			// this now matches OCIUploadFinalizeHandler's push-side check.
 			if c.Request.Method != http.MethodGet {
 				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
+			if !ociDigestPattern.MatchString(parsed.Ref) {
+				c.AbortWithStatus(http.StatusBadRequest)
 				return
 			}
 			ociBlobGetHandler(c, deps, ecosystem, upstreamID, parsed, adapter)

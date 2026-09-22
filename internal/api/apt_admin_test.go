@@ -104,6 +104,11 @@ func TestCreateAptUpstreamHandler_ValidationErrors(t *testing.T) {
 		{"slug with slash", createAptUpstreamRequest{Name: "Debian", Slug: "de/bian", UpstreamBase: "https://deb.debian.org/debian"}},
 		{"missing upstream_base", createAptUpstreamRequest{Name: "Debian", Slug: "debian"}},
 		{"upstream_base no scheme", createAptUpstreamRequest{Name: "Debian", Slug: "debian", UpstreamBase: "deb.debian.org/debian"}},
+		// Regression test for the SSRF fix (Finding 4,
+		// the 2026-09-22 security audit): a loopback upstream_base
+		// must be rejected the same way a malformed one is.
+		{"upstream_base is loopback", createAptUpstreamRequest{Name: "Evil", Slug: "evil", UpstreamBase: "http://127.0.0.1:8899"}},
+		{"upstream_base is a cloud metadata address", createAptUpstreamRequest{Name: "Evil", Slug: "evil2", UpstreamBase: "http://169.254.169.254/latest/meta-data/"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

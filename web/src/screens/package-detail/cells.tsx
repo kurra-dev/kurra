@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { NotAvailableBanner } from "@/components/not-available-banner";
 import { LocalDate, LocalDateTime } from "@/components/local-time";
 import type { ArtifactDetail, ArtifactSummary, SigningKey, VulnerabilityStatus } from "@/lib/types";
-import { lastPathSegment, truncateHash, SEVERITY_BADGE_VARIANT } from "./format";
+import { isSafeHttpUrl, lastPathSegment, truncateHash, SEVERITY_BADGE_VARIANT } from "./format";
 
 export function ChecksumRow({ label, value }: { label: string; value: string }) {
   return (
@@ -75,7 +75,7 @@ export function VulnerabilitiesCard({ vulnerabilities: v }: { vulnerabilities: V
               <span className="font-medium">{a.title}</span>
             </div>
           </div>
-          {a.url && (
+          {a.url && isSafeHttpUrl(a.url) && (
             <a
               href={a.url}
               target="_blank"

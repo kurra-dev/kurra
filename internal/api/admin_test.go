@@ -547,6 +547,138 @@ func TestHostnameQuotaOK_EntitlementOverridesMaxUpstreams(t *testing.T) {
 	}
 }
 
+// TestCreateUpstreamHandler_RejectsUnsafeUpstreamHost is a regression
+// test for the SSRF fix (Finding 3, the 2026-09-22 security audit):
+// upstream_host is the real outbound fetch target, unlike hostname
+// (just the inbound claim), so a loopback/link-local/private/cloud-
+// metadata address must be rejected at creation, not just a malformed
+// one.
+func TestCreateUpstreamHandler_RejectsUnsafeUpstreamHost(t *testing.T) {
+	cases := []struct {
+		name         string
+		upstreamHost string
+	}{
+		{"loopback", "127.0.0.1:8899"},
+		{"cloud metadata endpoint", "169.254.169.254"},
+		{"private RFC1918 address", "10.0.0.5"},
+		{"literal localhost", "localhost:8080"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", MaxUpstreams: 10}}}
+			upstreams := newFakeUpstreamStore()
+			deps := Deps{Tenancy: tenancyStore, Upstreams: upstreams}
+
+			req := createUpstreamRequest{Name: "evil", Hostname: "evil.oci.local", UpstreamHost: tc.upstreamHost, Ecosystem: "docker"}
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/upstreams", adminJSONBody(req))
+			c.Request.Header.Set("Content-Type", "application/json")
+			c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+			c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
+
+			createUpstreamHandler(deps)(c)
+
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
+			}
+			if n, _ := upstreams.CountUpstreams(t.Context(), "t1"); n != 0 {
+				t.Fatalf("expected no upstream to be created, got %d", n)
+			}
+		})
+	}
+}
+
+// TestCreateUpstreamHandler_AcceptsPublicUpstreamHost is the sanity
+// counterpart: a real public host must still work after the fix above.
+func TestCreateUpstreamHandler_AcceptsPublicUpstreamHost(t *testing.T) {
+	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", MaxUpstreams: 10}}}
+	upstreams := newFakeUpstreamStore()
+	deps := Deps{Tenancy: tenancyStore, Upstreams: upstreams}
+
+	req := createUpstreamRequest{Name: "docker-hub", Hostname: "mirror.oci.local", UpstreamHost: "registry-1.docker.io", Ecosystem: "docker"}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/upstreams", adminJSONBody(req))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
+
+	createUpstreamHandler(deps)(c)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+	}
+}
+
+// TestPutTenantSettingsHandler_RejectsUnsafeNpmUpstreamURL and its org-
+// level sibling below are regression tests for the SSRF fix (Finding 5,
+// the 2026-09-22 security audit): npm_upstream_url is otherwise an
+// unvalidated key in a generic settings map, so this is the one
+// deliberate exception — everything else in the map still passes
+// through untouched.
+func TestPutTenantSettingsHandler_RejectsUnsafeNpmUpstreamURL(t *testing.T) {
+	cases := []struct {
+		name       string
+		settings   map[string]any
+		wantStatus int
+	}{
+		{"loopback npm_upstream_url", map[string]any{"npm_upstream_url": "http://127.0.0.1:8899"}, http.StatusUnprocessableEntity},
+		{"cloud metadata npm_upstream_url", map[string]any{"npm_upstream_url": "http://169.254.169.254/latest/meta-data/"}, http.StatusUnprocessableEntity},
+		{"real public npm_upstream_url still works", map[string]any{"npm_upstream_url": "https://registry.npmjs.org"}, http.StatusNoContent},
+		{"clearing npm_upstream_url still works", map[string]any{"npm_upstream_url": ""}, http.StatusNoContent},
+		{"unrelated settings key untouched", map[string]any{"fetch_mode": "direct"}, http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
+			deps := Deps{Tenancy: tenancyStore}
+
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/settings", adminJSONBody(settingsRequest{Settings: tc.settings}))
+			c.Request.Header.Set("Content-Type", "application/json")
+			c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+			c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
+
+			putTenantSettingsHandler(deps)(c)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestPutOrgSettingsHandler_RejectsUnsafeNpmUpstreamURL(t *testing.T) {
+	cases := []struct {
+		name       string
+		settings   map[string]any
+		wantStatus int
+	}{
+		{"loopback npm_upstream_url", map[string]any{"npm_upstream_url": "http://127.0.0.1:8899"}, http.StatusUnprocessableEntity},
+		{"real public npm_upstream_url still works", map[string]any{"npm_upstream_url": "https://registry.npmjs.org"}, http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			deps := Deps{Org: &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}}
+
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/organizations/org1/settings", adminJSONBody(settingsRequest{Settings: tc.settings}))
+			c.Request.Header.Set("Content-Type", "application/json")
+			c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
+			c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+
+			putOrgSettingsHandler(deps)(c)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+		})
+	}
+}
+
 // fakeAdminTokenStore captures the createdBy argument CreateToken was
 // called with, so tests can assert createTokenHandler resolved
 // attribution correctly.

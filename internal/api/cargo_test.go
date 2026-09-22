@@ -99,3 +99,42 @@ func TestRewriteCargoConfig_InvalidJSON(t *testing.T) {
 		t.Fatal("expected an error for invalid upstream JSON")
 	}
 }
+
+// TestCargoParseDownloadPath_RejectsTraversal is a regression test for
+// the path-traversal fix (Finding 10, the 2026-09-22 security audit):
+// Cut only splits on the *first* "/", so version could otherwise absorb
+// extra "/"/".." segments that flow into a storage key.
+func TestCargoParseDownloadPath_RejectsTraversal(t *testing.T) {
+	cases := []struct {
+		name        string
+		path        string
+		wantCrate   string
+		wantVersion string
+		wantOK      bool
+	}{
+		{"well-formed", "api/v1/crates/serde/1.0.0/download", "serde", "1.0.0", true},
+		{"traversal absorbed into version", "api/v1/crates/foo/../../bar/download", "", "", false},
+		{"traversal in crate", "api/v1/crates/../etc/1.0.0/download", "", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			crate, version, ok := cargoParseDownloadPath(tc.path)
+			if ok != tc.wantOK {
+				t.Fatalf("ok = %v, want %v (crate=%q version=%q)", ok, tc.wantOK, crate, version)
+			}
+			if ok && (crate != tc.wantCrate || version != tc.wantVersion) {
+				t.Fatalf("got crate=%q version=%q, want crate=%q version=%q", crate, version, tc.wantCrate, tc.wantVersion)
+			}
+		})
+	}
+}
+
+// TestCargoParseYankPath_RejectsTraversal is
+// TestCargoParseDownloadPath_RejectsTraversal's yank/unyank sibling —
+// same first-"/"-only Cut issue.
+func TestCargoParseYankPath_RejectsTraversal(t *testing.T) {
+	crate, version, ok := cargoParseYankPath("api/v1/crates/foo/../../bar/yank", "yank")
+	if ok {
+		t.Fatalf("expected traversal to be rejected, got crate=%q version=%q", crate, version)
+	}
+}

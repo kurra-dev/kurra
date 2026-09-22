@@ -133,7 +133,7 @@ var _ ociimage.Store = (*fakeOCIImageStore)(nil)
 func TestListOCITagsHandler(t *testing.T) {
 	t.Run("returns the data envelope from a real list", func(t *testing.T) {
 		store := &fakeOCIImageStore{tags: []ociimage.Tag{
-			{Tag: "latest", ManifestDigest: "sha256:aaaa", MediaType: "application/vnd.oci.image.manifest.v1+json"},
+			{Tag: "latest", ManifestDigest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", MediaType: "application/vnd.oci.image.manifest.v1+json"},
 		}}
 		deps := Deps{OCIImages: store}
 
@@ -154,7 +154,7 @@ func TestListOCITagsHandler(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatalf("unmarshal response: %v", err)
 		}
-		if len(body.Data) != 1 || body.Data[0].Tag != "latest" || body.Data[0].ManifestDigest != "sha256:aaaa" {
+		if len(body.Data) != 1 || body.Data[0].Tag != "latest" || body.Data[0].ManifestDigest != "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" {
 			t.Fatalf("unexpected data: %+v", body.Data)
 		}
 	})
@@ -214,14 +214,14 @@ func TestListOCITagsHandler(t *testing.T) {
 func TestGetOCIManifestHandler(t *testing.T) {
 	t.Run("returns the data envelope from a real manifest", func(t *testing.T) {
 		store := &fakeOCIImageStore{entries: []ociimage.ManifestEntry{
-			{Role: ociimage.RoleConfig, Position: 0, Digest: "sha256:cfg", SizeBytes: 100},
-			{Role: ociimage.RoleLayer, Position: 0, Digest: "sha256:layer1", SizeBytes: 200},
+			{Role: ociimage.RoleConfig, Position: 0, Digest: "sha256:cf90000000000000000000000000000000000000000000000000000000000000", SizeBytes: 100},
+			{Role: ociimage.RoleLayer, Position: 0, Digest: "sha256:1a1e400100000000000000000000000000000000000000000000000000000000", SizeBytes: 200},
 		}}
 		deps := Deps{OCIImages: store}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/manifest?ecosystem=docker&name=library/alpine&digest=sha256:aaaa", nil)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/manifest?ecosystem=docker&name=library/alpine&digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
 
@@ -236,7 +236,7 @@ func TestGetOCIManifestHandler(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatalf("unmarshal response: %v", err)
 		}
-		if len(body.Data) != 2 || body.Data[0].Role != "config" || body.Data[1].Digest != "sha256:layer1" {
+		if len(body.Data) != 2 || body.Data[0].Role != "config" || body.Data[1].Digest != "sha256:1a1e400100000000000000000000000000000000000000000000000000000000" {
 			t.Fatalf("unexpected data: %+v", body.Data)
 		}
 	})
@@ -258,7 +258,7 @@ func TestGetOCIManifestHandler(t *testing.T) {
 	t.Run("degrades to an empty list when OCIImages is unconfigured", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/manifest?ecosystem=docker&name=library/alpine&digest=sha256:aaaa", nil)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/manifest?ecosystem=docker&name=library/alpine&digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
 
@@ -275,10 +275,10 @@ func TestGetOCIManifestHandler(t *testing.T) {
 // ociManifestBodyWithLayers is a realistic single-platform manifest —
 // one config blob, two layers — shared by the recording tests below.
 const ociManifestBodyWithLayers = `{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json",` +
-	`"config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"sha256:cfg","size":100},` +
+	`"config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"sha256:cf90000000000000000000000000000000000000000000000000000000000000","size":100},` +
 	`"layers":[` +
-	`{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"sha256:layer1","size":200},` +
-	`{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"sha256:layer2","size":300}]}`
+	`{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"sha256:1a1e400100000000000000000000000000000000000000000000000000000000","size":200},` +
+	`{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"sha256:1a1e400200000000000000000000000000000000000000000000000000000000","size":300}]}`
 
 // TestOCIProxyGetAuthenticated_RecordsTagAndManifestStructure guards the
 // fix this whole feature is for: a tag-addressed pull is the only place
@@ -323,10 +323,10 @@ func TestOCIProxyGetAuthenticated_RecordsTagAndManifestStructure(t *testing.T) {
 	if len(entries) != 3 {
 		t.Fatalf("recorded entries = %+v, want 1 config + 2 layers", entries)
 	}
-	if entries[0].Role != ociimage.RoleConfig || entries[0].Digest != "sha256:cfg" {
+	if entries[0].Role != ociimage.RoleConfig || entries[0].Digest != "sha256:cf90000000000000000000000000000000000000000000000000000000000000" {
 		t.Fatalf("entries[0] = %+v, want the config descriptor", entries[0])
 	}
-	if entries[1].Role != ociimage.RoleLayer || entries[1].Digest != "sha256:layer1" || entries[1].SizeBytes != 200 {
+	if entries[1].Role != ociimage.RoleLayer || entries[1].Digest != "sha256:1a1e400100000000000000000000000000000000000000000000000000000000" || entries[1].SizeBytes != 200 {
 		t.Fatalf("entries[1] = %+v", entries[1])
 	}
 }
@@ -369,7 +369,7 @@ func TestOCIManifestGetHandler_RecordsManifestStructure(t *testing.T) {
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/sha256:bbbb", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
@@ -381,7 +381,7 @@ func TestOCIManifestGetHandler_RecordsManifestStructure(t *testing.T) {
 	if len(images.tagCalls) != 0 {
 		t.Fatalf("expected no RecordTag call for a digest-addressed pull, got %+v", images.tagCalls)
 	}
-	if len(images.manifestCalls) != 1 || images.manifestCalls[0].digest != "sha256:bbbb" {
+	if len(images.manifestCalls) != 1 || images.manifestCalls[0].digest != "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" {
 		t.Fatalf("unexpected RecordManifest calls: %+v", images.manifestCalls)
 	}
 }
@@ -398,7 +398,7 @@ func TestGetOCIImageHistoryHandler(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/history?ecosystem=docker&name=library/alpine&config_digest=sha256:cfg", nil)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/history?ecosystem=docker&name=library/alpine&config_digest=sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
 
@@ -435,7 +435,7 @@ func TestGetOCIImageHistoryHandler(t *testing.T) {
 	t.Run("degrades to an empty list when OCIImages is unconfigured", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/history?ecosystem=docker&name=library/alpine&config_digest=sha256:cfg", nil)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/history?ecosystem=docker&name=library/alpine&config_digest=sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
 
@@ -475,7 +475,7 @@ func TestOCIBlobGetHandler_ExtractsImageHistoryOnFirstConfigDownload(t *testing.
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:cfg", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 
@@ -489,7 +489,7 @@ func TestOCIBlobGetHandler_ExtractsImageHistoryOnFirstConfigDownload(t *testing.
 	}
 	call := images.historyCalls[0]
 	if call.tenantID != "t1" || call.upstreamID != "u1" || call.ecosystem != "docker" ||
-		call.name != "library/alpine" || call.configDigest != "sha256:cfg" {
+		call.name != "library/alpine" || call.configDigest != "sha256:cf90000000000000000000000000000000000000000000000000000000000000" {
 		t.Fatalf("unexpected RecordImageHistory call: %+v", call)
 	}
 	if len(call.entries) != 2 || call.entries[0].EmptyLayer || !call.entries[1].EmptyLayer {
@@ -528,7 +528,7 @@ func TestOCIBlobGetHandler_SkipsHistoryExtractionForOrdinaryLayerBlob(t *testing
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:layer1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:1a1e400100000000000000000000000000000000000000000000000000000000", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
@@ -554,7 +554,7 @@ func TestOCIBlobGetHandler_SkipsHistoryExtractionWhenConfigTooLarge(t *testing.T
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:cfg", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
@@ -585,7 +585,7 @@ func TestGetOCIChartMetadataHandler(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/chart-metadata?ecosystem=helm&name=grafana/loki&config_digest=sha256:cfg", nil)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/chart-metadata?ecosystem=helm&name=grafana/loki&config_digest=sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
 
@@ -623,7 +623,7 @@ func TestGetOCIChartMetadataHandler(t *testing.T) {
 	t.Run("degrades to found=false when OCIImages is unconfigured", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/chart-metadata?ecosystem=helm&name=grafana/loki&config_digest=sha256:cfg", nil)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/chart-metadata?ecosystem=helm&name=grafana/loki&config_digest=sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
 
@@ -670,7 +670,7 @@ func TestOCIBlobGetHandler_ExtractsChartMetadataOnFirstConfigDownload(t *testing
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "helm", UpstreamHost: "ghcr.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/sha256:cfg", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 
@@ -684,7 +684,7 @@ func TestOCIBlobGetHandler_ExtractsChartMetadataOnFirstConfigDownload(t *testing
 	}
 	call := images.chartMetaCalls[0]
 	if call.tenantID != "t1" || call.upstreamID != "u1" || call.ecosystem != "helm" ||
-		call.name != "grafana/loki" || call.configDigest != "sha256:cfg" {
+		call.name != "grafana/loki" || call.configDigest != "sha256:cf90000000000000000000000000000000000000000000000000000000000000" {
 		t.Fatalf("unexpected RecordChartMetadata call: %+v", call)
 	}
 	if call.meta.Version != "18.11.701+up18.11.7" || call.meta.AppVersion != "3.1.0" || len(call.meta.Maintainers) != 1 {
@@ -737,7 +737,7 @@ func TestOCIBlobGetHandler_ExtractsChartMetadataThroughDockerLabeledUpstream(t *
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "ghcr.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/sha256:cfg", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 
@@ -779,7 +779,7 @@ func TestOCIBlobGetHandler_FallsBackToUpstreamLabelForAnUnresolvedDigest(t *test
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:layer1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:1a1e400100000000000000000000000000000000000000000000000000000000", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()

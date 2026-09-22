@@ -139,6 +139,20 @@ type Config struct {
 	// see cache.Gateway.storageFor.
 	TenantBucketsRequired bool
 
+	// AllowPrivateUpstreams, when true, lets a tenant-configured outbound
+	// fetch target (OCI upstream_host, apt upstream_base, npm's
+	// npm_upstream_url setting) resolve to a loopback/link-local/
+	// private/unspecified/multicast address — otherwise rejected at
+	// write time (api.IsSafeUpstreamHost) as an SSRF vector, since a
+	// self-signup multi-tenant SaaS tenant is not an automatically-
+	// trusted actor and a real deployment's own infrastructure
+	// typically lives on private/RFC1918 addressing. Off by default;
+	// local dev/functional-test tooling that deliberately points a
+	// tenant upstream at a loopback-adjacent address (e.g.
+	// tests/docker/example/run.sh's host.docker.internal:<port>) sets
+	// this explicitly rather than the default being permissive.
+	AllowPrivateUpstreams bool
+
 	// TenantBucketPresignTTL bounds how long a presigned OCI blob GET/PUT
 	// URL (internal/api/oci.go) stays valid — long enough for a real
 	// client to complete the transfer, short enough to bound a leaked
@@ -331,6 +345,7 @@ func Load() Config {
 		AWSRegion:              getEnv("KURRA_AWS_REGION", "us-east-1"),
 		AWSAssumerRoleARN:      getEnv("KURRA_AWS_ASSUMER_ROLE_ARN", ""),
 		TenantBucketsRequired:  getEnvBool("KURRA_TENANT_BUCKETS_REQUIRED"),
+		AllowPrivateUpstreams:  getEnvBool("KURRA_ALLOW_PRIVATE_UPSTREAMS"),
 		TenantBucketPresignTTL: getEnvDuration("KURRA_TENANT_BUCKET_PRESIGN_TTL", 15*time.Minute),
 
 		AdvisoryCacheTTL:         getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),

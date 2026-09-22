@@ -309,6 +309,24 @@ export function truncateHash(hash: string): string {
   return hash.length > 20 ? `${hash.slice(0, 8)}...${hash.slice(-8)}` : hash;
 }
 
+// isSafeHttpUrl gates a Vulnerabilities card advisory's `url` field
+// before it's rendered as an <a href> — that value comes straight off a
+// third-party advisory feed (npm's bulk endpoint, OSV records; see
+// internal/api/vulnerability_status.go), not something kurra generates
+// or validates server-side. A compromised/malicious feed entry could set
+// it to a "javascript:" URI, which `rel="noreferrer"` does nothing to
+// stop — only an explicit scheme check does. Every other advisory
+// reference this screen has ever shown has been a plain http(s) link;
+// anything else is dropped rather than guessed at.
+export function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 // isRowSelected/selectableRowProps are the click-to-select + highlight
 // behavior every multi-file table row shares — selecting a row targets
 // it for Download (via ActionsMenu) and Governance exactly the way the
