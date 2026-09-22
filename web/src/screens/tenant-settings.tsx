@@ -21,7 +21,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BucketScreen } from "@/screens/bucket";
@@ -65,7 +64,7 @@ export function TenantSettings({ tenantID }: { tenantID: string }) {
 
   const updateTenant = useUpdateOrgTenant(me.organization.id);
   const deleteTenant = useDeleteOrgTenant(me.organization.id);
-  const putSettings = usePutTenantSettings(tenantID);
+  const putSettings = usePutTenantSettings(tenantID, me.organization.id);
   const switchTenant = useSwitchTenant();
 
   const [name, setName] = useState("");
@@ -327,7 +326,6 @@ function EcosystemAccessSection({
         <div key={eco} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
           <span className="text-sm">{eco}</span>
           <div className="flex items-center gap-2.5">
-            {disabledList.has(eco) && <Badge variant="outline">Disabled</Badge>}
             <Switch
               checked={!disabledList.has(eco)}
               onCheckedChange={(v) => toggle(eco, v)}
