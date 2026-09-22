@@ -30,13 +30,26 @@ import (
 // extension wasn't wired) — the returned checker composes the two: a
 // manual override, in either direction, always wins over an automated
 // verdict. See compositeBlocklistChecker.Check.
-func newArtifactGovernanceChecker(database *bun.DB, entitlementChecker entitlement.Checker, auto cache.BlocklistChecker) (cache.BlocklistChecker, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+//
+// The second return value is two-phase rather than a plain ExtendRoutes
+// closure: the caller wraps the returned checker in
+// cache.NewCachedBlocklistChecker (see the 2026-09-22 performance audit
+// Finding 1) *after* this function returns, and that cache is exactly
+// what needs to be passed back in here as the admin routes' invalidator
+// — SetOverride/ClearOverride must evict the affected cache entry so a
+// manual block/unblock takes effect on the very next fetch instead of
+// waiting out the cache's TTL. Passing the invalidator as a second call
+// rather than a constructor parameter avoids a construction-order cycle
+// (the cache can't be built before this checker exists to wrap).
+func newArtifactGovernanceChecker(database *bun.DB, entitlementChecker entitlement.Checker, auto cache.BlocklistChecker) (cache.BlocklistChecker, func(invalidate cache.BlocklistInvalidator) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	store := artifactgovernancepg.New(database)
 	checker := &compositeBlocklistChecker{manualStore: store, auto: auto}
-	extendRoutes := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-		artifactgovernance.RegisterAdminRoutes(admin, store, deps.Audit)
+	buildExtendRoutes := func(invalidate cache.BlocklistInvalidator) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+		return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+			artifactgovernance.RegisterAdminRoutes(admin, store, deps.Audit, invalidate)
+		}
 	}
-	return checker, extendRoutes
+	return checker, buildExtendRoutes
 }
 
 // compositeBlocklistChecker composes artifactgovernance's manual

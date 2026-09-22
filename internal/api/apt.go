@@ -107,6 +107,12 @@ func aptHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		adapter := aptregistry.New(up.UpstreamBase)
+		// Built per request, unlike every centrally-registered ecosystem
+		// (cmd/kurra sets Client on those directly) — see
+		// the 2026-09-22 performance audit Finding 2.
+		if deps.UpstreamHTTPClient != nil {
+			adapter.Client = deps.UpstreamHTTPClient
+		}
 
 		switch {
 		case rest == "dists" || strings.HasPrefix(rest, "dists/"):

@@ -234,12 +234,26 @@ func (rs ProfileResolvers) ResolveProfile(ctx context.Context, userID string) (P
 
 // Deps holds every dependency the API layer routes requests to.
 type Deps struct {
-	Registry  *registry.Manager
-	Gateway   *cache.Gateway
-	Tokens    auth.TokenStore
-	Tenancy   tenancy.Store
-	Org       org.Store
-	Upstreams upstream.Store
+	Registry *registry.Manager
+	// UpstreamHTTPClient is the *http.Client every internal/registry/*
+	// adapter should fetch through — registry.NewUpstreamHTTPClient(),
+	// shared process-wide, tuned above net/http's stock
+	// MaxIdleConnsPerHost=2 (see the 2026-09-22 performance audit
+	// Finding 2). cmd/kurra sets this on every centrally-registered
+	// adapter (Registry above) directly at startup; routes that build an
+	// adapter per request instead — internal/api/oci.go, apt.go, and
+	// npm.go's tenant-custom-upstream branch, all for the same
+	// "dispatched per-tenant at request time" reason registry.Manager
+	// can't hold them — read this field to do the same. nil only in a
+	// test Deps that doesn't exercise one of those three; falls back to
+	// http.DefaultClient at each such call site exactly like before this
+	// field existed.
+	UpstreamHTTPClient *http.Client
+	Gateway            *cache.Gateway
+	Tokens             auth.TokenStore
+	Tenancy            tenancy.Store
+	Org                org.Store
+	Upstreams          upstream.Store
 	// AptUpstreams is a tenant's configured apt repository upstreams
 	// (Debian main, security updates, a PPA, a vendor repo, ...) — apt's
 	// own multi-upstream store, path-slug addressed rather than

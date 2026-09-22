@@ -33,6 +33,7 @@ import (
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+	"github.com/gin-gonic/gin"
 	"github.com/riverqueue/river"
 
 	"go.opentelemetry.io/otel/metric"
@@ -243,14 +244,33 @@ func main() {
 	store := storage.NewInstrumentedStore(s3Store, providers.TracerProvider, providers.MeterProvider)
 
 	reg := registry.NewManager()
+	// upstreamHTTPClient replaces every adapter's own http.DefaultClient
+	// (MaxIdleConnsPerHost=2) — see the 2026-09-22 performance audit
+	// Finding 2 and registry.NewUpstreamHTTPClient's doc. One shared
+	// instance: a *http.Transport's connection pool only helps if it's
+	// actually reused across every adapter's requests, not rebuilt per
+	// adapter.
+	upstreamHTTPClient := registry.NewUpstreamHTTPClient()
 	npmAdapter := npm.New()
+	npmAdapter.Client = upstreamHTTPClient
 	reg.Register(npmAdapter)
-	reg.Register(pypi.New())
-	reg.Register(nuget.New())
-	reg.Register(gomod.New())
-	reg.Register(cargo.New())
-	reg.Register(maven.New())
+	pypiAdapter := pypi.New()
+	pypiAdapter.Client = upstreamHTTPClient
+	reg.Register(pypiAdapter)
+	nugetAdapter := nuget.New()
+	nugetAdapter.Client = upstreamHTTPClient
+	reg.Register(nugetAdapter)
+	gomodAdapter := gomod.New()
+	gomodAdapter.Client = upstreamHTTPClient
+	reg.Register(gomodAdapter)
+	cargoAdapter := cargo.New()
+	cargoAdapter.Client = upstreamHTTPClient
+	reg.Register(cargoAdapter)
+	mavenAdapter := maven.New()
+	mavenAdapter.Client = upstreamHTTPClient
+	reg.Register(mavenAdapter)
 	terraformAdapter := terraform.New()
+	terraformAdapter.Client = upstreamHTTPClient
 	terraformAttestationStore := terraformpg.New(database)
 	terraformAdapter.Attestations = terraformAttestationStore
 	reg.Register(terraformAdapter)
@@ -570,8 +590,27 @@ func main() {
 	// advisoryQuarantineChecker (built above, alongside advisoryResolver)
 	// so a manual override always wins over an automated verdict, in
 	// either direction — see compositeBlocklistChecker's doc.
-	artifactGovernanceChecker, extendArtifactGovernanceRoutes := newArtifactGovernanceChecker(database, entitlementChecker, advisoryQuarantineChecker)
-	gateway.Blocklist = artifactGovernanceChecker
+	//
+	// gateway.Blocklist is wrapped in cache.NewCachedBlocklistChecker
+	// rather than set directly to artifactGovernanceChecker — see
+	// the 2026-09-22 performance audit Finding 1: an uncached
+	// Gateway.Blocklist pays a real Postgres round trip on every single
+	// fetch, hit or miss. The cache is then threaded back into
+	// buildExtendArtifactGovernanceRoutes as the admin routes'
+	// invalidator, so a manual SetOverride/ClearOverride takes effect on
+	// the very next fetch instead of waiting out the cache's TTL — see
+	// newArtifactGovernanceChecker's doc for why this is two-phase.
+	// artifactGovernanceChecker is nil in the OSS build (or if this
+	// extension wasn't wired), so both gateway.Blocklist and
+	// extendArtifactGovernanceRoutes stay nil too — same "unset means
+	// off" contract Gateway.checkBlocklist already relies on.
+	artifactGovernanceChecker, buildExtendArtifactGovernanceRoutes := newArtifactGovernanceChecker(database, entitlementChecker, advisoryQuarantineChecker)
+	var extendArtifactGovernanceRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)
+	if artifactGovernanceChecker != nil {
+		cachedBlocklistChecker := cache.NewCachedBlocklistChecker(artifactGovernanceChecker)
+		gateway.Blocklist = cachedBlocklistChecker
+		extendArtifactGovernanceRoutes = buildExtendArtifactGovernanceRoutes(cachedBlocklistChecker)
+	}
 
 	// Phase 4's tenant-custom-role admin API — see
 	// the RBAC model review. No store of its own (CRUDs
@@ -714,6 +753,7 @@ func main() {
 
 	deps := api.Deps{
 		Registry:              reg,
+		UpstreamHTTPClient:    upstreamHTTPClient,
 		Gateway:               gateway,
 		Tokens:                tokenStore,
 		Tenancy:               tenancyStore,

@@ -264,6 +264,15 @@ func ociUpstreamScheme(upstreamHost string) string {
 
 func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin.HandlerFunc {
 	adapter := ociAdapterFactory(ecosystem, upstreamHost)
+	// Built per request (see ociAdapterFactory's own doc), so it doesn't
+	// go through cmd/kurra's central adapter-registration loop that sets
+	// Client on every ecosystem registered there — set it here instead.
+	// The type assertion is nil-safe against a test's fake adapter (see
+	// oci_test.go), which just isn't a *ociregistry.Adapter and so is
+	// left alone. See the 2026-09-22 performance audit Finding 2.
+	if real, ok := adapter.(*ociregistry.Adapter); ok && deps.UpstreamHTTPClient != nil {
+		real.Client = deps.UpstreamHTTPClient
+	}
 
 	return func(c *gin.Context) {
 		if !strings.HasPrefix(c.Request.URL.Path, "/v2/") {

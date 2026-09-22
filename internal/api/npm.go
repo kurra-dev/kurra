@@ -423,7 +423,16 @@ func resolveNpmAdapter(ctx context.Context, deps Deps, tenantID string) (adapter
 		return defAdapter, npmUpstream, true
 	}
 	upstreamURL = strings.TrimSuffix(upstreamURL, "/")
-	return &npm.Adapter{Upstream: upstreamURL, Client: http.DefaultClient}, upstreamURL, false
+	// Built per request, unlike the shared default adapter above (which
+	// cmd/kurra already sets Client on) — see
+	// the 2026-09-22 performance audit Finding 2. Falls back to
+	// http.DefaultClient only in a test Deps with no UpstreamHTTPClient
+	// wired, same posture as before this field existed.
+	client := deps.UpstreamHTTPClient
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return &npm.Adapter{Upstream: upstreamURL, Client: client}, upstreamURL, false
 }
 
 // rewriteNpmTarballURLs points every version's dist.tarball at kurra's
