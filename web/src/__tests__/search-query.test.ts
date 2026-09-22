@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { parsePackageQuery, segmentQueryForDisplay } from "@/lib/search-query";
+import {
+  applyQualifierKey,
+  applyQualifierValue,
+  parsePackageQuery,
+  segmentQueryForDisplay,
+  suggestQualifiers,
+} from "@/lib/search-query";
 
 describe("parsePackageQuery", () => {
   it("treats bare words as one combined name substring", () => {
@@ -241,5 +247,78 @@ describe("segmentQueryForDisplay", () => {
 
   it("reconstructs an empty query as no segments", () => {
     expect(segmentQueryForDisplay("")).toEqual([]);
+  });
+});
+
+describe("suggestQualifiers", () => {
+  it("suggests every qualifier on an empty box, as a hint", () => {
+    const result = suggestQualifiers("");
+    expect(result.kind).toBe("keys");
+    if (result.kind !== "keys") throw new Error("unreachable");
+    expect(result.matches.map((q) => q.key)).toContain("ecosystem");
+    expect(result.matches.length).toBeGreaterThan(1);
+  });
+
+  it("suggests matching qualifier keys for a bare prefix", () => {
+    expect(suggestQualifiers("eco")).toEqual({
+      kind: "keys",
+      matches: [{ key: "ecosystem", example: "ecosystem:npm", description: "Package ecosystem" }],
+    });
+  });
+
+  it("suggests nothing for a bare word that matches no qualifier key", () => {
+    expect(suggestQualifiers("left-pad")).toEqual({ kind: "none" });
+  });
+
+  it("suggests nothing right after a completed word (trailing space)", () => {
+    expect(suggestQualifiers("name:react ")).toEqual({ kind: "none" });
+  });
+
+  it("suggests ecosystem values for a partial ecosystem: qualifier", () => {
+    const result = suggestQualifiers("ecosystem:np");
+    expect(result).toEqual({ kind: "values", key: "ecosystem", matches: ["npm"] });
+  });
+
+  it("suggests ecosystem values through the type: alias too", () => {
+    expect(suggestQualifiers("type:car")).toEqual({ kind: "values", key: "ecosystem", matches: ["cargo"] });
+  });
+
+  it("suggests nothing for a qualifier with no value-suggestion list (e.g. upstream:)", () => {
+    expect(suggestQualifiers("upstream:npm")).toEqual({ kind: "none" });
+  });
+
+  it("only suggests within the token currently being typed, not the whole query", () => {
+    expect(suggestQualifiers("name:react eco")).toEqual({
+      kind: "keys",
+      matches: [{ key: "ecosystem", example: "ecosystem:npm", description: "Package ecosystem" }],
+    });
+  });
+});
+
+describe("applyQualifierKey", () => {
+  it("replaces the token being typed with 'key:'", () => {
+    expect(applyQualifierKey("eco", "ecosystem")).toBe("ecosystem:");
+  });
+
+  it("only replaces the last token, leaving earlier ones untouched", () => {
+    expect(applyQualifierKey("name:react eco", "ecosystem")).toBe("name:react ecosystem:");
+  });
+
+  it("appends to an empty box", () => {
+    expect(applyQualifierKey("", "ecosystem")).toBe("ecosystem:");
+  });
+});
+
+describe("applyQualifierValue", () => {
+  it("completes a partial qualifier with a trailing space, ready to keep typing", () => {
+    expect(applyQualifierValue("ecosystem:np", "npm")).toBe("ecosystem:npm ");
+  });
+
+  it("preserves the exact key spelling already typed (the type: alias)", () => {
+    expect(applyQualifierValue("type:car", "cargo")).toBe("type:cargo ");
+  });
+
+  it("only replaces the last token, leaving earlier ones untouched", () => {
+    expect(applyQualifierValue("name:react ecosystem:np", "npm")).toBe("name:react ecosystem:npm ");
   });
 });

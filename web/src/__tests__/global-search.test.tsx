@@ -169,4 +169,60 @@ describe("GlobalSearch", () => {
 
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
+
+  it("shows a qualifier hint list on focus, even with nothing typed", () => {
+    stubFetch();
+    renderWithProviders(<GlobalSearch />);
+
+    fireEvent.focus(screen.getByPlaceholderText(/Search packages/));
+
+    const listbox = screen.getByRole("listbox");
+    expect(within(listbox).getByText("Filter by")).toBeInTheDocument();
+    expect(within(listbox).getByText("ecosystem:")).toBeInTheDocument();
+    expect(within(listbox).getByText("Package ecosystem")).toBeInTheDocument();
+  });
+
+  it("suggests matching qualifier keys while typing a bare prefix, and clicking one completes it", () => {
+    stubFetch();
+    renderWithProviders(<GlobalSearch />);
+
+    const input = screen.getByPlaceholderText(/Search packages/) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "eco" } });
+
+    const listbox = screen.getByRole("listbox");
+    expect(within(listbox).getByText("ecosystem:")).toBeInTheDocument();
+    // "eco" matches no real package name/qualifier, so nothing else renders.
+    expect(within(listbox).queryByText("No matching packages.")).not.toBeInTheDocument();
+
+    fireEvent.click(within(listbox).getByText("ecosystem:"));
+
+    expect(input.value).toBe("ecosystem:");
+    // Stays open, ready for the next suggestion — not treated like picking
+    // a package result.
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+  });
+
+  it("suggests matching ecosystem values for a partial ecosystem: qualifier, and clicking one completes it", () => {
+    stubFetch();
+    renderWithProviders(<GlobalSearch />);
+
+    const input = screen.getByPlaceholderText(/Search packages/) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "ecosystem:np" } });
+
+    const listbox = screen.getByRole("listbox");
+    expect(within(listbox).getByText("npm")).toBeInTheDocument();
+
+    fireEvent.click(within(listbox).getByText("npm"));
+
+    expect(input.value).toBe("ecosystem:npm ");
+  });
+
+  it("does not show qualifier suggestions for an unremarkable free-text query", async () => {
+    stubFetch([]);
+    renderWithProviders(<GlobalSearch />);
+
+    const listbox = await search("left-pad");
+
+    expect(within(listbox).queryByText("Filter by")).not.toBeInTheDocument();
+  });
 });

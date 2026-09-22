@@ -98,6 +98,10 @@ export interface TenantUser {
   email: string;
   created_at: string;
   role: string;
+  // The later of their most recent browser session and API token
+  // activity (internal/api's listTenantUsersHandler) — omitted, not an
+  // empty string, for a user who's never done either.
+  last_active_at?: string;
 }
 
 // tenancy.Invite — a pending pre-authorization of a GitHub login,
@@ -231,6 +235,24 @@ export const CREDENTIALED_ECOSYSTEMS: CredentialedEcosystem[] = [
   "helm",
   "apt",
 ];
+
+// The 9 ecosystems the package browser's `ecosystem:` search qualifier
+// (lib/search-query.ts) actually matches against — CREDENTIALED_ECOSYSTEMS
+// minus apt (not browsable/searchable the same way) plus terraform (its
+// own provider-mirror protocol, no credential record). Shared by
+// package-browser.tsx, sign-in.tsx, and global-search.tsx's qualifier
+// suggestions so the list isn't maintained in three places.
+export const PACKAGE_SEARCH_ECOSYSTEMS = [
+  "npm",
+  "pypi",
+  "go",
+  "cargo",
+  "maven",
+  "nuget",
+  "docker",
+  "helm",
+  "terraform",
+] as const;
 
 // The fixed default upstream host each non-OCI ecosystem's
 // registry.Adapter hardcodes today (internal/registry/<eco>/<eco>.go's

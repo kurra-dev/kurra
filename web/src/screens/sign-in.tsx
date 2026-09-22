@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { PACKAGE_SEARCH_ECOSYSTEMS as ECOSYSTEMS } from "@/lib/types";
 
 interface SignInProps {
   // next is an app-relative path to return to after a successful login —
@@ -10,23 +11,6 @@ interface SignInProps {
   // (isSafeRedirectPath), not just trusted here.
   next?: string;
 }
-
-// The 9 ecosystems kurra actually mirrors — 8 from the credential
-// ecosystem enum (internal/api/admin.go's validation error) plus
-// terraform, which has its own provider-mirror protocol rather than a
-// generic credential record. Matches PackageDetail's own per-ecosystem
-// examples (package-detail/*-section.tsx).
-const ECOSYSTEMS = [
-  "npm",
-  "pypi",
-  "go",
-  "cargo",
-  "maven",
-  "nuget",
-  "docker",
-  "helm",
-  "terraform",
-];
 
 // Real sign-in — full navigations (not fetches) into the backend's own
 // OAuth redirect flow. GitHub is the only path shown: there's no way to

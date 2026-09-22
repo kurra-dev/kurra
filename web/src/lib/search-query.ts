@@ -38,6 +38,7 @@
 //   - stale:<duration> ("90d", "2w", "6mo", "1y") is sugar for
 //     accessed-before:<now minus duration> — "not accessed in at least
 //     that long".
+import { PACKAGE_SEARCH_ECOSYSTEMS } from "./types";
 import type { PackageSearchParams } from "./types";
 
 type CSVField = keyof Pick<
@@ -421,4 +422,108 @@ export function parsePackageQuery(query: string): PackageSearchParams {
   }
 
   return draft;
+}
+
+// ---- Qualifier suggestions ---------------------------------------------
+//
+// suggestQualifiers/applyQualifierKey/applyQualifierValue back the search
+// box's own assistive dropdown (global-search.tsx) — the same idea as
+// GitHub's search bar suggesting "repo:"/"org:" as you type, for kurra's
+// own qualifier grammar above. They operate on just the token currently
+// being typed (the substring after the last unquoted space), not the
+// whole query — good enough for a suggestion UI; unlike parsePackageQuery
+// this doesn't need to get quoted spans mid-edit exactly right.
+
+export interface QualifierHelp {
+  key: string;
+  example: string;
+  description: string;
+}
+
+// QUALIFIER_HELP is a curated subset of the full grammar above — the
+// qualifiers worth surfacing as a hint. sha1:/sha:, and the "type:" alias
+// for ecosystem, still work when typed; they're just not suggested, to
+// keep the list short.
+export const QUALIFIER_HELP: QualifierHelp[] = [
+  { key: "ecosystem", example: "ecosystem:npm", description: "Package ecosystem" },
+  { key: "name", example: "name:react", description: "Package name" },
+  { key: "version", example: "version:18.2.0", description: "Exact version" },
+  { key: "platform", example: "platform:linux-amd64", description: "Build/target platform" },
+  { key: "path", example: "path:com/example", description: "Path or namespace prefix" },
+  { key: "upstream", example: "upstream:npmjs", description: "Configured upstream" },
+  { key: "size", example: "size:>10mb", description: "Artifact size" },
+  { key: "downloads", example: "downloads:>100", description: "Download count" },
+  { key: "cached", example: "cached:>2026-01-01", description: "When first cached" },
+  { key: "accessed", example: "accessed:<2026-01-01", description: "Last accessed" },
+  { key: "stale", example: "stale:90d", description: "Not accessed in at least this long" },
+  { key: "sha256", example: "sha256:…", description: "Exact SHA-256 digest" },
+];
+
+export type QualifierSuggestion =
+  | { kind: "none" }
+  | { kind: "keys"; matches: QualifierHelp[] }
+  | { kind: "values"; key: string; matches: readonly string[] };
+
+// activeTokenStart finds where the token currently being typed begins —
+// the character after the last unquoted space, or 0 if there isn't one.
+// Shared by suggestQualifiers and the apply* functions below so a
+// suggestion is always applied to the same span it was computed from.
+function activeTokenStart(value: string): number {
+  let inQuotes = false;
+  let start = 0;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (ch === '"') inQuotes = !inQuotes;
+    else if (!inQuotes && ch === " ") start = i + 1;
+  }
+  return start;
+}
+
+/**
+ * Given the search box's raw current value, decides what to suggest for
+ * the token the user is actively typing: a matching set of qualifier keys
+ * (typing a bare prefix like "eco"), a matching set of qualifier values
+ * (typing "ecosystem:np"), or nothing (a plain free-text word, or a
+ * qualifier this doesn't offer value suggestions for). An empty box
+ * suggests every qualifier, as a hint of what the box can do.
+ */
+export function suggestQualifiers(value: string): QualifierSuggestion {
+  if (value.trim() === "") return { kind: "keys", matches: QUALIFIER_HELP };
+
+  const activeToken = value.slice(activeTokenStart(value));
+  if (activeToken === "") return { kind: "none" };
+
+  const colonIdx = activeToken.indexOf(":");
+  if (colonIdx === -1) {
+    const prefix = activeToken.replace(/^-/, "").toLowerCase();
+    const matches = QUALIFIER_HELP.filter((q) => q.key.startsWith(prefix));
+    return matches.length > 0 ? { kind: "keys", matches } : { kind: "none" };
+  }
+
+  const key = activeToken.slice(0, colonIdx).replace(/^-/, "").toLowerCase();
+  const valuePrefix = activeToken.slice(colonIdx + 1).toLowerCase();
+  if (key === "ecosystem" || key === "type") {
+    const matches = PACKAGE_SEARCH_ECOSYSTEMS.filter((eco) => eco.startsWith(valuePrefix));
+    return matches.length > 0 ? { kind: "values", key: "ecosystem", matches } : { kind: "none" };
+  }
+  return { kind: "none" };
+}
+
+/** Replaces the token being typed with "key:", ready for a value. */
+export function applyQualifierKey(value: string, key: string): string {
+  return value.slice(0, activeTokenStart(value)) + `${key}:`;
+}
+
+/**
+ * Replaces the token being typed with a completed "key:value" — preserving
+ * whatever the user already typed for the key itself (leading "-", "type:"
+ * vs "ecosystem:") — plus a trailing space so they can keep composing the
+ * query.
+ */
+export function applyQualifierValue(value: string, qualifierValue: string): string {
+  const start = activeTokenStart(value);
+  const activeToken = value.slice(start);
+  const colonIdx = activeToken.indexOf(":");
+  const prefix = colonIdx === -1 ? activeToken : activeToken.slice(0, colonIdx + 1);
+  return value.slice(0, start) + prefix + qualifierValue + " ";
 }

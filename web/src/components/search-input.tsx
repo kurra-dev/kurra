@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from "react";
 
 import { segmentQueryForDisplay } from "@/lib/search-query";
 import { cn } from "@/lib/utils";
@@ -67,20 +67,29 @@ export interface SearchInputProps {
  * kept in sync whenever the input scrolls itself to keep the caret in
  * view.
  */
-export function SearchInput({
-  id,
-  value,
-  onChange,
-  onSearch,
-  placeholder,
-  className,
-  inputClassName,
-  onFocus,
-  onKeyDown,
-  autoFocus,
-}: SearchInputProps) {
+export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(function SearchInput(
+  {
+    id,
+    value,
+    onChange,
+    onSearch,
+    placeholder,
+    className,
+    inputClassName,
+    onFocus,
+    onKeyDown,
+    autoFocus,
+  },
+  ref,
+) {
   const inputRef = useRef<HTMLInputElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
+  // Exposes the real <input> DOM node to the parent (e.g. global-search.tsx
+  // refocusing and placing the caret after applying a qualifier
+  // suggestion) — a plain forwarded ref rather than a second prop, since
+  // there's nothing SearchInput-specific about it; the parent just wants
+  // the underlying input element.
+  useImperativeHandle(ref, () => inputRef.current as HTMLInputElement);
 
   const syncScroll = () => {
     if (inputRef.current && overlayRef.current) {
@@ -160,4 +169,4 @@ export function SearchInput({
       />
     </div>
   );
-}
+});

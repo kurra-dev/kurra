@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 
 import { usePackages, useHasCachedArtifacts } from "@/lib/queries/packages";
@@ -8,43 +8,13 @@ import { parsePackageQuery } from "@/lib/search-query";
 import { useAuth } from "@/lib/auth";
 import { APIError } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { utcTitle } from "@/components/local-time";
+import { PACKAGE_SEARCH_ECOSYSTEMS as ECOSYSTEMS } from "@/lib/types";
+import { RelativeTime } from "@/components/local-time";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PackageDetail } from "@/screens/package-detail";
-
-// Same 9-ecosystem list/reasoning as sign-in.tsx's own ECOSYSTEMS — 8
-// from the credential ecosystem enum plus terraform, which has its own
-// provider-mirror protocol rather than a generic credential record.
-const ECOSYSTEMS = [
-  "npm",
-  "pypi",
-  "go",
-  "cargo",
-  "maven",
-  "nuget",
-  "docker",
-  "helm",
-  "terraform",
-];
-
-// timeAgo renders a relative timestamp for the "last fetched" column —
-// coarse (minutes/hours/days), matching the wireframe's "2 minutes ago"
-// style rather than a locale-formatted absolute time. The exact instant
-// (UTC) is still available on hover — see the <time title=...> wrapper
-// where this is used.
-function timeAgo(iso: string): string {
-  const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} day${days === 1 ? "" : "s"} ago`;
-}
 
 export interface PackageBrowserSelection {
   ecosystem?: string;
@@ -84,14 +54,16 @@ export function PackageBrowser({
   );
 
   const hasSelection = Boolean(selected?.ecosystem && selected?.name);
-  // hasSearched gates the results list on/off: nothing's been typed into
-  // the header's GlobalSearch box yet, so there's nothing to list. The
-  // ecosystem pills only ever narrow an already-visible list (they're not
-  // rendered until hasSearched is already true — see the render branch
-  // below), so they don't factor in here. A direct link to a specific
-  // package (hasSelection true, query still empty — e.g. governance.tsx's
-  // own deep link) still renders the split pane regardless of this flag.
-  const hasSearched = Boolean(query.trim());
+  // hasSearched gates the results list on/off. Typing in the header's
+  // GlobalSearch box is one way in; clicking an ecosystem pill with no
+  // query typed at all is the other — "show me everything npm" is a real,
+  // distinct intent from "look up this specific package," and shouldn't
+  // require faking a text search first just to reach the pills (they're
+  // rendered in the empty state too — see UnselectedPane below). A direct
+  // link to a specific package (hasSelection true, query/pills both empty
+  // — e.g. governance.tsx's own deep link) still renders the split pane
+  // regardless of this flag.
+  const hasSearched = Boolean(query.trim()) || pillEcosystems.size > 0;
 
   // The query text accepts GitHub-style qualifiers ("ecosystem:npm",
   // "-ecosystem:docker", "size:>10mb", ...) alongside plain text — see
@@ -126,11 +98,21 @@ export function PackageBrowser({
   // Nothing searched yet and nothing deep-linked: the header's own
   // GlobalSearch box is this screen's only way in from here, so there's
   // no split pane, no left column, at all yet — just a centered prompt
-  // (or the cold-start checklist for a tenant with nothing cached).
+  // (or the cold-start checklist for a tenant with nothing cached) and
+  // the same ecosystem pills the results list uses, as a second way in.
   if (!hasSearched && !hasSelection) {
     return (
       <div className="flex h-full items-center justify-center overflow-y-auto p-6">
-        <UnselectedPane tenantID={me.tenant.id} />
+        <UnselectedPane
+          tenantID={me.tenant.id}
+          pills={
+            <EcosystemPills
+              active={pillEcosystems}
+              onToggle={togglePill}
+              className="mt-4 justify-center"
+            />
+          }
+        />
       </div>
     );
   }
@@ -145,24 +127,7 @@ export function PackageBrowser({
         }
       >
         <div className="shrink-0 border-b border-border p-3.5">
-          <div className="flex flex-wrap gap-1.5">
-            {ECOSYSTEMS.map((eco) => (
-              <button
-                key={eco}
-                type="button"
-                onClick={() => togglePill(eco)}
-                aria-pressed={pillEcosystems.has(eco)}
-                className={cn(
-                  "rounded-full border px-2.5 py-1 text-[11px] font-semibold",
-                  pillEcosystems.has(eco)
-                    ? "border-accent bg-accent text-primary-foreground"
-                    : "border-border-strong text-text-muted hover:bg-surface-alt",
-                )}
-              >
-                {eco}
-              </button>
-            ))}
-          </div>
+          <EcosystemPills active={pillEcosystems} onToggle={togglePill} />
         </div>
 
         <p
@@ -225,15 +190,7 @@ export function PackageBrowser({
                     {p.version_count === 1 ? "version" : "versions"}
                   </span>{" "}
                   ·{" "}
-                  <time
-                    dateTime={p.last_accessed_at}
-                    title={utcTitle(p.last_accessed_at, {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
-                  >
-                    {timeAgo(p.last_accessed_at)}
-                  </time>
+                  <RelativeTime iso={p.last_accessed_at} />
                 </div>
               </Link>
             );
@@ -282,6 +239,45 @@ export function PackageBrowser({
   );
 }
 
+// EcosystemPills is PackageSearch.dc.html's .facets row — a UI
+// convenience over the same "ecosystem:" qualifier a search's query text
+// already parses, not a second, parallel filter mechanism. Shared
+// between the results list (where it narrows an existing search) and
+// UnselectedPane's quiet prompt (where clicking one *starts* a search:
+// "show me everything npm" is a real intent distinct from "look up this
+// specific package," and clicking a pill is a shorter path to it than
+// typing "ecosystem:npm" into the header search box would be).
+function EcosystemPills({
+  active,
+  onToggle,
+  className,
+}: {
+  active: Set<string>;
+  onToggle: (eco: string) => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex flex-wrap gap-1.5", className)}>
+      {ECOSYSTEMS.map((eco) => (
+        <button
+          key={eco}
+          type="button"
+          onClick={() => onToggle(eco)}
+          aria-pressed={active.has(eco)}
+          className={cn(
+            "rounded-full border px-2.5 py-1 text-[11px] font-semibold",
+            active.has(eco)
+              ? "border-accent bg-accent text-primary-foreground"
+              : "border-border-strong text-text-muted hover:bg-surface-alt",
+          )}
+        >
+          {eco}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // UnselectedPane is the right pane's content whenever no row is picked
 // yet — either a quiet prompt (this tenant already has cached packages,
 // per PackageSearchEmpty.dc.html's copy, minus its "Recently fetched"
@@ -294,8 +290,17 @@ export function PackageBrowser({
 // (e.g. a credential was later removed) has clearly finished onboarding
 // once, so it gets the quiet prompt instead, even if hasCredentials is
 // false right now — hasAnyCachedArtifacts, not hasCredentials alone, is
-// what decides "has this tenant been through onboarding."
-function UnselectedPane({ tenantID }: { tenantID: string }) {
+// what decides "has this tenant been through onboarding." `pills` only
+// renders alongside the quiet prompt, not the checklist: browsing by
+// ecosystem is pointless noise while the checklist is still guiding a
+// tenant with nothing cached through required setup.
+function UnselectedPane({
+  tenantID,
+  pills,
+}: {
+  tenantID: string;
+  pills: ReactNode;
+}) {
   const credentials = useCredentials(tenantID);
   const bucket = useBucket(tenantID);
   const hasAnyCachedArtifacts = useHasCachedArtifacts(tenantID);
@@ -311,9 +316,12 @@ function UnselectedPane({ tenantID }: { tenantID: string }) {
   const hasCredentials = (credentials.data?.length ?? 0) > 0;
   if (hasCredentials || hasAnyCachedArtifacts.data) {
     return (
-      <p className="text-center text-sm text-text-muted">
-        Search for a package above to get started.
-      </p>
+      <div>
+        <p className="text-center text-sm text-text-muted">
+          Search for a package above, or browse by ecosystem below.
+        </p>
+        {pills}
+      </div>
     );
   }
 
