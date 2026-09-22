@@ -153,6 +153,66 @@ func TestResolver_StaleEntryRefetches(t *testing.T) {
 	}
 }
 
+// TestResolver_ColdMissPopulatesStoreAndIsServedFromCacheAfter covers the
+// "never seen this pair before" case specifically — distinct from
+// TestResolver_StaleEntryRefetches, which starts from an existing (just
+// expired) row. A pair with no Store row at all must still: fetch
+// exactly once, write the fetched result back to Store (not just return
+// it), and be served straight from that new row on the very next
+// Resolve call for the same pair, with no second fetch.
+func TestResolver_ColdMissPopulatesStoreAndIsServedFromCacheAfter(t *testing.T) {
+	store := newFakeStore()
+	ctx := context.Background()
+
+	pair := advisory.NameVersion{Name: "left-pad", Version: "1.3.0"}
+	if _, ok, _ := store.Get(ctx, advisory.EcosystemNPM, pair.Name, pair.Version); ok {
+		t.Fatalf("precondition: pair must not be cached before the first Resolve")
+	}
+
+	fetch := newCountingFetch(func(_ context.Context, pairs []advisory.NameVersion) (map[advisory.NameVersion]json.RawMessage, error) {
+		return map[advisory.NameVersion]json.RawMessage{pair: advisoryArray(1)}, nil
+	})
+
+	r := advisory.NewResolver(store, time.Hour, fetch.Fetch)
+	results, err := r.Resolve(ctx, advisory.EcosystemNPM, []advisory.NameVersion{pair}, nil)
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if fetch.callCount() != 1 {
+		t.Fatalf("expected 1 fetch call on cold miss, got %d", fetch.callCount())
+	}
+	if got := string(results[pair]); got != string(advisoryArray(1)) {
+		t.Fatalf("unexpected result: %s", got)
+	}
+
+	entry, ok, err := store.Get(ctx, advisory.EcosystemNPM, pair.Name, pair.Version)
+	if err != nil {
+		t.Fatalf("store.Get after Resolve: %v", err)
+	}
+	if !ok {
+		t.Fatalf("cold miss must populate Store, but no row exists after Resolve")
+	}
+	if got := string(entry.Advisories); got != string(advisoryArray(1)) {
+		t.Fatalf("stored advisories = %s, want %s", got, advisoryArray(1))
+	}
+	if entry.CheckedAt.IsZero() {
+		t.Fatalf("stored entry has a zero CheckedAt")
+	}
+
+	// A genuine repeat within TTL: served straight from the row the first
+	// call just wrote, no second upstream fetch.
+	results2, err := r.Resolve(ctx, advisory.EcosystemNPM, []advisory.NameVersion{pair}, nil)
+	if err != nil {
+		t.Fatalf("Resolve (2nd): %v", err)
+	}
+	if fetch.callCount() != 1 {
+		t.Fatalf("expected still 1 fetch call after 2nd Resolve, got %d", fetch.callCount())
+	}
+	if got := string(results2[pair]); got != string(advisoryArray(1)) {
+		t.Fatalf("unexpected 2nd result: %s", got)
+	}
+}
+
 func TestResolver_PartialHitBatchesOnlyMisses(t *testing.T) {
 	store := newFakeStore()
 	ctx := context.Background()
