@@ -1,0 +1,353 @@
+# Default values for the kurra Helm chart.
+#
+# This chart deliberately bundles NOTHING stateful — no Postgres, no
+# S3-compatible object storage. Unlike deploy/docker-compose.yml (which
+# bundles both for a single-VM install with nothing else running), a
+# Kubernetes-target operator has almost always already got a managed
+# Postgres (RDS/Cloud SQL/CloudNativePG) and a real object store (cloud
+# S3/GCS, or an existing MinIO tenant) as part of their platform. See
+# deploy/helm/kurra/README.md's "What's bundled vs. bring-your-own"
+# section and the Helm chart design decision 3 for the full
+# reasoning — this is a deliberate choice, not an oversight.
+
+nameOverride: ""
+fullnameOverride: ""
+
+# -----------------------------------------------------------------------
+# Image
+# -----------------------------------------------------------------------
+image:
+  # ghcr.io/kurra-dev/kurra doesn't exist as a pullable image yet (see
+  # this chart's README.md's "Image tags" section) — CI/release workflows
+  # are wired to push there but every run has been blocked on an
+  # account-level GitHub Actions billing issue, unrelated to code.
+  # Defaulted here anyway since it will exist once that's resolved — same
+  # posture deploy/docker-compose.yml already took with its own
+  # ghcr.io/kurra-dev/kurra:${KURRA_IMAGE_TAG:-latest} reference.
+  repository: ghcr.io/kurra-dev/kurra
+  # Empty means "use the chart's own appVersion" (see Chart.yaml) — set
+  # this explicitly to a real vX.Y.Z release tag for anything but a quick
+  # trial, so an upgrade is a deliberate values change, not whatever the
+  # chart's appVersion happens to be.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Only needed if image.repository points at a private registry.
+imagePullSecrets: []
+# - name: my-registry-secret
+
+# -----------------------------------------------------------------------
+# Replicas — kurra is stateless (all state lives in Postgres/object
+# storage, see the architecture doc's storage.Store seam), so a
+# Deployment with a plain replicaCount is correct; no StatefulSet, no
+# volumeClaimTemplates. Migrations run under a real Postgres advisory-
+# style lock (internal/db/migrate.go's bun_migration_locks +
+# lockWithRetry) — concurrent replicas racing to migrate at startup on a
+# scale-up or a rolling upgrade is already a solved problem, not
+# something this chart needs a pre-install/pre-upgrade migration Job to
+# work around. Default of 1 is just "simplest safe default," not a
+# migration-safety constraint — bump it freely.
+# -----------------------------------------------------------------------
+replicaCount: 1
+
+# -----------------------------------------------------------------------
+# Resources — no default requests/limits (empty {} = whatever the
+# cluster's own defaults/LimitRange impose, if any). Set these for any
+# real deployment; left unset here rather than guessing numbers that
+# haven't been measured against real traffic.
+# -----------------------------------------------------------------------
+resources: {}
+  # requests:
+  #   cpu: 250m
+  #   memory: 256Mi
+  # limits:
+  #   cpu: "1"
+  #   memory: 512Mi
+
+# -----------------------------------------------------------------------
+# Service — always created (ClusterIP by default). This is how in-cluster
+# traffic (an Ingress, another Service, a port-forward) reaches kurra;
+# it's independent of whether ingress.enabled below is true.
+# -----------------------------------------------------------------------
+service:
+  type: ClusterIP
+  port: 80
+  # Container port kurra actually listens on (KURRA_ADDR's default, and
+  # what deploy/Dockerfile EXPOSEs) — change targetPort, not port, if you
+  # ever change KURRA_ADDR via extraEnv.
+  targetPort: 8080
+
+# -----------------------------------------------------------------------
+# Ingress — a declarative Ingress resource for whatever ingress
+# controller the cluster already runs (nginx-ingress, Traefik, a cloud
+# LB controller). No ingress controller is bundled by this chart, same
+# "bring your own TLS-terminating infrastructure" posture
+# deploy/README.md's TLS section argues for in the docker-compose case.
+# Disabled by default — the ClusterIP Service above always exists
+# regardless, so a port-forward or another in-cluster Service can always
+# reach kurra even with ingress.enabled: false.
+# -----------------------------------------------------------------------
+ingress:
+  enabled: false
+  # IngressClass name (e.g. "nginx", "traefik"). Empty uses the
+  # cluster's default IngressClass, if one is marked default.
+  className: ""
+  # Annotations for e.g. cert-manager
+  # (cert-manager.io/cluster-issuer: letsencrypt-prod) — this chart
+  # never manages certificates itself, only passes these through.
+  annotations: {}
+  hosts:
+    - host: kurra.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  # TLS termination at the ingress controller (NOT kurra's own
+  # in-process TLS — see the separate `tls` section below for that).
+  # secretName must reference a Secret of type kubernetes.io/tls that
+  # already exists (created by cert-manager, or manually) — this chart
+  # doesn't create it.
+  tls: []
+  # - secretName: kurra-tls
+  #   hosts:
+  #     - kurra.example.com
+
+# -----------------------------------------------------------------------
+# In-process TLS — kurra terminating TLS itself (KURRA_TLS_CERT_FILE/
+# KEY_FILE), for the no-ingress-at-all / no-fronting-load-balancer case.
+# Mirrors deploy/docker-compose.yml's ./certs bind mount. Most real
+# deployments should prefer the Ingress above (or an external
+# load balancer) instead — some TLS is not optional if you want
+# cookie-based sign-in to work at all, since the session cookie is
+# always Secure (see deploy/README.md's TLS section for the same
+# reasoning, unchanged by the deployment mechanism).
+# -----------------------------------------------------------------------
+tls:
+  enabled: false
+  # Name of an existing Secret of type kubernetes.io/tls (keys tls.crt/
+  # tls.key) — e.g. one cert-manager also issues, or one you create
+  # yourself. This chart does not create this Secret.
+  secretName: ""
+  # In-container mount path; KURRA_TLS_CERT_FILE/KEY_FILE are set to
+  # <mountPath>/tls.crt and <mountPath>/tls.key automatically when
+  # tls.enabled is true — no need to set those in env/extraEnv yourself.
+  mountPath: /etc/kurra/tls
+
+# -----------------------------------------------------------------------
+# Secrets — same class of problem deploy/.env.example solves with a
+# gitignored .env plus a loud warning about two of these keys.
+# Kubernetes-native equivalent: either point at a Secret you (or Vault /
+# External Secrets Operator / sealed-secrets) already manage
+# (secrets.existingSecret), or let this chart create one from the plain
+# values below (convenience default for a quick trial — discouraged for
+# anything real, same as .env.example's own framing).
+#
+# *** REQUIRED — read this before installing for real. ***
+#
+# credentialEncryptionKey and urlSigningKey both default to a
+# random-per-process value inside kurra itself when left empty (kurra
+# only logs a slog.Warn at startup, it does not refuse to start — see
+# cmd/kurra/main.go). That is NOT fine for a real deployment: a pod
+# restart — a crash, a rolling upgrade, a node eviction — starts a new
+# process, which silently mints a new random key if you didn't set a
+# fixed one. Every secret the OLD process encrypted with the OLD key (a
+# tenant's stored upstream credential, an in-flight Terraform archive
+# URL) becomes permanently undecryptable, with no error at restart time
+# — only later, when something tries to use the now-broken secret. Set
+# both to a fixed value, generated with `openssl rand -hex 32` (use two
+# DIFFERENT values), before you ever put real data in this deployment.
+# -----------------------------------------------------------------------
+secrets:
+  # If set, this chart creates NO Secret of its own — templates/secret.yaml
+  # renders nothing — and the Deployment's envFrom references this
+  # existing Secret by name instead. That externally-managed Secret MUST
+  # define the same keys templates/secret.yaml would have created:
+  # KURRA_CREDENTIAL_ENCRYPTION_KEY, KURRA_URL_SIGNING_KEY,
+  # KURRA_DATABASE_URL, KURRA_S3_ACCESS_KEY_ID, KURRA_S3_SECRET_ACCESS_KEY.
+  # Every field below this line is ignored when existingSecret is set.
+  existingSecret: ""
+
+  # openssl rand -hex 32 — fixed, not random-per-process. See the
+  # *** REQUIRED *** block above.
+  credentialEncryptionKey: ""
+  # openssl rand -hex 32 — fixed, not random-per-process, and a
+  # DIFFERENT value than credentialEncryptionKey above. See the
+  # *** REQUIRED *** block above.
+  urlSigningKey: ""
+
+  # Standard PostgreSQL connection string, e.g.:
+  # postgres://user:password@my-postgres-host:5432/kurra?sslmode=require
+  databaseURL: ""
+
+  # Static credentials for the operator-default S3-compatible bucket
+  # (see env.s3Endpoint/s3Bucket/s3Region below for the non-secret half
+  # of this config). Leave both empty to fall back to the AWS SDK's own
+  # default credential chain (e.g. an EKS IRSA role) instead of static
+  # credentials — appropriate for a real AWS S3 bucket, not for rustfs/
+  # MinIO, which need real static keys.
+  s3AccessKeyID: ""
+  s3SecretAccessKey: ""
+
+# -----------------------------------------------------------------------
+# env — named values for the well-known, commonly-set KURRA_* variables.
+# Every field here maps to exactly one KURRA_* environment variable (see
+# the comment above each). This is NOT the full surface kurra reads (see
+# internal/config/config.go) — only the ones a real deployment routinely
+# needs to touch are promoted to named fields here; anything else goes
+# through extraEnv/extraEnvFrom below without needing a chart change.
+# A null/omitted value here means "don't set this env var at all," so
+# kurra falls back to its own internal default (see internal/config/
+# config.go's Load) rather than the chart forcing an explicit value.
+# -----------------------------------------------------------------------
+env:
+  # KURRA_ENV — free-form deployment label surfaced in logs.
+  environment: "prod"
+
+  # KURRA_WEB_UI_ENABLED — serves the web console (web/dist, built into
+  # the image) at /dashboard/. Off by default in kurra OSS itself; on by
+  # default here since a self-hosted operator almost always wants the
+  # console (matches deploy/.env.example's own posture).
+  webUIEnabled: true
+
+  # KURRA_BASE_URL — this instance's own externally-reachable base URL.
+  # Only required if you configure "Sign in with GitHub" (see
+  # extraEnv/extraEnvFrom for KURRA_GITHUB_*) or enterprise SSO — both
+  # register a fixed redirect_uri/callback with a third party ahead of
+  # time and need it to match. Leave empty otherwise.
+  baseURL: ""
+
+  # KURRA_S3_ENDPOINT / KURRA_S3_BUCKET / KURRA_S3_REGION /
+  # KURRA_S3_FORCE_PATH_STYLE — the operator-default S3-compatible blob
+  # store (kurra has no local-disk storage backend — S3Bucket is
+  # required, kurra fails to start without it). Point these at your real
+  # S3/R2/MinIO/rustfs endpoint; s3ForcePathStyle is required for
+  # rustfs/MinIO, drop it (false) for a real AWS S3/R2 bucket. Static
+  # credentials for this endpoint live under secrets.s3AccessKeyID/
+  # s3SecretAccessKey above, not here.
+  s3Endpoint: ""
+  s3Bucket: ""
+  s3Region: "us-east-1"
+  s3ForcePathStyle: false
+
+  # KURRA_TENANT_BUCKETS_REQUIRED — when true, every tenant MUST
+  # configure their own bucket before pull-through-cache works at all;
+  # no falling back to the s3Endpoint/s3Bucket default above. Off by
+  # default (matches kurra's own default) — turn this on for a real
+  # multi-tenant deployment where sharing one bucket across tenants
+  # would violate a customer's own data-isolation expectations.
+  tenantBucketsRequired: false
+
+  # KURRA_ALLOW_PRIVATE_UPSTREAMS — lets a tenant-configured outbound
+  # fetch target resolve to a loopback/link-local/private address.
+  # Off by default (the safe default — see internal/config/config.go's
+  # AllowPrivateUpstreams doc); only turn this on for local/test
+  # clusters where tenant upstreams deliberately point at
+  # cluster-internal addresses.
+  allowPrivateUpstreams: false
+
+  # KURRA_TRACING_ENABLED / KURRA_OTEL_EXPORTER_ENDPOINT — OpenTelemetry
+  # trace export. Off by default; set otelExporterEndpoint to a
+  # reachable OTLP/http collector (e.g. "http://otel-collector:4318")
+  # when enabling.
+  tracingEnabled: false
+  otelExporterEndpoint: ""
+
+  # KURRA_METRICS_ADDR — if set, starts a second listener serving
+  # Prometheus metrics + Go pprof profiles, unauthenticated. Neither is
+  # meant to be publicly reachable — leave this empty unless you're
+  # scraping from inside the cluster only, and never expose it via the
+  # Service/Ingress above if you do set it.
+  metricsAddr: ""
+
+# extraEnv / extraEnvFrom — escape hatch for any KURRA_* variable not
+# promoted to a named field above (see internal/config/config.go for the
+# full surface: session timeouts, advisory-sweep intervals, GitHub OAuth,
+# rate limits, etc.), so new variables can be set without a chart schema
+# change. Same shape Kubernetes' own PodSpec.containers[].env/envFrom
+# use.
+extraEnv: []
+# - name: KURRA_GITHUB_CLIENT_ID
+#   value: "..."
+extraEnvFrom: []
+# - secretRef:
+#     name: my-github-oauth-secret
+
+# -----------------------------------------------------------------------
+# Pod-level metadata
+# -----------------------------------------------------------------------
+podAnnotations: {}
+podLabels: {}
+
+# -----------------------------------------------------------------------
+# ServiceAccount
+# -----------------------------------------------------------------------
+serviceAccount:
+  create: true
+  # Auto-generated from the chart's fullname if empty.
+  name: ""
+  annotations: {}
+  # e.g. for IRSA on EKS:
+  # annotations:
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/kurra
+
+# -----------------------------------------------------------------------
+# Security contexts — default to non-root, matching deploy/Dockerfile's
+# fixed uid/gid exactly (addgroup -g 10001 kurra && adduser -D -u 10001
+# -G kurra kurra, USER kurra:kurra). Don't change runAsUser/runAsGroup
+# without also changing the Dockerfile — they must stay in sync.
+# -----------------------------------------------------------------------
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+  # readOnlyRootFilesystem is deliberately NOT set to true here:
+  # internal/registry/terraform/attestation.go writes a scratch file via
+  # os.CreateTemp("", ...) (into the default, writable os.TempDir()) when
+  # verifying a Terraform provider's attestations — a read-only root
+  # filesystem would break that path. Mount an emptyDir at /tmp yourself
+  # (extraVolumes/extraVolumeMounts below) and set this to true if you
+  # need a fully read-only root filesystem.
+
+# -----------------------------------------------------------------------
+# Probes — both liveness and readiness hit /healthz, matching what
+# deploy/docker-compose.yml's own healthcheck already uses (see
+# the Helm chart design decision 6). No startup probe: kurra's
+# startup (migrations + job-queue registration) hasn't been observed
+# needing one — add one via extraEnv-style values changes later if a
+# real cluster shows otherwise, rather than guessing an
+# initialDelaySeconds now.
+# -----------------------------------------------------------------------
+probes:
+  liveness:
+    path: /healthz
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    path: /healthz
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# -----------------------------------------------------------------------
+# Escape hatches for anything else the chart doesn't model directly.
+# -----------------------------------------------------------------------
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+extraVolumes: []
+extraVolumeMounts: []
+
+# Arbitrary extra labels merged onto every chart-managed resource.
+commonLabels: {}
