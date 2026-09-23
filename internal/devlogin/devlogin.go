@@ -18,6 +18,7 @@ package devlogin
 
 import (
 	"crypto/subtle"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -108,7 +109,9 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 		c.SetCookie(session.CookieName, plaintext, maxAge, "/", "", true, true)
 
 		if h.Audit != nil {
-			h.Audit.Record(ctx, audit.Event{Actor: h.Config.UserID, Action: "session.create", Detail: "dev login"})
+			if err := h.Audit.Record(ctx, audit.Event{Actor: h.Config.UserID, Action: "session.create", Detail: "dev login", TenantID: h.Config.TenantID}); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 
 		c.JSON(http.StatusOK, gin.H{"ok": true})

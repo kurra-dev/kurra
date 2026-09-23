@@ -857,7 +857,9 @@ func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile
 		if profile.Login != "" {
 			detail = "github login: " + profile.Login
 		}
-		h.Audit.Record(ctx, audit.Event{Actor: userID, Action: "session.create", Detail: detail})
+		if err := h.Audit.Record(ctx, audit.Event{Actor: userID, Action: "session.create", Detail: detail, TenantID: tenantID}); err != nil {
+			slog.WarnContext(ctx, "audit record failed", "err", err)
+		}
 	}
 	return nil
 }

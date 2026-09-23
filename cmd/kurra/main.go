@@ -47,6 +47,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	aptupstreampg "github.com/kurra-dev/kurra/internal/aptupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/audit"
+	auditpg "github.com/kurra-dev/kurra/internal/audit/postgres"
 	"github.com/kurra-dev/kurra/internal/auth"
 	authpg "github.com/kurra-dev/kurra/internal/auth/postgres"
 	"github.com/kurra-dev/kurra/internal/bucket"
@@ -121,14 +122,23 @@ func main() {
 	defer stop()
 
 	// auditLogger only wraps logger — no DB or other dependency — so it's
-	// built this early specifically to give the license checks below (and
-	// verifyLicensePostDB, further down) a durable record of every
-	// license decision kurra makes, not just a startup log line an
-	// operator may never look at. See the licensing design's "Defensive
-	// mechanisms" section. Originally constructed much later in this
-	// function (see the session auth design D10 for why it exists at
-	// all); moving it up cost nothing.
-	auditLogger := audit.NewLogger(logger)
+	// built this early specifically to give the license check below a
+	// durable record of every license decision kurra makes, not just a
+	// startup log line an operator may never look at. See
+	// the licensing design's "Defensive mechanisms" section. Originally
+	// constructed much later in this function (see
+	// the session auth design D10 for why it exists at all); moving
+	// it up cost nothing.
+	//
+	// Constructed with a nil audit.Store here: there is no database
+	// connection yet at this point in main, so newEntitlementChecker's
+	// license.reject/license.verify events below can only go to stdout —
+	// unavoidable, since Postgres itself doesn't exist yet to write a
+	// durable record into. auditLogger is reassigned below, once
+	// database is connected and migrated, to a Logger that does write
+	// through to audit_events — every later use (verifyLicensePostDB
+	// onward) gets the durable sink.
+	auditLogger := audit.NewLogger(logger, nil)
 
 	// License verification is one of the very first things this process
 	// does — before observability, before the database, before anything
@@ -193,6 +203,12 @@ func main() {
 	if err := db.Migrate(ctx, database); err != nil {
 		log.Fatalf("migrate database: %v", err)
 	}
+
+	// Now that audit_events exists, upgrade auditLogger (built nil-store
+	// near the top of main, before database was connected) to one that
+	// durably persists every subsequent Record call — see that
+	// construction's own comment for why it couldn't just start this way.
+	auditLogger = audit.NewLogger(logger, auditpg.New(database))
 
 	// The two license checks that need a real database — clock-rollback
 	// detection and the cached revocation status — run here, right after

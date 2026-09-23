@@ -24,6 +24,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strconv"
 	"sync"
@@ -117,11 +118,14 @@ func (h *Handler) CompleteOnboarding(ctx context.Context, t OnboardingToken, org
 			return "", "", fmt.Errorf("grant admin membership: %w", err)
 		}
 		if h.Audit != nil {
-			h.Audit.Record(ctx, audit.Event{
-				Actor:  t.ExistingUserID,
-				Action: "organization.self_signup",
-				Detail: fmt.Sprintf("organization %q created via github:%s (additional organization)", organization.Name, t.Login),
-			})
+			if err := h.Audit.Record(ctx, audit.Event{
+				Actor:    t.ExistingUserID,
+				Action:   "organization.self_signup",
+				Detail:   fmt.Sprintf("organization %q created via github:%s (additional organization)", organization.Name, t.Login),
+				TenantID: tenant.ID,
+			}); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		return t.ExistingUserID, tenant.ID, nil
 	}
@@ -138,11 +142,14 @@ func (h *Handler) CompleteOnboarding(ctx context.Context, t OnboardingToken, org
 	}
 
 	if h.Audit != nil {
-		h.Audit.Record(ctx, audit.Event{
-			Actor:  user.ID,
-			Action: "organization.self_signup",
-			Detail: fmt.Sprintf("organization %q created via github:%s", organization.Name, t.Login),
-		})
+		if err := h.Audit.Record(ctx, audit.Event{
+			Actor:    user.ID,
+			Action:   "organization.self_signup",
+			Detail:   fmt.Sprintf("organization %q created via github:%s", organization.Name, t.Login),
+			TenantID: tenant.ID,
+		}); err != nil {
+			slog.WarnContext(ctx, "audit record failed", "err", err)
+		}
 	}
 	return user.ID, tenant.ID, nil
 }

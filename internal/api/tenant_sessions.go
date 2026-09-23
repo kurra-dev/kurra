@@ -254,11 +254,14 @@ func createTenantSessionHandler(deps Deps) gin.HandlerFunc {
 		c.SetCookie(session.CookieName, plaintext, int(time.Until(sess.ExpiresAt).Seconds()), "/", "", true, true)
 
 		if deps.Audit != nil {
-			deps.Audit.Record(ctx, audit.Event{
-				Actor:  targetUserID,
-				Action: "session.switch_tenant",
-				Detail: fmt.Sprintf("from tenant %s to %s", current.TenantID, targetTenantID),
-			})
+			if err := deps.Audit.Record(ctx, audit.Event{
+				Actor:    targetUserID,
+				Action:   "session.switch_tenant",
+				Detail:   fmt.Sprintf("from tenant %s to %s", current.TenantID, targetTenantID),
+				TenantID: targetTenantID,
+			}); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.JSON(http.StatusCreated, sessionResponse{TenantID: targetTenantID, ExpiresAt: sess.ExpiresAt})
 	}
