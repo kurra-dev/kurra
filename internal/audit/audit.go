@@ -7,6 +7,7 @@ package audit
 import (
 	"context"
 	"log/slog"
+	"time"
 )
 
 // Event is a single audit-worthy occurrence.
@@ -25,15 +26,41 @@ type Event struct {
 	// tenant-scoped or system-level Event that has no single
 	// organization — same convention as TenantID above.
 	OrganizationID string
+
+	// CreatedAt is when this Event was persisted — zero-value on the
+	// Event a caller passes into Record (the store assigns it), set on
+	// every Event a Store.ListForTenant read returns.
+	CreatedAt time.Time
+}
+
+// Filter narrows Store.ListForTenant's results. Cursor/Limit are the
+// same keyset-pagination convention as advisory.TenantAdvisoryFilter;
+// Limit <= 0 means the implementation's own default page size.
+type Filter struct {
+	Cursor string
+	Limit  int
+}
+
+// Page is one page of Store.ListForTenant's results.
+type Page struct {
+	Rows       []Event
+	NextCursor string
+	HasMore    bool
 }
 
 // Store is the durable sink Logger optionally writes an Event through,
 // in addition to (never instead of) the structured log line Record
 // always emits. Records are insert-only/immutable by construction: this
 // interface has no update or delete method, and no implementation
-// should add one.
+// should add one — ListForTenant is a read, not a mutation, so adding it
+// here doesn't compromise that framing.
 type Store interface {
 	Record(ctx context.Context, e Event) error
+	// ListForTenant keyset-paginates tenantID's audit trail, newest
+	// first (created_at DESC) — the useful default for a compliance/
+	// audit review UI, unlike advisory.Store.ListForTenant's oldest-
+	// first walk.
+	ListForTenant(ctx context.Context, tenantID string, filter Filter) (Page, error)
 }
 
 // Logger records Events. The default implementation writes structured logs;

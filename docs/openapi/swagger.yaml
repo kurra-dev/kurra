@@ -736,6 +736,23 @@ definitions:
       verified_at:
         type: string
     type: object
+  internal_api.auditEventRow:
+    properties:
+      action:
+        type: string
+      actor:
+        type: string
+      artifact:
+        type: string
+      created_at:
+        type: string
+      detail:
+        type: string
+      organization_id:
+        type: string
+      tenant_id:
+        type: string
+    type: object
   internal_api.bucketResponse:
     properties:
       access_key_id:
@@ -3169,6 +3186,50 @@ paths:
       security:
       - BearerAuth: []
       summary: List one package's cached versions
+      tags:
+      - admin
+  /api/v1/tenants/{tenant_id}/audit-events:
+    get:
+      description: Requires audit:read (granted to RoleAdmin/RoleSecurityManager/RoleAuditor
+        only — see rbac.PermissionAuditRead's doc, decision 14's compliance-visibility
+        carve-out). Newest first (created_at DESC).
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Opaque pagination cursor from a previous page's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/internal_api.auditEventRow'
+                type: array
+              meta:
+                $ref: '#/definitions/internal_api.paginationMeta'
+            type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/internal_api.APIError'
+      security:
+      - BearerAuth: []
+      summary: List this tenant's durable audit trail
       tags:
       - admin
   /api/v1/tenants/{tenant_id}/bucket:

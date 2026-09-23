@@ -808,6 +808,7 @@ func main() {
 		GitHubAuth:             githubAuth,
 		Sessions:               sessionStore,
 		Audit:                  auditLogger,
+		AuditStore:             auditpg.New(database),
 		DevLoginHandler:        devLoginHandler,
 
 		// createTenantSessionHandler's defaults for a switched-to

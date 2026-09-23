@@ -70,8 +70,17 @@ const (
 	// (enterprise/provenance) — read is granted broadly (informational,
 	// like sbom:read, not an enforcement decision the way governance:read
 	// is), write only to security_manager/admin, like sbom:retry.
-	PermissionProvenanceRead      Permission = "provenance:read"
-	PermissionProvenanceWrite     Permission = "provenance:write"
+	PermissionProvenanceRead  Permission = "provenance:read"
+	PermissionProvenanceWrite Permission = "provenance:write"
+	// PermissionAuditRead gates read access to a tenant's durable audit
+	// trail (internal/audit) — GET .../audit-events. Follows
+	// governance:read's restrictive posture, not provenance:read's
+	// broad one: decision 14 (the RBAC model review)
+	// carves audit-trail visibility out as exactly the kind of
+	// compliance-sensitive surface reserved for the auditor persona
+	// (plus admin/security_manager), not granted to read_only/member
+	// just because the key happens to end in `:read`.
+	PermissionAuditRead           Permission = "audit:read"
 	PermissionOrgMembershipsWrite Permission = "org_memberships:write"
 	PermissionSSOConnectionsWrite Permission = "sso_connections:write"
 	PermissionUpstreamAccessWrite Permission = "upstream_access:write"
@@ -178,6 +187,7 @@ func AllPermissions() []Permission {
 		PermissionTerraformModulesWrite,
 		PermissionProvenanceRead,
 		PermissionProvenanceWrite,
+		PermissionAuditRead,
 		PermissionOrgMembershipsWrite,
 		PermissionSSOConnectionsWrite,
 		PermissionUpstreamAccessWrite,
