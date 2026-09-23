@@ -218,7 +218,7 @@ func TestAttestationsForDetail_NotAvailableReason(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := attestationsForDetail(context.Background(), deps, "t1", tt.ecosystem, "some-package", "1.0.0", "path", "sha256hex", "sri", "")
+			got := attestationsForDetail(context.Background(), deps, "t1", tt.ecosystem, "some-package", "1.0.0", "sha256hex", "sri", "")
 			if got.Kind != tt.wantKind {
 				t.Fatalf("Kind = %q, want %q", got.Kind, tt.wantKind)
 			}

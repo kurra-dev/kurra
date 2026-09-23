@@ -147,7 +147,7 @@ func slsaAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosystem, 
 // "npm-published"-shaped or "terraform"-shaped, never both), but this
 // dispatcher doesn't assume that — it just tries SLSA, then Terraform, in
 // order, same pattern a third real kind would extend.
-func attestationsForDetail(ctx context.Context, deps Deps, tenantID, ecosystem, name, version, path, sha256Hex, sri, platform string) attestationStatus {
+func attestationsForDetail(ctx context.Context, deps Deps, tenantID, ecosystem, name, version, sha256Hex, sri, platform string) attestationStatus {
 	if status, ok := slsaAttestationStatus(ctx, deps, tenantID, ecosystem, name, sha256Hex, sri); ok {
 		return status
 	}
