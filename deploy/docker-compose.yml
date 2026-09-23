@@ -1,0 +1,144 @@
+# Self-hosted production deployment: Postgres + rustfs (S3-compatible blob
+# store) + kurra itself. No TLS-terminating reverse proxy and no enterprise
+# service are bundled here — see deploy/README.md for both (kurra's own
+# KURRA_TLS_CERT_FILE/KEY_FILE terminate-in-process option if you have no
+# fronting proxy, and enterprise self-hosted's separate, privately-
+# distributed path). For local development instead, see
+# deploy/docker-compose.dev.yml — that file's dev-only pieces (devseed,
+# throwaway registry, jaeger, dev-tls, hardcoded dev credentials, the
+# kurra-ee service) have no equivalent here.
+#
+# Bundled as-is, named volumes: postgres:16, rustfs/rustfs. Both are a pure
+# env-var swap for a managed Postgres / real S3-or-R2-compatible store — see
+# deploy/README.md's "What's bundled vs. bring-your-own" section.
+#
+# Secrets come from deploy/.env (gitignored, never committed) — copy
+# deploy/.env.example and see deploy/README.md's Quickstart, in particular
+# KURRA_CREDENTIAL_ENCRYPTION_KEY/KURRA_URL_SIGNING_KEY: both MUST be set to
+# a fixed value before you ever start this stack for real, or every secret
+# kurra encrypts becomes permanently undecryptable the moment the container
+# restarts. `docker compose` auto-loads a .env from this file's own
+# directory (deploy/) for both variable interpolation below and the
+# `kurra` service's env_file, so running compose commands with
+# `-f deploy/docker-compose.yml` from the repo root (what `make prod-up`/
+# `prod-down`/`prod-pull` do) needs no extra `--env-file` flag — same
+# convention `.env.example`/deploy/docker-compose.dev.yml already use.
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${KURRA_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${KURRA_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${KURRA_POSTGRES_DB}
+    volumes:
+      - kurra-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${KURRA_POSTGRES_USER}"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # rustfs runs as non-root uid/gid 10001:10001 (baked into the image) — a
+  # named volume doesn't pre-exist with that ownership on first run, so
+  # this one-shot chowns it before rustfs itself starts. Same pattern
+  # deploy/docker-compose.dev.yml already solved this with, and rustfs's
+  # own docker-compose-simple.yml (https://github.com/rustfs/rustfs) uses.
+  rustfs-init-perms:
+    image: alpine:3
+    volumes:
+      - kurra-rustfs:/data
+      - kurra-rustfs-logs:/logs
+    entrypoint: ["chown", "-R", "10001:10001", "/data", "/logs"]
+    restart: "no"
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: ${KURRA_S3_ACCESS_KEY_ID}
+      RUSTFS_SECRET_KEY: ${KURRA_S3_SECRET_ACCESS_KEY}
+    # Published to the host, not just the compose network: kurra hands
+    # real clients (docker pull, pip, npm, terraform, ...) a presigned URL
+    # straight to this endpoint for every blob GET/PUT (a 307 redirect,
+    # never proxied through kurra itself — internal/api/oci.go and
+    # internal/config's S3Endpoint doc comment) — so KURRA_S3_ENDPOINT in
+    # your .env must be a host:port those clients can actually reach, not
+    # the in-network service name "rustfs". See deploy/README.md and
+    # deploy/.env.example's KURRA_S3_ENDPOINT comment.
+    ports:
+      - "9000:9000" # S3 API — what KURRA_S3_ENDPOINT must point at
+      - "9001:9001" # rustfs's own browser console (optional, for inspecting buckets)
+    volumes:
+      - kurra-rustfs:/data
+      - kurra-rustfs-logs:/logs
+    depends_on:
+      rustfs-init-perms:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # One-shot: creates the bucket kurra is configured to use, then exits.
+  rustfs-init:
+    image: amazon/aws-cli:2.36.44
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: ${KURRA_S3_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${KURRA_S3_SECRET_ACCESS_KEY}
+    entrypoint: ["aws", "--endpoint-url", "http://rustfs:9000"]
+    command: ["s3", "mb", "s3://${KURRA_S3_BUCKET}", "--region", "${KURRA_S3_REGION}"]
+    restart: "no"
+
+  # kurra itself: one process, one listener. Unlike
+  # deploy/docker-compose.dev.yml, there's no second KURRA_OCI_ADDR
+  # listener here — that's local-dev-only scaffolding to work around
+  # "localhost" having to serve both kurra's general API and a tenant's
+  # OCI upstream on one hostname (Config.OCIAddr's doc comment); a real
+  # deployment's OCI upstream has its own real DNS hostname, sharing this
+  # one :8080 listener with everything else, so KURRA_OCI_ADDR stays
+  # unset and no second port is published.
+  kurra:
+    image: ghcr.io/kurra-dev/kurra:${KURRA_IMAGE_TAG:-latest}
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # The bundled Postgres above needs its own POSTGRES_USER/PASSWORD/DB
+      # env vars (fixed names the postgres image requires); kurra needs a
+      # single connection URL. Derived here from the same KURRA_POSTGRES_*
+      # vars so the two can never drift out of sync — set those in .env,
+      # not KURRA_DATABASE_URL directly, unless you're pointing at a
+      # managed Postgres instead (see deploy/README.md).
+      KURRA_DATABASE_URL: "postgres://${KURRA_POSTGRES_USER}:${KURRA_POSTGRES_PASSWORD}@postgres:5432/${KURRA_POSTGRES_DB}?sslmode=disable"
+    # ./certs is a bind mount, not a named volume: it's how a host-supplied
+    # cert/key pair gets into the container at all. Harmless and unused if
+    # you never set KURRA_TLS_CERT_FILE/KEY_FILE below (Docker creates an
+    # empty ./certs directory on first run if one doesn't already exist) —
+    # see deploy/README.md's TLS section for when you'd actually want this.
+    volumes:
+      - ./certs:/certs:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  kurra-postgres:
+  kurra-rustfs:
+  kurra-rustfs-logs:
