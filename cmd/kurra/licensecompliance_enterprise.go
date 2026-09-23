@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -23,19 +24,29 @@ import (
 )
 
 // newLicenseComplianceExtension wires up per-tenant SPDX license allow/
-// deny enforcement (Phase A: npm only) — see the OSS-tagged twin of this
-// file and enterprise/licensecompliance's package doc. Always wired in
-// here, like newArtifactGovernanceChecker/newAdvisoryQuarantineExtension
-// — the license gate lives inside licensecompliance.Checker.Check
-// itself.
+// deny enforcement — Phase A (npm) plus Phase B's pypi/cargo/maven/
+// nuget/go — see the OSS-tagged twin of this file and
+// enterprise/licensecompliance's package doc. Always wired in here, like
+// newArtifactGovernanceChecker/newAdvisoryQuarantineExtension — the
+// license gate lives inside licensecompliance.Checker.Check itself.
+//
+// npm keeps its own direct, first-party fetcher (newNpmLicenseFetcher,
+// unchanged from Phase A) — the other five ecosystems share one
+// deps.dev-backed depsDevLicenseFetcher, one instance per ecosystem, each
+// closed over its own deps.dev "system" name (see
+// licensecompliance.Checker.Fetchers' doc for why: npm's registry
+// already returns an authoritative license field on the same fetch kurra
+// needs anyway, while a native per-ecosystem fetch for the other five is
+// either substantially more complex or, for Go modules, doesn't exist at
+// all).
 //
 // cacheTTL is licensecompliance.Checker.CacheTTL's constructor-style
 // argument (see that field's doc) — <= 0 defers to the package's own
 // default. Unlike advisoryQuarantine's SyncCheckTimeout, this isn't
-// exposed as its own Config/env knob yet in Phase A: a resolved
-// package-version license changes essentially never, so there's no
-// operational reason to tune this per deployment today. Callers that
-// want a different value pass one directly.
+// exposed as its own Config/env knob yet: a resolved package-version
+// license changes essentially never, so there's no operational reason to
+// tune this per deployment today. Callers that want a different value
+// pass one directly.
 func newLicenseComplianceExtension(
 	database *bun.DB,
 	entitlementChecker entitlement.Checker,
@@ -47,8 +58,15 @@ func newLicenseComplianceExtension(
 	checker := &licensecompliance.Checker{
 		Store:       store,
 		Entitlement: entitlementChecker,
-		Fetcher:     newNpmLicenseFetcher(gateway, adapter),
-		CacheTTL:    cacheTTL,
+		Fetchers: map[string]licensecompliance.LicenseFetcher{
+			"npm":   newNpmLicenseFetcher(gateway, adapter),
+			"pypi":  newDepsDevLicenseFetcher(depsDevSystemPyPI, 0),
+			"cargo": newDepsDevLicenseFetcher(depsDevSystemCargo, 0),
+			"maven": newDepsDevLicenseFetcher(depsDevSystemMaven, 0),
+			"nuget": newDepsDevLicenseFetcher(depsDevSystemNuGet, 0),
+			"go":    newDepsDevLicenseFetcher(depsDevSystemGo, 0),
+		},
+		CacheTTL: cacheTTL,
 	}
 
 	extendRoutes := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
@@ -171,3 +189,134 @@ func parseNPMLicense(body []byte) (license string, found bool) {
 
 	return "", false
 }
+
+// depsDevBaseURL is deps.dev's public v3 API — see
+// https://docs.deps.dev/api/v3/. depsDevLicenseFetcher is the only
+// caller in this codebase; nothing else in kurra talks to deps.dev today.
+const depsDevBaseURL = "https://api.deps.dev/v3"
+
+// depsDevSystem is one of deps.dev's own package-system identifiers, as
+// used in its URL path — see
+// https://docs.deps.dev/api/v3/#getpackage. Exactly one
+// depsDevLicenseFetcher is constructed per value kurra enforces, each
+// baked in at construction (see newDepsDevLicenseFetcher) — the
+// LicenseFetcher interface itself carries no ecosystem parameter (see
+// licensecompliance.LicenseFetcher's own doc for why not), so the mapping
+// from kurra ecosystem name to deps.dev system lives entirely in which
+// depsDevLicenseFetcher instance newLicenseComplianceExtension wires into
+// which licensecompliance.Checker.Fetchers slot.
+type depsDevSystem string
+
+const (
+	depsDevSystemPyPI  depsDevSystem = "PYPI"
+	depsDevSystemCargo depsDevSystem = "CARGO"
+	depsDevSystemMaven depsDevSystem = "MAVEN"
+	depsDevSystemNuGet depsDevSystem = "NUGET"
+	depsDevSystemGo    depsDevSystem = "GO"
+)
+
+// defaultDepsDevTimeout bounds a single deps.dev request/response — a
+// real external network call to a service kurra doesn't control the
+// availability of, so this needs a real finite bound (unlike, say, a
+// call to kurra's own Postgres). 5s is generous for a single small JSON
+// document but still finite enough that a hung deps.dev doesn't wedge a
+// Checker.Check call indefinitely.
+const defaultDepsDevTimeout = 5 * time.Second
+
+// depsDevLicenseFetcher implements licensecompliance.LicenseFetcher
+// against deps.dev's public API (https://docs.deps.dev/api/v3/) — the
+// unified fetcher backing pypi/cargo/maven/nuget/go license resolution
+// (see newLicenseComplianceExtension's doc for why these five share this
+// one implementation rather than each getting an npmLicenseFetcher-style
+// direct fetch). One instance per deps.dev system — system is fixed at
+// construction, never passed per-call, since LicenseFetcher.FetchLicense
+// only takes (name, version).
+type depsDevLicenseFetcher struct {
+	system  depsDevSystem
+	client  *http.Client
+	baseURL string // depsDevBaseURL in production; overridden by tests against an httptest.Server.
+}
+
+// newDepsDevLicenseFetcher builds a depsDevLicenseFetcher for system.
+// timeout <= 0 uses defaultDepsDevTimeout — same "constructor-arg with a
+// package-level default" convention as
+// enterprise/osvingest/client.go's newHTTPClient.
+func newDepsDevLicenseFetcher(system depsDevSystem, timeout time.Duration) *depsDevLicenseFetcher {
+	if timeout <= 0 {
+		timeout = defaultDepsDevTimeout
+	}
+	return &depsDevLicenseFetcher{
+		system:  system,
+		client:  &http.Client{Timeout: timeout},
+		baseURL: depsDevBaseURL,
+	}
+}
+
+// depsDevVersionResponse is the subset of deps.dev's GetVersion response
+// (https://docs.deps.dev/api/v3/#getversion) this fetcher cares about.
+// licenses is already SPDX-normalized per deps.dev's own contract, with
+// one documented exception: an unparseable/non-SPDX license situation
+// (e.g. a PyPI package with a free-text or missing license) comes back
+// as the literal string "non-standard" — see FetchLicense.
+type depsDevVersionResponse struct {
+	Licenses []string `json:"licenses"`
+}
+
+// depsDevNonStandardLicense is deps.dev's own sentinel for "this
+// version's license couldn't be resolved to a real SPDX identifier" —
+// confirmed live against a real PyPI response. FetchLicense treats it
+// exactly like npmLicenseFetcher's own "no license found" case: found is
+// false, not a literal SPDX identifier to hand to spdxexp.
+const depsDevNonStandardLicense = "non-standard"
+
+// FetchLicense implements licensecompliance.LicenseFetcher.
+//
+// A non-200 response (package/version not found upstream, or a deps.dev
+// outage) resolves to found=false, err=nil — nothing to evaluate against,
+// not a hard error, same "a non-200 means nothing to evaluate, not a
+// crash" posture as npmLicenseFetcher.FetchLicense. A genuine network/
+// timeout error propagates as err, same as npm's fetcher.
+//
+// Multiple licenses (a dual-licensed package) are joined with " OR " into
+// one SPDX expression string — the same normalization convention
+// parseNPMLicense already applies to npm's legacy `licenses` array,
+// applied consistently here too.
+func (f *depsDevLicenseFetcher) FetchLicense(ctx context.Context, name, version string) (string, bool, error) {
+	reqURL := fmt.Sprintf("%s/systems/%s/packages/%s/versions/%s",
+		f.baseURL, f.system, url.PathEscape(name), url.PathEscape(version))
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+	if err != nil {
+		return "", false, fmt.Errorf("licensecompliance: build deps.dev request: %w", err)
+	}
+
+	res, err := f.client.Do(req)
+	if err != nil {
+		return "", false, fmt.Errorf("licensecompliance: deps.dev fetch: %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+
+	if res.StatusCode != http.StatusOK {
+		return "", false, nil
+	}
+
+	var doc depsDevVersionResponse
+	if err := json.NewDecoder(res.Body).Decode(&doc); err != nil {
+		return "", false, fmt.Errorf("licensecompliance: decode deps.dev response: %w", err)
+	}
+
+	var licenses []string
+	for _, l := range doc.Licenses {
+		if l == "" || l == depsDevNonStandardLicense {
+			continue
+		}
+		licenses = append(licenses, l)
+	}
+	if len(licenses) == 0 {
+		return "", false, nil
+	}
+
+	return strings.Join(licenses, " OR "), true, nil
+}
+
+var _ licensecompliance.LicenseFetcher = (*depsDevLicenseFetcher)(nil)
