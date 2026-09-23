@@ -2,11 +2,11 @@ package api
 
 import (
 	"context"
-	"time"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
