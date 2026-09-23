@@ -18,17 +18,21 @@ type VersionComparator interface {
 // range-based advisories for — one VersionComparator per kurra
 // ecosystem name (see KurraToOSV). npm is a deliberate omission: it has
 // its own advisory system entirely bypassing OSV's Range shape (see
-// internal/advisory). pypi is also absent even though OSV covers it —
-// this adapter never sets a real registry.Artifact.Version for pypi
-// (see that field's own doc), so there is no real version string to
-// evaluate a comparator against yet; adding pypi's PEP 440 comparator
-// is pointless until that gap closes. docker/helm/terraform have no
-// OSV ecosystem of their own at all.
+// internal/advisory). pypi is now covered too: registry.Artifact.Version
+// is still never set on the wire for pypi (see that field's own doc),
+// but enterprise/advisoryquarantine's Checker.Check resolves it
+// out-of-band from the package file's own filename
+// (advisory.VersionFromPyPIFilename) before ever reaching here — the
+// same posture npm's own tarball-path recovery
+// (advisory.VersionFromNPMTarballPath) already has, just feeding this
+// OSV-backed path instead of npm's own advisory system. docker/helm/
+// terraform have no OSV ecosystem of their own at all.
 var comparators = map[string]VersionComparator{
 	"cargo": semverComparator{},
 	"go":    goModComparator{},
 	"maven": mavenComparator{},
 	"nuget": nugetComparator{},
+	"pypi":  pypiComparator{},
 }
 
 // Affects reports whether version — a real, resolved version string in
