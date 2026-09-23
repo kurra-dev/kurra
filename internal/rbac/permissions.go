@@ -84,6 +84,14 @@ const (
 	PermissionOrgMembershipsWrite Permission = "org_memberships:write"
 	PermissionSSOConnectionsWrite Permission = "sso_connections:write"
 	PermissionUpstreamAccessWrite Permission = "upstream_access:write"
+	// PermissionLicensePolicyRead/Write gate a tenant's SPDX license
+	// allow/deny policy (enterprise/licensecompliance) — same restrictive
+	// posture as governance:read/write (decision 14): read is admin/
+	// security_manager/auditor, write is admin/security_manager only, NOT
+	// granted to read_only/member. See
+	// 20260923160500_license_policy_permission.
+	PermissionLicensePolicyRead  Permission = "license_policy:read"
+	PermissionLicensePolicyWrite Permission = "license_policy:write"
 
 	// Phase 4 (the RBAC model review) — gates
 	// enterprise/customroles' /tenants/:tenant_id/roles admin API (list
@@ -191,6 +199,8 @@ func AllPermissions() []Permission {
 		PermissionOrgMembershipsWrite,
 		PermissionSSOConnectionsWrite,
 		PermissionUpstreamAccessWrite,
+		PermissionLicensePolicyRead,
+		PermissionLicensePolicyWrite,
 		PermissionRolesRead,
 		PermissionRolesWrite,
 		PermissionOrganizationsRead,

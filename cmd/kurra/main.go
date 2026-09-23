@@ -620,7 +620,17 @@ func main() {
 	// extension wasn't wired), so both gateway.Blocklist and
 	// extendArtifactGovernanceRoutes stay nil too — same "unset means
 	// off" contract Gateway.checkBlocklist already relies on.
-	artifactGovernanceChecker, buildExtendArtifactGovernanceRoutes := newArtifactGovernanceChecker(database, entitlementChecker, advisoryQuarantineChecker)
+	// Per-tenant SPDX license allow/deny enforcement (Phase A: npm only)
+	// is an enterprise-only capability — nil in the OSS build, same
+	// degrade-gracefully posture as advisoryQuarantineChecker above.
+	// Composed in below as a second automated layer alongside
+	// advisoryQuarantineChecker — see compositeBlocklistChecker's doc for
+	// the aggregation rule across multiple automated checkers. See
+	// newLicenseComplianceExtension's _oss.go/_enterprise.go twins and
+	// the SPDX license compliance design.
+	licenseComplianceChecker, extendLicenseComplianceRoutes := newLicenseComplianceExtension(database, entitlementChecker, gateway, npmAdapter, 0)
+
+	artifactGovernanceChecker, buildExtendArtifactGovernanceRoutes := newArtifactGovernanceChecker(database, entitlementChecker, advisoryQuarantineChecker, licenseComplianceChecker)
 	var extendArtifactGovernanceRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)
 	if artifactGovernanceChecker != nil {
 		cachedBlocklistChecker := cache.NewCachedBlocklistChecker(artifactGovernanceChecker)
@@ -833,6 +843,7 @@ func main() {
 			extendUpstreamAccessRoutes,
 			extendArtifactGovernanceRoutes,
 			extendAdvisoryQuarantineRoutes,
+			extendLicenseComplianceRoutes,
 			extendSSORoutes,
 			extendSBOMRoutes,
 			extendProvenanceRoutes,

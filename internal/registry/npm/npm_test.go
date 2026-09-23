@@ -148,6 +148,86 @@ func TestAdapterFetchMetadata_NonOKPassedThroughWithoutError(t *testing.T) {
 	}
 }
 
+func TestAdapterFetchVersionManifest_OK(t *testing.T) {
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"name":"left-pad","version":"1.3.0","license":"WTFPL"}`))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	res, err := a.FetchVersionManifest(context.Background(), nil, "left-pad", "1.3.0")
+	if err != nil {
+		t.Fatalf("FetchVersionManifest: %v", err)
+	}
+	if gotPath != "/left-pad/1.3.0" {
+		t.Fatalf("unexpected request path: %q", gotPath)
+	}
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("StatusCode = %d, want 200", res.StatusCode)
+	}
+	if string(res.Body) != `{"name":"left-pad","version":"1.3.0","license":"WTFPL"}` {
+		t.Fatalf("unexpected body: %q", res.Body)
+	}
+}
+
+func TestAdapterFetchVersionManifest_ScopedPackagePath(t *testing.T) {
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	if _, err := a.FetchVersionManifest(context.Background(), nil, "@babel/core", "1.2.3"); err != nil {
+		t.Fatalf("FetchVersionManifest: %v", err)
+	}
+	if gotPath != "/@babel/core/1.2.3" {
+		t.Fatalf("unexpected scoped-package request path: %q", gotPath)
+	}
+}
+
+func TestAdapterFetchVersionManifest_AttachesCredential(t *testing.T) {
+	var gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	_, err := a.FetchVersionManifest(context.Background(), &registry.Credential{Scheme: "bearer", Token: "npm-token"}, "left-pad", "1.3.0")
+	if err != nil {
+		t.Fatalf("FetchVersionManifest: %v", err)
+	}
+	if gotAuth != "Bearer npm-token" {
+		t.Fatalf("unexpected Authorization header: %q", gotAuth)
+	}
+}
+
+func TestAdapterFetchVersionManifest_NonOKPassedThroughWithoutError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"error":"version not found"}`))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	res, err := a.FetchVersionManifest(context.Background(), nil, "left-pad", "999.0.0")
+	if err != nil {
+		t.Fatalf("FetchVersionManifest: unexpected error for a non-200 status: %v", err)
+	}
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("StatusCode = %d, want 404", res.StatusCode)
+	}
+	if string(res.Body) != `{"error":"version not found"}` {
+		t.Fatalf("unexpected body: %q", res.Body)
+	}
+}
+
 func TestAdapterFetchSecurityJSON_OK(t *testing.T) {
 	var gotPath, gotMethod, gotContentType string
 	var gotBody []byte

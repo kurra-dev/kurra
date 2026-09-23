@@ -3635,6 +3635,146 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/license-policy": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires license_policy:read (RoleSecurityManager, RoleAdmin, or auditor) on tenant_id.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Get the tenant's SPDX license allow/deny policy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_licensecompliance.Policy"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: no license policy configured",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires license_policy:write (RoleSecurityManager or RoleAdmin) on tenant_id. mode is \"allow\" (expressions is the only set of licenses a package's declared license may satisfy) or \"deny\" (expressions is a blocklist); re-setting an existing policy replaces it wholesale. updated_by/updated_at are always server-set, ignoring any client-supplied values.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Set the tenant's SPDX license allow/deny policy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Policy",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_licensecompliance.putLicensePolicyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_licensecompliance.Policy"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: mode isn't allow/deny, expressions is empty, or an entry isn't a valid SPDX license expression",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires license_policy:write (RoleSecurityManager or RoleAdmin) on tenant_id. Reverts the tenant to unenforced.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Unset the tenant's SPDX license allow/deny policy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "404": {
+                        "description": "not_found: no license policy configured",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/maven-packages/{group_id}/{artifact_id}/{version}": {
             "delete": {
                 "security": [
@@ -8211,6 +8351,41 @@
                     "type": "string"
                 },
                 "tenant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "enterprise_licensecompliance.Policy": {
+            "type": "object",
+            "properties": {
+                "expressions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "description": "tenancy.User.ID; empty if not attributed — see artifactgovernance.Override.SetBy's identical doc",
+                    "type": "string"
+                }
+            }
+        },
+        "enterprise_licensecompliance.putLicensePolicyRequest": {
+            "type": "object",
+            "properties": {
+                "expressions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "mode": {
                     "type": "string"
                 }
             }

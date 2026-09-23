@@ -9,6 +9,7 @@ import (
 
 	"github.com/kurra-dev/kurra/enterprise/artifactgovernance"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -66,7 +67,7 @@ func TestCompositeBlocklistChecker_ManualOverrideWins(t *testing.T) {
 				override: artifactgovernance.Override{Decision: decision, Reason: "manual decision"},
 			}
 			auto := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Block}} // deliberately opposite, to prove it's never consulted
-			checker := &compositeBlocklistChecker{manualStore: store, auto: auto}
+			checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{auto}}
 
 			verdict, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
 			if err != nil {
@@ -91,7 +92,7 @@ func TestCompositeBlocklistChecker_ManualOverrideWins(t *testing.T) {
 func TestCompositeBlocklistChecker_NoOverrideFallsThroughToAuto(t *testing.T) {
 	store := &fakeGovernanceStore{found: false}
 	auto := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"automated"}}}
-	checker := &compositeBlocklistChecker{manualStore: store, auto: auto}
+	checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{auto}}
 
 	verdict, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
 	if err != nil {
@@ -110,7 +111,7 @@ func TestCompositeBlocklistChecker_NoOverrideFallsThroughToAuto(t *testing.T) {
 
 func TestCompositeBlocklistChecker_NoOverrideNoAutoAllows(t *testing.T) {
 	store := &fakeGovernanceStore{found: false}
-	checker := &compositeBlocklistChecker{manualStore: store, auto: nil}
+	checker := &compositeBlocklistChecker{manualStore: store, autos: nil}
 
 	verdict, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
 	if err != nil {
@@ -131,7 +132,7 @@ func TestCompositeBlocklistChecker_AutoErrorPropagates(t *testing.T) {
 	wantErr := errors.New("advisory lookup exploded")
 	store := &fakeGovernanceStore{found: false}
 	auto := &spyAutoChecker{err: wantErr}
-	checker := &compositeBlocklistChecker{manualStore: store, auto: auto}
+	checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{auto}}
 
 	verdict, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
 	if !errors.Is(err, wantErr) {
@@ -146,7 +147,7 @@ func TestCompositeBlocklistChecker_GetOverrideErrorPropagates(t *testing.T) {
 	wantErr := errors.New("db exploded")
 	store := &fakeGovernanceStore{err: wantErr}
 	auto := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Allow}}
-	checker := &compositeBlocklistChecker{manualStore: store, auto: auto}
+	checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{auto}}
 
 	_, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
 	if !errors.Is(err, wantErr) {
@@ -155,4 +156,118 @@ func TestCompositeBlocklistChecker_GetOverrideErrorPropagates(t *testing.T) {
 	if auto.called {
 		t.Fatalf("expected auto checker to never be consulted when GetOverride itself errors")
 	}
+}
+
+// TestCompositeBlocklistChecker_ThreeWayComposition covers the new
+// N-automated-checkers aggregation (checkAutos) added alongside license
+// compliance riding in as a second automated layer next to
+// advisory-quarantine: a manual override still wins over both automated
+// checkers; two automated checkers disagreeing resolves to the more
+// severe decision, with reasons taken only from the checker(s) that
+// produced that tier; both automated checkers allowing stays Allow.
+func TestCompositeBlocklistChecker_ThreeWayComposition(t *testing.T) {
+	t.Run("manual override wins over both automated checkers", func(t *testing.T) {
+		store := &fakeGovernanceStore{found: true, override: artifactgovernance.Override{Decision: policy.Allow, Reason: "reviewed"}}
+		advisoryChecker := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"advisory"}}}
+		licenseChecker := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"license"}}}
+		checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{advisoryChecker, licenseChecker}}
+
+		verdict, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if verdict.Decision != policy.Allow || verdict.Source != policy.SourceManual {
+			t.Fatalf("expected the manual override to win, got %+v", verdict)
+		}
+		if advisoryChecker.called || licenseChecker.called {
+			t.Fatalf("expected neither automated checker to be consulted when a manual override is found")
+		}
+	})
+
+	t.Run("automated checkers disagree, block wins with only the block checker's reasons", func(t *testing.T) {
+		store := &fakeGovernanceStore{found: false}
+		advisoryChecker := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Allow}}
+		licenseChecker := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"license does not satisfy allow-list"}}}
+		checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{advisoryChecker, licenseChecker}}
+
+		verdict, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if verdict.Decision != policy.Block {
+			t.Fatalf("expected Block to win over Allow, got %v", verdict.Decision)
+		}
+		if len(verdict.Reasons) != 1 || verdict.Reasons[0] != "license does not satisfy allow-list" {
+			t.Fatalf("expected only the Block checker's reasons, got %+v", verdict.Reasons)
+		}
+		if verdict.Source != policy.SourceAutomated {
+			t.Fatalf("Source = %q, want %q", verdict.Source, policy.SourceAutomated)
+		}
+	})
+
+	t.Run("automated checkers disagree the other way around, block still wins regardless of order", func(t *testing.T) {
+		store := &fakeGovernanceStore{found: false}
+		advisoryChecker := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"known malicious"}}}
+		licenseChecker := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Allow}}
+		checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{advisoryChecker, licenseChecker}}
+
+		verdict, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if verdict.Decision != policy.Block {
+			t.Fatalf("expected Block to win over Allow, got %v", verdict.Decision)
+		}
+		if len(verdict.Reasons) != 1 || verdict.Reasons[0] != "known malicious" {
+			t.Fatalf("expected only the Block checker's reasons, got %+v", verdict.Reasons)
+		}
+	})
+
+	t.Run("both automated checkers allow, stays allow", func(t *testing.T) {
+		store := &fakeGovernanceStore{found: false}
+		advisoryChecker := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Allow}}
+		licenseChecker := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Allow}}
+		checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{advisoryChecker, licenseChecker}}
+
+		verdict, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if verdict.Decision != policy.Allow {
+			t.Fatalf("expected Allow, got %v", verdict.Decision)
+		}
+		if len(verdict.Reasons) != 0 {
+			t.Fatalf("expected no reasons on a clean Allow, got %+v", verdict.Reasons)
+		}
+		if !advisoryChecker.called || !licenseChecker.called {
+			t.Fatalf("expected both automated checkers to be consulted")
+		}
+	})
+
+	t.Run("nil entries in autos are skipped, matching an unwired/OSS twin", func(t *testing.T) {
+		store := &fakeGovernanceStore{found: false}
+		licenseChecker := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"moderate"}}}
+		checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{nil, licenseChecker}}
+
+		verdict, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if verdict.Decision != policy.Quarantine {
+			t.Fatalf("expected the non-nil checker's verdict to be used, got %v", verdict.Decision)
+		}
+	})
+
+	t.Run("an automated checker's error propagates immediately", func(t *testing.T) {
+		wantErr := errors.New("license fetch exploded")
+		store := &fakeGovernanceStore{found: false}
+		advisoryChecker := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Allow}}
+		licenseChecker := &spyAutoChecker{err: wantErr}
+		checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{advisoryChecker, licenseChecker}}
+
+		_, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
+		if !errors.Is(err, wantErr) {
+			t.Fatalf("expected the failing checker's error to propagate, got %v", err)
+		}
+	})
 }
