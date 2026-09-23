@@ -44,14 +44,22 @@ func verifyLicensePostDB(ctx context.Context, database *bun.DB, checker entitlem
 	store := licensepg.New(database)
 	if err := lc.VerifyState(ctx, store); err != nil {
 		slog.Error("kurra-enterprise: refusing to start — license state check failed", "err", err)
-		auditLogger.Record(ctx, audit.Event{
+		// No TenantID/OrganizationID: startup-time, deployment-wide
+		// license verification, before any request/tenant context
+		// exists.
+		if err := auditLogger.Record(ctx, audit.Event{
 			Actor: "system", Action: "license.state.reject",
 			Detail: "startup refused: " + err.Error(),
-		})
+		}); err != nil {
+			slog.WarnContext(ctx, "audit record failed", "err", err)
+		}
 		os.Exit(exitInvalidLicense)
 	}
-	auditLogger.Record(ctx, audit.Event{
+	// No TenantID/OrganizationID: same reasoning as the reject case above.
+	if err := auditLogger.Record(ctx, audit.Event{
 		Actor: "system", Action: "license.state.verify",
 		Detail: "license_id=" + lc.LicenseID(),
-	})
+	}); err != nil {
+		slog.WarnContext(ctx, "audit record failed", "err", err)
+	}
 }

@@ -161,7 +161,7 @@ func TestGatewayFetch_RealManualOverride_BlocksFetch(t *testing.T) {
 		t.Fatalf("SetOverride: %v", err)
 	}
 
-	checker := &compositeBlocklistChecker{manualStore: store, auto: nil}
+	checker := &compositeBlocklistChecker{manualStore: store, autos: nil}
 
 	adapter := &gatewayFakeAdapter{}
 	reg := registry.NewManager()
@@ -214,7 +214,7 @@ func TestGatewayFetch_RealAutomatedQuarantine_BlocksFetch(t *testing.T) {
 	}
 	auto := &advisoryquarantine.Checker{Store: qStore, Entitlement: alwaysLicensedEntitlement{}}
 
-	checker := &compositeBlocklistChecker{manualStore: newGovernanceFakeStore(), auto: auto}
+	checker := &compositeBlocklistChecker{manualStore: newGovernanceFakeStore(), autos: []cache.BlocklistChecker{auto}}
 
 	adapter := &gatewayFakeAdapter{}
 	reg := registry.NewManager()

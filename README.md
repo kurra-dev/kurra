@@ -14,14 +14,14 @@ nine originally-scoped ecosystems are working: npm, PyPI, NuGet, Go
 modules, Cargo, Maven, Docker/OCI, Helm, Terraform. A tenth, apt
 (Debian/Ubuntu/PPAs/vendor repos), has since been added: pull-through
 only, no self-hosted publish; see [`docs/apt/README.md`](docs/apt/README.md).
-Several have real, documented gaps; see the architecture doc's design
-decisions before treating any of them as production-ready. Security
-scanning, compliance policy enforcement, SSO, and self-hosted packaging
-aren't built yet.
-
-Product scope and phased roadmap: the product scope doc.
-Architecture: what's actually wired up vs. still just an interface:
-the architecture doc.
+Several have real gaps (e.g. Terraform doesn't cache `git::`-sourced
+modules, Cargo's auth scheme is unverified against a real client) — don't
+assume any of them is production-ready as-is. Security scanning
+(advisory/OSV-driven quarantine, typosquat detection, SBOM generation),
+compliance policy enforcement (manual denylist/isolate controls), and SSO
+(SAML/OIDC) are all real and shipped, as enterprise-only capabilities
+layered on the OSS core above. Self-hosted docker-compose packaging is
+done too — see [`deploy/README.md`](deploy/README.md).
 
 ## Quickstart
 
@@ -62,6 +62,12 @@ client where available and curl otherwise.
 
 ## Architecture
 
-See the architecture doc for the request flow,
-the layer-by-layer breakdown, and the pattern to follow when adding an
-ecosystem or backend.
+kurra dispatches each request by ecosystem to a per-registry adapter
+(`internal/registry`) behind a shared cache gateway (`internal/cache`): a
+miss fetches from the tenant's configured upstream, authenticated with a
+tenant credential, and stores the result in the tenant's blob store
+(`internal/storage`); a hit serves straight from there. Every table and
+type is tenant-scoped from the schema up (`internal/tenancy`,
+`internal/org`). Enterprise-only capabilities — SSO, custom RBAC roles,
+security scanning, compliance policy enforcement — build on this same
+core via Go build tags, in the `enterprise/` submodule.

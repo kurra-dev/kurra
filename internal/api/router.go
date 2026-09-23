@@ -455,6 +455,11 @@ type Deps struct {
 	// the session auth design D10). Optional; nil just means those
 	// events go unrecorded, same posture as githubauth.Handler.Audit.
 	Audit *audit.Logger
+	// AuditStore is the durable read side — internal/api/audit_events.go's
+	// listAuditEventsHandler. Audit above is the write/log side; both
+	// are backed by the same postgres.Store when configured, see
+	// cmd/kurra/main.go.
+	AuditStore audit.Store
 
 	// DevLoginHandler optionally serves a static-credential, dev-only
 	// login endpoint (POST /oauth/devlogin/login) for local Playwright
@@ -981,6 +986,13 @@ func NewRouter(deps Deps) http.Handler {
 	// ungated — raw advisory data has no kurra-side judgment or per-
 	// tenant cost to compute.
 	tenants.GET("/security/advisories", RequireAdminPermission(rbac.PermissionGovernanceRead), listSecurityAdvisoriesHandler(deps))
+
+	// Tenant-wide durable audit trail — see internal/api/audit_events.go
+	// and internal/audit. Gated by audit:read, not governance:read: a
+	// deliberately narrower, compliance-visibility-only permission (see
+	// PermissionAuditRead's doc), unlike the OSS-tier/ungated advisories
+	// route above.
+	tenants.GET("/audit-events", RequireAdminPermission(rbac.PermissionAuditRead), listAuditEventsHandler(deps))
 
 	// OCI-specific tag/layer structure — see internal/api/oci_images.go
 	// and internal/ociimage. /oci-images/tags backs the package detail

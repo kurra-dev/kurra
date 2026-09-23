@@ -2,27 +2,31 @@
 
 Validates kurra's Cargo (sparse registry protocol) pull-through cache.
 
-**Caveat**: neither `cargo` nor `rustc` is installed in this environment,
-so none of this has been run against a real `cargo` client. What's
-actually been verified is:
+**Verified 2026-09-23 against a real `cargo 1.98.1`/`rustc 1.98.1`**
+(a prior session's "neither is installed" caveat only ever described
+that session's own sandbox, not a property of this repo or CI — see
+`tests/scripts/functional-cargo.sh`'s real-client section, gated on
+`command -v cargo` since a CI runner without the Rust toolchain
+installed still needs to skip it gracefully, not fail). `cargo init &&
+cargo add libc --registry kurra && cargo build` completed end to end
+against a real kurra instance: index fetch, dependency resolution, the
+real `.crate` download, and a second build (after clearing cargo's own
+local package cache) landed as a genuine server-side cache hit
+(confirmed via the admin usage API, `cache_hit_count` moved by exactly
+1). The auth scheme (`withCargoAuth`) — a raw `Authorization: <token>`
+header, no `Bearer` prefix, per RFC 3139 and the current Cargo Book —
+is correct as implemented; kurra needed no fix.
 
-- The exact shape of upstream `https://index.crates.io/config.json` and a
-  real per-crate index file (`libc`, `cfg-if`), fetched with `curl` while
-  building the adapter.
-- kurra's `config.json` rewrite and per-crate index proxy, exercised
-  directly (not through a running server) against the real
-  `index.crates.io` upstream.
-- A real `.crate` download (`libc` 0.1.0) fetched through the
-  `registry.Adapter` exactly as `cache.Gateway` would call it.
-- The `curl` steps below, against a running kurra server.
-
-The auth scheme (`withCargoAuth`) is implemented per RFC 3139 ("registry
-auth") and the current Cargo Book: cargo sends the token as a raw
-`Authorization: <token>` header, with **no** `Bearer` prefix — unlike
-npm/NuGet, which do. This is what the spec says, but it has not been
-confirmed against a real `cargo` binary. If the `cargo` steps below 401,
-that mismatch — or `auth-required` handling in `config.json` — is the
-first thing to check.
+**One real client-side wrinkle, not a kurra bug**: `cargo` 1.98 refuses
+to use a registry requiring authentication unless a `credential-provider`
+is configured for it (`error: authenticated registries require a
+credential-provider to be configured` — a cargo feature that postdates
+RFC 3139/the classic `credentials.toml`-only flow). Fixed client-side:
+add `credential-provider = "cargo:token"` to the registry's `[registries]`
+entry (see below) — nothing on kurra's side to change; this is exactly
+the kind of caveat this verification pass exists to surface, and it's
+now baked into the config example below and into
+`functional-cargo.sh`.
 
 See `../README.md` first for how to start the server and get a token.
 
@@ -61,16 +65,17 @@ unlike npm/NuGet's curl steps.
 Confirm with `../README.md`'s usage check — `Ecosystem` will be `"cargo"`
 with `CacheHitCount >= 1`.
 
-## Run (cargo CLI, if installed — unverified)
+## Run (cargo CLI — verified)
 
-Add a `[registries]` entry pointing at kurra's sparse index and a
-matching credential in `credentials.toml` (`$CARGO_HOME/credentials.toml`,
+Add a `[registries]` entry pointing at kurra's sparse index (with the
+`credential-provider` setting the caveat above explains) and a matching
+credential in `credentials.toml` (`$CARGO_HOME/credentials.toml`,
 usually `~/.cargo/credentials.toml`):
 
 ```toml
 # .cargo/config.toml (in a throwaway project, or $CARGO_HOME/config.toml)
 [registries]
-kurra = { index = "sparse+http://localhost:8080/cargo/" }
+kurra = { index = "sparse+http://localhost:8080/cargo/", credential-provider = "cargo:token" }
 ```
 
 ```toml
@@ -86,9 +91,10 @@ cargo add libc --registry kurra
 cargo build
 ```
 
-If this 401s instead of resolving, see the caveat above — the raw-token
-`Authorization` header is the part of this implementation with the least
-real-client confidence.
+`tests/scripts/functional-cargo.sh` runs this exact sequence (in an
+isolated `mktemp -d` project and `CARGO_HOME`, never touching your real
+`~/.cargo/`) automatically as part of `make test-functional-cargo`,
+skipping gracefully if `cargo`/`rustc` aren't on `PATH`.
 
 ## Publish flow (enterprise-only — `make dev-up-ee`)
 

@@ -1,0 +1,164 @@
+# kurra Helm chart
+
+A production Helm chart for self-hosted kurra deployment on Kubernetes.
+For a single-VM self-hosted install instead, see `deploy/docker-compose.yml`
+and `deploy/README.md` — that's a different, bundled-batteries posture
+from this chart (see below).
+
+## Prerequisites
+
+- Kubernetes 1.23+ (this chart's Ingress template uses the
+  `networking.k8s.io/v1` API, stable since 1.19)
+- Helm 3
+- A reachable PostgreSQL database and an S3-compatible object store —
+  see "What's bundled vs. bring-your-own" below. **Nothing stateful is
+  bundled by this chart.**
+
+## Quickstart
+
+```sh
+helm install kurra deploy/helm/kurra \
+  --set image.tag=vX.Y.Z \
+  --set secrets.databaseURL="postgres://user:pass@my-postgres-host:5432/kurra?sslmode=require" \
+  --set secrets.s3AccessKeyID=... \
+  --set secrets.s3SecretAccessKey=... \
+  --set env.s3Endpoint=https://my-bucket.s3.amazonaws.com \
+  --set env.s3Bucket=kurra \
+  --set env.s3Region=us-east-1 \
+  --set secrets.credentialEncryptionKey=$(openssl rand -hex 32) \
+  --set secrets.urlSigningKey=$(openssl rand -hex 32)
+```
+
+Or write those into a values file and `helm install kurra deploy/helm/kurra -f my-values.yaml`
+— see `values.yaml`'s comments for the full, documented schema; every
+value is explained inline there.
+
+**Do not skip `secrets.credentialEncryptionKey`/`secrets.urlSigningKey`.**
+Both default to a random-per-process key inside kurra itself when left
+unset, and every pod restart — a crash, a rolling upgrade, a node
+eviction — starts a new process that silently mints a new one,
+permanently breaking every secret the previous process had encrypted (a
+tenant's stored upstream credential, an in-flight Terraform archive
+URL), with no error until something later tries to use it. Generate each
+with `openssl rand -hex 32` (two *different* values) before this
+deployment ever holds real data. The same warning is repeated in
+`values.yaml`'s comments and in this chart's post-install `NOTES.txt` —
+it doesn't go away just because the deployment mechanism changed from
+docker-compose to Helm.
+
+Then:
+
+```sh
+kubectl port-forward svc/kurra 8080:80
+curl -f http://localhost:8080/healthz
+```
+
+kurra bootstraps a default organization/tenant and a one-time admin
+token the first time it starts against an empty database, and logs it —
+it is never shown again:
+
+```sh
+kubectl logs -l app.kubernetes.io/name=kurra | grep "bootstrapped default organization"
+```
+
+Use that token as a bearer token against every other route, or sign in
+to the web console at `<kurra-url>/dashboard/` (`env.webUIEnabled: true`
+by default — see `values.yaml`).
+
+## What's bundled vs. bring-your-own
+
+**Nothing stateful is bundled here.** This is a very different framing
+from `deploy/docker-compose.yml`, which bundles both `postgres:16` and
+`rustfs/rustfs` — appropriate there because a single-VM self-hosted
+install usually has *nothing else* running. A Kubernetes-target operator
+has almost always already got a managed Postgres (RDS, Cloud SQL,
+CloudNativePG) and a real object store (cloud S3/GCS, or an existing
+MinIO/rustfs tenant) as part of their platform, so this chart takes
+connection details for both via `secrets`/`env` values rather than
+shipping a Bitnami postgresql/minio subchart dependency — that would
+mean taking on their maintenance churn (including Bitnami's recent shift
+toward a paid "Secure Images" tier for hardened image variants) for
+infrastructure the target customer almost certainly already has
+elsewhere. Do not assume parity with the docker-compose deployment on
+this point — if you're looking for a batteries-included stack, use
+`deploy/docker-compose.yml` instead, or stand up your own Postgres/S3
+alongside this chart before installing it.
+
+| Piece | This chart | docker-compose equivalent |
+|---|---|---|
+| Database | BYO — set `secrets.databaseURL` (or `secrets.existingSecret`) | Bundles `postgres:16` |
+| Blob storage | BYO — set `env.s3Endpoint`/`s3Bucket`/`s3Region` + `secrets.s3AccessKeyID`/`s3SecretAccessKey` | Bundles `rustfs/rustfs` |
+| TLS | Optional `tls.*` (kurra terminates in-process) or bring your own Ingress controller + `ingress.*` | Optional `KURRA_TLS_CERT_FILE`/`KEY_FILE` bind mount |
+| Ingress controller | BYO — this chart's `templates/ingress.yaml` is declarative config for whatever controller you already run (nginx-ingress, Traefik, a cloud LB controller); none is installed by this chart | N/A (no ingress concept in plain compose) |
+
+## TLS / Ingress
+
+The `Service` (`ClusterIP` by default) always exists regardless of
+Ingress. `ingress.enabled` is `false` by default; when you turn it on,
+this chart renders a plain `networking.k8s.io/v1` `Ingress` resource —
+it does not install or configure an ingress controller itself. Set
+`ingress.className`, `ingress.hosts`, and `ingress.annotations` (e.g.
+`cert-manager.io/cluster-issuer: letsencrypt-prod` if you run
+cert-manager) to match your cluster. `ingress.tls[].secretName` must
+reference a `kubernetes.io/tls` Secret that already exists — this chart
+never manages certificates itself.
+
+If you have no ingress controller or fronting load balancer at all,
+kurra can terminate TLS in-process: set `tls.enabled: true` and
+`tls.secretName` to an existing `kubernetes.io/tls` Secret (see
+`values.yaml`'s `tls` block). Some TLS is not optional if you want
+cookie-based sign-in to work — the session cookie is always `Secure` —
+whether it terminates at your ingress or at kurra itself.
+
+## Image tags
+
+`ghcr.io/kurra-dev/kurra` **does not exist as a pullable image yet.**
+This repo's `.github/workflows/ci.yml`/`release.yml` are wired to push
+there but every run has been failing on an account-level GitHub Actions
+billing block (unrelated to code), so no image has ever actually landed
+in that registry. This chart is designed against it anyway
+(`image.repository: ghcr.io/kurra-dev/kurra`, `image.tag` defaulting to
+the chart's own `appVersion`) since it will exist once the billing issue
+is resolved — the same posture `deploy/docker-compose.yml` already took
+with its own `ghcr.io/kurra-dev/kurra:${KURRA_IMAGE_TAG:-latest}`
+reference. Until then, `helm lint`/`helm template` don't need a pullable
+image at all, and a real `helm install` needs either a locally-built
+image loaded into your cluster (`kind load docker-image`, or push to a
+registry your cluster can reach) with `image.pullPolicy: Never` — see
+"Verification" below for exactly how this chart's own smoke test did
+that — or your own mirror of a locally-built image.
+
+Once real images exist, pin `image.tag` to a specific `vX.Y.Z` release
+tag for anything but a quick trial, so an upgrade is a deliberate values
+change, not whatever the chart's `appVersion` happens to default to.
+
+## Enterprise
+
+This chart deploys the OSS image only. Enterprise self-hosted deployment
+is a separate, privately-distributed path not covered here.
+
+## Upgrading
+
+```sh
+helm upgrade kurra deploy/helm/kurra -f my-values.yaml
+```
+
+Database migrations run automatically at kurra's own startup, under a
+real Postgres advisory-style lock (`internal/db/migrate.go`) — safe for
+multiple replicas to start concurrently during a rolling upgrade, no
+separate migration Job needed (see the repo root `CLAUDE.md` and
+the Helm chart design decision 2).
+
+## Verification
+
+`helm lint` and `helm template` (rendering default values, an
+`ingress.enabled` values set, and a `secrets.existingSecret` values set)
+all pass. This chart has also been **smoke-tested against a local `kind`
+cluster** — a real `helm install` into an isolated `kind` cluster, wired
+to a throwaway in-cluster Postgres and rustfs (test scaffolding, not
+part of this chart), confirming the pod starts non-root as uid/gid
+10001, `/healthz` returns 200, and the bootstrap admin-token log line
+appears. It has **not** been tested against a real production cluster,
+a real cloud-managed Postgres/S3, or a real ingress controller —
+treat those integration points as reviewed-by-design, not yet
+field-verified.

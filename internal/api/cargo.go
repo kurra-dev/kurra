@@ -29,8 +29,11 @@ func withCargoAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.Han
 // (registry-web-api.html: "Cargo includes the Authorization header for
 // requests that require authentication. The header value is the API
 // token."), unlike npm/NuGet's "Bearer <token>" or PyPI's Basic password.
-// Not verified against a real cargo binary — none is installed in this
-// environment; see tests/cargo/README.md.
+// Verified 2026-09-23 against a real cargo 1.98.1 client (cargo add +
+// cargo build, end to end) — no fix needed here; see
+// tests/cargo/README.md for the one client-side wrinkle that pass
+// found (cargo's own credential-provider requirement, unrelated to
+// this header).
 func cargoAuthToken(r *http.Request) (string, bool) {
 	token := r.Header.Get("Authorization")
 	return token, token != ""

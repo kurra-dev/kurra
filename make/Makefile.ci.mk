@@ -1,12 +1,17 @@
 ##@ CI
 
+# vendor/ is third-party code we don't own; .claude/worktrees/ holds other
+# agents' checkouts of this same repo — neither belongs to "the codebase"
+# gofmt should touch.
+GOFMT_FILES = find . \( -name vendor -o -path '*/.claude/worktrees' \) -prune -o -name '*.go' -print
+
 .PHONY: fmt
 fmt: ## Format the codebase in place
-	gofmt -l -w .
+	gofmt -l -w $$($(GOFMT_FILES))
 
 .PHONY: fmt-check
 fmt-check: ## Fail if any file needs gofmt (no changes made — what CI runs)
-	@unformatted="$$(gofmt -l .)"; \
+	@unformatted="$$(gofmt -l $$($(GOFMT_FILES)))"; \
 	if [ -n "$$unformatted" ]; then \
 		echo "gofmt needed on:"; echo "$$unformatted"; exit 1; \
 	fi

@@ -617,11 +617,14 @@ func revokeUserSessionsHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			deps.Audit.Record(ctx, audit.Event{
-				Actor:  PrincipalFrom(c).UserID,
-				Action: "session.revoke_all",
-				Detail: "target_user=" + userID,
-			})
+			if err := deps.Audit.Record(ctx, audit.Event{
+				Actor:    PrincipalFrom(c).UserID,
+				Action:   "session.revoke_all",
+				Detail:   "target_user=" + userID,
+				TenantID: tenantID,
+			}); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 
 		c.AbortWithStatus(http.StatusNoContent)

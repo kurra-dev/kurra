@@ -6,9 +6,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/enterprise/provenance"
 	pypipackagepg "github.com/kurra-dev/kurra/enterprise/pypipackage/postgres"
 	"github.com/kurra-dev/kurra/enterprise/pypipublish"
-	"github.com/kurra-dev/kurra/enterprise/provenance"
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"

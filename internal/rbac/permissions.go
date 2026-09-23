@@ -70,11 +70,28 @@ const (
 	// (enterprise/provenance) — read is granted broadly (informational,
 	// like sbom:read, not an enforcement decision the way governance:read
 	// is), write only to security_manager/admin, like sbom:retry.
-	PermissionProvenanceRead      Permission = "provenance:read"
-	PermissionProvenanceWrite     Permission = "provenance:write"
+	PermissionProvenanceRead  Permission = "provenance:read"
+	PermissionProvenanceWrite Permission = "provenance:write"
+	// PermissionAuditRead gates read access to a tenant's durable audit
+	// trail (internal/audit) — GET .../audit-events. Follows
+	// governance:read's restrictive posture, not provenance:read's
+	// broad one: decision 14 (the RBAC model review)
+	// carves audit-trail visibility out as exactly the kind of
+	// compliance-sensitive surface reserved for the auditor persona
+	// (plus admin/security_manager), not granted to read_only/member
+	// just because the key happens to end in `:read`.
+	PermissionAuditRead           Permission = "audit:read"
 	PermissionOrgMembershipsWrite Permission = "org_memberships:write"
 	PermissionSSOConnectionsWrite Permission = "sso_connections:write"
 	PermissionUpstreamAccessWrite Permission = "upstream_access:write"
+	// PermissionLicensePolicyRead/Write gate a tenant's SPDX license
+	// allow/deny policy (enterprise/licensecompliance) — same restrictive
+	// posture as governance:read/write (decision 14): read is admin/
+	// security_manager/auditor, write is admin/security_manager only, NOT
+	// granted to read_only/member. See
+	// 20260923160500_license_policy_permission.
+	PermissionLicensePolicyRead  Permission = "license_policy:read"
+	PermissionLicensePolicyWrite Permission = "license_policy:write"
 
 	// Phase 4 (the RBAC model review) — gates
 	// enterprise/customroles' /tenants/:tenant_id/roles admin API (list
@@ -178,9 +195,12 @@ func AllPermissions() []Permission {
 		PermissionTerraformModulesWrite,
 		PermissionProvenanceRead,
 		PermissionProvenanceWrite,
+		PermissionAuditRead,
 		PermissionOrgMembershipsWrite,
 		PermissionSSOConnectionsWrite,
 		PermissionUpstreamAccessWrite,
+		PermissionLicensePolicyRead,
+		PermissionLicensePolicyWrite,
 		PermissionRolesRead,
 		PermissionRolesWrite,
 		PermissionOrganizationsRead,

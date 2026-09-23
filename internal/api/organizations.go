@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -147,11 +148,14 @@ func updateOrganizationHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			deps.Audit.Record(ctx, audit.Event{
-				Actor:  PrincipalFrom(c).UserID,
-				Action: "organization.update",
-				Detail: fmt.Sprintf("renamed to %q", req.Name),
-			})
+			if err := deps.Audit.Record(ctx, audit.Event{
+				Actor:          PrincipalFrom(c).UserID,
+				Action:         "organization.update",
+				Detail:         fmt.Sprintf("renamed to %q", req.Name),
+				OrganizationID: orgID,
+			}); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.JSON(http.StatusOK, organization)
 	}
@@ -193,10 +197,13 @@ func deleteOrganizationHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			deps.Audit.Record(ctx, audit.Event{
-				Actor:  PrincipalFrom(c).UserID,
-				Action: "organization.delete",
-			})
+			if err := deps.Audit.Record(ctx, audit.Event{
+				Actor:          PrincipalFrom(c).UserID,
+				Action:         "organization.delete",
+				OrganizationID: orgID,
+			}); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}

@@ -103,6 +103,12 @@ const (
 	// as FeatureSBOM/FeaturePrivateRegistry leaving already-generated/
 	// published content visible.
 	FeatureSLSAProvenance Feature = "slsa_provenance"
+	// FeatureLicenseCompliance gates per-tenant SPDX license allow/deny
+	// enforcement (enterprise/licensecompliance) — see
+	// the SPDX license compliance design. Phase A covers npm only;
+	// same "an unlicensed org always Allows" posture as every other
+	// automated cache.BlocklistChecker in this list.
+	FeatureLicenseCompliance Feature = "license_compliance"
 )
 
 // Limits are ceilings a license offers, overriding the Organization/

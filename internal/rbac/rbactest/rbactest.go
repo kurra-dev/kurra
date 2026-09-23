@@ -110,6 +110,13 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionOrganizationsRead,
 		rbac.PermissionTenantsRead,
 		rbac.PermissionOrgTenantsRead,
+		// audit:read — decision 14's compliance-visibility carve-out,
+		// same reasoning as governance:read just above (see
+		// 20260923150000_audit_read_permission).
+		rbac.PermissionAuditRead,
+		// license_policy:read — same decision-14 carve-out, see
+		// 20260923160500_license_policy_permission.
+		rbac.PermissionLicensePolicyRead,
 	},
 
 	// security_manager: read_only's full *:read set (including
@@ -136,6 +143,12 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionSBOMRetry,
 		rbac.PermissionProvenanceRead,
 		rbac.PermissionProvenanceWrite,
+		rbac.PermissionAuditRead,
+		// license_policy:read/write — same decision-14 carve-out as
+		// governance:read/write above, see
+		// 20260923160500_license_policy_permission.
+		rbac.PermissionLicensePolicyRead,
+		rbac.PermissionLicensePolicyWrite,
 	},
 }
 

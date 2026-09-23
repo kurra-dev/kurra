@@ -59,8 +59,8 @@ func TestNuGetComparator(t *testing.T) {
 		want int
 	}{
 		{"13.0.3", "13.0.3", 0},
-		{"13.0.3", "13.0.3.1", -1},   // missing revision pads as 0
-		{"1.0.0", "1.0.0-beta", 1},   // release outranks any prerelease
+		{"13.0.3", "13.0.3.1", -1}, // missing revision pads as 0
+		{"1.0.0", "1.0.0-beta", 1}, // release outranks any prerelease
 		{"1.0.0-alpha", "1.0.0-beta", -1},
 		{"1.0.0+build1", "1.0.0+build2", 0}, // build metadata never affects ordering
 		{"2.0", "1.9.9.9", 1},

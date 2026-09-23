@@ -37,6 +37,18 @@ FROM alpine
 # freeze, so a stale base image doesn't fail grype's high/critical gate
 # in ci.yml/release.yml on CVEs Alpine has already patched upstream.
 RUN apk upgrade --no-cache
+# kurra writes nothing to the local filesystem (all state is Postgres/
+# S3-compatible storage — internal/storage has no local-disk backend),
+# reads no path it doesn't already need world-readable access to
+# (KURRA_TLS_CERT_FILE/KEY_FILE, KURRA_LICENSE_FILE — always bind-
+# mounted read-only), and binds only unprivileged ports (:8080, and
+# optionally :8081/:9090 via KURRA_OCI_ADDR/KURRA_METRICS_ADDR) — so
+# there's no reason to run as root. A fixed uid/gid (not
+# --system-generated) so a Kubernetes securityContext can pin
+# runAsUser/runAsGroup to the same value the image already uses,
+# rather than guessing — see the Helm chart design.
+RUN addgroup -g 10001 kurra && adduser -D -u 10001 -G kurra kurra
 COPY --from=build /out/kurra /kurra
+USER kurra:kurra
 EXPOSE 8080
 ENTRYPOINT ["/kurra"]

@@ -1,0 +1,64 @@
+kurra has been installed.
+
+*** REQUIRED — read this before you put real data in this deployment. ***
+
+If you did not set fixed values for secrets.credentialEncryptionKey and
+secrets.urlSigningKey (or the equivalent keys in your own
+secrets.existingSecret), kurra is running with random-per-process keys
+right now. Every pod restart — a crash, a rolling upgrade, a node
+eviction — starts a new process that silently mints new random keys.
+Every secret the OLD process encrypted with the OLD key (a tenant's
+stored upstream credential, an in-flight Terraform archive URL) becomes
+permanently undecryptable, with no error at restart time — only later,
+when something tries to use the now-broken secret. Set BOTH to a fixed
+value (generate with `openssl rand -hex 32`, use two DIFFERENT values)
+before this deployment holds anything you care about:
+
+  helm upgrade {{ .Release.Name }} {{ .Chart.Name }} \
+    --set secrets.credentialEncryptionKey=<generated> \
+    --set secrets.urlSigningKey=<generated> \
+    --reuse-values
+
+(Or set secrets.existingSecret to a Secret you manage yourself with keys
+KURRA_CREDENTIAL_ENCRYPTION_KEY / KURRA_URL_SIGNING_KEY already fixed.)
+
+--------------------------------------------------------------------------
+
+Get the application URL:
+
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+{{- $paths := .paths | default (list (dict "path" "/" "pathType" "Prefix")) }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}{{ (index $paths 0).path }}
+{{- end }}
+{{- else if contains "NodePort" .Values.service.type }}
+  export NODE_PORT=$(kubectl get --namespace {{ .Release.Namespace }} -o jsonpath="{.spec.ports[0].nodePort}" services {{ include "kurra.fullname" . }})
+  export NODE_IP=$(kubectl get nodes --namespace {{ .Release.Namespace }} -o jsonpath="{.items[0].status.addresses[0].address}")
+  echo http://$NODE_IP:$NODE_PORT
+{{- else if contains "LoadBalancer" .Values.service.type }}
+  NOTE: it may take a few minutes for the LoadBalancer IP to be available.
+        You can watch its status with:
+          kubectl get --namespace {{ .Release.Namespace }} svc -w {{ include "kurra.fullname" . }}
+  export SERVICE_IP=$(kubectl get svc --namespace {{ .Release.Namespace }} {{ include "kurra.fullname" . }} -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+  echo http://$SERVICE_IP:{{ .Values.service.port }}
+{{- else if contains "ClusterIP" .Values.service.type }}
+  export POD_NAME=$(kubectl get pods --namespace {{ .Release.Namespace }} -l "app.kubernetes.io/name={{ include "kurra.name" . }},app.kubernetes.io/instance={{ .Release.Name }}" -o jsonpath="{.items[0].metadata.name}")
+  kubectl --namespace {{ .Release.Namespace }} port-forward $POD_NAME 8080:{{ .Values.service.targetPort }}
+  echo "Visit http://127.0.0.1:8080/healthz to check it's up"
+{{- end }}
+
+kurra bootstraps a default organization/tenant and a one-time admin
+token the first time it starts against an empty database, and logs it —
+it is never shown again. Find it with:
+
+  kubectl --namespace {{ .Release.Namespace }} logs -l "app.kubernetes.io/name={{ include "kurra.name" . }},app.kubernetes.io/instance={{ .Release.Name }}" | grep "bootstrapped default organization"
+
+Use that token as a bearer token against every other route:
+
+  curl -H "Authorization: Bearer <token>" http://<kurra-url>/npm/left-pad
+
+{{- if .Values.env.webUIEnabled }}
+
+The web console is enabled (env.webUIEnabled) — sign in at
+<kurra-url>/dashboard/ with the token above.
+{{- end }}

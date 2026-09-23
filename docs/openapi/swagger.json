@@ -2679,6 +2679,72 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/audit-events": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires audit:read (granted to RoleAdmin/RoleSecurityManager/RoleAuditor only — see rbac.PermissionAuditRead's doc, decision 14's compliance-visibility carve-out). Newest first (created_at DESC).",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List this tenant's durable audit trail",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a previous page's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/internal_api.auditEventRow"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/bucket": {
             "get": {
                 "security": [
@@ -3564,6 +3630,146 @@
                         "description": "internal_error",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/license-policy": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires license_policy:read (RoleSecurityManager, RoleAdmin, or auditor) on tenant_id.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Get the tenant's SPDX license allow/deny policy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_licensecompliance.Policy"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: no license policy configured",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires license_policy:write (RoleSecurityManager or RoleAdmin) on tenant_id. mode is \"allow\" (expressions is the only set of licenses a package's declared license may satisfy) or \"deny\" (expressions is a blocklist); re-setting an existing policy replaces it wholesale. updated_by/updated_at are always server-set, ignoring any client-supplied values.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Set the tenant's SPDX license allow/deny policy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Policy",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_licensecompliance.putLicensePolicyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_licensecompliance.Policy"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: mode isn't allow/deny, expressions is empty, or an entry isn't a valid SPDX license expression",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires license_policy:write (RoleSecurityManager or RoleAdmin) on tenant_id. Reverts the tenant to unenforced.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Unset the tenant's SPDX license allow/deny policy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "404": {
+                        "description": "not_found: no license policy configured",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     }
                 }
@@ -8149,6 +8355,41 @@
                 }
             }
         },
+        "enterprise_licensecompliance.Policy": {
+            "type": "object",
+            "properties": {
+                "expressions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "description": "tenancy.User.ID; empty if not attributed — see artifactgovernance.Override.SetBy's identical doc",
+                    "type": "string"
+                }
+            }
+        },
+        "enterprise_licensecompliance.putLicensePolicyRequest": {
+            "type": "object",
+            "properties": {
+                "expressions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "mode": {
+                    "type": "string"
+                }
+            }
+        },
         "enterprise_orgrbac.Membership": {
             "type": "object",
             "properties": {
@@ -9027,6 +9268,32 @@
                     "type": "string"
                 },
                 "verified_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.auditEventRow": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "actor": {
+                    "type": "string"
+                },
+                "artifact": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "detail": {
+                    "type": "string"
+                },
+                "organization_id": {
+                    "type": "string"
+                },
+                "tenant_id": {
                     "type": "string"
                 }
             }

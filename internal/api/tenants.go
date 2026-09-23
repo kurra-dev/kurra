@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -93,11 +94,14 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			deps.Audit.Record(ctx, audit.Event{
-				Actor:  PrincipalFrom(c).UserID,
-				Action: "tenant.update",
-				Detail: fmt.Sprintf("renamed to %q", req.Name),
-			})
+			if err := deps.Audit.Record(ctx, audit.Event{
+				Actor:    PrincipalFrom(c).UserID,
+				Action:   "tenant.update",
+				Detail:   fmt.Sprintf("renamed to %q", req.Name),
+				TenantID: tenantID,
+			}); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.JSON(http.StatusOK, tenant)
 	}
@@ -165,11 +169,14 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			deps.Audit.Record(ctx, audit.Event{
-				Actor:  PrincipalFrom(c).UserID,
-				Action: "tenant.update",
-				Detail: fmt.Sprintf("renamed to %q", req.Name),
-			})
+			if err := deps.Audit.Record(ctx, audit.Event{
+				Actor:    PrincipalFrom(c).UserID,
+				Action:   "tenant.update",
+				Detail:   fmt.Sprintf("renamed to %q", req.Name),
+				TenantID: tenantID,
+			}); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.JSON(http.StatusOK, updated)
 	}
@@ -302,11 +309,14 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			deps.Audit.Record(ctx, audit.Event{
-				Actor:  PrincipalFrom(c).UserID,
-				Action: "tenant.member.grant",
-				Detail: fmt.Sprintf("granted %s role %q on tenant %q", req.Email, role, tenantID),
-			})
+			if err := deps.Audit.Record(ctx, audit.Event{
+				Actor:    PrincipalFrom(c).UserID,
+				Action:   "tenant.member.grant",
+				Detail:   fmt.Sprintf("granted %s role %q on tenant %q", req.Email, role, tenantID),
+				TenantID: tenantID,
+			}); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.JSON(http.StatusOK, gin.H{"user": user, "membership": membership})
 	}
@@ -361,11 +371,14 @@ func deleteOrgTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			deps.Audit.Record(ctx, audit.Event{
-				Actor:  PrincipalFrom(c).UserID,
-				Action: "tenant.delete",
-				Detail: "tenant_id=" + tenantID,
-			})
+			if err := deps.Audit.Record(ctx, audit.Event{
+				Actor:    PrincipalFrom(c).UserID,
+				Action:   "tenant.delete",
+				Detail:   "tenant_id=" + tenantID,
+				TenantID: tenantID,
+			}); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}

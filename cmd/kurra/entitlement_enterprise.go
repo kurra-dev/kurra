@@ -51,16 +51,24 @@ func newEntitlementChecker(ctx context.Context, cfg config.Config, auditLogger *
 	if err != nil {
 		slog.Error("kurra-enterprise: refusing to start — invalid license",
 			"path", path, "err", err)
-		auditLogger.Record(ctx, audit.Event{
+		// No TenantID/OrganizationID: this runs before any request or
+		// tenant context exists — startup-time, deployment-wide license
+		// verification, not scoped to any single tenant/org.
+		if err := auditLogger.Record(ctx, audit.Event{
 			Actor: "system", Action: "license.reject",
 			Detail: "startup refused: " + err.Error(),
-		})
+		}); err != nil {
+			slog.WarnContext(ctx, "audit record failed", "err", err)
+		}
 		os.Exit(exitInvalidLicense)
 	}
 	slog.Info("kurra-enterprise: license verified", "license_id", checker.LicenseID())
-	auditLogger.Record(ctx, audit.Event{
+	// No TenantID/OrganizationID: same reasoning as the reject case above.
+	if err := auditLogger.Record(ctx, audit.Event{
 		Actor: "system", Action: "license.verify",
 		Detail: "license_id=" + checker.LicenseID(),
-	})
+	}); err != nil {
+		slog.WarnContext(ctx, "audit record failed", "err", err)
+	}
 	return checker
 }

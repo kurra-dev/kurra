@@ -127,6 +127,44 @@ func (a *Adapter) FetchSecurityJSON(ctx context.Context, cred *registry.Credenti
 	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: respBody, ContentType: resp.Header.Get("Content-Type")}, nil
 }
 
+// FetchVersionManifest fetches one version's own manifest document — GET
+// Upstream + "/" + name + "/" + version, npm's real per-version endpoint
+// (distinct from FetchMetadata's whole-packument document, which lists
+// every version at once). Same client/credential/response-shape
+// conventions as FetchMetadata/FetchSecurityJSON: cred applied when
+// given, any status code (including a non-200) relayed as-is in the
+// result rather than treated as a Go error.
+//
+// name is interpolated exactly as FetchMetadata already does for a
+// scoped package (e.g. "@babel/core") — no additional URL-escaping:
+// there is no dedicated escaping helper elsewhere in this adapter to
+// reuse (checked; FetchMetadata itself does a bare fmt.Sprintf), and
+// registry.npmjs.org accepts a literal "/" in a scoped name's path
+// segment directly.
+func (a *Adapter) FetchVersionManifest(ctx context.Context, cred *registry.Credential, name, version string) (registry.MetadataResult, error) {
+	url := fmt.Sprintf("%s/%s/%s", a.Upstream, name, version)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	if cred != nil {
+		registry.ApplyCredential(req, *cred)
+	}
+
+	resp, err := a.Client.Do(req)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type"), ETag: resp.Header.Get("ETag")}, nil
+}
+
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
 	url := fmt.Sprintf("%s/%s/-/%s", a.Upstream, art.Name, art.Path)
 

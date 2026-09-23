@@ -4,7 +4,9 @@
 .playwright-mcp/
 /deploy/dev-tls/
 /deploy/dev-license/
+/deploy/certs/
 /.env
+/deploy/.env
 /vendor/
 coverage.out
 /local/

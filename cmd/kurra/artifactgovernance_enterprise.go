@@ -25,11 +25,15 @@ import (
 // wired in here — the license gate lives inside
 // artifactgovernance.Checker.Check itself.
 //
-// auto is the automated advisory-quarantine checker from
-// newAdvisoryQuarantineExtension (nil in an OSS build, or if that
-// extension wasn't wired) — the returned checker composes the two: a
-// manual override, in either direction, always wins over an automated
-// verdict. See compositeBlocklistChecker.Check.
+// autos are the automated checkers to compose underneath the manual
+// override — today, newAdvisoryQuarantineExtension's checker and
+// newLicenseComplianceExtension's checker (either or both nil in an OSS
+// build, or if the respective extension wasn't wired). The returned
+// checker composes every one of them: a manual override, in either
+// direction, always wins over any automated verdict; among the automated
+// checkers themselves, the most severe decision wins, with reasons
+// merged from every checker that produced that tier. See
+// compositeBlocklistChecker.Check/checkAutos.
 //
 // The second return value is two-phase rather than a plain ExtendRoutes
 // closure: the caller wraps the returned checker in
@@ -41,9 +45,9 @@ import (
 // waiting out the cache's TTL. Passing the invalidator as a second call
 // rather than a constructor parameter avoids a construction-order cycle
 // (the cache can't be built before this checker exists to wrap).
-func newArtifactGovernanceChecker(database *bun.DB, entitlementChecker entitlement.Checker, auto cache.BlocklistChecker) (cache.BlocklistChecker, func(invalidate cache.BlocklistInvalidator) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+func newArtifactGovernanceChecker(database *bun.DB, entitlementChecker entitlement.Checker, autos ...cache.BlocklistChecker) (cache.BlocklistChecker, func(invalidate cache.BlocklistInvalidator) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	store := artifactgovernancepg.New(database)
-	checker := &compositeBlocklistChecker{manualStore: store, auto: auto}
+	checker := &compositeBlocklistChecker{manualStore: store, autos: autos}
 	buildExtendRoutes := func(invalidate cache.BlocklistInvalidator) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 		return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 			artifactgovernance.RegisterAdminRoutes(admin, store, deps.Audit, invalidate)
@@ -53,24 +57,38 @@ func newArtifactGovernanceChecker(database *bun.DB, entitlementChecker entitleme
 }
 
 // compositeBlocklistChecker composes artifactgovernance's manual
-// override store with an automated cache.BlocklistChecker (today, only
-// enterprise/advisoryquarantine.Checker) into one cache.BlocklistChecker:
+// override store with zero or more automated cache.BlocklistCheckers
+// (today, enterprise/advisoryquarantine.Checker and
+// enterprise/licensecompliance.Checker) into one cache.BlocklistChecker:
 // a manual override — set explicitly to policy.Allow, policy.Quarantine,
-// or policy.Block — always wins, in either direction. An explicit
-// "allow" override must silence an automated quarantine/block verdict
-// just as much as an explicit "block"/"quarantine" override must silence
-// an automated allow — so this can't be built by composing
-// artifactgovernance.Checker.Check's own collapsed policy.Verdict (Allow
-// with no Reasons is indistinguishable there from "no override set" —
-// see artifactgovernance.Checker.Check) with auto.Check; it has to go
-// straight to Store.GetOverride's raw (Override, found bool, error).
+// or policy.Block — always wins, in either direction, over every
+// automated layer. An explicit "allow" override must silence an
+// automated quarantine/block verdict just as much as an explicit
+// "block"/"quarantine" override must silence an automated allow — so
+// this can't be built by composing artifactgovernance.Checker.Check's
+// own collapsed policy.Verdict (Allow with no Reasons is
+// indistinguishable there from "no override set" — see
+// artifactgovernance.Checker.Check) with the autos; it has to go straight
+// to Store.GetOverride's raw (Override, found bool, error).
 //
-// auto is nil-safe: nil in an OSS build (newAdvisoryQuarantineExtension's
-// OSS twin), or if that extension simply wasn't wired — falls through to
-// a bare policy.Allow instead of calling it.
+// Among the autos themselves (once no manual override applies), the most
+// severe Decision wins (policy.Block > policy.Quarantine > policy.Allow),
+// with Reasons merged from every auto that produced that tier — the same
+// aggregation internal/policy.SeverityThreshold.Evaluate already applies
+// across a scan.Report's findings, adapted by hand here from "findings in
+// one report" to "verdicts from N checkers," since this composition
+// point doesn't literally call that function (a different input shape:
+// cache.BlocklistChecker verdicts, not scan.Finding severities). See
+// checkAutos.
+//
+// Each entry in autos is nil-safe individually: a nil entry (an
+// extension's OSS twin, or one simply not wired) is skipped rather than
+// called — see checkAutos. autos being empty entirely (no automated
+// checker wired at all) falls through to a bare policy.Allow, same as
+// before this type supported more than one.
 type compositeBlocklistChecker struct {
 	manualStore artifactgovernance.Store
-	auto        cache.BlocklistChecker
+	autos       []cache.BlocklistChecker
 }
 
 func (c *compositeBlocklistChecker) Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error) {
@@ -100,15 +118,53 @@ func (c *compositeBlocklistChecker) Check(ctx context.Context, principal auth.Pr
 		return policy.Verdict{Decision: override.Decision, Reasons: reasons, Source: policy.SourceManual}, nil
 	}
 
-	if c.auto == nil {
+	return c.checkAutos(ctx, principal, art)
+}
+
+// checkAutos evaluates every non-nil entry in c.autos and aggregates
+// them into one verdict — most severe Decision wins, Reasons merged from
+// only the checkers that produced that tier, exact mirror of
+// policy.SeverityThreshold.Evaluate's own aggregation over scan.Report
+// findings (internal/policy/policy.go): there, a Decision strictly more
+// severe than the running one replaces both Decision and Reasons; an
+// equally severe one appends to Reasons; a less severe one is ignored
+// entirely. policy.Decision's int ordering (Allow < Quarantine < Block)
+// is what makes the plain ">"/"==" comparisons below correct.
+//
+// No autos at all (or every entry nil) reports policy.Allow with
+// Source policy.SourceAllow — "nothing evaluated this at all," same as
+// before this type supported more than one automated checker. Any
+// checker's own error aborts immediately and propagates as-is, same
+// posture the single-auto version had.
+func (c *compositeBlocklistChecker) checkAutos(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error) {
+	result := policy.Verdict{Decision: policy.Allow}
+	evaluated := false
+
+	for _, auto := range c.autos {
+		if auto == nil {
+			continue
+		}
+		evaluated = true
+
+		verdict, err := auto.Check(ctx, principal, art)
+		if err != nil {
+			return policy.Verdict{}, err
+		}
+
+		switch {
+		case verdict.Decision > result.Decision:
+			result.Decision = verdict.Decision
+			result.Reasons = append([]string(nil), verdict.Reasons...)
+		case verdict.Decision == result.Decision:
+			result.Reasons = append(result.Reasons, verdict.Reasons...)
+		}
+	}
+
+	if !evaluated {
 		return policy.Verdict{Decision: policy.Allow, Source: policy.SourceAllow}, nil
 	}
-	verdict, err := c.auto.Check(ctx, principal, art)
-	if err != nil {
-		return policy.Verdict{}, err
-	}
-	verdict.Source = policy.SourceAutomated
-	return verdict, nil
+	result.Source = policy.SourceAutomated
+	return result, nil
 }
 
 var _ cache.BlocklistChecker = (*compositeBlocklistChecker)(nil)

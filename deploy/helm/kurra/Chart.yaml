@@ -1,0 +1,26 @@
+apiVersion: v2
+name: kurra
+description: A caching gateway for package registries with security and compliance built in.
+type: application
+
+# Chart version (bumps independently of appVersion, per Helm convention —
+# this is the packaging version, not the app version).
+version: 0.1.0
+
+# Placeholder — no real kurra release has shipped yet. `ghcr.io/kurra-dev/
+# kurra` doesn't exist as a pullable image yet either (see this chart's
+# README.md's "Image tags" section and the Helm chart design's "Image
+# dependency" section). Bump this only when it tracks a real tagged
+# release, not speculatively.
+appVersion: "0.1.0"
+
+home: https://github.com/kurra-dev/kurra
+sources:
+  - https://github.com/kurra-dev/kurra
+keywords:
+  - package-registry
+  - caching-proxy
+  - artifact-management
+  - security
+maintainers:
+  - name: kurra-dev

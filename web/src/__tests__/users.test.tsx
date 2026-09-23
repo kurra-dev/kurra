@@ -261,7 +261,7 @@ describe("Users", () => {
           (url as string).includes("/invites") && (init as RequestInit | undefined)?.method === "POST",
       );
       expect(posts).toHaveLength(1);
-      const body = JSON.parse((posts[0][1] as RequestInit).body as string);
+      const body = JSON.parse((posts[0]![1] as RequestInit).body as string);
       expect(body).toEqual({ github_login: "octocat", role: "member" });
     });
   });
