@@ -1,0 +1,123 @@
+package postgres_test
+
+import (
+	"context"
+	"os"
+	"testing"
+
+	"github.com/kurra-dev/kurra/internal/db"
+	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	telemetrypg "github.com/kurra-dev/kurra/internal/telemetry/postgres"
+	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
+	"github.com/uptrace/bun"
+)
+
+// connect mirrors every other internal/*/postgres package's own helper
+// of the same shape — KURRA_TEST_DATABASE_URL unset self-skips.
+func connect(t *testing.T) *bun.DB {
+	t.Helper()
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(func() { database.Close() })
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	return database
+}
+
+func TestStore_GetOrCreate_PersistsAcrossCalls(t *testing.T) {
+	database := connect(t)
+	store := telemetrypg.New(database)
+
+	first, err := store.GetOrCreate(t.Context())
+	if err != nil {
+		t.Fatalf("GetOrCreate (1st): %v", err)
+	}
+	if first.InstanceID == "" {
+		t.Fatal("expected a non-empty InstanceID")
+	}
+
+	second, err := store.GetOrCreate(t.Context())
+	if err != nil {
+		t.Fatalf("GetOrCreate (2nd): %v", err)
+	}
+	if second.InstanceID != first.InstanceID {
+		t.Fatalf("expected the same InstanceID across calls (simulating HA replicas sharing one row), got %q then %q", first.InstanceID, second.InstanceID)
+	}
+}
+
+// TestStore_GetOrCreate_ConcurrentCallsAgree is the actual HA race this
+// table exists to resolve: N "replicas" calling GetOrCreate at once must
+// all converge on one InstanceID, not each mint their own.
+func TestStore_GetOrCreate_ConcurrentCallsAgree(t *testing.T) {
+	database := connect(t)
+	store := telemetrypg.New(database)
+
+	const n = 10
+	results := make(chan string, n)
+	for range n {
+		go func() {
+			state, err := store.GetOrCreate(t.Context())
+			if err != nil {
+				t.Error(err)
+				results <- ""
+				return
+			}
+			results <- state.InstanceID
+		}()
+	}
+
+	first := <-results
+	for range n - 1 {
+		id := <-results
+		if id != first {
+			t.Fatalf("expected every concurrent GetOrCreate to agree on one InstanceID, got %q and %q", first, id)
+		}
+	}
+}
+
+func TestCountsSource_Counts(t *testing.T) {
+	database := connect(t)
+	rbacStore := rbacpg.New(database)
+	tenancyStore := tenancypg.New(database, rbacStore)
+	orgStore := orgpg.New(database)
+	source := telemetrypg.NewCountsSource(database, tenancyStore)
+
+	before, err := source.Counts(t.Context())
+	if err != nil {
+		t.Fatalf("Counts (before): %v", err)
+	}
+
+	organization, err := orgStore.CreateOrganization(t.Context(), "Telemetry Counts Test", uniqueSlug(t))
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	if _, err := tenancyStore.CreateTenant(t.Context(), organization.ID, "Telemetry Counts Tenant", uniqueSlug(t)+"-tenant"); err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+
+	after, err := source.Counts(t.Context())
+	if err != nil {
+		t.Fatalf("Counts (after): %v", err)
+	}
+
+	if after.OrganizationCount != before.OrganizationCount+1 {
+		t.Errorf("OrganizationCount = %d, want %d", after.OrganizationCount, before.OrganizationCount+1)
+	}
+	if after.TenantCount != before.TenantCount+1 {
+		t.Errorf("TenantCount = %d, want %d", after.TenantCount, before.TenantCount+1)
+	}
+}
+
+func uniqueSlug(t *testing.T) string {
+	t.Helper()
+	return "telemetry-counts-test-" + t.Name()
+}

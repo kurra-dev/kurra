@@ -1300,3 +1300,47 @@ func TestGatewayFetch_NoDistributedQuotaConfigured(t *testing.T) {
 		t.Fatalf("Fetch: %v, want no error", err)
 	}
 }
+
+// fakeCounters is a minimal telemetry.Counters double — just enough to
+// confirm Gateway calls MarkEcosystemActive, not a full implementation.
+type fakeCounters struct {
+	marked []string
+}
+
+func (f *fakeCounters) MarkEcosystemActive(ecosystem string) { f.marked = append(f.marked, ecosystem) }
+func (f *fakeCounters) MarkFeatureUsed(string)               {}
+func (f *fakeCounters) Snapshot() ([]string, []string)       { return nil, nil }
+func (f *fakeCounters) Reset()                               {}
+
+func TestGatewayFetch_MarksEcosystemActive(t *testing.T) {
+	store := memstore.New()
+	adapter := &fakeAdapter{name: "npm", body: "tarball-bytes"}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	counters := &fakeCounters{}
+	gw := New(reg, store)
+	gw.Counters = counters
+
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, art); err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+
+	if len(counters.marked) != 1 || counters.marked[0] != "npm" {
+		t.Fatalf("expected MarkEcosystemActive(\"npm\") to be called once, got %v", counters.marked)
+	}
+}
+
+func TestGatewayFetch_NilCountersIsSafeNoOp(t *testing.T) {
+	store := memstore.New()
+	adapter := &fakeAdapter{name: "npm", body: "tarball-bytes"}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	gw := New(reg, store) // Counters left nil, the default
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, art); err != nil {
+		t.Fatalf("Fetch with nil Counters: %v, want no error", err)
+	}
+}

@@ -33,6 +33,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/storage"
+	"github.com/kurra-dev/kurra/internal/telemetry"
 )
 
 // ErrUnknownEcosystem is returned when no adapter is registered for the
@@ -190,6 +191,13 @@ type Gateway struct {
 	// every existing caller/test is unaffected.
 	Credentials credential.Store
 
+	// Counters records which ecosystems are actively fetched, read by
+	// internal/telemetry.Reporter once a day and reset after each
+	// successful report — see the telemetry design. Nil (the
+	// default, e.g. every test that constructs a Gateway directly) is a
+	// safe no-op; every existing caller is unaffected.
+	Counters telemetry.Counters
+
 	// Buckets resolves a tenant's own configured storage bucket (see
 	// internal/bucket), in preference to Storage, so a SaaS customer's
 	// cached artifacts land in their own S3-compatible bucket instead of
@@ -344,6 +352,14 @@ func New(reg *registry.Manager, store storage.Store, opts ...Option) *Gateway {
 	return g
 }
 
+// markEcosystemActive is a nil-safe wrapper over Gateway.Counters — every
+// existing caller/test that never sets Counters is unaffected.
+func (g *Gateway) markEcosystemActive(ecosystem string) {
+	if g.Counters != nil {
+		g.Counters.MarkEcosystemActive(ecosystem)
+	}
+}
+
 // Fetch resolves art for principal's tenant, serving from cache on
 // a hit or fetching-and-caching on a miss. The bool return reports whether
 // this was a cache hit, so the caller can record usage accordingly.
@@ -412,6 +428,7 @@ func (g *Gateway) fetchWithMode(ctx context.Context, principal auth.Principal, a
 // there like any other hit. FetchModeDirect deliberately does not
 // coalesce — see fetchDirect. See the architecture doc.
 func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode) (io.ReadCloser, bool, error) {
+	g.markEcosystemActive(art.Ecosystem)
 	store, err := g.storageFor(ctx, principal.TenantID)
 	if err != nil {
 		return nil, false, err
@@ -997,6 +1014,7 @@ func (g *Gateway) WaitUpstream(ctx context.Context, art registry.Artifact, adapt
 // but its span still nests as a real child of the triggering request's
 // span (same trace ID), since WithoutCancel keeps ctx's trace context.
 func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (statusCode int, body []byte, contentType string, err error) {
+	g.markEcosystemActive(art.Ecosystem)
 	metaAdapter, ok := adapter.(registry.MetadataAdapter)
 	if !ok {
 		return 0, nil, "", fmt.Errorf("cache: adapter %s does not support live metadata fetch", adapter.Name())

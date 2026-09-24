@@ -266,6 +266,17 @@ type Config struct {
 	// see the frontend plan §9.
 	WebUIEnabled bool
 
+	// TelemetryEnabled gates internal/telemetry.Reporter's background
+	// check-in — general product-usage reporting and (on an enterprise
+	// build with a license loaded) revocation checking, both riding the
+	// same report/response cycle. Unlike every other bool in this
+	// struct, this one defaults to true (KURRA_TELEMETRY=disabled to opt
+	// out) — see the telemetry design's "Decisions" section for
+	// why. Read here (not a bare os.Getenv in cmd/kurra) because, unlike
+	// the enterprise-only license env vars it replaces, this applies to
+	// OSS builds too.
+	TelemetryEnabled bool
+
 	// TracingEnabled turns on OpenTelemetry trace export (OTLP/http via
 	// go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp) —
 	// see internal/observability.Setup. Off by default: a disabled tracer
@@ -385,6 +396,16 @@ func Load() Config {
 		SessionMaxLifetime: getEnvDuration("KURRA_SESSION_MAX_LIFETIME", 30*24*time.Hour),
 
 		WebUIEnabled: getEnvBool("KURRA_WEB_UI_ENABLED"),
+
+		// TelemetryEnabled is the one config flag in this struct that
+		// defaults to true rather than false — see
+		// the telemetry design's "Decisions" section for why
+		// opt-in-by-default was chosen over opt-out. KURRA_TELEMETRY
+		// mirrors the retired enterprise-only KURRA_LICENSE_TELEMETRY's
+		// "enabled"/"disabled" string convention rather than a bare bool,
+		// since it's the one already-established precedent in this
+		// codebase for this exact kind of check-in toggle.
+		TelemetryEnabled: getEnv("KURRA_TELEMETRY", "enabled") != "disabled",
 
 		TracingEnabled:       getEnvBool("KURRA_TRACING_ENABLED"),
 		OTelExporterEndpoint: getEnv("KURRA_OTEL_EXPORTER_ENDPOINT", ""),
