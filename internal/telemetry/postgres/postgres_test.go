@@ -2,6 +2,8 @@ package postgres_test
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"os"
 	"testing"
 
@@ -119,5 +121,12 @@ func TestCountsSource_Counts(t *testing.T) {
 
 func uniqueSlug(t *testing.T) string {
 	t.Helper()
-	return "telemetry-counts-test-" + t.Name()
+	b := make([]byte, 6)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatalf("read random bytes: %v", err)
+	}
+	// A fixed t.Name()-based slug collides with organizations_slug_active_key
+	// on a second run against a dev-db that never resets between runs —
+	// random suffix avoids that instead of relying on cleanup ordering.
+	return "telemetry-counts-test-" + hex.EncodeToString(b)
 }
