@@ -132,6 +132,20 @@ Once real images exist, pin `image.tag` to a specific `vX.Y.Z` release
 tag for anything but a quick trial, so an upgrade is a deliberate values
 change, not whatever the chart's `appVersion` happens to default to.
 
+## Telemetry
+
+kurra reports pseudo-anonymous product-usage telemetry to
+`telemetry.kurra.dev` once a day by default — see
+`deploy/README.md`'s "Telemetry" section and the telemetry design
+for exactly what's sent and why. Set `KURRA_TELEMETRY=disabled` via
+`extraEnv` to turn it off:
+
+```yaml
+extraEnv:
+  - name: KURRA_TELEMETRY
+    value: disabled
+```
+
 ## Enterprise
 
 This chart deploys the OSS image only. Enterprise self-hosted deployment
