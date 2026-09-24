@@ -79,6 +79,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/storage"
 	storages3 "github.com/kurra-dev/kurra/internal/storage/s3"
+	"github.com/kurra-dev/kurra/internal/telemetry"
+	telemetrypg "github.com/kurra-dev/kurra/internal/telemetry/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
@@ -110,6 +112,16 @@ const advisoryOnChangeAsyncTimeout = 30 * time.Second
 
 func main() {
 	cfg := config.Load()
+
+	// KURRA_LICENSE_TELEMETRY/KURRA_LICENSE_TELEMETRY_ENDPOINT are
+	// retired (superseded by KURRA_TELEMETRY — see
+	// the telemetry design's env var table) and deliberately not
+	// kept as silent aliases: an operator who copied either into a
+	// config template should see a loud failure, not believe a
+	// no-longer-read setting is still in effect.
+	if os.Getenv("KURRA_LICENSE_TELEMETRY") != "" || os.Getenv("KURRA_LICENSE_TELEMETRY_ENDPOINT") != "" {
+		log.Fatal("KURRA_LICENSE_TELEMETRY/KURRA_LICENSE_TELEMETRY_ENDPOINT are retired — use KURRA_TELEMETRY instead (see the telemetry design)")
+	}
 
 	slogOpts := slog.HandlerOptions{AddSource: true}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slogOpts))
@@ -378,14 +390,36 @@ func main() {
 	// auditLogger was already built near the top of main, ahead of the
 	// license checks — see the comment there.
 
-	// Optional, non-air-gapped license usage/entitlement check-in — off
-	// by default (KURRA_LICENSE_TELEMETRY=enabled to turn on), nil in the
-	// OSS build. Never blocks startup or a request on a failed check-in —
-	// see newLicenseTelemetryRunner's _oss.go/_enterprise.go twins,
-	// enterprise/licensetelemetry's package doc, and
-	// the licensing design.
-	if runTelemetry := newLicenseTelemetryRunner(cfg, database, entitlementChecker, logger, auditLogger); runTelemetry != nil {
-		go runTelemetry(ctx)
+	// Product-usage telemetry + (on an enterprise build with a license
+	// loaded) revocation checking — one report/response cycle, gated by
+	// KURRA_TELEMETRY alone (default enabled). See
+	// newTelemetryLicenseHooks's _oss.go/_enterprise.go twins (the only
+	// piece that differs by build) and the telemetry design. Never
+	// blocks startup or a request on a failed check-in.
+	// telemetryCounters is also handed to gateway below, so ecosystem
+	// activity recorded on the fetch path reaches this same Reporter.
+	telemetryCounters := telemetry.NewInMemoryCounters()
+	telemetryLicenseSource, telemetryOnRevocation := newTelemetryLicenseHooks(entitlementChecker, database, auditLogger, logger)
+	// A non-nil LicenseSource only ever comes from the enterprise twin —
+	// the OSS twin always returns (nil, nil) — so its presence alone
+	// tells us which build this is, without a separate build-tag
+	// signal of its own.
+	telemetryDeploymentKind := "oss"
+	if telemetryLicenseSource != nil {
+		telemetryDeploymentKind = "enterprise"
+	}
+	if cfg.TelemetryEnabled {
+		telemetryReporter := &telemetry.Reporter{
+			States:         telemetrypg.New(database),
+			Counters:       telemetryCounters,
+			CountsSource:   telemetrypg.NewCountsSource(database, tenancyStore),
+			License:        telemetryLicenseSource,
+			OnRevocation:   telemetryOnRevocation,
+			Logger:         logger,
+			KurraVersion:   "dev", // no ldflags version-stamping in make/Makefile.build.mk yet
+			DeploymentKind: telemetryDeploymentKind,
+		}
+		go telemetryReporter.Run(ctx)
 	}
 
 	// Rate limiting, quota tracking, and session storage: in-process/
@@ -405,6 +439,7 @@ func main() {
 
 	gateway := cache.New(reg, store, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker))
 	gateway.Credentials = credentialStore
+	gateway.Counters = telemetryCounters
 	gateway.Quota = rl.Quota
 	gateway.QuotaDistributed = rl.QuotaDistributed
 	gateway.Catalog = catalogStore
