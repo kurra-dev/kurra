@@ -121,6 +121,25 @@ docker build -f deploy/Dockerfile -t your-registry/kurra:vX.Y.Z .
 
 (equivalent to `make container-build` from the repo root, retagged).
 
+## Telemetry
+
+kurra reports pseudo-anonymous product-usage telemetry to
+`telemetry.kurra.dev` once a day by default — which of the ten
+ecosystems saw traffic, aggregate organization/tenant/upstream counts,
+kurra's own version, and (on an enterprise build with a license loaded)
+license-adoption/revocation data. It never includes artifact or package
+names, tenant/organization names, request bodies, credentials, or
+anything else about what your users actually pull through kurra — see
+the telemetry design for the exact payload and privacy posture.
+
+Set `KURRA_TELEMETRY=disabled` to turn it off entirely. A failed or
+unreachable check-in never blocks startup or a request either way.
+
+On an enterprise build, this also carries the license-revocation
+check-in — disabling telemetry disables that too (see the design doc's
+"Relationship to enterprise/licensetelemetry" section for why the two
+aren't independently toggleable).
+
 ## Enterprise
 
 This covers the OSS image only. Enterprise self-hosted deployment is a
