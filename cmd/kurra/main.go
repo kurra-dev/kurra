@@ -683,6 +683,7 @@ func main() {
 	// saas build (entitlementChecker isn't a *saas.Checker there, so
 	// there's nothing to keep current).
 	extendSaaSBillingRoutes := newSaaSBillingExtension(database, entitlementChecker, auditLogger)
+	extendTelemetryIngestRoutes := newTelemetryIngestExtension(database)
 
 	// baseURL is needed by any login flow that has to register a fixed
 	// redirect_uri/callback ahead of time with a third party — GitHub's
@@ -884,6 +885,7 @@ func main() {
 			extendProvenanceRoutes,
 			extendCustomRolesRoutes,
 			extendSaaSBillingRoutes,
+			extendTelemetryIngestRoutes,
 			extendOSVIngestRoutes,
 			extendMavenRoutes,
 			extendPyPIRoutes,
