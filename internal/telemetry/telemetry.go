@@ -215,7 +215,7 @@ func (r *Reporter) Run(ctx context.Context) {
 		case <-time.After(wait):
 		}
 
-		if err := r.checkInOnce(ctx); err != nil {
+		if err := r.CheckInOnce(ctx); err != nil {
 			r.logger().Debug("telemetry: check-in failed (non-fatal)", "err", err)
 			if backoff == 0 {
 				backoff = time.Minute
@@ -228,12 +228,20 @@ func (r *Reporter) Run(ctx context.Context) {
 	}
 }
 
-func (r *Reporter) checkInOnce(ctx context.Context) error {
-	// Lazy-initialized here, not just in Run, so checkInOnce behaves
+// CheckInOnce runs exactly one check-in cycle and returns any error
+// instead of swallowing it — Run's loop is what applies backoff/retry
+// on top of this. Exported (not just Run's internal helper) since it's
+// independently useful: a real end-to-end test driving one check-in
+// against a real collector without waiting out Run's ~24h jittered
+// cadence (enterprise/telemetryingest's own end-to-end test does
+// exactly this), and a plausible future "check in now" diagnostic
+// command needs the same single-shot entry point.
+func (r *Reporter) CheckInOnce(ctx context.Context) error {
+	// Lazy-initialized here, not just in Run, so CheckInOnce behaves
 	// correctly regardless of entry point (Run's loop, or a direct call
 	// as this package's own tests make) — a bug this package's own test
 	// suite caught: initializing these only in Run left a
-	// directly-called checkInOnce silently reporting an empty
+	// directly-called CheckInOnce silently reporting an empty
 	// replica_id/startedAt.
 	if r.startedAt.IsZero() {
 		r.startedAt = time.Now()

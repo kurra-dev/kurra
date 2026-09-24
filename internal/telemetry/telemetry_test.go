@@ -92,10 +92,10 @@ func TestReporter_InstanceIDPersistsAcrossCheckIns(t *testing.T) {
 	// Simulate two separate process lifetimes sharing the same
 	// (fake, DB-backed-in-reality) StateStore — this is the HA scenario
 	// the telemetry design's design depends on.
-	if err := r1.checkInOnce(t.Context()); err != nil {
+	if err := r1.CheckInOnce(t.Context()); err != nil {
 		t.Fatalf("check-in 1: %v", err)
 	}
-	if err := r2.checkInOnce(t.Context()); err != nil {
+	if err := r2.CheckInOnce(t.Context()); err != nil {
 		t.Fatalf("check-in 2: %v", err)
 	}
 
@@ -126,10 +126,10 @@ func TestReporter_ReplicaIDFreshEveryProcessStart(t *testing.T) {
 	states := &fakeStateStore{}
 	r1 := &Reporter{Endpoint: server.URL, States: states, Counters: NewInMemoryCounters(), HTTPClient: server.Client()}
 	r2 := &Reporter{Endpoint: server.URL, States: states, Counters: NewInMemoryCounters(), HTTPClient: server.Client()}
-	if err := r1.checkInOnce(t.Context()); err != nil {
+	if err := r1.CheckInOnce(t.Context()); err != nil {
 		t.Fatalf("check-in 1: %v", err)
 	}
-	if err := r2.checkInOnce(t.Context()); err != nil {
+	if err := r2.CheckInOnce(t.Context()); err != nil {
 		t.Fatalf("check-in 2: %v", err)
 	}
 
@@ -155,7 +155,7 @@ func TestReporter_BasicAuthHeaderSent(t *testing.T) {
 
 	r := newTestReporter(server.URL)
 	r.HTTPClient = server.Client()
-	if err := r.checkInOnce(t.Context()); err != nil {
+	if err := r.CheckInOnce(t.Context()); err != nil {
 		t.Fatalf("check-in: %v", err)
 	}
 
@@ -178,7 +178,7 @@ func TestReporter_PayloadOmitsLicenseAndFeaturesWhenAbsent(t *testing.T) {
 
 	r := newTestReporter(server.URL)
 	r.HTTPClient = server.Client()
-	if err := r.checkInOnce(t.Context()); err != nil {
+	if err := r.CheckInOnce(t.Context()); err != nil {
 		t.Fatalf("check-in: %v", err)
 	}
 
@@ -216,7 +216,7 @@ func TestReporter_FailurePostureNeverPanics(t *testing.T) {
 					t.Fatalf("expected no panic, got: %v", rec)
 				}
 			}()
-			if err := r.checkInOnce(t.Context()); err == nil {
+			if err := r.CheckInOnce(t.Context()); err == nil {
 				t.Fatal("expected an error for this failure case, got nil")
 			}
 		})
@@ -229,7 +229,7 @@ func TestReporter_FailurePostureNeverPanics(t *testing.T) {
 				t.Fatalf("expected no panic, got: %v", rec)
 			}
 		}()
-		if err := r.checkInOnce(t.Context()); err == nil {
+		if err := r.CheckInOnce(t.Context()); err == nil {
 			t.Fatal("expected an error when nothing is listening, got nil")
 		}
 	})
@@ -260,7 +260,7 @@ func TestReporter_BackoffTransitions(t *testing.T) {
 	defer cancel()
 	var lastErr error
 	for atomic.LoadInt32(&attempts) < 4 && ctx.Err() == nil {
-		lastErr = r.checkInOnce(ctx)
+		lastErr = r.CheckInOnce(ctx)
 	}
 
 	if atomic.LoadInt32(&attempts) < 4 {
