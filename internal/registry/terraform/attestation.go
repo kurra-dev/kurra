@@ -371,7 +371,7 @@ func (a *Adapter) fetchVerifiedProviderArchive(ctx context.Context, art registry
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("terraform: upstream fetch %s: status %d", art.Path, resp.StatusCode)
+		return nil, &registry.ErrUpstreamStatus{Artifact: art, StatusCode: resp.StatusCode}
 	}
 
 	tmp, err := os.CreateTemp("", "kurra-tf-provider-*.zip")

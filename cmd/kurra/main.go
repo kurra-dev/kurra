@@ -442,6 +442,8 @@ func main() {
 	gateway.Counters = telemetryCounters
 	gateway.Quota = rl.Quota
 	gateway.QuotaDistributed = rl.QuotaDistributed
+	gateway.Health = rl.Health
+	gateway.HealthDistributed = rl.HealthDistributed
 	gateway.Catalog = catalogStore
 	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
 	// from EffectiveSettings — see cache.ResolveFetchMode and

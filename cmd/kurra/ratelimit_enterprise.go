@@ -10,12 +10,14 @@ import (
 
 	"github.com/uptrace/bun"
 
+	healthvalkey "github.com/kurra-dev/kurra/enterprise/health/valkey"
 	quotavalkey "github.com/kurra-dev/kurra/enterprise/quota/valkey"
 	enterpriseratelimit "github.com/kurra-dev/kurra/enterprise/ratelimit"
 	valkeyrl "github.com/kurra-dev/kurra/enterprise/ratelimit/valkey"
 	sessionvalkey "github.com/kurra-dev/kurra/enterprise/session/valkey"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/health"
 	"github.com/kurra-dev/kurra/internal/quota"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
@@ -52,6 +54,7 @@ func newRateLimitBackends(cfg config.Config, database *bun.DB) rateLimitBackends
 			TenantConcurrency: ratelimit.NewConcurrencyLimiter(),
 			UpstreamOption:    cache.WithUpstreamRateLimit(cfg.UpstreamRateLimit, cfg.UpstreamRateBurst),
 			Quota:             quota.Adapter{Store: quota.NewMemStore()},
+			Health:            health.NewMemTracker(health.DefaultWindow, health.DefaultBucketWidth),
 			SessionStore:      sessionpg.New(database),
 			Close:             func() {},
 		}
@@ -74,6 +77,7 @@ func newRateLimitBackends(cfg config.Config, database *bun.DB) rateLimitBackends
 	tokenBackend := valkeyrl.New(client, timeout)
 	concurrencyBackend := valkeyrl.NewConcurrencyLimiter(client, timeout)
 	quotaBackend := quotavalkey.New(client, timeout)
+	healthBackend := healthvalkey.New(client, timeout, health.DefaultWindow, health.DefaultBucketWidth)
 	sessionStore := sessionvalkey.New(client, timeout, tenancyStore)
 
 	slog.Info("rate limiting and sessions are backed by Valkey — shared across HA replicas", "addr", addr)
@@ -86,10 +90,12 @@ func newRateLimitBackends(cfg config.Config, database *bun.DB) rateLimitBackends
 		TenantTokens:      ratelimit.NewTokenBucket(),
 		TenantConcurrency: ratelimit.NewConcurrencyLimiter(),
 		Quota:             quota.Adapter{Store: quota.NewMemStore()},
+		Health:            health.NewMemTracker(health.DefaultWindow, health.DefaultBucketWidth),
 
 		TenantTokensDistributed:      enterpriseratelimit.Prefixed("tenant:", tokenBackend),
 		TenantConcurrencyDistributed: enterpriseratelimit.PrefixedConcurrency("tenant:", concurrencyBackend),
 		QuotaDistributed:             quota.Adapter{Store: quotaBackend},
+		HealthDistributed:            healthBackend,
 
 		// Not entitlement-gated — see rateLimitBackends' own doc.
 		UpstreamOption: cache.WithUpstreamRateLimitBackend(enterpriseratelimit.Prefixed("upstream:", tokenBackend), cfg.UpstreamRateLimit, cfg.UpstreamRateBurst),

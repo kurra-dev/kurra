@@ -18,14 +18,15 @@ import (
 // can share the enterprise twin's one Valkey client instead of opening
 // a fourth independent connection pool to the same instance.
 //
-// TenantTokens/TenantConcurrency/Quota are always non-nil — the
+// TenantTokens/TenantConcurrency/Quota/Health are always non-nil — the
 // always-present local/in-process default every build gets regardless
-// of license (Quota's is a quota.MemStore-backed Adapter: single-
-// instance visibility, free — see the edition tiering plan).
-// The matching *Distributed fields are the Valkey-backed alternative,
-// non-nil only when enterprise + KURRA_VALKEY_ADDR is configured — the
-// caller (internal/api's checkTenantRateLimit, internal/cache's
-// fetchUpstream) picks between the two per request via
+// of license (Quota's is a quota.MemStore-backed Adapter, Health an
+// internal/health.MemTracker: both single-instance visibility, free —
+// see the edition tiering plan). The matching
+// *Distributed fields are the Valkey-backed alternative, non-nil only
+// when enterprise + KURRA_VALKEY_ADDR is configured — the caller
+// (internal/api's checkTenantRateLimit, internal/cache's fetchUpstream
+// and Gateway.SelectHealthTracker) picks between the two per request via
 // entitlement.FeatureDistributedRuntime, since a single process serves
 // organizations on both sides of that license. Deliberately NOT applied
 // to UpstreamOption or SessionStore — see FeatureDistributedRuntime's
@@ -38,6 +39,8 @@ type rateLimitBackends struct {
 	UpstreamOption               cache.Option
 	Quota                        cache.UpstreamQuota // never nil — see doc above
 	QuotaDistributed             cache.UpstreamQuota // nil unless enterprise + configured
+	Health                       cache.HealthTracker // never nil — see doc above
+	HealthDistributed            cache.HealthTracker // nil unless enterprise + configured
 	// SessionStore is always non-nil: Postgres-backed by default (OSS
 	// baseline, the session auth design D2), Valkey-backed only when
 	// enterprise + KURRA_VALKEY_ADDR is configured. Not entitlement-gated

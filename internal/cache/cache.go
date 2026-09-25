@@ -147,6 +147,35 @@ type UpstreamQuota interface {
 	Observe(ctx context.Context, key string, headers http.Header)
 }
 
+// HealthTracker records passive success/failure observations from real
+// upstream traffic and summarizes them over a trailing window — the
+// concrete implementation lives outside this package (internal/health),
+// same relationship UpstreamQuota has with internal/quota.Store. Unlike
+// UpstreamQuota, nothing here is consulted before a fetch — recording and
+// reading both happen in internal/api, which is the only layer that knows
+// enough about *why* a fetch failed (a genuine upstream error vs. one of
+// this package's own policy/quota decisions) to decide whether an
+// observation counts. See Gateway.Health/HealthDistributed and
+// SelectHealthTracker.
+type HealthTracker interface {
+	RecordSuccess(ctx context.Context, key string)
+	RecordFailure(ctx context.Context, key string)
+	Status(ctx context.Context, key string) (HealthSummary, error)
+}
+
+// HealthSummary is a point-in-time rollup of one key's trailing-window
+// samples.
+type HealthSummary struct {
+	Successes int
+	Failures  int
+	// Window is the tracker's configured window (e.g. 1h) — surfaced so a
+	// caller can report it without hardcoding it a second time.
+	Window time.Duration
+}
+
+// Total is the number of samples HealthSummary covers.
+func (s HealthSummary) Total() int { return s.Successes + s.Failures }
+
 // ErrUpstreamQuotaExhausted is returned when Gateway.Quota already has a
 // still-fresh observation of the upstream reporting zero pulls remaining
 // for this tenant+upstream — checked before ever calling upstream, so a
@@ -235,6 +264,23 @@ type Gateway struct {
 	// off" posture as Scanner/Policy/Blocklist/Reputation/Jobs/Catalog
 	// below. Set via WithEntitlement.
 	Entitlement entitlement.Checker
+
+	// Health is the optional passive upstream-health hook — see
+	// HealthTracker's doc. Nil (the default) means no health is ever
+	// recorded or available — every existing caller/test is unaffected.
+	// Unlike Quota (populated from an adapter's own observed response
+	// headers), Health is recorded directly by internal/api's fetch call
+	// sites, since the failure signal it needs (a genuine upstream error
+	// vs. one of this package's own policy/quota decisions) is only
+	// distinguishable after FetchWithMode/FetchWithAdapterAndMode has
+	// already returned.
+	Health HealthTracker
+	// HealthDistributed is Health's Valkey-backed alternative
+	// (enterprise/health/valkey) — same Entitlement-gated selection
+	// posture as QuotaDistributed (see that field's doc and
+	// SelectHealthTracker). Nil unless enterprise + KURRA_VALKEY_ADDR is
+	// configured.
+	HealthDistributed HealthTracker
 
 	// Scanner and Policy gate a cache_first-mode miss before it's ever
 	// served — see populate. Both nil by default (no real scan.Scanner
@@ -907,6 +953,23 @@ func (t *teeReadCloser) Close() error {
 // context (fetchDirect's foreground call); becomes populate's own
 // independently-rooted trace's child when ctx is populate's
 // context.Background()-derived one — see populate's doc comment.
+// SelectHealthTracker returns g.HealthDistributed if it's set and
+// organizationID is entitled to entitlement.FeatureDistributedRuntime,
+// else g.Health (which may itself be nil, meaning no tracker is
+// configured at all) — same selection posture fetchUpstream already
+// applies to Quota/QuotaDistributed below. Exported because internal/api
+// needs this same selection both where health is recorded (gateway.go)
+// and where it's read back (admin.go's listUpstreamsHandler), and
+// shouldn't duplicate the entitlement check.
+func (g *Gateway) SelectHealthTracker(ctx context.Context, organizationID string) HealthTracker {
+	if g.HealthDistributed != nil && g.Entitlement != nil {
+		if licensed, err := g.Entitlement.HasFeature(ctx, organizationID, entitlement.FeatureDistributedRuntime); err == nil && licensed {
+			return g.HealthDistributed
+		}
+	}
+	return g.Health
+}
+
 func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (rc io.ReadCloser, err error) {
 	ctx, span := g.tracer.Start(ctx, "cache.fetch_upstream", trace.WithAttributes(
 		attribute.String("ecosystem", art.Ecosystem),

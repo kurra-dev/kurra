@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -133,6 +134,24 @@ func collapseSlashes(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// ErrUpstreamStatus is returned by an adapter's Fetch/FetchWithCredential
+// when upstream responds with anything other than 200 OK. Every adapter
+// constructs this instead of an opaque fmt.Errorf so a caller can tell a
+// bad/expired credential (401/403) apart from upstream being down (5xx)
+// or the artifact genuinely not existing (404) — before this existed, all
+// three collapsed into the same untyped error string, and from there into
+// the same generic 502 with no distinguishing field in either the client
+// response or the server log (see internal/api/gateway.go's
+// handleFetchError).
+type ErrUpstreamStatus struct {
+	Artifact   Artifact
+	StatusCode int
+}
+
+func (e *ErrUpstreamStatus) Error() string {
+	return fmt.Sprintf("%s: upstream fetch %s: status %d", e.Artifact.Ecosystem, e.Artifact.CacheKey(), e.StatusCode)
 }
 
 // Adapter fetches artifacts from a single upstream package ecosystem.

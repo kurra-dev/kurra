@@ -18,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/health"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -1140,7 +1141,7 @@ func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
-// @Success		200	{object}	object{data=[]upstream.Upstream,meta=paginationMeta}
+// @Success		200	{object}	object{data=[]upstreamResponse,meta=paginationMeta}
 // @Failure		400	{object}	APIError	"bad_request: invalid cursor"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/upstreams [get]
@@ -1162,11 +1163,50 @@ func listUpstreamsHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "list upstreams")
 			return
 		}
+
+		principal := PrincipalFrom(c)
+		tracker := deps.Gateway.SelectHealthTracker(c.Request.Context(), principal.OrganizationID)
+		records := make([]upstreamResponse, len(page.Records))
+		for i, up := range page.Records {
+			records[i] = upstreamResponse{Upstream: up}
+			if tracker != nil {
+				if summary, err := tracker.Status(c.Request.Context(), healthKey(tenantID, up.ID)); err == nil {
+					records[i].Health = &upstreamHealthResponse{
+						Status:     health.Classify(summary.Successes, summary.Failures),
+						Successes:  summary.Successes,
+						Failures:   summary.Failures,
+						WindowSecs: int(summary.Window.Seconds()),
+					}
+				}
+			}
+		}
+
 		c.JSON(http.StatusOK, gin.H{
-			"data": page.Records,
+			"data": records,
 			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
+}
+
+// upstreamResponse embeds upstream.Upstream plus its computed passive
+// health — see cache.HealthTracker's doc. Health is nil only when no
+// tracker is configured at all (deps.Gateway.Health/HealthDistributed
+// both nil — shouldn't happen outside a bare-constructed test Gateway,
+// every real build wires one via cmd/kurra's rateLimitBackends); a real
+// tracker with too few samples still returns a non-nil Health, just with
+// Status "unknown".
+type upstreamResponse struct {
+	upstream.Upstream
+	Health *upstreamHealthResponse `json:"health,omitempty"`
+}
+
+// upstreamHealthResponse is the wire shape of one upstream's rolling
+// health — see health.Classify's thresholds.
+type upstreamHealthResponse struct {
+	Status     string `json:"status"` // "ok" | "degraded" | "down" | "unknown"
+	Successes  int    `json:"successes"`
+	Failures   int    `json:"failures"`
+	WindowSecs int    `json:"window_secs"`
 }
 
 // deleteOrphanedUpstreamCredential best-effort deletes the credential

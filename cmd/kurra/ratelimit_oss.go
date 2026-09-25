@@ -9,6 +9,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/health"
 	"github.com/kurra-dev/kurra/internal/quota"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	sessionpg "github.com/kurra-dev/kurra/internal/session/postgres"
@@ -26,6 +27,7 @@ func newRateLimitBackends(cfg config.Config, database *bun.DB) rateLimitBackends
 		TenantConcurrency: ratelimit.NewConcurrencyLimiter(),
 		UpstreamOption:    cache.WithUpstreamRateLimit(cfg.UpstreamRateLimit, cfg.UpstreamRateBurst),
 		Quota:             quota.Adapter{Store: quota.NewMemStore()},
+		Health:            health.NewMemTracker(health.DefaultWindow, health.DefaultBucketWidth),
 		SessionStore:      sessionpg.New(database),
 		Close:             func() {},
 	}

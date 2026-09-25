@@ -29,7 +29,7 @@ func TestHandleFetchError_QuotaExhausted(t *testing.T) {
 		Quota:    cache.UpstreamQuotaSnapshot{Limit: 100, Remaining: 0, ResetAt: time.Now().Add(90 * time.Second)},
 	}
 
-	if ok := handleFetchError(c, art, err); ok {
+	if ok := handleFetchError(c, Deps{}, art, err); ok {
 		t.Fatal("handleFetchError = true (continue), want false")
 	}
 	if rec.Code != http.StatusTooManyRequests {
@@ -62,7 +62,7 @@ func TestHandleFetchError_QuotaExhausted_PastResetStillRejectsWithZeroWait(t *te
 		Quota:    cache.UpstreamQuotaSnapshot{Limit: 100, Remaining: 0, ResetAt: time.Now().Add(-time.Second)},
 	}
 
-	handleFetchError(c, art, err)
+	handleFetchError(c, Deps{}, art, err)
 	if got := rec.Header().Get("Retry-After"); got != "0" {
 		t.Fatalf("Retry-After = %q, want %q", got, "0")
 	}

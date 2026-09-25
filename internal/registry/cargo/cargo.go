@@ -77,7 +77,7 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		return nil, fmt.Errorf("cargo: upstream fetch %s: status %d", url, resp.StatusCode)
+		return nil, &registry.ErrUpstreamStatus{Artifact: art, StatusCode: resp.StatusCode}
 	}
 	return resp.Body, nil
 }

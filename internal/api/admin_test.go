@@ -16,7 +16,9 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/aptupstream"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/health"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -608,6 +610,94 @@ func TestCreateUpstreamHandler_AcceptsPublicUpstreamHost(t *testing.T) {
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+	}
+}
+
+// listUpstreamsHandlerTestSetup seeds one upstream for tenant t1 and
+// returns deps (Gateway wired with tracker, which may be nil) plus the
+// seeded row's ID — shared by the TestListUpstreamsHandler_* cases below.
+func listUpstreamsHandlerTestSetup(t *testing.T, tracker cache.HealthTracker) (Deps, string) {
+	t.Helper()
+	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
+	upstreams := newFakeUpstreamStore()
+	up, err := upstreams.CreateUpstream(t.Context(), "t1", "docker-hub", "mirror.oci.local", "registry-1.docker.io", "docker")
+	if err != nil {
+		t.Fatalf("seed CreateUpstream: %v", err)
+	}
+	deps := Deps{Tenancy: tenancyStore, Upstreams: upstreams, Gateway: &cache.Gateway{Health: tracker}}
+	return deps, up.ID
+}
+
+func doListUpstreamsRequest(deps Deps) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/upstreams", nil)
+	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
+	listUpstreamsHandler(deps)(c)
+	return rec
+}
+
+func TestListUpstreamsHandler_IncludesHealthStatus(t *testing.T) {
+	tracker := health.NewMemTracker(health.DefaultWindow, health.DefaultBucketWidth)
+	deps, upID := listUpstreamsHandlerTestSetup(t, tracker)
+	for range health.MinSamples {
+		tracker.RecordSuccess(t.Context(), healthKey("t1", upID))
+	}
+
+	rec := doListUpstreamsRequest(deps)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+
+	var body struct {
+		Data []upstreamResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal: %v (body: %s)", err, rec.Body.String())
+	}
+	if len(body.Data) != 1 {
+		t.Fatalf("len(data) = %d, want 1", len(body.Data))
+	}
+	got := body.Data[0].Health
+	if got == nil {
+		t.Fatal("Health = nil, want a populated summary")
+	}
+	if got.Status != "ok" || got.Successes != health.MinSamples || got.Failures != 0 {
+		t.Fatalf("Health = %+v, want {Status:ok Successes:%d Failures:0}", got, health.MinSamples)
+	}
+}
+
+func TestListUpstreamsHandler_NoTrafficYet_ReportsUnknown(t *testing.T) {
+	tracker := health.NewMemTracker(health.DefaultWindow, health.DefaultBucketWidth)
+	deps, _ := listUpstreamsHandlerTestSetup(t, tracker)
+
+	rec := doListUpstreamsRequest(deps)
+
+	var body struct {
+		Data []upstreamResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal: %v (body: %s)", err, rec.Body.String())
+	}
+	if got := body.Data[0].Health; got == nil || got.Status != "unknown" {
+		t.Fatalf("Health = %+v, want Status \"unknown\"", got)
+	}
+}
+
+func TestListUpstreamsHandler_NilHealthTracker_OmitsHealthField(t *testing.T) {
+	deps, _ := listUpstreamsHandlerTestSetup(t, nil)
+
+	rec := doListUpstreamsRequest(deps)
+
+	var body struct {
+		Data []upstreamResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal: %v (body: %s)", err, rec.Body.String())
+	}
+	if got := body.Data[0].Health; got != nil {
+		t.Fatalf("Health = %+v, want nil when no tracker is configured at all", got)
 	}
 }
 

@@ -30,7 +30,7 @@ func serveArtifact(c *gin.Context, deps Deps, art registry.Artifact) {
 	}
 
 	rc, hit, err := deps.Gateway.FetchWithMode(c.Request.Context(), principal, art)
-	if !handleFetchError(c, art, err) {
+	if !handleFetchError(c, deps, art, err) {
 		return
 	}
 	defer func() { _ = rc.Close() }()
@@ -43,6 +43,7 @@ func serveArtifact(c *gin.Context, deps Deps, art registry.Artifact) {
 	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, art.Ecosystem, n, hit); err != nil {
 		slog.WarnContext(c.Request.Context(), "usage record failed", "err", err)
 	}
+	recordHealthSuccess(c, deps, principal, art, hit)
 }
 
 // serveArtifactWithAdapter is like serveArtifact, but fetches through a
@@ -58,7 +59,7 @@ func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, 
 	}
 
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
-	if !handleFetchError(c, art, err) {
+	if !handleFetchError(c, deps, art, err) {
 		return
 	}
 	defer func() { _ = rc.Close() }()
@@ -71,6 +72,7 @@ func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, 
 	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, art.Ecosystem, n, hit); err != nil {
 		slog.WarnContext(c.Request.Context(), "usage record failed", "err", err)
 	}
+	recordHealthSuccess(c, deps, principal, art, hit)
 }
 
 // checkEcosystemEnabled reports whether art.Ecosystem is allowed for
@@ -150,11 +152,49 @@ func writeReputationBlocked(c *gin.Context, art registry.Artifact, reasons []str
 	c.Abort()
 }
 
+// healthKey scopes a passive health observation to one tenant+upstream —
+// see cache.HealthTracker's doc. Mirrors cache.go's own quotaKey naming
+// convention.
+func healthKey(tenantID, upstreamID string) string {
+	return tenantID + ":" + upstreamID
+}
+
+// recordHealthSuccess records a passive health success for art's upstream,
+// scoped to OCI mirrors only (art.UpstreamID is empty for every other
+// ecosystem — see registry.Artifact's doc) and only when the fetch
+// actually reached upstream (hit == false; a cache hit never touched it,
+// so it's not an upstream-health signal).
+func recordHealthSuccess(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, hit bool) {
+	if hit || art.UpstreamID == "" {
+		return
+	}
+	if h := deps.Gateway.SelectHealthTracker(c.Request.Context(), principal.OrganizationID); h != nil {
+		h.RecordSuccess(c.Request.Context(), healthKey(principal.TenantID, art.UpstreamID))
+	}
+}
+
+// recordHealthFailure is recordHealthSuccess's failure-side counterpart,
+// called only from handleFetchError's two branches that represent a
+// genuine upstream problem (a non-200 response, or a network-level
+// failure) — never from a branch representing one of kurra's own
+// policy/quota decisions (ErrUnknownEcosystem, ErrBucketNotConfigured,
+// ErrArtifactBlocked, ErrReputationBlocked, ErrUpstreamQuotaExhausted),
+// none of which say anything about whether the upstream itself is
+// reachable or the credential kurra holds for it is still good.
+func recordHealthFailure(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact) {
+	if art.UpstreamID == "" {
+		return
+	}
+	if h := deps.Gateway.SelectHealthTracker(c.Request.Context(), principal.OrganizationID); h != nil {
+		h.RecordFailure(c.Request.Context(), healthKey(principal.TenantID, art.UpstreamID))
+	}
+}
+
 // handleFetchError writes the right response for a Gateway fetch error and
 // reports whether the caller should keep going (err was nil). Shared by
-// serveArtifact/serveArtifactWithAdapter since both map the same set of
-// cache errors the same way.
-func handleFetchError(c *gin.Context, art registry.Artifact, err error) bool {
+// serveArtifact/serveArtifactWithAdapter (and internal/api/oci.go's own
+// call sites) since all map the same set of cache errors the same way.
+func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err error) bool {
 	if err == nil {
 		return true
 	}
@@ -189,7 +229,32 @@ func handleFetchError(c *gin.Context, art registry.Artifact, err error) bool {
 		writeRateLimited(c, retryAfter, quotaErr.Quota.Limit, quotaErr.Quota.Remaining)
 		return false
 	}
-	slog.ErrorContext(c.Request.Context(), "artifact fetch failed", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)
+	// A response kurra actually got back from upstream — bad/expired
+	// credential (401/403), upstream down (5xx), or the artifact genuinely
+	// not existing (404) all used to collapse into the same untyped error
+	// string and the same "fetch failed" 502 below, with the status code
+	// buried as free text inside err rather than a structured field. The
+	// client still just sees 502 (the ecosystem routes mimic a foreign
+	// registry's own wire protocol — see contributing/api.md — so there's
+	// no room to say more there without breaking a real npm/pip/etc.
+	// client), but this makes it possible to grep/query logs by
+	// status_code instead of pattern-matching err's text.
+	principal := PrincipalFrom(c)
+	var upstreamErr *registry.ErrUpstreamStatus
+	if errors.As(err, &upstreamErr) {
+		slog.ErrorContext(c.Request.Context(), "artifact fetch failed: upstream returned non-200",
+			"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID,
+			"status_code", upstreamErr.StatusCode, "likely_bad_credential", upstreamErr.StatusCode == http.StatusUnauthorized || upstreamErr.StatusCode == http.StatusForbidden)
+		recordHealthFailure(c, deps, principal, art)
+		c.String(http.StatusBadGateway, "fetch failed")
+		return false
+	}
+	// Anything else — a network-level failure (timeout, DNS, connection
+	// refused) never reached upstream at all, so there's no status code to
+	// report; still worth the same tenant_id/upstream_id fields so it's
+	// findable alongside the typed case above.
+	slog.ErrorContext(c.Request.Context(), "artifact fetch failed", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "err", err)
+	recordHealthFailure(c, deps, principal, art)
 	c.String(http.StatusBadGateway, "fetch failed")
 	return false
 }

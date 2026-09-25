@@ -134,7 +134,7 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		return nil, fmt.Errorf("apt: upstream fetch %s: status %d", reqURL, resp.StatusCode)
+		return nil, &registry.ErrUpstreamStatus{Artifact: art, StatusCode: resp.StatusCode}
 	}
 	return resp.Body, nil
 }

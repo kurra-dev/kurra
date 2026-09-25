@@ -515,7 +515,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 
 	ctx := c.Request.Context()
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(ctx, principal, art, adapter)
-	if !handleFetchError(c, art, err) {
+	if !handleFetchError(c, deps, art, err) {
 		return
 	}
 	defer func() { _ = rc.Close() }()
@@ -542,6 +542,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 	if err := deps.Usage.RecordRequest(usageCtx, principal.TenantID, ecosystem, n, hit); err != nil {
 		slog.WarnContext(usageCtx, "usage record failed", "err", err)
 	}
+	recordHealthSuccess(c, deps, principal, art, hit)
 }
 
 // OCIUploadInitHandler handles POST /v2/<repo>/blobs/uploads/ — the first
@@ -683,7 +684,7 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "manifests/" + parsed.Ref, UpstreamID: upstreamID}
 
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
-	if !handleFetchError(c, art, err) {
+	if !handleFetchError(c, deps, art, err) {
 		return
 	}
 	defer func() { _ = rc.Close() }()
@@ -718,6 +719,7 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 	if err := deps.Usage.RecordRequest(bgCtx, principal.TenantID, resolved, int64(len(body)), hit); err != nil {
 		slog.WarnContext(bgCtx, "usage record failed", "err", err)
 	}
+	recordHealthSuccess(c, deps, principal, art, hit)
 }
 
 // ociManifestPutHandler handles a manifest push: PUT
@@ -948,7 +950,7 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 			// tag pull fails."
 			slog.WarnContext(c.Request.Context(), "governance check failed, allowing", "ecosystem", ecosystem, "name", repo, "err", err)
 		} else if verdict.Decision != policy.Allow {
-			handleFetchError(c, art, &cache.ErrArtifactBlocked{Artifact: art, Verdict: verdict})
+			handleFetchError(c, deps, art, &cache.ErrArtifactBlocked{Artifact: art, Verdict: verdict})
 			return
 		}
 	}
