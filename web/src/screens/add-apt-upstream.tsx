@@ -69,8 +69,8 @@ export function AddAptUpstream() {
     <div>
       <PageHeader
         level="panel"
-        title="Upstreams / Add apt upstream"
-        subtitle="Point this tenant's cache at a Debian/Ubuntu-style apt repository."
+        title="Upstreams / Add APT upstream"
+        subtitle="Point this tenant's cache at a Debian/Ubuntu-style APT repository."
       />
 
       <form onSubmit={handleSubmit} className="max-w-md space-y-5" noValidate>
@@ -135,7 +135,7 @@ export function AddAptUpstream() {
 
         <div className="flex gap-2.5 pt-1">
           <Button type="submit" disabled={createUpstream.isPending}>
-            {createUpstream.isPending ? "Adding…" : "Add apt upstream"}
+            {createUpstream.isPending ? "Adding…" : "Add APT upstream"}
           </Button>
           <Button
             type="button"

@@ -33,7 +33,7 @@ interface SourceConfig {
 
 const SOURCES: SourceConfig[] = [
   {
-    name: "npm advisories",
+    name: "NPM advisories",
     scope: "registry.npmjs.org's own feed",
     enabledKey: "npm_advisory_quarantine_enabled",
     quarantineKey: NPM_ADVISORY_QUARANTINE_SEVERITY_KEY,

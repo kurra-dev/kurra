@@ -3,11 +3,13 @@ import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
 import { useUpstreams, useDeleteUpstream } from "@/lib/queries/upstreams";
-import { useAptUpstreams, useDeleteAptUpstream } from "@/lib/queries/apt-upstreams";
+import {
+  useAptUpstreams,
+  useDeleteAptUpstream,
+} from "@/lib/queries/apt-upstreams";
 import { useCredentials } from "@/lib/queries/credentials";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
-import { ProposedBanner } from "@/components/proposed-banner";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +23,32 @@ import {
   TableHead,
   TableCell,
 } from "@/components/ui/table";
+import type { UpstreamHealth } from "@/lib/types";
+
+// UpstreamHealthBadge renders a rolling success/failure rate derived
+// passively from real traffic (see internal/health's package doc) — never
+// an active probe, so a freshly-added upstream with no traffic yet reads
+// as "Not enough traffic yet", not a fabricated status.
+function UpstreamHealthBadge({ health }: { health?: UpstreamHealth }) {
+  if (!health || health.status === "unknown") {
+    return <Badge variant="outline">Not enough traffic yet</Badge>;
+  }
+  const variant = (
+    { ok: "success", degraded: "warning", down: "danger" } as const
+  )[health.status];
+  const label = { ok: "Healthy", degraded: "Degraded", down: "Down" }[
+    health.status
+  ];
+  const total = health.successes + health.failures;
+  return (
+    <Badge
+      variant={variant}
+      title={`${health.successes}/${total} succeeded in the last ${Math.round(health.window_secs / 60)}m`}
+    >
+      {label}
+    </Badge>
+  );
+}
 
 // Docker/Helm hostname mirrors, plus Apt's own slug-addressed upstreams
 // below — every other ecosystem has one fixed public upstream, configured
@@ -76,11 +104,6 @@ export function Upstreams() {
 
       {upstreams.data && upstreams.data.length > 0 && (
         <>
-          <ProposedBanner>
-            The Health column (status, last fetch) isn&apos;t backed by any
-            field on the upstream API yet: see the functional design §3.3 / §6.
-            Shown as &quot;Not tracked&quot; rather than a fabricated status.
-          </ProposedBanner>
           <Table>
             <TableHeader>
               <TableRow>
@@ -99,63 +122,63 @@ export function Upstreams() {
               {upstreams.data.map((up) => {
                 const cred = credentialByUpstreamID.get(up.id);
                 return (
-                <TableRow key={up.id}>
-                  <TableCell>
-                    <EcosystemBadge ecosystem={up.ecosystem} />
-                  </TableCell>
-                  <TableCell>{up.name}</TableCell>
-                  <TableCell className="font-mono text-xs">
-                    {up.hostname}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs text-text-muted">
-                    {up.upstream_host}
-                  </TableCell>
-                  <TableCell className="text-text-muted">
-                    {cred ? (
-                      <>
-                        {cred.scheme}
-                        {cred.username ? `, ${cred.username}` : ""}
-                      </>
-                    ) : (
-                      <Link
-                        to="/registry/credentials"
-                        className="text-accent hover:underline"
-                      >
-                        None, add one
-                      </Link>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline">Not tracked</Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <ConfirmDeleteDialog
-                      trigger={
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          aria-label={`Remove ${up.hostname}`}
+                  <TableRow key={up.id}>
+                    <TableCell>
+                      <EcosystemBadge ecosystem={up.ecosystem} />
+                    </TableCell>
+                    <TableCell>{up.name}</TableCell>
+                    <TableCell className="font-mono text-xs">
+                      {up.hostname}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-text-muted">
+                      {up.upstream_host}
+                    </TableCell>
+                    <TableCell className="text-text-muted">
+                      {cred ? (
+                        <>
+                          {cred.scheme}
+                          {cred.username ? `, ${cred.username}` : ""}
+                        </>
+                      ) : (
+                        <Link
+                          to="/registry/credentials"
+                          className="text-accent hover:underline"
                         >
-                          Remove
-                        </Button>
-                      }
-                      title="Remove upstream"
-                      description={`This permanently removes "${up.hostname}". Anything already cached from it stays, but new requests stop resolving through this mirror.`}
-                      confirmLabel="Remove"
-                      pending={deleteUpstream.isPending}
-                      onConfirm={() =>
-                        deleteUpstream.mutate(up.id, {
-                          onSuccess: () =>
-                            toast.success(`Removed ${up.hostname}`),
-                          onError: (err) =>
-                            toast.error(
-                              `Couldn't remove upstream: ${(err as Error).message}`,
-                            ),
-                        })
-                      }
-                    />
-                  </TableCell>
-                </TableRow>
+                          None, add one
+                        </Link>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <UpstreamHealthBadge health={up.health} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <ConfirmDeleteDialog
+                        trigger={
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            aria-label={`Remove ${up.hostname}`}
+                          >
+                            Remove
+                          </Button>
+                        }
+                        title="Remove upstream"
+                        description={`This permanently removes "${up.hostname}". Anything already cached from it stays, but new requests stop resolving through this mirror.`}
+                        confirmLabel="Remove"
+                        pending={deleteUpstream.isPending}
+                        onConfirm={() =>
+                          deleteUpstream.mutate(up.id, {
+                            onSuccess: () =>
+                              toast.success(`Removed ${up.hostname}`),
+                            onError: (err) =>
+                              toast.error(
+                                `Couldn't remove upstream: ${(err as Error).message}`,
+                              ),
+                          })
+                        }
+                      />
+                    </TableCell>
+                  </TableRow>
                 );
               })}
             </TableBody>
@@ -163,7 +186,10 @@ export function Upstreams() {
         </>
       )}
 
-      <AptUpstreamsSection tenantID={me.tenant.id} credentialByUpstreamID={credentialByUpstreamID} />
+      <AptUpstreamsSection
+        tenantID={me.tenant.id}
+        credentialByUpstreamID={credentialByUpstreamID}
+      />
     </div>
   );
 }
@@ -189,7 +215,7 @@ function AptUpstreamsSection({
     <div className="mt-8">
       <PageHeader
         level="panel"
-        title="Apt upstreams"
+        title="APT upstreams"
         subtitle={
           upstreams.data
             ? `${upstreams.data.length} configured`
@@ -197,7 +223,7 @@ function AptUpstreamsSection({
         }
         action={
           <Button asChild variant="outline">
-            <Link to="/registry/upstreams/new-apt">+ Add apt upstream</Link>
+            <Link to="/registry/upstreams/new-apt">+ Add APT upstream</Link>
           </Button>
         }
       />
@@ -206,11 +232,11 @@ function AptUpstreamsSection({
 
       {upstreams.data && upstreams.data.length === 0 && (
         <EmptyState
-          title="No apt upstreams configured yet"
+          title="No APT upstreams configured yet"
           description="Add one to mirror a Debian/Ubuntu-style repository: Debian and Ubuntu's own archives, or a private one."
           action={
             <Button asChild variant="outline" className="mt-1.5">
-              <Link to="/registry/upstreams/new-apt">+ Add apt upstream</Link>
+              <Link to="/registry/upstreams/new-apt">+ Add APT upstream</Link>
             </Button>
           }
         />

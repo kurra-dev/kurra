@@ -63,10 +63,12 @@ describe("AddAptUpstream", () => {
     fireEvent.change(screen.getByLabelText(/^Upstream base/), {
       target: { value: "https://deb.debian.org/debian" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add apt upstream" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add APT upstream" }));
 
     await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith("Added apt upstream Debian bookworm");
+      expect(toast.success).toHaveBeenCalledWith(
+        "Added apt upstream Debian bookworm",
+      );
     });
     expect(postedBody).toEqual({
       name: "Debian bookworm",
@@ -91,13 +93,15 @@ describe("AddAptUpstream", () => {
     fireEvent.change(screen.getByLabelText(/^Upstream base/), {
       target: { value: "https://deb.debian.org/debian" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add apt upstream" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add APT upstream" }));
 
     expect(
       await screen.findByText(/Slug must be a single URL path segment/),
     ).toBeInTheDocument();
     expect(
-      fetchMock.mock.calls.filter(([u]) => String(u).includes("/apt-upstreams")),
+      fetchMock.mock.calls.filter(([u]) =>
+        String(u).includes("/apt-upstreams"),
+      ),
     ).toHaveLength(0);
   });
 });

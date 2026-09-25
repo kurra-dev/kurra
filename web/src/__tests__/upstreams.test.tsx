@@ -43,7 +43,9 @@ describe("Upstreams", () => {
     // and a Response body can only ever be read once.
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockImplementation(() => Promise.resolve(jsonResponse({ data: [] }))),
+      vi
+        .fn()
+        .mockImplementation(() => Promise.resolve(jsonResponse({ data: [] }))),
     );
 
     renderWithProviders(<Upstreams />);
@@ -93,7 +95,7 @@ describe("Upstreams", () => {
 
     await waitFor(() => {
       expect(screen.getByText("None, add one")).toBeInTheDocument();
-});
+    });
   });
 
   it("shows the attached credential's scheme when one is configured", async () => {
@@ -132,6 +134,62 @@ describe("Upstreams", () => {
     });
   });
 
+  it.each([
+    ["ok", "Healthy"],
+    ["degraded", "Degraded"],
+    ["down", "Down"],
+  ] as const)("renders a %s health status as %s", async (status, label) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: string | URL) => {
+        const url = String(input);
+        if (url.endsWith("/upstreams")) {
+          return Promise.resolve(
+            jsonResponse({
+              data: [
+                {
+                  ...upstreamFixture,
+                  health: {
+                    status,
+                    successes: 8,
+                    failures: 2,
+                    window_secs: 3600,
+                  },
+                },
+              ],
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ data: [] }));
+      }),
+    );
+
+    renderWithProviders(<Upstreams />);
+
+    await waitFor(() => {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    });
+  });
+
+  it("renders 'Not enough traffic yet' when health is unknown or absent", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: string | URL) => {
+        const url = String(input);
+        if (url.endsWith("/upstreams")) {
+          return Promise.resolve(jsonResponse({ data: [upstreamFixture] }));
+        }
+        return Promise.resolve(jsonResponse({ data: [] }));
+      }),
+    );
+
+    renderWithProviders(<Upstreams />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Not enough traffic yet")).toBeInTheDocument();
+    });
+  });
+
   it("renders a separate apt upstreams table, with its own empty state and credential link", async () => {
     vi.stubGlobal(
       "fetch",
@@ -162,10 +220,12 @@ describe("Upstreams", () => {
     await waitFor(() => {
       expect(screen.getByText("debian")).toBeInTheDocument();
     });
-    expect(screen.getByText("https://deb.debian.org/debian")).toBeInTheDocument();
+    expect(
+      screen.getByText("https://deb.debian.org/debian"),
+    ).toBeInTheDocument();
     expect(screen.getByText("None, add one")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "+ Add apt upstream" }),
+      screen.getByRole("link", { name: "+ Add APT upstream" }),
     ).toHaveAttribute("href", "/registry/upstreams/new-apt");
   });
 });

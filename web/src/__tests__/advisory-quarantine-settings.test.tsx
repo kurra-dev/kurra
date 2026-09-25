@@ -9,7 +9,8 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  const actual =
+    await importOriginal<typeof import("@tanstack/react-router")>();
   return {
     ...actual,
     Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
@@ -58,7 +59,10 @@ function stubFetch(opts: {
 
       if (url.endsWith("/entitlements")) {
         return Promise.resolve(
-          jsonResponse({ ...baseEntitlements, advisory_quarantine: opts.licensed ?? true }),
+          jsonResponse({
+            ...baseEntitlements,
+            advisory_quarantine: opts.licensed ?? true,
+          }),
         );
       }
       if (url.match(/\/organizations\/[^/]+\/settings$/) && method === "GET") {
@@ -75,14 +79,21 @@ function stubFetch(opts: {
       if (url.endsWith(`/organizations/${mockMe.organization.id}/members`)) {
         return Promise.resolve(jsonResponse({ data: [] }));
       }
-      if (url.includes("/tenants/") && url.includes("/settings") && method === "PUT") {
+      if (
+        url.includes("/tenants/") &&
+        url.includes("/settings") &&
+        method === "PUT"
+      ) {
         const body = JSON.parse(init?.body as string).settings;
         opts.onPutTenantSettings?.(body);
         return Promise.resolve(new Response(null, { status: 204 }));
       }
       if (url.endsWith("/bucket") && method === "GET") {
         return Promise.resolve(
-          jsonResponse({ error: { code: "not_found", message: "not configured" } }, 404),
+          jsonResponse(
+            { error: { code: "not_found", message: "not configured" } },
+            404,
+          ),
         );
       }
       return Promise.resolve(jsonResponse({ data: [] }));
@@ -104,15 +115,21 @@ describe("AdvisoryQuarantineSection (Tenant Settings)", () => {
       expect(screen.getByText("Vulnerability enforcement")).toBeInTheDocument();
     });
     // Locked content is aria-disabled, per EnterprisePanel's own pattern.
-    expect(screen.getByText("Vulnerability enforcement").closest(".relative")).toBeTruthy();
-    expect(screen.queryByRole("switch", { name: "npm advisories enabled" })).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Vulnerability enforcement").closest(".relative"),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("switch", { name: "NPM advisories enabled" }),
+    ).not.toBeInTheDocument();
   });
 
   it("licensed and disabled by default: shows the switch off, no threshold controls", async () => {
     stubFetch({ licensed: true, tenantSettings: {} });
     renderWithProviders(<TenantSettings tenantID={mockMe.tenant.id} />);
 
-    const npmSwitch = await screen.findByRole("switch", { name: "npm advisories disabled" });
+    const npmSwitch = await screen.findByRole("switch", {
+      name: "NPM advisories disabled",
+    });
     expect(npmSwitch).not.toBeChecked();
     expect(screen.queryByText("Quarantine at")).not.toBeInTheDocument();
   });
@@ -126,7 +143,9 @@ describe("AdvisoryQuarantineSection (Tenant Settings)", () => {
     });
     renderWithProviders(<TenantSettings tenantID={mockMe.tenant.id} />);
 
-    const npmSwitch = await screen.findByRole("switch", { name: "npm advisories disabled" });
+    const npmSwitch = await screen.findByRole("switch", {
+      name: "NPM advisories disabled",
+    });
     fireEvent.click(npmSwitch);
 
     await waitFor(() => {
@@ -193,7 +212,9 @@ describe("OrgVulnerabilityFloorSection (Organization Settings)", () => {
     stubFetch({ licensed: true, orgSettings: {} });
     renderWithProviders(<Org />);
 
-    const switches = await screen.findAllByRole("switch", { name: "Block at — set org-wide" });
+    const switches = await screen.findAllByRole("switch", {
+      name: "Block at — set org-wide",
+    });
     expect(switches).toHaveLength(2); // npm and OSV, each independently toggleable
     for (const s of switches) {
       expect(s).not.toBeChecked();
@@ -205,7 +226,9 @@ describe("OrgVulnerabilityFloorSection (Organization Settings)", () => {
     stubFetch({ licensed: true, orgSettings: {}, onPutOrgSettings: onPut });
     renderWithProviders(<Org />);
 
-    const switches = await screen.findAllByRole("switch", { name: "Block at — set org-wide" });
+    const switches = await screen.findAllByRole("switch", {
+      name: "Block at — set org-wide",
+    });
     fireEvent.click(switches[0]!); // npm's Block-at floor
 
     await waitFor(() => {
@@ -218,7 +241,10 @@ describe("OrgVulnerabilityFloorSection (Organization Settings)", () => {
   it("shows the live preview strip once at least one floor is set", async () => {
     stubFetch({
       licensed: true,
-      orgSettings: { osv_quarantine_severity: "high", osv_block_severity: "critical" },
+      orgSettings: {
+        osv_quarantine_severity: "high",
+        osv_block_severity: "critical",
+      },
     });
     renderWithProviders(<Org />);
 
@@ -240,13 +266,17 @@ describe("OrgVulnerabilityFloorSection (Organization Settings)", () => {
     });
     renderWithProviders(<Org />);
 
-    const switches = await screen.findAllByRole("switch", { name: "Block at — set org-wide" });
+    const switches = await screen.findAllByRole("switch", {
+      name: "Block at — set org-wide",
+    });
     fireEvent.click(switches[1]!); // OSV's Block-at floor, already on
 
     await waitFor(() => {
       expect(onPut).toHaveBeenCalled();
     });
     const saved = onPut.mock.calls[0]![0] as Record<string, unknown>;
-    expect("osv_block_severity" in saved && saved.osv_block_severity !== undefined).toBe(false);
+    expect(
+      "osv_block_severity" in saved && saved.osv_block_severity !== undefined,
+    ).toBe(false);
   });
 });

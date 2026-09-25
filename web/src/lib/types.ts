@@ -18,11 +18,7 @@
 // for a custom one (both are just `Role.Name` server-side — see
 // api.tenantUserResponse's doc).
 export type Role =
-  | "admin"
-  | "security_manager"
-  | "member"
-  | "read_only"
-  | "auditor";
+  "admin" | "security_manager" | "member" | "read_only" | "auditor";
 
 export const ROLES: Role[] = [
   "admin",
@@ -178,6 +174,20 @@ export interface MySession {
 // createUpstreamHandler's doc.
 export type OCIEcosystem = "docker" | "helm";
 
+// upstreamHealthResponse — a rolling success/failure rate derived
+// passively from real traffic (never an active probe — see
+// internal/health's package doc), over the trailing WindowSecs. "unknown"
+// means fewer than health.MinSamples requests have gone through in that
+// window, not that anything is wrong.
+export type UpstreamHealthStatus = "ok" | "degraded" | "down" | "unknown";
+
+export interface UpstreamHealth {
+  status: UpstreamHealthStatus;
+  successes: number;
+  failures: number;
+  window_secs: number;
+}
+
 export interface Upstream {
   id: string;
   tenant_id: string;
@@ -186,6 +196,10 @@ export interface Upstream {
   upstream_host: string;
   ecosystem: OCIEcosystem;
   created_at: string;
+  // Absent only if no health tracker is configured on the server at all
+  // (shouldn't happen in a real deployment) — otherwise always present,
+  // "unknown" standing in for "not enough traffic yet".
+  health?: UpstreamHealth;
 }
 
 // aptupstream.Upstream — a tenant-configured apt repository upstream,
@@ -222,7 +236,15 @@ export interface TokenScope {
 // credentialedEcosystems in internal/api/admin.go — every ecosystem a
 // Credential can apply to. Terraform is deliberately excluded.
 export type CredentialedEcosystem =
-  "npm" | "pypi" | "nuget" | "go" | "cargo" | "maven" | "docker" | "helm" | "apt";
+  | "npm"
+  | "pypi"
+  | "nuget"
+  | "go"
+  | "cargo"
+  | "maven"
+  | "docker"
+  | "helm"
+  | "apt";
 
 export const CREDENTIALED_ECOSYSTEMS: CredentialedEcosystem[] = [
   "npm",
@@ -262,7 +284,9 @@ export const PACKAGE_SEARCH_ECOSYSTEMS = [
 // yet (npm has a real per-tenant override, but it lives in tenant
 // Settings, not here — see internal/tenancy.NpmUpstreamSettingsKey), so
 // this is display-only until that changes.
-export const DEFAULT_UPSTREAM_HOSTS: Partial<Record<CredentialedEcosystem, string>> = {
+export const DEFAULT_UPSTREAM_HOSTS: Partial<
+  Record<CredentialedEcosystem, string>
+> = {
   npm: "registry.npmjs.org",
   pypi: "pypi.org",
   nuget: "api.nuget.org",
@@ -656,7 +680,8 @@ export interface VulnerabilityChecked {
   advisories?: AdvisoryDetail[];
 }
 
-export type VulnerabilityStatus = VulnerabilityNotAvailable | VulnerabilityChecked;
+export type VulnerabilityStatus =
+  VulnerabilityNotAvailable | VulnerabilityChecked;
 
 // api.reputationStatus — see the reputation verdict plan.
 // Deliberately not GovernanceStatus reused: Governance is a persisted,
@@ -706,7 +731,8 @@ export type ArtifactDownload =
 // Same posture as GovernanceOverride above: these routes only exist on a
 // licensed enterprise build — see EnterprisePanel.
 
-export type SBOMDocumentStatus = "pending" | "ready" | "failed" | "not_available";
+export type SBOMDocumentStatus =
+  "pending" | "ready" | "failed" | "not_available";
 
 export interface SBOMStatus {
   status: SBOMDocumentStatus;
