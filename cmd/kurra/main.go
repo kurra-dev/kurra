@@ -1,21 +1,68 @@
 // Command kurra runs the kurra API server. See the architecture doc.
 //
+// Everything below is swag's general API info — `make openapi-gen` turns it
+// into docs/openapi/swagger.{json,yaml}, which both /docs and the Redocly
+// build (see redocly.yaml) render. Order is load-bearing: an apikey
+// security-definition block swallows every annotation after it until the
+// next security definition, so it goes last and the tag metadata comes
+// before it. Prose in this block is load-bearing too — swag reads any line
+// that starts with an annotation, so don't begin one with an "at" keyword.
+//
+// The overview lives in docs/openapi/api.md rather than in description
+// lines here: it's the reference's leading sidebar sections (how to
+// authenticate, the response and error conventions), far too long to carry
+// in a doc comment. The description.markdown annotation loads it, which is
+// why openapi-gen passes --markdownFiles docs/openapi. HTTP Basic is
+// documented there too, because swag drops a description on a basic
+// security definition and the stray lines silently overwrite the API
+// description instead — exactly what used to happen here.
+//
 // @title						kurra API
 // @version					1.0
-// @description				Caching gateway for package registries. This spec covers kurra's own
-// @description				admin API (/api/v1/...) plus the ecosystem pull-through routes it exposes
-// @description				for npm/PyPI/NuGet/Go/Cargo/Maven/Terraform: see the architecture doc for
-// @description				what's deliberately left out (OCI/Docker and Helm registry protocol
-// @description				traffic, dispatched by Host header to a per-tenant-hostname engine rather
-// @description				than a route on this one).
+// @description.markdown
 // @BasePath					/
+//
+// Sidebar order: x-tagGroups groups the tags, and Redoc hides any tag that
+// isn't in a group — a new @Tags value needs a line here too.
+//
+// @tag.name					auth
+// @tag.description			Browser sign-in and sign-out. Establishes the `kurra_session` cookie the web console authenticates with; scripted callers use a token instead.
+// @tag.name					oauth
+// @tag.description			The rest of the GitHub OAuth journey — onboarding a brand-new user, and choosing (or creating) the organization a sign-in resolves to.
+// @tag.name					health
+// @tag.description			Unauthenticated liveness probe. The only endpoint safe to point a load balancer or uptime check at.
+// @tag.name					admin
+// @tag.description			kurra's own control plane, under `/api/v1` — tenants, tokens, users and invites, upstreams and credentials, storage buckets, organizations and settings, usage and audit.
+// @tag.name					enterprise
+// @tag.description			Control-plane operations that exist only in the enterprise build and need a license entitling the feature — SSO connections, custom roles, artifact governance and quarantine, license policy, billing, private registries. Not mounted at all on an OSS deployment.
+// @tag.name					npm
+// @tag.description			npm registry protocol — packument reads plus publish, unpublish and dist-tag writes. Point `npm` at it with an `.npmrc` `_authToken`.
+// @tag.name					pypi
+// @tag.description			PyPI protocol — PEP 503 simple index, file downloads, and the legacy upload endpoint `twine` posts to. `pip` authenticates with HTTP Basic.
+// @tag.name					maven
+// @tag.description			Maven 2 repository layout — `GET` to resolve, `PUT` to deploy. Path shaped `group/artifact/version/file`, HTTP Basic from `settings.xml`.
+// @tag.name					nuget
+// @tag.description			NuGet V3 — service index, flat-container reads, plus push and delist.
+// @tag.name					go
+// @tag.description			Go module proxy protocol (GOPROXY) — version list, `.info`, `.mod` and `.zip` under one module path.
+// @tag.name					cargo
+// @tag.description			Cargo registry protocol — sparse index and downloads, publish, yank and unyank, and crate owner management.
+// @tag.name					apt
+// @tag.description			Debian/Ubuntu APT archive layout — `InRelease`, `Packages` indexes and `.deb` downloads proxied from a configured APT upstream.
+// @tag.name					helm-classic
+// @tag.description			Classic (index.yaml) Helm chart repositories — `index.yaml` and chart tarball downloads. OCI-based Helm registries use the OCI routes instead.
+// @tag.name					oci-distribution-spec
+// @tag.description			OCI Distribution Spec subset — a pull-through cache for docker/helm mirrors plus `helm push`. Served on per-tenant mirror hostnames by Host-header dispatch, never on kurra's own host.
+// @tag.name					terraform
+// @tag.description			Terraform registry protocol — service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives.
+// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Control plane API","tags":["admin","enterprise"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","helm-classic","oci-distribution-spec","terraform"]}]
+//
+// @securityDefinitions.basic	BasicAuth
+//
 // @securityDefinitions.apikey	BearerAuth
 // @in							header
 // @name						Authorization
 // @description				`Bearer <token>`, kurra's own API token, minted via the admin API.
-// @securityDefinitions.basic	BasicAuth
-// @description				HTTP Basic; the token goes in the password field, no username required.
-// @description				What pip/Maven send. See internal/api/auth_middleware.go.
 package main
 
 import (

@@ -1,0 +1,66 @@
+# Redocly CLI configuration — lints and renders kurra's OpenAPI surface.
+# Driven by the `api-docs-*` targets in make/Makefile.docs.mk; nothing the
+# server itself needs at runtime (/docs is served by the vendored Redoc
+# bundle in docs/openapi/, see that package's embed.go and index.html).
+#
+#   make api-docs-lint     validate the spec
+#   make api-docs-bundle   emit a single self-contained bin/openapi.json
+#   make api-docs-build    render a single-file HTML reference
+#
+# This file deliberately holds no navigation metadata. The sidebar order —
+# the overview sections first (authentication, then the request/response
+# and error conventions), then the tag groups, ecosystem routes last — is
+# declared in cmd/kurra/main.go's swag annotations and docs/openapi/api.md,
+# so `/docs` and everything built from here stay identical. Reordering the
+# menu means editing those, then `make openapi-gen`.
+
+apis:
+  kurra@v1:
+    root: docs/openapi/swagger.yaml
+
+# Redoc rendering options. docs/openapi/index.html sets the same ones as
+# <redoc> attributes — change both together.
+openapi:
+  # The spec's tags/x-tagGroups define the order — don't re-sort it.
+  sortTagsAlphabetically: false
+  # Long control-plane paths (/api/v1/tenants/{tenant_id}/...) read better
+  # above the sample panel than squeezed into the right-hand column.
+  pathInMiddlePanel: true
+  expandResponses: "200,201"
+  jsonSampleExpandLevel: 3
+
+extends:
+  - recommended
+
+rules:
+  # swag emits Swagger 2.0's `type: file` for the binary-download routes
+  # (OCI blobs, PyPI sdists, chart tarballs, Terraform provider archives).
+  # That is valid OAS 2, but Redocly validates `type` against the JSON
+  # Schema keyword list and flags all 8 of them. Downgraded rather than
+  # switched off so genuine structural breakage still surfaces.
+  struct: warn
+
+  # Foreign protocols dictate these paths: the OCI Distribution Spec's
+  # `/v2/` and `/v2/{name}/blobs/uploads/`, PEP 503's `/pypi/simple/{name}/`
+  # and twine's `/pypi/legacy/` all require the trailing slash.
+  no-path-trailing-slash: off
+
+  # Unauthenticated by design: /healthz, the OAuth sign-in endpoints, and
+  # Terraform's service-discovery document (terraform fetches it before it
+  # has a token). Everything else authenticates via a @Security annotation,
+  # which this rule can't tell apart from a deliberate omission.
+  security-defined: off
+
+  # swaggo doesn't generate operationIds and there's no annotation for one,
+  # so this fires on all ~160 operations and drowns out everything else.
+  operation-operationId: off
+
+  # kurra's license lives in LICENSE, not in the spec; swag would need
+  # @license.name/@license.url in cmd/kurra/main.go to satisfy this.
+  info-license: off
+
+  # Both stay on as warnings — an endpoint with no documented 4xx (or no
+  # 2xx at all) is an annotation gap worth seeing in the lint output, just
+  # not worth failing the build over while the backlog is ~50 operations.
+  operation-4xx-response: warn
+  operation-2xx-response: warn

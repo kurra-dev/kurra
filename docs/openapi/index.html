@@ -8,7 +8,16 @@
     </style>
   </head>
   <body>
-    <redoc spec-url="/docs/openapi.json"></redoc>
+    <!-- Render options mirror redocly.yaml's `openapi:` block so this page
+         and `make api-docs-build` read the same way. Sidebar order comes
+         from the spec itself (tags + x-tagGroups, declared in
+         cmd/kurra/main.go's annotations), not from here. -->
+    <redoc
+      spec-url="/docs/openapi.json"
+      path-in-middle-panel
+      expand-responses="200,201"
+      json-sample-expand-level="3"
+    ></redoc>
     <script src="/docs/redoc.standalone.js"></script>
   </body>
 </html>
