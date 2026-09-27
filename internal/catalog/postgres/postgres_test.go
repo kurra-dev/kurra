@@ -46,7 +46,7 @@ func connectAndMigrate(t *testing.T) (*catalogpg.Store, *orgpg.Store, *tenancypg
 func newTenant(t *testing.T, orgStore *orgpg.Store, tenancyStore *tenancypg.Store) string {
 	t.Helper()
 	ctx := context.Background()
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}

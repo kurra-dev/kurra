@@ -103,8 +103,7 @@ type updateOrganizationRequest struct {
 	Name string `json:"name"`
 }
 
-// updateOrganizationHandler renames org_id. Slug is immutable — not
-// settable through this endpoint.
+// updateOrganizationHandler renames org_id.
 //
 // @Summary		Rename an organization
 // @Description	Requires RoleAdmin on org_id.

@@ -43,7 +43,7 @@ func listForTenantFixture(t *testing.T) (store *advisorypg.Store, tenantID strin
 
 	orgStore := orgpg.New(database)
 	tenancyStore := tenancypg.New(database, rbacpg.New(database))
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlugForTenant("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}

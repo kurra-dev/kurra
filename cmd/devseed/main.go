@@ -152,7 +152,7 @@ func main() {
 	}
 
 	orgStore := orgpg.New(database)
-	organization, err := orgStore.CreateOrganization(ctx, "Default", "default")
+	organization, err := orgStore.CreateOrganization(ctx, "Default")
 	if err != nil {
 		log.Fatalf("create organization: %v", err)
 	}

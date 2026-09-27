@@ -44,7 +44,7 @@ func TestVerifyToken_TenantSoftDeleted(t *testing.T) {
 	tenancyStore := tenancypg.New(database, rbacStore)
 	tokenStore := authpg.New(database, rbacStore)
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -95,7 +95,7 @@ func TestListTokens_Pagination(t *testing.T) {
 	tenancyStore := tenancypg.New(database, rbacStore)
 	tokenStore := authpg.New(database, rbacStore)
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -190,7 +190,7 @@ func TestLastUsedForUsers(t *testing.T) {
 	tenancyStore := tenancypg.New(database, rbacStore)
 	tokenStore := authpg.New(database, rbacStore)
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}

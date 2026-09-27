@@ -18,7 +18,6 @@ type dbOrganization struct {
 
 	ID         string         `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
 	Name       string         `bun:"name,notnull"`
-	Slug       string         `bun:"slug,notnull"`
 	MaxTenants int            `bun:"max_tenants,notnull"`
 	Settings   map[string]any `bun:"settings,type:jsonb"`
 	CreatedAt  time.Time      `bun:"created_at,notnull,default:now()"`
@@ -40,7 +39,6 @@ func (o dbOrganization) toDomain() org.Organization {
 	return org.Organization{
 		ID:         o.ID,
 		Name:       o.Name,
-		Slug:       o.Slug,
 		MaxTenants: o.MaxTenants,
 		Settings:   o.Settings,
 		CreatedAt:  o.CreatedAt,
@@ -58,8 +56,8 @@ func New(database *bun.DB) *Store {
 	return &Store{db: database}
 }
 
-func (s *Store) CreateOrganization(ctx context.Context, name, slug string) (org.Organization, error) {
-	row := &dbOrganization{Name: name, Slug: slug}
+func (s *Store) CreateOrganization(ctx context.Context, name string) (org.Organization, error) {
+	row := &dbOrganization{Name: name}
 	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 		return org.Organization{}, err
 	}

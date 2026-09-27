@@ -42,7 +42,7 @@ func TestListCredentials_Pagination(t *testing.T) {
 	tenancyStore := tenancypg.New(database, rbacStore)
 	credStore := credentialpg.New(database)
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}

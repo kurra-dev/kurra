@@ -51,7 +51,7 @@ export interface Me {
   // than only ever matching one of the five system role names.
   permissions: string[];
   tenant: { id: string; name: string; slug: string; max_upstreams: number };
-  organization: { id: string; name: string; slug: string };
+  organization: { id: string; name: string };
   // Display-only, resolved from whichever login mechanism provisioned
   // this user (GitHub OAuth, enterprise SSO) — see api.Deps.Profile.
   // Absent (not just "") for a principal with no login on file, e.g. a
@@ -65,7 +65,6 @@ export interface Me {
 export interface Organization {
   id: string;
   name: string;
-  slug: string;
   max_tenants: number;
   settings?: Record<string, unknown>;
   created_at: string;

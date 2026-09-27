@@ -27,7 +27,7 @@ func newOrgAdminRequest(method, orgID string, body any) (*gin.Context, *httptest
 
 func TestGetOrganizationHandler(t *testing.T) {
 	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{
-		"org1": {ID: "org1", Name: "Acme", Slug: "acme"},
+		"org1": {ID: "org1", Name: "Acme"},
 	}}
 	deps := Deps{Org: orgStore}
 
@@ -75,7 +75,7 @@ func TestGetOrganizationHandler(t *testing.T) {
 func TestUpdateOrganizationHandler(t *testing.T) {
 	t.Run("renames on a valid request", func(t *testing.T) {
 		orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{
-			"org1": {ID: "org1", Name: "Acme", Slug: "acme"},
+			"org1": {ID: "org1", Name: "Acme"},
 		}}
 		deps := Deps{Org: orgStore}
 
@@ -91,8 +91,8 @@ func TestUpdateOrganizationHandler(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 			t.Fatalf("unmarshal response: %v", err)
 		}
-		if got.Name != "Acme Corp" || got.Slug != "acme" {
-			t.Fatalf("got %+v, want name updated, slug unchanged", got)
+		if got.Name != "Acme Corp" {
+			t.Fatalf("got %+v, want name updated", got)
 		}
 	})
 

@@ -457,8 +457,6 @@ definitions:
       settings:
         additionalProperties: {}
         type: object
-      slug:
-        type: string
     type: object
   github_com_kurra-dev_kurra_internal_rbac.PermissionInfo:
     properties:
@@ -997,8 +995,6 @@ definitions:
       id:
         type: string
       name:
-        type: string
-      slug:
         type: string
     type: object
   internal_api.meResponse:
@@ -1656,8 +1652,9 @@ paths:
     get:
       description: |-
         Works for any authenticated principal, any role: a bearer token or a
-        session cookie alike. Resolves tenant/organization display name and slug
-        so the web console doesn't need a second call just to render its own nav.
+        session cookie alike. Resolves the tenant's display name/slug and the
+        organization's display name so the web console doesn't need a second
+        call just to render its own nav.
       responses:
         "200":
           description: OK

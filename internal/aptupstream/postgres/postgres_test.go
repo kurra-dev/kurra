@@ -43,7 +43,7 @@ func TestListUpstreams_Pagination(t *testing.T) {
 	tenancyStore := tenancypg.New(database, rbacStore)
 	upstreamStore := aptupstreampg.New(database)
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestGetUpstream_TenantScoped(t *testing.T) {
 	tenancyStore := tenancypg.New(database, rbacStore)
 	upstreamStore := aptupstreampg.New(database)
 
-	org1, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	org1, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -150,7 +150,7 @@ func TestGetUpstream_TenantScoped(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTenant: %v", err)
 	}
-	org2, err := orgStore.CreateOrganization(ctx, "Widget Co", uniqueSlug("org"))
+	org2, err := orgStore.CreateOrganization(ctx, "Widget Co")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -205,7 +205,7 @@ func TestCreateUpstream_SlugScoping(t *testing.T) {
 	tenancyStore := tenancypg.New(database, rbacStore)
 	upstreamStore := aptupstreampg.New(database)
 
-	org1, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	org1, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -213,7 +213,7 @@ func TestCreateUpstream_SlugScoping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTenant: %v", err)
 	}
-	org2, err := orgStore.CreateOrganization(ctx, "Widget Co", uniqueSlug("org"))
+	org2, err := orgStore.CreateOrganization(ctx, "Widget Co")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}

@@ -53,12 +53,11 @@ type signupOrg struct {
 	fakeOrg
 
 	createdName string
-	createdSlug string
 }
 
-func (s *signupOrg) CreateOrganization(ctx context.Context, name, slug string) (org.Organization, error) {
-	s.createdName, s.createdSlug = name, slug
-	return org.Organization{ID: "new-org", Name: name, Slug: slug}, nil
+func (s *signupOrg) CreateOrganization(ctx context.Context, name string) (org.Organization, error) {
+	s.createdName = name
+	return org.Organization{ID: "new-org", Name: name}, nil
 }
 
 // newSignupTestGitHub fakes GitHub's token exchange and /user endpoint
@@ -141,8 +140,8 @@ func TestCallbackHandler_SelfSignupRedirectsToOnboarding(t *testing.T) {
 		t.Fatalf("Location = %q, want the onboarding screen", loc)
 	}
 
-	if orgFake.createdName != "" || orgFake.createdSlug != "" {
-		t.Fatalf("CreateOrganization was called (name=%q slug=%q) — onboarding should defer this until the form is submitted", orgFake.createdName, orgFake.createdSlug)
+	if orgFake.createdName != "" {
+		t.Fatalf("CreateOrganization was called (name=%q) — onboarding should defer this until the form is submitted", orgFake.createdName)
 	}
 	if store.identity != nil {
 		t.Fatalf("CreateIdentity was called — onboarding should defer this until the form is submitted")
@@ -305,8 +304,8 @@ func TestCallbackHandler_DefaultTenantWinsOverAllowSignup(t *testing.T) {
 	if tenancyFake.createdUser.OrganizationID != "org1" {
 		t.Fatalf("user created under organization %q, want the fixed default tenant's org %q", tenancyFake.createdUser.OrganizationID, "org1")
 	}
-	if orgFake.createdName != "" || orgFake.createdSlug != "" {
-		t.Fatalf("CreateOrganization was called (name=%q slug=%q) — DefaultTenantID should have taken precedence over AllowSignup", orgFake.createdName, orgFake.createdSlug)
+	if orgFake.createdName != "" {
+		t.Fatalf("CreateOrganization was called (name=%q) — DefaultTenantID should have taken precedence over AllowSignup", orgFake.createdName)
 	}
 }
 

@@ -107,9 +107,9 @@ type SelectOrganizationToken struct {
 // instant that membership row exists — there's no window where the
 // organization exists but its creator can't yet act on it.
 func (h *Handler) CompleteOnboarding(ctx context.Context, t OnboardingToken, orgName, tenantName string) (userID, tenantID string, err error) {
-	slug := deriveOrgSlug(t.Login)
+	slug := deriveTenantSlug(t.Login)
 
-	organization, err := h.Org.CreateOrganization(ctx, orgName, slug)
+	organization, err := h.Org.CreateOrganization(ctx, orgName)
 	if err != nil {
 		return "", "", fmt.Errorf("create organization: %w", err)
 	}

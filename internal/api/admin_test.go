@@ -61,7 +61,7 @@ type fakeAdminOrgStore struct {
 	organizations map[string]org.Organization
 }
 
-func (f *fakeAdminOrgStore) CreateOrganization(ctx context.Context, name, slug string) (org.Organization, error) {
+func (f *fakeAdminOrgStore) CreateOrganization(ctx context.Context, name string) (org.Organization, error) {
 	return org.Organization{}, nil
 }
 

@@ -779,16 +779,15 @@ func (h *Handler) provisionFromInvite(ctx context.Context, subject, email string
 	return user.ID, invite.TenantID, nil
 }
 
-// deriveOrgSlug builds a slug for a self-signup-created organization
-// (and its paired tenant) from the GitHub login — always suffixed with a
-// short random token, not only on a collision: organizations.slug/
-// tenants.slug are each unique only among live rows (see the
-// org-tenant-soft-delete migration), and neither org.Store nor
-// tenancy.Store translates a unique-violation into a retryable sentinel
-// error today (unlike e.g. internal/upstream's ErrHostnameTaken) — a
-// fixed random suffix keeps a collision astronomically unlikely without
-// adding that plumbing here.
-func deriveOrgSlug(login string) string {
+// deriveTenantSlug builds a slug for a self-signup-created organization's
+// paired tenant from the GitHub login — always suffixed with a short
+// random token, not only on a collision: tenants.slug is unique only
+// among live rows (see the org-tenant-soft-delete migration), and
+// tenancy.Store doesn't translate a unique-violation into a retryable
+// sentinel error today (unlike e.g. internal/upstream's
+// ErrHostnameTaken) — a fixed random suffix keeps a collision
+// astronomically unlikely without adding that plumbing here.
+func deriveTenantSlug(login string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(login) {
 		switch {
@@ -808,7 +807,7 @@ func deriveOrgSlug(login string) string {
 	return slug + "-" + randomSlugSuffix()
 }
 
-// randomSlugSuffix is a short random hex token — see deriveOrgSlug.
+// randomSlugSuffix is a short random hex token — see deriveTenantSlug.
 func randomSlugSuffix() string {
 	buf := make([]byte, 4)
 	if _, err := rand.Read(buf); err != nil {

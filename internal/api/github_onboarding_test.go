@@ -28,10 +28,10 @@ func newOnboardingOrgStore() *onboardingOrgStore {
 	return &onboardingOrgStore{organizations: map[string]org.Organization{}}
 }
 
-func (s *onboardingOrgStore) CreateOrganization(ctx context.Context, name, slug string) (org.Organization, error) {
+func (s *onboardingOrgStore) CreateOrganization(ctx context.Context, name string) (org.Organization, error) {
 	s.nextID++
 	id := "org-" + string(rune('0'+s.nextID))
-	o := org.Organization{ID: id, Name: name, Slug: slug}
+	o := org.Organization{ID: id, Name: name}
 	s.organizations[id] = o
 	return o, nil
 }

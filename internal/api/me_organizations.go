@@ -27,7 +27,7 @@ import (
 // token-provisioned session), in which case the new organization's User
 // simply gets no linked GitHub identity — same as any other
 // admin-created user. A profile-resolution failure still produces a
-// valid, usable token via deriveOrgSlug's own empty-string fallback for
+// valid, usable token via deriveTenantSlug's own empty-string fallback for
 // Login.
 //
 // Session-only in effect, not by an explicit bearer-token rejection

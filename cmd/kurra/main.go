@@ -1138,7 +1138,7 @@ func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Sto
 		return nil
 	}
 
-	organization, err := orgStore.CreateOrganization(ctx, "Default", seededTenantSlug)
+	organization, err := orgStore.CreateOrganization(ctx, "Default")
 	if err != nil {
 		return err
 	}

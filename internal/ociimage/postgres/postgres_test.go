@@ -47,7 +47,7 @@ func TestListTags_Pagination(t *testing.T) {
 	upstreamStore := upstreampg.New(database)
 	tagStore := ociimagepg.New(database)
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}

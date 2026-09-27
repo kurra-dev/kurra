@@ -196,7 +196,7 @@ var _ org.Store = fakeOrg{}
 
 type fakeOrg struct{}
 
-func (fakeOrg) CreateOrganization(ctx context.Context, name, slug string) (org.Organization, error) {
+func (fakeOrg) CreateOrganization(ctx context.Context, name string) (org.Organization, error) {
 	return org.Organization{}, nil
 }
 func (fakeOrg) GetOrganization(ctx context.Context, id string) (org.Organization, error) {

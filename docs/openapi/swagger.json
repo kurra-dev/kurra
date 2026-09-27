@@ -32,7 +32,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Works for any authenticated principal, any role: a bearer token or a\nsession cookie alike. Resolves tenant/organization display name and slug\nso the web console doesn't need a second call just to render its own nav.",
+                "description": "Works for any authenticated principal, any role: a bearer token or a\nsession cookie alike. Resolves the tenant's display name/slug and the\norganization's display name so the web console doesn't need a second\ncall just to render its own nav.",
                 "tags": [
                     "admin"
                 ],
@@ -9036,9 +9036,6 @@
                 "settings": {
                     "type": "object",
                     "additionalProperties": {}
-                },
-                "slug": {
-                    "type": "string"
                 }
             }
         },
@@ -9705,9 +9702,6 @@
                     "type": "integer"
                 },
                 "name": {
-                    "type": "string"
-                },
-                "slug": {
                     "type": "string"
                 }
             }

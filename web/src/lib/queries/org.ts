@@ -25,7 +25,7 @@ export function useMyOrganizations() {
   });
 }
 
-// The organization's own record (name/slug/max_tenants) — distinct from
+// The organization's own record (name/max_tenants) — distinct from
 // useOrgSettings below.
 export function useOrganization(orgID: string) {
   return useQuery({

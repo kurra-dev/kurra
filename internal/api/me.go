@@ -8,9 +8,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// meTenant/meOrganization are the trimmed name/slug views meHandler
-// returns — never the full tenancy.Tenant/org.Organization (which
-// includes Settings, a freeform map not every caller of /me should see).
+// meTenant/meOrganization are the trimmed views meHandler returns —
+// never the full tenancy.Tenant/org.Organization (which includes
+// Settings, a freeform map not every caller of /me should see).
 type meTenant struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
@@ -21,7 +21,6 @@ type meTenant struct {
 type meOrganization struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	Slug string `json:"slug"`
 }
 
 type meResponse struct {
@@ -62,8 +61,9 @@ type meResponse struct {
 //
 // @Summary		Get the caller's own identity
 // @Description	Works for any authenticated principal, any role: a bearer token or a
-// @Description	session cookie alike. Resolves tenant/organization display name and slug
-// @Description	so the web console doesn't need a second call just to render its own nav.
+// @Description	session cookie alike. Resolves the tenant's display name/slug and the
+// @Description	organization's display name so the web console doesn't need a second
+// @Description	call just to render its own nav.
 // @Tags			admin
 // @Security		BearerAuth
 // @Success		200	{object}	meResponse
@@ -112,7 +112,6 @@ func meHandler(deps Deps) gin.HandlerFunc {
 			Organization: meOrganization{
 				ID:   organization.ID,
 				Name: organization.Name,
-				Slug: organization.Slug,
 			},
 			Login:     profile.Login,
 			Name:      profile.Name,

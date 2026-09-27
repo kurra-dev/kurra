@@ -1,10 +1,10 @@
-// Mirrors internal/githubauth.deriveOrgSlug exactly — same collision
-// posture: organizations.slug/tenants.slug are each unique only among
-// live rows, and neither store translates a unique-violation into a
-// retryable sentinel error, so a random suffix (always, not just on
-// collision) keeps that astronomically unlikely without adding that
-// plumbing here. Used by CreateTenant.dc.html's name-only form, which
-// deliberately doesn't ask the operator for a slug at all.
+// Mirrors internal/githubauth.deriveTenantSlug exactly — same collision
+// posture: tenants.slug is unique only among live rows, and
+// tenancy.Store doesn't translate a unique-violation into a retryable
+// sentinel error, so a random suffix (always, not just on collision)
+// keeps that astronomically unlikely without adding that plumbing here.
+// Used by CreateTenant.dc.html's name-only form, which deliberately
+// doesn't ask the operator for a slug at all.
 export function deriveSlug(name: string): string {
   let slug = name
     .toLowerCase()

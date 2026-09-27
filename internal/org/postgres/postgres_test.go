@@ -4,18 +4,15 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strconv"
 	"testing"
-	"time"
 
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 )
 
-// TestOrganizationCRUD exercises org.Store's full lifecycle — update,
-// soft-delete, and the slug-reuse this plan's partial unique index
-// exists for — against a real PostgreSQL database. Skipped unless
+// TestOrganizationCRUD exercises org.Store's full lifecycle — update and
+// soft-delete — against a real PostgreSQL database. Skipped unless
 // KURRA_TEST_DATABASE_URL is set, same convention as
 // internal/db/integration_test.go.
 func TestOrganizationCRUD(t *testing.T) {
@@ -35,9 +32,8 @@ func TestOrganizationCRUD(t *testing.T) {
 	}
 
 	store := orgpg.New(database)
-	slug := uniqueSlug()
 
-	created, err := store.CreateOrganization(ctx, "Acme", slug)
+	created, err := store.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -46,8 +42,8 @@ func TestOrganizationCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdateOrganization: %v", err)
 	}
-	if renamed.Name != "Acme Corp" || renamed.Slug != slug {
-		t.Fatalf("UpdateOrganization: got %+v, want name %q, slug unchanged (%q)", renamed, "Acme Corp", slug)
+	if renamed.Name != "Acme Corp" {
+		t.Fatalf("UpdateOrganization: got %+v, want name %q", renamed, "Acme Corp")
 	}
 
 	if err := store.DeleteOrganization(ctx, created.ID); err != nil {
@@ -67,18 +63,4 @@ func TestOrganizationCRUD(t *testing.T) {
 	if _, err := store.UpdateOrganization(ctx, created.ID, "New Name"); !errors.Is(err, org.ErrNotFound) {
 		t.Fatalf("UpdateOrganization (deleted): got %v, want org.ErrNotFound", err)
 	}
-
-	// The freed slug is reusable — the partial unique index this
-	// migration adds only applies to live rows.
-	reborn, err := store.CreateOrganization(ctx, "Acme II", slug)
-	if err != nil {
-		t.Fatalf("CreateOrganization (slug reuse after delete): %v", err)
-	}
-	if reborn.Slug != slug {
-		t.Fatalf("CreateOrganization (slug reuse): got slug %q, want %q", reborn.Slug, slug)
-	}
-}
-
-func uniqueSlug() string {
-	return "acme-org-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }

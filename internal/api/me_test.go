@@ -20,7 +20,7 @@ func TestMeHandler(t *testing.T) {
 		"t1": {ID: "t1", OrganizationID: "org1", Name: "Production", Slug: "production"},
 	}}
 	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{
-		"org1": {ID: "org1", Name: "Acme Corp", Slug: "acme"},
+		"org1": {ID: "org1", Name: "Acme Corp"},
 	}}
 	deps := Deps{Tenancy: tenancyStore, Org: orgStore}
 
@@ -46,8 +46,8 @@ func TestMeHandler(t *testing.T) {
 	if got.Tenant.Name != "Production" || got.Tenant.Slug != "production" {
 		t.Fatalf("got tenant %+v, want name=Production slug=production", got.Tenant)
 	}
-	if got.Organization.Name != "Acme Corp" || got.Organization.Slug != "acme" {
-		t.Fatalf("got organization %+v, want name=Acme Corp slug=acme", got.Organization)
+	if got.Organization.Name != "Acme Corp" {
+		t.Fatalf("got organization %+v, want name=Acme Corp", got.Organization)
 	}
 	if got.Login != "" || got.Name != "" || got.AvatarURL != "" {
 		t.Fatalf("expected no profile fields with deps.Profile unset, got %+v", got)
@@ -66,7 +66,7 @@ func TestMeHandler_IncludesResolvedPermissions(t *testing.T) {
 		"t1": {ID: "t1", OrganizationID: "org1", Name: "Production", Slug: "production"},
 	}}
 	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{
-		"org1": {ID: "org1", Name: "Acme Corp", Slug: "acme"},
+		"org1": {ID: "org1", Name: "Acme Corp"},
 	}}
 	deps := Deps{Tenancy: tenancyStore, Org: orgStore}
 
@@ -108,7 +108,7 @@ func TestMeHandler_ResolvesProfile(t *testing.T) {
 		"t1": {ID: "t1", OrganizationID: "org1", Name: "Production", Slug: "production"},
 	}}
 	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{
-		"org1": {ID: "org1", Name: "Acme Corp", Slug: "acme"},
+		"org1": {ID: "org1", Name: "Acme Corp"},
 	}}
 	deps := Deps{
 		Tenancy: tenancyStore,
@@ -145,7 +145,7 @@ func TestMeHandler_ProfileResolutionFailureIsNonFatal(t *testing.T) {
 		"t1": {ID: "t1", OrganizationID: "org1", Name: "Production", Slug: "production"},
 	}}
 	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{
-		"org1": {ID: "org1", Name: "Acme Corp", Slug: "acme"},
+		"org1": {ID: "org1", Name: "Acme Corp"},
 	}}
 	deps := Deps{
 		Tenancy: tenancyStore,

@@ -136,7 +136,7 @@ describe("Tenants", () => {
     fireEvent.click(screen.getByRole("button", { name: "+ New tenant" }));
     // No Slug field at all — CreateTenant.dc.html is deliberately
     // name-only, matching deriveSlug's real backend counterpart
-    // (deriveOrgSlug), used the same way for self-signup.
+    // (deriveTenantSlug), used the same way for self-signup.
     expect(screen.queryByLabelText(/^Slug/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/^Tenant name/), {
       target: { value: "Data Team" },

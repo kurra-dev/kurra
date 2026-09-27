@@ -98,7 +98,7 @@ func TestCountsSource_Counts(t *testing.T) {
 		t.Fatalf("Counts (before): %v", err)
 	}
 
-	organization, err := orgStore.CreateOrganization(t.Context(), "Telemetry Counts Test", uniqueSlug(t))
+	organization, err := orgStore.CreateOrganization(t.Context(), "Telemetry Counts Test")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}

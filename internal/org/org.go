@@ -21,7 +21,6 @@ var ErrNotFound = errors.New("org: not found")
 type Organization struct {
 	ID         string         `json:"id"`
 	Name       string         `json:"name"`
-	Slug       string         `json:"slug"`
 	MaxTenants int            `json:"max_tenants"`
 	Settings   map[string]any `json:"settings,omitempty"`
 	CreatedAt  time.Time      `json:"created_at"`
@@ -32,13 +31,11 @@ type Organization struct {
 // organization looks exactly like one that never existed, per
 // contributing/api.md's "404 never leaks existence" rule.
 type Store interface {
-	CreateOrganization(ctx context.Context, name, slug string) (Organization, error)
+	CreateOrganization(ctx context.Context, name string) (Organization, error)
 	GetOrganization(ctx context.Context, id string) (Organization, error)
 	SetSettings(ctx context.Context, id string, settings map[string]any) error
 
-	// UpdateOrganization renames id. Slug is immutable post-creation —
-	// it's used as an identifier elsewhere and a silent rename would
-	// break those references.
+	// UpdateOrganization renames id.
 	UpdateOrganization(ctx context.Context, id, name string) (Organization, error)
 	// DeleteOrganization soft-deletes id and, in the same transaction,
 	// every tenant currently under it — the non-destructive equivalent

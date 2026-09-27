@@ -45,7 +45,7 @@ func TestTenantCRUD(t *testing.T) {
 	orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestDeleteOrganization_CascadesToTenants(t *testing.T) {
 	orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -125,11 +125,11 @@ func TestListOrganizationsForUser(t *testing.T) {
 	orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()
 
-	orgA, err := orgStore.CreateOrganization(ctx, "Org A", uniqueSlug("org-a"))
+	orgA, err := orgStore.CreateOrganization(ctx, "Org A")
 	if err != nil {
 		t.Fatalf("CreateOrganization A: %v", err)
 	}
-	orgB, err := orgStore.CreateOrganization(ctx, "Org B", uniqueSlug("org-b"))
+	orgB, err := orgStore.CreateOrganization(ctx, "Org B")
 	if err != nil {
 		t.Fatalf("CreateOrganization B: %v", err)
 	}
@@ -179,7 +179,7 @@ func TestGetUserByEmail(t *testing.T) {
 	orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -214,11 +214,11 @@ func TestListOrgMembers(t *testing.T) {
 	ctx := context.Background()
 	const email = "person@example.com"
 
-	orgA, err := orgStore.CreateOrganization(ctx, "Org A", uniqueSlug("org-a"))
+	orgA, err := orgStore.CreateOrganization(ctx, "Org A")
 	if err != nil {
 		t.Fatalf("CreateOrganization A: %v", err)
 	}
-	orgB, err := orgStore.CreateOrganization(ctx, "Org B", uniqueSlug("org-b"))
+	orgB, err := orgStore.CreateOrganization(ctx, "Org B")
 	if err != nil {
 		t.Fatalf("CreateOrganization B: %v", err)
 	}
@@ -315,11 +315,11 @@ func TestListTenantsForOrg(t *testing.T) {
 	orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()
 
-	orgA, err := orgStore.CreateOrganization(ctx, "Org A", uniqueSlug("org-a"))
+	orgA, err := orgStore.CreateOrganization(ctx, "Org A")
 	if err != nil {
 		t.Fatalf("CreateOrganization A: %v", err)
 	}
-	orgB, err := orgStore.CreateOrganization(ctx, "Org B", uniqueSlug("org-b"))
+	orgB, err := orgStore.CreateOrganization(ctx, "Org B")
 	if err != nil {
 		t.Fatalf("CreateOrganization B: %v", err)
 	}
@@ -362,7 +362,7 @@ func TestListUsers_Pagination(t *testing.T) {
 	orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -444,7 +444,7 @@ func TestCreateInvite_DuplicatePending(t *testing.T) {
 	orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -478,7 +478,7 @@ func TestInvite_ListFindRevoke(t *testing.T) {
 	orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -538,7 +538,7 @@ func TestFindPendingInviteByLogin_Expired(t *testing.T) {
 	orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}

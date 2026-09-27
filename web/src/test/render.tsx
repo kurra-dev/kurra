@@ -30,7 +30,7 @@ export const mockMe: Me = {
     slug: "production",
     max_upstreams: 10,
   },
-  organization: { id: "org1", name: "Acme Corp", slug: "acme" },
+  organization: { id: "org1", name: "Acme Corp" },
 };
 
 // renderWithProviders wraps a screen with the same providers

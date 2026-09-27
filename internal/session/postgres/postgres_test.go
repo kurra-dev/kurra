@@ -43,7 +43,7 @@ func TestVerify_TenantSoftDeleted(t *testing.T) {
 	tenancyStore := tenancypg.New(database, rbacStore)
 	sessionStore := sessionpg.New(database)
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestLastSeenForUsers(t *testing.T) {
 	tenancyStore := tenancypg.New(database, rbacStore)
 	sessionStore := sessionpg.New(database)
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug("org"))
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}

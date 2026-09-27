@@ -64,7 +64,7 @@ func TestPlatformIntegration(t *testing.T) {
 	bucketStore := bucketpg.New(database)
 	sessionStore := sessionpg.New(database)
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug())
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -724,7 +724,7 @@ func TestRBACSystemRoles_AssignableThroughStore(t *testing.T) {
 	tenancyStore := tenancypg.New(database, rbacStore)
 	tokenStore := authpg.New(database, rbacStore)
 
-	organization, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug())
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
@@ -915,7 +915,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 	tenancyStore := tenancypg.New(database, rbacStore)
 	authStore := authpg.New(database, rbacStore)
 
-	org, err := orgStore.CreateOrganization(ctx, "Acme", uniqueSlug())
+	org, err := orgStore.CreateOrganization(ctx, "Acme")
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
