@@ -59,14 +59,9 @@ export function Account() {
   return (
     <div>
       <PageHeader
-        title="Account"
-        subtitle="Reached from the avatar, not the sidebar: this page is yours regardless of role."
+        title="Your Account"
+        subtitle="Manage your access tokens and authenticated sessions below."
       />
-
-      <Badge className="mb-6">
-        Available to every role: no elevated permission needed for anything below
-      </Badge>
-
       <Card className="mb-6">
         <div className="flex items-center gap-4">
           <Avatar className="h-12 w-12 text-base">
@@ -79,7 +74,7 @@ export function Account() {
               <Badge variant="outline">{me.role}</Badge>
             </div>
             <div className="text-xs text-text-muted">
-              {me.organization.name} / {me.tenant.name}
+              id: {me.user_id}
             </div>
           </div>
         </div>
@@ -94,6 +89,7 @@ export function Account() {
 }
 
 function MyTokensCard() {
+  const { me } = useAuth();
   const tokens = useMyTokens();
   const revokeToken = useRevokeMyToken();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -103,11 +99,11 @@ function MyTokensCard() {
     <Card>
       <div className="mb-4 flex items-start justify-between gap-4">
         <div>
-          <CardTitle>Your tokens</CardTitle>
+          <CardTitle>Your Tokens</CardTitle>
           <CardDescription>
-            Personal API tokens, scoped to your own identity, separate
-            from the tenant-wide tokens under Access. Every role can
-            create one; it never needs an admin to act on your behalf.
+            Personal API tokens scoped to your identity. Lists every token
+            across the {me.organization.name} organization where your
+            account has access.
           </CardDescription>
         </div>
         <Dialog
@@ -118,7 +114,7 @@ function MyTokensCard() {
           }}
         >
           <DialogTrigger asChild>
-            <Button>+ Create token</Button>
+            <Button>+ Create Token</Button>
           </DialogTrigger>
           {minted ? (
             <MintedMyTokenDialog
@@ -145,6 +141,7 @@ function MyTokensCard() {
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
+              <TableHead>Tenant</TableHead>
               <TableHead>Role</TableHead>
               <TableHead>Created</TableHead>
               <TableHead>Last used</TableHead>
@@ -157,6 +154,9 @@ function MyTokensCard() {
             {tokens.data.map((tok) => (
               <TableRow key={tok.id}>
                 <TableCell className="font-semibold">{tok.name}</TableCell>
+                <TableCell className="text-text-muted">
+                  {tok.tenant_name}
+                </TableCell>
                 <TableCell>
                   <Badge>{tok.role}</Badge>
                 </TableCell>
@@ -233,7 +233,7 @@ function CreateMyTokenDialog({
   return (
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>Create token</DialogTitle>
+        <DialogTitle>Create Token</DialogTitle>
         <DialogDescription>
           The secret is shown exactly once, right after this. No role to
           pick: a personal token always gets your own current
@@ -277,7 +277,7 @@ function MintedMyTokenDialog({
   return (
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>Token created</DialogTitle>
+        <DialogTitle>Token Created</DialogTitle>
       </DialogHeader>
       <div className="space-y-1 text-sm">
         <div className="flex items-center justify-between">
@@ -332,7 +332,7 @@ function MySessionsCard() {
     <Card>
       <div className="mb-4 flex items-start justify-between gap-4">
         <div>
-          <CardTitle>Active sessions</CardTitle>
+          <CardTitle>Active Sessions</CardTitle>
           <CardDescription>
             Everywhere you&apos;re currently signed in. Logging out other
             sessions needs no elevated permission: it only ever affects
@@ -341,7 +341,7 @@ function MySessionsCard() {
         </div>
         {hasOtherSessions && (
           <ConfirmDeleteDialog
-            trigger={<Button variant="outline">Log out other sessions</Button>}
+            trigger={<Button variant="destructive">Log out other sessions</Button>}
             title="Log out other sessions"
             description="This immediately signs you out everywhere except this browser."
             confirmLabel="Log out other sessions"
@@ -363,47 +363,60 @@ function MySessionsCard() {
 
       {sessions.data && (
         <div className="divide-y divide-border">
-          {data.map((s) => (
-            <div
-              key={s.id}
-              className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
-            >
-              <div>
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  {describeUserAgent(s.user_agent)}
-                  {s.is_current && (
-                    <Badge className="bg-success-soft text-success">
-                      This session
-                    </Badge>
-                  )}
-                </div>
-                <div className="text-xs text-text-muted">
-                  {s.is_current ? "Active now" : <>Last active <LocalDateTime iso={s.last_seen_at} /></>}
-                  {" · "}
-                  Signed in <LocalDateTime iso={s.created_at} />
-                  {s.ip && <> · {s.ip}</>}
-                </div>
-              </div>
-              {!s.is_current && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    revokeSession.mutate(s.id, {
-                      onSuccess: () => toast.success("Logged out"),
-                      onError: (err) =>
-                        toast.error(
-                          `Couldn't log out: ${(err as Error).message}`,
-                        ),
-                    })
-                  }
-                  disabled={revokeSession.isPending}
-                >
-                  Log out
-                </Button>
-              )}
-            </div>
-          ))}
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Device / User Agent</TableHead>
+                <TableHead>IP Address</TableHead>
+                <TableHead>Created</TableHead>
+                <TableHead>Last Used</TableHead>
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.map((s) => (
+                <TableRow key={s.id}>
+                  <TableCell className="flex items-center gap-2 text-sm font-medium">
+                    {describeUserAgent(s.user_agent)}
+                    {s.is_current && (
+                      <Badge className="bg-success-soft text-success">
+                        This session
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-text-muted">
+                    {s.ip}
+                  </TableCell>
+                  <TableCell className="text-text-muted">
+                    <LocalDateTime iso={s.created_at} />
+                  </TableCell>
+                  <TableCell className="text-text-muted">
+                    {s.is_current ? "Active now" : <>Last active <LocalDateTime iso={s.last_seen_at} /></>}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        revokeSession.mutate(s.id, {
+                          onSuccess: () => toast.success("Logged out"),
+                          onError: (err) =>
+                            toast.error(
+                              `Couldn't log out: ${(err as Error).message}`,
+                            ),
+                        })
+                      }
+                      disabled={revokeSession.isPending || s.is_current}
+                    >
+                      Log out
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
       )}
     </Card>

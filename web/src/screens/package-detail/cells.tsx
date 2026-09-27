@@ -88,7 +88,7 @@ export function VulnerabilitiesCard({ vulnerabilities: v }: { vulnerabilities: V
         </div>
       ))}
       <p className="text-xs text-text-muted">
-        Checked <LocalDateTime iso={v.checked_at} />.
+        Last Updated <LocalDateTime iso={v.checked_at} />.
       </p>
     </div>
   );

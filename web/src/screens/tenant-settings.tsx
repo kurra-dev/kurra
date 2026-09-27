@@ -277,12 +277,12 @@ export function TenantSettings({ tenantID }: { tenantID: string }) {
       </Card>
 
       <Card className="border-danger/40">
-        <CardTitle>Danger zone</CardTitle>
+        <CardTitle>Danger Zone</CardTitle>
         <CardDescription className="mb-3">
           Permanently deletes the tenant and everything scoped under it.
         </CardDescription>
         <TypeToConfirmDialog
-          trigger={<Button variant="destructive">Delete tenant</Button>}
+          trigger={<Button variant="destructive">Delete Tenant</Button>}
           title={`Delete ${tenant.name}?`}
           description={
             isOwn

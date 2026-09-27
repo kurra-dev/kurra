@@ -110,7 +110,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
         aria-hidden="true"
         // flex + items-center: a plain block <div> doesn't vertically
         // center a short line of text inside a much taller content box
-        // (min-h-11) the way a real <input> does natively — its text just
+        // (min-h-10) the way a real <input> does natively — its text just
         // sits at the top, with all the box's extra height left below it.
         // flex is what makes this line sit centered like the real input's
         // does.

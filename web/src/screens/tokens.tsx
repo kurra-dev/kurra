@@ -94,7 +94,7 @@ export function Tokens() {
               }}
             >
               <DialogTrigger asChild>
-                <Button>+ Create token</Button>
+                <Button>+ Create Token</Button>
               </DialogTrigger>
               {minted ? (
                 <MintedTokenDialog

@@ -28,10 +28,21 @@ const buttonVariants = cva(
         // signal "this is a link" the way it used to.
         link: "text-accent underline underline-offset-4 hover:text-accent-hover",
       },
+      // Shared height scale across every form control (Input,
+      // SelectTrigger included — see their cva definitions) so a sm/
+      // default/lg field always lines up with a sm/default/lg button:
+      // 32px / 40px / 44px. This is deliberately denser than the
+      // the functional design §4 44px hit-target baseline — kurra's admin
+      // console is desktop/mouse-first, not touch, so WCAG 2.2 AA's
+      // actual 24px minimum is what governs here. Padding per tier stays
+      // small enough that it, plus the line-height and border, never
+      // exceeds the tier's min-height — otherwise the box would grow
+      // past it and break that parity.
       size: {
-        default: "min-h-11 px-4 py-2", // 44px minimum hit target — see the functional design §4
-        sm: "min-h-9 rounded-[var(--radius)] px-3 text-xs",
-        icon: "h-9 w-9",
+        default: "min-h-10 px-4 py-2",
+        sm: "min-h-8 rounded-[var(--radius)] px-3 text-xs",
+        lg: "min-h-11 px-6 py-2.5",
+        icon: "h-8 w-8",
       },
     },
     defaultVariants: {

@@ -28,7 +28,7 @@ export function SeveritySelect({
 
   return (
     <Select value={value} onValueChange={(v) => onValueChange(v as SeverityLevel)} disabled={disabled}>
-      <SelectTrigger id={id} className="h-8 min-h-0 w-32 text-xs">
+      <SelectTrigger id={id} size="sm" className="w-32">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

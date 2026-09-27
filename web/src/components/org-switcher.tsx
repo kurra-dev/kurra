@@ -197,7 +197,7 @@ export function OrgSwitcher() {
         >
           {createOrgToken.isPending
             ? "Starting…"
-            : "+ Create organization"}
+            : "+ Create Organization"}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

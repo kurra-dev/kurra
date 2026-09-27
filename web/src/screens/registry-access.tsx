@@ -68,7 +68,7 @@ export function RegistryAccess() {
           description="Per-upstream access control applies to Docker/Helm mirrors. Add one from Upstreams first."
           action={
             <Button asChild className="mt-1.5">
-              <Link to="/registry/upstreams/new">+ Add upstream</Link>
+              <Link to="/registry/upstreams/new">+ Add Upstream</Link>
             </Button>
           }
         />

@@ -17,8 +17,7 @@ const alertVariants = cva(
   },
 );
 
-// role="alert" for a validation/error message — see the functional design
-// §4.1's "Add upstream form" accessibility row.
+// role="alert" for a validation/error message
 const Alert = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement> & VariantProps<typeof alertVariants>

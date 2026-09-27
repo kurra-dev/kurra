@@ -1,5 +1,6 @@
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
+import { cva, type VariantProps } from "class-variance-authority";
 import { Check, ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -8,16 +9,34 @@ const Select = SelectPrimitive.Root;
 const SelectGroup = SelectPrimitive.Group;
 const SelectValue = SelectPrimitive.Value;
 
+// Same three-tier height scale as buttonVariants/inputVariants (see
+// button.tsx/input.tsx) — sm/default/lg map to the same 32px/40px/44px
+// so a SelectTrigger next to a Button or Input of the same size never
+// mismatches.
+const selectTriggerVariants = cva(
+  "flex w-full items-center justify-between gap-2 rounded-[var(--radius)] border border-border-strong bg-surface text-text shadow-sm data-[placeholder]:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50",
+  {
+    variants: {
+      size: {
+        default: "min-h-10 px-3 py-2 text-sm",
+        sm: "min-h-8 px-3 text-xs",
+        lg: "min-h-11 px-4 py-2.5 text-sm",
+      },
+    },
+    defaultVariants: {
+      size: "default",
+    },
+  },
+);
+
 const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
->(({ className, children, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> &
+    VariantProps<typeof selectTriggerVariants>
+>(({ className, children, size, ...props }, ref) => (
   <SelectPrimitive.Trigger
     ref={ref}
-    className={cn(
-      "flex min-h-11 w-full items-center justify-between gap-2 rounded-[var(--radius)] border border-border-strong bg-surface px-3 py-2 text-sm text-text shadow-sm data-[placeholder]:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50",
-      className,
-    )}
+    className={cn(selectTriggerVariants({ size }), className)}
     {...props}
   >
     {children}

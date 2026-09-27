@@ -14,11 +14,11 @@ export function OrganizationLayout() {
     <div>
       <PageHeader
         title="Organization"
-        subtitle="Org-wide identity, tenants, and how close you are to plan limits."
+        subtitle="Organization wide identity, tenants, and how close you are to plan limits."
       />
       <PageTabs
         tabs={[
-          { to: "/organization/settings", label: "Org settings" },
+          { to: "/organization/settings", label: "Settings" },
           { to: "/organization/tenants", label: "Tenants" },
           { to: "/organization/usage", label: "Usage & entitlements" },
         ]}

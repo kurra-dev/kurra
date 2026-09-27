@@ -117,6 +117,7 @@ export function OrgMemberPicker({
                 >
                   <SelectTrigger
                     aria-label={`Role for ${m.email}`}
+                    size="sm"
                     className="w-36"
                   >
                     <SelectValue placeholder="Role" />

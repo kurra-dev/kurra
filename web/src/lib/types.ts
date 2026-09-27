@@ -155,6 +155,15 @@ export interface Token {
   created_by?: string;
 }
 
+// api.myTokenResponse — auth.Token plus the tenant name it belongs to,
+// resolved server-side (internal/api's listMyTokensHandler) so the
+// Account screen never needs a client-side join, or any fallback to a
+// raw tenant_id, to label a token minted under a sibling tenant of the
+// caller's own organization.
+export interface MyToken extends Token {
+  tenant_name: string;
+}
+
 // meSessionResponse (internal/api/me_self_service.go) — one browser
 // session for the Account screen's "Active sessions" card. user_agent/ip
 // are the raw values the session was created with — no server-side

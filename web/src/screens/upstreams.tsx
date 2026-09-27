@@ -83,7 +83,7 @@ export function Upstreams() {
         }
         action={
           <Button asChild>
-            <Link to="/registry/upstreams/new">+ Add upstream</Link>
+            <Link to="/registry/upstreams/new">+ Add Upstream</Link>
           </Button>
         }
       />
@@ -96,7 +96,7 @@ export function Upstreams() {
           description="Nothing is mirrored until a Docker or Helm upstream is added: every other ecosystem (npm, PyPI, and 5 more) is configured from Credentials instead, since it already has one fixed public registry."
           action={
             <Button asChild className="mt-1.5">
-              <Link to="/registry/upstreams/new">+ Add upstream</Link>
+              <Link to="/registry/upstreams/new">+ Add Upstream</Link>
             </Button>
           }
         />
@@ -215,15 +215,15 @@ function AptUpstreamsSection({
     <div className="mt-8">
       <PageHeader
         level="panel"
-        title="APT upstreams"
+        title="APT Upstreams"
         subtitle={
           upstreams.data
-            ? `${upstreams.data.length} configured`
-            : "Debian/Ubuntu-style apt repositories this tenant mirrors"
+            ? `${upstreams.data.length} Debian/Ubuntu-style APT repositor${upstreams.data.length === 1 ? "y" : "ies"} mirrored`
+            : "Debian/Ubuntu-style APT repositories this tenant mirrors"
         }
         action={
           <Button asChild variant="outline">
-            <Link to="/registry/upstreams/new-apt">+ Add APT upstream</Link>
+            <Link to="/registry/upstreams/new-apt">+ Add APT Upstream</Link>
           </Button>
         }
       />
@@ -236,7 +236,7 @@ function AptUpstreamsSection({
           description="Add one to mirror a Debian/Ubuntu-style repository: Debian and Ubuntu's own archives, or a private one."
           action={
             <Button asChild variant="outline" className="mt-1.5">
-              <Link to="/registry/upstreams/new-apt">+ Add APT upstream</Link>
+              <Link to="/registry/upstreams/new-apt">+ Add APT Upstream</Link>
             </Button>
           }
         />

@@ -32,6 +32,7 @@ import type {
   ListArtifactsMeta,
   Me,
   MySession,
+  MyToken,
   NotAvailable,
   OCIImageHistoryEntry,
   OCIImageTag,
@@ -950,8 +951,12 @@ export const api = {
   // role and attribution, so there's nothing for the client to even try
   // to override.
   myAccount: {
+    // Aggregates across every tenant of the caller's own organization
+    // where their identity has an account (internal/api's
+    // listMyTokensHandler) — each row already carries its own
+    // tenant_name, resolved server-side.
     tokens: () =>
-      request<{ data: Token[] }>("GET", "/api/v1/me/tokens").then(unwrap),
+      request<{ data: MyToken[] }>("GET", "/api/v1/me/tokens").then(unwrap),
     createToken: (name: string) =>
       request<Token>("POST", "/api/v1/me/tokens", { name }),
     revokeToken: (tokenID: string) =>

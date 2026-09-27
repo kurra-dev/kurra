@@ -137,9 +137,8 @@ export function PackageBrowser({
         >
           {packages.isLoading
             ? "Searching…"
-            : `${results.length} ${results.length === 1 ? "result" : "results"}${
-                query.trim() ? ` for "${query.trim()}"` : ""
-              }`}
+            : `${results.length} ${results.length === 1 ? "result" : "results"}${query.trim() ? ` for "${query.trim()}"` : ""
+            }`}
         </p>
 
         <div className="flex-1 overflow-y-auto">
@@ -320,6 +319,7 @@ function UnselectedPane({
       <div>
         <p className="text-center text-sm text-text-muted">
           Search for a package above, or browse by ecosystem below.
+          If you are a member of multiple tenants, make sure you are searching within the appropriate tenant for your query.
         </p>
         {pills}
       </div>
@@ -421,16 +421,16 @@ function ChecklistRow({
   title: string;
   description: string;
   cta:
-    | {
-        to: "/organization/tenants/$tenantId";
-        params: { tenantId: string };
-        label: string;
-      }
-    | {
-        to: "/registry/credentials" | "/access/users";
-        params?: undefined;
-        label: string;
-      };
+  | {
+    to: "/organization/tenants/$tenantId";
+    params: { tenantId: string };
+    label: string;
+  }
+  | {
+    to: "/registry/credentials" | "/access/users";
+    params?: undefined;
+    label: string;
+  };
 }) {
   return (
     <div className="flex items-center gap-3.5 px-4 py-3">

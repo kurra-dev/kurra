@@ -10,6 +10,12 @@ import { api } from "../api";
 export const myTokensKey = ["me", "tokens"] as const;
 export const mySessionsKey = ["me", "sessions"] as const;
 
+// useMyTokens returns tokens across every tenant of the caller's own
+// organization where their identity has an account (see
+// listMyTokensHandler's doc), plus the tenants list needed to label
+// each one — a person's account can genuinely span more than one
+// tenant in the same org, and this avoids making them switch tenants
+// repeatedly just to find a given token.
 export function useMyTokens() {
   return useQuery({
     queryKey: myTokensKey,

@@ -1,14 +1,10 @@
-import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-
 import { useAuth } from "@/lib/auth";
 import { useTenantUsers, useSetUserRole } from "@/lib/queries/users";
 import { useEntitlements } from "@/lib/queries/org";
 import { useRoles } from "@/lib/queries/roles";
 import { ROLES, ROLE_LABELS } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
-import { EnterprisePanel } from "@/components/enterprise-panel";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -49,7 +45,7 @@ export function RBAC() {
     <div>
       <PageHeader
         level="panel"
-        title="RBAC: tenant roles"
+        title="Member Permissions"
         subtitle="Assign what each user in this tenant can do."
       />
 
@@ -132,51 +128,6 @@ export function RBAC() {
           ))}
         </div>
       </div>
-
-      <div className="mt-6">
-        <EnterprisePanel
-          title="Custom roles"
-          description="Build this tenant's own bundle of fine-grained permissions when the five system roles above don't fit."
-          unlocked={entitlements.data?.custom_roles}
-          loading={entitlements.isLoading}
-          upsell="Upgrade to create, edit, and delete this tenant's own roles from the full permission catalog."
-        >
-          <CustomRolesSummary
-            loading={roles.isLoading}
-            customCount={customRoleNames.length}
-          />
-        </EnterprisePanel>
-      </div>
-    </div>
-  );
-}
-
-// Reached from here via the drill-in "Manage roles" link, same pattern
-// as Upstreams → Add Upstream — the full CRUD list/form live at
-// /rbac/roles, not inline on this screen (34 permission checkboxes don't
-// fit a summary card). Takes the already-fetched roles data as props
-// rather than querying again — RBAC() above needs the same data anyway,
-// to seed the per-user Select with this tenant's custom role names.
-function CustomRolesSummary({
-  loading,
-  customCount,
-}: {
-  loading: boolean;
-  customCount: number;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      {loading ? (
-        <Skeleton className="h-5 w-40" />
-      ) : (
-        <p className="text-sm text-text-muted">
-          <b className="text-text">{customCount}</b> custom role
-          {customCount === 1 ? "" : "s"} defined for this tenant.
-        </p>
-      )}
-      <Button asChild size="sm">
-        <Link to="/access/rbac/roles">Manage custom roles</Link>
-      </Button>
     </div>
   );
 }

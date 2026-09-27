@@ -45,13 +45,90 @@ export function CustomRoles() {
     <div>
       <PageHeader
         level="panel"
+        title="System roles"
+        subtitle="Default system roles shipped with Kurra"
+      />
+
+      <EnterprisePanel
+        title="Default system roles"
+        description="System roles are read-only here; only your own can be edited or deleted."
+        unlocked={licensed}
+        loading={entitlements.isLoading}
+        upsell="Upgrade to create, edit, and delete this tenant's own roles from the full permission catalog. The five system roles stay available on every tier."
+        preview={
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-sm font-semibold">Release Manager</div>
+              <code className="font-mono text-[11px] text-text-muted">
+                artifacts:read, oci_images:read, governance:write
+              </code>
+            </div>
+            <div className="flex gap-3 text-sm">
+              <span>Edit</span>
+              <span>Delete</span>
+            </div>
+          </div>
+        }
+      >
+        {roles.isLoading && <Skeleton className="h-40 w-full" />}
+
+        {roles.data && (
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Permissions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[...systemRoles].map((role) => (
+                  <TableRow key={role.id}>
+                    <TableCell>
+                      <span className="font-semibold">{role.name}</span>
+                      {role.is_system && (
+                        <Badge variant="outline" className="ml-2">
+                          System
+                        </Badge>
+                      )}
+                      {role.description && (
+                        <div className="mt-0.5 text-xs text-text-muted">
+                          {role.description}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <PermissionSummary role={role} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </>
+        )}
+      </EnterprisePanel>
+
+
+      <br />
+
+
+
+
+
+
+
+
+
+
+      <PageHeader
+        level="panel"
         title="Custom roles"
         subtitle="Every system role plus this tenant's own: build one when the fixed five don't fit."
         action={
           licensed &&
           canWrite && (
             <Button asChild>
-              <Link to="/access/rbac/roles/new">+ Create role</Link>
+              <Link to="/access/rbac/roles/new">+ Create Role</Link>
             </Button>
           )
         }
@@ -93,7 +170,7 @@ export function CustomRoles() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {[...systemRoles, ...customRoles].map((role) => (
+                {[...customRoles].map((role) => (
                   <TableRow key={role.id}>
                     <TableCell>
                       <span className="font-semibold">{role.name}</span>
@@ -164,9 +241,7 @@ export function CustomRoles() {
             )}
             <p className="mt-4 text-xs text-text-muted">
               Deleting a role still assigned to a user or token is blocked.
-              Reassign everyone off it first. This mirrors the API&apos;s own{" "}
-              <code className="font-mono">409 conflict</code> response, not a
-              client-side guess.
+              Reassign everyone off it first.
             </p>
           </>
         )}

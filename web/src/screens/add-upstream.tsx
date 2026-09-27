@@ -154,7 +154,7 @@ export function AddUpstream() {
 
         <div className="flex gap-2.5 pt-1">
           <Button type="submit" disabled={createUpstream.isPending}>
-            {createUpstream.isPending ? "Adding…" : "Add upstream"}
+            {createUpstream.isPending ? "Adding…" : "Add Upstream"}
           </Button>
           <Button
             type="button"

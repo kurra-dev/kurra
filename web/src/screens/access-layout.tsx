@@ -16,9 +16,10 @@ export function AccessLayout() {
       />
       <PageTabs
         tabs={[
-          { to: "/access/users", label: "Users" },
+          { to: "/access/users", label: "Members" },
           { to: "/access/tokens", label: "Tokens" },
-          { to: "/access/rbac", label: "RBAC" },
+          { to: "/access/rbac", label: "Permissions" },
+          { to: "/access/rbac/roles", label: "Roles" },
         ]}
       />
       <Outlet />

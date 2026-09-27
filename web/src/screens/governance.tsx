@@ -209,7 +209,7 @@ export function Governance() {
             }
             description={
               tab === "quarantine"
-                ? "Artifacts held pending review show up here."
+                ? "Artifacts held pending for manual review will show up here."
                 : "Artifacts permanently denied show up here."
             }
           />
@@ -365,8 +365,8 @@ export function Governance() {
                                       Release
                                     </Button>
                                   }
-                                  title={`Release ${o.name}?`}
-                                  description={`${o.name}${o.version ? ` (${o.version})` : ""} will be served again on its next fetch.`}
+                                  title={`Release Artifact`}
+                                  description={`The ${o.ecosystem} artifact ${o.name}${o.version ? ` (${o.version})` : ""} will be served again on its next fetch.`}
                                   confirmLabel="Release"
                                   pending={clearOverride.isPending}
                                   onConfirm={() => release(o)}

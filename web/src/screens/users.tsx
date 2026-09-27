@@ -188,7 +188,7 @@ export function Users() {
                   value={bulkRole}
                   onValueChange={(role) => bulkSetRole([...selected], role)}
                 >
-                  <SelectTrigger className="h-9 min-h-0 w-40 bg-surface py-1" aria-label="Change role to">
+                  <SelectTrigger size="sm" className="w-40 bg-surface" aria-label="Change role to">
                     <SelectValue placeholder="Change role to…" />
                   </SelectTrigger>
                   <SelectContent>
@@ -298,7 +298,7 @@ export function Users() {
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex items-left gap-2">
                         {canRevokeSessions && (
                           <Button
                             variant="outline"
