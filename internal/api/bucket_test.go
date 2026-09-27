@@ -108,7 +108,7 @@ func TestValidatePutBucketRequest_EndpointSSRF(t *testing.T) {
 	for _, endpoint := range unsafe {
 		req := base
 		req.Endpoint = endpoint
-		if details := validatePutBucketRequest(Deps{}, req); len(details) == 0 {
+		if details := validatePutBucketRequest(context.Background(), "", Deps{}, req); len(details) == 0 {
 			t.Errorf("endpoint %q: want a validation error, got none", endpoint)
 		}
 	}
@@ -121,7 +121,7 @@ func TestValidatePutBucketRequest_EndpointSSRF(t *testing.T) {
 	for _, endpoint := range safe {
 		req := base
 		req.Endpoint = endpoint
-		if details := validatePutBucketRequest(Deps{}, req); len(details) != 0 {
+		if details := validatePutBucketRequest(context.Background(), "", Deps{}, req); len(details) != 0 {
 			t.Errorf("endpoint %q: want no validation error, got %+v", endpoint, details)
 		}
 	}

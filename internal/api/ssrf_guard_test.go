@@ -1,8 +1,12 @@
 package api
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestIsSafeUpstreamHost(t *testing.T) {
+	ctx := context.Background()
 	cases := []struct {
 		host string
 		want bool
@@ -23,13 +27,14 @@ func TestIsSafeUpstreamHost(t *testing.T) {
 		{"a-hostname-that-almost-certainly-does-not-resolve.invalid", true}, // fail-open on lookup failure
 	}
 	for _, c := range cases {
-		if got := IsSafeUpstreamHost(c.host); got != c.want {
+		if got := IsSafeUpstreamHost(ctx, "", c.host); got != c.want {
 			t.Errorf("IsSafeUpstreamHost(%q) = %v, want %v", c.host, got, c.want)
 		}
 	}
 }
 
 func TestIsSafeUpstreamHostPort(t *testing.T) {
+	ctx := context.Background()
 	cases := []struct {
 		hostport string
 		want     bool
@@ -41,13 +46,14 @@ func TestIsSafeUpstreamHostPort(t *testing.T) {
 		{"169.254.169.254:80", false},
 	}
 	for _, c := range cases {
-		if got := IsSafeUpstreamHostPort(c.hostport); got != c.want {
+		if got := IsSafeUpstreamHostPort(ctx, "", c.hostport); got != c.want {
 			t.Errorf("IsSafeUpstreamHostPort(%q) = %v, want %v", c.hostport, got, c.want)
 		}
 	}
 }
 
 func TestIsSafeUpstreamURL(t *testing.T) {
+	ctx := context.Background()
 	cases := []struct {
 		url  string
 		want bool
@@ -59,7 +65,7 @@ func TestIsSafeUpstreamURL(t *testing.T) {
 		{"not-a-url-at-all-%zz", false},
 	}
 	for _, c := range cases {
-		if got := IsSafeUpstreamURL(c.url); got != c.want {
+		if got := IsSafeUpstreamURL(ctx, "", c.url); got != c.want {
 			t.Errorf("IsSafeUpstreamURL(%q) = %v, want %v", c.url, got, c.want)
 		}
 	}
@@ -69,7 +75,7 @@ func TestIsSafeUpstreamHost_AllowPrivateUpstreamsOverride(t *testing.T) {
 	SetAllowPrivateUpstreams(true)
 	defer SetAllowPrivateUpstreams(false)
 
-	if !IsSafeUpstreamHost("127.0.0.1") {
+	if !IsSafeUpstreamHost(context.Background(), "", "127.0.0.1") {
 		t.Error("expected 127.0.0.1 to be allowed once SetAllowPrivateUpstreams(true) is set")
 	}
 }

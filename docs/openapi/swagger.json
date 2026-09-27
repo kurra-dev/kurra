@@ -900,6 +900,181 @@
                 }
             }
         },
+        "/api/v1/organizations/{org_id}/network-allowlist": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on org_id.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "List an organization's private-network allowlist",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/enterprise_netallowlist.entryResponse"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: organization mismatch",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on org_id. prefix is a CIDR (e.g. \"10.20.0.0/16\") or a\nhostname pattern (e.g. \"artifactory.internal.corp\" or \"*.internal.corp\") —\nsee the private network allowlist design. A CIDR must be entirely within a\nprivate/loopback/link-local range and can never include the cloud-metadata address.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Add a private-network allowlist entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Prefix + optional description",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_netallowlist.createEntryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/enterprise_netallowlist.entryResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: organization mismatch",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: prefix already allowlisted for this organization",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid, too broad, or metadata-overlapping prefix",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/network-allowlist/{entry_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires RoleAdmin on org_id.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Remove a private-network allowlist entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Entry ID",
+                        "name": "entry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden: organization mismatch",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/disable": {
             "post": {
                 "security": [
@@ -5747,7 +5922,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleReadOnly on tenant_id. role is empty for a user created but\nnot yet assigned a role. See PUT .../users/{user_id}/role.",
+                "description": "Requires RoleReadOnly on tenant_id. Every user has a role from the moment\nthey're created; PUT .../users/{user_id}/role changes it.",
                 "tags": [
                     "admin"
                 ],
@@ -5811,7 +5986,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. Does not itself create a token or send\nan invitation: pair with POST .../tokens' user_id to mint one for them.",
+                "description": "Requires RoleAdmin on tenant_id. Grants a baseline read_only role under\ntenant_id immediately; use PUT .../role to change it. Does not itself\ncreate a token or send an invitation: pair with POST .../tokens' user_id\nto mint one for them.",
                 "tags": [
                     "admin"
                 ],
@@ -5869,7 +6044,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires RoleAdmin on tenant_id. Permanently deletes the user, not just\ntheir role, and only works from the user's home tenant — if they also\nbelong to another tenant, deleting them here removes their membership\nthere too. See tenancy.Store.DeleteUser's doc. A caller can't remove\nthemselves this way, same self-action guard as everywhere else a\nprincipal could otherwise lock themselves out.",
+                "description": "Requires RoleAdmin on tenant_id. Removes the user's membership in\ntenant_id only — if they also belong to another tenant of the same\norganization, that access is untouched. Only works for a user_id that\nhas a membership under tenant_id. A caller can't remove themselves\nthis way, same self-action guard as everywhere else a principal could\notherwise lock themselves out.",
                 "tags": [
                     "admin"
                 ],
@@ -7174,7 +7349,7 @@
         },
         "/oauth/github/select-organization/new-organization": {
             "post": {
-                "description": "Consumes a select-organization token and mints a fresh onboarding token\n(with the identity's existing user_id attached) so the client can reuse\nthe same onboarding screen to add an additional organization.",
+                "description": "Consumes a select-organization token and mints a fresh onboarding token\nfor the same identity, so the client can reuse the same onboarding screen\nto add an additional organization.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8440,6 +8615,40 @@
                 }
             }
         },
+        "enterprise_netallowlist.createEntryRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "prefix": {
+                    "type": "string"
+                }
+            }
+        },
+        "enterprise_netallowlist.entryResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "organization_id": {
+                    "type": "string"
+                },
+                "prefix": {
+                    "type": "string"
+                }
+            }
+        },
         "enterprise_orgrbac.Membership": {
             "type": "object",
             "properties": {
@@ -8890,9 +9099,6 @@
                 "settings": {
                     "type": "object",
                     "additionalProperties": {}
-                },
-                "slug": {
-                    "type": "string"
                 }
             }
         },
@@ -9051,7 +9257,7 @@
                 "id": {
                     "type": "string"
                 },
-                "tenant_id": {
+                "organization_id": {
                     "type": "string"
                 }
             }
@@ -9576,6 +9782,9 @@
                 "osv_proactive_sync": {
                     "type": "boolean"
                 },
+                "private_network_allowlist": {
+                    "type": "boolean"
+                },
                 "private_registry": {
                     "type": "boolean"
                 },
@@ -9628,9 +9837,6 @@
                     "type": "string"
                 },
                 "name": {
-                    "type": "string"
-                },
-                "slug": {
                     "type": "string"
                 }
             }
@@ -10092,10 +10298,10 @@
                 "last_active_at": {
                     "type": "string"
                 },
-                "role": {
+                "organization_id": {
                     "type": "string"
                 },
-                "tenant_id": {
+                "role": {
                     "type": "string"
                 }
             }

@@ -241,6 +241,22 @@ export interface TokenScope {
   token_id: string;
 }
 
+// enterprise/netallowlist.Entry's wire-safe view — an organization-
+// configured exception to the default private-network SSRF block. See
+// the private network allowlist design. Self-hosted only: the whole
+// route family behaves as if unlicensed on kurra's own SaaS build,
+// regardless of subscription tier (enterprise/saas.Checker.HasFeature's
+// own unconditional override) — same "route exists, license doesn't"
+// posture as every other enterprise-gated route, not a 404.
+export interface NetworkAllowlistEntry {
+  id: string;
+  organization_id: string;
+  prefix: string;
+  description: string;
+  created_by: string;
+  created_at: string;
+}
+
 // credentialedEcosystems in internal/api/admin.go — every ecosystem a
 // Credential can apply to. Terraform is deliberately excluded.
 export type CredentialedEcosystem =
@@ -273,14 +289,14 @@ export const CREDENTIALED_ECOSYSTEMS: CredentialedEcosystem[] = [
 // package-browser.tsx, sign-in.tsx, and global-search.tsx's qualifier
 // suggestions so the list isn't maintained in three places.
 export const PACKAGE_SEARCH_ECOSYSTEMS = [
-  "npm",
-  "pypi",
-  "go",
   "cargo",
-  "maven",
-  "nuget",
   "docker",
+  "go",
   "helm",
+  "maven",
+  "npm",
+  "nuget",
+  "pypi",
   "terraform",
 ] as const;
 
@@ -398,6 +414,7 @@ export interface Entitlements {
   private_registry: boolean;
   distributed_runtime: boolean;
   slsa_provenance: boolean;
+  private_network_allowlist: boolean;
 }
 
 // enterprise/saas.planResponse — one purchasable plan (GET

@@ -58,14 +58,20 @@ func NewUpstreamHTTPClient() *http.Client {
 }
 
 // safeCheckRedirect replicates net/http's own zero-value CheckRedirect
-// behavior (stop after 10 hops) plus a netguard.IsSafeHost check on every
-// redirect target — see NewUpstreamHTTPClient's doc for why a host that
-// passed write-time validation still needs this at request time.
+// behavior (stop after 10 hops) plus a netguard.IsSafeHostContext check
+// on every redirect target — see NewUpstreamHTTPClient's doc for why a
+// host that passed write-time validation still needs this at request
+// time. IsSafeHostContext (rather than plain IsSafeHost) consults an
+// organization's private-network allowlist, if any, using the org ID
+// cache.Gateway attaches to the request's own context before the fetch
+// that led here — see netguard.ContextWithOrgID's doc for why this has
+// to ride on ctx instead of an explicit parameter: this function's own
+// signature is fixed by http.Client.CheckRedirect.
 func safeCheckRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= 10 {
 		return errors.New("registry: stopped after 10 redirects")
 	}
-	if !netguard.IsSafeHost(req.URL.Hostname()) {
+	if !netguard.IsSafeHostContext(req.Context(), req.URL.Hostname()) {
 		return fmt.Errorf("registry: redirect to %q blocked: not a safe fetch target", req.URL.Hostname())
 	}
 	return nil
@@ -73,13 +79,19 @@ func safeCheckRedirect(req *http.Request, via []*http.Request) error {
 
 // safeDialContext wraps base (nil means net.Dialer's own zero value) to
 // resolve host itself and validate every resolved address with
-// netguard.IsSafeHost *before* connecting, then dials that exact,
+// netguard.IsSafeHostContext *before* connecting, then dials that exact,
 // already-validated IP — closing the DNS-rebinding gap a
 // resolve-then-separately-dial approach would leave between the check
 // and the connection actually made. Transparent to TLS: net/http's
 // Transport derives the ServerName used for SNI/certificate verification
 // from the original request host, not from whatever address the dial
 // function actually connects to.
+//
+// IsSafeHostContext (rather than plain IsSafeHost) is what makes an
+// organization's private-network allowlist take effect here — see
+// netguard.ContextWithOrgID's doc for why the org ID has to ride on ctx
+// (this func's own signature is fixed by http.Transport.DialContext, and
+// this one shared client dials for every tenant/organization at once).
 func safeDialContext(base func(ctx context.Context, network, addr string) (net.Conn, error)) func(ctx context.Context, network, addr string) (net.Conn, error) {
 	if base == nil {
 		base = (&net.Dialer{}).DialContext
@@ -90,7 +102,7 @@ func safeDialContext(base func(ctx context.Context, network, addr string) (net.C
 			return nil, err
 		}
 		if ip := net.ParseIP(host); ip != nil {
-			if !netguard.IsSafeHost(host) {
+			if !netguard.IsSafeHostContext(ctx, host) {
 				return nil, fmt.Errorf("registry: dial to %q blocked: not a safe fetch target", host)
 			}
 			return base(ctx, network, addr)
@@ -103,7 +115,7 @@ func safeDialContext(base func(ctx context.Context, network, addr string) (net.C
 			return nil, fmt.Errorf("registry: no addresses found for %q", host)
 		}
 		for _, ipAddr := range ips {
-			if !netguard.IsSafeHost(ipAddr.IP.String()) {
+			if !netguard.IsSafeHostContext(ctx, ipAddr.IP.String()) {
 				return nil, fmt.Errorf("registry: dial to %q (resolved %s) blocked: not a safe fetch target", host, ipAddr.IP)
 			}
 		}

@@ -25,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { OrgRBACPanel } from "./rbac-panel";
 import { SSOPanel } from "./sso-panel";
+import { NetworkAllowlistPanel } from "./network-allowlist-panel";
 
 // Org RBAC and SSO connection setup are enterprise-only — reachable from
 // nav on every tier, rendering a locked/upsell state on an unlicensed
@@ -73,6 +74,18 @@ export function Org() {
 
       <div className="mt-4">
         <VulnerabilityFloorPanel orgID={me.organization.id} />
+      </div>
+
+      <div className="mt-4">
+        <EnterprisePanel
+          title="Private network allowlist"
+          description="Except specific internal addresses from the default SSRF block, without disabling it entirely."
+          unlocked={entitlements.data?.private_network_allowlist}
+          loading={entitlements.isLoading}
+          upsell="Upgrade to let this deployment reach specific private-network addresses — an internal Artifactory mirror, say — without disabling SSRF protection entirely. Self-hosted only."
+        >
+          <NetworkAllowlistPanel orgID={me.organization.id} />
+        </EnterprisePanel>
       </div>
 
       {/* Deleting your own organization cascades to every tenant under it,

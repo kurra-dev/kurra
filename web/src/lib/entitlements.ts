@@ -63,4 +63,10 @@ export const FEATURE_CATALOG: {
     label: "Distributed rate limiting",
     description: "HA-correct rate limiting and quota tracking across replicas.",
   },
+  {
+    key: "private_network_allowlist",
+    label: "Private network allowlist",
+    description:
+      "Except specific internal addresses from the default SSRF block (self-hosted only).",
+  },
 ];

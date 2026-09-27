@@ -279,7 +279,15 @@ func (a *Adapter) exchangeBearerToken(ctx context.Context, client *http.Client, 
 	// still have that host's 401 response redirect this token fetch to
 	// an internal address at request time. Re-checking here, not just
 	// at config time, is what actually closes that gap.
-	if !netguard.IsSafeHost(reqURL.Hostname()) {
+	//
+	// IsSafeHostContext, not plain IsSafeHost: a.Client is the same
+	// shared registry.NewUpstreamHTTPClient() instance every ecosystem
+	// adapter uses, whose safeDialContext would already consult an
+	// organization's private-network allowlist via the org ID
+	// cache.Gateway attached to ctx — this is a fail-fast pre-check with
+	// a clearer error message, using the same ctx-carried org ID rather
+	// than a second, independent source of truth.
+	if !netguard.IsSafeHostContext(ctx, reqURL.Hostname()) {
 		return "", fmt.Errorf("oci: token realm %q is not a safe fetch target", c.realm)
 	}
 	q := reqURL.Query()

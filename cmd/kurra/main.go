@@ -682,6 +682,16 @@ func main() {
 	orgAccessChecker := api.NewInstrumentedOrgAccessChecker(orgAccessCheckerRaw, providers.TracerProvider)
 	upstreamAccessChecker, extendUpstreamAccessRoutes := newUpstreamAccessChecker(database, entitlementChecker)
 
+	// An organization's private-network SSRF allowlist is likewise an
+	// enterprise-only capability — nil in the OSS build. Unlike the two
+	// checkers above, it has no Deps field of its own: it registers a
+	// package-level resolver directly into internal/netguard (consulted
+	// by internal/registry/transport.go's dial-time/redirect-time
+	// checks), so only its admin-route registration needs wiring here.
+	// See newNetAllowlistExtension's _oss.go/_enterprise.go twins and
+	// the private network allowlist design.
+	extendNetAllowlistRoutes := newNetAllowlistExtension(database, entitlementChecker, auditLogger)
+
 	// Manual artifact block/quarantine overrides ("denylist"/"isolate")
 	// are an enterprise-only capability — nil in the OSS build, same
 	// degrade-gracefully posture as the two checkers above. Wired into
@@ -940,6 +950,7 @@ func main() {
 			extendPyPIRoutes,
 			extendGoModuleRoutes,
 			extendTerraformModuleRoutes,
+			extendNetAllowlistRoutes,
 		),
 
 		Buckets:           bucketStore,

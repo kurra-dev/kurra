@@ -897,7 +897,7 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if !validateUpstreamOverrideSettings(c, req.Settings) {
+		if !validateUpstreamOverrideSettings(c, orgID, req.Settings) {
 			return
 		}
 		if err := deps.Org.SetSettings(c.Request.Context(), orgID, req.Settings); err != nil {
@@ -914,19 +914,20 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // (defer to the organization/tenant row's own configured value — see
 // entitlement.Limits' doc) and every feature is false.
 type entitlementsResponse struct {
-	MaxTenants         int  `json:"max_tenants"`
-	MaxUpstreams       int  `json:"max_upstreams"`
-	SSO                bool `json:"sso"`
-	AdvancedRBAC       bool `json:"advanced_rbac"`
-	SBOM               bool `json:"sbom"`
-	ArtifactGovernance bool `json:"artifact_governance"`
-	CustomRoles        bool `json:"custom_roles"`
-	TyposquatDetection bool `json:"typosquat_detection"`
-	AdvisoryQuarantine bool `json:"advisory_quarantine"`
-	OSVProactiveSync   bool `json:"osv_proactive_sync"`
-	PrivateRegistry    bool `json:"private_registry"`
-	DistributedRuntime bool `json:"distributed_runtime"`
-	SLSAProvenance     bool `json:"slsa_provenance"`
+	MaxTenants              int  `json:"max_tenants"`
+	MaxUpstreams            int  `json:"max_upstreams"`
+	SSO                     bool `json:"sso"`
+	AdvancedRBAC            bool `json:"advanced_rbac"`
+	SBOM                    bool `json:"sbom"`
+	ArtifactGovernance      bool `json:"artifact_governance"`
+	CustomRoles             bool `json:"custom_roles"`
+	TyposquatDetection      bool `json:"typosquat_detection"`
+	AdvisoryQuarantine      bool `json:"advisory_quarantine"`
+	OSVProactiveSync        bool `json:"osv_proactive_sync"`
+	PrivateRegistry         bool `json:"private_registry"`
+	DistributedRuntime      bool `json:"distributed_runtime"`
+	SLSAProvenance          bool `json:"slsa_provenance"`
+	PrivateNetworkAllowlist bool `json:"private_network_allowlist"`
 }
 
 // getEntitlementsHandler returns what organizationID is currently
@@ -1037,6 +1038,13 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			resp.SLSAProvenance = slsaProvenance
+
+			privateNetworkAllowlist, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeaturePrivateNetworkAllowlist)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.PrivateNetworkAllowlist = privateNetworkAllowlist
 		}
 		c.JSON(http.StatusOK, resp)
 	}
@@ -1095,7 +1103,7 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if !validateUpstreamOverrideSettings(c, req.Settings) {
+		if !validateUpstreamOverrideSettings(c, PrincipalFrom(c).OrganizationID, req.Settings) {
 			return
 		}
 		if !validateSeverityFloors(c, deps, tenantID, req.Settings) {
@@ -1157,7 +1165,7 @@ func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 		// caller is a tenant admin, not an automatically-trusted
 		// operator in a self-signup multi-tenant SaaS. See
 		// IsSafeUpstreamHost's doc.
-		if !IsSafeUpstreamHostPort(req.UpstreamHost) {
+		if !IsSafeUpstreamHostPort(c.Request.Context(), PrincipalFrom(c).OrganizationID, req.UpstreamHost) {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "upstream_host must be a public, resolvable host — not loopback, link-local, or a private address",
 				FieldError{Field: "upstream_host", Message: "must not resolve to a loopback/link-local/private address"})
 			return
@@ -1444,7 +1452,7 @@ func IsValidAptUpstreamSlug(slug string) bool {
 // host that resolves to a loopback/link-local/private/unspecified
 // address — see IsSafeUpstreamHost's doc for why a tenant-configured
 // fetch target can't be trusted just because it parses cleanly.
-func IsValidAptUpstreamBase(raw string) bool {
+func IsValidAptUpstreamBase(ctx context.Context, orgID, raw string) bool {
 	if raw == "" || len(raw) > 2000 {
 		return false
 	}
@@ -1458,7 +1466,7 @@ func IsValidAptUpstreamBase(raw string) bool {
 	if u.Host == "" || u.User != nil {
 		return false
 	}
-	if !IsSafeUpstreamHost(u.Hostname()) {
+	if !IsSafeUpstreamHost(ctx, orgID, u.Hostname()) {
 		return false
 	}
 	return true
@@ -1546,7 +1554,7 @@ func createAptUpstreamHandler(deps Deps) gin.HandlerFunc {
 				FieldError{Field: "slug", Message: "required, single URL path segment"})
 			return
 		}
-		if !IsValidAptUpstreamBase(req.UpstreamBase) {
+		if !IsValidAptUpstreamBase(c.Request.Context(), PrincipalFrom(c).OrganizationID, req.UpstreamBase) {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "upstream_base must be an absolute http(s) URL with no embedded credentials",
 				FieldError{Field: "upstream_base", Message: "must be an absolute http(s) URL, no embedded credentials"})
 			return

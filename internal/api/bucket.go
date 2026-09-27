@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -68,7 +69,7 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		details := validatePutBucketRequest(deps, req)
+		details := validatePutBucketRequest(c.Request.Context(), PrincipalFrom(c).OrganizationID, deps, req)
 		if len(details) > 0 {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError,
 				"bucket config is invalid for the given auth_mode", details...)
@@ -96,7 +97,7 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 // validatePutBucketRequest checks req's fields against its own auth_mode,
 // plus (for assume_role) that this deployment even has an assumer role
 // identity configured to assume from.
-func validatePutBucketRequest(deps Deps, req putBucketRequest) []FieldError {
+func validatePutBucketRequest(ctx context.Context, orgID string, deps Deps, req putBucketRequest) []FieldError {
 	var details []FieldError
 	if req.Bucket == "" {
 		details = append(details, FieldError{Field: "bucket", Message: "is required"})
@@ -126,7 +127,7 @@ func validatePutBucketRequest(deps Deps, req putBucketRequest) []FieldError {
 		// presigning) — same tenant-supplied-host SSRF exposure as OCI's
 		// upstream_host/apt's upstream_base, so it gets the same
 		// IsSafeUpstreamURL check they already have.
-		if req.Endpoint != "" && !IsSafeUpstreamURL(req.Endpoint) {
+		if req.Endpoint != "" && !IsSafeUpstreamURL(ctx, orgID, req.Endpoint) {
 			details = append(details, FieldError{Field: "endpoint", Message: "must be a public, resolvable http(s) URL — not loopback, link-local, or a private address"})
 		}
 	default:

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -48,8 +49,9 @@ func TestIsValidAptUpstreamBase(t *testing.T) {
 		{"https://", false},                                // no host
 		{"https://user:pass@deb.debian.org/debian", false}, // embedded credentials
 	}
+	ctx := context.Background()
 	for _, c := range cases {
-		if got := IsValidAptUpstreamBase(c.base); got != c.want {
+		if got := IsValidAptUpstreamBase(ctx, "", c.base); got != c.want {
 			t.Errorf("IsValidAptUpstreamBase(%q) = %v, want %v", c.base, got, c.want)
 		}
 	}

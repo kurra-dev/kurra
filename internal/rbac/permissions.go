@@ -92,6 +92,18 @@ const (
 	// 20260923160500_license_policy_permission.
 	PermissionLicensePolicyRead  Permission = "license_policy:read"
 	PermissionLicensePolicyWrite Permission = "license_policy:write"
+	// PermissionNetworkAllowlistRead/Write gate an organization's
+	// private-network SSRF-bypass allowlist (enterprise/netallowlist) —
+	// own dedicated permission rather than folding into
+	// PermissionOrgSettingsWrite, matching PermissionUpstreamAccessWrite's
+	// precedent of a dedicated permission per security-relevant
+	// capability. Same restrictive posture as license_policy/governance
+	// (decision 14): write is admin/security_manager only, read adds
+	// auditor — granting an SSRF bypass is not something read_only/member
+	// should see configured, let alone change. See
+	// the private network allowlist design.
+	PermissionNetworkAllowlistRead  Permission = "network_allowlist:read"
+	PermissionNetworkAllowlistWrite Permission = "network_allowlist:write"
 
 	// Phase 4 (the RBAC model review) — gates
 	// enterprise/customroles' /tenants/:tenant_id/roles admin API (list
@@ -135,6 +147,8 @@ func OrgScopedPermissions() []Permission {
 		PermissionOrganizationsWrite,
 		PermissionOrgMembershipsWrite,
 		PermissionSSOConnectionsWrite,
+		PermissionNetworkAllowlistRead,
+		PermissionNetworkAllowlistWrite,
 	}
 }
 
@@ -201,6 +215,8 @@ func AllPermissions() []Permission {
 		PermissionUpstreamAccessWrite,
 		PermissionLicensePolicyRead,
 		PermissionLicensePolicyWrite,
+		PermissionNetworkAllowlistRead,
+		PermissionNetworkAllowlistWrite,
 		PermissionRolesRead,
 		PermissionRolesWrite,
 		PermissionOrganizationsRead,

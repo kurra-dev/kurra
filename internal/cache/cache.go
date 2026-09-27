@@ -28,6 +28,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -474,6 +475,18 @@ func (g *Gateway) fetchWithMode(ctx context.Context, principal auth.Principal, a
 // there like any other hit. FetchModeDirect deliberately does not
 // coalesce — see fetchDirect. See the architecture doc.
 func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode) (io.ReadCloser, bool, error) {
+	// Tags ctx with the calling principal's organization so
+	// internal/registry/transport.go's dial-time/redirect-time checks
+	// (which run on one shared *http.Client with no other per-request
+	// channel available) can consult that organization's
+	// private-network allowlist, if any — see
+	// netguard.ContextWithOrgID's doc and
+	// the private network allowlist design. Every Fetch*/
+	// FetchWithAdapter* entry point funnels through here, so tagging it
+	// once at this single choke point covers all of them; fetchDirect/
+	// populate below inherit it via the ctx (or context.WithoutCancel(ctx),
+	// which preserves values) they're passed.
+	ctx = netguard.ContextWithOrgID(ctx, principal.OrganizationID)
 	g.markEcosystemActive(art.Ecosystem)
 	store, err := g.storageFor(ctx, principal.TenantID)
 	if err != nil {
@@ -1077,6 +1090,10 @@ func (g *Gateway) WaitUpstream(ctx context.Context, art registry.Artifact, adapt
 // but its span still nests as a real child of the triggering request's
 // span (same trace ID), since WithoutCancel keeps ctx's trace context.
 func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (statusCode int, body []byte, contentType string, err error) {
+	// See fetchMode's identical comment: this is FetchMetadataLive's own
+	// adapter-touching entry point, not funneled through fetchMode, so it
+	// needs the same org tag applied independently.
+	ctx = netguard.ContextWithOrgID(ctx, principal.OrganizationID)
 	g.markEcosystemActive(art.Ecosystem)
 	metaAdapter, ok := adapter.(registry.MetadataAdapter)
 	if !ok {

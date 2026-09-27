@@ -79,8 +79,8 @@ const (
 	// FeatureDistributedRuntime gates whether an organization's tenant
 	// rate limiting (enterprise/ratelimit) and Docker Hub quota tracking
 	// (enterprise/quota) get the Valkey-backed implementation — correct
-	// across every HA replica — instead of the always-present local/
-	// in-process fallback (each replica enforces its own view; weaker
+	// across every HA replica instead of the always-present in-process
+	// fallback (each replica enforces its own view; weaker
 	// under multi-replica HA, but never absent). Deliberately does NOT
 	// cover two adjacent things that look similar but aren't org-scoped
 	// resources: upstream rate limiting protects a shared third-party
@@ -104,11 +104,19 @@ const (
 	// published content visible.
 	FeatureSLSAProvenance Feature = "slsa_provenance"
 	// FeatureLicenseCompliance gates per-tenant SPDX license allow/deny
-	// enforcement (enterprise/licensecompliance) — see
-	// the SPDX license compliance design. Phase A covers npm only;
-	// same "an unlicensed org always Allows" posture as every other
-	// automated cache.BlocklistChecker in this list.
+	// enforcement (enterprise/licensecompliance).
 	FeatureLicenseCompliance Feature = "license_compliance"
+	// FeaturePrivateNetworkAllowlist gates an organization defining
+	// private-network CIDR/hostname prefixes excluded from
+	// internal/netguard's default SSRF block (enterprise/netallowlist).
+	// Self-hosted only: unlike every other feature in this list, a Checker
+	// granting an SSRF bypass rather than gating a feature/limit must fail
+	// CLOSED when unlicensed, and enterprise/saas's Checker hard-denies
+	// this one unconditionally regardless of subscription tier. On
+	// kurra's own SaaS the private address space in scope is kurra-dev's
+	// own shared VPC, not the customer's, so the premise this feature
+	// exists for ("except your own private network") doesn't hold there.
+	FeaturePrivateNetworkAllowlist Feature = "private_network_allowlist"
 )
 
 // Limits are ceilings a license offers, overriding the Organization/

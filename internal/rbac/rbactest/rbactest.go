@@ -117,6 +117,9 @@ var catalog = map[string][]rbac.Permission{
 		// license_policy:read — same decision-14 carve-out, see
 		// 20260923160500_license_policy_permission.
 		rbac.PermissionLicensePolicyRead,
+		// network_allowlist:read — same decision-14 carve-out, see
+		// 20260927170000_network_allowlist_permission.
+		rbac.PermissionNetworkAllowlistRead,
 	},
 
 	// security_manager: read_only's full *:read set (including
@@ -149,6 +152,10 @@ var catalog = map[string][]rbac.Permission{
 		// 20260923160500_license_policy_permission.
 		rbac.PermissionLicensePolicyRead,
 		rbac.PermissionLicensePolicyWrite,
+		// network_allowlist:read/write — same decision-14 carve-out, see
+		// 20260927170000_network_allowlist_permission.
+		rbac.PermissionNetworkAllowlistRead,
+		rbac.PermissionNetworkAllowlistWrite,
 	},
 }
 

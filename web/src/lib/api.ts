@@ -33,6 +33,7 @@ import type {
   Me,
   MySession,
   MyToken,
+  NetworkAllowlistEntry,
   NotAvailable,
   OCIImageHistoryEntry,
   OCIImageTag,
@@ -861,6 +862,28 @@ export const api = {
       request<Entitlements>(
         "GET",
         `/api/v1/organizations/${orgID}/entitlements`,
+      ),
+
+    // enterprise/netallowlist — an organization's private-network
+    // SSRF-bypass allowlist. See NetworkAllowlistEntry's doc.
+    networkAllowlist: (orgID: string) =>
+      request<{ data: NetworkAllowlistEntry[] }>(
+        "GET",
+        `/api/v1/organizations/${orgID}/network-allowlist`,
+      ).then(unwrap),
+    addNetworkAllowlistEntry: (
+      orgID: string,
+      body: { prefix: string; description?: string },
+    ) =>
+      request<NetworkAllowlistEntry>(
+        "POST",
+        `/api/v1/organizations/${orgID}/network-allowlist`,
+        body,
+      ),
+    removeNetworkAllowlistEntry: (orgID: string, entryID: string) =>
+      request<void>(
+        "DELETE",
+        `/api/v1/organizations/${orgID}/network-allowlist/${entryID}`,
       ),
 
     // enterprise/saas — a deployment not built with -tags saas (kurra's
