@@ -149,7 +149,8 @@ func (fakeTenancy) AddMembership(ctx context.Context, userID, tenantID string, r
 func (fakeTenancy) GetMembership(ctx context.Context, userID, tenantID string) (tenancy.Membership, error) {
 	return tenancy.Membership{}, nil
 }
-func (fakeTenancy) DeleteUser(ctx context.Context, id string) error { return nil }
+func (fakeTenancy) RemoveMembership(ctx context.Context, userID, tenantID string) error { return nil }
+func (fakeTenancy) DeleteUser(ctx context.Context, id string) error                     { return nil }
 func (fakeTenancy) UpdateTenant(ctx context.Context, id, name string) (tenancy.Tenant, error) {
 	return tenancy.Tenant{}, nil
 }
@@ -221,6 +222,9 @@ func (fakeSessions) Verify(ctx context.Context, plaintext string) (auth.Principa
 }
 func (fakeSessions) Revoke(ctx context.Context, plaintext string) error        { return nil }
 func (fakeSessions) RevokeAllForUser(ctx context.Context, userID string) error { return nil }
+func (fakeSessions) RevokeAllForUserInTenant(ctx context.Context, userID, tenantID string) error {
+	return nil
+}
 func (fakeSessions) ListSessionsForUser(ctx context.Context, userID string) ([]session.Session, error) {
 	return nil, nil
 }

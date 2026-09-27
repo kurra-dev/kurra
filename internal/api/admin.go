@@ -468,28 +468,28 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// removeTenantUserHandler permanently deletes a user from tenant_id —
-// "Remove" on the web console's Users screen. Only succeeds when
-// user_id actually has a live Membership under tenant_id (checked
-// below); 404s the same as a nonexistent user otherwise. When it does
-// succeed it's a real delete, not a membership downgrade, and it is NOT
-// scoped to tenant_id: DeleteUser has no tenant filter, so it drops this
-// user_id's Membership row in every tenant of its organization (not just
-// this one) via the database's own cascade, and any API token created
-// under any of those tenants is kept with created_by cleared, not
-// deleted — see tenancy.Store.DeleteUser's doc for the full blast
-// radius. Doesn't revoke their active sessions in this tenant; pair
-// with DELETE .../users/{user_id}/sessions first for a
-// leaked-credential concern.
+// removeTenantUserHandler removes a user from tenant_id — "Remove" on the
+// web console's Users screen. Only succeeds when user_id actually has a
+// live Membership under tenant_id (checked below); 404s the same as a
+// nonexistent user otherwise. Scoped strictly to tenant_id:
+// RemoveMembership only ever touches this one tenant's Membership row, so
+// a tenant admin can never affect a sibling tenant of the same
+// organization they hold no permission on — see tenancy.Store.
+// RemoveMembership's doc. Once that was this user_id's last membership
+// anywhere in the organization, the now-orphaned User row itself is
+// cleaned up via DeleteUser — same end state as before for the common
+// single-tenant-per-user case, without the cross-tenant side effect for
+// anyone who belongs to more than one. Doesn't revoke their active
+// sessions in this tenant; pair with DELETE .../users/{user_id}/sessions
+// first for a leaked-credential concern.
 //
 // @Summary		Remove a tenant user
-// @Description	Requires RoleAdmin on tenant_id. Permanently deletes the user, not just
-// @Description	their role, and only works for a user_id that has a membership under
-// @Description	tenant_id — if they also belong to another tenant of the same
-// @Description	organization, deleting them here removes their membership there too. See
-// @Description	tenancy.Store.DeleteUser's doc. A caller can't remove themselves this way,
-// @Description	same self-action guard as everywhere else a principal could otherwise
-// @Description	lock themselves out.
+// @Description	Requires RoleAdmin on tenant_id. Removes the user's membership in
+// @Description	tenant_id only — if they also belong to another tenant of the same
+// @Description	organization, that access is untouched. Only works for a user_id that
+// @Description	has a membership under tenant_id. A caller can't remove themselves
+// @Description	this way, same self-action guard as everywhere else a principal could
+// @Description	otherwise lock themselves out.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
@@ -513,29 +513,36 @@ func removeTenantUserHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		if _, err := deps.Tenancy.GetUser(ctx, userID); errors.Is(err, tenancy.ErrNotFound) {
+		user, err := deps.Tenancy.GetUser(ctx, userID)
+		if errors.Is(err, tenancy.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
 			return
 		} else if err != nil {
 			WriteInternalError(c, err, "user lookup")
 			return
 		}
-		if _, err := deps.Tenancy.GetMembership(ctx, userID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
+
+		if err := deps.Tenancy.RemoveMembership(ctx, userID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
 			return
 		} else if err != nil {
-			WriteInternalError(c, err, "membership lookup")
+			WriteInternalError(c, err, "remove membership")
 			return
 		}
 
-		err := deps.Tenancy.DeleteUser(ctx, userID)
-		if errors.Is(err, tenancy.ErrNotFound) {
-			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
+		// Clean up the now-orphaned User row only if that was its last
+		// membership anywhere in the organization — never reaches into
+		// any other tenant's data, just this user_id's own row.
+		remaining, err := deps.Tenancy.ListTenantsForUserInOrg(ctx, userID, user.OrganizationID, tenancy.TenantListFilter{Limit: 1})
+		if err != nil {
+			WriteInternalError(c, err, "check remaining memberships")
 			return
 		}
-		if err != nil {
-			WriteInternalError(c, err, "remove user")
-			return
+		if len(remaining.Records) == 0 {
+			if err := deps.Tenancy.DeleteUser(ctx, userID); err != nil && !errors.Is(err, tenancy.ErrNotFound) {
+				WriteInternalError(c, err, "remove user")
+				return
+			}
 		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}
@@ -652,7 +659,7 @@ func revokeUserSessionsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		if err := deps.Sessions.RevokeAllForUser(ctx, userID); err != nil {
+		if err := deps.Sessions.RevokeAllForUserInTenant(ctx, userID, tenantID); err != nil {
 			WriteInternalError(c, err, "revoke user sessions")
 			return
 		}

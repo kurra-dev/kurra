@@ -93,6 +93,18 @@ func (s *instrumentedStore) RevokeAllForUser(ctx context.Context, userID string)
 	return err
 }
 
+func (s *instrumentedStore) RevokeAllForUserInTenant(ctx context.Context, userID, tenantID string) error {
+	ctx, span := s.tracer.Start(ctx, "session.revoke_all_for_user_in_tenant")
+	defer span.End()
+
+	err := s.next.RevokeAllForUserInTenant(ctx, userID, tenantID)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return err
+}
+
 func (s *instrumentedStore) ListSessionsForUser(ctx context.Context, userID string) ([]Session, error) {
 	ctx, span := s.tracer.Start(ctx, "session.list_for_user")
 	defer span.End()

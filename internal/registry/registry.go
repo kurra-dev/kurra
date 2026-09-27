@@ -115,6 +115,19 @@ func (a Artifact) CacheKey() string {
 	return strings.Join(segments, "/")
 }
 
+// HasPathTraversalSegment reports whether s contains a ".." path
+// segment — CacheKey joins Name/Version/Path with "/" and never strips
+// one, so any publish/upload handler that builds an Artifact from
+// client-supplied data (a package name, a version string, an uploaded
+// archive's own embedded metadata) must reject one here, before
+// construction, rather than relying on CacheKey to sanitize it. Mirrors
+// the check enterprise/mavenpublish.HandlePut already applies to its own
+// path parameter — every other ecosystem's publish handler should use
+// this same one, not its own ad hoc copy.
+func HasPathTraversalSegment(s string) bool {
+	return strings.Contains(s, "..")
+}
+
 // collapseSlashes replaces every run of one or more "/" in s with a
 // single "/" — see CacheKey's doc for why Path (the only field it's
 // applied to) can contain one.

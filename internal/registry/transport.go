@@ -1,6 +1,14 @@
 package registry
 
-import "net/http"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+
+	"github.com/kurra-dev/kurra/internal/netguard"
+)
 
 // upstreamMaxIdleConnsPerHost and upstreamMaxIdleConns tune
 // NewUpstreamHTTPClient's *http.Transport well above net/http's own
@@ -21,8 +29,19 @@ const (
 // internal/registry/* adapter. Clones http.DefaultTransport rather than
 // building one from scratch, so every other stdlib default (dial/TLS
 // timeouts, HTTP/2 support, proxy-from-environment) is preserved —
-// MaxIdleConnsPerHost/MaxIdleConns are the only two settings this
-// changes.
+// MaxIdleConnsPerHost/MaxIdleConns aren't the only settings this changes
+// any more: DialContext and CheckRedirect are also overridden, both for
+// the same reason — internal/netguard.IsSafeHost is only ever consulted
+// once, when a tenant *writes* an upstream_host/upstream_base/upstream
+// override (internal/api/ssrf_guard.go), not when this client actually
+// dials it. A tenant-controlled upstream that passed that one-time check
+// can still steer a real request at an internal address two ways: (a)
+// re-pointing its DNS record afterward (closed by re-validating the
+// resolved IP right here, at dial time, rather than trusting whatever
+// the one-time check saw), or (b) answering with a redirect to an
+// internal Location on the very first request (closed by CheckRedirect
+// below, since net/http's zero-value behavior is to follow up to 10
+// redirects to *any* host with no revalidation at all).
 //
 // Callers should construct one shared instance and reuse it across every
 // adapter — a *http.Transport's connection pool only helps if it's
@@ -31,5 +50,63 @@ func NewUpstreamHTTPClient() *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConnsPerHost = upstreamMaxIdleConnsPerHost
 	transport.MaxIdleConns = upstreamMaxIdleConns
-	return &http.Client{Transport: transport}
+	transport.DialContext = safeDialContext(transport.DialContext)
+	return &http.Client{
+		Transport:     transport,
+		CheckRedirect: safeCheckRedirect,
+	}
+}
+
+// safeCheckRedirect replicates net/http's own zero-value CheckRedirect
+// behavior (stop after 10 hops) plus a netguard.IsSafeHost check on every
+// redirect target — see NewUpstreamHTTPClient's doc for why a host that
+// passed write-time validation still needs this at request time.
+func safeCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("registry: stopped after 10 redirects")
+	}
+	if !netguard.IsSafeHost(req.URL.Hostname()) {
+		return fmt.Errorf("registry: redirect to %q blocked: not a safe fetch target", req.URL.Hostname())
+	}
+	return nil
+}
+
+// safeDialContext wraps base (nil means net.Dialer's own zero value) to
+// resolve host itself and validate every resolved address with
+// netguard.IsSafeHost *before* connecting, then dials that exact,
+// already-validated IP — closing the DNS-rebinding gap a
+// resolve-then-separately-dial approach would leave between the check
+// and the connection actually made. Transparent to TLS: net/http's
+// Transport derives the ServerName used for SNI/certificate verification
+// from the original request host, not from whatever address the dial
+// function actually connects to.
+func safeDialContext(base func(ctx context.Context, network, addr string) (net.Conn, error)) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	if base == nil {
+		base = (&net.Dialer{}).DialContext
+	}
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		if ip := net.ParseIP(host); ip != nil {
+			if !netguard.IsSafeHost(host) {
+				return nil, fmt.Errorf("registry: dial to %q blocked: not a safe fetch target", host)
+			}
+			return base(ctx, network, addr)
+		}
+		ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		if len(ips) == 0 {
+			return nil, fmt.Errorf("registry: no addresses found for %q", host)
+		}
+		for _, ipAddr := range ips {
+			if !netguard.IsSafeHost(ipAddr.IP.String()) {
+				return nil, fmt.Errorf("registry: dial to %q (resolved %s) blocked: not a safe fetch target", host, ipAddr.IP)
+			}
+		}
+		return base(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+	}
 }

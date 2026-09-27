@@ -280,6 +280,14 @@ func (f *fakeAdminTenancyStore) GetMembership(ctx context.Context, userID, tenan
 	}
 	return tenancy.Membership{UserID: userID, TenantID: tenantID, Role: tenancy.RoleAdmin}, nil
 }
+func (f *fakeAdminTenancyStore) RemoveMembership(ctx context.Context, userID, tenantID string) error {
+	key := userID + "|" + tenantID
+	if !f.memberships[key] {
+		return tenancy.ErrNotFound
+	}
+	delete(f.memberships, key)
+	return nil
+}
 func (f *fakeAdminTenancyStore) DeleteUser(ctx context.Context, id string) error {
 	if _, ok := f.users[id]; !ok {
 		return tenancy.ErrNotFound
@@ -975,7 +983,10 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 type fakeAdminSessionStore struct {
 	sessions       map[string]session.Session
 	revokedForUser []string // records every userID RevokeAllForUser was called with
-	revokeErr      error
+	// revokedForUserInTenant records every (userID, tenantID) pair
+	// RevokeAllForUserInTenant was called with.
+	revokedForUserInTenant []string
+	revokeErr              error
 }
 
 func (f *fakeAdminSessionStore) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (string, session.Session, error) {
@@ -1012,6 +1023,18 @@ func (f *fakeAdminSessionStore) RevokeAllForUser(ctx context.Context, userID str
 	f.revokedForUser = append(f.revokedForUser, userID)
 	return f.revokeErr
 }
+func (f *fakeAdminSessionStore) RevokeAllForUserInTenant(ctx context.Context, userID, tenantID string) error {
+	f.revokedForUserInTenant = append(f.revokedForUserInTenant, userID+"|"+tenantID)
+	if f.revokeErr != nil {
+		return f.revokeErr
+	}
+	for id, s := range f.sessions {
+		if s.UserID == userID && s.TenantID == tenantID {
+			delete(f.sessions, id)
+		}
+	}
+	return nil
+}
 
 var _ session.Store = (*fakeAdminSessionStore)(nil)
 
@@ -1041,8 +1064,48 @@ func TestRevokeUserSessionsHandler(t *testing.T) {
 		if rec.Code != http.StatusNoContent {
 			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
 		}
-		if len(sessions.revokedForUser) != 1 || sessions.revokedForUser[0] != "u1" {
-			t.Fatalf("RevokeAllForUser calls = %v, want exactly one call with %q", sessions.revokedForUser, "u1")
+		if len(sessions.revokedForUserInTenant) != 1 || sessions.revokedForUserInTenant[0] != "u1|t1" {
+			t.Fatalf("RevokeAllForUserInTenant calls = %v, want exactly one call with %q", sessions.revokedForUserInTenant, "u1|t1")
+		}
+		if len(sessions.revokedForUser) != 0 {
+			t.Fatalf("RevokeAllForUser (org-wide) calls = %v, want none — this handler must stay tenant-scoped", sessions.revokedForUser)
+		}
+	})
+
+	t.Run("does not revoke a sibling tenant's session for the same org-scoped user", func(t *testing.T) {
+		sessions := &fakeAdminSessionStore{
+			sessions: map[string]session.Session{
+				"sess-t1": {ID: "sess-t1", UserID: "u1", TenantID: "t1"},
+				"sess-t2": {ID: "sess-t2", UserID: "u1", TenantID: "t2"},
+			},
+		}
+		tenancyStore := &fakeAdminTenancyStore{
+			users: map[string]tenancy.User{
+				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
+			},
+			memberships: map[string]bool{"u1|t1": true},
+		}
+		deps := Deps{Sessions: sessions, Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/u1/sessions", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
+
+		revokeUserSessionsHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		// Regression test for the cross-tenant force-logout finding: a
+		// tenant-A admin's "sign out everywhere" must never reach the
+		// same org-scoped user's live session under sibling tenant B.
+		if _, stillLive := sessions.sessions["sess-t2"]; !stillLive {
+			t.Fatal("tenant t2's session was revoked by a request scoped to tenant t1")
+		}
+		if _, stillLive := sessions.sessions["sess-t1"]; stillLive {
+			t.Fatal("tenant t1's own session should have been revoked")
 		}
 	})
 

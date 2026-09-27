@@ -36,6 +36,10 @@ func (s *fakeStore) Revoke(ctx context.Context, plaintext string) error { return
 
 func (s *fakeStore) RevokeAllForUser(ctx context.Context, userID string) error { return nil }
 
+func (s *fakeStore) RevokeAllForUserInTenant(ctx context.Context, userID, tenantID string) error {
+	return nil
+}
+
 func (s *fakeStore) ListSessionsForUser(ctx context.Context, userID string) ([]Session, error) {
 	return nil, nil
 }

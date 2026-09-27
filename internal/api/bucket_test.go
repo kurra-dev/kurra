@@ -87,6 +87,46 @@ func TestGetDefaultStorageHandler(t *testing.T) {
 	})
 }
 
+// TestValidatePutBucketRequest_EndpointSSRF is the regression test for
+// the bucket-endpoint SSRF finding: auth_mode "static"'s endpoint is a
+// tenant-supplied outbound fetch target (bucketTestConnectionHandler
+// actually dials it) and must be rejected the same way OCI's
+// upstream_host/apt's upstream_base already are when it resolves to a
+// loopback/link-local/private/metadata address.
+func TestValidatePutBucketRequest_EndpointSSRF(t *testing.T) {
+	base := putBucketRequest{
+		Bucket: "b", Region: "us-east-1", AuthMode: bucket.AuthModeStatic,
+		AccessKeyID: "a", SecretAccessKey: "s",
+	}
+
+	unsafe := []string{
+		"http://127.0.0.1:9000",
+		"http://169.254.169.254/latest/meta-data/",
+		"http://10.0.0.5:9000",
+		"http://localhost:9000",
+	}
+	for _, endpoint := range unsafe {
+		req := base
+		req.Endpoint = endpoint
+		if details := validatePutBucketRequest(Deps{}, req); len(details) == 0 {
+			t.Errorf("endpoint %q: want a validation error, got none", endpoint)
+		}
+	}
+
+	safe := []string{
+		"", // blank means real AWS
+		"https://s3.amazonaws.com",
+		"http://minio.example.com:9000",
+	}
+	for _, endpoint := range safe {
+		req := base
+		req.Endpoint = endpoint
+		if details := validatePutBucketRequest(Deps{}, req); len(details) != 0 {
+			t.Errorf("endpoint %q: want no validation error, got %+v", endpoint, details)
+		}
+	}
+}
+
 func TestBucketTestConnectionHandler(t *testing.T) {
 	newRequest := func(deps Deps) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()

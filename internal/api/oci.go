@@ -570,6 +570,20 @@ func randomUploadID() string {
 // ociDigestPattern matches a "sha256:<hex>" digest.
 var ociDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
+// IsValidOCIDigest reports whether ref is a well-formed "sha256:<hex>"
+// digest — the strict check every handler that uses a client-supplied
+// ref as a storage-key segment (registry.Artifact.Path/CacheKey never
+// strips ".." or "/") must apply, not OCIIsDigest's bare "contains a
+// colon" test, which only distinguishes a digest-shaped ref from a
+// tag-shaped one and was never meant to double as a safety check.
+// Exported so every OCI-distribution-spec-shaped consumer — the OSS
+// mirror in this file and enterprise/helmvirtual's virtual registry
+// alike — shares one implementation instead of maintaining independent
+// copies that can drift out of sync.
+func IsValidOCIDigest(ref string) bool {
+	return ociDigestPattern.MatchString(ref)
+}
+
 // OCIUploadFinalizeHandler handles the monolithic push's completion:
 // PUT /v2/<repo>/blobs/uploads/<uuid>?digest=sha256:<hex>. Bytes go
 // straight to the tenant's bucket via a 307 redirect on this very PUT when

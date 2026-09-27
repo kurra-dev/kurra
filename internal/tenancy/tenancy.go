@@ -320,19 +320,25 @@ type Store interface {
 	// upserts rather than erroring on a duplicate key.
 	AddMembership(ctx context.Context, userID, tenantID string, role Role) (Membership, error)
 	GetMembership(ctx context.Context, userID, tenantID string) (Membership, error)
-	// DeleteUser permanently deletes id's User row — "Remove" on the web
-	// console's Users screen (internal/api's removeTenantUserHandler).
-	// This is a real delete, not a soft one, and it is NOT scoped to any
-	// one tenant: every Membership this user_id holds, in every tenant of
-	// its one organization, goes with it via the database's own ON DELETE
-	// CASCADE, and any API token it created keeps existing with
-	// created_by set to NULL (ON DELETE SET NULL) rather than being
-	// deleted. removeTenantUserHandler only lets this succeed when the
-	// caller's tenant actually has a live Membership for id (see that
-	// handler's doc), so a tenant admin can only trigger this for a user
-	// they can already see — but doing so still removes that user's
-	// access to every other tenant in the organization, not just theirs.
-	// Returns ErrNotFound if id doesn't exist.
+	// RemoveMembership deletes exactly userID's Membership row in
+	// tenantID — the tenant-scoped counterpart to AddMembership, used by
+	// removeTenantUserHandler so removing a user from one tenant can
+	// never affect their access to a sibling tenant of the same
+	// organization (see DeleteUser's doc for the org-wide operation this
+	// is deliberately NOT). Returns ErrNotFound if no such membership
+	// exists.
+	RemoveMembership(ctx context.Context, userID, tenantID string) error
+	// DeleteUser permanently deletes id's User row — used only once a
+	// caller (removeTenantUserHandler) has confirmed, via
+	// ListTenantsForUserInOrg, that RemoveMembership above already
+	// removed this user's last membership in its organization, so there
+	// is nothing left for the row to represent. This is a real delete,
+	// not a soft one, and it is NOT scoped to any one tenant: every
+	// Membership this user_id holds goes with it via the database's own
+	// ON DELETE CASCADE (a no-op by the time this is called, given the
+	// precondition above), and any API token it created keeps existing
+	// with created_by set to NULL (ON DELETE SET NULL) rather than being
+	// deleted. Returns ErrNotFound if id doesn't exist.
 	DeleteUser(ctx context.Context, id string) error
 
 	// CreateInvite pre-authorizes githubLogin for tenantID under role —

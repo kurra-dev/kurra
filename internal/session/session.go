@@ -83,10 +83,19 @@ type Store interface {
 
 	// RevokeAllForUser ends every live session belonging to userID — the
 	// force-revoke primitive the session auth design D8 calls for
-	// (role change, offboarding), and backs the web console's admin
-	// "Sign out everywhere" action (internal/api's
-	// revokeUserSessionsHandler).
+	// (role change, offboarding).
 	RevokeAllForUser(ctx context.Context, userID string) error
+
+	// RevokeAllForUserInTenant is RevokeAllForUser, scoped to sessions
+	// currently active under tenantID — backs the web console's admin
+	// "Sign out everywhere" action (internal/api's
+	// revokeUserSessionsHandler). Deliberately narrower than
+	// RevokeAllForUser: a User row is organization-scoped (see
+	// tenancy.User's doc), so the same person can hold a live session
+	// under a sibling tenant of the same organization that the caller
+	// administering tenantID has no permission on at all — this must
+	// never end that one.
+	RevokeAllForUserInTenant(ctx context.Context, userID, tenantID string) error
 
 	// ListSessionsForUser lists userID's live (non-revoked, non-expired)
 	// sessions, most-recently-active first — backs the web console's

@@ -166,6 +166,16 @@ func (s *Store) RevokeAllForUser(ctx context.Context, userID string) error {
 	return err
 }
 
+func (s *Store) RevokeAllForUserInTenant(ctx context.Context, userID, tenantID string) error {
+	_, err := s.db.NewUpdate().Model((*dbSession)(nil)).
+		Set("revoked_at = now()").
+		Where("user_id = ?", userID).
+		Where("tenant_id = ?", tenantID).
+		Where("revoked_at IS NULL").
+		Exec(ctx)
+	return err
+}
+
 func (s *Store) ListSessionsForUser(ctx context.Context, userID string) ([]session.Session, error) {
 	var rows []dbSession
 	err := s.db.NewSelect().Model(&rows).

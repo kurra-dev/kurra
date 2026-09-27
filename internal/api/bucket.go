@@ -119,6 +119,16 @@ func validatePutBucketRequest(deps Deps, req putBucketRequest) []FieldError {
 		if req.SecretAccessKey == "" {
 			details = append(details, FieldError{Field: "secret_access_key", Message: "is required"})
 		}
+		// Endpoint is optional (blank means real AWS), but once set it's
+		// an outbound fetch target this deployment will actually dial
+		// (bucketTestConnectionHandler's live connectivity check, and any
+		// real object GET/PUT against a backend that doesn't support
+		// presigning) — same tenant-supplied-host SSRF exposure as OCI's
+		// upstream_host/apt's upstream_base, so it gets the same
+		// IsSafeUpstreamURL check they already have.
+		if req.Endpoint != "" && !IsSafeUpstreamURL(req.Endpoint) {
+			details = append(details, FieldError{Field: "endpoint", Message: "must be a public, resolvable http(s) URL — not loopback, link-local, or a private address"})
+		}
 	default:
 		details = append(details, FieldError{Field: "auth_mode", Message: "must be \"assume_role\" or \"static\""})
 	}

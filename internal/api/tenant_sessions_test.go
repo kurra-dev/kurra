@@ -74,6 +74,10 @@ func (f *fakeSwitchSessionStore) RevokeAllForUser(ctx context.Context, userID st
 	return nil
 }
 
+func (f *fakeSwitchSessionStore) RevokeAllForUserInTenant(ctx context.Context, userID, tenantID string) error {
+	return nil
+}
+
 func (f *fakeSwitchSessionStore) ListSessionsForUser(ctx context.Context, userID string) ([]session.Session, error) {
 	return nil, nil
 }
