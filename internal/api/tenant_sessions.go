@@ -17,18 +17,20 @@ import (
 )
 
 // listMyTenantsInOrgHandler returns every tenant within org_id the
-// caller can switch into — the union of ListSwitchableTenants (a
-// separate tenancy.User row of their own, matched by email) and
-// ListTenantsForUserInOrg (a direct Membership under their current
-// user_id, no such row) — see createTenantSessionHandler's doc for why
-// both are real, legitimate paths to the same tenant. Backs the web
-// console's org/tenant switcher, including its cross-org section:
-// org_id need not be the caller's own current organization — this
-// grants no new privilege, since both underlying queries already scope
-// strictly to accounts/memberships the caller already, independently,
-// holds. A nonexistent or completely unrelated org_id just yields an
-// empty list, not an error — that's a safer non-leak than distinguishing
-// the two.
+// caller can switch into. When org_id is the caller's own organization,
+// their user_id is already the right identity (a User row is
+// organization-scoped — see tenancy.User's doc), so this is a direct
+// ListTenantsForUserInOrg call. When org_id is a *different*
+// organization, the caller's own user_id means nothing there — this
+// looks up whether a sibling User row with the caller's own email exists
+// in org_id (see createTenantSessionHandler's doc for the same
+// cross-org case) and, if so, lists that *other* identity's tenants
+// instead. Backs the web console's org/tenant switcher, including its
+// cross-org section: this grants no new privilege, since it only
+// surfaces an account some org admin already, independently, created
+// elsewhere. A nonexistent or completely unrelated org_id, or no
+// sibling account there, just yields an empty list, not an error —
+// that's a safer non-leak than distinguishing the two.
 //
 // @Summary		List tenants I can switch into
 // @Description	Returns every tenant of org_id (any organization, not only the caller's
@@ -66,49 +68,40 @@ func listMyTenantsInOrgHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		me, err := deps.Tenancy.GetUser(ctx, principal.UserID)
-		if err != nil {
-			WriteInternalError(c, err, "current user lookup")
-			return
-		}
 		limit, _ := strconv.Atoi(c.Query("limit"))
 		filter := tenancy.TenantListFilter{Cursor: c.Query("cursor"), Limit: limit}
-		byEmail, err := deps.Tenancy.ListSwitchableTenants(ctx, orgID, me.Email, filter)
+
+		userID := principal.UserID
+		if orgID != principal.OrganizationID {
+			me, err := deps.Tenancy.GetUser(ctx, principal.UserID)
+			if err != nil {
+				WriteInternalError(c, err, "current user lookup")
+				return
+			}
+			sibling, err := deps.Tenancy.GetUserByEmail(ctx, orgID, me.Email)
+			if errors.Is(err, tenancy.ErrNotFound) {
+				c.JSON(http.StatusOK, gin.H{"data": []tenancy.Tenant{}, "meta": paginationMeta{}})
+				return
+			}
+			if err != nil {
+				WriteInternalError(c, err, "sibling user lookup")
+				return
+			}
+			userID = sibling.ID
+		}
+
+		page, err := deps.Tenancy.ListTenantsForUserInOrg(ctx, userID, orgID, filter)
 		if errors.Is(err, pagination.ErrInvalidCursor) {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
 			return
 		}
 		if err != nil {
-			WriteInternalError(c, err, "list switchable tenants")
+			WriteInternalError(c, err, "list tenants for user in org")
 			return
-		}
-		// Union with tenants reached only via a direct Membership (no
-		// per-tenant tenancy.User row of its own — see
-		// createTenantSessionHandler's doc for the two real, both
-		// legitimate, ways an identity ends up with tenant access).
-		// Cursor pagination applies only to the email-matched half above
-		// — in practice this list stays small (every org/tenant a person
-		// can reach), so an unpaginated second query is the honest
-		// tradeoff over building real cross-source pagination for a case
-		// this unlikely to matter.
-		byMembership, err := deps.Tenancy.ListTenantsForUserInOrg(ctx, principal.UserID, orgID, tenancy.TenantListFilter{Limit: pagination.MaxLimit})
-		if err != nil {
-			WriteInternalError(c, err, "list membership tenants")
-			return
-		}
-		merged := byEmail.Records
-		seen := make(map[string]bool, len(merged))
-		for _, t := range merged {
-			seen[t.ID] = true
-		}
-		for _, t := range byMembership.Records {
-			if !seen[t.ID] {
-				merged = append(merged, t)
-			}
 		}
 		c.JSON(http.StatusOK, gin.H{
-			"data": merged,
-			"meta": paginationMeta{NextCursor: byEmail.NextCursor, HasMore: byEmail.HasMore || byMembership.HasMore},
+			"data": page.Records,
+			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
 }
@@ -131,17 +124,17 @@ type sessionResponse struct {
 // cookie. This is the one route in this codebase where knowing exactly
 // which session is being acted on matters.
 //
-// Security boundary: switching is allowed into ANY tenant — including
-// one in a different organization than the caller's current session —
-// where a tenancy.User sharing the caller's own email (read from their
-// own account, never client-supplied) already exists. See
-// tenancy.Store.GetUserByEmail's doc. This grants no new privilege: it
-// only reaches an account some org admin already, independently,
-// created elsewhere — the exact same real membership
-// listMyOrganizationsHandler already surfaces cross-org for the web
-// console's own org switcher. Cross-org switching was withheld here
-// until that was a settled product decision (see this function's git
-// history); it now is.
+// Security boundary: switching within the caller's own organization just
+// needs a live Membership — their user_id is already the right identity
+// there (a User row is organization-scoped, see tenancy.User's doc).
+// Switching into a DIFFERENT organization's tenant instead requires a
+// tenancy.User sharing the caller's own email (read from their own
+// account, never client-supplied) to already exist there — see
+// tenancy.Store.GetUserByEmail's doc. Neither path grants a new
+// privilege: cross-org switching only reaches an account some org admin
+// already, independently, created elsewhere — the exact same real
+// membership listMyOrganizationsHandler already surfaces cross-org for
+// the web console's own org switcher.
 //
 // @Summary		Switch my session to a tenant
 // @Description	Session-authenticated only (no bearer token). Mints a new session scoped
@@ -186,33 +179,20 @@ func createTenantSessionHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		targetTenantID := c.Param("tenant_id")
-		if _, err := deps.Tenancy.GetTenant(ctx, targetTenantID); errors.Is(err, tenancy.ErrNotFound) {
+		targetTenant, err := deps.Tenancy.GetTenant(ctx, targetTenantID)
+		if errors.Is(err, tenancy.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
 			return
 		} else if err != nil {
 			WriteInternalError(c, err, "tenant lookup")
 			return
 		}
-		me, err := deps.Tenancy.GetUser(ctx, current.UserID)
-		if err != nil {
-			WriteInternalError(c, err, "current user lookup")
-			return
-		}
-		// Two different, both real, ways this identity can legitimately
-		// reach targetTenantID: a separate tenancy.User row scoped to
-		// that tenant sharing the caller's email (the ordinary
-		// "admin adds a user by email into their own tenant" path — see
-		// tenancy.Store.GetUserByEmail's doc), or a direct Membership
-		// naming the caller's own current user_id without any such row
-		// (an additional organization created via
-		// githubauth.Handler.CompleteOnboarding's ExistingUserID
-		// branch, which reuses the identity's existing user_id rather
-		// than minting a per-tenant one). Either is sufficient; neither
-		// grants a new privilege beyond what already exists.
+
 		var targetUserID string
-		targetUser, err := deps.Tenancy.GetUserByEmail(ctx, targetTenantID, me.Email)
-		switch {
-		case errors.Is(err, tenancy.ErrNotFound):
+		if current.OrganizationID == targetTenant.OrganizationID {
+			// Same org: the caller's user_id is already the right
+			// identity there (User is organization-scoped) — just
+			// confirm a live membership exists.
 			if _, err := deps.Tenancy.GetMembership(ctx, current.UserID, targetTenantID); err != nil {
 				if errors.Is(err, tenancy.ErrNotFound) {
 					WriteError(c, http.StatusForbidden, CodeForbidden, "you don't have an account in this tenant")
@@ -222,10 +202,23 @@ func createTenantSessionHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			targetUserID = current.UserID
-		case err != nil:
-			WriteInternalError(c, err, "target user lookup")
-			return
-		default:
+		} else {
+			// Cross-org: a different, unrelated User row — found only by
+			// the caller's own email (never client-supplied).
+			me, err := deps.Tenancy.GetUser(ctx, current.UserID)
+			if err != nil {
+				WriteInternalError(c, err, "current user lookup")
+				return
+			}
+			targetUser, err := deps.Tenancy.GetUserByEmail(ctx, targetTenant.OrganizationID, me.Email)
+			if errors.Is(err, tenancy.ErrNotFound) {
+				WriteError(c, http.StatusForbidden, CodeForbidden, "you don't have an account in this tenant")
+				return
+			}
+			if err != nil {
+				WriteInternalError(c, err, "target user lookup")
+				return
+			}
 			targetUserID = targetUser.ID
 		}
 

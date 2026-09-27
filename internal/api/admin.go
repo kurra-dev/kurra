@@ -194,9 +194,12 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 				WriteInternalError(c, err, "user lookup")
 				return
 			}
-			if user.TenantID != tenantID {
+			if _, err := deps.Tenancy.GetMembership(ctx, user.ID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
 				WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "user_id does not belong to this tenant",
 					FieldError{Field: "user_id", Message: "does not belong to this tenant"})
+				return
+			} else if err != nil {
+				WriteInternalError(c, err, "membership lookup")
 				return
 			}
 			createdBy = user.ID
@@ -213,18 +216,25 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// createTenantUserHandler creates a tenancy.User under tenantID — the
-// piece that was missing for admin-minted tokens to ever be attributed
-// to a real person: without this, every token minted via
-// createTokenHandler above (and, transitively, everyone bootstrapped
-// from the original bootstrap-admin token) has always carried an empty
-// UserID, since createTokenHandler's default is to attribute to the
-// calling principal. Pair with POST .../tokens' user_id field to mint
-// that person an actual token afterward.
+// createTenantUserHandler creates a tenancy.User scoped to the caller's
+// organization (or reuses one that already exists there for this email —
+// see tenancy.User's doc) and grants it a baseline RoleReadOnly
+// membership under tenantID — the piece that was missing for
+// admin-minted tokens to ever be attributed to a real person: without
+// this, every token minted via createTokenHandler above (and,
+// transitively, everyone bootstrapped from the original bootstrap-admin
+// token) has always carried an empty UserID, since createTokenHandler's
+// default is to attribute to the calling principal. Every user always
+// has at least one membership the moment they're created this way —
+// PUT .../users/{user_id}/role changes it, it never assigns a first one.
+// Pair with POST .../tokens' user_id field to mint that person an actual
+// token afterward.
 //
 // @Summary		Create a tenant user
-// @Description	Requires RoleAdmin on tenant_id. Does not itself create a token or send
-// @Description	an invitation: pair with POST .../tokens' user_id to mint one for them.
+// @Description	Requires RoleAdmin on tenant_id. Grants a baseline read_only role under
+// @Description	tenant_id immediately; use PUT .../role to change it. Does not itself
+// @Description	create a token or send an invitation: pair with POST .../tokens' user_id
+// @Description	to mint one for them.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string						true	"Tenant ID"
@@ -252,9 +262,23 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		user, err := deps.Tenancy.CreateUser(c.Request.Context(), tenantID, req.Email)
+		ctx := c.Request.Context()
+		organizationID := PrincipalFrom(c).OrganizationID
+		user, err := deps.Tenancy.GetUserByEmail(ctx, organizationID, req.Email)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			user, err = deps.Tenancy.CreateUser(ctx, organizationID, req.Email)
+		}
 		if err != nil {
 			WriteInternalError(c, err, "create user")
+			return
+		}
+		if _, err := deps.Tenancy.GetMembership(ctx, user.ID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
+			if _, err := deps.Tenancy.AddMembership(ctx, user.ID, tenantID, tenancy.RoleReadOnly); err != nil {
+				WriteInternalError(c, err, "grant baseline membership")
+				return
+			}
+		} else if err != nil {
+			WriteInternalError(c, err, "membership lookup")
 			return
 		}
 		c.JSON(http.StatusCreated, user)
@@ -263,9 +287,11 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 
 // listTenantUsersHandler lists a tenant's users, plus each one's current
 // role (resolved per-user via GetMembership — an admin screen's N is
-// small, this isn't a hot path). A user with no membership yet (created
-// via POST .../users but never given a role — see
-// putTenantUserRoleHandler) comes back with an empty Role, not an error.
+// small, this isn't a hot path). Every user returned here always has a
+// live membership under tenantID (createTenantUserHandler grants a
+// baseline role immediately), so Role is never empty in practice — the
+// GetMembership error branch below stays defensive rather than assumed
+// unreachable.
 //
 // LastActiveAt is the later of session.Store.LastSeenForUsers (browser
 // activity) and auth.TokenStore.LastUsedForUsers (API-token activity),
@@ -277,8 +303,8 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 // whole list.
 //
 // @Summary		List tenant users
-// @Description	Requires RoleReadOnly on tenant_id. role is empty for a user created but
-// @Description	not yet assigned a role. See PUT .../users/{user_id}/role.
+// @Description	Requires RoleReadOnly on tenant_id. Every user has a role from the moment
+// @Description	they're created; PUT .../users/{user_id}/role changes it.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
@@ -425,8 +451,11 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "user lookup")
 			return
 		}
-		if user.TenantID != tenantID {
+		if _, err := deps.Tenancy.GetMembership(ctx, user.ID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
+			return
+		} else if err != nil {
+			WriteInternalError(c, err, "membership lookup")
 			return
 		}
 
@@ -440,19 +469,27 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 }
 
 // removeTenantUserHandler permanently deletes a user from tenant_id —
-// "Remove" on the web console's Users screen. A User row is scoped to
-// exactly one tenant (tenancy.Store.DeleteUser's doc), so this is a
-// real delete, not a membership downgrade: their Membership row goes
-// with it via the database's own cascade, and any API token they
-// created is kept with created_by cleared, not deleted. Doesn't revoke
-// their active sessions in this tenant; pair with DELETE
-// .../users/{user_id}/sessions first for a leaked-credential concern.
+// "Remove" on the web console's Users screen. Only succeeds when
+// user_id actually has a live Membership under tenant_id (checked
+// below); 404s the same as a nonexistent user otherwise. When it does
+// succeed it's a real delete, not a membership downgrade, and it is NOT
+// scoped to tenant_id: DeleteUser has no tenant filter, so it drops this
+// user_id's Membership row in every tenant of its organization (not just
+// this one) via the database's own cascade, and any API token created
+// under any of those tenants is kept with created_by cleared, not
+// deleted — see tenancy.Store.DeleteUser's doc for the full blast
+// radius. Doesn't revoke their active sessions in this tenant; pair
+// with DELETE .../users/{user_id}/sessions first for a
+// leaked-credential concern.
 //
 // @Summary		Remove a tenant user
 // @Description	Requires RoleAdmin on tenant_id. Permanently deletes the user, not just
-// @Description	their role. See tenancy.Store.DeleteUser's doc. A caller can't remove
-// @Description	themselves this way, same self-action guard as everywhere else a
-// @Description	principal could otherwise lock themselves out.
+// @Description	their role, and only works for a user_id that has a membership under
+// @Description	tenant_id — if they also belong to another tenant of the same
+// @Description	organization, deleting them here removes their membership there too. See
+// @Description	tenancy.Store.DeleteUser's doc. A caller can't remove themselves this way,
+// @Description	same self-action guard as everywhere else a principal could otherwise
+// @Description	lock themselves out.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
@@ -475,21 +512,23 @@ func removeTenantUserHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		user, err := deps.Tenancy.GetUser(c.Request.Context(), userID)
-		if errors.Is(err, tenancy.ErrNotFound) {
+		ctx := c.Request.Context()
+		if _, err := deps.Tenancy.GetUser(ctx, userID); errors.Is(err, tenancy.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
 			return
-		}
-		if err != nil {
+		} else if err != nil {
 			WriteInternalError(c, err, "user lookup")
 			return
 		}
-		if user.TenantID != tenantID {
+		if _, err := deps.Tenancy.GetMembership(ctx, userID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
+			return
+		} else if err != nil {
+			WriteInternalError(c, err, "membership lookup")
 			return
 		}
 
-		err = deps.Tenancy.DeleteUser(c.Request.Context(), userID)
+		err := deps.Tenancy.DeleteUser(ctx, userID)
 		if errors.Is(err, tenancy.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
 			return
@@ -598,17 +637,18 @@ func revokeUserSessionsHandler(deps Deps) gin.HandlerFunc {
 
 		ctx := c.Request.Context()
 		userID := c.Param("user_id")
-		user, err := deps.Tenancy.GetUser(ctx, userID)
-		if errors.Is(err, tenancy.ErrNotFound) {
+		if _, err := deps.Tenancy.GetUser(ctx, userID); errors.Is(err, tenancy.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
 			return
-		}
-		if err != nil {
+		} else if err != nil {
 			WriteInternalError(c, err, "user lookup")
 			return
 		}
-		if user.TenantID != tenantID {
+		if _, err := deps.Tenancy.GetMembership(ctx, userID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
+			return
+		} else if err != nil {
+			WriteInternalError(c, err, "membership lookup")
 			return
 		}
 

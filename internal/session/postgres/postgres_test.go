@@ -51,7 +51,7 @@ func TestVerify_TenantSoftDeleted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTenant: %v", err)
 	}
-	user, err := tenancyStore.CreateUser(ctx, tenant.ID, "owner@example.com")
+	user, err := tenancyStore.CreateUser(ctx, organization.ID, "owner@example.com")
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
@@ -120,27 +120,27 @@ func TestLastSeenForUsers(t *testing.T) {
 		t.Fatalf("CreateTenant (other): %v", err)
 	}
 
-	active, err := tenancyStore.CreateUser(ctx, tenant.ID, uniqueSlug("active")+"@example.com")
+	active, err := tenancyStore.CreateUser(ctx, organization.ID, uniqueSlug("active")+"@example.com")
 	if err != nil {
 		t.Fatalf("CreateUser (active): %v", err)
 	}
 	if _, err := tenancyStore.AddMembership(ctx, active.ID, tenant.ID, tenancy.RoleAdmin); err != nil {
 		t.Fatalf("AddMembership (active): %v", err)
 	}
-	revoked, err := tenancyStore.CreateUser(ctx, tenant.ID, uniqueSlug("revoked")+"@example.com")
+	revoked, err := tenancyStore.CreateUser(ctx, organization.ID, uniqueSlug("revoked")+"@example.com")
 	if err != nil {
 		t.Fatalf("CreateUser (revoked): %v", err)
 	}
 	if _, err := tenancyStore.AddMembership(ctx, revoked.ID, tenant.ID, tenancy.RoleAdmin); err != nil {
 		t.Fatalf("AddMembership (revoked): %v", err)
 	}
-	never, err := tenancyStore.CreateUser(ctx, tenant.ID, uniqueSlug("never")+"@example.com")
+	never, err := tenancyStore.CreateUser(ctx, organization.ID, uniqueSlug("never")+"@example.com")
 	if err != nil {
 		t.Fatalf("CreateUser (never): %v", err)
 	}
 	// A session in a *different* tenant for the same active user — must
 	// not leak into otherTenant's own lookup below.
-	crossTenantUser, err := tenancyStore.CreateUser(ctx, otherTenant.ID, uniqueSlug("cross")+"@example.com")
+	crossTenantUser, err := tenancyStore.CreateUser(ctx, organization.ID, uniqueSlug("cross")+"@example.com")
 	if err != nil {
 		t.Fatalf("CreateUser (cross-tenant): %v", err)
 	}

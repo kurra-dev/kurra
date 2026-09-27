@@ -169,7 +169,7 @@ func main() {
 		log.Fatalf("write %s: %v", tokenFilePath, err)
 	}
 
-	if err := seedDevLoginUser(ctx, tenancyStore, tenant.ID); err != nil {
+	if err := seedDevLoginUser(ctx, tenancyStore, organization.ID, tenant.ID); err != nil {
 		log.Fatalf("seed dev login user: %v", err)
 	}
 
@@ -250,8 +250,8 @@ func seedTenantBucket(ctx context.Context, database *bun.DB, cfg config.Config, 
 // elsewhere — devseed already isn't shipped in any deployed artifact
 // (a separate binary from cmd/kurra), so importing internal/devlogin
 // here doesn't need a build tag of its own.
-func seedDevLoginUser(ctx context.Context, tenancyStore tenancy.Store, tenantID string) error {
-	user, err := tenancyStore.CreateUser(ctx, tenantID, devlogin.Username)
+func seedDevLoginUser(ctx context.Context, tenancyStore tenancy.Store, organizationID, tenantID string) error {
+	user, err := tenancyStore.CreateUser(ctx, organizationID, devlogin.Username)
 	if err != nil {
 		return err
 	}

@@ -114,12 +114,15 @@ type Tenant struct {
 // via the admin API or by a login flow (internal/githubauth's "Sign in
 // with GitHub", enterprise/sso's SAML/OIDC), neither of which keeps a
 // server-side session: a login just mints an ordinary auth.Token, same
-// as the admin API does.
+// as the admin API does. Scoped to an Organization, not a Tenant: one
+// User row is shared by every tenant within that organization the person
+// has a Membership in, via AddMembership — a person in two different
+// organizations gets two entirely unrelated User rows (see CreateUser).
 type User struct {
-	ID        string    `json:"id"`
-	TenantID  string    `json:"tenant_id"`
-	Email     string    `json:"email"`
-	CreatedAt time.Time `json:"created_at"`
+	ID             string    `json:"id"`
+	OrganizationID string    `json:"organization_id"`
+	Email          string    `json:"email"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 // Membership is a user's role within a tenant.
@@ -207,8 +210,10 @@ type OrgMember struct {
 }
 
 // OrgMemberTenant is one (tenant, role) pair an OrgMember already holds.
-// Role is "" for a User row created but never assigned one — same
-// convention as tenantUserResponse/ListUsers.
+// UserID is the same value across every OrgMemberTenant for one
+// OrgMember — a User row is organization-scoped, not tenant-scoped (see
+// User's doc). Role is "" for a User row created but never assigned one —
+// same convention as tenantUserResponse/ListUsers.
 type OrgMemberTenant struct {
 	TenantID   string `json:"tenant_id"`
 	TenantName string `json:"tenant_name"`
@@ -267,17 +272,6 @@ type Store interface {
 	// returns an empty OrganizationPage, nil; callers fall back to the
 	// token's own organization.
 	ListOrganizationsForUser(ctx context.Context, userID string, filter OrganizationListFilter) (OrganizationPage, error)
-	// ListSwitchableTenants returns every live tenant within
-	// organizationID where a User with the given email exists —
-	// including the tenant the caller is currently in — keyset-paginated
-	// ordered by name. Backs the web console's tenant switcher and
-	// internal/api's createTenantSessionHandler: a person can already
-	// switch their active session into any tenant of their own
-	// organization where an org admin independently created them an
-	// account with the same email (see CreateUser/GetUserByEmail) — no
-	// new privilege is granted, this just discovers which of those
-	// accounts already exist.
-	ListSwitchableTenants(ctx context.Context, organizationID, email string, filter TenantListFilter) (TenantPage, error)
 	// ListTenantsForUserInOrg returns every live tenant within
 	// organizationID where userID has a live membership, keyset-paginated
 	// ordered by name — backs the "select organization" sign-in step
@@ -295,18 +289,23 @@ type Store interface {
 	// small enough this isn't paginated, same posture as ListInvites.
 	ListOrgMembers(ctx context.Context, organizationID string) ([]OrgMember, error)
 
-	CreateUser(ctx context.Context, tenantID, email string) (User, error)
+	// CreateUser creates a new User scoped to organizationID — one row per
+	// (organizationID, email) pair (see GetUserByEmail), reused across
+	// every tenant within that organization via AddMembership. Callers
+	// that only have a tenantID in hand (e.g. a bare invite/default-tenant
+	// provisioning path) must resolve its Tenant.OrganizationID first.
+	CreateUser(ctx context.Context, organizationID, email string) (User, error)
 	// GetUser looks up a previously-created User by ID — used to validate
 	// that a user_id an admin supplies when minting a token on someone
 	// else's behalf actually belongs to the tenant they're calling as
 	// (see internal/api's createTokenHandler), not just to attribute the
 	// token correctly.
 	GetUser(ctx context.Context, id string) (User, error)
-	// GetUserByEmail is CreateUser's (tenant_id, email) uniqueness
+	// GetUserByEmail is CreateUser's (organization_id, email) uniqueness
 	// constraint read in reverse — used by createTenantSessionHandler to
-	// find whether the calling principal's own email also has an
-	// account in a sibling tenant of the same organization.
-	GetUserByEmail(ctx context.Context, tenantID, email string) (User, error)
+	// find whether the calling principal's own email also has an account
+	// in a different organization it's switching into.
+	GetUserByEmail(ctx context.Context, organizationID, email string) (User, error)
 	// ListUsers lists tenantID's Users, keyset-paginated per filter —
 	// backs the web console's Users screen (internal/api's
 	// listTenantUsersHandler). Ordering is left to the implementation;
@@ -323,14 +322,17 @@ type Store interface {
 	GetMembership(ctx context.Context, userID, tenantID string) (Membership, error)
 	// DeleteUser permanently deletes id's User row — "Remove" on the web
 	// console's Users screen (internal/api's removeTenantUserHandler).
-	// A User row is scoped to exactly one tenant (users.tenant_id is
-	// NOT NULL — the same person having access to a different tenant is
-	// a separate User row sharing their email, see GetUserByEmail's
-	// doc), so this is a real delete, not a soft one: their Membership
-	// row (if any) goes with it via the database's own ON DELETE
-	// CASCADE, and any API token they created keeps existing with
+	// This is a real delete, not a soft one, and it is NOT scoped to any
+	// one tenant: every Membership this user_id holds, in every tenant of
+	// its one organization, goes with it via the database's own ON DELETE
+	// CASCADE, and any API token it created keeps existing with
 	// created_by set to NULL (ON DELETE SET NULL) rather than being
-	// deleted. Returns ErrNotFound if id doesn't exist.
+	// deleted. removeTenantUserHandler only lets this succeed when the
+	// caller's tenant actually has a live Membership for id (see that
+	// handler's doc), so a tenant admin can only trigger this for a user
+	// they can already see — but doing so still removes that user's
+	// access to every other tenant in the organization, not just theirs.
+	// Returns ErrNotFound if id doesn't exist.
 	DeleteUser(ctx context.Context, id string) error
 
 	// CreateInvite pre-authorizes githubLogin for tenantID under role —

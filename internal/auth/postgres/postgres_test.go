@@ -203,19 +203,19 @@ func TestLastUsedForUsers(t *testing.T) {
 		t.Fatalf("CreateTenant (other): %v", err)
 	}
 
-	usedUser, err := tenancyStore.CreateUser(ctx, tenant.ID, uniqueSlug("used")+"@example.com")
+	usedUser, err := tenancyStore.CreateUser(ctx, organization.ID, uniqueSlug("used")+"@example.com")
 	if err != nil {
 		t.Fatalf("CreateUser (used): %v", err)
 	}
-	unusedUser, err := tenancyStore.CreateUser(ctx, tenant.ID, uniqueSlug("unused")+"@example.com")
+	unusedUser, err := tenancyStore.CreateUser(ctx, organization.ID, uniqueSlug("unused")+"@example.com")
 	if err != nil {
 		t.Fatalf("CreateUser (unused): %v", err)
 	}
-	revokedUser, err := tenancyStore.CreateUser(ctx, tenant.ID, uniqueSlug("revoked")+"@example.com")
+	revokedUser, err := tenancyStore.CreateUser(ctx, organization.ID, uniqueSlug("revoked")+"@example.com")
 	if err != nil {
 		t.Fatalf("CreateUser (revoked): %v", err)
 	}
-	crossTenantUser, err := tenancyStore.CreateUser(ctx, otherTenant.ID, uniqueSlug("cross")+"@example.com")
+	crossTenantUser, err := tenancyStore.CreateUser(ctx, organization.ID, uniqueSlug("cross")+"@example.com")
 	if err != nil {
 		t.Fatalf("CreateUser (cross-tenant): %v", err)
 	}

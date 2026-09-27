@@ -41,7 +41,7 @@ func newDevLoginExtension(ctx context.Context, sessions session.Store, tenancySt
 		slog.Error("devlogin build: seeded tenant not found — run `make devlogin-seed` first", "error", err)
 		return nil
 	}
-	user, err := tenancyStore.GetUserByEmail(ctx, tenant.ID, devlogin.Username)
+	user, err := tenancyStore.GetUserByEmail(ctx, tenant.OrganizationID, devlogin.Username)
 	if err != nil {
 		slog.Error("devlogin build: dev login user not found — run `make devlogin-seed` first", "error", err)
 		return nil

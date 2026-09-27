@@ -186,21 +186,17 @@ func (f *fakeAdminTenancyStore) ListTenantsForUserInOrg(ctx context.Context, use
 }
 
 // ListOrgMembers mirrors the real postgres join well enough for this
-// fake's own tests: group f.users by email across every tenant in
-// organizationID, resolving each (user, tenant) pair's role the same
-// way GetMembership does above (presence in f.memberships means
-// RoleAdmin — this fake never models more than one role).
+// fake's own tests: group f.users (organization-scoped, see
+// tenancy.User's doc) by email, then for every tenant in organizationID
+// attach a (tenant, role) pair when f.memberships shows a live
+// membership — presence in f.memberships means RoleAdmin (this fake
+// never models more than one role).
 func (f *fakeAdminTenancyStore) ListOrgMembers(ctx context.Context, organizationID string) ([]tenancy.OrgMember, error) {
 	byEmail := make(map[string]*tenancy.OrgMember)
 	var order []string
 	for _, u := range f.users {
-		t, ok := f.tenants[u.TenantID]
-		if !ok || t.OrganizationID != organizationID {
+		if u.OrganizationID != organizationID {
 			continue
-		}
-		role := tenancy.Role("")
-		if f.memberships[u.ID+"|"+u.TenantID] {
-			role = tenancy.RoleAdmin
 		}
 		m, ok := byEmail[u.Email]
 		if !ok {
@@ -208,31 +204,22 @@ func (f *fakeAdminTenancyStore) ListOrgMembers(ctx context.Context, organization
 			byEmail[u.Email] = m
 			order = append(order, u.Email)
 		}
-		m.Tenants = append(m.Tenants, tenancy.OrgMemberTenant{
-			TenantID: t.ID, TenantName: t.Name, UserID: u.ID, Role: role,
-		})
+		for _, t := range f.tenants {
+			if t.OrganizationID != organizationID {
+				continue
+			}
+			if f.memberships[u.ID+"|"+t.ID] {
+				m.Tenants = append(m.Tenants, tenancy.OrgMemberTenant{
+					TenantID: t.ID, TenantName: t.Name, UserID: u.ID, Role: tenancy.RoleAdmin,
+				})
+			}
+		}
 	}
 	out := make([]tenancy.OrgMember, 0, len(order))
 	for _, email := range order {
 		out = append(out, *byEmail[email])
 	}
 	return out, nil
-}
-
-func (f *fakeAdminTenancyStore) ListSwitchableTenants(ctx context.Context, organizationID, email string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
-	var out []tenancy.Tenant
-	for _, t := range f.tenants {
-		if t.OrganizationID != organizationID {
-			continue
-		}
-		for _, u := range f.users {
-			if u.TenantID == t.ID && u.Email == email {
-				out = append(out, t)
-				break
-			}
-		}
-	}
-	return tenancy.TenantPage{Records: out}, nil
 }
 
 func (f *fakeAdminTenancyStore) ListTenantsForOrg(ctx context.Context, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
@@ -245,21 +232,21 @@ func (f *fakeAdminTenancyStore) ListTenantsForOrg(ctx context.Context, organizat
 	return tenancy.TenantPage{Records: out}, nil
 }
 
-func (f *fakeAdminTenancyStore) GetUserByEmail(ctx context.Context, tenantID, email string) (tenancy.User, error) {
+func (f *fakeAdminTenancyStore) GetUserByEmail(ctx context.Context, organizationID, email string) (tenancy.User, error) {
 	for _, u := range f.users {
-		if u.TenantID == tenantID && u.Email == email {
+		if u.OrganizationID == organizationID && u.Email == email {
 			return u, nil
 		}
 	}
 	return tenancy.User{}, tenancy.ErrNotFound
 }
 
-func (f *fakeAdminTenancyStore) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {
+func (f *fakeAdminTenancyStore) CreateUser(ctx context.Context, organizationID, email string) (tenancy.User, error) {
 	if f.users == nil {
 		f.users = make(map[string]tenancy.User)
 	}
 	id := "user-" + strconv.Itoa(len(f.users))
-	u := tenancy.User{ID: id, TenantID: tenantID, Email: email}
+	u := tenancy.User{ID: id, OrganizationID: organizationID, Email: email}
 	f.users[id] = u
 	return u, nil
 }
@@ -270,10 +257,15 @@ func (f *fakeAdminTenancyStore) GetUser(ctx context.Context, id string) (tenancy
 	}
 	return u, nil
 }
+
+// ListUsers is tenant-scoped via f.memberships (a User row is
+// organization-scoped now, not reachable through a tenant_id field —
+// see tenancy.User's doc), same as the real postgres.Store's memberships
+// join.
 func (f *fakeAdminTenancyStore) ListUsers(ctx context.Context, tenantID string, filter tenancy.UserListFilter) (tenancy.UserPage, error) {
 	var out []tenancy.User
 	for _, u := range f.users {
-		if u.TenantID == tenantID {
+		if f.memberships[u.ID+"|"+tenantID] {
 			out = append(out, u)
 		}
 	}
@@ -866,7 +858,7 @@ func TestCreateTenantUserHandler(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/users", adminJSONBody(map[string]string{"email": "person@example.com"}))
 	c.Request.Header.Set("Content-Type", "application/json")
 	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleAdmin})
 
 	createTenantUserHandler(deps)(c)
 
@@ -877,8 +869,8 @@ func TestCreateTenantUserHandler(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
-	if got.Email != "person@example.com" || got.TenantID != "t1" {
-		t.Fatalf("got user %+v, want email=person@example.com tenantID=t1", got)
+	if got.Email != "person@example.com" || got.OrganizationID != "org1" {
+		t.Fatalf("got user %+v, want email=person@example.com organizationID=org1", got)
 	}
 }
 
@@ -906,9 +898,12 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 
 	t.Run("attributes to user_id when set and valid for the tenant", func(t *testing.T) {
 		tokens := &fakeAdminTokenStore{}
-		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
-		}}
+		tenancyStore := &fakeAdminTenancyStore{
+			users: map[string]tenancy.User{
+				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
+			},
+			memberships: map[string]bool{"u1|t1": true},
+		}
 		deps := Deps{Tokens: tokens, Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
 		rec := httptest.NewRecorder()
@@ -930,8 +925,12 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 
 	t.Run("rejects a user_id belonging to a different tenant", func(t *testing.T) {
 		tokens := &fakeAdminTokenStore{}
+		// u1 exists (in some other organization) but has no membership in
+		// t1 — GetMembership is what gates this now, not a TenantID field
+		// on the User itself (see tenancy.User's doc: a User is
+		// organization-scoped, membership is what ties it to a tenant).
 		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", TenantID: "other-tenant", Email: "person@example.com"},
+			"u1": {ID: "u1", OrganizationID: "other-org", Email: "person@example.com"},
 		}}
 		deps := Deps{Tokens: tokens, Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
@@ -1019,9 +1018,12 @@ var _ session.Store = (*fakeAdminSessionStore)(nil)
 func TestRevokeUserSessionsHandler(t *testing.T) {
 	t.Run("revokes every session for a user that belongs to the tenant", func(t *testing.T) {
 		sessions := &fakeAdminSessionStore{}
-		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
-		}}
+		tenancyStore := &fakeAdminTenancyStore{
+			users: map[string]tenancy.User{
+				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
+			},
+			memberships: map[string]bool{"u1|t1": true},
+		}
 		deps := Deps{Sessions: sessions, Tenancy: tenancyStore}
 
 		rec := httptest.NewRecorder()
@@ -1066,8 +1068,10 @@ func TestRevokeUserSessionsHandler(t *testing.T) {
 
 	t.Run("404s for a user_id belonging to a different tenant", func(t *testing.T) {
 		sessions := &fakeAdminSessionStore{}
+		// u1 exists but has no membership in t1 — see the analogous case
+		// in TestCreateTokenHandler_UserIDAttribution above.
 		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", TenantID: "other-tenant", Email: "person@example.com"},
+			"u1": {ID: "u1", OrganizationID: "other-org", Email: "person@example.com"},
 		}}
 		deps := Deps{Sessions: sessions, Tenancy: tenancyStore}
 
@@ -1089,12 +1093,20 @@ func TestRevokeUserSessionsHandler(t *testing.T) {
 }
 
 func TestListTenantUsersHandler(t *testing.T) {
-	t.Run("includes the resolved role, empty for a user with no membership yet", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", TenantID: "t1", Email: "has-role@example.com"},
-			"u2": {ID: "u2", TenantID: "t1", Email: "no-role-yet@example.com"},
-			"u3": {ID: "u3", TenantID: "other-tenant", Email: "wrong-tenant@example.com"},
-		}}
+	t.Run("only lists users with a live membership in this tenant", func(t *testing.T) {
+		// ListUsers is now gated by a live membership (a User row is
+		// organization-scoped, not reachable through a tenant_id field —
+		// see tenancy.User's doc and ListUsers' fake above): u3 has no
+		// membership in t1 at all, so it's excluded the same way a
+		// different-tenant user was excluded before this redesign.
+		tenancyStore := &fakeAdminTenancyStore{
+			users: map[string]tenancy.User{
+				"u1": {ID: "u1", OrganizationID: "org1", Email: "has-role@example.com"},
+				"u2": {ID: "u2", OrganizationID: "org1", Email: "also-has-role@example.com"},
+				"u3": {ID: "u3", OrganizationID: "other-org", Email: "wrong-tenant@example.com"},
+			},
+			memberships: map[string]bool{"u1|t1": true, "u2|t1": true},
+		}
 		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
 		rec := httptest.NewRecorder()
@@ -1120,12 +1132,20 @@ func TestListTenantUsersHandler(t *testing.T) {
 	})
 
 	t.Run("LastActiveAt is the later of session and token activity, nil for neither", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u-session-only": {ID: "u-session-only", TenantID: "t1", Email: "session-only@example.com"},
-			"u-token-only":   {ID: "u-token-only", TenantID: "t1", Email: "token-only@example.com"},
-			"u-both":         {ID: "u-both", TenantID: "t1", Email: "both@example.com"},
-			"u-neither":      {ID: "u-neither", TenantID: "t1", Email: "neither@example.com"},
-		}}
+		tenancyStore := &fakeAdminTenancyStore{
+			users: map[string]tenancy.User{
+				"u-session-only": {ID: "u-session-only", OrganizationID: "org1", Email: "session-only@example.com"},
+				"u-token-only":   {ID: "u-token-only", OrganizationID: "org1", Email: "token-only@example.com"},
+				"u-both":         {ID: "u-both", OrganizationID: "org1", Email: "both@example.com"},
+				"u-neither":      {ID: "u-neither", OrganizationID: "org1", Email: "neither@example.com"},
+			},
+			memberships: map[string]bool{
+				"u-session-only|t1": true,
+				"u-token-only|t1":   true,
+				"u-both|t1":         true,
+				"u-neither|t1":      true,
+			},
+		}
 		older := time.Now().Add(-time.Hour)
 		newer := time.Now().Add(-time.Minute)
 		deps := Deps{
@@ -1178,9 +1198,12 @@ func TestListTenantUsersHandler(t *testing.T) {
 	})
 
 	t.Run("degrades to token activity alone when Sessions is nil (no session.Store wired)", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
-		}}
+		tenancyStore := &fakeAdminTenancyStore{
+			users: map[string]tenancy.User{
+				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
+			},
+			memberships: map[string]bool{"u1|t1": true},
+		}
 		used := time.Now().Add(-time.Minute)
 		deps := Deps{
 			Tenancy: tenancyStore,
@@ -1237,9 +1260,12 @@ func (f *fakeLastActiveTokenStore) LastUsedForUsers(ctx context.Context, tenantI
 
 func TestPutTenantUserRoleHandler(t *testing.T) {
 	t.Run("upserts a membership for an existing tenant user", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
-		}}
+		tenancyStore := &fakeAdminTenancyStore{
+			users: map[string]tenancy.User{
+				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
+			},
+			memberships: map[string]bool{"u1|t1": true},
+		}
 		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
 		rec := httptest.NewRecorder()
@@ -1258,7 +1284,7 @@ func TestPutTenantUserRoleHandler(t *testing.T) {
 
 	t.Run("rejects an invalid role", func(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
+			"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
 		}}
 		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
@@ -1278,7 +1304,7 @@ func TestPutTenantUserRoleHandler(t *testing.T) {
 
 	t.Run("404s for a user_id belonging to a different tenant", func(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", TenantID: "other-tenant", Email: "person@example.com"},
+			"u1": {ID: "u1", OrganizationID: "other-org", Email: "person@example.com"},
 		}}
 		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
@@ -1299,9 +1325,12 @@ func TestPutTenantUserRoleHandler(t *testing.T) {
 
 func TestRemoveTenantUserHandler(t *testing.T) {
 	t.Run("removes an existing tenant user's membership", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
-		}}
+		tenancyStore := &fakeAdminTenancyStore{
+			users: map[string]tenancy.User{
+				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
+			},
+			memberships: map[string]bool{"u1|t1": true},
+		}
 		deps := Deps{Tenancy: tenancyStore}
 
 		rec := httptest.NewRecorder()
@@ -1322,7 +1351,7 @@ func TestRemoveTenantUserHandler(t *testing.T) {
 
 	t.Run("403s a caller trying to remove their own membership", func(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"admin-1": {ID: "admin-1", TenantID: "t1", Email: "me@example.com"},
+			"admin-1": {ID: "admin-1", OrganizationID: "org1", Email: "me@example.com"},
 		}}
 		deps := Deps{Tenancy: tenancyStore}
 

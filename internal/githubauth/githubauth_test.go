@@ -85,14 +85,14 @@ func findCookie(rec *httptest.ResponseRecorder, name string) string {
 // so CallbackHandler exercises the provisioning path every time.
 type fakeStore struct{}
 
-func (fakeStore) GetIdentity(ctx context.Context, externalSubject string) (Identity, error) {
-	return Identity{}, ErrNotFound
+func (fakeStore) ListIdentitiesBySubject(ctx context.Context, externalSubject string) ([]Identity, error) {
+	return nil, nil
 }
 func (fakeStore) GetIdentityByUserID(ctx context.Context, tenancyUserID string) (Identity, error) {
 	return Identity{}, ErrNotFound
 }
-func (fakeStore) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string, profile Profile) (Identity, error) {
-	return Identity{ExternalSubject: externalSubject, TenancyUserID: tenancyUserID, ExternalLogin: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL}, nil
+func (fakeStore) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID, organizationID string, profile Profile) (Identity, error) {
+	return Identity{ExternalSubject: externalSubject, TenancyUserID: tenancyUserID, OrganizationID: organizationID, ExternalLogin: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL}, nil
 }
 func (fakeStore) UpdateProfile(ctx context.Context, externalSubject string, profile Profile) error {
 	return nil
@@ -114,8 +114,15 @@ type fakeTenancy struct {
 func (fakeTenancy) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
 	return tenancy.Tenant{}, nil
 }
+
+// GetTenant succeeds with a fixed organization ("org1") — provision()
+// needs this to resolve a tenant's OrganizationID before it can call the
+// now-organization-scoped CreateUser/GetUserByEmail (see tenancy.User's
+// doc). signIn's later effective-settings lookup still ends up failing
+// and falling back to Config's defaults, just one step further along at
+// fakeOrg.GetOrganization instead of here.
 func (fakeTenancy) GetTenant(ctx context.Context, id string) (tenancy.Tenant, error) {
-	return tenancy.Tenant{}, errors.New("not found")
+	return tenancy.Tenant{ID: id, OrganizationID: "org1"}, nil
 }
 func (fakeTenancy) GetTenantBySlug(ctx context.Context, slug string) (tenancy.Tenant, error) {
 	return tenancy.Tenant{}, errors.New("not found")
@@ -127,8 +134,8 @@ func (fakeTenancy) CountTenantsForOrg(ctx context.Context, organizationID string
 func (fakeTenancy) SetTenantSettings(ctx context.Context, id string, settings map[string]any) error {
 	return nil
 }
-func (fakeTenancy) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {
-	return tenancy.User{ID: "u1", TenantID: tenantID, Email: email}, nil
+func (fakeTenancy) CreateUser(ctx context.Context, organizationID, email string) (tenancy.User, error) {
+	return tenancy.User{ID: "u1", OrganizationID: organizationID, Email: email}, nil
 }
 func (fakeTenancy) GetUser(ctx context.Context, id string) (tenancy.User, error) {
 	return tenancy.User{ID: id}, nil
@@ -150,11 +157,12 @@ func (fakeTenancy) DeleteTenant(ctx context.Context, id string) error { return n
 func (fakeTenancy) ListOrganizationsForUser(ctx context.Context, userID string, filter tenancy.OrganizationListFilter) (tenancy.OrganizationPage, error) {
 	return tenancy.OrganizationPage{}, nil
 }
-func (fakeTenancy) ListSwitchableTenants(ctx context.Context, organizationID, email string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
-	return tenancy.TenantPage{}, nil
-}
+
+// ListTenantsForUserInOrg returns one fixed tenant — enough for
+// provision()'s "existing user, single organization" path (case 1 in its
+// switch on len(identities)) to find somewhere real to sign into.
 func (fakeTenancy) ListTenantsForUserInOrg(ctx context.Context, userID, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
-	return tenancy.TenantPage{}, nil
+	return tenancy.TenantPage{Records: []tenancy.Tenant{{ID: "t1", OrganizationID: organizationID}}}, nil
 }
 func (fakeTenancy) ListOrgMembers(ctx context.Context, organizationID string) ([]tenancy.OrgMember, error) {
 	return nil, nil
@@ -162,8 +170,8 @@ func (fakeTenancy) ListOrgMembers(ctx context.Context, organizationID string) ([
 func (fakeTenancy) ListTenantsForOrg(ctx context.Context, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
 	return tenancy.TenantPage{}, nil
 }
-func (fakeTenancy) GetUserByEmail(ctx context.Context, tenantID, email string) (tenancy.User, error) {
-	return tenancy.User{}, errors.New("not found")
+func (fakeTenancy) GetUserByEmail(ctx context.Context, organizationID, email string) (tenancy.User, error) {
+	return tenancy.User{}, tenancy.ErrNotFound
 }
 func (fakeTenancy) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string) (tenancy.Invite, error) {
 	return tenancy.Invite{}, nil
@@ -346,11 +354,11 @@ type profileStore struct {
 	updates  []Profile
 }
 
-func (s *profileStore) GetIdentity(ctx context.Context, externalSubject string) (Identity, error) {
-	if s.identity == nil {
-		return Identity{}, ErrNotFound
+func (s *profileStore) ListIdentitiesBySubject(ctx context.Context, externalSubject string) ([]Identity, error) {
+	if s.identity == nil || s.identity.ExternalSubject != externalSubject {
+		return nil, nil
 	}
-	return *s.identity, nil
+	return []Identity{*s.identity}, nil
 }
 func (s *profileStore) GetIdentityByUserID(ctx context.Context, tenancyUserID string) (Identity, error) {
 	if s.identity == nil || s.identity.TenancyUserID != tenancyUserID {
@@ -359,8 +367,8 @@ func (s *profileStore) GetIdentityByUserID(ctx context.Context, tenancyUserID st
 	return *s.identity, nil
 }
 
-func (s *profileStore) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string, profile Profile) (Identity, error) {
-	id := Identity{ExternalSubject: externalSubject, TenancyUserID: tenancyUserID, ExternalLogin: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL}
+func (s *profileStore) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID, organizationID string, profile Profile) (Identity, error) {
+	id := Identity{ExternalSubject: externalSubject, TenancyUserID: tenancyUserID, OrganizationID: organizationID, ExternalLogin: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL}
 	s.identity = &id
 	return id, nil
 }

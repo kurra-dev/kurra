@@ -1,13 +1,16 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // This file is the self-service counterpart to admin.go's tenant-wide
@@ -72,48 +75,115 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// listMyTokensHandler lists the caller's own personal tokens — a
-// separate surface from listTokensHandler (GET /tenants/{id}/tokens)
-// rather than that route filtered client-side, for two real reasons:
-// tokens:read isn't held by every role (auditor has neither
-// tokens:read nor tokens:write), and a personal-token list has no
-// business returning anyone else's tokens as raw response data just
-// because a caller happened to also hold tokens:read.
+// reachableTenantsForIdentity resolves every tenant, within principal's
+// own organization, where their identity holds a membership — the same
+// set createTenantSessionHandler lets a browser session switch into,
+// computed here instead so "my tokens" can aggregate across all of them
+// without making the caller switch tenants first. A User row is
+// organization-scoped (see tenancy.User's doc): principal.UserID is the
+// same id in every one of these tenants, so there's a single source of
+// truth here, not the per-tenant resolution this used to need. The
+// organization is the hard boundary: nothing outside
+// principal.OrganizationID is ever consulted. An unattributed bearer
+// token (no UserID, e.g. the bootstrap admin token) has no broader
+// identity to resolve, so it maps only its own current tenant, same as
+// before this aggregation existed.
+func reachableTenantsForIdentity(ctx context.Context, deps Deps, principal auth.Principal) ([]tenancy.Tenant, error) {
+	if principal.UserID == "" {
+		t, err := deps.Tenancy.GetTenant(ctx, principal.TenantID)
+		if err != nil {
+			return nil, err
+		}
+		return []tenancy.Tenant{t}, nil
+	}
+
+	page, err := deps.Tenancy.ListTenantsForUserInOrg(ctx, principal.UserID, principal.OrganizationID, tenancy.TenantListFilter{Limit: pagination.MaxLimit})
+	if err != nil {
+		return nil, err
+	}
+	return page.Records, nil
+}
+
+// myTokenResponse is auth.Token with the tenant name it belongs to
+// attached server-side — so the web console can always render a real
+// name for every row (including a token minted under a sibling tenant
+// of the caller's own organization) without a client-side join, and
+// without ever falling back to a raw tenant_id.
+type myTokenResponse struct {
+	auth.Token
+	TenantName string `json:"tenant_name"`
+}
+
+// listMyTokensHandler lists the caller's own personal tokens across
+// every tenant of their organization where their identity has an
+// account — not just whichever tenant their current session/token
+// happens to be scoped to. A separate surface from listTokensHandler
+// (GET /tenants/{id}/tokens) rather than that route filtered
+// client-side, for two real reasons: tokens:read isn't held by every
+// role (auditor has neither tokens:read nor tokens:write), and a
+// personal-token list has no business returning anyone else's tokens as
+// raw response data just because a caller happened to also hold
+// tokens:read. See reachableTenantsForIdentity's doc for the
+// cross-tenant aggregation and why the organization is still a hard
+// boundary.
 //
 // @Summary		List my personal API tokens
 // @Description	Available to any authenticated principal, any role: never any other
 // @Description	user's tokens, regardless of what the caller's role would otherwise let
-// @Description	them see via GET /tenants/{tenant_id}/tokens.
+// @Description	them see via GET /tenants/{tenant_id}/tokens. Aggregates across every
+// @Description	tenant of the caller's own organization where their identity has an
+// @Description	account, not just their current tenant.
 // @Tags			admin
 // @Security		BearerAuth
-// @Success		200	{object}	object{data=[]auth.Token}
+// @Success		200	{object}	object{data=[]myTokenResponse}
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/me/tokens [get]
 func listMyTokensHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		ctx := c.Request.Context()
 		principal := PrincipalFrom(c)
-		page, err := deps.Tokens.ListTokens(c.Request.Context(), principal.TenantID, auth.TokenListFilter{
-			CreatedBy: principal.UserID,
-			Limit:     pagination.MaxLimit,
-		})
+
+		reachable, err := reachableTenantsForIdentity(ctx, deps, principal)
 		if err != nil {
-			WriteInternalError(c, err, "list my tokens")
+			WriteInternalError(c, err, "resolve reachable tenants")
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"data": page.Records})
+
+		var all []myTokenResponse
+		for _, t := range reachable {
+			page, err := deps.Tokens.ListTokens(ctx, t.ID, auth.TokenListFilter{
+				CreatedBy: principal.UserID,
+				Limit:     pagination.MaxLimit,
+			})
+			if err != nil {
+				WriteInternalError(c, err, "list my tokens")
+				return
+			}
+			for _, tok := range page.Records {
+				all = append(all, myTokenResponse{Token: tok, TenantName: t.Name})
+			}
+		}
+		sort.Slice(all, func(i, j int) bool { return all[i].CreatedAt.After(all[j].CreatedAt) })
+
+		c.JSON(http.StatusOK, gin.H{"data": all})
 	}
 }
 
 // revokeMyTokenHandler revokes one of the caller's own personal
-// tokens — 404s (not 403) for a token_id that exists but belongs to
-// someone else, same "don't confirm existence" posture as every other
-// tenant-scoped lookup in this file. Ownership is checked by listing
-// the caller's own tokens rather than adding a GetToken(id) method
-// just for this one call site.
+// tokens, wherever in their organization it lives — 404s (not 403) for
+// a token_id that exists but belongs to someone else or a different
+// organization entirely, same "don't confirm existence" posture as
+// every other tenant-scoped lookup in this file. Ownership is checked
+// by listing the caller's own tokens in each reachable tenant (see
+// reachableTenantsForIdentity's doc) rather than adding a GetToken(id)
+// method just for this one call site — RevokeToken itself still takes
+// the matched tenant_id, so the SQL layer's own tenant filter is the
+// actual boundary, this loop just finds which tenant to pass it.
 //
 // @Summary		Revoke one of my personal API tokens
 // @Description	Available to any authenticated principal, any role: 404s for a
-// @Description	token_id that isn't one of the caller's own.
+// @Description	token_id that isn't one of the caller's own, in any tenant of their
+// @Description	own organization.
 // @Tags			admin
 // @Security		BearerAuth
 // @Param			token_id	path	string	true	"Token ID"
@@ -123,35 +193,37 @@ func listMyTokensHandler(deps Deps) gin.HandlerFunc {
 // @Router			/api/v1/me/tokens/{token_id} [delete]
 func revokeMyTokenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		ctx := c.Request.Context()
 		principal := PrincipalFrom(c)
 		tokenID := c.Param("token_id")
-		ctx := c.Request.Context()
 
-		page, err := deps.Tokens.ListTokens(ctx, principal.TenantID, auth.TokenListFilter{
-			CreatedBy: principal.UserID,
-			Limit:     pagination.MaxLimit,
-		})
+		reachable, err := reachableTenantsForIdentity(ctx, deps, principal)
 		if err != nil {
-			WriteInternalError(c, err, "list my tokens")
+			WriteInternalError(c, err, "resolve reachable tenants")
 			return
 		}
-		owned := false
-		for _, t := range page.Records {
-			if t.ID == tokenID {
-				owned = true
-				break
+
+		for _, tenant := range reachable {
+			page, err := deps.Tokens.ListTokens(ctx, tenant.ID, auth.TokenListFilter{
+				CreatedBy: principal.UserID,
+				Limit:     pagination.MaxLimit,
+			})
+			if err != nil {
+				WriteInternalError(c, err, "list my tokens")
+				return
+			}
+			for _, t := range page.Records {
+				if t.ID == tokenID {
+					if err := deps.Tokens.RevokeToken(ctx, tenant.ID, tokenID); err != nil {
+						WriteInternalError(c, err, "revoke my token")
+						return
+					}
+					c.AbortWithStatus(http.StatusNoContent)
+					return
+				}
 			}
 		}
-		if !owned {
-			WriteError(c, http.StatusNotFound, CodeNotFound, "token not found")
-			return
-		}
-
-		if err := deps.Tokens.RevokeToken(ctx, principal.TenantID, tokenID); err != nil {
-			WriteInternalError(c, err, "revoke my token")
-			return
-		}
-		c.AbortWithStatus(http.StatusNoContent)
+		WriteError(c, http.StatusNotFound, CodeNotFound, "token not found")
 	}
 }
 

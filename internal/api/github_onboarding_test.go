@@ -121,9 +121,6 @@ func (s *onboardingTenancyStore) ListOrganizationsForUser(ctx context.Context, u
 	}
 	return tenancy.OrganizationPage{Records: out}, nil
 }
-func (s *onboardingTenancyStore) ListSwitchableTenants(ctx context.Context, organizationID, email string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
-	return tenancy.TenantPage{}, nil
-}
 func (s *onboardingTenancyStore) ListOrgMembers(ctx context.Context, organizationID string) ([]tenancy.OrgMember, error) {
 	return nil, nil
 }
@@ -141,10 +138,10 @@ func (s *onboardingTenancyStore) ListTenantsForUserInOrg(ctx context.Context, us
 	}
 	return tenancy.TenantPage{Records: out}, nil
 }
-func (s *onboardingTenancyStore) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {
+func (s *onboardingTenancyStore) CreateUser(ctx context.Context, organizationID, email string) (tenancy.User, error) {
 	s.nextUser++
 	id := "user-" + string(rune('0'+s.nextUser))
-	u := tenancy.User{ID: id, TenantID: tenantID, Email: email}
+	u := tenancy.User{ID: id, OrganizationID: organizationID, Email: email}
 	s.users[id] = u
 	return u, nil
 }
@@ -155,7 +152,7 @@ func (s *onboardingTenancyStore) GetUser(ctx context.Context, id string) (tenanc
 	}
 	return u, nil
 }
-func (s *onboardingTenancyStore) GetUserByEmail(ctx context.Context, tenantID, email string) (tenancy.User, error) {
+func (s *onboardingTenancyStore) GetUserByEmail(ctx context.Context, organizationID, email string) (tenancy.User, error) {
 	return tenancy.User{}, tenancy.ErrNotFound
 }
 func (s *onboardingTenancyStore) ListUsers(ctx context.Context, tenantID string, filter tenancy.UserListFilter) (tenancy.UserPage, error) {
@@ -225,36 +222,48 @@ func doJSONRequest(handler gin.HandlerFunc, method, target string, body any) *ht
 	return rec
 }
 
-func newOnboardingTestHandler() (*githubauth.Handler, *onboardingOrgStore, *onboardingTenancyStore, *fakeSwitchSessionStore) {
+func newOnboardingTestHandler() (*githubauth.Handler, *onboardingOrgStore, *onboardingTenancyStore, *fakeSwitchSessionStore, *fakeGithubIdentityStore) {
 	orgStore := newOnboardingOrgStore()
 	tenancyStore := newOnboardingTenancyStore()
 	sessions := newFakeSwitchSessionStore()
+	identityStore := &fakeGithubIdentityStore{}
 	gh := &githubauth.Handler{
-		Store:    &fakeGithubIdentityStore{},
+		Store:    identityStore,
 		Tenancy:  tenancyStore,
 		Org:      orgStore,
 		Sessions: sessions,
 	}
-	return gh, orgStore, tenancyStore, sessions
+	return gh, orgStore, tenancyStore, sessions, identityStore
 }
 
-// fakeGithubIdentityStore is a minimal githubauth.Store — the
-// onboarding/select-organization endpoints only ever call CreateIdentity
-// (fresh signup) or nothing at all (additional-org / select-organization
-// paths never touch identity).
+// fakeGithubIdentityStore is a minimal githubauth.Store. A subject can
+// now have more than one Identity — one per organization it's ever been
+// onboarded/invited into (see githubauth.Identity's doc) — so this keeps
+// a slice rather than a single value.
 type fakeGithubIdentityStore struct {
-	created *githubauth.Identity
+	identities []githubauth.Identity
 }
 
-func (s *fakeGithubIdentityStore) GetIdentity(ctx context.Context, externalSubject string) (githubauth.Identity, error) {
-	return githubauth.Identity{}, githubauth.ErrNotFound
+func (s *fakeGithubIdentityStore) ListIdentitiesBySubject(ctx context.Context, externalSubject string) ([]githubauth.Identity, error) {
+	var out []githubauth.Identity
+	for _, id := range s.identities {
+		if id.ExternalSubject == externalSubject {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }
 func (s *fakeGithubIdentityStore) GetIdentityByUserID(ctx context.Context, tenancyUserID string) (githubauth.Identity, error) {
+	for _, id := range s.identities {
+		if id.TenancyUserID == tenancyUserID {
+			return id, nil
+		}
+	}
 	return githubauth.Identity{}, githubauth.ErrNotFound
 }
-func (s *fakeGithubIdentityStore) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string, profile githubauth.Profile) (githubauth.Identity, error) {
-	id := githubauth.Identity{ExternalSubject: externalSubject, TenancyUserID: tenancyUserID, ExternalLogin: profile.Login}
-	s.created = &id
+func (s *fakeGithubIdentityStore) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID, organizationID string, profile githubauth.Profile) (githubauth.Identity, error) {
+	id := githubauth.Identity{ExternalSubject: externalSubject, TenancyUserID: tenancyUserID, OrganizationID: organizationID, ExternalLogin: profile.Login}
+	s.identities = append(s.identities, id)
 	return id, nil
 }
 func (s *fakeGithubIdentityStore) UpdateProfile(ctx context.Context, externalSubject string, profile githubauth.Profile) error {
@@ -285,7 +294,7 @@ func TestGithubOnboardingInfoHandler(t *testing.T) {
 }
 
 func TestGithubCompleteOnboardingHandler_FreshSignup(t *testing.T) {
-	gh, orgStore, tenancyStore, sessions := newOnboardingTestHandler()
+	gh, orgStore, tenancyStore, sessions, _ := newOnboardingTestHandler()
 	deps := Deps{GitHubAuth: gh}
 
 	token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Subject: "42", Email: "person@example.com", Login: "octocat"})
@@ -317,7 +326,7 @@ func TestGithubCompleteOnboardingHandler_FreshSignup(t *testing.T) {
 }
 
 func TestGithubCompleteOnboardingHandler_ValidatesNames(t *testing.T) {
-	gh, _, _, _ := newOnboardingTestHandler()
+	gh, _, _, _, _ := newOnboardingTestHandler()
 	deps := Deps{GitHubAuth: gh}
 	token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Subject: "42"})
 
@@ -328,12 +337,18 @@ func TestGithubCompleteOnboardingHandler_ValidatesNames(t *testing.T) {
 	}
 }
 
+// TestGithubCompleteOnboardingHandler_AdditionalOrg confirms the
+// "+ Create a new organization" path (IsAdditionalOrganization set):
+// CompleteOnboarding ALWAYS creates a brand-new, organization-scoped
+// User even here — a User is never shared across organizations (see
+// tenancy.User's doc) — this is the actual bug this redesign fixed (the
+// old behavior reused the same user_id across organizations).
 func TestGithubCompleteOnboardingHandler_AdditionalOrg(t *testing.T) {
-	gh, orgStore, tenancyStore, _ := newOnboardingTestHandler()
+	gh, orgStore, tenancyStore, _, _ := newOnboardingTestHandler()
 	deps := Deps{GitHubAuth: gh}
 
 	token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{
-		Subject: "42", Login: "octocat", ExistingUserID: "existing-user",
+		Subject: "42", Email: "person@example.com", Login: "octocat", IsAdditionalOrganization: true,
 	})
 
 	rec := doJSONRequest(githubCompleteOnboardingHandler(deps), http.MethodPost, "/oauth/github/onboarding",
@@ -344,33 +359,51 @@ func TestGithubCompleteOnboardingHandler_AdditionalOrg(t *testing.T) {
 	if len(orgStore.organizations) != 1 {
 		t.Fatalf("organizations created = %d, want 1", len(orgStore.organizations))
 	}
-	if len(tenancyStore.users) != 0 {
-		t.Fatalf("users created = %d, want 0 — an existing identity must not get a second user row", len(tenancyStore.users))
+	if len(tenancyStore.users) != 1 {
+		t.Fatalf("users created = %d, want 1 — a brand-new User row, never a reused one", len(tenancyStore.users))
+	}
+	var newUserID string
+	for id := range tenancyStore.users {
+		newUserID = id
 	}
 	found := false
 	for _, m := range tenancyStore.memberships {
-		if m.UserID == "existing-user" && m.Role == tenancy.RoleAdmin {
+		if m.UserID == newUserID && m.Role == tenancy.RoleAdmin {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("no admin membership recorded for existing-user: %+v", tenancyStore.memberships)
+		t.Fatalf("no admin membership recorded for the new user %q: %+v", newUserID, tenancyStore.memberships)
 	}
 }
 
+// TestGithubSelectOrganizationFlow confirms the select-organization
+// screen enumerates every organization a GitHub subject has an Identity
+// in, and that completing it re-verifies membership server-side rather
+// than trusting the client's chosen organization_id. Under the
+// org-scoped User redesign (see tenancy.User's doc), the subject fans
+// out into TWO distinct Identities/Users here — one per organization —
+// not one shared user_id switching contexts.
 func TestGithubSelectOrganizationFlow(t *testing.T) {
-	gh, _, tenancyStore, sessions := newOnboardingTestHandler()
-	deps := Deps{GitHubAuth: gh, Tenancy: tenancyStore}
+	gh, orgStore, tenancyStore, sessions, identityStore := newOnboardingTestHandler()
+	deps := Deps{GitHubAuth: gh, Tenancy: tenancyStore, Org: orgStore}
 
-	// Seed a user with membership in two organizations' tenants.
+	orgStore.organizations["org-a"] = org.Organization{ID: "org-a", Name: "Acme"}
+	orgStore.organizations["org-b"] = org.Organization{ID: "org-b", Name: "Widget Co"}
 	tenancyStore.tenants["t1"] = tenancy.Tenant{ID: "t1", OrganizationID: "org-a", Name: "Acme prod"}
 	tenancyStore.tenants["t2"] = tenancy.Tenant{ID: "t2", OrganizationID: "org-b", Name: "Widget prod"}
+	tenancyStore.users["u-a"] = tenancy.User{ID: "u-a", OrganizationID: "org-a", Email: "octocat@example.com"}
+	tenancyStore.users["u-b"] = tenancy.User{ID: "u-b", OrganizationID: "org-b", Email: "octocat@example.com"}
 	tenancyStore.memberships = []tenancy.Membership{
-		{UserID: "u1", TenantID: "t1", Role: tenancy.RoleAdmin},
-		{UserID: "u1", TenantID: "t2", Role: tenancy.RoleMember},
+		{UserID: "u-a", TenantID: "t1", Role: tenancy.RoleAdmin},
+		{UserID: "u-b", TenantID: "t2", Role: tenancy.RoleMember},
+	}
+	identityStore.identities = []githubauth.Identity{
+		{ExternalSubject: "42", TenancyUserID: "u-a", OrganizationID: "org-a"},
+		{ExternalSubject: "42", TenancyUserID: "u-b", OrganizationID: "org-b"},
 	}
 
-	token := githubauth.SignSelectOrganizationToken(githubauth.SelectOrganizationToken{UserID: "u1", Subject: "42", Login: "octocat"})
+	token := githubauth.SignSelectOrganizationToken(githubauth.SelectOrganizationToken{Subject: "42", Login: "octocat"})
 
 	// GET lists both organizations.
 	rec := doJSONRequest(githubSelectOrganizationInfoHandler(deps), http.MethodGet, "/oauth/github/select-organization?token="+token, nil)
@@ -387,18 +420,17 @@ func TestGithubSelectOrganizationFlow(t *testing.T) {
 		t.Fatalf("organizations = %+v, want 2", info.Organizations)
 	}
 
-	// POST with an org the user has no membership in fails closed.
+	// POST with an org the subject has no Identity in fails closed.
 	rec = doJSONRequest(githubCompleteSelectOrganizationHandler(deps), http.MethodPost, "/oauth/github/select-organization",
 		completeSelectOrganizationBody{Token: token, OrganizationID: "org-c"})
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404 for an org the user doesn't belong to", rec.Code)
 	}
 
-	// POST with a real org signs in — token above wasn't consumed by
-	// the failed attempt (ParseAndConsume only succeeds, and consumes,
-	// on a valid membership match... actually it consumes on parse
-	// regardless — re-sign a fresh token for the success path).
-	token = githubauth.SignSelectOrganizationToken(githubauth.SelectOrganizationToken{UserID: "u1", Subject: "42", Login: "octocat"})
+	// POST with a real org signs in — re-sign a fresh token since the
+	// failed attempt above already consumed the first one (ParseAndConsume
+	// marks a token used on parse, regardless of what happens after).
+	token = githubauth.SignSelectOrganizationToken(githubauth.SelectOrganizationToken{Subject: "42", Login: "octocat"})
 	rec = doJSONRequest(githubCompleteSelectOrganizationHandler(deps), http.MethodPost, "/oauth/github/select-organization",
 		completeSelectOrganizationBody{Token: token, OrganizationID: "org-a"})
 	if rec.Code != http.StatusOK {
@@ -407,11 +439,14 @@ func TestGithubSelectOrganizationFlow(t *testing.T) {
 	if len(sessions.created) != 1 || sessions.created[0].TenantID != "t1" {
 		t.Fatalf("sessions created = %+v, want one session into t1", sessions.created)
 	}
+	if sessions.created[0].UserID != "u-a" {
+		t.Fatalf("sessions created = %+v, want the org-a-scoped user u-a, not a shared cross-org id", sessions.created)
+	}
 }
 
 func TestGithubSelectOrganizationNewOrgHandler(t *testing.T) {
 	token := githubauth.SignSelectOrganizationToken(githubauth.SelectOrganizationToken{
-		UserID: "u1", Subject: "42", Login: "octocat", Email: "octocat@example.com",
+		Subject: "42", Login: "octocat", Email: "octocat@example.com",
 	})
 
 	rec := doJSONRequest(githubSelectOrganizationNewOrgHandler, http.MethodPost, "/oauth/github/select-organization/new-organization",
@@ -429,8 +464,8 @@ func TestGithubSelectOrganizationNewOrgHandler(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PeekOnboardingToken: %v", err)
 	}
-	if onboarding.ExistingUserID != "u1" || onboarding.Subject != "42" {
-		t.Fatalf("onboarding token = %+v, want ExistingUserID=u1 Subject=42", onboarding)
+	if !onboarding.IsAdditionalOrganization || onboarding.Subject != "42" {
+		t.Fatalf("onboarding token = %+v, want IsAdditionalOrganization=true Subject=42", onboarding)
 	}
 
 	// The select-organization token was consumed — can't be reused.

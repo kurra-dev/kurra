@@ -68,14 +68,14 @@ func (o dbOrganizationRef) toDomain() org.Organization {
 type dbUser struct {
 	bun.BaseModel `bun:"table:users,alias:u"`
 
-	ID        string    `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
-	TenantID  string    `bun:"tenant_id,notnull"`
-	Email     string    `bun:"email,notnull"`
-	CreatedAt time.Time `bun:"created_at,notnull,default:now()"`
+	ID             string    `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	OrganizationID string    `bun:"organization_id,notnull"`
+	Email          string    `bun:"email,notnull"`
+	CreatedAt      time.Time `bun:"created_at,notnull,default:now()"`
 }
 
 func (u dbUser) toDomain() tenancy.User {
-	return tenancy.User{ID: u.ID, TenantID: u.TenantID, Email: u.Email, CreatedAt: u.CreatedAt}
+	return tenancy.User{ID: u.ID, OrganizationID: u.OrganizationID, Email: u.Email, CreatedAt: u.CreatedAt}
 }
 
 // dbMembership carries no Role field: the legacy `role`

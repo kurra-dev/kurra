@@ -72,7 +72,7 @@ func TestPlatformIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTenant: %v", err)
 	}
-	user, err := tenancyStore.CreateUser(ctx, tenant.ID, "owner@example.com")
+	user, err := tenancyStore.CreateUser(ctx, organization.ID, "owner@example.com")
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
@@ -663,10 +663,10 @@ func TestPlatformIntegration(t *testing.T) {
 	// previous run against a persistent (not per-run-fresh) dev-db.
 	githubStore := githubauthpg.New(database)
 	externalID := uniqueSlug()
-	if _, err := githubStore.GetIdentity(ctx, externalID); !errors.Is(err, githubauth.ErrNotFound) {
-		t.Fatalf("expected ErrNotFound before any GitHub login, got %v", err)
+	if identities, err := githubStore.ListIdentitiesBySubject(ctx, externalID); err != nil || len(identities) != 0 {
+		t.Fatalf("expected no identities before any GitHub login, got (%+v, %v)", identities, err)
 	}
-	ghIdentity, err := githubStore.CreateIdentity(ctx, externalID, user.ID, githubauth.Profile{Login: "octocat", Name: "The Octocat", AvatarURL: "https://example.com/a.png"})
+	ghIdentity, err := githubStore.CreateIdentity(ctx, externalID, user.ID, organization.ID, githubauth.Profile{Login: "octocat", Name: "The Octocat", AvatarURL: "https://example.com/a.png"})
 	if err != nil {
 		t.Fatalf("github CreateIdentity: %v", err)
 	}
@@ -676,10 +676,11 @@ func TestPlatformIntegration(t *testing.T) {
 	if err := githubStore.UpdateProfile(ctx, externalID, githubauth.Profile{Login: "octocat-renamed", Name: "The Octocat", AvatarURL: "https://example.com/a.png"}); err != nil {
 		t.Fatalf("github UpdateProfile: %v", err)
 	}
-	ghIdentity, err = githubStore.GetIdentity(ctx, externalID)
-	if err != nil {
-		t.Fatalf("github GetIdentity (after update): %v", err)
+	identities, err := githubStore.ListIdentitiesBySubject(ctx, externalID)
+	if err != nil || len(identities) != 1 {
+		t.Fatalf("github ListIdentitiesBySubject (after update): %v, %+v", err, identities)
 	}
+	ghIdentity = identities[0]
 	if ghIdentity.ExternalLogin != "octocat-renamed" || ghIdentity.TenancyUserID != user.ID {
 		t.Fatalf("expected refreshed login to persist, got %+v", ghIdentity)
 	}
@@ -742,7 +743,7 @@ func TestRBACSystemRoles_AssignableThroughStore(t *testing.T) {
 	for _, role := range roles {
 		role := role
 		t.Run(string(role), func(t *testing.T) {
-			user, err := tenancyStore.CreateUser(ctx, tenant.ID, string(role)+"@example.com")
+			user, err := tenancyStore.CreateUser(ctx, organization.ID, string(role)+"@example.com")
 			if err != nil {
 				t.Fatalf("CreateUser: %v", err)
 			}
@@ -1070,7 +1071,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 	// RevokeToken only sets revoked_at (the row, and its role_id FK
 	// reference, stays), so a token can't be used to test "freed up
 	// again" the way reassigning a membership's role_id can.
-	user, err := tenancyStore.CreateUser(ctx, tenantA.ID, "deploybot-holder@example.com")
+	user, err := tenancyStore.CreateUser(ctx, org.ID, "deploybot-holder@example.com")
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}

@@ -19,12 +19,16 @@ import (
 // (/dashboard/onboarding?token=...), which calls the same
 // POST /oauth/github/onboarding this session never touches directly.
 //
-// Only Login and ExistingUserID matter here — CompleteOnboarding's
-// ExistingUserID branch (see githubauth.Handler.CompleteOnboarding's
-// doc) never reads Email/Name/AvatarURL/Subject, so a best-effort
-// profile lookup for Login (used only to derive the new org's slug) is
-// all that's needed; a resolution failure still produces a valid,
-// usable token via deriveOrgSlug's own empty-string fallback.
+// CompleteOnboarding always creates a brand-new, organization-scoped
+// User for Email (see its doc) — never reuses the caller's existing
+// user_id — so this must supply the caller's real email, not just their
+// login. Subject is populated only when the caller has an existing
+// GitHub identity on file; empty otherwise (an SSO-only or
+// token-provisioned session), in which case the new organization's User
+// simply gets no linked GitHub identity — same as any other
+// admin-created user. A profile-resolution failure still produces a
+// valid, usable token via deriveOrgSlug's own empty-string fallback for
+// Login.
 //
 // Session-only in effect, not by an explicit bearer-token rejection
 // (unlike createTenantSessionHandler): a bearer-token caller either has
@@ -53,16 +57,26 @@ func createMyOrganizationOnboardingTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		var login string
-		if deps.Profile != nil {
-			if p, ok, err := deps.Profile.ResolveProfile(c.Request.Context(), principal.UserID); err == nil && ok {
-				login = p.Login
+		ctx := c.Request.Context()
+		me, err := deps.Tenancy.GetUser(ctx, principal.UserID)
+		if err != nil {
+			WriteInternalError(c, err, "current user lookup")
+			return
+		}
+
+		var login, subject string
+		if deps.GitHubAuth != nil {
+			if identity, err := deps.GitHubAuth.Store.GetIdentityByUserID(ctx, principal.UserID); err == nil {
+				login = identity.ExternalLogin
+				subject = identity.ExternalSubject
 			}
 		}
 
 		token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{
-			Login:          login,
-			ExistingUserID: principal.UserID,
+			Subject:                  subject,
+			Email:                    me.Email,
+			Login:                    login,
+			IsAdditionalOrganization: true,
 		})
 		c.JSON(http.StatusOK, gin.H{"onboarding_token": token})
 	}

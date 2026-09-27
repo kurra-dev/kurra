@@ -104,9 +104,12 @@ func newSwitchRequest(targetTenantID, cookie string, bearer bool) (*gin.Context,
 
 func TestCreateTenantSessionHandler(t *testing.T) {
 	// A shared fixture: org1 has two tenants (t1, t2); org2 has a third
-	// (t3), unrelated. The caller ("person@example.com") has accounts in
-	// t1 (their current tenant), t2, and t3 — the last one is a real
-	// cross-org account, same shape as someone independently added to a
+	// (t3), unrelated. The caller ("person@example.com") has ONE
+	// organization-scoped User row in org1 (u1, member of both t1 and
+	// t2 — a User is organization-scoped now, see tenancy.User's doc, so
+	// this is one row with two memberships, not two separate User rows)
+	// and a second, entirely unrelated User row in org2 (u3) — the real
+	// cross-org account shape, same as someone independently added to a
 	// tenant in a second organization.
 	newDeps := func() (Deps, *fakeSwitchSessionStore) {
 		tenancyStore := &fakeAdminTenancyStore{
@@ -116,10 +119,10 @@ func TestCreateTenantSessionHandler(t *testing.T) {
 				"t3": {ID: "t3", OrganizationID: "org2", Name: "Other Org's Tenant"},
 			},
 			users: map[string]tenancy.User{
-				"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
-				"u2": {ID: "u2", TenantID: "t2", Email: "person@example.com"},
-				"u3": {ID: "u3", TenantID: "t3", Email: "person@example.com"},
+				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
+				"u3": {ID: "u3", OrganizationID: "org2", Email: "person@example.com"},
 			},
+			memberships: map[string]bool{"u1|t1": true, "u1|t2": true, "u3|t3": true},
 		}
 		sessions := newFakeSwitchSessionStore()
 		sessions.seed("current-session", auth.Principal{UserID: "u1", TenantID: "t1", OrganizationID: "org1"})
@@ -142,8 +145,11 @@ func TestCreateTenantSessionHandler(t *testing.T) {
 		if got.TenantID != "t2" {
 			t.Fatalf("got tenant_id %q, want t2", got.TenantID)
 		}
-		if len(sessions.created) != 1 || sessions.created[0] != (createdSession{UserID: "u2", TenantID: "t2"}) {
-			t.Fatalf("Create calls = %+v, want exactly one for (u2, t2)", sessions.created)
+		// Same-org switch reuses the caller's own user_id directly (a User
+		// is organization-scoped — see createTenantSessionHandler's doc):
+		// no separate per-tenant User row/lookup is involved.
+		if len(sessions.created) != 1 || sessions.created[0] != (createdSession{UserID: "u1", TenantID: "t2"}) {
+			t.Fatalf("Create calls = %+v, want exactly one for (u1, t2)", sessions.created)
 		}
 		if !sessions.revoked["current-session"] {
 			t.Fatal("expected the previous session to be revoked")
@@ -224,7 +230,12 @@ func TestCreateTenantSessionHandler(t *testing.T) {
 	t.Run("403s when the caller has no account in a tenant of a different org", func(t *testing.T) {
 		deps, _ := newDeps()
 		tenancyStore := deps.Tenancy.(*fakeAdminTenancyStore)
-		tenancyStore.tenants["t5"] = tenancy.Tenant{ID: "t5", OrganizationID: "org2", Name: "Unrelated Org, No Access"}
+		// Cross-org resolution is keyed on the ORGANIZATION now (see
+		// GetUserByEmail's doc), not the specific target tenant — org2
+		// itself already has a matching account (u3), so a different org2
+		// tenant wouldn't exercise "no account in this org" at all. Use a
+		// third, totally unrelated organization instead.
+		tenancyStore.tenants["t5"] = tenancy.Tenant{ID: "t5", OrganizationID: "org3", Name: "Unrelated Org, No Access"}
 		c, rec := newSwitchRequest("t5", "current-session", false)
 
 		createTenantSessionHandler(deps)(c)
@@ -235,14 +246,16 @@ func TestCreateTenantSessionHandler(t *testing.T) {
 	})
 
 	t.Run("switches via a direct Membership when no per-tenant tenancy.User row exists", func(t *testing.T) {
-		// Same shape as an additional organization created through
-		// githubauth.Handler.CompleteOnboarding's ExistingUserID branch
-		// — a real Membership naming the caller's own current user_id,
-		// but no separate tenancy.User row for that tenant at all.
+		// Under the org-scoped User redesign, this is simply the ordinary
+		// same-org path: a User is organization-scoped (see
+		// tenancy.User's doc), so the caller's own user_id is reused for
+		// any tenant of their own organization once a live Membership
+		// exists — there's never a separate per-tenant User row to look
+		// up in the first place.
 		deps, sessions := newDeps()
 		tenancyStore := deps.Tenancy.(*fakeAdminTenancyStore)
-		tenancyStore.tenants["t6"] = tenancy.Tenant{ID: "t6", OrganizationID: "org2", Name: "Widget Co Production"}
-		tenancyStore.memberships = map[string]bool{"u1|t6": true}
+		tenancyStore.tenants["t6"] = tenancy.Tenant{ID: "t6", OrganizationID: "org1", Name: "Widget Co Production"}
+		tenancyStore.memberships["u1|t6"] = true
 		c, rec := newSwitchRequest("t6", "current-session", false)
 
 		createTenantSessionHandler(deps)(c)
@@ -283,9 +296,9 @@ func TestListMyTenantsInOrgHandler(t *testing.T) {
 				"t2": {ID: "t2", OrganizationID: "org1", Name: "Data Team"},
 			},
 			users: map[string]tenancy.User{
-				"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
-				"u2": {ID: "u2", TenantID: "t2", Email: "person@example.com"},
+				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
 			},
+			memberships: map[string]bool{"u1|t1": true, "u1|t2": true},
 		}
 		deps := Deps{Tenancy: tenancyStore}
 
@@ -315,9 +328,9 @@ func TestListMyTenantsInOrgHandler(t *testing.T) {
 				"t6": {ID: "t6", OrganizationID: "org1", Name: "Membership Only"},
 			},
 			users: map[string]tenancy.User{
-				"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
+				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
 			},
-			memberships: map[string]bool{"u1|t6": true},
+			memberships: map[string]bool{"u1|t1": true, "u1|t6": true},
 		}
 		deps := Deps{Tenancy: tenancyStore}
 
@@ -351,9 +364,10 @@ func TestListMyTenantsInOrgHandler(t *testing.T) {
 				"t3": {ID: "t3", OrganizationID: "org2", Name: "Other Org's Tenant"},
 			},
 			users: map[string]tenancy.User{
-				"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
-				"u3": {ID: "u3", TenantID: "t3", Email: "person@example.com"},
+				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
+				"u3": {ID: "u3", OrganizationID: "org2", Email: "person@example.com"},
 			},
+			memberships: map[string]bool{"u1|t1": true, "u3|t3": true},
 		}
 		deps := Deps{Tenancy: tenancyStore}
 

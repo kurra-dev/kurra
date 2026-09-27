@@ -97,15 +97,20 @@ var ErrSelectOrganizationRequired = errors.New("githubauth: identity belongs to 
 
 // Identity maps one GitHub account (by its stable numeric user ID, not
 // its login — a GitHub login/username can be renamed, the ID never
-// changes) to the tenancy.User provisioned for it on first login.
-// ExternalLogin/Name/AvatarURL are a display-only snapshot, refreshed on
-// every login (see provision) — they exist for showing a human a name
-// instead of a UUID (audit log, web console), never as a lookup key.
+// changes) to the tenancy.User provisioned for it within one
+// organization. A single GitHub subject can have more than one Identity
+// row — one per organization it has ever been onboarded/invited into
+// (see CompleteOnboarding) — since tenancy.User is organization-scoped
+// and never shared across organizations. ExternalLogin/Name/AvatarURL
+// are a display-only snapshot, refreshed on every login (see provision)
+// — they exist for showing a human a name instead of a UUID (audit log,
+// web console), never as a lookup key.
 type Identity struct {
 	ExternalSubject string // GitHub's numeric user id, decimal string
 	ExternalLogin   string // GitHub handle, e.g. "octocat" — renameable, display only
 	Name            string
 	AvatarURL       string
+	OrganizationID  string
 	TenancyUserID   string
 	CreatedAt       time.Time
 }
@@ -120,21 +125,28 @@ type Profile struct {
 }
 
 // Store persists the identity mapping so a returning GitHub account
-// reuses the same tenancy.User rather than provisioning a new one on
-// every login.
+// reuses the same tenancy.User, within one organization, rather than
+// provisioning a new one on every login.
 type Store interface {
-	GetIdentity(ctx context.Context, externalSubject string) (Identity, error)
-	// GetIdentityByUserID is GetIdentity's reverse lookup — subject to
-	// tenancy.User's identity row rather than the other way round. Used
-	// only for display (see internal/api.Deps.Profile), never for
-	// provisioning or auth: a tenancy.User could in principle have no
+	// ListIdentitiesBySubject returns every Identity externalSubject has
+	// — one per organization it has ever been onboarded/invited into
+	// (see Identity's doc) — empty, nil for a brand-new subject, not an
+	// error.
+	ListIdentitiesBySubject(ctx context.Context, externalSubject string) ([]Identity, error)
+	// GetIdentityByUserID is the reverse lookup — a tenancyUserID (itself
+	// organization-scoped, so this is naturally 1:1) to its Identity
+	// row. Used only for display (see internal/api.Deps.Profile), never
+	// for provisioning or auth: a tenancy.User could in principle have no
 	// GitHub identity at all (a token-only account), so ErrNotFound here
 	// is an ordinary outcome, not a data-integrity concern.
 	GetIdentityByUserID(ctx context.Context, tenancyUserID string) (Identity, error)
-	CreateIdentity(ctx context.Context, externalSubject, tenancyUserID string, profile Profile) (Identity, error)
-	// UpdateProfile refreshes a returning identity's display metadata —
-	// called on every login, not just first provisioning, since a
-	// GitHub login/name/avatar can all change after the row is created.
+	CreateIdentity(ctx context.Context, externalSubject, tenancyUserID, organizationID string, profile Profile) (Identity, error)
+	// UpdateProfile refreshes every Identity row externalSubject has
+	// (across every organization) with the same display metadata — a
+	// GitHub account's login/name/avatar is one thing regardless of how
+	// many organizations it's fanned out into. Called on every login,
+	// not just first provisioning, since these can all change after a
+	// row is created.
 	UpdateProfile(ctx context.Context, externalSubject string, profile Profile) error
 }
 
@@ -402,7 +414,6 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		}
 		if errors.Is(err, ErrSelectOrganizationRequired) {
 			token := SignSelectOrganizationToken(SelectOrganizationToken{
-				UserID:    userID,
 				Subject:   subject,
 				Email:     email,
 				Login:     profile.Login,
@@ -627,15 +638,18 @@ func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out
 }
 
 // provision resolves subject+email to the tenancy.User to sign in as (and
-// the tenant they belong to), provisioning a new User + Membership +
-// Identity on first login. A returning identity's tenant is looked up
-// live via GetUser rather than assumed to be Config.DefaultTenantID —
-// under AllowSignup, a returning user's tenant is one they (or another
-// self-signup) created, not the deployment default. A returning
-// identity whose User has live memberships spanning more than one
-// organization returns ErrSelectOrganizationRequired instead of
-// silently picking one (see that error's doc). A brand-new identity
-// lands in Config.DefaultTenantID/DefaultRole when configured
+// a tenant they belong to), provisioning a new User + Membership +
+// Identity on first login. A GitHub subject with exactly one Identity
+// signs into any one live tenant that User has membership in, resolved
+// live via ListTenantsForUserInOrg rather than assumed fixed — under
+// AllowSignup, a returning user's tenant is one they (or another
+// self-signup) created, not the deployment default, and a User can hold
+// membership in more than one tenant of its own organization (the
+// existing org/tenant switcher covers moving between the rest). A
+// subject with Identity rows in more than one organization (see
+// Identity's doc on fan-out) returns ErrSelectOrganizationRequired
+// instead of silently picking one. A brand-new identity lands in
+// Config.DefaultTenantID/DefaultRole when configured
 // (provisionIntoDefaultTenant, the original behavior), or returns
 // ErrOnboardingRequired when AllowSignup is set instead of auto-creating
 // an organization — see Config.AllowSignup's doc for the precedence
@@ -653,34 +667,13 @@ func (h *Handler) provision(ctx context.Context, subject, email string, profile 
 		span.End()
 	}()
 
-	identity, err := h.Store.GetIdentity(ctx, subject)
-	switch {
-	case err == nil:
-		if err := h.Store.UpdateProfile(ctx, subject, profile); err != nil {
-			slog.WarnContext(ctx, "refreshing github profile metadata failed", "external_subject", subject, "error", err)
-		}
-		user, err := h.Tenancy.GetUser(ctx, identity.TenancyUserID)
-		if err != nil {
-			return "", "", err
-		}
-		// A user's memberships can span tenants in more than one
-		// organization (e.g. once an admin elsewhere invites this
-		// same GitHub identity, or this identity itself creates an
-		// additional organization — see onboarding.go's
-		// CompleteOnboarding). Multi-tenant membership *within* one
-		// organization is unaffected: ListOrganizationsForUser DISTINCTs
-		// on organization, so that case still returns exactly one here.
-		orgs, err := h.Tenancy.ListOrganizationsForUser(ctx, user.ID, tenancy.OrganizationListFilter{Limit: 2})
-		if err != nil {
-			return "", "", err
-		}
-		if len(orgs.Records) > 1 {
-			span.SetAttributes(attribute.String("githubauth.outcome", "select_organization_required"))
-			return user.ID, "", ErrSelectOrganizationRequired
-		}
-		span.SetAttributes(attribute.String("githubauth.outcome", "existing_user"))
-		return user.ID, user.TenantID, nil
-	case errors.Is(err, ErrNotFound):
+	identities, err := h.Store.ListIdentitiesBySubject(ctx, subject)
+	if err != nil {
+		return "", "", err
+	}
+
+	switch len(identities) {
+	case 0:
 		if invite, ierr := h.Tenancy.FindPendingInviteByLogin(ctx, profile.Login); ierr == nil {
 			span.SetAttributes(attribute.String("githubauth.outcome", "new_user_invite"))
 			return h.provisionFromInvite(ctx, subject, email, profile, invite)
@@ -696,23 +689,58 @@ func (h *Handler) provision(ctx context.Context, subject, email string, profile 
 			span.SetAttributes(attribute.String("githubauth.outcome", "signup_disabled"))
 			return "", "", ErrSignupDisabled
 		}
+	case 1:
+		if err := h.Store.UpdateProfile(ctx, subject, profile); err != nil {
+			slog.WarnContext(ctx, "refreshing github profile metadata failed", "external_subject", subject, "error", err)
+		}
+		user, err := h.Tenancy.GetUser(ctx, identities[0].TenancyUserID)
+		if err != nil {
+			return "", "", err
+		}
+		tenants, err := h.Tenancy.ListTenantsForUserInOrg(ctx, user.ID, user.OrganizationID, tenancy.TenantListFilter{Limit: 1})
+		if err != nil {
+			return "", "", err
+		}
+		if len(tenants.Records) == 0 {
+			return "", "", fmt.Errorf("githubauth: user %s has no live tenant membership in its own organization", user.ID)
+		}
+		span.SetAttributes(attribute.String("githubauth.outcome", "existing_user"))
+		return user.ID, tenants.Records[0].ID, nil
 	default:
-		return "", "", err
+		// Fanned out across more than one organization — see Identity's
+		// doc. Still worth refreshing display metadata before bouncing
+		// to the select-organization screen.
+		if err := h.Store.UpdateProfile(ctx, subject, profile); err != nil {
+			slog.WarnContext(ctx, "refreshing github profile metadata failed", "external_subject", subject, "error", err)
+		}
+		span.SetAttributes(attribute.String("githubauth.outcome", "select_organization_required"))
+		return "", "", ErrSelectOrganizationRequired
 	}
 }
 
 // provisionIntoDefaultTenant is provision's original, pre-self-signup
 // behavior: every brand-new GitHub login provisioned into the one fixed
-// Config.DefaultTenantID/DefaultRole.
+// Config.DefaultTenantID/DefaultRole. Reuses an existing User for email
+// within that tenant's organization rather than blindly inserting — the
+// organization may already have a User for this email (e.g. an admin
+// created one directly) since CreateUser's uniqueness is now per
+// organization, not per tenant (see tenancy.User's doc).
 func (h *Handler) provisionIntoDefaultTenant(ctx context.Context, subject, email string, profile Profile) (userID, tenantID string, err error) {
-	user, err := h.Tenancy.CreateUser(ctx, h.Config.DefaultTenantID, email)
+	tenant, err := h.Tenancy.GetTenant(ctx, h.Config.DefaultTenantID)
+	if err != nil {
+		return "", "", err
+	}
+	user, err := h.Tenancy.GetUserByEmail(ctx, tenant.OrganizationID, email)
+	if errors.Is(err, tenancy.ErrNotFound) {
+		user, err = h.Tenancy.CreateUser(ctx, tenant.OrganizationID, email)
+	}
 	if err != nil {
 		return "", "", err
 	}
 	if _, err := h.Tenancy.AddMembership(ctx, user.ID, h.Config.DefaultTenantID, h.Config.DefaultRole); err != nil {
 		return "", "", err
 	}
-	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, profile); err != nil {
+	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, tenant.OrganizationID, profile); err != nil {
 		return "", "", err
 	}
 	return user.ID, h.Config.DefaultTenantID, nil
@@ -720,22 +748,29 @@ func (h *Handler) provisionIntoDefaultTenant(ctx context.Context, subject, email
 
 // provisionFromInvite lands a brand-new GitHub identity straight into
 // invite's tenant/role — modeled on provisionIntoDefaultTenant above,
-// but sourcing tenant+role from the invite instead of Config, and
-// consuming the invite once done. No ErrOnboardingRequired/
-// ErrSelectOrganizationRequired: the whole point of a pre-authorized
-// invite is skipping both interactive screens entirely, so this
-// resolves synchronously inside the callback, same as
+// including the same get-or-create User lookup, but sourcing tenant+role
+// from the invite instead of Config, and consuming the invite once done.
+// No ErrOnboardingRequired/ErrSelectOrganizationRequired: the whole point
+// of a pre-authorized invite is skipping both interactive screens
+// entirely, so this resolves synchronously inside the callback, same as
 // provisionIntoDefaultTenant — no signed token needed to survive a
 // browser round-trip.
 func (h *Handler) provisionFromInvite(ctx context.Context, subject, email string, profile Profile, invite tenancy.Invite) (userID, tenantID string, err error) {
-	user, err := h.Tenancy.CreateUser(ctx, invite.TenantID, email)
+	tenant, err := h.Tenancy.GetTenant(ctx, invite.TenantID)
+	if err != nil {
+		return "", "", err
+	}
+	user, err := h.Tenancy.GetUserByEmail(ctx, tenant.OrganizationID, email)
+	if errors.Is(err, tenancy.ErrNotFound) {
+		user, err = h.Tenancy.CreateUser(ctx, tenant.OrganizationID, email)
+	}
 	if err != nil {
 		return "", "", err
 	}
 	if _, err := h.Tenancy.AddMembership(ctx, user.ID, invite.TenantID, invite.Role); err != nil {
 		return "", "", err
 	}
-	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, profile); err != nil {
+	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, tenant.OrganizationID, profile); err != nil {
 		return "", "", err
 	}
 	if err := h.Tenancy.ConsumeInvite(ctx, invite.ID); err != nil {

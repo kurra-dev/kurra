@@ -37,8 +37,8 @@ func (s *signupTenancy) CreateTenant(ctx context.Context, organizationID, name, 
 	return s.createdTenant, nil
 }
 
-func (s *signupTenancy) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {
-	s.createdUser = tenancy.User{ID: "new-user", TenantID: tenantID, Email: email}
+func (s *signupTenancy) CreateUser(ctx context.Context, organizationID, email string) (tenancy.User, error) {
+	s.createdUser = tenancy.User{ID: "new-user", OrganizationID: organizationID, Email: email}
 	return s.createdUser, nil
 }
 
@@ -156,8 +156,8 @@ func TestCallbackHandler_SelfSignupRedirectsToOnboarding(t *testing.T) {
 	if parsed.Subject != "42" || parsed.Login != "octocat" || parsed.Email != "person@example.com" {
 		t.Fatalf("token = %+v, want the fetched GitHub identity", parsed)
 	}
-	if parsed.ExistingUserID != "" {
-		t.Fatalf("ExistingUserID = %q, want empty for a brand-new identity", parsed.ExistingUserID)
+	if parsed.IsAdditionalOrganization {
+		t.Fatalf("IsAdditionalOrganization = %v, want false for a brand-new identity", parsed.IsAdditionalOrganization)
 	}
 }
 
@@ -184,8 +184,8 @@ func TestCompleteOnboarding_FreshSignup(t *testing.T) {
 	if tenancyFake.createdTenant.Name != "Production" || tenancyFake.createdTenant.OrganizationID != "new-org" {
 		t.Fatalf("tenant = %+v, want Production under new-org", tenancyFake.createdTenant)
 	}
-	if tenancyFake.createdUser.TenantID != "new-tenant" {
-		t.Fatalf("user created under tenant %q, want %q", tenancyFake.createdUser.TenantID, "new-tenant")
+	if tenancyFake.createdUser.OrganizationID != "new-org" {
+		t.Fatalf("user created under organization %q, want %q", tenancyFake.createdUser.OrganizationID, "new-org")
 	}
 	if tenancyFake.membershipRole != tenancy.RoleAdmin || tenancyFake.membershipTenantID != "new-tenant" {
 		t.Fatalf("membership = (role %q, tenant %q), want (admin, new-tenant)", tenancyFake.membershipRole, tenancyFake.membershipTenantID)
@@ -199,16 +199,20 @@ func TestCompleteOnboarding_FreshSignup(t *testing.T) {
 }
 
 // TestCompleteOnboarding_AdditionalOrgForExistingUser confirms the
-// "+ Create a new organization" path (ExistingUserID set): Organization
-// + Tenant + Membership only — no second User or Identity for the same
-// GitHub subject.
+// "+ Create a new organization" path (IsAdditionalOrganization set):
+// CompleteOnboarding ALWAYS creates a brand-new, organization-scoped
+// User (see tenancy.User's doc — a User is never shared across
+// organizations, so there is no existing user_id to reuse here even for
+// "add another org") — Organization + Tenant + a NEW User + Membership +
+// Identity, exactly like the fresh-signup path above.
+// IsAdditionalOrganization is audit-wording/display only.
 func TestCompleteOnboarding_AdditionalOrgForExistingUser(t *testing.T) {
 	store := &profileStore{}
 	tenancyFake := &signupTenancy{}
 	orgFake := &signupOrg{}
 	h := &Handler{Store: store, Tenancy: tenancyFake, Org: orgFake}
 
-	token := OnboardingToken{Subject: "42", Login: "octocat", ExistingUserID: "existing-user-1"}
+	token := OnboardingToken{Subject: "42", Email: "person@example.com", Login: "octocat", IsAdditionalOrganization: true}
 	userID, tenantID, err := h.CompleteOnboarding(context.Background(), token, "Widget Co", "Production")
 	if err != nil {
 		t.Fatalf("CompleteOnboarding: %v", err)
@@ -217,17 +221,23 @@ func TestCompleteOnboarding_AdditionalOrgForExistingUser(t *testing.T) {
 	if orgFake.createdName != "Widget Co" {
 		t.Fatalf("organization name = %q, want Widget Co", orgFake.createdName)
 	}
-	if tenancyFake.createdUser.ID != "" {
-		t.Fatalf("CreateUser was called (%+v) — an existing identity should reuse its own user, never create a second one", tenancyFake.createdUser)
+	if tenancyFake.createdUser.ID == "" {
+		t.Fatalf("CreateUser was not called — an additional organization must still get its own brand-new User row, never reuse one")
 	}
-	if store.identity != nil {
-		t.Fatalf("CreateIdentity was called — a second Identity row for the same GitHub subject would violate its 1:1 key")
+	if tenancyFake.createdUser.OrganizationID != "new-org" {
+		t.Fatalf("user created under organization %q, want %q", tenancyFake.createdUser.OrganizationID, "new-org")
 	}
-	if tenancyFake.membershipUserID != "existing-user-1" || tenancyFake.membershipRole != tenancy.RoleAdmin {
-		t.Fatalf("membership = (user %q, role %q), want (existing-user-1, admin)", tenancyFake.membershipUserID, tenancyFake.membershipRole)
+	if store.identity == nil || store.identity.TenancyUserID != tenancyFake.createdUser.ID {
+		t.Fatalf("CreateIdentity was not called for the new user (token.Subject is non-empty here) — got %+v", store.identity)
 	}
-	if userID != "existing-user-1" || tenantID != tenancyFake.createdTenant.ID {
-		t.Fatalf("CompleteOnboarding returned (%q, %q), want (existing-user-1, %q)", userID, tenantID, tenancyFake.createdTenant.ID)
+	if tenancyFake.membershipUserID != tenancyFake.createdUser.ID || tenancyFake.membershipRole != tenancy.RoleAdmin {
+		t.Fatalf("membership = (user %q, role %q), want (%q, admin)", tenancyFake.membershipUserID, tenancyFake.membershipRole, tenancyFake.createdUser.ID)
+	}
+	if userID != tenancyFake.createdUser.ID {
+		t.Fatalf("CompleteOnboarding returned userID %q, want the brand-new user id %q", userID, tenancyFake.createdUser.ID)
+	}
+	if tenantID != tenancyFake.createdTenant.ID {
+		t.Fatalf("CompleteOnboarding returned tenantID %q, want %q", tenantID, tenancyFake.createdTenant.ID)
 	}
 }
 
@@ -292,66 +302,95 @@ func TestCallbackHandler_DefaultTenantWinsOverAllowSignup(t *testing.T) {
 		t.Fatalf("status = %d, want 302 (body: %s)", rec.Code, rec.Body.String())
 	}
 
-	if tenancyFake.createdUser.TenantID != "t1" {
-		t.Fatalf("user created under tenant %q, want the fixed default %q", tenancyFake.createdUser.TenantID, "t1")
+	if tenancyFake.createdUser.OrganizationID != "org1" {
+		t.Fatalf("user created under organization %q, want the fixed default tenant's org %q", tenancyFake.createdUser.OrganizationID, "org1")
 	}
 	if orgFake.createdName != "" || orgFake.createdSlug != "" {
 		t.Fatalf("CreateOrganization was called (name=%q slug=%q) — DefaultTenantID should have taken precedence over AllowSignup", orgFake.createdName, orgFake.createdSlug)
 	}
 }
 
-// multiOrgTenancy embeds fakeTenancy but reports 2 organizations for
-// any userID whose GetUser call resolves to knownUserID — enough to
-// exercise provision's select-organization branch without a real
-// Postgres membership join.
+// multiIdentityStore is a githubauth.Store returning a fixed set of
+// Identity rows for one externalSubject — one per organization it has
+// ever been onboarded/invited into (see Identity's doc) — enough to
+// exercise provision's select-organization branch (len(identities) > 1)
+// without a real Postgres (external_subject, organization_id) query.
+type multiIdentityStore struct {
+	subject    string
+	identities []Identity
+	updates    []Profile
+}
+
+func (m *multiIdentityStore) ListIdentitiesBySubject(ctx context.Context, externalSubject string) ([]Identity, error) {
+	if externalSubject != m.subject {
+		return nil, nil
+	}
+	return m.identities, nil
+}
+
+func (m *multiIdentityStore) GetIdentityByUserID(ctx context.Context, tenancyUserID string) (Identity, error) {
+	for _, id := range m.identities {
+		if id.TenancyUserID == tenancyUserID {
+			return id, nil
+		}
+	}
+	return Identity{}, ErrNotFound
+}
+
+func (m *multiIdentityStore) CreateIdentity(ctx context.Context, externalSubject, tenancyUserID, organizationID string, profile Profile) (Identity, error) {
+	id := Identity{ExternalSubject: externalSubject, TenancyUserID: tenancyUserID, OrganizationID: organizationID, ExternalLogin: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL}
+	m.identities = append(m.identities, id)
+	return id, nil
+}
+
+func (m *multiIdentityStore) UpdateProfile(ctx context.Context, externalSubject string, profile Profile) error {
+	m.updates = append(m.updates, profile)
+	return nil
+}
+
+// multiOrgTenancy embeds fakeTenancy but resolves GetUser/
+// ListTenantsForUserInOrg from fixed maps keyed by user id — enough for
+// CompleteSelectOrganization to match one of a subject's several
+// organization-scoped Identities/Users against the chosen organizationID
+// (see Identity's doc on fan-out) without a real Postgres join.
 type multiOrgTenancy struct {
 	fakeTenancy
-	knownUserID  string
-	knownTenant  tenancy.Tenant
-	orgsReturned tenancy.OrganizationPage
-	tenantsInOrg map[string]tenancy.TenantPage // organizationID -> tenants userID has membership in
+	users        map[string]tenancy.User       // userID -> User (carries OrganizationID)
+	tenantsInOrg map[string]tenancy.TenantPage // organizationID -> tenants the matched user has membership in
 }
 
 func (m *multiOrgTenancy) GetUser(ctx context.Context, id string) (tenancy.User, error) {
-	if id != m.knownUserID {
-		return tenancy.User{}, ErrNotFound
+	u, ok := m.users[id]
+	if !ok {
+		return tenancy.User{}, tenancy.ErrNotFound
 	}
-	return tenancy.User{ID: id, TenantID: m.knownTenant.ID}, nil
-}
-
-func (m *multiOrgTenancy) ListOrganizationsForUser(ctx context.Context, userID string, filter tenancy.OrganizationListFilter) (tenancy.OrganizationPage, error) {
-	if userID != m.knownUserID {
-		return tenancy.OrganizationPage{}, nil
-	}
-	return m.orgsReturned, nil
+	return u, nil
 }
 
 func (m *multiOrgTenancy) ListTenantsForUserInOrg(ctx context.Context, userID, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
-	if userID != m.knownUserID {
-		return tenancy.TenantPage{}, nil
-	}
 	return m.tenantsInOrg[organizationID], nil
 }
 
 // TestCallbackHandler_MultiOrgRedirectsToSelectOrganization confirms a
-// returning identity whose user has memberships in more than one
-// organization gets redirected to the select-organization screen
-// instead of silently signing into one.
+// returning GitHub subject with Identity rows in more than one
+// organization (see Identity's doc) gets redirected to the
+// select-organization screen instead of silently signing into one.
+// provision()'s multi-identity branch only refreshes display metadata
+// (UpdateProfile) — it never touches Tenancy at all — so a plain
+// fakeTenancy is enough here.
 func TestCallbackHandler_MultiOrgRedirectsToSelectOrganization(t *testing.T) {
 	github := newSignupTestGitHub(t)
 
-	store := &profileStore{identity: &Identity{ExternalSubject: "42", TenancyUserID: "u1"}}
-	tenancyFake := &multiOrgTenancy{
-		knownUserID: "u1",
-		knownTenant: tenancy.Tenant{ID: "t1"},
-		orgsReturned: tenancy.OrganizationPage{Records: []org.Organization{
-			{ID: "org-1", Name: "Acme Corp"},
-			{ID: "org-2", Name: "Widget Co"},
-		}},
+	store := &multiIdentityStore{
+		subject: "42",
+		identities: []Identity{
+			{ExternalSubject: "42", TenancyUserID: "u1", OrganizationID: "org-1"},
+			{ExternalSubject: "42", TenancyUserID: "u2", OrganizationID: "org-2"},
+		},
 	}
 	h := &Handler{
 		Store:    store,
-		Tenancy:  tenancyFake,
+		Tenancy:  fakeTenancy{},
 		Org:      &signupOrg{},
 		Sessions: fakeSessions{},
 		Config:   Config{ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1"},
@@ -372,45 +411,58 @@ func TestCallbackHandler_MultiOrgRedirectsToSelectOrganization(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PeekSelectOrganizationToken: %v", err)
 	}
-	if parsed.UserID != "u1" || parsed.Subject != "42" {
-		t.Fatalf("token = %+v, want UserID=u1 Subject=42", parsed)
+	if parsed.Subject != "42" {
+		t.Fatalf("token = %+v, want Subject=42", parsed)
 	}
 }
 
-// TestCompleteSelectOrganization confirms it signs into a tenant the
-// token's user actually has membership in within the chosen
-// organization, and rejects an organization the client claims but the
-// server can't verify.
+// TestCompleteSelectOrganization confirms it resolves which of the
+// subject's several organization-scoped Identities/Users belongs to the
+// chosen organization (by checking each candidate's tenancy.User.
+// OrganizationID, per CompleteSelectOrganization's doc) and signs into a
+// tenant that user actually has membership in there — rejecting an
+// organization the client claims but the server can't verify.
 func TestCompleteSelectOrganization(t *testing.T) {
+	store := &multiIdentityStore{
+		subject: "42",
+		identities: []Identity{
+			{ExternalSubject: "42", TenancyUserID: "u1", OrganizationID: "org-1"},
+			{ExternalSubject: "42", TenancyUserID: "u2", OrganizationID: "org-2"},
+		},
+	}
 	tenancyFake := &multiOrgTenancy{
-		knownUserID: "u1",
+		users: map[string]tenancy.User{
+			"u1": {ID: "u1", OrganizationID: "org-1"},
+			"u2": {ID: "u2", OrganizationID: "org-2"},
+		},
 		tenantsInOrg: map[string]tenancy.TenantPage{
 			"org-1": {Records: []tenancy.Tenant{{ID: "t1", OrganizationID: "org-1"}}},
 		},
 	}
-	h := &Handler{Tenancy: tenancyFake}
+	h := &Handler{Store: store, Tenancy: tenancyFake}
 
-	token := SelectOrganizationToken{UserID: "u1", Subject: "42"}
+	token := SelectOrganizationToken{Subject: "42"}
 
-	tenantID, err := h.CompleteSelectOrganization(context.Background(), token, "org-1")
+	userID, tenantID, err := h.CompleteSelectOrganization(context.Background(), token, "org-1")
 	if err != nil {
 		t.Fatalf("CompleteSelectOrganization: %v", err)
 	}
-	if tenantID != "t1" {
-		t.Fatalf("tenantID = %q, want t1", tenantID)
+	if userID != "u1" || tenantID != "t1" {
+		t.Fatalf("got (%q, %q), want (u1, t1)", userID, tenantID)
 	}
 
-	// org-2 was never in tenantsInOrg for this user — the client
-	// claiming it should fail closed, not sign in somewhere unverified.
-	if _, err := h.CompleteSelectOrganization(context.Background(), token, "org-2"); err == nil {
-		t.Fatal("CompleteSelectOrganization succeeded for an organization the user has no membership in, want an error")
+	// org-3 has no matching Identity at all for this subject — the
+	// client claiming it should fail closed, not sign in somewhere
+	// unverified.
+	if _, _, err := h.CompleteSelectOrganization(context.Background(), token, "org-3"); err == nil {
+		t.Fatal("CompleteSelectOrganization succeeded for an organization the subject has no identity in, want an error")
 	}
 }
 
 // TestSelectOrganizationToken_SingleUse mirrors
 // TestOnboardingToken_SingleUse for the select-organization token.
 func TestSelectOrganizationToken_SingleUse(t *testing.T) {
-	token := SignSelectOrganizationToken(SelectOrganizationToken{UserID: "u1", Subject: "42"})
+	token := SignSelectOrganizationToken(SelectOrganizationToken{Subject: "42"})
 
 	if _, err := ParseAndConsumeSelectOrganizationToken(token); err != nil {
 		t.Fatalf("first ParseAndConsumeSelectOrganizationToken: %v", err)

@@ -44,35 +44,39 @@ import (
 const onboardingTokenTTL = 15 * time.Minute
 
 // OnboardingToken carries a resolved-but-not-yet-provisioned GitHub
-// identity from CallbackHandler (or, with ExistingUserID set, an
-// already-signed-in-elsewhere identity choosing "+ Create a new
+// identity from CallbackHandler (or, with IsAdditionalOrganization set,
+// an already-signed-in-elsewhere identity choosing "+ Create a new
 // organization" from the select-organization screen) to
 // CompleteOnboarding. Subject/Email/Login/Name/AvatarURL are always
-// populated — even for the ExistingUserID case, since fetchIdentity
-// already resolved them earlier in the same callback and
-// CompleteOnboarding needs Subject+Email to create the Identity+User
-// pair in the brand-new-signup case.
+// populated, in both cases: CompleteOnboarding always creates a brand
+// new, organization-scoped User + Identity for t.Subject/t.Email,
+// regardless of whether that subject already has Identity rows in other
+// organizations (see tenancy.User's doc — a User is never shared across
+// organizations, so there is no existing user_id to reuse here).
 type OnboardingToken struct {
 	Subject   string
 	Email     string
 	Login     string
 	Name      string
 	AvatarURL string
-	// ExistingUserID is empty for a brand-new GitHub identity (the
-	// zero-org case) and set to that identity's already-existing
-	// tenancy.User.ID when this token instead represents "add another
-	// organization" for someone who already has at least one — see
-	// CompleteOnboarding.
-	ExistingUserID string
-	ExpiresAt      time.Time
-	Nonce          string
+	// IsAdditionalOrganization is false for a brand-new GitHub identity
+	// (the zero-org case) and true when this token instead represents
+	// "add another organization" for someone who already has at least
+	// one elsewhere — audit-wording/display only (see
+	// CompleteOnboarding and githubOnboardingInfoHandler's
+	// has_existing_membership field), not a user_id to reuse.
+	IsAdditionalOrganization bool
+	ExpiresAt                time.Time
+	Nonce                    string
 }
 
-// SelectOrganizationToken carries a returning GitHub identity that
-// belongs to more than one organization from CallbackHandler to the
-// select-organization screen's endpoints.
+// SelectOrganizationToken carries a returning GitHub identity that has
+// Identity rows in more than one organization (see Identity's doc) from
+// CallbackHandler to the select-organization screen's endpoints. Carries
+// no user_id: which of the subject's several organization-scoped Users
+// applies isn't known until an organization is chosen — see
+// CompleteSelectOrganization.
 type SelectOrganizationToken struct {
-	UserID    string
 	Subject   string
 	Email     string
 	Login     string
@@ -83,12 +87,18 @@ type SelectOrganizationToken struct {
 }
 
 // CompleteOnboarding is OnboardingToken's redemption: creates a brand
-// new Organization + Tenant (+ User + Membership + Identity, unless
-// t.ExistingUserID is already set — see that field's doc) from
-// operator-typed orgName/tenantName rather than a profile-derived one —
-// the interactive replacement for the old provisionNewOrganization,
-// which silently auto-created both names on every self-signup. Signs
-// the resulting (or existing) user into the new tenant on success.
+// new Organization + Tenant + User + Membership from operator-typed
+// orgName/tenantName rather than a profile-derived one — the interactive
+// replacement for the old provisionNewOrganization, which silently
+// auto-created both names on every self-signup. Always creates a new,
+// organization-scoped User for t.Email, regardless of
+// t.IsAdditionalOrganization (see that field's doc and tenancy.User's
+// doc — one GitHub subject fans out into N distinct Users, one per
+// organization, never sharing a user_id across them); also creates the
+// paired Identity for t.Subject, unless t.Subject is empty (the "add an
+// organization from an already-authenticated session with no GitHub
+// identity on file" case — see createMyOrganizationOnboardingTokenHandler).
+// Signs the new user into the new tenant on success.
 //
 // No bootstrap-window mechanism (contrast enterprise/orgrbac's
 // org-membership one) is needed here: AddMembership grants RoleAdmin in
@@ -108,44 +118,32 @@ func (h *Handler) CompleteOnboarding(ctx context.Context, t OnboardingToken, org
 		return "", "", fmt.Errorf("create tenant: %w", err)
 	}
 
-	if t.ExistingUserID != "" {
-		// "+ Create a new organization" from select-organization: the
-		// identity already has a tenancy.User (and Identity) elsewhere —
-		// only grant it access to the new tenant, don't create a second
-		// User/Identity for the same GitHub subject (Identity is keyed
-		// 1:1 by subject; CreateIdentity below would violate that).
-		if _, err := h.Tenancy.AddMembership(ctx, t.ExistingUserID, tenant.ID, tenancy.RoleAdmin); err != nil {
-			return "", "", fmt.Errorf("grant admin membership: %w", err)
-		}
-		if h.Audit != nil {
-			if err := h.Audit.Record(ctx, audit.Event{
-				Actor:    t.ExistingUserID,
-				Action:   "organization.self_signup",
-				Detail:   fmt.Sprintf("organization %q created via github:%s (additional organization)", organization.Name, t.Login),
-				TenantID: tenant.ID,
-			}); err != nil {
-				slog.WarnContext(ctx, "audit record failed", "err", err)
-			}
-		}
-		return t.ExistingUserID, tenant.ID, nil
-	}
-
-	user, err := h.Tenancy.CreateUser(ctx, tenant.ID, t.Email)
+	user, err := h.Tenancy.CreateUser(ctx, organization.ID, t.Email)
 	if err != nil {
 		return "", "", fmt.Errorf("create user: %w", err)
 	}
 	if _, err := h.Tenancy.AddMembership(ctx, user.ID, tenant.ID, tenancy.RoleAdmin); err != nil {
 		return "", "", fmt.Errorf("grant admin membership: %w", err)
 	}
-	if _, err := h.Store.CreateIdentity(ctx, t.Subject, user.ID, Profile{Login: t.Login, Name: t.Name, AvatarURL: t.AvatarURL}); err != nil {
-		return "", "", fmt.Errorf("create identity: %w", err)
+	if t.Subject != "" {
+		// Empty for createMyOrganizationOnboardingTokenHandler's "add an
+		// organization from an already-authenticated session" case when
+		// that session has no GitHub identity on file at all (an
+		// SSO-only or token-provisioned account) — nothing to link.
+		if _, err := h.Store.CreateIdentity(ctx, t.Subject, user.ID, organization.ID, Profile{Login: t.Login, Name: t.Name, AvatarURL: t.AvatarURL}); err != nil {
+			return "", "", fmt.Errorf("create identity: %w", err)
+		}
 	}
 
+	detail := fmt.Sprintf("organization %q created via github:%s", organization.Name, t.Login)
+	if t.IsAdditionalOrganization {
+		detail += " (additional organization)"
+	}
 	if h.Audit != nil {
 		if err := h.Audit.Record(ctx, audit.Event{
 			Actor:    user.ID,
 			Action:   "organization.self_signup",
-			Detail:   fmt.Sprintf("organization %q created via github:%s", organization.Name, t.Login),
+			Detail:   detail,
 			TenantID: tenant.ID,
 		}); err != nil {
 			slog.WarnContext(ctx, "audit record failed", "err", err)
@@ -163,24 +161,40 @@ func (h *Handler) SignInAfterOnboarding(c *gin.Context, userID, tenantID string,
 	return h.createSession(c, userID, tenantID, profile)
 }
 
-// CompleteSelectOrganization verifies organizationID is actually one of
-// t.UserID's live organizations (never trusting the client's own claim
-// — the same defense-in-depth posture as every other admin action that
-// re-derives authority server-side) and, if so, signs into any one live
-// tenant t.UserID has membership in within it. See
+// CompleteSelectOrganization resolves which of t.Subject's several
+// organization-scoped Identities/Users belongs to organizationID (never
+// trusting a client-supplied user_id — t.Subject came off the signed
+// token, the same defense-in-depth posture as every other admin action
+// that re-derives authority server-side) and, if one does, signs into
+// any one live tenant that User has membership in within it. See
 // tenancy.Store.ListTenantsForUserInOrg's doc for why "any one" is
 // correct: multi-tenant membership within one organization is what the
 // existing org/tenant switcher already covers, this step only needs to
-// land somewhere real.
-func (h *Handler) CompleteSelectOrganization(ctx context.Context, t SelectOrganizationToken, organizationID string) (tenantID string, err error) {
-	tenants, err := h.Tenancy.ListTenantsForUserInOrg(ctx, t.UserID, organizationID, tenancy.TenantListFilter{Limit: 1})
+// land somewhere real. Returns ErrNotFound if t.Subject has no Identity
+// in organizationID at all.
+func (h *Handler) CompleteSelectOrganization(ctx context.Context, t SelectOrganizationToken, organizationID string) (userID, tenantID string, err error) {
+	identities, err := h.Store.ListIdentitiesBySubject(ctx, t.Subject)
 	if err != nil {
-		return "", fmt.Errorf("list tenants for user in org: %w", err)
+		return "", "", fmt.Errorf("list identities: %w", err)
 	}
-	if len(tenants.Records) == 0 {
-		return "", ErrNotFound
+	for _, identity := range identities {
+		user, err := h.Tenancy.GetUser(ctx, identity.TenancyUserID)
+		if err != nil {
+			return "", "", err
+		}
+		if user.OrganizationID != organizationID {
+			continue
+		}
+		tenants, err := h.Tenancy.ListTenantsForUserInOrg(ctx, user.ID, organizationID, tenancy.TenantListFilter{Limit: 1})
+		if err != nil {
+			return "", "", fmt.Errorf("list tenants for user in org: %w", err)
+		}
+		if len(tenants.Records) == 0 {
+			return "", "", ErrNotFound
+		}
+		return user.ID, tenants.Records[0].ID, nil
 	}
-	return tenants.Records[0].ID, nil
+	return "", "", ErrNotFound
 }
 
 // SetOnboardingSigningKey sets the key that signs/verifies
@@ -228,13 +242,17 @@ func SignOnboardingToken(t OnboardingToken) string {
 	t.Nonce = nonce
 	t.ExpiresAt = time.Now().Add(onboardingTokenTTL)
 
+	isAdditional := ""
+	if t.IsAdditionalOrganization {
+		isAdditional = "1"
+	}
 	payload := url.Values{
 		"sub": {t.Subject},
 		"em":  {t.Email},
 		"lg":  {t.Login},
 		"nm":  {t.Name},
 		"av":  {t.AvatarURL},
-		"eu":  {t.ExistingUserID},
+		"eu":  {isAdditional},
 		"x":   {strconv.FormatInt(t.ExpiresAt.Unix(), 10)},
 		"n":   {t.Nonce},
 	}.Encode()
@@ -263,14 +281,14 @@ func ParseAndConsumeOnboardingToken(s string) (OnboardingToken, error) {
 		return OnboardingToken{}, errors.New("githubauth: onboarding token has already been used")
 	}
 	return OnboardingToken{
-		Subject:        vals.Get("sub"),
-		Email:          vals.Get("em"),
-		Login:          vals.Get("lg"),
-		Name:           vals.Get("nm"),
-		AvatarURL:      vals.Get("av"),
-		ExistingUserID: vals.Get("eu"),
-		ExpiresAt:      expiresAt,
-		Nonce:          nonce,
+		Subject:                  vals.Get("sub"),
+		Email:                    vals.Get("em"),
+		Login:                    vals.Get("lg"),
+		Name:                     vals.Get("nm"),
+		AvatarURL:                vals.Get("av"),
+		IsAdditionalOrganization: vals.Get("eu") != "",
+		ExpiresAt:                expiresAt,
+		Nonce:                    nonce,
 	}, nil
 }
 
@@ -289,14 +307,14 @@ func PeekOnboardingToken(s string) (OnboardingToken, error) {
 		return OnboardingToken{}, err
 	}
 	return OnboardingToken{
-		Subject:        vals.Get("sub"),
-		Email:          vals.Get("em"),
-		Login:          vals.Get("lg"),
-		Name:           vals.Get("nm"),
-		AvatarURL:      vals.Get("av"),
-		ExistingUserID: vals.Get("eu"),
-		ExpiresAt:      expiresAt,
-		Nonce:          vals.Get("n"),
+		Subject:                  vals.Get("sub"),
+		Email:                    vals.Get("em"),
+		Login:                    vals.Get("lg"),
+		Name:                     vals.Get("nm"),
+		AvatarURL:                vals.Get("av"),
+		IsAdditionalOrganization: vals.Get("eu") != "",
+		ExpiresAt:                expiresAt,
+		Nonce:                    vals.Get("n"),
 	}, nil
 }
 
@@ -308,7 +326,6 @@ func SignSelectOrganizationToken(t SelectOrganizationToken) string {
 	t.ExpiresAt = time.Now().Add(onboardingTokenTTL)
 
 	payload := url.Values{
-		"uid": {t.UserID},
 		"sub": {t.Subject},
 		"em":  {t.Email},
 		"lg":  {t.Login},
@@ -335,7 +352,6 @@ func PeekSelectOrganizationToken(s string) (SelectOrganizationToken, error) {
 		return SelectOrganizationToken{}, err
 	}
 	return SelectOrganizationToken{
-		UserID:    vals.Get("uid"),
 		Subject:   vals.Get("sub"),
 		Email:     vals.Get("em"),
 		Login:     vals.Get("lg"),

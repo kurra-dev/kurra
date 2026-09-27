@@ -45,7 +45,7 @@ func githubOnboardingInfoHandler(c *gin.Context) {
 		"login":                   t.Login,
 		"name":                    t.Name,
 		"avatar_url":              t.AvatarURL,
-		"has_existing_membership": t.ExistingUserID != "",
+		"has_existing_membership": t.IsAdditionalOrganization,
 	})
 }
 
@@ -131,7 +131,11 @@ type organizationChoice struct {
 // consuming it) and lists every organization the identity actually
 // belongs to, freshly queried rather than trusting anything embedded in
 // the token itself (membership can change between the callback and this
-// read).
+// read). A GitHub subject fanned out across organizations has a separate
+// Identity/User row in each (see githubauth.Identity's doc) — this
+// enumerates those rows directly rather than a single user_id's
+// memberships, since no single user_id represents this identity across
+// organizations.
 //
 // @Summary		Select-organization identity + choices
 // @Description	Decodes a select-organization token without consuming it, and lists every
@@ -153,26 +157,36 @@ func githubSelectOrganizationInfoHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		orgs, err := deps.Tenancy.ListOrganizationsForUser(ctx, t.UserID, tenancy.OrganizationListFilter{Limit: 50})
+		identities, err := deps.GitHubAuth.Store.ListIdentitiesBySubject(ctx, t.Subject)
 		if err != nil {
-			WriteInternalError(c, err, "github select-organization: list organizations")
+			WriteInternalError(c, err, "github select-organization: list identities")
 			return
 		}
 
-		choices := make([]organizationChoice, 0, len(orgs.Records))
-		for _, o := range orgs.Records {
-			tenantCount, err := deps.Tenancy.CountTenantsForOrg(ctx, o.ID)
+		choices := make([]organizationChoice, 0, len(identities))
+		for _, identity := range identities {
+			user, err := deps.Tenancy.GetUser(ctx, identity.TenancyUserID)
+			if err != nil {
+				WriteInternalError(c, err, "github select-organization: user lookup")
+				return
+			}
+			organization, err := deps.Org.GetOrganization(ctx, user.OrganizationID)
+			if err != nil {
+				WriteInternalError(c, err, "github select-organization: organization lookup")
+				return
+			}
+			tenantCount, err := deps.Tenancy.CountTenantsForOrg(ctx, user.OrganizationID)
 			if err != nil {
 				WriteInternalError(c, err, "github select-organization: count tenants")
 				return
 			}
 			role := ""
-			if tenants, err := deps.Tenancy.ListTenantsForUserInOrg(ctx, t.UserID, o.ID, tenancy.TenantListFilter{Limit: 1}); err == nil && len(tenants.Records) > 0 {
-				if m, err := deps.Tenancy.GetMembership(ctx, t.UserID, tenants.Records[0].ID); err == nil {
+			if tenants, err := deps.Tenancy.ListTenantsForUserInOrg(ctx, user.ID, user.OrganizationID, tenancy.TenantListFilter{Limit: 1}); err == nil && len(tenants.Records) > 0 {
+				if m, err := deps.Tenancy.GetMembership(ctx, user.ID, tenants.Records[0].ID); err == nil {
 					role = string(m.Role)
 				}
 			}
-			choices = append(choices, organizationChoice{ID: o.ID, Name: o.Name, Role: role, TenantCount: tenantCount})
+			choices = append(choices, organizationChoice{ID: organization.ID, Name: organization.Name, Role: role, TenantCount: tenantCount})
 		}
 
 		c.JSON(http.StatusOK, gin.H{
@@ -224,7 +238,7 @@ func githubCompleteSelectOrganizationHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		tenantID, err := deps.GitHubAuth.CompleteSelectOrganization(ctx, t, body.OrganizationID)
+		userID, tenantID, err := deps.GitHubAuth.CompleteSelectOrganization(ctx, t, body.OrganizationID)
 		if errors.Is(err, githubauth.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "no membership in that organization")
 			return
@@ -234,7 +248,7 @@ func githubCompleteSelectOrganizationHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		profile := githubauth.Profile{Login: t.Login, Name: t.Name, AvatarURL: t.AvatarURL}
-		if err := deps.GitHubAuth.SignInAfterOnboarding(c, t.UserID, tenantID, profile); err != nil {
+		if err := deps.GitHubAuth.SignInAfterOnboarding(c, userID, tenantID, profile); err != nil {
 			WriteInternalError(c, err, "github select-organization: create session")
 			return
 		}
@@ -250,14 +264,16 @@ type selectOrganizationNewOrgBody struct {
 // POST /oauth/github/select-organization/new-organization — the
 // "+ Create a new organization" action: consumes the select-organization
 // token (this identity is now taking the onboarding path instead) and
-// mints a fresh OnboardingToken with ExistingUserID set, so the same
-// onboarding screen/endpoint used for a brand-new identity handles this
-// case too.
+// mints a fresh OnboardingToken with IsAdditionalOrganization set, so the
+// same onboarding screen/endpoint used for a brand-new identity handles
+// this case too — CompleteOnboarding still mints a brand-new,
+// organization-scoped User for this Subject/Email either way (see its
+// doc); IsAdditionalOrganization only changes audit-log wording.
 //
 // @Summary		Switch to create-a-new-organization
 // @Description	Consumes a select-organization token and mints a fresh onboarding token
-// @Description	(with the identity's existing user_id attached) so the client can reuse
-// @Description	the same onboarding screen to add an additional organization.
+// @Description	for the same identity, so the client can reuse the same onboarding screen
+// @Description	to add an additional organization.
 // @Tags			oauth
 // @Accept			json
 // @Produce		json
@@ -280,12 +296,12 @@ func githubSelectOrganizationNewOrgHandler(c *gin.Context) {
 	}
 
 	onboardingToken := githubauth.SignOnboardingToken(githubauth.OnboardingToken{
-		Subject:        t.Subject,
-		Email:          t.Email,
-		Login:          t.Login,
-		Name:           t.Name,
-		AvatarURL:      t.AvatarURL,
-		ExistingUserID: t.UserID,
+		Subject:                  t.Subject,
+		Email:                    t.Email,
+		Login:                    t.Login,
+		Name:                     t.Name,
+		AvatarURL:                t.AvatarURL,
+		IsAdditionalOrganization: true,
 	})
 	c.JSON(http.StatusOK, gin.H{"onboarding_token": onboardingToken})
 }

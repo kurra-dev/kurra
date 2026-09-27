@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/githubauth"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 func newMyOrgTokenRequest(principal auth.Principal) (*gin.Context, *httptest.ResponseRecorder) {
@@ -22,11 +23,20 @@ func newMyOrgTokenRequest(principal auth.Principal) (*gin.Context, *httptest.Res
 }
 
 func TestCreateMyOrganizationOnboardingTokenHandler(t *testing.T) {
-	t.Run("mints a usable onboarding token carrying the caller's own user_id", func(t *testing.T) {
-		deps := Deps{Profile: fakeProfileResolver{
-			profile: Profile{Login: "jchen"},
-			found:   true,
+	// createMyOrganizationOnboardingTokenHandler now looks up the caller's
+	// email via deps.Tenancy.GetUser and their GitHub subject/login (if
+	// any) via deps.GitHubAuth.Store.GetIdentityByUserID — it no longer
+	// uses deps.Profile at all, and always mints IsAdditionalOrganization:
+	// true (an "add another org" token carries no reusable user_id — see
+	// tenancy.User's doc: a User is never shared across organizations).
+	t.Run("mints a usable onboarding token carrying the caller's own identity", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", OrganizationID: "org1", Email: "jchen@example.com"},
 		}}
+		identityStore := &fakeGithubIdentityStore{identities: []githubauth.Identity{
+			{ExternalSubject: "42", TenancyUserID: "u1", ExternalLogin: "jchen"},
+		}}
+		deps := Deps{Tenancy: tenancyStore, GitHubAuth: &githubauth.Handler{Store: identityStore}}
 		c, rec := newMyOrgTokenRequest(auth.Principal{UserID: "u1"})
 
 		createMyOrganizationOnboardingTokenHandler(deps)(c)
@@ -48,16 +58,27 @@ func TestCreateMyOrganizationOnboardingTokenHandler(t *testing.T) {
 		if err != nil {
 			t.Fatalf("PeekOnboardingToken: %v", err)
 		}
-		if decoded.ExistingUserID != "u1" {
-			t.Fatalf("ExistingUserID = %q, want u1", decoded.ExistingUserID)
+		if !decoded.IsAdditionalOrganization {
+			t.Fatalf("IsAdditionalOrganization = %v, want true", decoded.IsAdditionalOrganization)
+		}
+		if decoded.Subject != "42" {
+			t.Fatalf("Subject = %q, want 42", decoded.Subject)
+		}
+		if decoded.Email != "jchen@example.com" {
+			t.Fatalf("Email = %q, want jchen@example.com", decoded.Email)
 		}
 		if decoded.Login != "jchen" {
 			t.Fatalf("Login = %q, want jchen", decoded.Login)
 		}
 	})
 
-	t.Run("still mints a valid token when profile resolution fails", func(t *testing.T) {
-		deps := Deps{Profile: fakeProfileResolver{found: false}}
+	t.Run("still mints a valid token when there's no GitHub identity on file", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", OrganizationID: "org1", Email: "jchen@example.com"},
+		}}
+		// deps.GitHubAuth intentionally left nil — an SSO-only or
+		// token-provisioned account has no GitHub identity to resolve.
+		deps := Deps{Tenancy: tenancyStore}
 		c, rec := newMyOrgTokenRequest(auth.Principal{UserID: "u1"})
 
 		createMyOrganizationOnboardingTokenHandler(deps)(c)

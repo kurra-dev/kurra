@@ -299,6 +299,11 @@ func newOrgMembersRequest(orgID string) (*gin.Context, *httptest.ResponseRecorde
 
 func TestListOrgMembersHandler(t *testing.T) {
 	t.Run("groups a person's tenants/roles under one entry by email", func(t *testing.T) {
+		// A User row is organization-scoped now (one per (organization_id,
+		// email) — see tenancy.User's doc), so the same person's access to
+		// t1 and t2 (both org1) is one User row with two memberships, not
+		// two separate User rows; a different organization (t3/other-org)
+		// gets its own, unrelated User row even with the same email.
 		tenancyStore := &fakeAdminTenancyStore{
 			tenants: map[string]tenancy.Tenant{
 				"t1": {ID: "t1", OrganizationID: "org1", Name: "Platform"},
@@ -306,10 +311,10 @@ func TestListOrgMembersHandler(t *testing.T) {
 				"t3": {ID: "t3", OrganizationID: "other-org", Name: "Elsewhere"},
 			},
 			users: map[string]tenancy.User{
-				"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"},
-				"u2": {ID: "u2", TenantID: "t2", Email: "person@example.com"},
-				"u3": {ID: "u3", TenantID: "t3", Email: "person@example.com"},
+				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
+				"u3": {ID: "u3", OrganizationID: "other-org", Email: "person@example.com"},
 			},
+			memberships: map[string]bool{"u1|t1": true, "u1|t2": true, "u3|t3": true},
 		}
 		deps := Deps{Tenancy: tenancyStore}
 
@@ -382,19 +387,19 @@ func TestGrantOrgTenantMemberHandler(t *testing.T) {
 		}
 		found := false
 		for _, u := range tenancyStore.users {
-			if u.TenantID == "t1" && u.Email == "person@example.com" {
+			if u.OrganizationID == "org1" && u.Email == "person@example.com" {
 				found = true
 			}
 		}
 		if !found {
-			t.Fatalf("expected a new t1-scoped user for person@example.com, got %+v", tenancyStore.users)
+			t.Fatalf("expected a new org1-scoped user for person@example.com, got %+v", tenancyStore.users)
 		}
 	})
 
 	t.Run("reuses the existing tenant-scoped user instead of creating a duplicate", func(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{
 			tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}},
-			users:   map[string]tenancy.User{"u1": {ID: "u1", TenantID: "t1", Email: "person@example.com"}},
+			users:   map[string]tenancy.User{"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"}},
 		}
 		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 

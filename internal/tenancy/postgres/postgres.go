@@ -152,50 +152,8 @@ func (s *Store) DeleteTenant(ctx context.Context, id string) error {
 	return nil
 }
 
-// ListSwitchableTenants is a single join, both tables owned by this
-// package — see tenancy.Store's doc for the security posture (a
-// caller's own email, not client-supplied, is the only thing this ever
-// matches on). Keyset-paginates by (t.name, t.id) — id as the
-// tiebreaker since name isn't guaranteed unique.
-func (s *Store) ListSwitchableTenants(ctx context.Context, organizationID, email string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
-	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
-
-	q := s.db.NewSelect().
-		Model((*dbTenant)(nil)).
-		ColumnExpr("DISTINCT t.*").
-		Join("JOIN users u ON u.tenant_id = t.id").
-		Where("t.organization_id = ? AND u.email = ? AND t.deleted_at IS NULL", organizationID, email)
-	if filter.Cursor != "" {
-		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
-		if err != nil {
-			return tenancy.TenantPage{}, fmt.Errorf("tenancy: %w", err)
-		}
-		q = q.Where("(t.name, t.id) > (?, ?)", fields[0], id)
-	}
-
-	var rows []dbTenant
-	if err := q.OrderExpr("t.name ASC, t.id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
-		return tenancy.TenantPage{}, err
-	}
-
-	hasMore := len(rows) > limit
-	if hasMore {
-		rows = rows[:limit]
-	}
-
-	page := tenancy.TenantPage{Records: make([]tenancy.Tenant, len(rows)), HasMore: hasMore}
-	for i, row := range rows {
-		page.Records[i] = row.toDomain()
-	}
-	if hasMore {
-		last := rows[len(rows)-1]
-		page.NextCursor = pagination.Encode(last.Name, last.ID)
-	}
-	return page, nil
-}
-
-// ListTenantsForUserInOrg mirrors ListSwitchableTenants' shape, joined by
-// membership instead of matching email — see tenancy.Store's doc.
+// ListTenantsForUserInOrg joins tenants to memberships by userID — see
+// tenancy.Store's doc.
 func (s *Store) ListTenantsForUserInOrg(ctx context.Context, userID, organizationID string, filter tenancy.TenantListFilter) (tenancy.TenantPage, error) {
 	if userID == "" {
 		return tenancy.TenantPage{}, nil
@@ -248,21 +206,26 @@ type dbOrgMemberRow struct {
 	RoleName   string `bun:"role_name"`
 }
 
-// ListOrgMembers joins users -> tenants (scoped to organizationID) ->
-// memberships -> roles, LEFT JOINed past memberships/roles so a User
-// row created but never assigned a role still appears (role_name "").
-// Grouped into one OrgMember per distinct email after the scan, rather
-// than in SQL, since Go-side grouping is simpler than a JSON/array_agg
-// round-trip for what's always a small (org headcount) result set.
+// ListOrgMembers scopes directly on users.organization_id — a User row is
+// organization-scoped now, not reached through a home tenant — LEFT
+// JOINed out through memberships/tenants/roles so a User row with no
+// membership anywhere yet still appears (tenant_id/tenant_name/role_name
+// all ""), and rows lacking a live tenant are dropped in Go below rather
+// than in SQL. Grouped into one OrgMember per distinct email after the
+// scan (there's at most one User row per email within one organization,
+// so this is really "one OrgMember per row", but kept as a grouping loop
+// in case a future identity-linking feature ever changes that), since
+// Go-side grouping is simpler than a JSON/array_agg round-trip for what's
+// always a small (org headcount) result set.
 func (s *Store) ListOrgMembers(ctx context.Context, organizationID string) ([]tenancy.OrgMember, error) {
 	var rows []dbOrgMemberRow
 	err := s.db.NewSelect().
 		Model((*dbUser)(nil)).
-		ColumnExpr("u.email AS email, u.id AS user_id, u.tenant_id AS tenant_id, t.name AS tenant_name, COALESCE(r.name, '') AS role_name").
-		Join("JOIN tenants t ON t.id = u.tenant_id").
-		Join("LEFT JOIN memberships m ON m.user_id = u.id AND m.tenant_id = u.tenant_id").
+		ColumnExpr("u.email AS email, u.id AS user_id, COALESCE(t.id::text, '') AS tenant_id, COALESCE(t.name, '') AS tenant_name, COALESCE(r.name, '') AS role_name").
+		Join("LEFT JOIN memberships m ON m.user_id = u.id").
+		Join("LEFT JOIN tenants t ON t.id = m.tenant_id AND t.deleted_at IS NULL").
 		Join("LEFT JOIN roles r ON r.id = m.role_id").
-		Where("t.organization_id = ? AND t.deleted_at IS NULL", organizationID).
+		Where("u.organization_id = ?", organizationID).
 		OrderExpr("u.email ASC, t.name ASC").
 		Scan(ctx, &rows)
 	if err != nil {
@@ -277,6 +240,12 @@ func (s *Store) ListOrgMembers(ctx context.Context, organizationID string) ([]te
 			i = len(members)
 			indexByEmail[row.Email] = i
 			members = append(members, tenancy.OrgMember{Email: row.Email})
+		}
+		if row.TenantID == "" {
+			// No live membership anywhere yet — surfaced as a member with
+			// zero tenants rather than dropped, so the org member picker
+			// still shows them.
+			continue
 		}
 		members[i].Tenants = append(members[i].Tenants, tenancy.OrgMemberTenant{
 			TenantID:   row.TenantID,
@@ -336,8 +305,8 @@ func (s *Store) ListOrganizationsForUser(ctx context.Context, userID string, fil
 	return page, nil
 }
 
-func (s *Store) CreateUser(ctx context.Context, tenantID, email string) (tenancy.User, error) {
-	row := &dbUser{TenantID: tenantID, Email: email}
+func (s *Store) CreateUser(ctx context.Context, organizationID, email string) (tenancy.User, error) {
+	row := &dbUser{OrganizationID: organizationID, Email: email}
 	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 		return tenancy.User{}, err
 	}
@@ -356,9 +325,9 @@ func (s *Store) GetUser(ctx context.Context, id string) (tenancy.User, error) {
 	return row.toDomain(), nil
 }
 
-func (s *Store) GetUserByEmail(ctx context.Context, tenantID, email string) (tenancy.User, error) {
+func (s *Store) GetUserByEmail(ctx context.Context, organizationID, email string) (tenancy.User, error) {
 	row := new(dbUser)
-	err := s.db.NewSelect().Model(row).Where("tenant_id = ? AND email = ?", tenantID, email).Scan(ctx)
+	err := s.db.NewSelect().Model(row).Where("organization_id = ? AND email = ?", organizationID, email).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return tenancy.User{}, tenancy.ErrNotFound
 	}
@@ -368,12 +337,18 @@ func (s *Store) GetUserByEmail(ctx context.Context, tenantID, email string) (ten
 	return row.toDomain(), nil
 }
 
-// ListUsers keyset-paginates by (created_at, id) — id as the tiebreaker
-// since created_at alone isn't unique.
+// ListUsers lists tenantID's Users through their memberships — a User row
+// no longer carries a tenant_id of its own (see tenancy.User's doc) —
+// keyset-paginated by (created_at, id), id as the tiebreaker since
+// created_at alone isn't unique. The (user_id, tenant_id) primary key on
+// memberships means this join can't produce duplicate rows.
 func (s *Store) ListUsers(ctx context.Context, tenantID string, filter tenancy.UserListFilter) (tenancy.UserPage, error) {
 	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
 
-	q := s.db.NewSelect().Model((*dbUser)(nil)).Where("tenant_id = ?", tenantID)
+	q := s.db.NewSelect().
+		Model((*dbUser)(nil)).
+		Join("JOIN memberships m ON m.user_id = u.id").
+		Where("m.tenant_id = ?", tenantID)
 	if filter.Cursor != "" {
 		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
 		if err != nil {
@@ -383,11 +358,11 @@ func (s *Store) ListUsers(ctx context.Context, tenantID string, filter tenancy.U
 		if err != nil {
 			return tenancy.UserPage{}, fmt.Errorf("tenancy: %w", pagination.ErrInvalidCursor)
 		}
-		q = q.Where("(created_at, id) > (?, ?)", createdAt, id)
+		q = q.Where("(u.created_at, u.id) > (?, ?)", createdAt, id)
 	}
 
 	var rows []dbUser
-	if err := q.OrderExpr("created_at ASC, id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+	if err := q.OrderExpr("u.created_at ASC, u.id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
 		return tenancy.UserPage{}, err
 	}
 

@@ -293,9 +293,9 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		user, err := deps.Tenancy.GetUserByEmail(ctx, tenantID, req.Email)
+		user, err := deps.Tenancy.GetUserByEmail(ctx, orgID, req.Email)
 		if errors.Is(err, tenancy.ErrNotFound) {
-			user, err = deps.Tenancy.CreateUser(ctx, tenantID, req.Email)
+			user, err = deps.Tenancy.CreateUser(ctx, orgID, req.Email)
 		}
 		if err != nil {
 			WriteInternalError(c, err, "create user")
