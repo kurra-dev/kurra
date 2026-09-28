@@ -47,8 +47,8 @@ type auditEventRow struct {
 // @Param			from		query	string	false	"RFC3339 lower bound (inclusive) on created_at"
 // @Param			to			query	string	false	"RFC3339 upper bound (inclusive) on created_at"
 // @Success		200	{object}	object{data=[]auditEventRow,meta=paginationMeta}
-// @Failure		400	{object}	APIError	"bad_request: invalid cursor, or a malformed from/to"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor, or a malformed from/to"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/audit-events [get]
 func listAuditEventsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -151,9 +151,9 @@ func parseAuditListQuery(c *gin.Context) (audit.Filter, bool) {
 // @Param			from	query	string	false	"RFC3339 lower bound (inclusive) on created_at"
 // @Param			to		query	string	false	"RFC3339 upper bound (inclusive) on created_at"
 // @Success		200	{object}	object{data=[]auditEventRow,meta=paginationMeta}
-// @Failure		400	{object}	APIError	"bad_request: invalid cursor, or a malformed from/to"
-// @Failure		403	{object}	APIError	"forbidden: organization mismatch, or insufficient organization role"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor, or a malformed from/to"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: organization mismatch, or insufficient organization role"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/audit-events [get]
 func listOrgAuditEventsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -280,9 +280,9 @@ func resolveOrgActivityScope(c *gin.Context, deps Deps, orgID string) (tenantIDs
 // @Param			from		query	string	false	"RFC3339 lower bound (inclusive) on created_at"
 // @Param			to			query	string	false	"RFC3339 upper bound (inclusive) on created_at"
 // @Success		200	{object}	object{data=[]auditEventRow,meta=orgActivityMeta}
-// @Failure		400	{object}	APIError	"bad_request: invalid cursor, a malformed from/to, or an unknown `tenant_id`"
-// @Failure		403	{object}	APIError	"forbidden: organization mismatch, insufficient organization role, or `tenant_id` belongs to another organization"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor, a malformed from/to, or an unknown `tenant_id`"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: organization mismatch, insufficient organization role, or `tenant_id` belongs to another organization"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/activity [get]
 func listOrgActivityHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {

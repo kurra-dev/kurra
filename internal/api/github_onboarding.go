@@ -34,7 +34,7 @@ import (
 // @Produce		json
 // @Param			token	query	string	true	"Signed onboarding token from the redirect"
 // @Success		200	{object}	object{login=string,name=string,avatar_url=string,has_existing_membership=bool}
-// @Failure		400	{object}	APIError	"bad_request: missing/invalid/expired token"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing/invalid/expired token"
 // @Router			/oauth/github/onboarding [get]
 func githubOnboardingInfoHandler(c *gin.Context) {
 	t, err := githubauth.PeekOnboardingToken(c.Query("token"))
@@ -71,9 +71,9 @@ type completeOnboardingBody struct {
 // @Produce		json
 // @Param			body	body	completeOnboardingBody	true	"token plus the operator-typed names"
 // @Success		200	{object}	object{ok=bool}
-// @Failure		400	{object}	APIError	"bad_request: invalid request body"
-// @Failure		422	{object}	APIError	"validation_error: missing/invalid token, org_name, or tenant_name"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid request body"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing/invalid token, org_name, or tenant_name"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/oauth/github/onboarding [post]
 func githubCompleteOnboardingHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -148,8 +148,8 @@ type organizationChoice struct {
 // @Produce		json
 // @Param			token	query	string	true	"Signed select-organization token from the redirect"
 // @Success		200	{object}	object{login=string,name=string,avatar_url=string,organizations=[]organizationChoice}
-// @Failure		400	{object}	APIError	"bad_request: missing/invalid/expired token"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing/invalid/expired token"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/oauth/github/select-organization [get]
 func githubSelectOrganizationInfoHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -220,10 +220,10 @@ type completeSelectOrganizationBody struct {
 // @Produce		json
 // @Param			body	body	completeSelectOrganizationBody	true	"token plus the chosen organization"
 // @Success		200	{object}	object{ok=bool}
-// @Failure		400	{object}	APIError	"bad_request: invalid request body"
-// @Failure		422	{object}	APIError	"validation_error: invalid/expired/already-used token"
-// @Failure		404	{object}	APIError	"not_found: no membership in `organization_id`"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid request body"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: invalid/expired/already-used token"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: no membership in `organization_id`"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/oauth/github/select-organization [post]
 func githubCompleteSelectOrganizationHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -282,7 +282,7 @@ type selectOrganizationNewOrgBody struct {
 // @Produce		json
 // @Param			body	body	selectOrganizationNewOrgBody	true	"the select-organization token"
 // @Success		200	{object}	object{onboarding_token=string}
-// @Failure		422	{object}	APIError	"validation_error: invalid/expired/already-used token"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: invalid/expired/already-used token"
 // @Router			/oauth/github/select-organization/new-organization [post]
 func githubSelectOrganizationNewOrgHandler(c *gin.Context) {
 	var body selectOrganizationNewOrgBody

@@ -185,7 +185,7 @@ func RequireAdminPermission(perm rbac.Permission) gin.HandlerFunc {
 // @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	object{data=[]rbac.PermissionInfo}
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/permissions [get]
 func listPermissionsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {

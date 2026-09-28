@@ -55,9 +55,9 @@ type bucketResponse struct {
 // @Param			tenant_id	path	string				true	"Tenant ID"
 // @Param			body		body	putBucketRequest	true	"Bucket config"
 // @Success		200	{object}	bucketResponse
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		422	{object}	APIError	"validation_error: missing/invalid fields for the given auth_mode"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing/invalid fields for the given auth_mode"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/bucket [put]
 func putBucketHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -161,8 +161,8 @@ func validatePutBucketRequest(ctx context.Context, orgID string, deps Deps, req 
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		200	{object}	bucketResponse
-// @Failure		404	{object}	APIError	"not_found: bucket not configured"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: bucket not configured"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/bucket [get]
 func getBucketHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -235,8 +235,8 @@ func getDefaultStorageHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		204	"no body"
-// @Failure		404	{object}	APIError	"not_found: bucket not configured"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: bucket not configured"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/bucket [delete]
 func deleteBucketHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -295,8 +295,8 @@ type bucketTestConnectionResponse struct {
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		200	{object}	bucketTestConnectionResponse
-// @Failure		404	{object}	APIError	"not_found: no bucket configured, or this deployment has no bucket-testing capability configured"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: no bucket configured, or this deployment has no bucket-testing capability configured"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/bucket/test-connection [post]
 func bucketTestConnectionHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {

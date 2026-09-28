@@ -39,6 +39,14 @@ type APIError struct {
 	Details []FieldError `json:"details,omitempty"`
 } //@name ApiError
 
+// ErrorEnvelope is the actual wire shape of every non-2xx response WriteError
+// produces: APIError wrapped under an "error" key, not the bare object. Swag
+// @Failure annotations reference this type, not APIError directly — see
+// contributing/api.md §10.
+type ErrorEnvelope struct {
+	Error APIError `json:"error"`
+} //@name ApiErrorResponse
+
 // WriteError writes the shared APIError envelope and aborts the chain —
 // the /api/v1 admin API's replacement for c.String. See
 // contributing/api.md §4.

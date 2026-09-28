@@ -62,8 +62,8 @@ type securityAdvisoryRow struct {
 // @Param			cursor			query	string	false	"Opaque pagination cursor from a previous page's meta.next_cursor"
 // @Param			limit			query	int		false	"Page size"
 // @Success		200	{object}	object{data=[]securityAdvisoryRow,meta=paginationMeta}
-// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/security/advisories [get]
 func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {

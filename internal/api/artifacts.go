@@ -260,8 +260,8 @@ func recordToSummary(r catalog.Record) artifactSummary {
 // @Param			cursor				query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit				query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]packageSummary,meta=paginationMeta}
-// @Failure		400	{object}	APIError	"bad_request: a min_/max_/*_after/*_before param failed to parse, or an invalid cursor"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: a min_/max_/*_after/*_before param failed to parse, or an invalid cursor"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/artifacts [get]
 func listArtifactsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -396,8 +396,8 @@ func queryOptionalTime(c *gin.Context, key string) (*time.Time, error) {
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]artifactSummary,meta=paginationMeta}
-// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name, or an invalid cursor"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name, or an invalid cursor"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/artifacts/versions [get]
 func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -459,9 +459,9 @@ func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 // @Param			version		query	string	false	"Version: omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)"
 // @Param			path		query	string	true	"Remaining upstream-specific path"
 // @Success		200	{object}	artifactDetail
-// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name/path"
-// @Failure		404	{object}	APIError	"not_found"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name/path"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/artifacts/lookup [get]
 func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -536,9 +536,9 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 // @Param			version		query	string	false	"Version: omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)"
 // @Param			path		query	string	true	"Remaining upstream-specific path"
 // @Success		200	{object}	artifactDownloadResponse
-// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name/path"
-// @Failure		404	{object}	APIError	"not_found"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name/path"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/artifacts/download [get]
 func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {

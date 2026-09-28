@@ -43,8 +43,8 @@ import (
 // @Param			cursor	query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit	query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]tenancy.Tenant,meta=paginationMeta}
-// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/mine [get]
 func listMyTenantsInOrgHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -146,11 +146,11 @@ type sessionResponse struct {
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID to switch into"
 // @Success		201	{object}	sessionResponse
-// @Failure		400	{object}	APIError	"bad_request: bearer-token caller, switching requires a browser session"
-// @Failure		401	{object}	APIError	"unauthorized: missing, invalid, or expired session cookie"
-// @Failure		403	{object}	APIError	"forbidden: no account with the caller's email in `tenant_id`"
-// @Failure		404	{object}	APIError	"not_found: `tenant_id` doesn't exist"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: bearer-token caller, switching requires a browser session"
+// @Failure		401	{object}	ErrorEnvelope	"unauthorized: missing, invalid, or expired session cookie"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: no account with the caller's email in `tenant_id`"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: `tenant_id` doesn't exist"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/sessions [post]
 func createTenantSessionHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {

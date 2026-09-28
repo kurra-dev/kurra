@@ -259,8 +259,8 @@ type terraformAuthorizeBody struct {
 // @Produce		json
 // @Param			body	body	terraformAuthorizeBody	true	"the same fields GET /oauth/terraform/authz validated"
 // @Success		200	{object}	object	"{redirect_uri}"
-// @Failure		400	{object}	APIError	"invalid request"
-// @Failure		401	{object}	APIError	"no session or bearer token"
+// @Failure		400	{object}	ErrorEnvelope	"invalid request"
+// @Failure		401	{object}	ErrorEnvelope	"no session or bearer token"
 // @Router			/oauth/terraform/authorize [post]
 func terraformAuthorizeHandler(c *gin.Context) {
 	var body terraformAuthorizeBody

@@ -23,8 +23,8 @@ import (
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		200	{object}	tenancy.Tenant
-// @Failure		404	{object}	APIError	"not_found"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id} [get]
 func getTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -61,10 +61,10 @@ type updateTenantRequest struct {
 // @Param			tenant_id	path	string					true	"Tenant ID"
 // @Param			body		body	updateTenantRequest	true	"New name"
 // @Success		200	{object}	tenancy.Tenant
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		404	{object}	APIError	"not_found"
-// @Failure		422	{object}	APIError	"validation_error: name is required"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: name is required"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id} [put]
 func updateTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -123,10 +123,10 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant_id	path	string					true	"Tenant ID"
 // @Param			body		body	updateTenantRequest	true	"New name"
 // @Success		200	{object}	tenancy.Tenant
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		404	{object}	APIError	"not_found: `tenant_id` not found, or belongs to a different organization"
-// @Failure		422	{object}	APIError	"validation_error: name is required"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: `tenant_id` not found, or belongs to a different organization"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: name is required"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id} [put]
 func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -197,7 +197,7 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		200	{object}	object{data=[]tenancy.OrgMember}
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/members [get]
 func listOrgMembersHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -248,10 +248,10 @@ type grantOrgTenantMemberRequest struct {
 // @Param			tenant_id	path	string							true	"Tenant ID"
 // @Param			body		body	grantOrgTenantMemberRequest	true	"Email + role"
 // @Success		200	{object}	tenancy.Membership
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		404	{object}	APIError	"not_found: `tenant_id` not found, or belongs to a different organization"
-// @Failure		422	{object}	APIError	"validation_error: missing email, or bad role"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: `tenant_id` not found, or belongs to a different organization"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing email, or bad role"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id}/members [post]
 func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -338,8 +338,8 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 // @Param			org_id		path	string	true	"Organization ID"
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		204	"no body"
-// @Failure		404	{object}	APIError	"not_found: `tenant_id` not found, or belongs to a different organization"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: `tenant_id` not found, or belongs to a different organization"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id} [delete]
 func deleteOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {

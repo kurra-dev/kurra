@@ -54,9 +54,9 @@ type createMyTokenRequest struct {
 // @Security		BearerAuth
 // @Param			body	body	createMyTokenRequest	true	"Token name"
 // @Success		201	{object}	auth.Token
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		422	{object}	APIError	"validation_error: missing name"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing name"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/tokens [post]
 func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -151,7 +151,7 @@ type myTokenResponse struct {
 // @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	object{data=[]myTokenResponse}
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/tokens [get]
 func listMyTokensHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -204,8 +204,8 @@ func listMyTokensHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			token_id	path	string	true	"Token ID"
 // @Success		204	"no body"
-// @Failure		404	{object}	APIError	"not_found"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/tokens/{token_id} [delete]
 func revokeMyTokenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -279,7 +279,7 @@ type meSessionResponse struct {
 // @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	object{data=[]meSessionResponse}
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/sessions [get]
 func listMySessionsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -319,9 +319,9 @@ func listMySessionsHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			session_id	path	string	true	"Session ID"
 // @Success		204	"no body"
-// @Failure		403	{object}	APIError	"forbidden: can't log out your own current session here"
-// @Failure		404	{object}	APIError	"not_found"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: can't log out your own current session here"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/sessions/{session_id} [delete]
 func revokeMySessionHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -381,7 +381,7 @@ func revokeMySessionHandler(deps Deps) gin.HandlerFunc {
 // @Produce		json
 // @Security		BearerAuth
 // @Success		204	"no body"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/sessions [delete]
 func revokeMyOtherSessionsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -462,8 +462,8 @@ type myActivityMeta struct {
 // @Param			from	query	string	false	"RFC3339 lower bound (inclusive) on created_at"
 // @Param			to		query	string	false	"RFC3339 upper bound (inclusive) on created_at"
 // @Success		200	{object}	object{data=[]myActivityRow,meta=myActivityMeta}
-// @Failure		400	{object}	APIError	"bad_request: invalid cursor, or a malformed from/to"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor, or a malformed from/to"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/activity [get]
 func listMyActivityHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {

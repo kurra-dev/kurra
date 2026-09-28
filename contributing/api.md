@@ -168,6 +168,12 @@ type apiError struct {
     Details []fieldError `json:"details,omitempty"`
 }
 
+// errorEnvelope is the actual response body shape — apiError wrapped
+// under "error" — and what @Failure annotations reference (§10).
+type errorEnvelope struct {
+    Error apiError `json:"error"`
+}
+
 // writeError replaces c.String for every handler in scope — see
 // contributing/api.md.
 func writeError(c *gin.Context, status int, code, message string, details ...fieldError) {
@@ -272,8 +278,10 @@ shape rather than inventing its own:
 Every handler's `@Success`/`@Failure` swaggo annotations must reflect this
 document once a handler is migrated to it — `@Failure 400 {string} string
 "invalid request body"` is itself an instance of the inconsistency this
-document exists to remove. The annotation should reference the shared
-error type instead: `@Failure 422 {object} apiError "validation_error"`.
+document exists to remove. The annotation should reference the response's
+actual wire shape — `apiError` wrapped under an `"error"` key by
+`writeError`, not the bare object — via the shared envelope type:
+`@Failure 422 {object} errorEnvelope "validation_error"`.
 
 ## Compliance checklist (new or changed endpoint)
 

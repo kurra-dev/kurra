@@ -60,6 +60,11 @@ definitions:
       message:
         type: string
     type: object
+  ApiErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/ApiError'
+    type: object
   ApiToken:
     properties:
       created_at:
@@ -1677,7 +1682,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get the caller's own identity
@@ -1729,11 +1734,11 @@ paths:
         "400":
           description: 'bad_request: invalid cursor, or a malformed from/to'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List my own recent activity
@@ -1759,7 +1764,7 @@ paths:
         "403":
           description: 'forbidden: unattributed token'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Start creating an additional organization
@@ -1778,7 +1783,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Log out my other sessions
@@ -1801,7 +1806,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List my active sessions
@@ -1826,15 +1831,15 @@ paths:
         "403":
           description: 'forbidden: can''t log out your own current session here'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Log out one of my other sessions
@@ -1863,7 +1868,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List my personal API tokens
@@ -1893,15 +1898,15 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: missing name'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Create a personal API token
@@ -1927,11 +1932,11 @@ paths:
         "404":
           description: not_found
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Revoke one of my personal API tokens
@@ -1971,11 +1976,11 @@ paths:
         "400":
           description: 'bad_request: invalid cursor'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List my organizations
@@ -1999,11 +2004,11 @@ paths:
         "404":
           description: not_found
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Delete an organization
@@ -2027,11 +2032,11 @@ paths:
         "404":
           description: not_found
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get an organization
@@ -2061,19 +2066,19 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: name is required'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Rename an organization
@@ -2142,16 +2147,16 @@ paths:
           description: 'bad_request: invalid cursor, a malformed from/to, or an unknown
             `tenant_id`'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: organization mismatch, insufficient organization
             role, or `tenant_id` belongs to another organization'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List an organization's aggregate activity feed
@@ -2209,12 +2214,12 @@ paths:
           description: 'bad_request: bad format, a malformed from/to, or an unknown
             `tenant_id`'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: organization mismatch, insufficient organization
             role, `tenant_id` belongs to another organization, or not licensed'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Export an organization's aggregate activity feed
@@ -2273,16 +2278,16 @@ paths:
         "400":
           description: 'bad_request: invalid cursor, or a malformed from/to'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: organization mismatch, or insufficient organization
             role'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List an organization's durable, organization-scoped audit trail
@@ -2329,12 +2334,12 @@ paths:
         "400":
           description: 'bad_request: bad format, or a malformed from/to'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: organization mismatch, insufficient organization
             role, or not licensed'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Export an organization's durable, organization-scoped audit trail
@@ -2370,19 +2375,19 @@ paths:
         "403":
           description: forbidden
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: already subscribed'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: unrecognized `price_id`'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Start a plan purchase
@@ -2416,7 +2421,7 @@ paths:
         "403":
           description: forbidden
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List purchasable plans
@@ -2446,11 +2451,11 @@ paths:
         "403":
           description: forbidden
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get the organization's current subscription
@@ -2476,7 +2481,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get an organization's entitlements
@@ -2508,7 +2513,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List an organization's members
@@ -2540,7 +2545,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List org memberships
@@ -2573,15 +2578,15 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: bad role'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Add an org membership
@@ -2612,7 +2617,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Remove an org membership
@@ -2643,11 +2648,11 @@ paths:
         "403":
           description: 'forbidden: organization mismatch'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List an organization's private-network allowlist
@@ -2682,24 +2687,24 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: organization mismatch'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: prefix already allowlisted for this organization'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: invalid, too broad, or metadata-overlapping
             prefix'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Add a private-network allowlist entry
@@ -2728,15 +2733,15 @@ paths:
         "403":
           description: 'forbidden: organization mismatch'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Remove a private-network allowlist entry
@@ -2768,11 +2773,11 @@ paths:
         "403":
           description: 'forbidden: not licensed or wrong org'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Disable proactive OSV sync for an ecosystem
@@ -2808,15 +2813,15 @@ paths:
         "400":
           description: 'bad_request: ecosystem has no kurra adapter'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: not licensed or wrong org'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Enable proactive OSV sync for an ecosystem
@@ -2843,7 +2848,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get organization settings
@@ -2871,11 +2876,11 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Set organization settings
@@ -2905,7 +2910,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List SSO connections
@@ -2938,15 +2943,15 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: bad protocol or default_role'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Create an SSO connection
@@ -2975,7 +2980,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Delete an SSO connection
@@ -3016,11 +3021,11 @@ paths:
         "400":
           description: 'bad_request: invalid cursor'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List an organization's tenants
@@ -3052,15 +3057,15 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'quota_exceeded: organization has reached its tenant limit'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Create a tenant
@@ -3089,11 +3094,11 @@ paths:
           description: 'not_found: `tenant_id` not found, or belongs to a different
             organization'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Delete a tenant
@@ -3128,20 +3133,20 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: `tenant_id` not found, or belongs to a different
             organization'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: name is required'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Rename a tenant within an organization
@@ -3180,20 +3185,20 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: `tenant_id` not found, or belongs to a different
             organization'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: missing email, or bad role'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Grant an org member access to a tenant
@@ -3236,11 +3241,11 @@ paths:
         "400":
           description: 'bad_request: invalid cursor'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List tenants I can switch into
@@ -3267,7 +3272,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List the permission catalog
@@ -3308,11 +3313,11 @@ paths:
         "404":
           description: not_found
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get a tenant
@@ -3342,19 +3347,19 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: name is required'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Rename a tenant
@@ -3394,11 +3399,11 @@ paths:
         "400":
           description: 'bad_request: invalid cursor'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List apt upstreams
@@ -3428,19 +3433,19 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: slug already in use for this tenant'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: bad name/slug/upstream_base'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Create an apt upstream
@@ -3468,7 +3473,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Delete an apt upstream
@@ -3604,11 +3609,11 @@ paths:
           description: 'bad_request: a min_/max_/*_after/*_before param failed to
             parse, or an invalid cursor'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Search cached packages
@@ -3657,15 +3662,15 @@ paths:
         "400":
           description: 'bad_request: missing ecosystem/name/path'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get a presigned download URL for a cached artifact
@@ -3706,11 +3711,11 @@ paths:
         "400":
           description: 'bad_request: missing ecosystem/name'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Clear an artifact's governance override
@@ -3740,7 +3745,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List a tenant's artifact governance overrides
@@ -3774,15 +3779,15 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: missing ecosystem/name, or an invalid decision'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Denylist, isolate, or allow an artifact
@@ -3835,15 +3840,15 @@ paths:
         "400":
           description: 'bad_request: missing ecosystem/name/path'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Look up one cached artifact's details
@@ -3890,11 +3895,11 @@ paths:
         "400":
           description: 'bad_request: invalid cursor'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List a tenant's recorded provenance statements
@@ -3932,19 +3937,19 @@ paths:
           description: 'bad_request: missing fields, unknown scheme, or unparseable
             evidence'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: not licensed'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: evidence parsed but failed verification'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Submit a build-provenance bundle for verification
@@ -3999,11 +4004,11 @@ paths:
         "400":
           description: 'bad_request: missing ecosystem/name, or an invalid cursor'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List one package's cached versions
@@ -4056,11 +4061,11 @@ paths:
         "400":
           description: 'bad_request: invalid cursor, or a malformed from/to'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List this tenant's durable audit trail
@@ -4107,11 +4112,11 @@ paths:
         "400":
           description: 'bad_request: bad format, or a malformed from/to'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: audit trail export is not licensed for this organization'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Export this tenant's durable audit trail
@@ -4135,11 +4140,11 @@ paths:
         "404":
           description: 'not_found: bucket not configured'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Delete the tenant's S3-compatible bucket
@@ -4163,11 +4168,11 @@ paths:
         "404":
           description: 'not_found: bucket not configured'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get the tenant's S3-compatible bucket
@@ -4203,15 +4208,15 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: missing/invalid fields for the given auth_mode'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Set the tenant's S3-compatible bucket
@@ -4242,11 +4247,11 @@ paths:
           description: 'not_found: no bucket configured, or this deployment has no
             bucket-testing capability configured'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Test the tenant's configured S3-compatible bucket
@@ -4287,11 +4292,11 @@ paths:
         "400":
           description: 'bad_request: invalid cursor'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List upstream credentials
@@ -4323,15 +4328,15 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: bad ecosystem/scheme, or missing secret/`upstream_id`'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Set an upstream credential
@@ -4359,11 +4364,11 @@ paths:
         "404":
           description: 'not_found: credential not found'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Delete an upstream credential
@@ -4393,15 +4398,15 @@ paths:
         "400":
           description: 'bad_request: invalid module/version/zip'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: not licensed'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: version already published'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Upload a tenant's own Go module
@@ -4432,7 +4437,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List Helm registries
@@ -4465,24 +4470,24 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'quota_exceeded: tenant has reached its upstream/helm-registry
             limit'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: hostname already in use'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: missing name or bad hostname'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Create a Helm registry
@@ -4513,11 +4518,11 @@ paths:
         "404":
           description: 'not_found: helm registry not found'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Delete a Helm registry
@@ -4547,11 +4552,11 @@ paths:
         "404":
           description: 'not_found: helm registry not found'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get a Helm registry
@@ -4589,11 +4594,11 @@ paths:
         "404":
           description: 'not_found: helm registry not found'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List a Helm registry's charts
@@ -4632,19 +4637,19 @@ paths:
         "400":
           description: 'bad_request: missing/oversized/unreadable multipart field'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: helm registry not found'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: invalid chart archive'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Upload a chart
@@ -4674,7 +4679,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List pending GitHub invites
@@ -4708,20 +4713,20 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: this tenant already has a live pending invite for
             this login'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: missing github_login, or bad role'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Invite a GitHub login
@@ -4749,11 +4754,11 @@ paths:
         "404":
           description: 'not_found: `invite_id` not found, or not in this tenant'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Revoke a pending GitHub invite
@@ -4777,11 +4782,11 @@ paths:
         "404":
           description: 'not_found: no license policy configured'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Unset the tenant's SPDX license allow/deny policy
@@ -4807,11 +4812,11 @@ paths:
         "404":
           description: 'not_found: no license policy configured'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get the tenant's SPDX license allow/deny policy
@@ -4846,16 +4851,16 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: mode isn''t allow/deny, expressions is empty,
             or an entry isn''t a valid SPDX license expression'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Set the tenant's SPDX license allow/deny policy
@@ -4897,15 +4902,15 @@ paths:
         "403":
           description: 'forbidden: not licensed'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Delete a tenant's own deployed Maven artifact version
@@ -4956,11 +4961,11 @@ paths:
         "400":
           description: 'bad_request: missing ecosystem/name/config_digest'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get one Helm chart's Chart.yaml-derived metadata
@@ -5009,11 +5014,11 @@ paths:
         "400":
           description: 'bad_request: missing ecosystem/name/config_digest'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get one image config's build history
@@ -5062,11 +5067,11 @@ paths:
         "400":
           description: 'bad_request: missing ecosystem/name/digest'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get one manifest's structure
@@ -5120,11 +5125,11 @@ paths:
         "400":
           description: 'bad_request: missing ecosystem/name, or an invalid cursor'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List one OCI repo's known tags
@@ -5160,15 +5165,15 @@ paths:
         "403":
           description: 'forbidden: not licensed'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Delete a tenant's own uploaded PyPI release
@@ -5200,7 +5205,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List a tenant's roles
@@ -5235,23 +5240,23 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: custom roles not licensed for this organization'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: a role with this name already exists for this tenant'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: missing name, or an unknown permission key'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Create a custom role
@@ -5283,21 +5288,21 @@ paths:
         "403":
           description: 'forbidden: custom roles not licensed for this organization'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: `role_id` doesn''t exist, or belongs to another
             tenant'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: `role_id` is a system role, or still assigned to
             a membership/token'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Delete a custom role
@@ -5329,11 +5334,11 @@ paths:
           description: 'not_found: `role_id` doesn''t exist, or belongs to another
             tenant'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get a tenant's role
@@ -5373,29 +5378,29 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: custom roles not licensed for this organization'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: `role_id` doesn''t exist, or belongs to another
             tenant'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: `role_id` is a system role (immutable), or the new
             name collides'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: missing name, or an unknown permission key'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Replace a custom role
@@ -5439,11 +5444,11 @@ paths:
         "400":
           description: 'bad_request: missing ecosystem/name/digest'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get an artifact's SBOM status
@@ -5487,11 +5492,11 @@ paths:
         "400":
           description: 'bad_request: missing ecosystem/name/digest'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get a presigned download URL for a generated SBOM
@@ -5535,15 +5540,15 @@ paths:
         "400":
           description: 'bad_request: missing ecosystem/name/digest'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: no sbom document for this artifact'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Retry a failed SBOM generation
@@ -5597,11 +5602,11 @@ paths:
         "400":
           description: 'bad_request: invalid cursor'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List this tenant's cached packages with known advisories
@@ -5634,7 +5639,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List a tenant's automatic advisory-quarantine verdicts
@@ -5665,23 +5670,23 @@ paths:
           description: 'bad_request: bearer-token caller, switching requires a browser
             session'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "401":
           description: 'unauthorized: missing, invalid, or expired session cookie'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: no account with the caller''s email in `tenant_id`'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: `tenant_id` doesn''t exist'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Switch my session to a tenant
@@ -5710,7 +5715,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get tenant settings
@@ -5740,11 +5745,11 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Set tenant settings
@@ -5773,15 +5778,15 @@ paths:
         "400":
           description: 'bad_request: missing/invalid fields'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: not licensed'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: version already published'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Upload a tenant's own Terraform module
@@ -5824,11 +5829,11 @@ paths:
         "400":
           description: 'bad_request: invalid cursor'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List API tokens
@@ -5861,16 +5866,16 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: bad role, or `user_id` not found / not in
             this tenant'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Create an API token
@@ -5898,7 +5903,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Revoke an API token
@@ -5938,11 +5943,11 @@ paths:
         "400":
           description: 'bad_request: invalid cursor'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List upstream mirrors
@@ -5976,24 +5981,24 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'quota_exceeded: tenant has reached its upstream/helm-registry
             limit'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: hostname already in use'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: bad ecosystem or hostname'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Create an upstream mirror
@@ -6021,7 +6026,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Delete an upstream mirror
@@ -6054,11 +6059,11 @@ paths:
         "400":
           description: 'bad_request: missing cidr query parameter'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Remove an upstream IP allowlist entry
@@ -6093,7 +6098,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List an upstream's IP allowlist entries
@@ -6129,15 +6134,15 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: invalid CIDR'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Add an upstream IP allowlist entry
@@ -6173,7 +6178,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List an upstream's token scopes
@@ -6209,11 +6214,11 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Scope an upstream to a token
@@ -6247,7 +6252,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Remove a token scope
@@ -6278,7 +6283,7 @@ paths:
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Get tenant usage
@@ -6320,11 +6325,11 @@ paths:
         "400":
           description: 'bad_request: invalid cursor'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: List tenant users
@@ -6358,15 +6363,15 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: missing email'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Create a tenant user
@@ -6399,15 +6404,15 @@ paths:
         "403":
           description: 'forbidden: can''t remove your own account'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Remove a tenant user
@@ -6445,19 +6450,19 @@ paths:
         "400":
           description: 'bad_request: malformed body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: `user_id` not found, or not in this tenant'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: bad role'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Set a tenant user's role
@@ -6488,11 +6493,11 @@ paths:
         "404":
           description: 'not_found: `user_id` not found, or not in this tenant'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Revoke all of a user's sessions
@@ -7171,7 +7176,7 @@ paths:
         "400":
           description: 'bad_request: missing/invalid/expired token'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       summary: Onboarding identity lookup
       tags:
       - oauth
@@ -7204,15 +7209,15 @@ paths:
         "400":
           description: 'bad_request: invalid request body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: missing/invalid token, org_name, or tenant_name'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       summary: Complete onboarding
       tags:
       - oauth
@@ -7250,11 +7255,11 @@ paths:
         "400":
           description: 'bad_request: missing/invalid/expired token'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       summary: Select-organization identity + choices
       tags:
       - oauth
@@ -7284,19 +7289,19 @@ paths:
         "400":
           description: 'bad_request: invalid request body'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: no membership in `organization_id`'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: invalid/expired/already-used token'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       summary: Complete select-organization
       tags:
       - oauth
@@ -7328,7 +7333,7 @@ paths:
         "422":
           description: 'validation_error: invalid/expired/already-used token'
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       summary: Switch to create-a-new-organization
       tags:
       - oauth
@@ -7375,11 +7380,11 @@ paths:
         "400":
           description: invalid request
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
         "401":
           description: no session or bearer token
           schema:
-            $ref: '#/definitions/ApiError'
+            $ref: '#/definitions/ApiErrorResponse'
       summary: Terraform CLI authorize
       tags:
       - terraform

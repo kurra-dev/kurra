@@ -135,8 +135,8 @@ func ociChartMetadataToSummary(m ociimage.ChartMetadata) ociChartMetadataSummary
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]ociTagSummary,meta=paginationMeta}
-// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name, or an invalid cursor"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name, or an invalid cursor"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/oci-images/tags [get]
 func listOCITagsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -187,8 +187,8 @@ func listOCITagsHandler(deps Deps) gin.HandlerFunc {
 // @Param			name		query	string	true	"Repository name"
 // @Param			digest		query	string	true	"Manifest digest (sha256:<hex>)"
 // @Success		200	{object}	object{data=[]ociManifestEntrySummary}
-// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name/digest"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name/digest"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/oci-images/manifest [get]
 func getOCIManifestHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -230,8 +230,8 @@ func getOCIManifestHandler(deps Deps) gin.HandlerFunc {
 // @Param			name			query	string	true	"Repository name"
 // @Param			config_digest	query	string	true	"Image config blob digest (sha256:<hex>)"
 // @Success		200	{object}	object{data=[]ociImageHistoryEntrySummary}
-// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name/config_digest"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name/config_digest"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/oci-images/history [get]
 func getOCIImageHistoryHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -273,8 +273,8 @@ func getOCIImageHistoryHandler(deps Deps) gin.HandlerFunc {
 // @Param			name			query	string	true	"Repository name"
 // @Param			config_digest	query	string	true	"Chart config blob digest (sha256:<hex>)"
 // @Success		200	{object}	object{found=bool,data=ociChartMetadataSummary}
-// @Failure		400	{object}	APIError	"bad_request: missing ecosystem/name/config_digest"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name/config_digest"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/oci-images/chart-metadata [get]
 func getOCIChartMetadataHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {

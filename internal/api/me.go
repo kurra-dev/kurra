@@ -63,7 +63,7 @@ type meResponse struct {
 // @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	meResponse
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me [get]
 func meHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {

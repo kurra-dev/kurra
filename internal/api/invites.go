@@ -35,10 +35,10 @@ type createInviteRequest struct {
 // @Param			tenant_id	path	string					true	"Tenant ID"
 // @Param			body		body	createInviteRequest	true	"GitHub login + role"
 // @Success		201	{object}	tenancy.Invite
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		409	{object}	APIError	"conflict: this tenant already has a live pending invite for this login"
-// @Failure		422	{object}	APIError	"validation_error: missing github_login, or bad role"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: this tenant already has a live pending invite for this login"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing github_login, or bad role"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/invites [post]
 func createInviteHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -99,7 +99,7 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		200	{array}		tenancy.Invite
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/invites [get]
 func listInvitesHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -129,8 +129,8 @@ func listInvitesHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			invite_id	path	string	true	"Invite ID"
 // @Success		204	"no body"
-// @Failure		404	{object}	APIError	"not_found: `invite_id` not found, or not in this tenant"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: `invite_id` not found, or not in this tenant"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/invites/{invite_id} [delete]
 func revokeInviteHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {

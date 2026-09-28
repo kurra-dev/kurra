@@ -156,9 +156,9 @@ type createTenantUserRequest struct {
 // @Param			tenant_id	path	string				true	"Tenant ID"
 // @Param			body		body	createTokenRequest	true	"Token name/role/`user_id`"
 // @Success		201	{object}	auth.Token
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		422	{object}	APIError	"validation_error: bad role, or `user_id` not found / not in this tenant"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad role, or `user_id` not found / not in this tenant"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/tokens [post]
 func createTokenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -248,9 +248,9 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant_id	path	string						true	"Tenant ID"
 // @Param			body		body	createTenantUserRequest	true	"User email"
 // @Success		201	{object}	tenancy.User
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		422	{object}	APIError	"validation_error: missing email"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing email"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users [post]
 func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -329,8 +329,8 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]tenantUserResponse,meta=paginationMeta}
-// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users [get]
 func listTenantUsersHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -435,10 +435,10 @@ type putTenantUserRoleRequest struct {
 // @Param			user_id		path	string						true	"User ID"
 // @Param			body		body	putTenantUserRoleRequest	true	"Role"
 // @Success		200	{object}	tenancy.Membership
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		404	{object}	APIError	"not_found: `user_id` not found, or not in this tenant"
-// @Failure		422	{object}	APIError	"validation_error: bad role"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: `user_id` not found, or not in this tenant"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad role"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users/{user_id}/role [put]
 func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -523,9 +523,9 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			user_id		path	string	true	"User ID"
 // @Success		204	"no body"
-// @Failure		403	{object}	APIError	"forbidden: can't remove your own account"
-// @Failure		404	{object}	APIError	"not_found"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: can't remove your own account"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users/{user_id} [delete]
 func removeTenantUserHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -595,7 +595,7 @@ func removeTenantUserHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			token_id	path	string	true	"Token ID"
 // @Success		204	"no body"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/tokens/{token_id} [delete]
 func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -636,8 +636,8 @@ func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]auth.Token,meta=paginationMeta}
-// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/tokens [get]
 func listTokensHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -683,8 +683,8 @@ func listTokensHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			user_id		path	string	true	"User ID"
 // @Success		204	"no body"
-// @Failure		404	{object}	APIError	"not_found: `user_id` not found, or not in this tenant"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: `user_id` not found, or not in this tenant"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users/{user_id}/sessions [delete]
 func revokeUserSessionsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -737,7 +737,7 @@ func revokeUserSessionsHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		200	{object}	object{data=[]usage.Counters}
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/usage [get]
 func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -770,8 +770,8 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 // @Param			cursor	query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit	query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]tenancy.Tenant,meta=paginationMeta}
-// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants [get]
 func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -812,9 +812,9 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 // @Param			org_id	path	string					true	"Organization ID"
 // @Param			body	body	createTenantRequest	true	"Tenant name/slug"
 // @Success		201	{object}	tenancy.Tenant
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		403	{object}	APIError	"quota_exceeded: organization has reached its tenant limit"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		403	{object}	ErrorEnvelope	"quota_exceeded: organization has reached its tenant limit"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants [post]
 func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -918,7 +918,7 @@ func seedDefaultUpstreams(ctx context.Context, deps Deps, tenantID string) {
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		200	{object}	map[string]interface{}
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/settings [get]
 func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -946,8 +946,8 @@ func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // @Param			org_id	path	string				true	"Organization ID"
 // @Param			body	body	settingsRequest	true	"Settings map"
 // @Success		204	"no body"
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/settings [put]
 func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -1021,7 +1021,7 @@ type entitlementsResponse struct {
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		200	{object}	entitlementsResponse
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/entitlements [get]
 func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -1147,7 +1147,7 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		200	{object}	map[string]interface{}
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/settings [get]
 func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -1176,8 +1176,8 @@ func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant_id	path	string				true	"Tenant ID"
 // @Param			body		body	settingsRequest	true	"Settings map"
 // @Success		204	"no body"
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/settings [put]
 func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -1227,11 +1227,11 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant_id	path	string					true	"Tenant ID"
 // @Param			body		body	createUpstreamRequest	true	"Upstream config"
 // @Success		201	{object}	upstream.Upstream
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		422	{object}	APIError	"validation_error: bad ecosystem or hostname"
-// @Failure		403	{object}	APIError	"quota_exceeded: tenant has reached its upstream/helm-registry limit"
-// @Failure		409	{object}	APIError	"conflict: hostname already in use"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad ecosystem or hostname"
+// @Failure		403	{object}	ErrorEnvelope	"quota_exceeded: tenant has reached its upstream/helm-registry limit"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: hostname already in use"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/upstreams [post]
 func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -1304,8 +1304,8 @@ func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]upstreamResponse,meta=paginationMeta}
-// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/upstreams [get]
 func listUpstreamsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -1415,7 +1415,7 @@ func deleteOrphanedUpstreamCredential(ctx context.Context, deps Deps, tenantID, 
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			upstream_id	path	string	true	"Upstream ID"
 // @Success		204	"no body"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/upstreams/{upstream_id} [delete]
 func deleteUpstreamHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -1647,10 +1647,10 @@ func AptUpstreamQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 // @Param			tenant_id	path	string						true	"Tenant ID"
 // @Param			body		body	createAptUpstreamRequest	true	"Apt upstream"
 // @Success		201	{object}	aptupstream.Upstream
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		409	{object}	APIError	"conflict: slug already in use for this tenant"
-// @Failure		422	{object}	APIError	"validation_error: bad name/slug/upstream_base"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: slug already in use for this tenant"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad name/slug/upstream_base"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/apt-upstreams [post]
 func createAptUpstreamHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -1716,8 +1716,8 @@ func createAptUpstreamHandler(deps Deps) gin.HandlerFunc {
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]aptupstream.Upstream,meta=paginationMeta}
-// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/apt-upstreams [get]
 func listAptUpstreamsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -1759,7 +1759,7 @@ func listAptUpstreamsHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant_id		path	string	true	"Tenant ID"
 // @Param			upstream_id	path	string	true	"Apt upstream ID"
 // @Success		204	"no body"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/apt-upstreams/{upstream_id} [delete]
 func deleteAptUpstreamHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -1801,9 +1801,9 @@ func deleteAptUpstreamHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant_id	path	string						true	"Tenant ID"
 // @Param			body		body	createCredentialRequest	true	"Credential"
 // @Success		201	{object}	credential.Credential
-// @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		422	{object}	APIError	"validation_error: bad ecosystem/scheme, or missing secret/`upstream_id`"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad ecosystem/scheme, or missing secret/`upstream_id`"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/credentials [post]
 func createCredentialHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -1890,8 +1890,8 @@ func createCredentialHandler(deps Deps) gin.HandlerFunc {
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]credential.Credential,meta=paginationMeta}
-// @Failure		400	{object}	APIError	"bad_request: invalid cursor"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/credentials [get]
 func listCredentialsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -1928,8 +1928,8 @@ func listCredentialsHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant_id		path	string	true	"Tenant ID"
 // @Param			credential_id	path	string	true	"Credential ID"
 // @Success		204	"no body"
-// @Failure		404	{object}	APIError	"not_found: credential not found"
-// @Failure		500	{object}	APIError	"internal_error"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: credential not found"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/credentials/{credential_id} [delete]
 func deleteCredentialHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {

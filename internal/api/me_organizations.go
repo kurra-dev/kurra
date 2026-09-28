@@ -48,7 +48,7 @@ import (
 // @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	object{onboarding_token=string}
-// @Failure		403	{object}	APIError	"forbidden: unattributed token"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: unattributed token"
 // @Router			/api/v1/me/organizations/onboarding-token [post]
 func createMyOrganizationOnboardingTokenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
