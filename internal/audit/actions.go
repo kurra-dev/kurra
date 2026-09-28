@@ -60,4 +60,15 @@ const (
 	// insert-only storage rather than only inside the downloaded file
 	// itself.
 	ActionAuditExport = "audit.export"
+	// ActionAuditChainTamperDetected records that a hash-chain
+	// verification (ChainVerifier.VerifyChain) found a mismatch —
+	// enterprise/auditexport runs this check before streaming an
+	// export (security-audit Finding 5, 2026-09-28: a hash chain that
+	// nothing calls isn't detecting anything). Detail names the chain
+	// and the row/reason VerifyChainResult reported. Deliberately its
+	// own permanent, insert-only row rather than only a log line or
+	// HTTP error response — a detected-tamper event is itself exactly
+	// the kind of security-relevant occurrence this table exists to
+	// durably record.
+	ActionAuditChainTamperDetected = "audit.chain_tamper_detected"
 )

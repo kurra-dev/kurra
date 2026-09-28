@@ -55,6 +55,7 @@ func newSSOExtension(cfg config.Config, database *bun.DB, sessions session.Store
 		Tracer:             tp.Tracer("kurra/sso"),
 	}
 	return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+		h.OrgAccess = deps.OrgAccess
 		sso.RegisterRoutes(engine, admin, h, baseURL)
 	}
 }

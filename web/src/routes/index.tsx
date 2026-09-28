@@ -4,19 +4,41 @@ import { SignIn } from "@/screens/sign-in";
 import { meQueryKey } from "@/lib/auth";
 import { api } from "@/lib/api";
 
-// isSafeNextPath mirrors internal/githubauth.isSafeRedirectPath — this
+// safeNextPath mirrors internal/githubauth.isSafeRedirectPath — this
 // route does its own full-navigation bounce for an already-signed-in
 // visitor below, so ?next= needs the same "app-relative path only, never
 // something that reads as absolute to a browser" check here too, not
 // just wherever it's eventually handed off to (GitHub's redirect_uri,
-// then internal/githubauth.CallbackHandler again).
-function isSafeNextPath(raw: unknown): raw is string {
-  return (
-    typeof raw === "string" &&
-    raw.startsWith("/") &&
-    !raw.startsWith("//") &&
-    !raw.includes("\\")
-  );
+// then internal/githubauth.CallbackHandler again). Returns the
+// sanitized path to use, or undefined if raw isn't safe — deliberately
+// not a raw -> boolean type guard: the caller must navigate with the
+// *sanitized* value, not the original raw one (see the stripping note
+// below for why those can differ).
+//
+// Security-audit Finding 6 (2026-09-28): the WHATWG URL parser (what
+// `window.location.href = ...` below actually uses) strips ASCII
+// tab/newline/CR from a URL *before* parsing it — so a raw value like
+// "/\t/evil.com" passed every check here (starts with "/", not "//", no
+// backslash) but collapsed to the protocol-relative "//evil.com" once
+// assigned, sending an authenticated visitor off-origin. Stripping those
+// characters first — and, critically, returning that stripped value for
+// the caller to actually navigate with, not the original — closes that
+// gap the same way a browser's own parser would have exposed it.
+export function safeNextPath(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  // https://url.spec.whatwg.org/#url-parsing, step 1: "remove all ASCII
+  // tab or newline from input" — done before any other check, so this
+  // function never validates a string different from the one it hands
+  // back.
+  const stripped = raw.replace(/[\t\n\r]/g, "");
+  if (
+    stripped.startsWith("/") &&
+    !stripped.startsWith("//") &&
+    !stripped.includes("\\")
+  ) {
+    return stripped;
+  }
+  return undefined;
 }
 
 // "/" — /dashboard/ once basepath applies. Also where GitHub OAuth (see
@@ -29,8 +51,10 @@ function isSafeNextPath(raw: unknown): raw is string {
 // the old standalone Dashboard screen has been retired) — not sign-in a
 // second time either way.
 export const Route = createFileRoute("/")({
-  validateSearch: (search: Record<string, unknown>): { next?: string } =>
-    isSafeNextPath(search.next) ? { next: search.next } : {},
+  validateSearch: (search: Record<string, unknown>): { next?: string } => {
+    const next = safeNextPath(search.next);
+    return next === undefined ? {} : { next };
+  },
   beforeLoad: async ({ context, search }) => {
     try {
       await context.queryClient.ensureQueryData({

@@ -25,6 +25,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 
+	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
@@ -45,6 +46,18 @@ type Store struct {
 // endpoint/credential set, e.g. local rustfs or a single self-hosted
 // bucket. AccessKeyID empty means the AWS SDK's own default credential
 // chain instead of static credentials.
+//
+// This same Config/New is also used for a TENANT's own AuthModeStatic
+// bucket (internal/bucket.newStore) — Endpoint there is tenant-supplied,
+// not operator-set, so RestrictEndpointToSafeHosts must be true for that
+// caller. An operator-level default backend's Endpoint is trusted config
+// (this repo's own threat model treats env-var/CLI-flag-sourced values
+// as trusted) and routinely names something netguard would otherwise
+// reject outright — host.docker.internal or localhost in local
+// dev/self-hosted docker-compose (see deploy/docker-compose.dev.yml's
+// KURRA_S3_ENDPOINT) — so it must stay false there. See
+// RestrictEndpointToSafeHosts's own doc for what setting it actually
+// does and why.
 type Config struct {
 	Bucket         string
 	Region         string
@@ -55,6 +68,23 @@ type Config struct {
 	SecretAccessKey string
 
 	PresignTTL time.Duration // 0 = defaultPresignTTL
+
+	// RestrictEndpointToSafeHosts routes every S3 call through
+	// registry.NewUpstreamHTTPClient() instead of the AWS SDK's own
+	// default transport — the same dial-time/redirect-time
+	// netguard.IsSafeHost(Context) re-validation every ecosystem
+	// adapter's outbound fetch already goes through (see
+	// internal/registry/transport.go), closing a DNS-rebinding gap a
+	// one-time config-write-time check alone leaves open (security-audit
+	// Finding 4, 2026-09-28): Endpoint validated safe when a tenant
+	// configures their bucket, then re-pointed via DNS to a loopback/
+	// private/metadata address before the next request. Set true only
+	// for a tenant-supplied Endpoint (internal/bucket's AuthModeStatic
+	// path) — never for the operator-level default backend, whose
+	// Endpoint this repo's threat model already trusts and which
+	// legitimately names a literal netguard-blocked hostname in local
+	// dev/self-hosted deployments.
+	RestrictEndpointToSafeHosts bool
 }
 
 // New returns a Store for the operator-level default backend.
@@ -69,7 +99,7 @@ func New(ctx context.Context, cfg Config) (*Store, error) {
 		}
 		provider = awsCfg.Credentials
 	}
-	return newStore(cfg.Bucket, cfg.Region, cfg.Endpoint, cfg.ForcePathStyle, provider, cfg.PresignTTL), nil
+	return newStore(cfg.Bucket, cfg.Region, cfg.Endpoint, cfg.ForcePathStyle, provider, cfg.PresignTTL, cfg.RestrictEndpointToSafeHosts), nil
 }
 
 // AssumeRoleConfig is one tenant's cross-account bucket, reached by
@@ -97,19 +127,50 @@ func NewAssumeRole(cfg AssumeRoleConfig) *Store {
 		o.ExternalID = aws.String(cfg.ExternalID)
 		o.RoleSessionName = "kurra"
 	}))
-	return newStore(cfg.Bucket, cfg.Region, "", cfg.ForcePathStyle, provider, cfg.PresignTTL)
+	// No Endpoint here at all (always ""/real AWS's own endpoint
+	// resolution) — RoleARN/ExternalID name an IAM role, not a URL, so
+	// there's no tenant-supplied host to restrict; see
+	// Config.RestrictEndpointToSafeHosts's doc for the case that does
+	// need it.
+	return newStore(cfg.Bucket, cfg.Region, "", cfg.ForcePathStyle, provider, cfg.PresignTTL, false)
 }
 
-func newStore(bucket, region, endpoint string, forcePathStyle bool, creds aws.CredentialsProvider, presignTTL time.Duration) *Store {
+func newStore(bucket, region, endpoint string, forcePathStyle bool, creds aws.CredentialsProvider, presignTTL time.Duration, restrictEndpointToSafeHosts bool) *Store {
 	if presignTTL <= 0 {
 		presignTTL = defaultPresignTTL
 	}
-	client := awss3.New(awss3.Options{
+	opts := awss3.Options{
 		Region:       region,
 		Credentials:  creds,
 		UsePathStyle: forcePathStyle,
 		BaseEndpoint: nilIfEmpty(endpoint),
-	})
+	}
+	if restrictEndpointToSafeHosts {
+		// Security-audit Finding 4 (2026-09-28): without this, the AWS
+		// SDK's default transport dials endpoint fresh, with no
+		// netguard involvement at all — validated only once, at
+		// config-write time (internal/api/bucket.go's IsSafeUpstreamURL)
+		// — a classic DNS-rebinding gap: point Endpoint at a hostname
+		// that resolves publicly when the config is saved, then
+		// re-point DNS to an internal/loopback/metadata address, and
+		// every later S3 operation connects there with zero re-check.
+		// registry.NewUpstreamHTTPClient() is the same dial-time/
+		// redirect-time netguard.IsSafeHost(Context) re-validation every
+		// ecosystem adapter's outbound fetch already goes through (see
+		// internal/registry/transport.go) — sharing it here closes the
+		// same class of gap. Deliberately the base
+		// (non-org-allowlist-aware) safe client, not
+		// netguard.IsSafeHostContext: a tenant's own object-storage
+		// endpoint is essentially never a legitimate private-network
+		// target the way an org's internal artifact registry can be, so
+		// this never needs the org private-network allowlist bypass. See
+		// Config.RestrictEndpointToSafeHosts's doc for why this is
+		// conditional rather than always-on — the operator-level default
+		// backend shares this same constructor and must NOT get this
+		// restriction.
+		opts.HTTPClient = registry.NewUpstreamHTTPClient()
+	}
+	client := awss3.New(opts)
 	return &Store{
 		client:        client,
 		presignClient: awss3.NewPresignClient(client),

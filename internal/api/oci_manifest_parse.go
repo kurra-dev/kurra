@@ -50,9 +50,18 @@ func (d ociDescriptor) platformLabel() string {
 // parseOCIManifestEntries decodes body into the ManifestEntry rows
 // oci_manifest_entries records: the config blob (position 0), each layer
 // in order, or — for a multi-arch index — each child manifest in order.
-// ok is false for anything that doesn't decode as valid JSON; callers
-// treat that as "skip recording," never as a request failure, since this
-// is always best-effort bookkeeping piggybacked on a real pull/push.
+// ok is false for anything that doesn't decode as valid JSON, or whose
+// digest isn't a well-formed sha256 content digest
+// (ociimage.ValidDigest); callers treat either as "skip recording," never
+// as a request failure, since this is always best-effort bookkeeping
+// piggybacked on a real pull/push. The digest check matters even though
+// it's "just" bookkeeping: a manifest's digest is upstream-controlled
+// (the response body of whatever host the tenant's upstream/hostname-routed
+// mirror actually points at — see internal/upstream), and a recorded
+// digest later becomes a filesystem path when enterprise/sbom stages the
+// image (ocilayout.go's fetchOrGetBlob) — a `../`-laden or otherwise
+// malformed digest must never be persisted in the first place, not just
+// rejected at that later use site.
 func parseOCIManifestEntries(body []byte) (entries []ociimage.ManifestEntry, ok bool) {
 	var m ociManifestStructure
 	if err := json.Unmarshal(body, &m); err != nil {
@@ -60,6 +69,9 @@ func parseOCIManifestEntries(body []byte) (entries []ociimage.ManifestEntry, ok 
 	}
 
 	if m.Config != nil {
+		if !ociimage.ValidDigest(m.Config.Digest) {
+			return nil, false
+		}
 		entries = append(entries, ociimage.ManifestEntry{
 			Role:      ociimage.RoleConfig,
 			Position:  0,
@@ -69,6 +81,9 @@ func parseOCIManifestEntries(body []byte) (entries []ociimage.ManifestEntry, ok 
 		})
 	}
 	for i, l := range m.Layers {
+		if !ociimage.ValidDigest(l.Digest) {
+			return nil, false
+		}
 		entries = append(entries, ociimage.ManifestEntry{
 			Role:      ociimage.RoleLayer,
 			Position:  i,
@@ -78,6 +93,9 @@ func parseOCIManifestEntries(body []byte) (entries []ociimage.ManifestEntry, ok 
 		})
 	}
 	for i, c := range m.Manifests {
+		if !ociimage.ValidDigest(c.Digest) {
+			return nil, false
+		}
 		entries = append(entries, ociimage.ManifestEntry{
 			Role:      ociimage.RoleManifest,
 			Position:  i,

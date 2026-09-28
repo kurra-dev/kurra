@@ -16,8 +16,34 @@ package ociimage
 
 import (
 	"context"
+	"regexp"
 	"time"
 )
+
+// digestPattern is the OCI/Docker content-addressed digest grammar this
+// codebase actually accepts: sha256 only, exactly 64 lowercase hex
+// characters. Shared between internal/api (which records a manifest's
+// structure off an upstream-supplied response — see oci_manifest_parse.go)
+// and enterprise/sbom (which later turns a recorded digest into a
+// filesystem path — see ocilayout.go's fetchOrGetBlob) so a malformed or
+// path-traversal-shaped digest never reaches either RecordManifest or
+// os.WriteFile. Anchored (^...$), unlike internal/api's
+// OCIManifestDigestPattern, which deliberately scans for occurrences
+// inside a larger JSON body rather than validating one already-extracted
+// string.
+var digestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// ValidDigest reports whether digest is a well-formed sha256 content
+// digest — the only shape kurra's own storage/cache-key/filesystem-path
+// construction ever safely handles. A manifest/index descriptor's
+// "digest" field is attacker-controlled (it comes straight off an
+// upstream registry's response, or, for a hostname-routed OCI mirror,
+// potentially a tenant-hostile one — see internal/upstream), so this must
+// be checked before the value is trusted for anything beyond opaque
+// storage/comparison.
+func ValidDigest(digest string) bool {
+	return digestPattern.MatchString(digest)
+}
 
 // Role distinguishes what a ManifestEntry's digest points at.
 type Role string

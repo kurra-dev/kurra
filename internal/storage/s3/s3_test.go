@@ -254,3 +254,66 @@ func TestNewAssumeRole_ReusesCachedCredentials(t *testing.T) {
 		t.Fatalf("AssumeRole called %d times, want 1 (aws.NewCredentialsCache should have reused the cached credentials)", fake.calls)
 	}
 }
+
+// TestStore_RestrictEndpointToSafeHosts_BlocksLoopback is the regression
+// test for security-audit Finding 4 (2026-09-28): a tenant-supplied
+// Endpoint (internal/bucket's AuthModeStatic path, RestrictEndpointToSafeHosts:
+// true) must be re-validated at dial time, not just once at config-write
+// time — closing the DNS-rebinding gap where Endpoint resolves publicly
+// when saved but is later re-pointed at an internal address. No live
+// network dependency: registry.NewUpstreamHTTPClient()'s safeDialContext
+// rejects loopback before ever attempting a TCP connection, so this runs
+// unconditionally, not gated on KURRA_TEST_S3_ENDPOINT.
+func TestStore_RestrictEndpointToSafeHosts_BlocksLoopback(t *testing.T) {
+	s, err := New(context.Background(), Config{
+		Bucket:                      "irrelevant",
+		Region:                      "us-east-1",
+		Endpoint:                    "http://127.0.0.1:1/kurra-secaudit-should-never-connect",
+		ForcePathStyle:              true,
+		AccessKeyID:                 "x",
+		SecretAccessKey:             "y",
+		RestrictEndpointToSafeHosts: true,
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	_, err = s.Exists(context.Background(), "any-key")
+	if err == nil {
+		t.Fatal("expected a loopback Endpoint to be rejected at dial time, got no error")
+	}
+	if !strings.Contains(err.Error(), "not a safe fetch target") {
+		t.Fatalf("expected a netguard dial rejection, got: %v", err)
+	}
+}
+
+// TestStore_RestrictEndpointToSafeHosts_False_AllowsLoopback confirms
+// the operator-level default backend (RestrictEndpointToSafeHosts left
+// at its zero value, false) is unaffected by the fix above — its
+// Endpoint is trusted config and routinely names host.docker.internal/
+// localhost in local dev and self-hosted docker-compose. Uses the same
+// unreachable loopback address as the test above; the point here is
+// that dialing is actually ATTEMPTED (a real connection error, not a
+// netguard rejection), proving the safe client isn't wired in for this
+// path.
+func TestStore_RestrictEndpointToSafeHosts_False_AllowsLoopback(t *testing.T) {
+	s, err := New(context.Background(), Config{
+		Bucket:          "irrelevant",
+		Region:          "us-east-1",
+		Endpoint:        "http://127.0.0.1:1/kurra-secaudit-should-attempt-connect",
+		ForcePathStyle:  true,
+		AccessKeyID:     "x",
+		SecretAccessKey: "y",
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	_, err = s.Exists(context.Background(), "any-key")
+	if err == nil {
+		t.Fatal("expected a connection error against an unreachable port, got no error")
+	}
+	if strings.Contains(err.Error(), "not a safe fetch target") {
+		t.Fatalf("operator-level default backend must never be netguard-restricted, got: %v", err)
+	}
+}

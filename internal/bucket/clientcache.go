@@ -31,6 +31,14 @@ var newStore = func(ctx context.Context, stsClient stscreds.AssumeRoleAPIClient,
 			AccessKeyID:     b.AccessKeyID,
 			SecretAccessKey: b.SecretAccessKey,
 			PresignTTL:      presignTTL,
+			// b.Endpoint is tenant-supplied (validated once, at write
+			// time, by internal/api/bucket.go's IsSafeUpstreamURL) — see
+			// Config.RestrictEndpointToSafeHosts's doc (security-audit
+			// Finding 4, 2026-09-28) for the DNS-rebinding gap this
+			// closes. Unlike the operator-level default backend
+			// (cmd/kurra/main.go's own s3store.New call), this endpoint
+			// is never trusted config.
+			RestrictEndpointToSafeHosts: true,
 		})
 	default: // AuthModeAssumeRole
 		return s3store.NewAssumeRole(s3store.AssumeRoleConfig{

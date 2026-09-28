@@ -79,30 +79,16 @@ func computeAuditHash(seq int64, chainCol, chainVal string, e audit.Event, creat
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// VerifyChainResult is one chain's VerifyChain outcome.
-type VerifyChainResult struct {
-	// ChainColumn/ChainValue name the chain checked — "tenant_id"/a
-	// tenant id, or "organization_id"/an organization id (empty value
-	// for the system chain: no tenant, no organization).
-	ChainColumn, ChainValue string
-	// RowsChecked is every row this chain has, chained or not.
-	RowsChecked int
-	// RowsUnchained counts the leading run of legacy rows recorded
-	// before hash chaining existed (prev_hash and hash both "") — the
-	// documented cutover point, never itself a tamper finding.
-	RowsUnchained int
-	// FirstBadSeq is the seq of the first row whose stored hash doesn't
-	// match what's independently recomputed from its own content plus
-	// the previous row's hash — 0 when the whole chain verifies clean.
-	FirstBadSeq int64
-	// FirstBadReason describes FirstBadSeq's mismatch — empty when
-	// FirstBadSeq is 0.
-	FirstBadReason string
-}
+// VerifyChainResult is audit.VerifyChainResult — kept as a type alias so
+// every existing reference in this package (and cmd/auditverify, which
+// never names the type explicitly, only via :=) keeps compiling
+// unchanged now that the real definition lives in internal/audit, where
+// enterprise/auditexport can reach it without importing this
+// postgres-specific package for what's really just data. See
+// audit.ChainVerifier's doc for why the definition moved.
+type VerifyChainResult = audit.VerifyChainResult
 
-// OK reports whether this chain verified clean — no row's stored hash
-// disagreed with an independent recomputation.
-func (r VerifyChainResult) OK() bool { return r.FirstBadSeq == 0 }
+var _ audit.ChainVerifier = (*Store)(nil)
 
 // VerifyChain walks one hash chain — tenantID when non-empty, else
 // organizationID (pass both empty for the system chain) — in seq order

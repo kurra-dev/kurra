@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
@@ -263,6 +264,11 @@ type fakeOCIAdapter struct {
 	body      string
 	calls     int
 	lastArt   registry.Artifact
+	// lastCtx captures the ctx each call actually received — used by
+	// TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext to confirm
+	// netguard.ContextWithOrgID ran before FetchResponse, not just
+	// before the cached-path Fetch above.
+	lastCtx context.Context
 }
 
 func (f *fakeOCIAdapter) Name() string { return f.ecosystem }
@@ -270,6 +276,7 @@ func (f *fakeOCIAdapter) Name() string { return f.ecosystem }
 func (f *fakeOCIAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
 	f.calls++
 	f.lastArt = art
+	f.lastCtx = ctx
 	return io.NopCloser(bytes.NewBufferString(f.body)), nil
 }
 
@@ -280,6 +287,7 @@ func (f *fakeOCIAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.R
 func (f *fakeOCIAdapter) FetchResponse(ctx context.Context, art registry.Artifact, cred *registry.Credential) (*http.Response, error) {
 	f.calls++
 	f.lastArt = art
+	f.lastCtx = ctx
 	return &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     http.Header{},
@@ -1016,6 +1024,47 @@ func TestOCIProxyGetAuthenticated_BlocklistDeniesBeforeReachingUpstream(t *testi
 	}
 	if upstreamHits != 0 {
 		t.Fatalf("expected upstream never contacted once Blocklist denied it, got %d hits", upstreamHits)
+	}
+}
+
+// TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext is the regression
+// test for the org-context-threading follow-up to security-audit
+// Finding 1/4 (2026-09-29): ociProxyGetAuthenticated (the live-proxied
+// tags/list / tag-addressed-manifest path) never goes through
+// cache.Gateway, so it used to reach the adapter's FetchResponse with a
+// bare c.Request.Context() carrying no organization id at all —
+// netguard.IsSafeHostContext (internal/registry/transport.go's dial-time/
+// redirect-time check) therefore could never consult that organization's
+// private-network allowlist (enterprise/netallowlist) for this one code
+// path, even though cache.Gateway.fetchMode/FetchMetadataLive already
+// tag every other adapter-touching entry point with it. Confirms the fix
+// by capturing the exact ctx the adapter received and checking
+// netguard.OrgIDFromContext against it — a unit-level assertion, since
+// this test's fakeOCIAdapter never dials real network (see
+// newOCITestDeps's doc on why the cached-path tests avoid a real
+// upstream) and so can't observe netguard's dial-time behavior directly.
+func TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t)
+	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", OrganizationID: "org1"}}
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: `{"schemaVersion":2}`}
+	stubOCIAdapterFactory(t, adapter)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if adapter.lastCtx == nil {
+		t.Fatal("FetchResponse was never called")
+	}
+	if got := netguard.OrgIDFromContext(adapter.lastCtx); got != "org1" {
+		t.Fatalf("netguard.OrgIDFromContext(ctx) = %q, want %q — org id wasn't threaded through ociProxyGetAuthenticated", got, "org1")
 	}
 }
 

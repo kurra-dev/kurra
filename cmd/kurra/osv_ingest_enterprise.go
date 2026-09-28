@@ -91,7 +91,7 @@ func newOSVIngestExtension(
 	}
 
 	extend := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-		osvingest.RegisterRoutes(admin, store, client, entitlementChecker)
+		osvingest.RegisterRoutes(admin, store, client, entitlementChecker, deps.OrgAccess)
 	}
 
 	return extend, client.Stop, nil

@@ -22,6 +22,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -942,6 +943,20 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 	art := registry.Artifact{Ecosystem: ecosystem, Name: repo, Path: artPath, UpstreamID: upstreamID}
 	principal := PrincipalFrom(c)
 
+	// Security-audit follow-up (2026-09-29, on top of Finding 1's
+	// 2026-09-28 report): this is a live, never-cached proxy — it never
+	// goes through cache.Gateway, so it misses the org-context tagging
+	// Gateway.fetchMode/FetchMetadataLive apply as their own single
+	// choke point (see netguard.ContextWithOrgID's doc). Without this,
+	// an organization's configured private-network allowlist
+	// (enterprise/netallowlist) silently has no effect on tag-addressed
+	// manifest GETs / tags/list — the *default-deny* SSRF posture is
+	// unaffected (registry.NewUpstreamHTTPClient's dial-time check still
+	// runs either way), only the opt-in allowlist bypass silently
+	// no-ops for this one code path. ctx (not c.Request.Context()) is
+	// used for every call below that can reach the upstream.
+	ctx := netguard.ContextWithOrgID(c.Request.Context(), principal.OrganizationID)
+
 	// Checked before this ever reaches the upstream, not after — unlike
 	// the digest-addressed path (ociManifestGetHandler, via
 	// Gateway.FetchWithAdapterAndMode's own checkBlocklist), this
@@ -957,21 +972,21 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 	// resolved). handleFetchError gives this the identical 451 response
 	// (and logging) a blocked digest-addressed fetch already gets.
 	if deps.Blocklist != nil {
-		verdict, err := deps.Blocklist.Check(c.Request.Context(), principal, art)
+		verdict, err := deps.Blocklist.Check(ctx, principal, art)
 		if err != nil {
 			// Same "degrade to allow" posture as cache.checkBlocklist's own
 			// doc: a governance-store hiccup must never turn into "every
 			// tag pull fails."
-			slog.WarnContext(c.Request.Context(), "governance check failed, allowing", "ecosystem", ecosystem, "name", repo, "err", err)
+			slog.WarnContext(ctx, "governance check failed, allowing", "ecosystem", ecosystem, "name", repo, "err", err)
 		} else if verdict.Decision != policy.Allow {
 			handleFetchError(c, deps, art, &cache.ErrArtifactBlocked{Artifact: art, Verdict: verdict})
 			return
 		}
 	}
 
-	cred := deps.Gateway.ResolveCredential(c.Request.Context(), principal, art)
+	cred := deps.Gateway.ResolveCredential(ctx, principal, art)
 
-	resp, err := respAdapter.FetchResponse(c.Request.Context(), art, cred)
+	resp, err := respAdapter.FetchResponse(ctx, art, cred)
 	if err != nil {
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
