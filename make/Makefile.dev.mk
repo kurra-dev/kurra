@@ -78,7 +78,7 @@ DEV_UP_BUILD ?= --build
 
 .PHONY: dev-up
 dev-up: ## Start the full local dev stack (docker compose up), including the web UI, and seed known fixtures — run `make setup-dev` first
-	docker compose -f deploy/docker-compose.dev.yml up -d --profile oss $(DEV_UP_BUILD)
+	docker compose -f deploy/docker-compose.dev.yml --profile oss up -d $(DEV_UP_BUILD)
 	@echo "==> Waiting for kurra's general (:8080, TLS — API + web UI) and OCI (:8081) listeners"
 	@echo "    (first build compiles the web console into the image, can take a minute)"
 	@for i in $$(seq 1 90); do \
