@@ -76,6 +76,11 @@ type Token struct {
 	CreatedAt time.Time    `json:"created_at"`
 	// LastUsedAt is absent until this token is used for the first time.
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	// ExpiresAt is absent for a token minted by CreateToken, which never
+	// expires — only TokenExpirer.CreateTokenWithExpiry sets it. Once
+	// passed, VerifyToken treats the token exactly as it would a revoked
+	// one: ErrInvalidToken, no separate error case.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 	// CreatedBy is the id of the user this token is attributed to.
 	// Absent for a token with no attributed user, such as the bootstrap
 	// admin token printed on a fresh deployment's first startup.
@@ -110,15 +115,16 @@ type TokenStore interface {
 	CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (Token, error)
 
 	// VerifyToken resolves a presented plaintext token to a Principal, or
-	// ErrInvalidToken if it doesn't match a live token.
+	// ErrInvalidToken if it doesn't match a live (non-revoked,
+	// non-expired) token.
 	VerifyToken(ctx context.Context, plaintext string) (Principal, error)
 
 	// RevokeToken revokes token id, scoped to tenantID so a token from one
 	// tenant can't be used to revoke another tenant's token by guessing its ID.
 	RevokeToken(ctx context.Context, tenantID, id string) error
 
-	// ListTokens lists tenantID's live (non-revoked) tokens, keyset-
-	// paginated per filter — backs the web console's Tokens screen
+	// ListTokens lists tenantID's live (non-revoked, non-expired) tokens,
+	// keyset-paginated per filter — backs the web console's Tokens screen
 	// (internal/api's listTokensHandler). Plaintext is always empty; only
 	// the hash is ever stored.
 	ListTokens(ctx context.Context, tenantID string, filter TokenListFilter) (TokenPage, error)
@@ -133,6 +139,26 @@ type TokenStore interface {
 	// (never created one, or created one but never used it) is simply
 	// absent from the returned map, never a zero time.Time.
 	LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error)
+}
+
+// TokenExpirer is implemented by a TokenStore that can mint a token
+// with a fixed expiry, in addition to CreateToken's default
+// never-expiring ones. Kept as a separate, optional interface rather
+// than an added parameter on CreateToken itself — a signature change
+// there would ripple into every existing TokenStore implementation,
+// including test fakes in enterprise/ (a private git submodule this
+// package can't reach into to fix up in the same change). A caller
+// that specifically needs a short-lived token — the workload-identity
+// token exchange this was added for is the first — type-asserts for
+// TokenExpirer instead of requiring it from every TokenStore.
+// postgres.Store implements it; NewInstrumentedTokenStore's wrapper
+// forwards to it when the store it wraps does.
+type TokenExpirer interface {
+	// CreateTokenWithExpiry mints a token identical to one from
+	// CreateToken, except VerifyToken stops resolving it successfully
+	// once expiresAt has passed — the same ErrInvalidToken outcome as a
+	// revoked token, no separate error case for a caller to handle.
+	CreateTokenWithExpiry(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt time.Time) (Token, error)
 }
 
 // GenerateToken returns a new random plaintext token and its storage hash.

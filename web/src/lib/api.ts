@@ -63,6 +63,7 @@ import type {
   TokenScope,
   Upstream,
   UsageCounters,
+  WorkloadIdentityTrustPolicy,
 } from "./types";
 
 const CSRF_HEADER = "X-Kurra-Session";
@@ -160,8 +161,7 @@ export const api = {
   me: () => request<Me>("GET", "/api/v1/me"),
   // The deployment's own default blob store — see
   // getDefaultStorageHandler's doc. Deployment-wide, not tenant-scoped.
-  defaultStorage: () =>
-    request<DefaultStorageInfo>("GET", "/api/v1/storage"),
+  defaultStorage: () => request<DefaultStorageInfo>("GET", "/api/v1/storage"),
   // The fine-grained permission catalog every role (system or custom) is
   // built from — see internal/api/permissions.go's listPermissionsHandler.
   // Not tenant-scoped, ungated by license or role (decision 9): the web
@@ -272,10 +272,10 @@ export const api = {
       const q = new URLSearchParams();
       if (params.cursor) q.set("cursor", params.cursor);
       const qs = q.toString();
-      return request<{ data: import("./types").TenantUser[]; meta: ListArtifactsMeta }>(
-        "GET",
-        `/api/v1/tenants/${tenantID}/users${qs ? `?${qs}` : ""}`,
-      );
+      return request<{
+        data: import("./types").TenantUser[];
+        meta: ListArtifactsMeta;
+      }>("GET", `/api/v1/tenants/${tenantID}/users${qs ? `?${qs}` : ""}`);
     },
     createUser: (tenantID: string, email: string) =>
       request<import("./types").TenantUser>(
@@ -311,13 +311,15 @@ export const api = {
     invites: (tenantID: string) =>
       request<Invite[]>("GET", `/api/v1/tenants/${tenantID}/invites`),
     createInvite: (tenantID: string, githubLogin: string, role: string) =>
-      request<Invite>(
-        "POST",
-        `/api/v1/tenants/${tenantID}/invites`,
-        { github_login: githubLogin, role },
-      ),
+      request<Invite>("POST", `/api/v1/tenants/${tenantID}/invites`, {
+        github_login: githubLogin,
+        role,
+      }),
     revokeInvite: (tenantID: string, inviteID: string) =>
-      request<void>("DELETE", `/api/v1/tenants/${tenantID}/invites/${inviteID}`),
+      request<void>(
+        "DELETE",
+        `/api/v1/tenants/${tenantID}/invites/${inviteID}`,
+      ),
 
     // Phase 4 custom-role CRUD (enterprise/customroles/routes.go). GET
     // routes work at any license tier — the five system roles plus this
@@ -496,11 +498,7 @@ export const api = {
         `/api/v1/tenants/${tenantID}/upstreams/${upstreamID}/access/token-scopes`,
         { token_id: tokenID },
       ),
-    removeTokenScope: (
-      tenantID: string,
-      upstreamID: string,
-      tokenID: string,
-    ) =>
+    removeTokenScope: (tenantID: string, upstreamID: string, tokenID: string) =>
       request<void>(
         "DELETE",
         `/api/v1/tenants/${tenantID}/upstreams/${upstreamID}/access/token-scopes/${tokenID}`,
@@ -600,7 +598,12 @@ export const api = {
     // the field guaranteed non-empty across every ecosystem.
     artifactLookup: (
       tenantID: string,
-      params: { ecosystem: string; name: string; version?: string; path: string },
+      params: {
+        ecosystem: string;
+        name: string;
+        version?: string;
+        path: string;
+      },
     ) => {
       const q = new URLSearchParams({
         ecosystem: params.ecosystem,
@@ -620,7 +623,12 @@ export const api = {
     // (see ArtifactDownload), not an error this throws on.
     artifactDownload: (
       tenantID: string,
-      params: { ecosystem: string; name: string; version?: string; path: string },
+      params: {
+        ecosystem: string;
+        name: string;
+        version?: string;
+        path: string;
+      },
     ) => {
       const q = new URLSearchParams({
         ecosystem: params.ecosystem,
@@ -639,8 +647,14 @@ export const api = {
     // artifactVersions above never sees a manifest that was only ever
     // pulled by tag (see OCIImageTag's doc). Empty for a repo with no
     // known tag, or any non-OCI ecosystem.
-    ociImageTags: (tenantID: string, params: { ecosystem: string; name: string }) => {
-      const q = new URLSearchParams({ ecosystem: params.ecosystem, name: params.name });
+    ociImageTags: (
+      tenantID: string,
+      params: { ecosystem: string; name: string },
+    ) => {
+      const q = new URLSearchParams({
+        ecosystem: params.ecosystem,
+        name: params.name,
+      });
       return request<{ data: OCIImageTag[] }>(
         "GET",
         `/api/v1/tenants/${tenantID}/oci-images/tags?${q.toString()}`,
@@ -697,18 +711,36 @@ export const api = {
     // not an error this throws on. digest is a manifest digest — see
     // enterprise/sbom.Trigger's doc for why only a manifest (not a blob)
     // ever has an SBOM.
-    sbomStatus: (tenantID: string, params: { ecosystem: string; name: string; digest: string }) => {
+    sbomStatus: (
+      tenantID: string,
+      params: { ecosystem: string; name: string; digest: string },
+    ) => {
       const q = new URLSearchParams(params);
-      return request<SBOMStatus>("GET", `/api/v1/tenants/${tenantID}/sbom?${q.toString()}`);
+      return request<SBOMStatus>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/sbom?${q.toString()}`,
+      );
     },
-    sbomDownload: (tenantID: string, params: { ecosystem: string; name: string; digest: string }) => {
+    sbomDownload: (
+      tenantID: string,
+      params: { ecosystem: string; name: string; digest: string },
+    ) => {
       const q = new URLSearchParams(params);
-      return request<SBOMDownload>("GET", `/api/v1/tenants/${tenantID}/sbom/download?${q.toString()}`);
+      return request<SBOMDownload>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/sbom/download?${q.toString()}`,
+      );
     },
     // RoleSecurityManager/RoleAdmin only — see retryHandler's doc.
-    sbomRetry: (tenantID: string, params: { ecosystem: string; name: string; digest: string }) => {
+    sbomRetry: (
+      tenantID: string,
+      params: { ecosystem: string; name: string; digest: string },
+    ) => {
       const q = new URLSearchParams(params);
-      return request<SBOMStatus>("POST", `/api/v1/tenants/${tenantID}/sbom/retry?${q.toString()}`);
+      return request<SBOMStatus>(
+        "POST",
+        `/api/v1/tenants/${tenantID}/sbom/retry?${q.toString()}`,
+      );
     },
 
     // Enterprise-only — manual artifact block/quarantine overrides (see
@@ -758,7 +790,12 @@ export const api = {
     // decision on each row is only ever populated for a licensed org.
     securityAdvisories: (
       tenantID: string,
-      params: { ecosystem?: string; min_severity?: string; cursor?: string; limit?: number },
+      params: {
+        ecosystem?: string;
+        min_severity?: string;
+        cursor?: string;
+        limit?: number;
+      },
     ) => {
       const q = new URLSearchParams();
       for (const [key, value] of Object.entries(params)) {
@@ -810,11 +847,7 @@ export const api = {
         `/api/v1/organizations/${orgID}/tenants`,
       ).then(unwrap),
     createTenant: (orgID: string, body: { name: string; slug: string }) =>
-      request<Tenant>(
-        "POST",
-        `/api/v1/organizations/${orgID}/tenants`,
-        body,
-      ),
+      request<Tenant>("POST", `/api/v1/organizations/${orgID}/tenants`, body),
     // Org-scoped rename — distinct from tenants.update below, which only
     // ever works on the caller's own current tenant (see
     // internal/api/tenants.go's updateOrgTenantHandler doc).
@@ -849,8 +882,15 @@ export const api = {
     // tenant-scoped User row if they don't have one there yet (see
     // internal/api's grantOrgTenantMemberHandler doc), or upserts the
     // role if they already do.
-    grantTenantMember: (orgID: string, tenantID: string, body: { email: string; role: string }) =>
-      request<{ user: import("./types").TenantUser; membership: { role: string } }>(
+    grantTenantMember: (
+      orgID: string,
+      tenantID: string,
+      body: { email: string; role: string },
+    ) =>
+      request<{
+        user: import("./types").TenantUser;
+        membership: { role: string };
+      }>(
         "POST",
         `/api/v1/organizations/${orgID}/tenants/${tenantID}/members`,
         body,
@@ -940,6 +980,38 @@ export const api = {
       request<void>(
         "DELETE",
         `/api/v1/organizations/${orgID}/network-allowlist/${entryID}`,
+      ),
+
+    // enterprise/workloadidentity — an organization's CI
+    // workload-identity trust policies. See
+    // WorkloadIdentityTrustPolicy's doc. Does not include the exchange
+    // endpoint itself — that's called by a CI workload directly, never
+    // from the console.
+    trustPolicies: (orgID: string) =>
+      request<{ data: WorkloadIdentityTrustPolicy[] }>(
+        "GET",
+        `/api/v1/organizations/${orgID}/workload-identity/trust-policies`,
+      ).then(unwrap),
+    createTrustPolicy: (
+      orgID: string,
+      body: {
+        provider: string;
+        repository?: string;
+        ref?: string;
+        environment?: string;
+        tenant_id: string;
+        role: string;
+      },
+    ) =>
+      request<WorkloadIdentityTrustPolicy>(
+        "POST",
+        `/api/v1/organizations/${orgID}/workload-identity/trust-policies`,
+        body,
+      ),
+    deleteTrustPolicy: (orgID: string, policyID: string) =>
+      request<void>(
+        "DELETE",
+        `/api/v1/organizations/${orgID}/workload-identity/trust-policies/${policyID}`,
       ),
 
     // enterprise/saas — a deployment not built with -tags saas (kurra's
@@ -1042,13 +1114,10 @@ export const api = {
       request<void>("DELETE", `/api/v1/me/tokens/${tokenID}`),
 
     sessions: () =>
-      request<{ data: MySession[] }>("GET", "/api/v1/me/sessions").then(
-        unwrap,
-      ),
+      request<{ data: MySession[] }>("GET", "/api/v1/me/sessions").then(unwrap),
     revokeSession: (sessionID: string) =>
       request<void>("DELETE", `/api/v1/me/sessions/${sessionID}`),
-    revokeOtherSessions: () =>
-      request<void>("DELETE", "/api/v1/me/sessions"),
+    revokeOtherSessions: () => request<void>("DELETE", "/api/v1/me/sessions"),
 
     // The Account screen's Activity tab (internal/api's
     // listMyActivityHandler) — aggregated across every tenant of my

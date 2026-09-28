@@ -104,6 +104,21 @@ const (
 	// the private network allowlist design.
 	PermissionNetworkAllowlistRead  Permission = "network_allowlist:read"
 	PermissionNetworkAllowlistWrite Permission = "network_allowlist:write"
+	// PermissionWorkloadIdentityRead/Write gate an organization's CI
+	// workload-identity trust policies (enterprise/workloadidentity) —
+	// which repo/ref/environment claims from a provider like GitHub
+	// Actions get exchanged for a token, and for which tenant/role. Same
+	// restrictive posture as network_allowlist/license_policy/governance
+	// (decision 14): write is admin/security_manager only, read adds
+	// auditor — a trust policy is functionally "who can self-serve a
+	// role grant," the same weight as granting a token directly. Does
+	// NOT gate the exchange endpoint itself (unauthenticated by
+	// necessity — the whole point is the caller has no kurra credential
+	// yet); that's gated by entitlement.FeatureWorkloadIdentity plus
+	// whether a trust policy actually matches. See
+	// the workload identity design.
+	PermissionWorkloadIdentityRead  Permission = "workload_identity:read"
+	PermissionWorkloadIdentityWrite Permission = "workload_identity:write"
 
 	// Phase 4 (the RBAC model review) — gates
 	// enterprise/customroles' /tenants/:tenant_id/roles admin API (list
@@ -149,6 +164,8 @@ func OrgScopedPermissions() []Permission {
 		PermissionSSOConnectionsWrite,
 		PermissionNetworkAllowlistRead,
 		PermissionNetworkAllowlistWrite,
+		PermissionWorkloadIdentityRead,
+		PermissionWorkloadIdentityWrite,
 	}
 }
 
@@ -217,6 +234,8 @@ func AllPermissions() []Permission {
 		PermissionLicensePolicyWrite,
 		PermissionNetworkAllowlistRead,
 		PermissionNetworkAllowlistWrite,
+		PermissionWorkloadIdentityRead,
+		PermissionWorkloadIdentityWrite,
 		PermissionRolesRead,
 		PermissionRolesWrite,
 		PermissionOrganizationsRead,

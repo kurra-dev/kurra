@@ -222,6 +222,19 @@ type Config struct {
 	// KURRA_BASE_URL, now that both need it.
 	BaseURL string
 
+	// GitLabCIIssuer is the OIDC issuer enterprise/workloadidentity's
+	// GitLabProvider performs discovery against — defaults to GitLab.com
+	// itself, the common case; a self-hosted kurra deployment pointed at
+	// a self-managed GitLab instance overrides this to that instance's
+	// own base URL. Deployment-wide (operator-set config, same trust
+	// level as KURRA_DATABASE_URL), not an org admin's self-service
+	// input — unlike enterprise/sso.Connection.OIDCIssuer, there's no
+	// per-org SSRF concern to design around here, only the usual
+	// defense-in-depth of routing discovery through kurra's own
+	// outbound-safe HTTP client. See
+	// the workload identity design's "Extensibility" section.
+	GitLabCIIssuer string
+
 	// GitHubClientID/GitHubClientSecret/GitHubDefaultTenantID/
 	// GitHubDefaultRole configure "Sign in with GitHub" —
 	// internal/githubauth, kurra's OSS-baseline human login. Left with
@@ -381,6 +394,8 @@ func Load() Config {
 		OSVQuarantineSweepInterval: getEnvDuration("KURRA_OSV_QUARANTINE_SWEEP_INTERVAL", time.Hour),
 
 		BaseURL: getEnv("KURRA_BASE_URL", ""),
+
+		GitLabCIIssuer: getEnv("KURRA_GITLAB_CI_ISSUER", "https://gitlab.com"),
 
 		GitHubClientID:        getEnv("KURRA_GITHUB_CLIENT_ID", ""),
 		GitHubClientSecret:    getEnv("KURRA_GITHUB_CLIENT_SECRET", ""),

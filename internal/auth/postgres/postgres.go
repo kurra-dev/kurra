@@ -34,6 +34,15 @@ func New(database *bun.DB, rbacStore rbac.Store) *Store {
 }
 
 func (s *Store) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
+	return s.createToken(ctx, tenantID, name, role, createdBy, nil)
+}
+
+// CreateTokenWithExpiry implements auth.TokenExpirer.
+func (s *Store) CreateTokenWithExpiry(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt time.Time) (auth.Token, error) {
+	return s.createToken(ctx, tenantID, name, role, createdBy, &expiresAt)
+}
+
+func (s *Store) createToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt *time.Time) (auth.Token, error) {
 	plaintext, hash, err := auth.GenerateToken()
 	if err != nil {
 		return auth.Token{}, err
@@ -51,6 +60,7 @@ func (s *Store) CreateToken(ctx context.Context, tenantID, name string, role ten
 		TokenHash: hash,
 		RoleID:    roleID,
 		CreatedBy: strPtr(createdBy),
+		ExpiresAt: expiresAt,
 	}
 	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 		return auth.Token{}, err
@@ -63,6 +73,7 @@ func (s *Store) CreateToken(ctx context.Context, tenantID, name string, role ten
 		Role:      role, // the validated input, not a re-read of the row
 		Plaintext: plaintext,
 		CreatedAt: row.CreatedAt,
+		ExpiresAt: row.ExpiresAt,
 		CreatedBy: createdBy,
 	}, nil
 }
@@ -93,6 +104,7 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 	err := s.db.NewSelect().Model(row).
 		Where("token_hash = ?", hash).
 		Where("revoked_at IS NULL").
+		Where("expires_at IS NULL OR expires_at > now()").
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return auth.Principal{}, auth.ErrInvalidToken
@@ -149,7 +161,8 @@ func (s *Store) ListTokens(ctx context.Context, tenantID string, filter auth.Tok
 
 	q := s.db.NewSelect().Model((*apiToken)(nil)).
 		Where("tenant_id = ?", tenantID).
-		Where("revoked_at IS NULL")
+		Where("revoked_at IS NULL").
+		Where("expires_at IS NULL OR expires_at > now()")
 	if filter.CreatedBy != "" {
 		q = q.Where("created_by = ?", filter.CreatedBy)
 	}
@@ -198,6 +211,7 @@ func (s *Store) ListTokens(ctx context.Context, tenantID string, filter auth.Tok
 			Role:       roleName,
 			CreatedAt:  row.CreatedAt,
 			LastUsedAt: row.LastUsedAt,
+			ExpiresAt:  row.ExpiresAt,
 			CreatedBy:  strVal(row.CreatedBy),
 		}
 	}
@@ -253,3 +267,4 @@ func (s *Store) LastUsedForUsers(ctx context.Context, tenantID string, userIDs [
 }
 
 var _ auth.TokenStore = (*Store)(nil)
+var _ auth.TokenExpirer = (*Store)(nil)

@@ -161,6 +161,88 @@ func TestListTokens_Pagination(t *testing.T) {
 	}
 }
 
+// TestCreateTokenWithExpiry confirms the auth.TokenExpirer path end to
+// end: ExpiresAt round-trips through CreateTokenWithExpiry's response,
+// an unexpired token verifies and lists normally, and a token minted
+// already-expired behaves exactly like a revoked one — ErrInvalidToken
+// from VerifyToken, absent from ListTokens — with no separate error
+// case for either.
+func TestCreateTokenWithExpiry(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	rbacStore := rbacpg.New(database)
+	orgStore := orgpg.New(database)
+	tenancyStore := tenancypg.New(database, rbacStore)
+	tokenStore := authpg.New(database, rbacStore)
+
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Acme", uniqueSlug("tenant"))
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+
+	// Truncated to microseconds: Postgres timestamptz's own resolution,
+	// so the value read back via Returning("*") compares equal to what
+	// was sent rather than differing by a sub-microsecond rounding
+	// artifact.
+	future := time.Now().Add(time.Hour).Truncate(time.Microsecond).UTC()
+	live, err := tokenStore.CreateTokenWithExpiry(ctx, tenant.ID, "live", tenancy.RoleMember, "", future)
+	if err != nil {
+		t.Fatalf("CreateTokenWithExpiry (live): %v", err)
+	}
+	if live.ExpiresAt == nil || !live.ExpiresAt.Equal(future) {
+		t.Fatalf("live.ExpiresAt = %v, want %v", live.ExpiresAt, future)
+	}
+	if _, err := tokenStore.VerifyToken(ctx, live.Plaintext); err != nil {
+		t.Fatalf("VerifyToken (not yet expired): %v", err)
+	}
+
+	past := time.Now().Add(-time.Hour).Truncate(time.Microsecond).UTC()
+	expired, err := tokenStore.CreateTokenWithExpiry(ctx, tenant.ID, "expired", tenancy.RoleMember, "", past)
+	if err != nil {
+		t.Fatalf("CreateTokenWithExpiry (expired): %v", err)
+	}
+	if _, err := tokenStore.VerifyToken(ctx, expired.Plaintext); !errors.Is(err, auth.ErrInvalidToken) {
+		t.Fatalf("VerifyToken (expired): got %v, want auth.ErrInvalidToken", err)
+	}
+
+	page, err := tokenStore.ListTokens(ctx, tenant.ID, auth.TokenListFilter{})
+	if err != nil {
+		t.Fatalf("ListTokens: %v", err)
+	}
+	var sawLive, sawExpired bool
+	for _, tok := range page.Records {
+		switch tok.ID {
+		case live.ID:
+			sawLive = true
+		case expired.ID:
+			sawExpired = true
+		}
+	}
+	if !sawLive {
+		t.Errorf("ListTokens: unexpired token %q missing from results", live.ID)
+	}
+	if sawExpired {
+		t.Errorf("ListTokens: expired token %q should be excluded, same as a revoked one", expired.ID)
+	}
+}
+
 func uniqueSlug(prefix string) string {
 	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }

@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -41,6 +42,7 @@ type instrumentedTokenStore struct {
 }
 
 var _ TokenStore = (*instrumentedTokenStore)(nil)
+var _ TokenExpirer = (*instrumentedTokenStore)(nil)
 
 func (s *instrumentedTokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (Token, error) {
 	ctx, span := s.tracer.Start(ctx, "auth.create_token", trace.WithAttributes(
@@ -50,6 +52,32 @@ func (s *instrumentedTokenStore) CreateToken(ctx context.Context, tenantID, name
 	defer span.End()
 
 	token, err := s.next.CreateToken(ctx, tenantID, name, role, createdBy)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return token, err
+}
+
+// CreateTokenWithExpiry implements auth.TokenExpirer by forwarding to
+// next if next implements it too — true for every real TokenStore
+// (postgres.Store), false only for a hand-rolled test fake that hasn't
+// added it. NewInstrumentedTokenStore itself always satisfies
+// TokenExpirer at compile time regardless, since a caller reaches this
+// capability through the wrapper, not the concrete store underneath.
+func (s *instrumentedTokenStore) CreateTokenWithExpiry(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt time.Time) (Token, error) {
+	expirer, ok := s.next.(TokenExpirer)
+	if !ok {
+		return Token{}, fmt.Errorf("auth: underlying token store %T does not support CreateTokenWithExpiry", s.next)
+	}
+
+	ctx, span := s.tracer.Start(ctx, "auth.create_token_with_expiry", trace.WithAttributes(
+		attribute.String("tenant_id", tenantID),
+		attribute.String("role", string(role)),
+	))
+	defer span.End()
+
+	token, err := expirer.CreateTokenWithExpiry(ctx, tenantID, name, role, createdBy, expiresAt)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())

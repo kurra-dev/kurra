@@ -76,6 +76,18 @@ func (s *fakeTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, 
 	return nil, nil
 }
 
+// expiringFakeTokenStore additionally implements TokenExpirer — a
+// second fake rather than adding the method to fakeTokenStore itself,
+// so TestNewInstrumentedTokenStore_CreateTokenWithExpiry can also cover
+// the "wrapped store doesn't support it" branch against the plain one.
+type expiringFakeTokenStore struct {
+	fakeTokenStore
+}
+
+func (s *expiringFakeTokenStore) CreateTokenWithExpiry(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt time.Time) (Token, error) {
+	return Token{TenantID: tenantID, Name: name, Role: role, ExpiresAt: &expiresAt}, nil
+}
+
 func TestNewInstrumentedTokenStore_PassThrough(t *testing.T) {
 	tp := sdktrace.NewTracerProvider()
 	defer func() { _ = tp.Shutdown(context.Background()) }()
@@ -102,6 +114,49 @@ func TestNewInstrumentedTokenStore_PassThrough(t *testing.T) {
 	if err != nil || len(page.Records) != 1 {
 		t.Fatalf("ListTokens: got (%v, %v)", page, err)
 	}
+}
+
+// TestNewInstrumentedTokenStore_CreateTokenWithExpiry covers both
+// TokenExpirer branches: the wrapper forwards to a wrapped store that
+// implements it, and returns a clear error (not a panic or a silently
+// wrong result) for one that doesn't — the plain fakeTokenStore used
+// throughout the rest of this file, which never got CreateTokenWithExpiry
+// added to it.
+func TestNewInstrumentedTokenStore_CreateTokenWithExpiry(t *testing.T) {
+	tp := sdktrace.NewTracerProvider()
+	defer func() { _ = tp.Shutdown(context.Background()) }()
+
+	expiresAt := time.Now().Add(time.Hour)
+
+	t.Run("supported", func(t *testing.T) {
+		next := &expiringFakeTokenStore{}
+		store := NewInstrumentedTokenStore(next, tp, nil)
+
+		expirer, ok := store.(TokenExpirer)
+		if !ok {
+			t.Fatalf("instrumented store doesn't implement TokenExpirer")
+		}
+		token, err := expirer.CreateTokenWithExpiry(context.Background(), "t1", "ci", tenancy.RoleMember, "", expiresAt)
+		if err != nil {
+			t.Fatalf("CreateTokenWithExpiry: %v", err)
+		}
+		if token.ExpiresAt == nil || !token.ExpiresAt.Equal(expiresAt) {
+			t.Fatalf("token.ExpiresAt = %v, want %v", token.ExpiresAt, expiresAt)
+		}
+	})
+
+	t.Run("unsupported", func(t *testing.T) {
+		next := &fakeTokenStore{}
+		store := NewInstrumentedTokenStore(next, tp, nil)
+
+		expirer, ok := store.(TokenExpirer)
+		if !ok {
+			t.Fatalf("instrumented store doesn't implement TokenExpirer")
+		}
+		if _, err := expirer.CreateTokenWithExpiry(context.Background(), "t1", "ci", tenancy.RoleMember, "", expiresAt); err == nil {
+			t.Fatalf("CreateTokenWithExpiry: got nil error, want one — wrapped store doesn't support expiry")
+		}
+	})
 }
 
 // TestNewInstrumentedTokenStore_VerifyTokenOutcome asserts VerifyToken's

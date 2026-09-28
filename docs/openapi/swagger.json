@@ -9391,6 +9391,10 @@
                     "description": "CreatedBy is the id of the user this token is attributed to.\nAbsent for a token with no attributed user, such as the bootstrap\nadmin token printed on a fresh deployment's first startup.",
                     "type": "string"
                 },
+                "expires_at": {
+                    "description": "ExpiresAt is absent for a token minted by CreateToken, which never\nexpires — only TokenExpirer.CreateTokenWithExpiry sets it. Once\npassed, VerifyToken treats the token exactly as it would a revoked\none: ErrInvalidToken, no separate error case.",
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -10124,6 +10128,9 @@
                 },
                 "typosquat_detection": {
                     "type": "boolean"
+                },
+                "workload_identity": {
+                    "type": "boolean"
                 }
             }
         },
@@ -10414,6 +10421,10 @@
                 },
                 "created_by": {
                     "description": "CreatedBy is the id of the user this token is attributed to.\nAbsent for a token with no attributed user, such as the bootstrap\nadmin token printed on a fresh deployment's first startup.",
+                    "type": "string"
+                },
+                "expires_at": {
+                    "description": "ExpiresAt is absent for a token minted by CreateToken, which never\nexpires — only TokenExpirer.CreateTokenWithExpiry sets it. Once\npassed, VerifyToken treats the token exactly as it would a revoked\none: ErrInvalidToken, no separate error case.",
                     "type": "string"
                 },
                 "id": {

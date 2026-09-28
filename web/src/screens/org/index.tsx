@@ -26,6 +26,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { OrgRBACPanel } from "./rbac-panel";
 import { SSOPanel } from "./sso-panel";
 import { NetworkAllowlistPanel } from "./network-allowlist-panel";
+import { WorkloadIdentityPanel } from "./workload-identity-panel";
 
 // Org RBAC and SSO connection setup are enterprise-only — reachable from
 // nav on every tier, rendering a locked/upsell state on an unlicensed
@@ -88,6 +89,18 @@ export function Org() {
         </EnterprisePanel>
       </div>
 
+      <div className="mt-4">
+        <EnterprisePanel
+          title="CI workload identity"
+          description="Let a GitHub Actions, GitLab CI/CD, CircleCI, Buildkite, or Bitbucket Pipelines job exchange its own identity token for a short-lived kurra token, ensuring no long-lived credentials are stored in CI."
+          unlocked={entitlements.data?.workload_identity}
+          loading={entitlements.isLoading}
+          upsell="Upgrade to let CI workflows authenticate without a stored kurra token."
+        >
+          <WorkloadIdentityPanel orgID={me.organization.id} />
+        </EnterprisePanel>
+      </div>
+
       {/* Deleting your own organization cascades to every tenant under it,
           including the one this session is in (see
           org.Store.DeleteOrganization) — the session stops authenticating on
@@ -97,8 +110,8 @@ export function Org() {
         <Card className="mt-4 border-danger/40">
           <CardTitle>Danger Zone</CardTitle>
           <CardDescription className="mb-3">
-            Permanently deletes the organization, its tenants, and everything scoped
-            under them.
+            Permanently deletes the organization, its tenants, and everything
+            scoped under them.
           </CardDescription>
           <TypeToConfirmDialog
             trigger={<Button variant="destructive">Delete organization</Button>}
@@ -188,7 +201,9 @@ function VulnerabilityFloorPanel({ orgID }: { orgID: string }) {
           putOrgSettings.mutate(next, {
             onError: (err) =>
               toast.error(
-                err instanceof APIError ? err.message : "Couldn't save settings.",
+                err instanceof APIError
+                  ? err.message
+                  : "Couldn't save settings.",
               ),
           });
         }}
@@ -228,7 +243,9 @@ function OrgIdentityPanel({ orgID }: { orgID: string }) {
       onSuccess: () => toast.success("Organization renamed"),
       onError: (err) =>
         setError(
-          err instanceof APIError ? err.message : "Couldn't rename organization.",
+          err instanceof APIError
+            ? err.message
+            : "Couldn't rename organization.",
         ),
     });
   }

@@ -311,6 +311,27 @@ export interface NetworkAllowlistEntry {
   created_at: string;
 }
 
+// enterprise/workloadidentity.TrustPolicy's wire-safe view — an
+// organization's statement of which CI workload (a GitHub Actions
+// workflow's repository/ref/environment claims, matched most-specific-
+// first) may exchange its own platform-issued identity token for a
+// kurra token, and which tenant/role it gets. See
+// the workload identity design. repository/ref accept an exact
+// string or a glob ("*"/"?", never crossing a "/"); environment is
+// exact-match only, empty meaning unconstrained for all three.
+export interface WorkloadIdentityTrustPolicy {
+  id: string;
+  organization_id: string;
+  provider: string;
+  repository: string;
+  ref: string;
+  environment: string;
+  tenant_id: string;
+  role: Role;
+  created_by: string;
+  created_at: string;
+}
+
 // credentialedEcosystems in internal/api/admin.go — every ecosystem a
 // Credential can apply to. Terraform is deliberately excluded.
 export type CredentialedEcosystem =
@@ -470,6 +491,7 @@ export interface Entitlements {
   slsa_provenance: boolean;
   private_network_allowlist: boolean;
   audit_export: boolean;
+  workload_identity: boolean;
 }
 
 // enterprise/saas.planResponse — one purchasable plan (GET

@@ -29,6 +29,9 @@ type apiToken struct {
 	CreatedAt  time.Time  `bun:"created_at,notnull,default:now()"`
 	LastUsedAt *time.Time `bun:"last_used_at"`
 	RevokedAt  *time.Time `bun:"revoked_at"`
+	// ExpiresAt is NULL for every token minted by CreateToken (never
+	// expires); only CreateTokenWithExpiry sets it. See auth.TokenExpirer.
+	ExpiresAt *time.Time `bun:"expires_at"`
 }
 
 func strPtr(s string) *string {

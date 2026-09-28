@@ -126,6 +126,19 @@ const (
 	// audit trail in the console; this flag gates only the bulk-export
 	// capability compliance evidence-gathering needs.
 	FeatureAuditExport Feature = "audit_export"
+	// FeatureWorkloadIdentity gates CI workload-identity token exchange
+	// (enterprise/workloadidentity) — a GitHub Actions workflow trading
+	// its GitHub-issued OIDC id_token for a short-lived, org-trust-
+	// -policy-scoped kurra token, with no long-lived kurra credential
+	// ever stored in CI. Gates the whole feature, not just additional
+	// providers beyond GitHub Actions: unlike FeatureSSO (an OSS
+	// baseline of "Sign in with GitHub" that enterprise layers more
+	// IdPs on top of), there is no OSS-tier workload-identity provider —
+	// "expiring, audience-bound, audit-logged CI credentials" is itself
+	// the compliance sell this feature exists for, not a baseline-tier
+	// convenience. See the workload identity design's "Product
+	// decision" section.
+	FeatureWorkloadIdentity Feature = "workload_identity"
 )
 
 // Limits are ceilings a license offers, overriding the Organization/

@@ -1006,6 +1006,7 @@ type entitlementsResponse struct {
 	SLSAProvenance          bool `json:"slsa_provenance"`
 	PrivateNetworkAllowlist bool `json:"private_network_allowlist"`
 	AuditExport             bool `json:"audit_export"`
+	WorkloadIdentity        bool `json:"workload_identity"`
 } //@name Entitlements
 
 // getEntitlementsHandler returns what organizationID is currently
@@ -1131,6 +1132,13 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			resp.AuditExport = auditExport
+
+			workloadIdentity, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureWorkloadIdentity)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.WorkloadIdentity = workloadIdentity
 		}
 		c.JSON(http.StatusOK, resp)
 	}

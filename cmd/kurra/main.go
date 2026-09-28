@@ -854,6 +854,14 @@ func main() {
 	// capability — nil in the OSS build. See newSSOExtension's
 	// _oss.go/_enterprise.go twins.
 	extendSSORoutes := newSSOExtension(cfg, database, sessionStore, tenancyStore, orgStore, entitlementChecker, auditLogger, baseURL, rbacStore, providers.TracerProvider)
+
+	// CI workload-identity token exchange (a GitHub Actions workflow
+	// trading its GitHub-issued OIDC id_token for a short-lived,
+	// trust-policy-scoped kurra token) is likewise enterprise-only — nil
+	// in the OSS build. See newWorkloadIdentityExtension's
+	// _oss.go/_enterprise.go twins and the workload identity design.
+	extendWorkloadIdentityRoutes := newWorkloadIdentityExtension(ctx, database, tokenStore, orgStore, tenancyStore, entitlementChecker, auditLogger, baseURL, cfg.GitLabCIIssuer)
+
 	// Gateway.Scanner/Gateway.Policy are left unset: no real scan.Scanner
 	// ships yet (Phase 2, see the product scope doc), so this is the seam only
 	// — the gate is a no-op until one is wired in.
@@ -1026,6 +1034,7 @@ func main() {
 			extendTerraformModuleRoutes,
 			extendNetAllowlistRoutes,
 			extendAuditExportRoutes,
+			extendWorkloadIdentityRoutes,
 		),
 
 		Buckets:           bucketStore,
