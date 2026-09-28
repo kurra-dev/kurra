@@ -8,20 +8,19 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// meTenant/meOrganization are the trimmed views meHandler returns —
-// never the full tenancy.Tenant/org.Organization (which includes
-// Settings, a freeform map not every caller of /me should see).
+// meTenant is a condensed view of the caller's tenant — just enough to
+// render it in the console, not the tenant's full configuration.
 type meTenant struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
 	Slug         string `json:"slug"`
 	MaxUpstreams int    `json:"max_upstreams"`
-}
+} //@name MeTenant
 
 type meOrganization struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-}
+} //@name MeOrganization
 
 type meResponse struct {
 	UserID       string         `json:"user_id"`
@@ -29,27 +28,23 @@ type meResponse struct {
 	Tenant       meTenant       `json:"tenant"`
 	Organization meOrganization `json:"organization"`
 
-	// Permissions is this principal's resolved permission set (see
-	// auth.Principal.Permissions), sorted for a stable response. The web
-	// console gates real UI (nav items, action buttons) on membership in
-	// this list instead of the display-only Role name above, so a tenant's
-	// own custom role shows/hides exactly what its actual permission
-	// bundle allows, not just what the five system role *names* would
-	// have. Empty, not omitted, for a principal no resolver ran for
-	// (Permissions == nil on the principal, see its own doc) so the web
-	// console can tell "resolved to nothing" from "field missing" the same
-	// way HasPermission does server-side.
+	// The caller's full set of resolved permissions, sorted for a stable
+	// response. Use this list, not the display-only `role` field above, to
+	// decide what the caller can actually do: a tenant's own custom role
+	// shows exactly the permissions it grants, not just what a system role
+	// name would imply. Always present as a list (empty, not omitted, if
+	// the caller has no resolved permissions), so callers can distinguish
+	// "no permissions" from a missing field.
 	Permissions []string `json:"permissions"`
 
-	// Login/Name/AvatarURL are display-only, resolved via deps.Profile,
-	// see Deps.Profile's doc. Omitted entirely for a principal no
-	// resolver knows (a machine token, or Profile unset), not just
-	// empty strings: the web console treats their absence as "fall
-	// back to initials," not "an account with a blank name."
+	// The caller's display name and avatar, when kurra has profile data
+	// for them. Omitted entirely for API tokens or accounts kurra has no
+	// profile information for, not sent as an empty string, since the
+	// console treats an omitted field differently from a blank one.
 	Login     string `json:"login,omitempty"`
 	Name      string `json:"name,omitempty"`
 	AvatarURL string `json:"avatar_url,omitempty"`
-}
+} //@name Me
 
 // meHandler serves GET /api/v1/me: the caller's own identity — no
 // RequireAdminRole, since every authenticated principal (any role) needs
@@ -62,9 +57,10 @@ type meResponse struct {
 // @Summary		Get the caller's own identity
 // @Description	Works for any authenticated principal, any role: a bearer token or a
 // @Description	session cookie alike. Resolves the tenant's display name/slug and the
-// @Description	organization's display name so the web console doesn't need a second
-// @Description	call just to render its own nav.
-// @Tags			admin
+// @Description	organization's display name inline, so a caller doesn't need a second
+// @Description	request just to get them.
+// @Tags			me
+// @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	meResponse
 // @Failure		500	{object}	APIError	"internal_error"

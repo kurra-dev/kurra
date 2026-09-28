@@ -178,10 +178,11 @@ func RequireAdminPermission(perm rbac.Permission) gin.HandlerFunc {
 // even for an unlicensed tenant's upsell panel.
 //
 // @Summary		List the permission catalog
-// @Description	Every fine-grained permission a role (system or, once FeatureCustomRoles is
-// @Description	licensed, custom) can be built from. Available to any authenticated principal,
-// @Description	any role, any license tier.
-// @Tags			admin
+// @Description	Every fine-grained permission a role (a built-in system role, or, once your
+// @Description	organization is licensed for custom roles, a custom role) can be built from.
+// @Description	Available to any authenticated principal, any role, any license tier.
+// @Tags			permissions
+// @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	object{data=[]rbac.PermissionInfo}
 // @Failure		500	{object}	APIError	"internal_error"

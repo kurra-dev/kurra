@@ -74,18 +74,13 @@ type Token struct {
 	Role      tenancy.Role `json:"role"`
 	Plaintext string       `json:"plaintext,omitempty"`
 	CreatedAt time.Time    `json:"created_at"`
-	// LastUsedAt is nil until VerifyToken succeeds against this token for
-	// the first time. Left unset by CreateToken (a brand-new token has
-	// never been used); populated by ListTokens.
+	// LastUsedAt is absent until this token is used for the first time.
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
-	// CreatedBy is the attributed tenancy.User.ID: empty for a token
-	// with no attributed user (e.g. the bootstrap admin token, minted
-	// outside CreateToken). The web console resolves this to a display
-	// name/email itself (it already has the tenant's user list in hand
-	// for the "attribute to" picker) rather than this package reaching
-	// into tenancy.Store just to resolve one string.
+	// CreatedBy is the id of the user this token is attributed to.
+	// Absent for a token with no attributed user, such as the bootstrap
+	// admin token printed on a fresh deployment's first startup.
 	CreatedBy string `json:"created_by,omitempty"`
-}
+} //@name ApiToken
 
 // TokenListFilter narrows ListTokens's results. Limit <= 0 means the
 // default page size (internal/pagination.DefaultLimit).

@@ -40,11 +40,12 @@ import (
 // themselves just created.
 //
 // @Summary		Start creating an additional organization
-// @Description	Mints a fresh onboarding token carrying the caller's own user_id, for the
-// @Description	web console's org switcher to redirect through the ordinary onboarding
-// @Description	screen: the same "+ Create a new organization" flow already reachable
-// @Description	from Select organization at sign-in time.
-// @Tags			admin
+// @Description	Mints a fresh onboarding token carrying the caller's own `user_id`. Exchange
+// @Description	it via POST /oauth/github/onboarding to create the new organization, the
+// @Description	same mechanism used when an identity creates its first organization at
+// @Description	sign-in.
+// @Tags			me
+// @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	object{onboarding_token=string}
 // @Failure		403	{object}	APIError	"forbidden: unattributed token"

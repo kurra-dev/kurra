@@ -21,12 +21,13 @@ import (
 // web console's org/tenant switcher.
 //
 // @Summary		List my organizations
-// @Description	Returns organizations the caller has a membership in, via any of their
-// @Description	tenant memberships. No permission gate: available to any authenticated
-// @Description	principal. An unattributed bearer token (e.g. the bootstrap admin token,
-// @Description	which has no UserID) has no membership set to enumerate; it gets back
-// @Description	just its own organization instead of an empty list.
-// @Tags			admin
+// @Description	Returns every organization the caller belongs to, via any of their tenant
+// @Description	memberships. Available to any authenticated caller, no specific permission
+// @Description	required. An API token that isn't tied to a specific user account (for
+// @Description	example, the initial bootstrap admin token) has no memberships to
+// @Description	enumerate, so this returns just its own organization instead of an empty list.
+// @Tags			organizations
+// @Produce		json
 // @Security		BearerAuth
 // @Param			cursor	query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit	query	int		false	"Page size (default 50, max 200)"
@@ -71,8 +72,9 @@ func listMyOrganizationsHandler(deps Deps) gin.HandlerFunc {
 // getOrgSettingsHandler, which only ever serialized .Settings.
 //
 // @Summary		Get an organization
-// @Description	Requires RoleReadOnly on org_id.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `org_id`.
+// @Tags			organizations
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		200	{object}	org.Organization
@@ -101,13 +103,14 @@ func getOrganizationHandler(deps Deps) gin.HandlerFunc {
 
 type updateOrganizationRequest struct {
 	Name string `json:"name"`
-}
+} //@name UpdateOrganizationRequest
 
 // updateOrganizationHandler renames org_id.
 //
 // @Summary		Rename an organization
-// @Description	Requires RoleAdmin on org_id.
-// @Tags			admin
+// @Description	Requires the `admin` role on `org_id`.
+// @Tags			organizations
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string						true	"Organization ID"
 // @Param			body	body	updateOrganizationRequest	true	"New name"
@@ -168,8 +171,9 @@ func updateOrganizationHandler(deps Deps) gin.HandlerFunc {
 // deleted_at-filtered tenant joins.
 //
 // @Summary		Delete an organization
-// @Description	Requires RoleAdmin on org_id. Soft-deletes org_id and every tenant under it.
-// @Tags			admin
+// @Description	Requires the `admin` role on `org_id`. Soft-deletes `org_id` and every tenant under it.
+// @Tags			organizations
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		204	"no body"

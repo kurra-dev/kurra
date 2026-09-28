@@ -26,7 +26,7 @@ const (
 type FieldError struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`
-}
+} //@name FieldError
 
 // APIError is the body of every non-2xx response from kurra's own
 // /api/v1 admin API — see contributing/api.md §4. Ecosystem adapter
@@ -37,7 +37,7 @@ type APIError struct {
 	Code    string       `json:"code"`
 	Message string       `json:"message"`
 	Details []FieldError `json:"details,omitempty"`
-}
+} //@name ApiError
 
 // WriteError writes the shared APIError envelope and aborts the chain —
 // the /api/v1 admin API's replacement for c.String. See

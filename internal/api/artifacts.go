@@ -77,9 +77,8 @@ type notAvailable struct {
 }
 
 // signingKey is the public identity of the PGP key that verified an
-// artifact's signature — see terraform.SigningKeyInfo, which this
-// mirrors field-for-field. Only ever set on a "verified"
-// attestationStatus; there's no key to show for "not_available".
+// artifact's signature. Only present when the attestation status is
+// "verified"; there's no key to show for "not_available".
 type signingKey struct {
 	KeyID       string     `json:"key_id"`
 	Fingerprint string     `json:"fingerprint"`
@@ -87,18 +86,11 @@ type signingKey struct {
 	Email       string     `json:"email,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
 	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
-}
+} //@name SigningKey
 
-// attestationKind discriminates which real verification backend (if any)
-// produced an attestationStatus. Extensible: a future
-// self-published-Terraform-provider authenticity check
-// (provenance.SchemeGPGDetachedSignature, tenant-registered keys rather
-// than HashiCorp's pinned one — see the SLSA attestation design)
-// gets its own kind here, e.g. attestationKindTerraformSelfPublishedGPGSig,
-// rather than overloading attestationKindTerraformGPGSig — the two mean
-// different things (verified against HashiCorp's key vs. a tenant's own)
-// even though both are GPG.
-type attestationKind string
+// attestationKind identifies which verification method, if any, produced
+// an artifact's attestation status.
+type attestationKind string //@name AttestationKind
 
 const (
 	attestationKindNotAvailable    attestationKind = "not_available"
@@ -106,9 +98,9 @@ const (
 	attestationKindSLSAProvenance  attestationKind = "slsa_provenance"         // tenant-supplied Sigstore bundle for a self-produced artifact
 )
 
-// slsaProvenanceDetail is attestationStatus.SLSA's shape — only ever set
-// when Kind is attestationKindSLSAProvenance and Status is "verified"
-// (mirrors signingKey's own "no key to show for not_available" posture).
+// slsaProvenanceDetail holds an artifact's SLSA provenance information.
+// Only present when the attestation kind is "slsa_provenance" and status
+// is "verified".
 type slsaProvenanceDetail struct {
 	PredicateType    string `json:"predicate_type"`
 	BuilderID        string `json:"builder_id"`
@@ -117,67 +109,55 @@ type slsaProvenanceDetail struct {
 	WorkflowRef      string `json:"workflow_ref,omitempty"`
 	RunInvocationURI string `json:"run_invocation_uri,omitempty"`
 	TrustRoot        string `json:"trust_root"`
-}
+} //@name SlsaProvenanceDetail
 
-// attestationStatus is artifactDetail.Attestations' shape — notAvailable's
-// status/reason, a Kind discriminator, plus whichever real verification
-// backend actually produced this result: SigningKey for Terraform's
-// existing GPG signature check (terraformAttestationStatus), SLSA for a
-// tenant-supplied Sigstore bundle on a self-produced artifact
-// (slsaAttestationStatus, provenance_attestation.go). Exactly one of
-// SigningKey/SLSA is non-nil, matching Kind; both nil for
-// not_available. VerifiedAt used to be baked into Reason as free text
-// (parsed back out client-side via regex) — now a real field, so a
-// second real backend didn't have to keep extending that string format.
-// Vulnerabilities has its own real backend now (npm only — see
-// vulnerability_status.go) with its own richer union, so it no longer
-// shares this notAvailable-embedding shape.
+// attestationStatus reports whether kurra was able to verify an
+// artifact's provenance or signature, and by which method. status and
+// reason describe the outcome; when verification succeeded, exactly one
+// of signing_key or slsa carries the matching details, and verified_at
+// records when the check ran. Both are absent when status is
+// "not_available".
 type attestationStatus struct {
 	notAvailable
 	Kind       attestationKind       `json:"kind"`
 	VerifiedAt *time.Time            `json:"verified_at,omitempty"`
 	SigningKey *signingKey           `json:"signing_key,omitempty"` // terraform_gpg_signature only
 	SLSA       *slsaProvenanceDetail `json:"slsa,omitempty"`        // slsa_provenance only
-}
+} //@name AttestationStatus
 
 type checksums struct {
 	SHA256 string `json:"sha256"`
 	SHA1   string `json:"sha1"`
 	SRI    string `json:"sri"`
-}
+} //@name Checksums
 
-// governanceStatus mirrors policy.Verdict directly rather than adding
-// set_by/set_at — cache.BlocklistChecker.Check only returns a Verdict,
-// not the enterprise override row itself, and that's enough for "is this
-// artifact currently servable, and why."
-//
-// Source distinguishes "manual" (a real artifactgovernance override row
-// exists — Clear/Escalate act on something) from "automated" (an
-// automated checker like enterprise/advisoryquarantine decided this, no
-// override row to clear) from "allow" (no override, no automated
-// checker either — bare Allow). Empty only when deps.Blocklist itself is
-// nil (an OSS build) — see lookupArtifactHandler.
+// governanceStatus reports whether this artifact is currently allowed,
+// and why. decision is the current verdict (for example "allow" or
+// "deny"); reasons explains it when relevant. source distinguishes a
+// manual override ("manual") from an automated policy decision
+// ("automated") from the default with no override in place ("allow").
+// Empty when governance isn't available for this deployment.
 type governanceStatus struct {
 	Decision string   `json:"decision"`
 	Reasons  []string `json:"reasons,omitempty"`
 	Source   string   `json:"source,omitempty"`
-}
+} //@name GovernanceStatus
 
 type artifactSummary struct {
 	Ecosystem string `json:"ecosystem"`
 	Name      string `json:"name"`
 	Version   string `json:"version"`
 	Path      string `json:"path"`
-	// Platform is a human-readable OS/arch label ("linux_amd64"), see
-	// registry.Artifact.Platform's doc. Omitted for every ecosystem but
-	// Terraform's provider archives, where more than one cached row can
-	// share ecosystem/name/version and differ only by platform.
+	// Platform is a human-readable OS/arch label ("linux_amd64"). Omitted
+	// for every ecosystem but Terraform's provider archives, where more
+	// than one cached row can share ecosystem/name/version and differ
+	// only by platform.
 	Platform       string    `json:"platform,omitempty"`
 	SizeBytes      int64     `json:"size_bytes"`
 	CachedAt       time.Time `json:"cached_at"`
 	LastAccessedAt time.Time `json:"last_accessed_at"`
 	DownloadCount  int64     `json:"download_count"`
-}
+} //@name ArtifactSummary
 
 type artifactDetail struct {
 	artifactSummary
@@ -185,50 +165,44 @@ type artifactDetail struct {
 	Vulnerabilities vulnerabilityStatus `json:"vulnerabilities"`
 	Attestations    attestationStatus   `json:"attestations"`
 	Governance      governanceStatus    `json:"governance"`
-	// Reputation is nil (omitted entirely, not merely empty) for a
-	// caller without PermissionGovernanceRead
-	// Unlike Governance, this field is gated: it discloses
-	// even more security-detector detail than Governance already does,
-	// and Governance's own ungated exposure to every artifacts:read
-	// caller is a known, separate, pre-existing gap this field does not
-	// repeat.
+	// Reputation is omitted entirely (not merely empty) for a caller
+	// without the governance:read permission. Unlike governance, this
+	// field discloses more detailed security-detector findings, so it's
+	// gated more tightly.
 	Reputation *reputationStatus `json:"reputation,omitempty"`
-}
+} //@name ArtifactDetail
 
-// artifactDownloadResponse is downloadArtifactHandler's body — always 200
-// for an artifact the catalog knows about (see lookupArtifactHandler's
-// identical 404 for one it doesn't). Status "ok" carries a presigned GET
-// URL and its expiry; "not_available" means the tenant's resolved
-// storage backend can't presign (no S3-compatible bucket configured —
-// see storage.Presigner's doc) or the blob has been evicted
-// from storage since it was catalogued, with Reason saying which. Modeled
-// on notAvailable above rather than a 4xx/5xx: an existing resource with
-// one currently-unavailable capability, not a request/server error.
+// artifactDownloadResponse is always returned with a 200 status for an
+// artifact that exists in the catalog. status "ok" carries a presigned
+// download URL and its expiry; status "not_available" means a URL can't
+// currently be issued — for example no S3-compatible storage is
+// configured for this tenant, or the underlying file has since been
+// evicted from storage — with reason explaining why. This isn't a
+// 4xx/5xx error: the artifact exists, but this one capability is
+// temporarily unavailable.
 type artifactDownloadResponse struct {
 	Status    string    `json:"status"`
 	URL       string    `json:"url,omitempty"`
 	ExpiresAt time.Time `json:"expires_at,omitempty"`
 	Reason    string    `json:"reason,omitempty"`
-}
+} //@name ArtifactDownload
 
 type paginationMeta struct {
 	NextCursor string `json:"next_cursor,omitempty"`
 	HasMore    bool   `json:"has_more"`
-}
+} //@name PaginationMeta
 
-// packageSummary is one row of the browse/search page — one per
-// (ecosystem, name) regardless of how many versions are cached under it,
-// so a package with thousands of cached versions still shows a single
-// row. See artifactSummary for the exploded per-version shape
-// listArtifactVersionsHandler returns for a detail page's version
-// selector.
+// packageSummary is one row of the package list: one per (ecosystem,
+// name) regardless of how many versions are cached under it, so a
+// package with thousands of cached versions still shows as a single row.
+// See the versions endpoint for the expanded, per-version listing.
 type packageSummary struct {
 	Ecosystem      string    `json:"ecosystem"`
 	Name           string    `json:"name"`
 	VersionCount   int64     `json:"version_count"`
 	LastAccessedAt time.Time `json:"last_accessed_at"`
 	DownloadCount  int64     `json:"download_count"`
-}
+} //@name PackageSummary
 
 func packageRecordToSummary(r catalog.PackageSummary) packageSummary {
 	return packageSummary{
@@ -255,8 +229,9 @@ func recordToSummary(r catalog.Record) artifactSummary {
 }
 
 // @Summary		Search cached packages
-// @Description	Requires RoleReadOnly on tenant_id. One row per (ecosystem, name), not per version. See version_count. Cursor-paginated.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`. One row per (ecosystem, name), not per version. See version_count. Cursor-paginated.
+// @Tags			artifacts
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id			path	string	true	"Tenant ID"
 // @Param			ecosystem			query	string	false	"Filter by ecosystem, comma-separated to OR (e.g. \"npm,pypi\")"
@@ -411,8 +386,9 @@ func queryOptionalTime(c *gin.Context, key string) (*time.Time, error) {
 }
 
 // @Summary		List one package's cached versions
-// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's version selector: most-recently-cached first. Cursor-paginated. Accepts the same platform/path/sha/size/downloads/cached/accessed qualifiers as the package list endpoint (see its packageQueryFilter), narrowing which of this one package's versions come back.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`. Backs a package detail page's version selector: most-recently-cached first. Cursor-paginated. Accepts the same platform/path/sha/size/downloads/cached/accessed filters as the package list endpoint, narrowing which of this one package's versions come back.
+// @Tags			artifacts
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"
@@ -473,8 +449,9 @@ func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Look up one cached artifact's details
-// @Description	Requires RoleReadOnly on tenant_id. ecosystem/name/version/path are query parameters, not path segments: an artifact's name/path can itself contain "/" (scoped npm names, Maven groupId:artifactId, arbitrary upstream paths), which a URL-encoded path segment can't carry reliably through net/http's router. See enterprise/upstreamaccess/routes.go's identical reasoning for CIDR. version is optional: empty for npm/PyPI (whose version already lives in the Path filename) and docker/helm (no version concept at all, only a manifest/blob digest in Path). See registry.Artifact.Version's doc; path is the one field guaranteed non-empty for every ecosystem, so it's required instead.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`. ecosystem, name, version and path are query parameters rather than path segments, since an artifact's name or path can itself contain "/" (scoped npm package names, Maven groupId:artifactId, or an arbitrary upstream path). version is optional: it's already encoded in path for npm and PyPI, and doesn't apply at all to Docker/Helm images (which are addressed by a manifest or blob digest instead). path is the one value guaranteed to be present for every ecosystem, so it's the required field.
+// @Tags			artifacts
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"
@@ -549,8 +526,9 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Get a presigned download URL for a cached artifact
-// @Description	Requires RoleReadOnly on tenant_id. Same ecosystem/name/version/path query convention as .../artifacts/lookup. See that handler's doc. status "not_available" (still 200, see artifactDownloadResponse's doc) means this tenant's resolved storage backend can't mint a presigned URL: no S3-compatible bucket configured, or the blob has since been evicted from storage.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`. Uses the same ecosystem/name/version/path query parameters as GET .../artifacts/lookup. status "not_available" (still a 200 response, with a reason) means this tenant's storage backend can't currently mint a presigned URL, for example no S3-compatible bucket configured, or the blob has since been evicted from storage.
+// @Tags			artifacts
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"

@@ -306,10 +306,10 @@ func isSafeRedirectPath(raw string) bool {
 // authorization endpoint.
 //
 // @Summary		GitHub login
-// @Description	Redirects to GitHub's OAuth2 authorization endpoint. See
-// @Description	internal/githubauth's package doc: kurra's OSS-baseline human login.
+// @Description	Redirects to GitHub's OAuth2 authorization endpoint, kurra's
+// @Description	standard human sign-in flow.
 // @Tags			auth
-// @Param			next	query	string	false	"App-relative path to return to after sign-in, e.g. from terraform_oauth.go's login.v1 bridge"
+// @Param			next	query	string	false	"App-relative path to return to after sign-in, e.g. the page that triggered the login"
 // @Produce		html
 // @Success		302	"redirect to github.com/login/oauth/authorize"
 // @Router			/oauth/github/login [get]

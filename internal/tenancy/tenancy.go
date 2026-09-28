@@ -38,7 +38,7 @@ const DefaultInviteExpiry = 14 * 24 * time.Hour
 // custom roles won't have a Role value at all, only a role_id). Still
 // used for the admin API's create/role-change request field, the `/me`
 // response, and audit logging — see the architecture doc.
-type Role string
+type Role string //@name TenantRole
 
 const (
 	RoleAdmin Role = "admin"
@@ -69,7 +69,7 @@ const (
 // modeled anywhere in this package, since org-level RBAC as a whole is an
 // enterprise-only capability — this type exists in OSS purely so the
 // nil-default OrgAccessChecker interface has something to name.
-type OrgRole string
+type OrgRole string //@name OrgRole
 
 const (
 	// OrgRoleOwner can perform mutating org-scoped actions: create a
@@ -108,7 +108,7 @@ type Tenant struct {
 	MaxUpstreams   int            `json:"max_upstreams"`
 	Settings       map[string]any `json:"settings,omitempty"`
 	CreatedAt      time.Time      `json:"created_at"`
-}
+} //@name Tenant
 
 // User attributes API tokens to a person — provisioned either directly
 // via the admin API or by a login flow (internal/githubauth's "Sign in
@@ -123,7 +123,7 @@ type User struct {
 	OrganizationID string    `json:"organization_id"`
 	Email          string    `json:"email"`
 	CreatedAt      time.Time `json:"created_at"`
-}
+} //@name User
 
 // Membership is a user's role within a tenant.
 type Membership struct {
@@ -137,7 +137,7 @@ type Membership struct {
 	// not part of this type's wire shape.
 	RoleID    string    `json:"-"`
 	CreatedAt time.Time `json:"created_at"`
-}
+} //@name TenantMembership
 
 // Invite pre-authorizes a GitHub login for tenant membership before that
 // person has ever signed in — see internal/githubauth's provision(),
@@ -159,7 +159,7 @@ type Invite struct {
 	ExpiresAt  time.Time  `json:"expires_at"`
 	ConsumedAt *time.Time `json:"consumed_at,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
-}
+} //@name Invite
 
 // TenantListFilter narrows ListTenantsForOrg/ListSwitchableTenants's
 // results. Limit <= 0 means the default page size
@@ -207,7 +207,7 @@ type UserListFilter struct {
 type OrgMember struct {
 	Email   string            `json:"email"`
 	Tenants []OrgMemberTenant `json:"tenants"`
-}
+} //@name OrgMember
 
 // OrgMemberTenant is one (tenant, role) pair an OrgMember already holds.
 // UserID is the same value across every OrgMemberTenant for one
@@ -219,7 +219,7 @@ type OrgMemberTenant struct {
 	TenantName string `json:"tenant_name"`
 	UserID     string `json:"user_id"`
 	Role       Role   `json:"role,omitempty"`
-}
+} //@name OrgMemberTenant
 
 // UserPage is one page of ListUsers's results.
 type UserPage struct {

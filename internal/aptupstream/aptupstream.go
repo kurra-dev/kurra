@@ -46,10 +46,10 @@ type Upstream struct {
 	Slug string `json:"slug"`
 	// UpstreamBase is the real repository's base URL, e.g.
 	// "https://deb.debian.org/debian". dists/ and pool/ are resolved
-	// relative to this, same as internal/registry/maven's Upstream field.
+	// relative to this.
 	UpstreamBase string    `json:"upstream_base"`
 	CreatedAt    time.Time `json:"created_at"`
-}
+} //@name AptUpstream
 
 // ListFilter narrows ListUpstreams's results. Limit <= 0 means the
 // default page size (internal/pagination.DefaultLimit).

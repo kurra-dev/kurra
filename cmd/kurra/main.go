@@ -28,34 +28,86 @@
 // @tag.name					auth
 // @tag.description			Browser sign-in and sign-out. Establishes the `kurra_session` cookie the web console authenticates with; scripted callers use a token instead.
 // @tag.name					oauth
-// @tag.description			The rest of the GitHub OAuth journey — onboarding a brand-new user, and choosing (or creating) the organization a sign-in resolves to.
+// @tag.description			The rest of the GitHub OAuth journey: onboarding a brand-new user, and choosing (or creating) the organization a sign-in resolves to.
 // @tag.name					health
 // @tag.description			Unauthenticated liveness probe. The only endpoint safe to point a load balancer or uptime check at.
-// @tag.name					admin
-// @tag.description			kurra's own control plane, under `/api/v1` — tenants, tokens, users and invites, upstreams and credentials, storage buckets, organizations and settings, usage and audit.
+// @tag.name					me
+// @tag.description			The signed-in caller's own account: identity, personal API tokens, active sessions, recent activity, and starting a new organization.
+// @tag.name					organizations
+// @tag.description			Organization CRUD, member listing, settings, entitlements, and the org-wide activity feed.
+// @tag.name					tenants
+// @tag.description			Tenant CRUD, settings, usage, and switching a session between tenants.
+// @tag.name					users
+// @tag.description			Tenant users, GitHub invites, and forcing a user's sessions to end.
+// @tag.name					tokens
+// @tag.description			Tenant-scoped API token issuance and revocation.
+// @tag.name					upstreams
+// @tag.description			Upstream mirror and APT upstream configuration.
+// @tag.name					credentials
+// @tag.description			Upstream credentials used to authenticate kurra's outbound fetches.
+// @tag.name					storage
+// @tag.description			A tenant's S3-compatible bucket, and the deployment's default blob store.
+// @tag.name					artifacts
+// @tag.description			Searching, inspecting and downloading cached packages, plus OCI image/manifest metadata.
+// @tag.name					security
+// @tag.description			Cached packages with known vulnerability advisories.
+// @tag.name					audit
+// @tag.description			Durable, tamper-evident audit trails for a tenant or an organization.
+// @tag.name					permissions
+// @tag.description			The static permission catalog roles are built from.
+// @tag.name					sso
+// @tag.description			SSO connections used for organization sign-in.
+// @tag.name					custom-roles
+// @tag.description			Tenant-defined roles carrying a custom permission bundle.
+// @tag.name					memberships
+// @tag.description			Org-level membership management, independent of any one tenant.
+// @tag.name					governance
+// @tag.description			Denylisting, isolating, or explicitly allowing specific cached artifacts.
+// @tag.name					provenance
+// @tag.description			Build-provenance bundle submission and verification history.
+// @tag.name					license-policy
+// @tag.description			The SPDX license allow/deny policy enforced on a tenant's cached packages.
+// @tag.name					advisory-quarantine
+// @tag.description			Automatic quarantine verdicts for packages with known advisories.
+// @tag.name					sbom
+// @tag.description			Generated SBOM status, download and retry.
+// @tag.name					network-allowlist
+// @tag.description			Org-scoped allowlist permitting upstreams that resolve to private/internal networks.
+// @tag.name					access-control
+// @tag.description			Per-upstream IP allowlists and token scoping.
+// @tag.name					billing
+// @tag.description			Plans, checkout, and an organization's active subscription.
+// @tag.name					helm-registries
+// @tag.description			OCI-based virtual Helm registries and chart uploads.
+// @tag.name					publish
+// @tag.description			Self-hosted publish endpoints for ecosystems that need one: Go modules, Maven, PyPI and Terraform.
+// @tag.name					osv-sync
+// @tag.description			Proactive, per-ecosystem OSV advisory sync.
+// @tag.name					audit-export
+// @tag.description			Bulk export of audit-trail and activity-feed data.
 // @tag.name					enterprise
-// @tag.description			Control-plane operations that exist only in the enterprise build and need a license entitling the feature — SSO connections, custom roles, artifact governance and quarantine, license policy, billing, private registries. Not mounted at all on an OSS deployment.
+// @tag.description			Control-plane operations that exist only in the enterprise build and need a license entitling the feature. Most also carry a more specific tag above; this one just marks that a license and the enterprise build are required. Not mounted at all on an OSS deployment.
 // @tag.name					npm
-// @tag.description			npm registry protocol — packument reads plus publish, unpublish and dist-tag writes. Point `npm` at it with an `.npmrc` `_authToken`.
+// @tag.description			npm registry protocol: packument reads plus publish, unpublish and dist-tag writes. Point `npm` at it with an `.npmrc` `_authToken`.
 // @tag.name					pypi
-// @tag.description			PyPI protocol — PEP 503 simple index, file downloads, and the legacy upload endpoint `twine` posts to. `pip` authenticates with HTTP Basic.
+// @tag.description			PyPI protocol: PEP 503 simple index, file downloads, and the legacy upload endpoint `twine` posts to. `pip` authenticates with HTTP Basic.
 // @tag.name					maven
-// @tag.description			Maven 2 repository layout — `GET` to resolve, `PUT` to deploy. Path shaped `group/artifact/version/file`, HTTP Basic from `settings.xml`.
+// @tag.description			Maven 2 repository layout: `GET` to resolve, `PUT` to deploy. Path shaped `group/artifact/version/file`, HTTP Basic from `settings.xml`.
 // @tag.name					nuget
-// @tag.description			NuGet V3 — service index, flat-container reads, plus push and delist.
+// @tag.description			NuGet V3: service index, flat-container reads, plus push and delist.
 // @tag.name					go
-// @tag.description			Go module proxy protocol (GOPROXY) — version list, `.info`, `.mod` and `.zip` under one module path.
+// @tag.description			Go module proxy protocol (GOPROXY): version list, `.info`, `.mod` and `.zip` under one module path.
 // @tag.name					cargo
-// @tag.description			Cargo registry protocol — sparse index and downloads, publish, yank and unyank, and crate owner management.
+// @tag.description			Cargo registry protocol: sparse index and downloads, publish, yank and unyank, and crate owner management.
 // @tag.name					apt
-// @tag.description			Debian/Ubuntu APT archive layout — `InRelease`, `Packages` indexes and `.deb` downloads proxied from a configured APT upstream.
+// @tag.description			Debian/Ubuntu APT archive layout: `InRelease`, `Packages` indexes and `.deb` downloads proxied from a configured APT upstream.
 // @tag.name					helm-classic
-// @tag.description			Classic (index.yaml) Helm chart repositories — `index.yaml` and chart tarball downloads. OCI-based Helm registries use the OCI routes instead.
+// @tag.description			Classic (index.yaml) Helm chart repositories: `index.yaml` and chart tarball downloads. OCI-based Helm registries use the OCI routes instead.
 // @tag.name					oci-distribution-spec
-// @tag.description			OCI Distribution Spec subset — a pull-through cache for docker/helm mirrors plus `helm push`. Served on per-tenant mirror hostnames by Host-header dispatch, never on kurra's own host.
+// @tag.description			OCI Distribution Spec subset: a pull-through cache for docker/helm mirrors plus `helm push`. Served on per-tenant mirror hostnames by Host-header dispatch, never on kurra's own host.
 // @tag.name					terraform
-// @tag.description			Terraform registry protocol — service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives.
-// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Control plane API","tags":["admin","enterprise"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","helm-classic","oci-distribution-spec","terraform"]}]
+// @tag.description			Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives.
+// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","helm-registries","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","helm-classic","oci-distribution-spec","terraform"]}]
 //
 // @securityDefinitions.basic	BasicAuth
 //

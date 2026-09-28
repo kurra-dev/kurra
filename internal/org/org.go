@@ -24,7 +24,7 @@ type Organization struct {
 	MaxTenants int            `json:"max_tenants"`
 	Settings   map[string]any `json:"settings,omitempty"`
 	CreatedAt  time.Time      `json:"created_at"`
-}
+} //@name Organization
 
 // Store persists organizations. GetOrganization and every method below
 // only ever see/affect live (non-soft-deleted) rows — a soft-deleted

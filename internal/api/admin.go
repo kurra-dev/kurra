@@ -71,32 +71,32 @@ func ValidateRoleName(ctx context.Context, rbacStore rbac.Store, tenantID, roleN
 type createTenantRequest struct {
 	Name string `json:"name"`
 	Slug string `json:"slug"`
-}
+} //@name CreateTenantRequest
 
 type settingsRequest struct {
 	Settings map[string]any `json:"settings"`
-}
+} //@name SettingsRequest
 
 type createUpstreamRequest struct {
 	Name         string `json:"name"`
 	Hostname     string `json:"hostname"`
 	UpstreamHost string `json:"upstream_host"`
 	Ecosystem    string `json:"ecosystem"`
-}
+} //@name CreateUpstreamRequest
 
 type createCredentialRequest struct {
 	Ecosystem string `json:"ecosystem"`
 	// UpstreamID scopes this credential to one tenant-configured
-	// upstream: an internal/upstream row (see POST .../upstreams) for
-	// "docker"/"helm", or an internal/aptupstream row (see
-	// POST .../apt-upstreams) for "apt". Required for those three
-	// (see isMultiUpstreamEcosystem), must be empty for every other
-	// ecosystem, which has one fixed upstream per tenant.
+	// upstream: an upstream created via POST .../upstreams for
+	// "docker"/"helm", or via POST .../apt-upstreams for "apt".
+	// Required for those three ecosystems, and must be left empty for
+	// every other ecosystem, which has a single fixed upstream per
+	// tenant.
 	UpstreamID string `json:"upstream_id"`
 	Scheme     string `json:"scheme"` // "bearer" | "basic" | "raw"
 	Username   string `json:"username"`
 	Secret     string `json:"secret"`
-}
+} //@name CreateCredentialRequest
 
 // credentialedEcosystems are the ecosystems whose registry.Adapter
 // implements registry.CredentialedAdapter — see the architecture doc.
@@ -132,34 +132,32 @@ var errUpstreamStoreUnavailable = errors.New("upstream store not configured")
 type createTokenRequest struct {
 	Name string `json:"name"`
 	Role string `json:"role"`
-	// UserID optionally attributes the minted token to a tenancy.User
-	// created via POST .../users, instead of the calling principal (the
-	// default when empty, unchanged from before this field existed).
-	// Must belong to tenantID. This is how a multi-admin tenant issues an
-	// accountable token to a specific person, and, in the enterprise
-	// build, the only way (short of enterprise/sso) an organization ever
-	// gets a real, UserID-bearing token to grant its first org-level
-	// role to. See enterprise/orgrbac's package doc.
+	// UserID optionally attributes the minted token to a specific user
+	// created via POST .../users, instead of the caller (the default
+	// when left empty). Must belong to `tenant_id`. Use this so a
+	// multi-admin tenant can issue an accountable token to a named
+	// person rather than a shared one.
 	UserID string `json:"user_id,omitempty"`
-}
+} //@name CreateTokenRequest
 
 type createTenantUserRequest struct {
 	Email string `json:"email"`
-}
+} //@name CreateTenantUserRequest
 
 // createTokenHandler mints a new API token for a tenant.
 //
 // @Summary		Create an API token
-// @Description	Requires RoleAdmin on tenant_id. The plaintext token is returned exactly
+// @Description	Requires the `admin` role on `tenant_id`. The plaintext token is returned exactly
 // @Description	once, in this response; it is never retrievable again afterward. Attributed
-// @Description	to the calling principal by default, or to user_id (see POST .../users) when set.
-// @Tags			admin
+// @Description	to the caller by default, or to `user_id` (see POST .../users) when set.
+// @Tags			tokens
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string				true	"Tenant ID"
-// @Param			body		body	createTokenRequest	true	"Token name/role/user_id"
+// @Param			body		body	createTokenRequest	true	"Token name/role/`user_id`"
 // @Success		201	{object}	auth.Token
 // @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		422	{object}	APIError	"validation_error: bad role, or user_id not found / not in this tenant"
+// @Failure		422	{object}	APIError	"validation_error: bad role, or `user_id` not found / not in this tenant"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/tokens [post]
 func createTokenHandler(deps Deps) gin.HandlerFunc {
@@ -240,11 +238,12 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 // token afterward.
 //
 // @Summary		Create a tenant user
-// @Description	Requires RoleAdmin on tenant_id. Grants a baseline read_only role under
-// @Description	tenant_id immediately; use PUT .../role to change it. Does not itself
-// @Description	create a token or send an invitation: pair with POST .../tokens' user_id
+// @Description	Requires the `admin` role on `tenant_id`. Grants a baseline read_only role under
+// @Description	`tenant_id` immediately; use PUT .../role to change it. Does not itself
+// @Description	create a token or send an invitation: pair with POST .../tokens' `user_id`
 // @Description	to mint one for them.
-// @Tags			admin
+// @Tags			users
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string						true	"Tenant ID"
 // @Param			body		body	createTenantUserRequest	true	"User email"
@@ -321,9 +320,10 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 // whole list.
 //
 // @Summary		List tenant users
-// @Description	Requires RoleReadOnly on tenant_id. Every user has a role from the moment
+// @Description	Requires the `read_only` role on `tenant_id`. Every user has a role from the moment
 // @Description	they're created; PUT .../users/{user_id}/role changes it.
-// @Tags			admin
+// @Tags			users
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
@@ -406,18 +406,18 @@ func laterOf(a, b time.Time) *time.Time {
 	}
 }
 
-// tenantUserResponse embeds tenancy.User plus the role resolved from
-// their membership (empty if none) and their last activity, if any
-// (nil if never — see listTenantUsersHandler's doc for both).
+// tenantUserResponse is a tenant user along with their current role
+// (empty if they have none) and their most recent activity, if any
+// (omitted if they have never signed in or used a token).
 type tenantUserResponse struct {
 	tenancy.User
 	Role         string     `json:"role"`
 	LastActiveAt *time.Time `json:"last_active_at,omitempty"`
-}
+} //@name TenantUser
 
 type putTenantUserRoleRequest struct {
 	Role string `json:"role"`
-}
+} //@name SetTenantUserRoleRequest
 
 // putTenantUserRoleHandler grants or changes a tenant user's role. This
 // is the piece POST .../users doesn't do (it only creates the User row,
@@ -426,16 +426,17 @@ type putTenantUserRoleRequest struct {
 // the web console's RBAC screen.
 //
 // @Summary		Set a tenant user's role
-// @Description	Requires RoleAdmin on tenant_id. Upserts the membership: works whether
-// @Description	user_id already has a role or not.
-// @Tags			admin
+// @Description	Requires the `admin` role on `tenant_id`. Upserts the membership: works whether
+// @Description	`user_id` already has a role or not.
+// @Tags			users
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string						true	"Tenant ID"
 // @Param			user_id		path	string						true	"User ID"
 // @Param			body		body	putTenantUserRoleRequest	true	"Role"
 // @Success		200	{object}	tenancy.Membership
 // @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		404	{object}	APIError	"not_found: user_id not found, or not in this tenant"
+// @Failure		404	{object}	APIError	"not_found: `user_id` not found, or not in this tenant"
 // @Failure		422	{object}	APIError	"validation_error: bad role"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users/{user_id}/role [put]
@@ -511,13 +512,13 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 // first for a leaked-credential concern.
 //
 // @Summary		Remove a tenant user
-// @Description	Requires RoleAdmin on tenant_id. Removes the user's membership in
-// @Description	tenant_id only — if they also belong to another tenant of the same
-// @Description	organization, that access is untouched. Only works for a user_id that
-// @Description	has a membership under tenant_id. A caller can't remove themselves
-// @Description	this way, same self-action guard as everywhere else a principal could
-// @Description	otherwise lock themselves out.
-// @Tags			admin
+// @Description	Requires the `admin` role on `tenant_id`. Removes the user's membership in
+// @Description	`tenant_id` only. If they also belong to another tenant of the same
+// @Description	organization, that access is untouched. Only works for a `user_id` that
+// @Description	has a membership under `tenant_id`. A caller can't remove their own
+// @Description	account this way, to prevent accidentally locking themselves out.
+// @Tags			users
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			user_id		path	string	true	"User ID"
@@ -587,8 +588,9 @@ func removeTenantUserHandler(deps Deps) gin.HandlerFunc {
 // revokeTokenHandler revokes an existing API token.
 //
 // @Summary		Revoke an API token
-// @Description	Requires RoleAdmin on tenant_id.
-// @Tags			admin
+// @Description	Requires the `admin` role on `tenant_id`.
+// @Tags			tokens
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			token_id	path	string	true	"Token ID"
@@ -625,9 +627,10 @@ func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 // Plaintext is never included — see auth.Token's doc.
 //
 // @Summary		List API tokens
-// @Description	Requires RoleReadOnly on tenant_id. Plaintext is never included; only the
+// @Description	Requires the `read_only` role on `tenant_id`. Plaintext is never included; only the
 // @Description	hash is ever stored, and it isn't returned either.
-// @Tags			admin
+// @Tags			tokens
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
@@ -671,15 +674,16 @@ func listTokensHandler(deps Deps) gin.HandlerFunc {
 // doc.
 //
 // @Summary		Revoke all of a user's sessions
-// @Description	Requires RoleAdmin on tenant_id. Force-logs-out every browser session
-// @Description	currently signed in as user_id. Does not touch that user's API tokens;
+// @Description	Requires the `admin` role on `tenant_id`. Force-logs-out every browser session
+// @Description	currently signed in as `user_id`. Does not touch that user's API tokens;
 // @Description	see DELETE .../tokens/{token_id} for those.
-// @Tags			admin
+// @Tags			users
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			user_id		path	string	true	"User ID"
 // @Success		204	"no body"
-// @Failure		404	{object}	APIError	"not_found: user_id not found, or not in this tenant"
+// @Failure		404	{object}	APIError	"not_found: `user_id` not found, or not in this tenant"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users/{user_id}/sessions [delete]
 func revokeUserSessionsHandler(deps Deps) gin.HandlerFunc {
@@ -727,8 +731,9 @@ func revokeUserSessionsHandler(deps Deps) gin.HandlerFunc {
 // tenantUsageHandler returns the tenant's usage counters.
 //
 // @Summary		Get tenant usage
-// @Description	Requires RoleReadOnly on tenant_id.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`.
+// @Tags			tenants
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		200	{object}	object{data=[]usage.Counters}
@@ -757,8 +762,9 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 // tenant management screen.
 //
 // @Summary		List an organization's tenants
-// @Description	Requires RoleReadOnly on org_id.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `org_id`.
+// @Tags			tenants
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Param			cursor	query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
@@ -798,9 +804,10 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 // as tenant creation not being self-serve before organizations existed.
 //
 // @Summary		Create a tenant
-// @Description	Requires RoleAdmin on org_id. Creating an organization itself isn't
+// @Description	Requires the `admin` role on `org_id`. Creating an organization itself isn't
 // @Description	self-serve.
-// @Tags			admin
+// @Tags			tenants
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string					true	"Organization ID"
 // @Param			body	body	createTenantRequest	true	"Tenant name/slug"
@@ -905,8 +912,9 @@ func seedDefaultUpstreams(ctx context.Context, deps Deps, tenantID string) {
 // getOrgSettingsHandler returns the organization's own settings.
 //
 // @Summary		Get organization settings
-// @Description	Requires RoleReadOnly on org_id.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `org_id`.
+// @Tags			organizations
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		200	{object}	map[string]interface{}
@@ -931,8 +939,9 @@ func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // putOrgSettingsHandler sets the organization's own settings.
 //
 // @Summary		Set organization settings
-// @Description	Requires RoleAdmin on org_id.
-// @Tags			admin
+// @Description	Requires the `admin` role on `org_id`.
+// @Tags			organizations
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string				true	"Organization ID"
 // @Param			body	body	settingsRequest	true	"Settings map"
@@ -976,11 +985,11 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// entitlementsResponse is what a deployment is actually licensed for —
-// see internal/entitlement. Every field reflects deps.Entitlement as-is:
-// under the OSS entitlement.Static{} default, Limits is always zero
-// (defer to the organization/tenant row's own configured value — see
-// entitlement.Limits' doc) and every feature is false.
+// entitlementsResponse describes what an organization is currently
+// licensed for. On a deployment with no licensing configured, the
+// numeric limits are always zero (meaning no override — the
+// organization's or tenant's own configured limit applies instead) and
+// every feature flag is false.
 type entitlementsResponse struct {
 	MaxTenants              int  `json:"max_tenants"`
 	MaxUpstreams            int  `json:"max_upstreams"`
@@ -997,7 +1006,7 @@ type entitlementsResponse struct {
 	SLSAProvenance          bool `json:"slsa_provenance"`
 	PrivateNetworkAllowlist bool `json:"private_network_allowlist"`
 	AuditExport             bool `json:"audit_export"`
-}
+} //@name Entitlements
 
 // getEntitlementsHandler returns what organizationID is currently
 // licensed for — what drives the web console's locked/upsell rendering
@@ -1006,8 +1015,9 @@ type entitlementsResponse struct {
 // toggle).
 //
 // @Summary		Get an organization's entitlements
-// @Description	Requires RoleReadOnly on org_id.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `org_id`.
+// @Tags			organizations
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		200	{object}	entitlementsResponse
@@ -1129,10 +1139,11 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 // getTenantSettingsHandler returns the tenant's effective settings.
 //
 // @Summary		Get tenant settings
-// @Description	Requires RoleReadOnly on tenant_id. Returns the *effective* settings:
-// @Description	the tenant's own settings with the organization's value winning per key
-// @Description	on conflict; see tenancy.EffectiveSettings.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`. Returns the *effective* settings:
+// @Description	the tenant's own settings merged with the organization's, with the
+// @Description	organization's value winning per key on conflict.
+// @Tags			tenants
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		200	{object}	map[string]interface{}
@@ -1157,9 +1168,10 @@ func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 // putTenantSettingsHandler sets the tenant's own settings.
 //
 // @Summary		Set tenant settings
-// @Description	Requires RoleAdmin on tenant_id. Sets the tenant's own settings, not the
+// @Description	Requires the `admin` role on `tenant_id`. Sets the tenant's own settings, not the
 // @Description	organization-merged view GET returns.
-// @Tags			admin
+// @Tags			tenants
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string				true	"Tenant ID"
 // @Param			body		body	settingsRequest	true	"Settings map"
@@ -1205,12 +1217,12 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 // createUpstreamHandler configures a tenant's OCI (Docker/Helm) mirror upstream.
 //
 // @Summary		Create an upstream mirror
-// @Description	Requires RoleAdmin on tenant_id. ecosystem must be "docker" or "helm", the
-// @Description	only ecosystems dispatched by hostname (see internal/api/oci.go); every
-// @Description	other ecosystem has one fixed upstream per tenant, configured only via
-// @Description	credentials, not this endpoint. Counts against the tenant's shared
-// @Description	upstream/helm-registry hostname quota (tenant.MaxUpstreams).
-// @Tags			admin
+// @Description	Requires the `admin` role on `tenant_id`. ecosystem must be "docker" or "helm", the
+// @Description	only ecosystems routed by a dedicated hostname; every other ecosystem has one
+// @Description	fixed upstream per tenant, configured only via credentials, not this endpoint.
+// @Description	Counts against the tenant's shared upstream/helm-registry hostname quota.
+// @Tags			upstreams
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string					true	"Tenant ID"
 // @Param			body		body	createUpstreamRequest	true	"Upstream config"
@@ -1284,8 +1296,9 @@ func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 // listUpstreamsHandler lists a tenant's configured OCI mirror upstreams.
 //
 // @Summary		List upstream mirrors
-// @Description	Requires RoleReadOnly on tenant_id.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`.
+// @Tags			upstreams
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
@@ -1337,26 +1350,24 @@ func listUpstreamsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// upstreamResponse embeds upstream.Upstream plus its computed passive
-// health — see cache.HealthTracker's doc. Health is nil only when no
-// tracker is configured at all (deps.Gateway.Health/HealthDistributed
-// both nil — shouldn't happen outside a bare-constructed test Gateway,
-// every real build wires one via cmd/kurra's rateLimitBackends); a real
-// tracker with too few samples still returns a non-nil Health, just with
-// Status "unknown".
+// upstreamResponse is a configured upstream mirror along with its
+// current passive health, computed from recent request outcomes.
+// health is omitted only in the rare case where health tracking isn't
+// available at all; once it's available but there isn't yet enough
+// traffic to judge, status reads "unknown" rather than being omitted.
 type upstreamResponse struct {
 	upstream.Upstream
 	Health *upstreamHealthResponse `json:"health,omitempty"`
-}
+} //@name Upstream
 
-// upstreamHealthResponse is the wire shape of one upstream's rolling
-// health — see health.Classify's thresholds.
+// upstreamHealthResponse summarizes one upstream's health over a
+// recent rolling window of requests.
 type upstreamHealthResponse struct {
 	Status     string `json:"status"` // "ok" | "degraded" | "down" | "unknown"
 	Successes  int    `json:"successes"`
 	Failures   int    `json:"failures"`
 	WindowSecs int    `json:"window_secs"`
-}
+} //@name UpstreamHealth
 
 // deleteOrphanedUpstreamCredential best-effort deletes the credential
 // configured for (tenantID, ecosystem, upstreamID), if any, after the
@@ -1397,8 +1408,9 @@ func deleteOrphanedUpstreamCredential(ctx context.Context, deps Deps, tenantID, 
 // deleteOrphanedUpstreamCredential).
 //
 // @Summary		Delete an upstream mirror
-// @Description	Requires RoleAdmin on tenant_id.
-// @Tags			admin
+// @Description	Requires the `admin` role on `tenant_id`.
+// @Tags			upstreams
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			upstream_id	path	string	true	"Upstream ID"
@@ -1522,11 +1534,10 @@ func HostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 type createAptUpstreamRequest struct {
 	Name string `json:"name"`
 	// Slug is the URL path segment identifying this upstream:
-	// GET /apt/{slug}/... . Unique per tenant, not global, see
-	// internal/aptupstream.
+	// GET /apt/{slug}/... . Unique per tenant, not global.
 	Slug         string `json:"slug"`
 	UpstreamBase string `json:"upstream_base"`
-}
+} //@name CreateAptUpstreamRequest
 
 // IsValidAptUpstreamSlug reports whether slug is safe to use as a single
 // URL path segment: non-empty, bounded, and restricted to the same
@@ -1629,8 +1640,9 @@ func AptUpstreamQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 // upstream — see internal/aptupstream and the apt ecosystem design.
 //
 // @Summary		Create an apt upstream
-// @Description	Requires RoleAdmin on tenant_id.
-// @Tags			admin
+// @Description	Requires the `admin` role on `tenant_id`.
+// @Tags			upstreams
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string						true	"Tenant ID"
 // @Param			body		body	createAptUpstreamRequest	true	"Apt upstream"
@@ -1696,8 +1708,9 @@ func createAptUpstreamHandler(deps Deps) gin.HandlerFunc {
 // listAptUpstreamsHandler lists a tenant's configured apt upstreams.
 //
 // @Summary		List apt upstreams
-// @Description	Requires RoleReadOnly on tenant_id.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`.
+// @Tags			upstreams
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
@@ -1739,8 +1752,9 @@ func listAptUpstreamsHandler(deps Deps) gin.HandlerFunc {
 // docker/helm share one table.
 //
 // @Summary		Delete an apt upstream
-// @Description	Requires RoleAdmin on tenant_id.
-// @Tags			admin
+// @Description	Requires the `admin` role on `tenant_id`.
+// @Tags			upstreams
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id		path	string	true	"Tenant ID"
 // @Param			upstream_id	path	string	true	"Apt upstream ID"
@@ -1779,15 +1793,16 @@ func deleteAptUpstreamHandler(deps Deps) gin.HandlerFunc {
 // the architecture doc.
 //
 // @Summary		Set an upstream credential
-// @Description	Requires RoleAdmin on tenant_id. The secret is write-only: never echoed
+// @Description	Requires the `admin` role on `tenant_id`. The secret is write-only: never echoed
 // @Description	back, here or by GET; the response is metadata only.
-// @Tags			admin
+// @Tags			credentials
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string						true	"Tenant ID"
 // @Param			body		body	createCredentialRequest	true	"Credential"
 // @Success		201	{object}	credential.Credential
 // @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		422	{object}	APIError	"validation_error: bad ecosystem/scheme, or missing secret/upstream_id"
+// @Failure		422	{object}	APIError	"validation_error: bad ecosystem/scheme, or missing secret/`upstream_id`"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/credentials [post]
 func createCredentialHandler(deps Deps) gin.HandlerFunc {
@@ -1867,8 +1882,9 @@ func createCredentialHandler(deps Deps) gin.HandlerFunc {
 // listCredentialsHandler lists a tenant's configured upstream credentials.
 //
 // @Summary		List upstream credentials
-// @Description	Requires RoleReadOnly on tenant_id. Secrets are never included.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`. Secrets are never included.
+// @Tags			credentials
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
@@ -1905,8 +1921,9 @@ func listCredentialsHandler(deps Deps) gin.HandlerFunc {
 // deleteCredentialHandler removes a tenant's upstream credential.
 //
 // @Summary		Delete an upstream credential
-// @Description	Requires RoleAdmin on tenant_id.
-// @Tags			admin
+// @Description	Requires the `admin` role on `tenant_id`.
+// @Tags			credentials
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id		path	string	true	"Tenant ID"
 // @Param			credential_id	path	string	true	"Credential ID"

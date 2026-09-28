@@ -26,13 +26,13 @@ var ErrNotFound = errors.New("credential: not found")
 type Credential struct {
 	ID       string `json:"id"`
 	TenantID string `json:"tenant_id"`
-	// Ecosystem is the registry.Adapter name this credential applies to
+	// Ecosystem is the package ecosystem this credential applies to
 	// (e.g. "npm", "docker").
 	Ecosystem string `json:"ecosystem"`
-	// UpstreamID is empty for the 8 fixed-upstream ecosystems (one
-	// credential per tenant+ecosystem); for docker/helm it's the specific
-	// internal/upstream.Upstream row this credential belongs to, since a
-	// tenant can configure more than one OCI upstream.
+	// UpstreamID is empty for ecosystems with one fixed upstream per
+	// tenant (one credential per tenant+ecosystem); for docker/helm it
+	// identifies the specific upstream mirror this credential belongs
+	// to, since a tenant can configure more than one.
 	UpstreamID string `json:"upstream_id,omitempty"`
 	// Scheme is how Secret gets attached: "bearer" (Authorization: Bearer
 	// <secret>), "basic" (HTTP Basic, Username/secret), or "raw"
@@ -40,7 +40,7 @@ type Credential struct {
 	Scheme    string    `json:"scheme"`
 	Username  string    `json:"username,omitempty"` // basic only; not secret
 	CreatedAt time.Time `json:"created_at"`
-}
+} //@name Credential
 
 // Resolved is a Credential plus its decrypted secret. Returned only by
 // GetCredential, for cache.Gateway's internal use when attaching a

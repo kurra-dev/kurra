@@ -24,7 +24,7 @@ type ociTagSummary struct {
 	ManifestDigest string    `json:"manifest_digest"`
 	MediaType      string    `json:"media_type"`
 	ResolvedAt     time.Time `json:"resolved_at"`
-}
+} //@name OciTag
 
 func ociTagToSummary(t ociimage.Tag) ociTagSummary {
 	return ociTagSummary{
@@ -47,7 +47,7 @@ type ociManifestEntrySummary struct {
 	MediaType string `json:"media_type"`
 	SizeBytes int64  `json:"size_bytes"`
 	Platform  string `json:"platform,omitempty"`
-}
+} //@name OciManifestEntry
 
 func ociManifestEntryToSummary(e ociimage.ManifestEntry) ociManifestEntrySummary {
 	return ociManifestEntrySummary{
@@ -61,8 +61,9 @@ func ociManifestEntryToSummary(e ociimage.ManifestEntry) ociManifestEntrySummary
 }
 
 // ociImageHistoryEntrySummary is one entry of an image config's "history"
-// array — see ociimage.HistoryEntry's doc for how EmptyLayer entries line
-// up (or don't) against a manifest's RoleLayer entries.
+// array. empty_layer entries don't necessarily line up one-to-one with a
+// manifest's layer entries — an image can have history steps that added
+// no layer.
 type ociImageHistoryEntrySummary struct {
 	Position   int    `json:"position"`
 	Created    string `json:"created"`
@@ -70,7 +71,7 @@ type ociImageHistoryEntrySummary struct {
 	Author     string `json:"author"`
 	Comment    string `json:"comment"`
 	EmptyLayer bool   `json:"empty_layer"`
-}
+} //@name OciImageHistoryEntry
 
 func ociImageHistoryEntryToSummary(e ociimage.HistoryEntry) ociImageHistoryEntrySummary {
 	return ociImageHistoryEntrySummary{
@@ -83,19 +84,19 @@ func ociImageHistoryEntryToSummary(e ociimage.HistoryEntry) ociImageHistoryEntry
 	}
 }
 
-// ociChartMaintainerSummary/ociChartDependencySummary/ociChartMetadataSummary
-// are a Helm chart's Chart.yaml-derived fields — history's counterpart
-// for the helm ecosystem, see ociimage.ChartMetadata's doc.
+// ociChartMaintainerSummary, ociChartDependencySummary, and
+// ociChartMetadataSummary carry a Helm chart's Chart.yaml-derived
+// metadata — the Helm equivalent of an image's build history.
 type ociChartMaintainerSummary struct {
 	Name  string `json:"name"`
 	Email string `json:"email"`
-}
+} //@name OciChartMaintainer
 
 type ociChartDependencySummary struct {
 	Name       string `json:"name"`
 	Version    string `json:"version"`
 	Repository string `json:"repository"`
-}
+} //@name OciChartDependency
 
 type ociChartMetadataSummary struct {
 	Version      string                      `json:"version"`
@@ -103,7 +104,7 @@ type ociChartMetadataSummary struct {
 	Description  string                      `json:"description"`
 	Maintainers  []ociChartMaintainerSummary `json:"maintainers"`
 	Dependencies []ociChartDependencySummary `json:"dependencies"`
-}
+} //@name OciChartMetadata
 
 func ociChartMetadataToSummary(m ociimage.ChartMetadata) ociChartMetadataSummary {
 	maintainers := make([]ociChartMaintainerSummary, len(m.Maintainers))
@@ -124,8 +125,9 @@ func ociChartMetadataToSummary(m ociimage.ChartMetadata) ociChartMetadataSummary
 }
 
 // @Summary		List one OCI repo's known tags
-// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Version selector for a docker/helm repo: the tag a user actually pulled, not the raw manifest/blob digests internal/api/artifacts.go's /artifacts/versions returns for every other ecosystem. Most-recently-resolved first. Empty (not 404) for a repo that's only ever been pulled by explicit digest, or for any non-OCI ecosystem.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`. Returns the tag a user actually pulled for a docker/helm repository, not the raw manifest/blob digests the /artifacts/versions endpoint returns for every other ecosystem. Most-recently-resolved first. Empty (not 404) for a repo that's only ever been pulled by explicit digest, or for any non-OCI ecosystem.
+// @Tags			artifacts
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"
@@ -176,8 +178,9 @@ func listOCITagsHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Get one manifest's structure
-// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Layers panel: the config/layer/child-manifest breakdown of one manifest digest, recorded the last time kurra actually saw that manifest's bytes (a tag-addressed pull, a digest-addressed pull, or a push). Empty (not 404) for a digest kurra has never seen.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`. Backs a package detail page's Layers panel: the config/layer/child-manifest breakdown of one manifest digest, recorded the last time kurra actually saw that manifest's bytes (a tag-addressed pull, a digest-addressed pull, or a push). Empty (not 404) for a digest kurra has never seen.
+// @Tags			artifacts
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"
@@ -218,8 +221,9 @@ func getOCIManifestHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Get one image config's build history
-// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Layers panel: the per-layer "created by" command extracted from the image config blob's own "history" array, transparently recorded the first time kurra downloaded that config blob from upstream (internal/api/oci_image_history.go). Empty (not 404) for a config digest kurra has never downloaded, or downloaded before this recorded it.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`. Backs a package detail page's Layers panel: the per-layer "created by" command extracted from the image config blob's own "history" array, recorded the first time kurra downloaded that config blob from upstream. Empty (not 404) for a config digest kurra has never downloaded, or downloaded before this was recorded.
+// @Tags			artifacts
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id		path	string	true	"Tenant ID"
 // @Param			ecosystem		query	string	true	"Ecosystem"
@@ -260,8 +264,9 @@ func getOCIImageHistoryHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Get one Helm chart's Chart.yaml-derived metadata
-// @Description	Requires RoleReadOnly on tenant_id. Backs a package detail page's Chart metadata card: chart/app version, description, dependencies, and maintainers, extracted from the chart config blob's own JSON body, transparently recorded the first time kurra downloaded that config blob from upstream (internal/api/oci_helm_chart_metadata.go). found is false (not 404) for a config digest kurra has never downloaded, downloaded before this recorded it, or that isn't a Helm chart config at all.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`. Backs a package detail page's Chart metadata card: chart/app version, description, dependencies, and maintainers, extracted from the chart config blob's own JSON body, recorded the first time kurra downloaded that config blob from upstream. found is false (not 404) for a config digest kurra has never downloaded, downloaded before this was recorded, or that isn't a Helm chart config at all.
+// @Tags			artifacts
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id		path	string	true	"Tenant ID"
 // @Param			ecosystem		query	string	true	"Ecosystem"

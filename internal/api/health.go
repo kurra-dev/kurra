@@ -10,6 +10,7 @@ import (
 //
 // @Summary		Health check
 // @Tags			health
+// @Produce		json
 // @Success		200	{object}	object	"{status: ok}"
 // @Router			/healthz [get]
 func handleHealth(c *gin.Context) {

@@ -15,7 +15,7 @@ type Counters struct {
 	RequestCount  int64  `json:"request_count"`
 	CacheHitCount int64  `json:"cache_hit_count"`
 	BytesServed   int64  `json:"bytes_served"`
-}
+} //@name UsageCounters
 
 // Reader reads back accumulated usage for a tenant.
 type Reader interface {

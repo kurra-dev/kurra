@@ -31,6 +31,7 @@ import (
 // @Description	for an existing one) without consuming it, so the create-organization
 // @Description	screen can show who's signing in before any form submission.
 // @Tags			oauth
+// @Produce		json
 // @Param			token	query	string	true	"Signed onboarding token from the redirect"
 // @Success		200	{object}	object{login=string,name=string,avatar_url=string,has_existing_membership=bool}
 // @Failure		400	{object}	APIError	"bad_request: missing/invalid/expired token"
@@ -53,7 +54,7 @@ type completeOnboardingBody struct {
 	Token      string `json:"token"`
 	OrgName    string `json:"org_name"`
 	TenantName string `json:"tenant_name"`
-}
+} //@name CompleteOnboardingRequest
 
 // githubCompleteOnboardingHandler serves POST /oauth/github/onboarding —
 // consumes token and creates the organization/tenant (see
@@ -61,10 +62,10 @@ type completeOnboardingBody struct {
 //
 // @Summary		Complete onboarding
 // @Description	Consumes a single-use onboarding token and creates a new organization +
-// @Description	tenant with the given names (a brand-new admin User + Identity too,
-// @Description	unless the token represents an existing identity adding an additional
-// @Description	organization), then signs the browser in exactly like the ordinary
-// @Description	GitHub OAuth callback does.
+// @Description	tenant with the given names, along with a new admin user for it (unless
+// @Description	the token represents an identity that already has an account and is
+// @Description	adding an additional organization), then signs the browser in exactly
+// @Description	like the ordinary GitHub OAuth callback does.
 // @Tags			oauth
 // @Accept			json
 // @Produce		json
@@ -116,15 +117,16 @@ func githubCompleteOnboardingHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// organizationChoice is one row of GET .../select-organization's
-// organizations list — enough for the picker to render and for the
-// client to name a choice back to the completion endpoint by ID alone.
+// organizationChoice is one row of the organization list returned by
+// GET /oauth/github/select-organization — enough to render a picker and
+// to name the chosen organization back to the completion endpoint by ID
+// alone.
 type organizationChoice struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Role        string `json:"role"`
 	TenantCount int    `json:"tenant_count"`
-}
+} //@name OrganizationChoice
 
 // githubSelectOrganizationInfoHandler serves
 // GET /oauth/github/select-organization — decodes token (without
@@ -143,6 +145,7 @@ type organizationChoice struct {
 // @Description	fresh, not trusted from the token, since membership can change between
 // @Description	the original callback and this read.
 // @Tags			oauth
+// @Produce		json
 // @Param			token	query	string	true	"Signed select-organization token from the redirect"
 // @Success		200	{object}	object{login=string,name=string,avatar_url=string,organizations=[]organizationChoice}
 // @Failure		400	{object}	APIError	"bad_request: missing/invalid/expired token"
@@ -201,7 +204,7 @@ func githubSelectOrganizationInfoHandler(deps Deps) gin.HandlerFunc {
 type completeSelectOrganizationBody struct {
 	Token          string `json:"token"`
 	OrganizationID string `json:"organization_id"`
-}
+} //@name CompleteSelectOrganizationRequest
 
 // githubCompleteSelectOrganizationHandler serves
 // POST /oauth/github/select-organization — consumes token and signs
@@ -211,7 +214,7 @@ type completeSelectOrganizationBody struct {
 //
 // @Summary		Complete select-organization
 // @Description	Consumes a single-use select-organization token and signs into a tenant
-// @Description	the identity has verified membership in within organization_id.
+// @Description	the identity has verified membership in within `organization_id`.
 // @Tags			oauth
 // @Accept			json
 // @Produce		json
@@ -219,7 +222,7 @@ type completeSelectOrganizationBody struct {
 // @Success		200	{object}	object{ok=bool}
 // @Failure		400	{object}	APIError	"bad_request: invalid request body"
 // @Failure		422	{object}	APIError	"validation_error: invalid/expired/already-used token"
-// @Failure		404	{object}	APIError	"not_found: no membership in organization_id"
+// @Failure		404	{object}	APIError	"not_found: no membership in `organization_id`"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/oauth/github/select-organization [post]
 func githubCompleteSelectOrganizationHandler(deps Deps) gin.HandlerFunc {
@@ -258,7 +261,7 @@ func githubCompleteSelectOrganizationHandler(deps Deps) gin.HandlerFunc {
 
 type selectOrganizationNewOrgBody struct {
 	Token string `json:"token"`
-}
+} //@name SelectOrganizationNewOrgRequest
 
 // githubSelectOrganizationNewOrgHandler serves
 // POST /oauth/github/select-organization/new-organization — the
@@ -272,8 +275,8 @@ type selectOrganizationNewOrgBody struct {
 //
 // @Summary		Switch to create-a-new-organization
 // @Description	Consumes a select-organization token and mints a fresh onboarding token
-// @Description	for the same identity, so the client can reuse the same onboarding screen
-// @Description	to add an additional organization.
+// @Description	for the same identity, exchangeable via POST /oauth/github/onboarding
+// @Description	to create an additional organization.
 // @Tags			oauth
 // @Accept			json
 // @Produce		json

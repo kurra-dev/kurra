@@ -202,11 +202,11 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, name 
 // exactly these two routes.
 //
 // @Summary		npm security-advisory protocol
-// @Description	Serves npm audit's two bulk-advisory endpoints through the shared,
-// @Description	non-tenant-scoped advisory cache (see docs/npm/README.md) whenever this
-// @Description	tenant is on the shared default upstream; a tenant with their own
-// @Description	npm_upstream_url configured always live-proxies straight to it instead,
-// @Description	uncached, status and body relayed as upstream sent them.
+// @Description	Serves npm audit's two bulk-advisory endpoints through a shared,
+// @Description	non-tenant-scoped advisory cache whenever this tenant is on the shared
+// @Description	default upstream; a tenant with their own npm_upstream_url configured
+// @Description	always live-proxies straight to it instead, uncached, status and body
+// @Description	relayed as upstream sent them.
 // @Tags			npm
 // @Security		BearerAuth
 // @Param			pkg	path	string	true	"-/npm/v1/security/advisories/bulk or -/npm/v1/security/audits/quick"

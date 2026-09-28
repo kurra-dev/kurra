@@ -33,10 +33,11 @@ import (
 // that's a safer non-leak than distinguishing the two.
 //
 // @Summary		List tenants I can switch into
-// @Description	Returns every tenant of org_id (any organization, not only the caller's
-// @Description	current one) where the caller's own email has an account, the set they
-// @Description	can re-scope their session into via POST /tenants/{tenant_id}/sessions.
-// @Tags			admin
+// @Description	Returns every tenant of `org_id` (any organization, not only the caller's
+// @Description	current one) where the caller's own email has an account: the set they
+// @Description	can switch their session into via POST /api/v1/tenants/{tenant_id}/sessions.
+// @Tags			tenants
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Param			cursor	query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
@@ -106,14 +107,13 @@ func listMyTenantsInOrgHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// sessionResponse is a session's non-secret metadata — the plaintext
-// never round-trips in a JSON body (only the Set-Cookie header carries
-// it), same posture as credential.Resolved's "wire-safe type without
-// the sensitive field" (see contributing/api.md §6).
+// sessionResponse is the result of switching tenants. The new session
+// token itself is never included in the response body — only delivered
+// via the Set-Cookie header.
 type sessionResponse struct {
 	TenantID  string    `json:"tenant_id"`
 	ExpiresAt time.Time `json:"expires_at"`
-}
+} //@name SwitchTenantResponse
 
 // createTenantSessionHandler re-scopes the caller's active browser
 // session to tenant_id, revoking the old one — the tenant-switch action.
@@ -138,17 +138,18 @@ type sessionResponse struct {
 //
 // @Summary		Switch my session to a tenant
 // @Description	Session-authenticated only (no bearer token). Mints a new session scoped
-// @Description	to tenant_id, provided a tenancy.User with the caller's own email exists
-// @Description	there, regardless of which organization tenant_id belongs to, then
+// @Description	to `tenant_id`, provided an account with the caller's own email already
+// @Description	exists there, regardless of which organization `tenant_id` belongs to, then
 // @Description	revokes the session this request was authenticated with.
-// @Tags			admin
+// @Tags			tenants
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID to switch into"
 // @Success		201	{object}	sessionResponse
 // @Failure		400	{object}	APIError	"bad_request: bearer-token caller, switching requires a browser session"
 // @Failure		401	{object}	APIError	"unauthorized: missing, invalid, or expired session cookie"
-// @Failure		403	{object}	APIError	"forbidden: no account with the caller's email in tenant_id"
-// @Failure		404	{object}	APIError	"not_found: tenant_id doesn't exist"
+// @Failure		403	{object}	APIError	"forbidden: no account with the caller's email in `tenant_id`"
+// @Failure		404	{object}	APIError	"not_found: `tenant_id` doesn't exist"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/sessions [post]
 func createTenantSessionHandler(deps Deps) gin.HandlerFunc {

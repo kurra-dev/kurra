@@ -180,9 +180,10 @@ func terraformProviderDownloadMetaHandler(c *gin.Context) {
 // the handler calls checkTenantRateLimit itself once it has one.
 //
 // @Summary		Fetch a Terraform provider archive
-// @Description	enc is a signed, expiring capability minted by the download-metadata
-// @Description	route above, not a bearer-token route like its siblings; {enc} itself
-// @Description	carries the requesting tenant. See withTerraformArchivePrincipal.
+// @Description	enc is a signed, short-lived download URL issued by the download-metadata
+// @Description	endpoint above. It carries its own tenant identity, so this endpoint is
+// @Description	authenticated by that signed URL rather than a bearer token like its
+// @Description	siblings.
 // @Tags			terraform
 // @Param			namespace	path	string	true	"Provider namespace"
 // @Param			type		path	string	true	"Provider type"
@@ -235,9 +236,10 @@ func terraformProviderArchiveHandler(deps Deps) gin.HandlerFunc {
 // does for anything that isn't a Platform-carrying provider archive.
 //
 // @Summary		Fetch a Terraform provider's SHASUMS file or its detached GPG signature
-// @Description	enc is a signed, expiring capability minted by the download-metadata
-// @Description	route above, not a bearer-token route like its siblings; {enc} itself
-// @Description	carries the requesting tenant. See withTerraformArchivePrincipal.
+// @Description	enc is a signed, short-lived download URL issued by the download-metadata
+// @Description	endpoint above. It carries its own tenant identity, so this endpoint is
+// @Description	authenticated by that signed URL rather than a bearer token like its
+// @Description	siblings.
 // @Tags			terraform
 // @Param			namespace	path	string	true	"Provider namespace"
 // @Param			type		path	string	true	"Provider type"
@@ -313,10 +315,11 @@ func terraformModuleVersionsHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Terraform module download metadata
 // @Description	Live-proxies registry.terraform.io's download endpoint: a 204 with the
-// @Description	source in X-Terraform-Get, rewritten to kurra's own archive route
-// @Description	when it's a single cacheable http(s) URL (see
-// @Description	terraformIsCacheableModuleSource: git/hg/S3/GCS sources and
-// @Description	go-getter subdir suffixes are passed through unrewritten, a known gap).
+// @Description	source in X-Terraform-Get, rewritten to kurra's own archive route when
+// @Description	it's a single cacheable http(s) URL. A source that uses a forced getter
+// @Description	prefix (git::, hg::, s3::, ...) or a go-getter "//subdir" suffix is
+// @Description	passed through unrewritten and fetched directly from its origin,
+// @Description	bypassing the cache, a known limitation.
 // @Tags			terraform
 // @Security		BearerAuth
 // @Param			namespace	path	string	true	"Module namespace"
@@ -394,9 +397,10 @@ func terraformIsCacheableModuleSource(source string) bool {
 // why.
 //
 // @Summary		Fetch a Terraform module source archive
-// @Description	enc is a signed, expiring capability minted by the download-metadata
-// @Description	route above, not a bearer-token route like its siblings; {enc} itself
-// @Description	carries the requesting tenant. See withTerraformArchivePrincipal.
+// @Description	enc is a signed, short-lived download URL issued by the download-metadata
+// @Description	endpoint above. It carries its own tenant identity, so this endpoint is
+// @Description	authenticated by that signed URL rather than a bearer token like its
+// @Description	siblings.
 // @Tags			terraform
 // @Param			namespace	path	string	true	"Module namespace"
 // @Param			name		path	string	true	"Module name"

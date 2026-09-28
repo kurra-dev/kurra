@@ -28,6 +28,11 @@ openapi:
   pathInMiddlePanel: true
   expandResponses: "200,201"
   jsonSampleExpandLevel: 3
+  # Redoc's default sectionVertical (40px) reads as a big gap above every
+  # heading; tightened, not removed.
+  theme:
+    spacing:
+      sectionVertical: 20
 
 extends:
   - recommended

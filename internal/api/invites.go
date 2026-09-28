@@ -15,7 +15,7 @@ import (
 type createInviteRequest struct {
 	GitHubLogin string `json:"github_login"`
 	Role        string `json:"role"`
-}
+} //@name CreateInviteRequest
 
 // createInviteHandler pre-authorizes a GitHub login for tenantID —
 // "+ Invite by GitHub" on the web console's Users screen, distinct from
@@ -25,11 +25,12 @@ type createInviteRequest struct {
 // the GitHub invite design.
 //
 // @Summary		Invite a GitHub login
-// @Description	Requires RoleAdmin on tenant_id. Pre-authorizes github_login (case-insensitive)
-// @Description	for this tenant under role; internal/githubauth's provision() consumes it on
-// @Description	that login's first "Sign in with GitHub", instead of the ordinary onboarding/
-// @Description	signup-disabled paths. Expires after tenancy.DefaultInviteExpiry if never accepted.
-// @Tags			admin
+// @Description	Requires the `admin` role on `tenant_id`. Pre-authorizes github_login
+// @Description	(case-insensitive) to sign in to this tenant under role, the first time that
+// @Description	login signs in with GitHub, bypassing the ordinary sign-up flow, which is
+// @Description	otherwise closed. Expires automatically after 14 days if never accepted.
+// @Tags			users
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string					true	"Tenant ID"
 // @Param			body		body	createInviteRequest	true	"GitHub login + role"
@@ -91,10 +92,10 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 // — backs the web console's Users screen "Pending invites" section.
 //
 // @Summary		List pending GitHub invites
-// @Description	Requires RoleReadOnly on tenant_id. Live (unconsumed) invites only; an
-// @Description	accepted invite stops appearing here once internal/githubauth's provision()
-// @Description	consumes it.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`. Live (not yet accepted) invites
+// @Description	only: an invite stops appearing here as soon as it's accepted.
+// @Tags			users
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		200	{array}		tenancy.Invite
@@ -121,13 +122,14 @@ func listInvitesHandler(deps Deps) gin.HandlerFunc {
 // consumed_at.
 //
 // @Summary		Revoke a pending GitHub invite
-// @Description	Requires RoleAdmin on tenant_id.
-// @Tags			admin
+// @Description	Requires the `admin` role on `tenant_id`.
+// @Tags			users
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			invite_id	path	string	true	"Invite ID"
 // @Success		204	"no body"
-// @Failure		404	{object}	APIError	"not_found: invite_id not found, or not in this tenant"
+// @Failure		404	{object}	APIError	"not_found: `invite_id` not found, or not in this tenant"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/invites/{invite_id} [delete]
 func revokeInviteHandler(deps Deps) gin.HandlerFunc {

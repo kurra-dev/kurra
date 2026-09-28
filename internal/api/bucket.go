@@ -24,33 +24,33 @@ type putBucketRequest struct {
 	RoleARN         string          `json:"role_arn,omitempty"`          // AuthModeAssumeRole; the tenant's own IAM role, created in their AWS account ahead of time
 	AccessKeyID     string          `json:"access_key_id,omitempty"`     // AuthModeStatic
 	SecretAccessKey string          `json:"secret_access_key,omitempty"` // AuthModeStatic; write-only, never returned, see bucketResponse
-}
+} //@name SetBucketRequest
 
-// bucketResponse embeds bucket.Bucket in full — none of its fields are
-// secret (AccessKeyID is an identifier, not a credential; the paired
-// SecretAccessKey never appears on bucket.Bucket at all — see
-// bucket.ResolvedBucket) — plus, for AuthModeAssumeRole, the two IAM
-// policy documents the tenant needs to paste into their AWS account, so
-// onboarding is "PUT once, copy-paste twice" rather than a separate
-// follow-up call.
+// bucketResponse describes the tenant's configured S3-compatible bucket.
+// None of its fields are secret — access_key_id is an identifier, not a
+// credential, and the secret access key is never returned. For
+// auth_mode "assume_role", it also includes the two IAM policy documents
+// the tenant needs to paste into their own AWS account, so bucket setup
+// only takes one PUT plus two copy-pastes.
 type bucketResponse struct {
 	bucket.Bucket
-	TrustPolicy  string `json:"trust_policy,omitempty"`  // AuthModeAssumeRole only: paste as RoleARN's trust policy
-	BucketPolicy string `json:"bucket_policy,omitempty"` // AuthModeAssumeRole only: paste as the bucket's own bucket policy
-}
+	TrustPolicy  string `json:"trust_policy,omitempty"`  // auth_mode "assume_role" only: paste as role_arn's trust policy
+	BucketPolicy string `json:"bucket_policy,omitempty"` // auth_mode "assume_role" only: paste as the bucket's own bucket policy
+} //@name Bucket
 
 // putBucketHandler upserts the tenant's own S3-compatible bucket.
 // Idempotent-upsert (PUT), not a POST-collection like upstreams/
 // credentials, since it's "the" bucket, not one of many.
 //
 // @Summary		Set the tenant's S3-compatible bucket
-// @Description	Requires RoleAdmin on tenant_id. auth_mode "assume_role" (real AWS, cross-account
+// @Description	Requires the `admin` role on `tenant_id`. auth_mode "assume_role" (real AWS, cross-account
 // @Description	STS) returns the IAM trust policy and bucket policy documents the tenant pastes
 // @Description	into their own AWS account. auth_mode "static" (any S3-compatible endpoint,
 // @Description	e.g. MinIO/RustFS/real AWS, with a long-lived access key) requires this deployment
-// @Description	to allow tenant buckets at all (KURRA_TENANT_BUCKETS_REQUIRED, or an operator
-// @Description	assumer role for "assume_role").
-// @Tags			admin
+// @Description	to allow tenant-managed buckets, and auth_mode "assume_role" requires this
+// @Description	deployment to have an AWS role it can assume on the tenant's behalf.
+// @Tags			storage
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string				true	"Tenant ID"
 // @Param			body		body	putBucketRequest	true	"Bucket config"
@@ -155,8 +155,9 @@ func validatePutBucketRequest(ctx context.Context, orgID string, deps Deps, req 
 // getBucketHandler returns the tenant's configured S3-compatible bucket.
 //
 // @Summary		Get the tenant's S3-compatible bucket
-// @Description	Requires RoleReadOnly on tenant_id.
-// @Tags			admin
+// @Description	Requires the `read_only` role on `tenant_id`.
+// @Tags			storage
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		200	{object}	bucketResponse
@@ -194,23 +195,17 @@ func toBucketResponse(deps Deps, b bucket.Bucket) bucketResponse {
 	}
 }
 
-// DefaultStorageInfo describes the deployment's own default blob store —
+// DefaultStorageInfo describes this deployment's default blob store —
 // what a tenant with no bucket of their own configured (PUT
-// .../tenants/{id}/bucket) actually falls back to, when this deployment
-// doesn't require tenant buckets (KURRA_TENANT_BUCKETS_REQUIRED unset —
-// see cache.Gateway.storageFor). Populated once in cmd/kurra/main.go from
-// the same Config fields that chose the store itself (see the S3Bucket
-// check there), never re-derived from the storage.Store instance — it has
-// no "describe yourself" method and shouldn't grow one just for this. No
-// secrets: bucket/endpoint/region are already visible in any deployment's
-// own env/compose config; this only makes them visible in the console
-// too, instead of only in kurra's own startup log line.
+// .../tenants/{id}/bucket) falls back to, on a deployment that doesn't
+// require every tenant to configure their own bucket. No secrets:
+// bucket, endpoint, and region are the only fields returned.
 type DefaultStorageInfo struct {
 	Kind     string `json:"kind"` // always "s3": kurra has no other storage backend
 	Bucket   string `json:"bucket,omitempty"`
 	Endpoint string `json:"endpoint,omitempty"` // empty means real AWS, not a custom/rustfs endpoint
 	Region   string `json:"region,omitempty"`
-}
+} //@name DefaultStorageInfo
 
 // getDefaultStorageHandler reports the deployment's own default blob
 // store — see DefaultStorageInfo's doc. No RequireAdminRole, same
@@ -219,7 +214,8 @@ type DefaultStorageInfo struct {
 //
 // @Summary		Get the deployment's default blob store
 // @Description	No secrets: bucket/endpoint/region only. Every authenticated principal can see this, any role; it's deployment-wide config, not a tenant resource.
-// @Tags			admin
+// @Tags			storage
+// @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	DefaultStorageInfo
 // @Router			/api/v1/storage [get]
@@ -233,8 +229,9 @@ func getDefaultStorageHandler(deps Deps) gin.HandlerFunc {
 // bucket.
 //
 // @Summary		Delete the tenant's S3-compatible bucket
-// @Description	Requires RoleAdmin on tenant_id.
-// @Tags			admin
+// @Description	Requires the `admin` role on `tenant_id`.
+// @Tags			storage
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		204	"no body"
@@ -270,16 +267,14 @@ func deleteBucketHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// bucketTestConnectionResponse is bucketTestConnectionHandler's shape —
-// a discriminated success/failure, not an HTTP error status, since a
-// connectivity failure is a real, expected, non-exceptional outcome to
-// report (same posture as api.ArtifactDownload's not_available case) —
-// the caller's own AWS/S3-compatible setup being wrong isn't a kurra-side
-// error.
+// bucketTestConnectionResponse reports a bucket connectivity check as a
+// discriminated success/failure rather than an HTTP error status — a
+// failed connection to the tenant's own AWS/S3-compatible setup is an
+// expected, non-exceptional outcome to report, not a server error.
 type bucketTestConnectionResponse struct {
 	OK     bool   `json:"ok"`
 	Reason string `json:"reason,omitempty"`
-}
+} //@name BucketConnectionTestResult
 
 // bucketTestConnectionHandler tests the tenant's already-saved bucket
 // config — never a client-supplied one. Testing an arbitrary role_arn/
@@ -290,12 +285,13 @@ type bucketTestConnectionResponse struct {
 // bucket.Bucket.ExternalID's doc) — an unsaved edit has neither yet.
 //
 // @Summary		Test the tenant's configured S3-compatible bucket
-// @Description	Requires RoleReadOnly on tenant_id. Performs a real connectivity check (STS
+// @Description	Requires the `read_only` role on `tenant_id`. Performs a real connectivity check (STS
 // @Description	AssumeRole + a cheap S3 call for auth_mode assume_role; a direct S3 call for
 // @Description	auth_mode static) against the tenant's already-saved bucket config, never
 // @Description	client-supplied values. A connectivity failure is reported as ok:false with a
 // @Description	reason, not an HTTP error status.
-// @Tags			admin
+// @Tags			storage
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		200	{object}	bucketTestConnectionResponse

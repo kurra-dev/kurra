@@ -191,16 +191,16 @@ func terraformValidRedirectURI(raw string) bool {
 //
 // @Summary		Terraform CLI login
 // @Description	https://developer.hashicorp.com/terraform/internals/login-protocol.
-// @Description	Validates the request and redirects into the web console's own
-// @Description	"Authorize the Terraform CLI" confirmation screen: see this file's
-// @Description	package doc. Not behind auth: this endpoint *is* the login step.
+// @Description	Validates the request and redirects the browser into kurra's web console
+// @Description	to prompt the user to approve or deny the request. Not behind
+// @Description	authentication: this endpoint *is* the login step.
 // @Tags			terraform
 // @Param			redirect_uri			query	string	true	"CLI loopback redirect (127.0.0.1/localhost, advertised port range)"
 // @Param			state					query	string	true	"Opaque CSRF state, echoed back"
 // @Param			client_id				query	string	true	"Must match the discovery document's login.v1.client"
 // @Param			code_challenge			query	string	true	"PKCE S256 challenge"
 // @Param			code_challenge_method	query	string	true	"Must be S256"
-// @Success		302	"redirect into the web console's terraform-authorize screen"
+// @Success		302	"redirect into the web console to prompt for approval"
 // @Failure		400	{string}	string	"invalid login request"
 // @Router			/oauth/terraform/authz [get]
 func terraformAuthzHandler(c *gin.Context) {
@@ -228,16 +228,16 @@ func terraformAuthorizeScreenURL(req terraformAuthzRequest) string {
 }
 
 // terraformAuthorizeBody is POST /oauth/terraform/authorize's JSON
-// request body — the same fields terraformAuthzHandler redirected the
-// web console here with, posted back once its visitor clicks
-// "Authorize".
+// request body — the same fields the original login request was
+// validated with, posted back once the user clicks "Authorize" in the
+// web console.
 type terraformAuthorizeBody struct {
 	RedirectURI         string `json:"redirect_uri"`
 	State               string `json:"state"`
 	ClientID            string `json:"client_id"`
 	CodeChallenge       string `json:"code_challenge"`
 	CodeChallengeMethod string `json:"code_challenge_method"`
-}
+} //@name TerraformAuthorizeRequest
 
 // terraformAuthorizeHandler serves POST /oauth/terraform/authorize — the
 // action web/src/routes/terraform-authorize.tsx calls once its visitor
@@ -251,9 +251,9 @@ type terraformAuthorizeBody struct {
 //
 // @Summary		Terraform CLI authorize
 // @Description	Mints a signed authorization code for the caller's session and returns
-// @Description	the CLI's loopback redirect_uri (with ?code=&state=) for the web
-// @Description	console to navigate to. Called by
-// @Description	web/src/routes/terraform-authorize.tsx, never the CLI directly.
+// @Description	the CLI's loopback redirect_uri (with ?code=&state=) for the web console
+// @Description	to navigate to once the user approves the request. Called by the web
+// @Description	console itself, never by the Terraform CLI directly.
 // @Tags			terraform
 // @Accept			json
 // @Produce		json

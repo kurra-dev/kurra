@@ -30,7 +30,7 @@ type reputationStatus struct {
 	Decision string   `json:"decision,omitempty"` // set when Status == "evaluated": "allow" | "block" | "quarantine"
 	Reasons  []string `json:"reasons,omitempty"`  // set when Status == "evaluated" and Decision != "allow"; redacted, see redactReputationReasons
 	Source   string   `json:"source,omitempty"`   // "automated_detector"; set when Status == "evaluated"
-}
+} //@name ReputationStatus
 
 // reputationForDetail is lookupArtifactHandler's Reputation field
 // builder. Unlike Governance, absence of a checker/license reports

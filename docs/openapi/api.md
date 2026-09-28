@@ -9,15 +9,15 @@
 kurra is a caching gateway for package registries. This reference covers two
 distinct HTTP surfaces served by the same binary:
 
-- **kurra's own control-plane API** under `/api/v1` — tenants, tokens, users,
+- **kurra's own control-plane API** under `/api/v1`: tenants, tokens, users,
   upstreams, credentials, buckets, organizations, governance and usage. This
   is the API you write against, and it follows the conventions below
   everywhere.
-- **the ecosystem pull-through routes** — npm, PyPI, NuGet, Go, Cargo, Maven,
+- **the ecosystem pull-through routes**: npm, PyPI, NuGet, Go, Cargo, Maven,
   APT, Helm and the OCI Distribution Spec. These exist so real `npm`, `pip`,
   `go`, `cargo`, `mvn`, `apt`, `helm` and `docker` clients work against kurra
   unmodified, so their paths, payloads and error shapes are dictated by each
-  upstream registry's own protocol — *not* by the conventions below. You
+  upstream registry's own protocol, not by the conventions below. You
   normally point a package manager at them rather than calling them by hand.
 
 # Authentication
@@ -29,7 +29,7 @@ differently.
 
 ## Bearer token
 
-`Authorization: Bearer <token>` — the control-plane API, npm, NuGet, Cargo, Go
+`Authorization: Bearer <token>`: the control-plane API, npm, NuGet, Cargo, Go
 and CI/CD tooling generally.
 
 Tokens are minted through the API itself: `POST
@@ -37,7 +37,7 @@ Tokens are minted through the API itself: `POST
 tenant-scoped machine token, or `POST /api/v1/me/tokens` for a personal token
 any authenticated principal can create for themselves. The very first token
 comes from the server: a fresh deployment prints a one-time admin token on
-startup. A token carries its tenant and role with it — there is no separate
+startup. A token carries its tenant and role with it. There is no separate
 tenant selector on the request.
 
 ## HTTP Basic
@@ -54,7 +54,7 @@ sign-in flow instead of a token. Because a browser attaches that cookie to
 cross-site requests automatically, every state-changing request (`POST`, `PUT`,
 `PATCH`, `DELETE`) made with a session cookie must also send the
 `X-Kurra-Session` header, or it is rejected with `403 forbidden`. Bearer-token
-callers never need that header. Sessions are a console mechanism — use a token
+callers never need that header. Sessions are a console mechanism; use a token
 for anything scripted.
 
 # Base URLs and versioning
@@ -64,7 +64,7 @@ host under the paths shown in this reference.
 
 The OCI Distribution Spec routes (`/v2/...`) are the exception: they are
 dispatched by `Host` header onto a per-tenant mirror or virtual-registry
-hostname, never on kurra's own host — `docker pull <tenant-mirror-host>/image`
+hostname, never on kurra's own host. `docker pull <tenant-mirror-host>/image`
 reaches them, `https://<kurra-host>/v2/...` does not.
 
 `/api/v1` is the version, and it only moves for a breaking change: removing or
@@ -77,7 +77,7 @@ or a new enum value is additive and happens under `v1`.
 These rules hold for every `/api/v1` endpoint. The ecosystem routes follow
 their own upstream protocol instead.
 
-- **Every JSON key is `snake_case`** — request bodies, response bodies and
+- **Every JSON key is `snake_case`**: request bodies, response bodies and
   query parameters, in both directions. Path parameters match
   (`{tenant_id}`, `{token_id}`, `{credential_id}`).
 - **A single resource is returned bare**, with no envelope:
@@ -85,7 +85,7 @@ their own upstream protocol instead.
 - **A collection is wrapped in `data`**: `{"data": [...]}`, never a bare JSON
   array. The envelope exists so pagination `meta` can be added later without
   reshaping existing list endpoints.
-- **`204 No Content` means no body at all** — the normal success response for
+- **`204 No Content` means no body at all**: the normal success response for
   `DELETE`, and for a `PUT` that has nothing to return.
 - **Timestamps are RFC 3339 UTC** in `created_at` / `updated_at`
   (`"2026-09-01T12:00:00Z"`).
@@ -118,7 +118,7 @@ Every non-2xx response from a `/api/v1` endpoint uses one envelope:
 }
 ```
 
-`code` is a small, stable vocabulary — the full list is below, and it's safe to
+`code` is a small, stable vocabulary: the full list is below, and it's safe to
 `switch` on. `message` is a human-readable sentence. `details` appears only on
 validation failures where naming the offending field matters, and is omitted
 entirely otherwise.
@@ -127,16 +127,16 @@ entirely otherwise.
 | ------ | --------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `400`  | `bad_request`                     | The body isn't valid JSON, or is structurally unusable. Reserved for requests the server can't parse.             |
 | `401`  | `unauthorized`                    | Missing, malformed, invalid or revoked credential.                                                               |
-| `403`  | `forbidden`                       | Authenticated but not permitted — wrong tenant or org, insufficient role, IP not allowlisted, missing CSRF header. |
+| `403`  | `forbidden`                       | Authenticated but not permitted: wrong tenant or org, insufficient role, IP not allowlisted, missing CSRF header. |
 | `403`  | `quota_exceeded`                  | A plan or license limit was reached (max tenants, max upstreams). Same status, distinct code, so "not yet, upgrade" is distinguishable from "never". |
-| `404`  | `not_found`                       | No such resource — or none *for this caller*. A resource in another tenant is a `404`, never a `403`, so existence can't be probed across tenants.  |
-| `409`  | `conflict`                        | Valid on its own but colliding with existing state — a hostname already claimed, a slug already taken.           |
-| `422`  | `validation_error`                | Parsed fine, failed business validation — bad enum value, missing required field, contradictory combination.      |
+| `404`  | `not_found`                       | No such resource, or none *for this caller*. A resource in another tenant is a `404`, never a `403`, so existence can't be probed across tenants.  |
+| `409`  | `conflict`                        | Valid on its own but colliding with existing state: a hostname already claimed, a slug already taken.           |
+| `422`  | `validation_error`                | Parsed fine, failed business validation: bad enum value, missing required field, contradictory combination.      |
 | `429`  | `rate_limited`                    | A per-tenant rate or concurrency limit was hit. See below.                                                        |
 | `500`  | `internal_error`                  | Unexpected server-side failure. `message` is always the fixed string `internal error`; the cause goes to kurra's logs, never to the client. |
 | `502`  | `bad_gateway`                     | kurra acted as a gateway and the upstream registry failed, timed out, or returned something unparseable.          |
 
-Ecosystem routes return their own protocol's error shape instead — for example
+Ecosystem routes return their own protocol's error shape instead, for example
 the OCI Distribution Spec's `{"errors":[{"code":...}]}` body. Matching the
 foreign spec exactly is the correct behavior there.
 
@@ -149,8 +149,8 @@ rate_limited` with `Retry-After` (whole seconds) plus `X-RateLimit-Limit` and
 # Pagination
 
 List endpoints today return the full (naturally small) collection in `data`.
-Any endpoint that grows unbounded takes cursor-based pagination —
-`?cursor=<opaque>&limit=<n>` — and returns `meta` alongside `data`:
+Any endpoint that grows unbounded takes cursor-based pagination
+(`?cursor=<opaque>&limit=<n>`) and returns `meta` alongside `data`:
 
 ```json
 { "data": [], "meta": { "next_cursor": "...", "has_more": true } }
@@ -165,7 +165,7 @@ use plain query parameters named after the field they act on (`?ecosystem=npm`,
 Operations tagged **enterprise** exist only in kurra's enterprise build and
 require a license entitling the relevant feature; on an OSS deployment they
 aren't mounted at all. They are documented here alongside everything else
-deliberately — one reference covers every deployment, so you never have to
+deliberately: one reference covers every deployment, so you never have to
 work out which doc set matches the binary you're running. Most also carry the
 `admin` tag, since they're part of the same `/api/v1` control plane and follow
 all of its conventions.

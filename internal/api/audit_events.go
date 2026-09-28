@@ -20,11 +20,11 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-// auditEventRow is one row of the tenant audit-trail list.
-// TenantID/OrganizationID carry omitempty since most rows are scoped to
-// exactly the tenant already named by the request path — they're only
-// interesting when a row happens to also be organization-scoped (see
-// audit.Event's own doc on why both can be empty).
+// auditEventRow is one row of the audit trail. tenant_id and
+// organization_id are omitted when a row is already scoped to the
+// tenant or organization named in the request path, and populated only
+// when relevant beyond that — for example, an organization-wide event
+// has no single associated tenant.
 type auditEventRow struct {
 	Actor          string    `json:"actor"`
 	Action         string    `json:"action"`
@@ -33,11 +33,12 @@ type auditEventRow struct {
 	TenantID       string    `json:"tenant_id,omitempty"`
 	OrganizationID string    `json:"organization_id,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
-}
+} //@name AuditEvent
 
 // @Summary		List this tenant's durable audit trail
-// @Description	Requires audit:read (granted to RoleAdmin/RoleSecurityManager/RoleAuditor only — see rbac.PermissionAuditRead's doc, decision 14's compliance-visibility carve-out). Newest first (created_at DESC).
-// @Tags			admin
+// @Description	Requires the audit:read permission, granted only to the `admin`, `security_manager`, and `auditor` roles. Newest first (created_at DESC).
+// @Tags			audit
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a previous page's meta.next_cursor"
@@ -134,13 +135,14 @@ func parseAuditListQuery(c *gin.Context) (audit.Filter, bool) {
 }
 
 // @Summary		List an organization's durable, organization-scoped audit trail
-// @Description	Requires OrgRoleOwner on org_id — a compliance-sensitive surface, same
-// @Description	restrictive posture as the tenant-scoped equivalent's audit:read gate.
-// @Description	Only events with no single tenant (organization rename/delete, org settings
-// @Description	updates) — never a tenant-scoped event just because that tenant belongs to
-// @Description	this organization; see GET .../tenants/{tenant_id}/audit-events for those.
-// @Description	Newest first (created_at DESC).
-// @Tags			admin
+// @Description	Requires the `owner` organization role on `org_id`, a compliance-sensitive
+// @Description	surface, with the same restrictive posture as the tenant-scoped equivalent's
+// @Description	audit:read requirement. Only returns events with no single tenant (organization
+// @Description	rename/delete, org settings updates), never a tenant-scoped event just because
+// @Description	that tenant belongs to this organization; see GET .../tenants/{tenant_id}/audit-events
+// @Description	for those. Newest first (created_at DESC).
+// @Tags			audit
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Param			cursor	query	string	false	"Opaque pagination cursor from a previous page's meta.next_cursor"
@@ -199,16 +201,16 @@ func listOrgAuditEventsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// orgActivityMeta is listOrgActivityHandler's own response envelope —
-// same shape as api.myActivityMeta (me_self_service.go): NextCursor/
-// HasMore plus AvailableActions, the known action set the org-wide
-// Activity feed's action filter can offer right now given whatever
-// tenant_id/from/to scope is active.
+// orgActivityMeta is the pagination and filtering metadata for the
+// organization activity feed: next_cursor and has_more for pagination,
+// plus available_actions — the set of action values currently present
+// given the active tenant_id/from/to scope, useful for populating an
+// action filter.
 type orgActivityMeta struct {
 	NextCursor       string   `json:"next_cursor,omitempty"`
 	HasMore          bool     `json:"has_more"`
 	AvailableActions []string `json:"available_actions"`
-}
+} //@name OrgActivityMeta
 
 // resolveOrgActivityScope turns the org-wide Activity feed's optional
 // ?tenant_id= filter into the (tenantIDs, includeOrgLevel) pair
@@ -258,15 +260,16 @@ func resolveOrgActivityScope(c *gin.Context, deps Deps, orgID string) (tenantIDs
 }
 
 // @Summary		List an organization's aggregate activity feed
-// @Description	Requires OrgRoleOwner on org_id (same posture as GET .../audit-events).
-// @Description	Every tenant-scoped event across every live tenant of the organization,
-// @Description	plus the organization's own organization-scoped events — the "everything
-// @Description	relevant to this organization" view GET .../audit-events deliberately
-// @Description	doesn't provide (see that route's own doc). Optionally narrowed to one
-// @Description	tenant (tenant_id) or one identity (actor), in which case organization-
-// @Description	scoped events are excluded when tenant_id is set (they belong to no
-// @Description	single tenant). Newest first.
-// @Tags			admin
+// @Description	Requires the `owner` organization role on `org_id` (same requirement as
+// @Description	GET .../audit-events). Returns every tenant-scoped event across every live
+// @Description	tenant of the organization, plus the organization's own organization-scoped
+// @Description	events: the "everything relevant to this organization" view that
+// @Description	GET .../audit-events deliberately doesn't provide. Optionally narrowed to one
+// @Description	tenant (`tenant_id`) or one identity (actor), in which case organization-scoped
+// @Description	events are excluded when `tenant_id` is set (they belong to no single tenant).
+// @Description	Newest first.
+// @Tags			organizations
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id		path	string	true	"Organization ID"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a previous page's meta.next_cursor"
@@ -277,8 +280,8 @@ func resolveOrgActivityScope(c *gin.Context, deps Deps, orgID string) (tenantIDs
 // @Param			from		query	string	false	"RFC3339 lower bound (inclusive) on created_at"
 // @Param			to			query	string	false	"RFC3339 upper bound (inclusive) on created_at"
 // @Success		200	{object}	object{data=[]auditEventRow,meta=orgActivityMeta}
-// @Failure		400	{object}	APIError	"bad_request: invalid cursor, a malformed from/to, or an unknown tenant_id"
-// @Failure		403	{object}	APIError	"forbidden: organization mismatch, insufficient organization role, or tenant_id belongs to another organization"
+// @Failure		400	{object}	APIError	"bad_request: invalid cursor, a malformed from/to, or an unknown `tenant_id`"
+// @Failure		403	{object}	APIError	"forbidden: organization mismatch, insufficient organization role, or `tenant_id` belongs to another organization"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/activity [get]
 func listOrgActivityHandler(deps Deps) gin.HandlerFunc {

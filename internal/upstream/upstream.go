@@ -34,9 +34,9 @@ type Upstream struct {
 	Name         string    `json:"name"`
 	Hostname     string    `json:"hostname"`      // the full hostname clients connect to; unique
 	UpstreamHost string    `json:"upstream_host"` // the real registry, e.g. "registry-1.docker.io"
-	Ecosystem    string    `json:"ecosystem"`     // "docker" or "helm": registry.Adapter name / usage label
+	Ecosystem    string    `json:"ecosystem"`     // "docker" or "helm"
 	CreatedAt    time.Time `json:"created_at"`
-}
+} //@name UpstreamMirror
 
 // ListFilter narrows ListUpstreams's results. Limit <= 0 means the
 // default page size (internal/pagination.DefaultLimit).

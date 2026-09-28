@@ -16,9 +16,9 @@ package api
 // subset (a pull-through cache plus `helm push`, not a full registry).
 
 // @Summary		OCI distribution API version check
-// @Description	Served on any tenant-configured docker/helm mirror hostname, or any
-// @Description	tenant-hosted virtual Helm-OCI registry hostname (Host-header
-// @Description	dispatched; see NewHostRouter), never on kurra's own host.
+// @Description	Served on any docker/helm mirror hostname configured for your tenant, or
+// @Description	any tenant-hosted virtual Helm-OCI registry hostname, never on kurra's
+// @Description	own primary host.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Success		200	"API version 2 supported"
@@ -28,9 +28,9 @@ package api
 func ociDocProbe() {}
 
 // @Summary		Pull a manifest or image index
-// @Description	Served on any tenant-configured docker/helm mirror hostname, or any
-// @Description	tenant-hosted virtual Helm-OCI registry hostname (Host-header
-// @Description	dispatched; see NewHostRouter), never on kurra's own host.
+// @Description	Served on any docker/helm mirror hostname configured for your tenant, or
+// @Description	any tenant-hosted virtual Helm-OCI registry hostname, never on kurra's
+// @Description	own primary host.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name		path	string	true	"Repository name (may contain slashes)"
@@ -43,11 +43,10 @@ func ociDocProbe() {}
 func ociDocManifestGet() {}
 
 // @Summary		Push a manifest or image index
-// @Description	Served on any tenant-configured docker/helm mirror hostname, or any
-// @Description	tenant-hosted virtual Helm-OCI registry hostname (Host-header
-// @Description	dispatched; see NewHostRouter), never on kurra's own host. Only
-// @Description	the tenant-hosted virtual case actually accepts a push; a mirror
-// @Description	upstream is pull-through only.
+// @Description	Served on any docker/helm mirror hostname configured for your tenant, or
+// @Description	any tenant-hosted virtual Helm-OCI registry hostname, never on kurra's
+// @Description	own primary host. Only a tenant-hosted virtual registry actually accepts
+// @Description	a push; a mirror is pull-through only.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name		path	string	true	"Repository name (may contain slashes)"
@@ -60,10 +59,10 @@ func ociDocManifestGet() {}
 func ociDocManifestPut() {}
 
 // @Summary		Pull a blob
-// @Description	Served on any tenant-configured docker/helm mirror hostname, or any
-// @Description	tenant-hosted virtual Helm-OCI registry hostname (Host-header
-// @Description	dispatched; see NewHostRouter), never on kurra's own host. May
-// @Description	307-redirect to a presigned storage URL instead of streaming.
+// @Description	Served on any docker/helm mirror hostname configured for your tenant, or
+// @Description	any tenant-hosted virtual Helm-OCI registry hostname, never on kurra's
+// @Description	own primary host. May 307-redirect to a presigned storage URL instead
+// @Description	of streaming the blob directly.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name	path	string	true	"Repository name (may contain slashes)"
@@ -77,9 +76,8 @@ func ociDocManifestPut() {}
 func ociDocBlobGet() {}
 
 // @Summary		Start a blob upload
-// @Description	Served on any tenant-hosted virtual Helm-OCI registry hostname
-// @Description	(Host-header dispatched; see NewHostRouter), never on kurra's own
-// @Description	host. Mirror upstreams don't accept pushes.
+// @Description	Served on any tenant-hosted virtual Helm-OCI registry hostname, never
+// @Description	on kurra's own primary host. Mirror upstreams don't accept pushes.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name	path	string	true	"Repository name (may contain slashes)"
@@ -90,9 +88,8 @@ func ociDocBlobGet() {}
 func ociDocUploadInit() {}
 
 // @Summary		Complete a blob upload
-// @Description	Served on any tenant-hosted virtual Helm-OCI registry hostname
-// @Description	(Host-header dispatched; see NewHostRouter), never on kurra's own
-// @Description	host. Mirror upstreams don't accept pushes.
+// @Description	Served on any tenant-hosted virtual Helm-OCI registry hostname, never
+// @Description	on kurra's own primary host. Mirror upstreams don't accept pushes.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name	path	string	true	"Repository name (may contain slashes)"
@@ -105,9 +102,9 @@ func ociDocUploadInit() {}
 func ociDocUploadFinalize() {}
 
 // @Summary		List tags
-// @Description	Served on any tenant-configured docker/helm mirror hostname, or any
-// @Description	tenant-hosted virtual Helm-OCI registry hostname (Host-header
-// @Description	dispatched; see NewHostRouter), never on kurra's own host.
+// @Description	Served on any docker/helm mirror hostname configured for your tenant, or
+// @Description	any tenant-hosted virtual Helm-OCI registry hostname, never on kurra's
+// @Description	own primary host.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name	path	string	true	"Repository name (may contain slashes)"

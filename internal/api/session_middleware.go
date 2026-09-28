@@ -16,6 +16,7 @@ import (
 // @Description	Revokes the caller's browser session and clears its cookie. Idempotent:
 // @Description	an absent or already-invalid session is a no-op success, not an error.
 // @Tags			auth
+// @Produce		json
 // @Success		204	"logged out"
 // @Failure		403	{string}	string	"missing X-Kurra-Session header"
 // @Router			/oauth/logout [post]

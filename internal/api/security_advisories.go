@@ -29,34 +29,32 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// securityAdvisoryRow is one row of the Security advisories list.
-// Ecosystem is carried explicitly (not hardcoded to "npm") even though
-// npm is the only ecosystem with any data today — same forward-
-// compatible shape AttestationStatus already used before Terraform's
-// later addition.
+// securityAdvisoryRow is one row of the security advisories list.
+// ecosystem is included explicitly, even though npm is the only
+// ecosystem with any advisory data today, so the shape stays consistent
+// as more ecosystems are added.
 type securityAdvisoryRow struct {
 	Ecosystem     string `json:"ecosystem"`
 	Name          string `json:"name"`
 	Version       string `json:"version"`
 	WorstSeverity string `json:"worst_severity"`
 	AdvisoryCount int    `json:"advisory_count"`
-	// CheckedAt is a plain time.Time, not a pointer: always set
-	// (ListForTenant only ever returns rows that were actually checked),
-	// unlike vulnerabilityStatus.CheckedAt's optional pointer.
+	// CheckedAt is always present: every row returned here has actually
+	// been checked for advisories.
 	CheckedAt time.Time `json:"checked_at"`
-	// Decision is nil when the caller's organization isn't licensed for
-	// advisory_quarantine (or Deps.Blocklist itself isn't configured):
-	// "not evaluated," distinct from an explicit "allow," never a
-	// silent allow. Set from the same Deps.Blocklist.Check verdict
-	// artifactDetail.Governance already reflects for this exact
-	// (ecosystem, name, version), so a manual override still wins here
-	// too. See listSecurityAdvisoriesHandler.
+	// Decision is omitted when the caller's organization isn't licensed
+	// for advisory quarantine, meaning "not evaluated," distinct from
+	// an explicit "allow," and never a silent allow. When present, it
+	// reflects the same governance decision returned in an artifact's
+	// detail view for this exact (ecosystem, name, version), so a manual
+	// override is honored here too.
 	Decision *string `json:"decision,omitempty"`
-}
+} //@name SecurityAdvisory
 
 // @Summary		List this tenant's cached packages with known advisories
-// @Description	Requires RoleSecurityManager (or RoleAdmin) on tenant_id: same governance:read permission GET .../security/advisory-quarantine already uses (same "why is this artifact flagged" admin persona). Every (ecosystem, name, version) this tenant currently has cached that also has 1+ advisory on file: raw advisory data, ungated by license. decision is only populated for an organization licensed for advisory_quarantine.
-// @Tags			admin
+// @Description	Requires the `security_manager` or `admin` role on `tenant_id`, the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.
+// @Tags			security
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id		path	string	true	"Tenant ID"
 // @Param			ecosystem		query	string	false	"Filter by ecosystem (today, only \"npm\" has any data)"

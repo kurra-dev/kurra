@@ -76,7 +76,7 @@ var ErrOrgScopedPermission = errors.New("rbac: permission is organization-scoped
 type PermissionInfo struct {
 	Key         string `json:"key"`
 	Description string `json:"description"`
-}
+} //@name Permission
 
 // Role is a named bundle of permissions — a system role (TenantID nil,
 // seeded by migration, immutable, available regardless of license) or a

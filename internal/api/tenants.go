@@ -17,8 +17,9 @@ import (
 // settings.
 //
 // @Summary		Get a tenant
-// @Description	Requires RoleReadOnly.
-// @Tags			admin
+// @Description	Requires the `read_only` role.
+// @Tags			tenants
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		200	{object}	tenancy.Tenant
@@ -47,14 +48,15 @@ func getTenantHandler(deps Deps) gin.HandlerFunc {
 
 type updateTenantRequest struct {
 	Name string `json:"name"`
-}
+} //@name UpdateTenantRequest
 
 // updateTenantHandler renames tenant_id. Slug is immutable — not
 // settable through this endpoint.
 //
 // @Summary		Rename a tenant
-// @Description	Requires RoleAdmin.
-// @Tags			admin
+// @Description	Requires the `admin` role.
+// @Tags			tenants
+// @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string					true	"Tenant ID"
 // @Param			body		body	updateTenantRequest	true	"New name"
@@ -113,15 +115,16 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 // to a different org_id 404s, never 403.
 //
 // @Summary		Rename a tenant within an organization
-// @Description	Requires RoleAdmin on org_id.
-// @Tags			admin
+// @Description	Requires the `admin` role on `org_id`.
+// @Tags			tenants
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id		path	string					true	"Organization ID"
 // @Param			tenant_id	path	string					true	"Tenant ID"
 // @Param			body		body	updateTenantRequest	true	"New name"
 // @Success		200	{object}	tenancy.Tenant
 // @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		404	{object}	APIError	"not_found: tenant_id not found, or belongs to a different organization"
+// @Failure		404	{object}	APIError	"not_found: `tenant_id` not found, or belongs to a different organization"
 // @Failure		422	{object}	APIError	"validation_error: name is required"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id} [put]
@@ -187,9 +190,10 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 // same tier as listOrgTenantsHandler.
 //
 // @Summary		List an organization's members
-// @Description	Requires RoleReadOnly on org_id. One entry per distinct email across every
+// @Description	Requires the `read_only` role on `org_id`. One entry per distinct email across every
 // @Description	tenant in the organization, each carrying the tenants/roles they already hold.
-// @Tags			admin
+// @Tags			organizations
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		200	{object}	object{data=[]tenancy.OrgMember}
@@ -214,7 +218,7 @@ func listOrgMembersHandler(deps Deps) gin.HandlerFunc {
 type grantOrgTenantMemberRequest struct {
 	Email string `json:"email"`
 	Role  string `json:"role"`
-}
+} //@name GrantTenantAccessRequest
 
 // grantOrgTenantMemberHandler gives an existing org member (identified
 // by email — the same key GetUserByEmail/ListSwitchableTenants already
@@ -234,17 +238,18 @@ type grantOrgTenantMemberRequest struct {
 // itself already takes.
 //
 // @Summary		Grant an org member access to a tenant
-// @Description	Requires RoleAdmin on org_id. Creates the tenant_id-scoped User row for
-// @Description	email if none exists yet (a User row is always tenant-scoped: see
-// @Description	tenancy.Store's doc), then upserts their membership at role.
-// @Tags			admin
+// @Description	Requires the `admin` role on `org_id`. Creates an account for email within the
+// @Description	organization if one doesn't already exist, then grants them role access to
+// @Description	`tenant_id`, or updates their existing access, if they already have some.
+// @Tags			tenants
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id		path	string							true	"Organization ID"
 // @Param			tenant_id	path	string							true	"Tenant ID"
 // @Param			body		body	grantOrgTenantMemberRequest	true	"Email + role"
 // @Success		200	{object}	tenancy.Membership
 // @Failure		400	{object}	APIError	"bad_request: malformed body"
-// @Failure		404	{object}	APIError	"not_found: tenant_id not found, or belongs to a different organization"
+// @Failure		404	{object}	APIError	"not_found: `tenant_id` not found, or belongs to a different organization"
 // @Failure		422	{object}	APIError	"validation_error: missing email, or bad role"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id}/members [post]
@@ -326,13 +331,14 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 // internal/session/postgres's deleted_at-filtered tenant joins.
 //
 // @Summary		Delete a tenant
-// @Description	Requires RoleAdmin on org_id.
-// @Tags			admin
+// @Description	Requires the `admin` role on `org_id`.
+// @Tags			tenants
+// @Produce		json
 // @Security		BearerAuth
 // @Param			org_id		path	string	true	"Organization ID"
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		204	"no body"
-// @Failure		404	{object}	APIError	"not_found: tenant_id not found, or belongs to a different organization"
+// @Failure		404	{object}	APIError	"not_found: `tenant_id` not found, or belongs to a different organization"
 // @Failure		500	{object}	APIError	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id} [delete]
 func deleteOrgTenantHandler(deps Deps) gin.HandlerFunc {

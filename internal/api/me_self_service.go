@@ -26,12 +26,11 @@ import (
 // RequireAdminPermission for that reason, same posture as meHandler/
 // listPermissionsHandler/listMyOrganizationsHandler above them.
 
-// createMyTokenRequest deliberately has no role field — see
-// createMyTokenHandler's doc for why a personal token always inherits
-// the caller's own role rather than offering a picker.
+// createMyTokenRequest has no role field: a personal token always
+// inherits the caller's own current role, so there's no picker here.
 type createMyTokenRequest struct {
 	Name string `json:"name"`
-}
+} //@name CreateMyTokenRequest
 
 // createMyTokenHandler mints a personal API token for the calling
 // principal — always attributed to them (never req.UserID, which
@@ -46,10 +45,12 @@ type createMyTokenRequest struct {
 //
 // @Summary		Create a personal API token
 // @Description	Available to any authenticated principal, any role: always attributed
-// @Description	to the caller and scoped to their own current role, matching the
-// @Description	real CreateToken signature. See createTokenHandler for the tenant-wide,
-// @Description	admin-only equivalent.
-// @Tags			admin
+// @Description	to the caller and scoped to their own current role; there is no way to
+// @Description	request a different role for this token. See POST
+// @Description	/api/v1/tenants/{tenant_id}/tokens for the tenant-wide, admin-only
+// @Description	equivalent, which can mint a token at any role.
+// @Tags			me
+// @Produce		json
 // @Security		BearerAuth
 // @Param			body	body	createMyTokenRequest	true	"Token name"
 // @Success		201	{object}	auth.Token
@@ -118,15 +119,14 @@ func reachableTenantsForIdentity(ctx context.Context, deps Deps, principal auth.
 	return page.Records, nil
 }
 
-// myTokenResponse is auth.Token with the tenant name it belongs to
-// attached server-side — so the web console can always render a real
-// name for every row (including a token minted under a sibling tenant
-// of the caller's own organization) without a client-side join, and
-// without ever falling back to a raw tenant_id.
+// myTokenResponse is a token's details plus the display name of the
+// tenant it belongs to (including a sibling tenant in the caller's own
+// organization), so callers never need to resolve a tenant ID to a name
+// themselves.
 type myTokenResponse struct {
 	auth.Token
 	TenantName string `json:"tenant_name"`
-}
+} //@name MyToken
 
 // listMyTokensHandler lists the caller's own personal tokens across
 // every tenant of their organization where their identity has an
@@ -144,10 +144,11 @@ type myTokenResponse struct {
 // @Summary		List my personal API tokens
 // @Description	Available to any authenticated principal, any role: never any other
 // @Description	user's tokens, regardless of what the caller's role would otherwise let
-// @Description	them see via GET /tenants/{tenant_id}/tokens. Aggregates across every
-// @Description	tenant of the caller's own organization where their identity has an
+// @Description	them see via GET /api/v1/tenants/{tenant_id}/tokens. Aggregates across
+// @Description	every tenant of the caller's own organization where they have an
 // @Description	account, not just their current tenant.
-// @Tags			admin
+// @Tags			me
+// @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	object{data=[]myTokenResponse}
 // @Failure		500	{object}	APIError	"internal_error"
@@ -196,9 +197,10 @@ func listMyTokensHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Revoke one of my personal API tokens
 // @Description	Available to any authenticated principal, any role: 404s for a
-// @Description	token_id that isn't one of the caller's own, in any tenant of their
+// @Description	`token_id` that isn't one of the caller's own, in any tenant of their
 // @Description	own organization.
-// @Tags			admin
+// @Tags			me
+// @Produce		json
 // @Security		BearerAuth
 // @Param			token_id	path	string	true	"Token ID"
 // @Success		204	"no body"
@@ -253,9 +255,9 @@ func revokeMyTokenHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// meSessionResponse is session.Session trimmed to what the Account
-// screen shows — never the session hash/id in a form anyone could
-// replay, just enough to tell sessions apart and mark the caller's own.
+// meSessionResponse is a session's metadata — enough to tell sessions
+// apart and identify the caller's own, but never in a form that could
+// be replayed to authenticate as that session.
 type meSessionResponse struct {
 	ID         string    `json:"id"`
 	UserAgent  string    `json:"user_agent"`
@@ -263,7 +265,7 @@ type meSessionResponse struct {
 	CreatedAt  time.Time `json:"created_at"`
 	LastSeenAt time.Time `json:"last_seen_at"`
 	IsCurrent  bool      `json:"is_current"`
-}
+} //@name MySession
 
 // listMySessionsHandler lists every live session belonging to the
 // calling principal — the web console's "Active sessions" card.
@@ -273,7 +275,8 @@ type meSessionResponse struct {
 //
 // @Summary		List my active sessions
 // @Description	Available to any authenticated principal, any role.
-// @Tags			admin
+// @Tags			me
+// @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	object{data=[]meSessionResponse}
 // @Failure		500	{object}	APIError	"internal_error"
@@ -311,7 +314,8 @@ func listMySessionsHandler(deps Deps) gin.HandlerFunc {
 // @Summary		Log out one of my other sessions
 // @Description	Available to any authenticated principal, any role. 403s for the
 // @Description	caller's own current session. Use the ordinary sign-out flow for that.
-// @Tags			admin
+// @Tags			me
+// @Produce		json
 // @Security		BearerAuth
 // @Param			session_id	path	string	true	"Session ID"
 // @Success		204	"no body"
@@ -373,7 +377,8 @@ func revokeMySessionHandler(deps Deps) gin.HandlerFunc {
 // @Summary		Log out my other sessions
 // @Description	Available to any authenticated principal, any role. Never ends the
 // @Description	session making this very request.
-// @Tags			admin
+// @Tags			me
+// @Produce		json
 // @Security		BearerAuth
 // @Success		204	"no body"
 // @Failure		500	{object}	APIError	"internal_error"
@@ -398,31 +403,28 @@ func revokeMyOtherSessionsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// myActivityRow is one row of the caller's own personal activity feed
-// — the self-service counterpart to audit_events.go's auditEventRow,
-// scoped to the caller's own actor identity instead of gated by
-// audit:read. Actor itself is omitted: every row is already known to
-// be the caller's own. TenantName is resolved server-side, same as
-// myTokenResponse above, so the web console never needs a client-side
-// tenant_id -> name join.
+// myActivityRow is one entry in the caller's own recent activity, not
+// gated by any permission — the actor is omitted, since every row is
+// already known to be the caller's own, and the tenant name is included
+// directly so callers never need to resolve a tenant ID to a name
+// themselves.
 type myActivityRow struct {
 	Action     string    `json:"action"`
 	Artifact   string    `json:"artifact,omitempty"`
 	Detail     string    `json:"detail,omitempty"`
 	TenantName string    `json:"tenant_name,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
-}
+} //@name MyActivityEvent
 
-// myActivityMeta is listMyActivityHandler's own response envelope —
-// paginationMeta's NextCursor/HasMore (this endpoint's cursor is
-// activityCursor's opaque encoding, not that shared type's own format,
-// but the JSON shape is identical) plus AvailableActions, the known
-// set the Activity tab's action filter can offer right now.
+// myActivityMeta carries this endpoint's pagination and filtering
+// metadata. The cursor is opaque — treat it as a token to pass back
+// as-is, not a value to parse. available_actions lists every action
+// value currently usable with the action filter.
 type myActivityMeta struct {
 	NextCursor       string   `json:"next_cursor,omitempty"`
 	HasMore          bool     `json:"has_more"`
 	AvailableActions []string `json:"available_actions"`
-}
+} //@name MyActivityMeta
 
 // listMyActivityHandler lists the caller's own recent audit-trail
 // activity — the Account screen's Activity tab, open to every role
@@ -448,14 +450,15 @@ type myActivityMeta struct {
 //
 // @Summary		List my own recent activity
 // @Description	Available to any authenticated principal, any role: never anyone
-// @Description	else's activity, regardless of the caller's own audit:read grant.
-// @Description	Aggregates across every tenant of the caller's own organization
-// @Description	where their identity has an account. Newest first.
-// @Tags			admin
+// @Description	else's activity, regardless of whether the caller separately holds the
+// @Description	`audit:read` permission. Aggregates across every tenant of the caller's
+// @Description	own organization where they have an account. Newest first.
+// @Tags			me
+// @Produce		json
 // @Security		BearerAuth
 // @Param			limit	query	int		false	"Page size (default 50, max 200)"
 // @Param			cursor	query	string	false	"Opaque pagination cursor from a previous page's meta.next_cursor"
-// @Param			action	query	string	false	"Exact action value to filter to — see meta.available_actions for the known set"
+// @Param			action	query	string	false	"Exact action value to filter to, see meta.available_actions for the known set"
 // @Param			from	query	string	false	"RFC3339 lower bound (inclusive) on created_at"
 // @Param			to		query	string	false	"RFC3339 upper bound (inclusive) on created_at"
 // @Success		200	{object}	object{data=[]myActivityRow,meta=myActivityMeta}
