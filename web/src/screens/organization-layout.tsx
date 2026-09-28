@@ -20,6 +20,7 @@ export function OrganizationLayout() {
         tabs={[
           { to: "/organization/settings", label: "Settings" },
           { to: "/organization/tenants", label: "Tenants" },
+          { to: "/organization/activity", label: "Activity" },
           { to: "/organization/usage", label: "Usage & entitlements" },
         ]}
       />

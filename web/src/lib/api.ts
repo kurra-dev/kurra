@@ -31,6 +31,10 @@ import type {
   Invite,
   ListArtifactsMeta,
   Me,
+  MyActivityEvent,
+  MyActivityMeta,
+  OrgActivityEvent,
+  OrgActivityMeta,
   MySession,
   MyToken,
   NetworkAllowlistEntry,
@@ -864,6 +868,58 @@ export const api = {
         `/api/v1/organizations/${orgID}/entitlements`,
       ),
 
+    // The org-wide Activity feed: every tenant-scoped event across every
+    // tenant of the organization, plus its own organization-scoped
+    // events — see internal/api's listOrgActivityHandler doc for why
+    // this differs from audit-events above (org-level-only). tenant_id/
+    // actor narrow to one tenant/identity — the feed's own filters.
+    activity: (
+      orgID: string,
+      params: {
+        cursor?: string;
+        limit?: number;
+        tenant_id?: string;
+        actor?: string;
+        action?: string;
+        from?: string;
+        to?: string;
+      },
+    ) => {
+      const q = new URLSearchParams();
+      for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== "") q.set(key, String(value));
+      }
+      const qs = q.toString();
+      return request<{ data: OrgActivityEvent[]; meta: OrgActivityMeta }>(
+        "GET",
+        `/api/v1/organizations/${orgID}/activity${qs ? `?${qs}` : ""}`,
+      );
+    },
+    // Builds the org-wide Activity feed's CSV/NDJSON export URL —
+    // enterprise/auditexport's bulk-download counterpart to activity()
+    // above, gated by entitlement.FeatureAuditExport. Returns a URL
+    // string rather than making the request itself: the response is a
+    // file, not JSON, so the caller fetches it directly (credentials:
+    // "include", same as request()'s own cookie-session auth) and
+    // handles the download/error UI itself.
+    activityExportURL: (
+      orgID: string,
+      params: {
+        format: "csv" | "ndjson";
+        tenant_id?: string;
+        actor?: string;
+        action?: string;
+        from?: string;
+        to?: string;
+      },
+    ) => {
+      const q = new URLSearchParams();
+      for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== "") q.set(key, String(value));
+      }
+      return `/api/v1/organizations/${orgID}/activity/export?${q.toString()}`;
+    },
+
     // enterprise/netallowlist — an organization's private-network
     // SSRF-bypass allowlist. See NetworkAllowlistEntry's doc.
     networkAllowlist: (orgID: string) =>
@@ -993,6 +1049,30 @@ export const api = {
       request<void>("DELETE", `/api/v1/me/sessions/${sessionID}`),
     revokeOtherSessions: () =>
       request<void>("DELETE", "/api/v1/me/sessions"),
+
+    // The Account screen's Activity tab (internal/api's
+    // listMyActivityHandler) — aggregated across every tenant of my
+    // organization via a real k-way-merged cursor, newest first. Same
+    // "returned as-is, not unwrapped" reasoning as artifacts above:
+    // callers need meta.has_more/next_cursor/available_actions
+    // alongside data.
+    activity: (params: {
+      cursor?: string;
+      limit?: number;
+      action?: string;
+      from?: string;
+      to?: string;
+    }) => {
+      const q = new URLSearchParams();
+      for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== "") q.set(key, String(value));
+      }
+      const qs = q.toString();
+      return request<{ data: MyActivityEvent[]; meta: MyActivityMeta }>(
+        "GET",
+        `/api/v1/me/activity${qs ? `?${qs}` : ""}`,
+      );
+    },
 
     // Mints a fresh onboarding token carrying the caller's own user_id —
     // the org/tenant switcher's "+ Create organization" action. The

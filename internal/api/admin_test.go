@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/aptupstream"
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
@@ -838,6 +839,75 @@ func TestPutOrgSettingsHandler_RejectsUnsafeNpmUpstreamURL(t *testing.T) {
 	}
 }
 
+func TestOrgAndTenantSettingsHandlers_RecordAudit(t *testing.T) {
+	t.Run("org settings", func(t *testing.T) {
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Org: &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}, Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/organizations/org1/settings", adminJSONBody(settingsRequest{Settings: map[string]any{"fetch_mode": "direct"}}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: "admin-1"})
+
+		putOrgSettingsHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 {
+			t.Fatalf("got %d audit events, want 1: %+v", len(auditStore.events), auditStore.events)
+		}
+		if got := auditStore.events[0]; got.Actor != "admin-1" || got.Action != audit.ActionOrganizationSettingsUpdate || got.OrganizationID != "org1" {
+			t.Fatalf("event = %+v, want actor=admin-1 action=%s organization_id=org1", got, audit.ActionOrganizationSettingsUpdate)
+		}
+	})
+
+	t.Run("tenant settings", func(t *testing.T) {
+		auditLogger, auditStore := newRecordingAudit()
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
+		deps := Deps{Tenancy: tenancyStore, Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/settings", adminJSONBody(settingsRequest{Settings: map[string]any{"fetch_mode": "direct"}}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1"})
+
+		putTenantSettingsHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionTenantSettingsUpdate {
+			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionTenantSettingsUpdate)
+		}
+	})
+}
+
+func TestCreateOrgTenantHandler_RecordAudit(t *testing.T) {
+	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}
+	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{}}
+	auditLogger, auditStore := newRecordingAudit()
+	deps := Deps{Org: orgStore, Tenancy: tenancyStore, Audit: auditLogger}
+
+	c, rec := newCreateOrgTenantRequest("org1")
+	c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+	createOrgTenantHandler(deps)(c)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if len(auditStore.events) != 1 {
+		t.Fatalf("got %d audit events, want 1: %+v", len(auditStore.events), auditStore.events)
+	}
+	if got := auditStore.events[0]; got.Actor != "admin-1" || got.Action != audit.ActionTenantCreate || got.TenantID != "new-tenant" || got.OrganizationID != "org1" {
+		t.Fatalf("event = %+v, want actor=admin-1 action=%s tenant_id=new-tenant organization_id=org1", got, audit.ActionTenantCreate)
+	}
+}
+
 // fakeAdminTokenStore captures the createdBy argument CreateToken was
 // called with, so tests can assert createTokenHandler resolved
 // attribution correctly.
@@ -1445,6 +1515,153 @@ func TestRemoveTenantUserHandler(t *testing.T) {
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+// TestTenantUserHandlers_RecordAudit confirms create/role-update/remove
+// all write an audit.Event, previously missing entirely for all three.
+func TestTenantUserHandlers_RecordAudit(t *testing.T) {
+	t.Run("create", func(t *testing.T) {
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore(), Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/users", adminJSONBody(map[string]string{"email": "person@example.com"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+
+		createTenantUserHandler(deps)(c)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 {
+			t.Fatalf("got %d audit events, want 1: %+v", len(auditStore.events), auditStore.events)
+		}
+		if got := auditStore.events[0]; got.Actor != "admin-1" || got.Action != audit.ActionTenantUserCreate || got.TenantID != "t1" {
+			t.Fatalf("event = %+v, want actor=admin-1 action=%s tenant_id=t1", got, audit.ActionTenantUserCreate)
+		}
+	})
+
+	t.Run("role update", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{
+			users:       map[string]tenancy.User{"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"}},
+			memberships: map[string]bool{"u1|t1": true},
+		}
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/users/u1/role", adminJSONBody(map[string]string{"role": "admin"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+
+		putTenantUserRoleHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionTenantUserRoleUpdate {
+			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionTenantUserRoleUpdate)
+		}
+	})
+
+	t.Run("role update records nothing on an invalid role", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
+		}}
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/users/u1/role", adminJSONBody(map[string]string{"role": "superuser"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+
+		putTenantUserRoleHandler(deps)(c)
+
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 0 {
+			t.Fatalf("got %d audit events on a failed role update, want 0", len(auditStore.events))
+		}
+	})
+
+	t.Run("remove", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{
+			users:       map[string]tenancy.User{"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"}},
+			memberships: map[string]bool{"u1|t1": true},
+		}
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/u1", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+
+		removeTenantUserHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionTenantUserRemove {
+			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionTenantUserRemove)
+		}
+	})
+}
+
+func TestTokenHandlers_RecordAudit(t *testing.T) {
+	t.Run("create", func(t *testing.T) {
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tokens: &fakeAdminTokenStore{}, Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore(), Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "ci-pipeline", "role": "member"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+
+		createTokenHandler(deps)(c)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 {
+			t.Fatalf("got %d audit events, want 1: %+v", len(auditStore.events), auditStore.events)
+		}
+		if got := auditStore.events[0]; got.Actor != "admin-1" || got.Action != audit.ActionTokenCreate || got.TenantID != "t1" {
+			t.Fatalf("event = %+v, want actor=admin-1 action=%s tenant_id=t1", got, audit.ActionTokenCreate)
+		}
+	})
+
+	t.Run("revoke", func(t *testing.T) {
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tokens: &fakeAdminTokenStore{}, Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/tokens/tok1", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "token_id", Value: "tok1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+
+		revokeTokenHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionTokenRevoke {
+			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionTokenRevoke)
 		}
 	})
 }

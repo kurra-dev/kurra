@@ -94,12 +94,10 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			if err := deps.Audit.Record(ctx, audit.Event{
-				Actor:    PrincipalFrom(c).UserID,
-				Action:   "tenant.update",
-				Detail:   fmt.Sprintf("renamed to %q", req.Name),
-				TenantID: tenantID,
-			}); err != nil {
+			event := newAuditEvent(c, audit.ActionTenantUpdate)
+			event.Detail = fmt.Sprintf("renamed to %q", req.Name)
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}
@@ -169,12 +167,10 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			if err := deps.Audit.Record(ctx, audit.Event{
-				Actor:    PrincipalFrom(c).UserID,
-				Action:   "tenant.update",
-				Detail:   fmt.Sprintf("renamed to %q", req.Name),
-				TenantID: tenantID,
-			}); err != nil {
+			event := newAuditEvent(c, audit.ActionTenantUpdate)
+			event.Detail = fmt.Sprintf("renamed to %q", req.Name)
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}
@@ -309,12 +305,10 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			if err := deps.Audit.Record(ctx, audit.Event{
-				Actor:    PrincipalFrom(c).UserID,
-				Action:   "tenant.member.grant",
-				Detail:   fmt.Sprintf("granted %s role %q on tenant %q", req.Email, role, tenantID),
-				TenantID: tenantID,
-			}); err != nil {
+			event := newAuditEvent(c, audit.ActionTenantMemberGrant)
+			event.Detail = fmt.Sprintf("granted %s role %q on tenant %q", req.Email, role, tenantID)
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}
@@ -371,12 +365,10 @@ func deleteOrgTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			if err := deps.Audit.Record(ctx, audit.Event{
-				Actor:    PrincipalFrom(c).UserID,
-				Action:   "tenant.delete",
-				Detail:   "tenant_id=" + tenantID,
-				TenantID: tenantID,
-			}); err != nil {
+			event := newAuditEvent(c, audit.ActionTenantDelete)
+			event.Detail = "tenant_id=" + tenantID
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}

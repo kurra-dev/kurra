@@ -2,10 +2,13 @@ package api
 
 import (
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -71,6 +74,15 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "create invite")
 			return
 		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionTenantInviteCreate)
+			event.Detail = fmt.Sprintf("github_login=%s role=%s", req.GitHubLogin, role)
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
+		}
 		c.JSON(http.StatusCreated, invite)
 	}
 }
@@ -126,7 +138,8 @@ func revokeInviteHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		inviteID := c.Param("invite_id")
-		err := deps.Tenancy.RevokeInvite(c.Request.Context(), tenantID, inviteID)
+		ctx := c.Request.Context()
+		err := deps.Tenancy.RevokeInvite(ctx, tenantID, inviteID)
 		if errors.Is(err, tenancy.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "invite not found")
 			return
@@ -134,6 +147,15 @@ func revokeInviteHandler(deps Deps) gin.HandlerFunc {
 		if err != nil {
 			WriteInternalError(c, err, "revoke invite")
 			return
+		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionTenantInviteRevoke)
+			event.Detail = "invite_id=" + inviteID
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}

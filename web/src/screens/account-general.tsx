@@ -14,7 +14,6 @@ import {
 import { APIError } from "@/lib/api";
 import { describeUserAgent } from "@/lib/user-agent";
 import type { Token } from "@/lib/types";
-import { PageHeader } from "@/components/page-header";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { LocalDateTime } from "@/components/local-time";
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
@@ -24,7 +23,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import {
   Table,
   TableHeader,
@@ -43,47 +41,16 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 
-// Matches Account.dc.html — reached only from the avatar (app-shell.tsx),
-// never the sidebar: it's the caller's own identity/tokens/sessions,
-// available at every role with no permission gate at all (see
-// internal/api/me_self_service.go's doc — deliberately un-tenant-scoped
-// in the URL and not admin-gated, since every authenticated principal
-// needs to manage their own credentials regardless of what else they
-// can do).
-export function Account() {
-  const { me } = useAuth();
-  const initials = (me.name || me.login || me.tenant.name)
-    .slice(0, 2)
-    .toUpperCase();
-
+// AccountGeneral is /account/general — the "General" tab of
+// AccountLayout (account-layout.tsx): tokens and sessions. Split out
+// of what used to be a single Account screen with a client-side tab
+// toggle, once that toggle became a real route (see AccountLayout's
+// doc) — /account/activity (account-activity.tsx) is its sibling.
+export function AccountGeneral() {
   return (
-    <div>
-      <PageHeader
-        title="Your Account"
-        subtitle="Manage your access tokens and authenticated sessions below."
-      />
-      <Card className="mb-6">
-        <div className="flex items-center gap-4">
-          <Avatar className="h-12 w-12 text-base">
-            {me.avatar_url && <AvatarImage src={me.avatar_url} alt="" />}
-            <AvatarFallback>{initials}</AvatarFallback>
-          </Avatar>
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              {me.name || me.login || "You"}
-              <Badge variant="outline">{me.role}</Badge>
-            </div>
-            <div className="text-xs text-text-muted">
-              id: {me.user_id}
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      <div className="space-y-6">
-        <MyTokensCard />
-        <MySessionsCard />
-      </div>
+    <div className="space-y-6">
+      <MyTokensCard />
+      <MySessionsCard />
     </div>
   );
 }

@@ -482,7 +482,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {me.name || me.login || "Account"}
                   </DropdownMenuLabel>
                   <DropdownMenuItem asChild>
-                    <Link to="/account">
+                    <Link to="/account/general">
                       <Settings aria-hidden="true" />
                       Profile settings
                     </Link>

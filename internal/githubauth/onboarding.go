@@ -142,7 +142,7 @@ func (h *Handler) CompleteOnboarding(ctx context.Context, t OnboardingToken, org
 	if h.Audit != nil {
 		if err := h.Audit.Record(ctx, audit.Event{
 			Actor:    user.ID,
-			Action:   "organization.self_signup",
+			Action:   audit.ActionOrganizationSelfSignup,
 			Detail:   detail,
 			TenantID: tenant.ID,
 		}); err != nil {

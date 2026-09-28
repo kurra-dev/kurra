@@ -1,8 +1,8 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { screen, within, waitFor, fireEvent } from "@testing-library/react";
 
-import { Account } from "@/screens/account";
-import { renderWithProviders, mockMe } from "@/test/render";
+import { AccountGeneral } from "@/screens/account-general";
+import { renderWithProviders } from "@/test/render";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
@@ -82,31 +82,17 @@ function stubFetch() {
   );
 }
 
-describe("Account", () => {
+describe("AccountGeneral", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     toast.success.mockClear();
     toast.error.mockClear();
   });
 
-  it("renders the caller's own profile card", async () => {
-    stubFetch();
-
-    renderWithProviders(<Account />, {
-      me: { ...mockMe, name: "Priya Patel", role: "member" },
-    });
-
-    expect(screen.getByText("Priya Patel")).toBeInTheDocument();
-    expect(screen.getByText("member")).toBeInTheDocument();
-    expect(
-      screen.getByText(`${mockMe.organization.name} / ${mockMe.tenant.name}`),
-    ).toBeInTheDocument();
-  });
-
   it("lists personal tokens and revokes one", async () => {
     stubFetch();
 
-    renderWithProviders(<Account />);
+    renderWithProviders(<AccountGeneral />);
 
     await waitFor(() => {
       expect(screen.getByText("My laptop")).toBeInTheDocument();
@@ -124,7 +110,7 @@ describe("Account", () => {
   it("creates a personal token with no role picker and reveals the secret once", async () => {
     stubFetch();
 
-    renderWithProviders(<Account />);
+    renderWithProviders(<AccountGeneral />);
     await waitFor(() => {
       expect(screen.getByText("My laptop")).toBeInTheDocument();
     });
@@ -153,7 +139,7 @@ describe("Account", () => {
   it("renders active sessions, tags the current one, and logs out another", async () => {
     stubFetch();
 
-    renderWithProviders(<Account />);
+    renderWithProviders(<AccountGeneral />);
 
     await waitFor(() => {
       expect(screen.getByText("Chrome on macOS")).toBeInTheDocument();
@@ -171,7 +157,7 @@ describe("Account", () => {
   it("shows each session's signed-in date and IP address, not just device/last-active", async () => {
     stubFetch();
 
-    renderWithProviders(<Account />);
+    renderWithProviders(<AccountGeneral />);
 
     await waitFor(() => {
       expect(screen.getByText("Chrome on macOS")).toBeInTheDocument();
@@ -187,7 +173,7 @@ describe("Account", () => {
   it("logs out other sessions in bulk", async () => {
     stubFetch();
 
-    renderWithProviders(<Account />);
+    renderWithProviders(<AccountGeneral />);
     await waitFor(() => {
       expect(screen.getByText("Chrome on macOS")).toBeInTheDocument();
     });

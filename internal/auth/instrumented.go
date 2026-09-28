@@ -9,6 +9,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -23,13 +24,20 @@ import (
 // internal/observability.Providers.TracerProvider, a genuine no-op when
 // tracing is disabled, so every call here is unconditional and free in
 // that case.
-func NewInstrumentedTokenStore(next TokenStore, tp trace.TracerProvider) TokenStore {
-	return &instrumentedTokenStore{next: next, tracer: tp.Tracer("kurra/auth")}
+//
+// auditLogger, when non-nil, additionally records an ActionAuthFailure
+// event on every ErrInvalidToken outcome — see VerifyToken's own doc for
+// why this chokepoint, not each with*Auth middleware individually, is
+// where that lives. Pass nil to keep today's span-only behavior (e.g. in
+// a test that doesn't care about auditing).
+func NewInstrumentedTokenStore(next TokenStore, tp trace.TracerProvider, auditLogger *audit.Logger) TokenStore {
+	return &instrumentedTokenStore{next: next, tracer: tp.Tracer("kurra/auth"), audit: auditLogger}
 }
 
 type instrumentedTokenStore struct {
 	next   TokenStore
 	tracer trace.Tracer
+	audit  *audit.Logger
 }
 
 var _ TokenStore = (*instrumentedTokenStore)(nil)
@@ -56,6 +64,17 @@ func (s *instrumentedTokenStore) CreateToken(ctx context.Context, tenantID, name
 // follows, not a failure worth polluting an error-rate view over. The
 // outcome (valid/invalid) is always an attribute either way, so it's
 // still fully visible per-trace and aggregable.
+//
+// An ErrInvalidToken outcome also records an ActionAuthFailure audit
+// event when auditLogger is configured (PCI-DSS 10.2.4) — this is the
+// single chokepoint every bearer-token-authenticated request across
+// every ecosystem (npm, the admin API, ...) flows through, so it's where
+// an invalid/expired/revoked token gets logged once rather than at each
+// with*Auth middleware individually. Actor/TenantID are unknown at this
+// point (that's exactly why the attempt is worth logging) and left
+// empty; Metadata carries no request-origin context here since this
+// layer only receives a bare context.Context, not the *gin.Context a
+// client IP/route would come from — never the presented token itself.
 func (s *instrumentedTokenStore) VerifyToken(ctx context.Context, plaintext string) (Principal, error) {
 	ctx, span := s.tracer.Start(ctx, "auth.verify_token")
 	defer span.End()
@@ -64,6 +83,9 @@ func (s *instrumentedTokenStore) VerifyToken(ctx context.Context, plaintext stri
 	switch {
 	case errors.Is(err, ErrInvalidToken):
 		span.SetAttributes(attribute.String("auth.outcome", "invalid"))
+		if s.audit != nil {
+			_ = s.audit.Record(ctx, audit.Event{Action: audit.ActionAuthFailure, Detail: "invalid or revoked token"})
+		}
 	case err != nil:
 		span.SetAttributes(attribute.String("auth.outcome", "error"))
 		span.RecordError(err)

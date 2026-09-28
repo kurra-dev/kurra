@@ -87,6 +87,15 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 		usernameOK := subtle.ConstantTimeCompare([]byte(req.Username), []byte(Username)) == 1
 		passwordOK := subtle.ConstantTimeCompare([]byte(req.Password), []byte(Password)) == 1
 		if !usernameOK || !passwordOK {
+			if h.Audit != nil {
+				event := audit.Event{
+					Action: audit.ActionAuthFailure, Detail: "invalid dev login credentials",
+					Metadata: map[string]any{"ip": c.ClientIP(), "user_agent": c.Request.UserAgent()},
+				}
+				if err := h.Audit.Record(ctx, event); err != nil {
+					slog.WarnContext(ctx, "audit record failed", "err", err)
+				}
+			}
 			api.WriteError(c, http.StatusUnauthorized, api.CodeUnauthorized, "invalid username or password")
 			return
 		}
@@ -109,7 +118,11 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 		c.SetCookie(session.CookieName, plaintext, maxAge, "/", "", true, true)
 
 		if h.Audit != nil {
-			if err := h.Audit.Record(ctx, audit.Event{Actor: h.Config.UserID, Action: "session.create", Detail: "dev login", TenantID: h.Config.TenantID}); err != nil {
+			event := audit.Event{
+				Actor: h.Config.UserID, Action: audit.ActionSessionCreate, Detail: "dev login", TenantID: h.Config.TenantID,
+				Metadata: map[string]any{"ip": c.ClientIP(), "user_agent": c.Request.UserAgent()},
+			}
+			if err := h.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}

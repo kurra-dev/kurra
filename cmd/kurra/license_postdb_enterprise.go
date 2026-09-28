@@ -48,7 +48,7 @@ func verifyLicensePostDB(ctx context.Context, database *bun.DB, checker entitlem
 		// license verification, before any request/tenant context
 		// exists.
 		if err := auditLogger.Record(ctx, audit.Event{
-			Actor: "system", Action: "license.state.reject",
+			Actor: "system", Action: audit.ActionLicenseStateReject,
 			Detail: "startup refused: " + err.Error(),
 		}); err != nil {
 			slog.WarnContext(ctx, "audit record failed", "err", err)
@@ -57,7 +57,7 @@ func verifyLicensePostDB(ctx context.Context, database *bun.DB, checker entitlem
 	}
 	// No TenantID/OrganizationID: same reasoning as the reject case above.
 	if err := auditLogger.Record(ctx, audit.Event{
-		Actor: "system", Action: "license.state.verify",
+		Actor: "system", Action: audit.ActionLicenseStateVerify,
 		Detail: "license_id=" + lc.LicenseID(),
 	}); err != nil {
 		slog.WarnContext(ctx, "audit record failed", "err", err)

@@ -357,6 +357,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		cookieState, err := c.Cookie(oauthStateCookie)
 		if err != nil || cookieState == "" || cookieState != c.Query("state") {
 			span.SetStatus(codes.Error, "invalid or missing oauth state")
+			h.recordAuthFailure(ctx, c, "invalid or missing oauth state")
 			c.String(http.StatusBadRequest, "invalid or missing oauth state")
 			return
 		}
@@ -383,6 +384,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
+			h.recordAuthFailure(ctx, c, "github oauth code exchange failed")
 			c.String(http.StatusBadRequest, "code exchange failed: %v", err)
 			return
 		}
@@ -891,11 +893,35 @@ func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile
 		if profile.Login != "" {
 			detail = "github login: " + profile.Login
 		}
-		if err := h.Audit.Record(ctx, audit.Event{Actor: userID, Action: "session.create", Detail: detail, TenantID: tenantID}); err != nil {
+		event := audit.Event{
+			Actor: userID, Action: audit.ActionSessionCreate, Detail: detail, TenantID: tenantID,
+			Metadata: map[string]any{"ip": c.ClientIP(), "user_agent": c.Request.UserAgent()},
+		}
+		if err := h.Audit.Record(ctx, event); err != nil {
 			slog.WarnContext(ctx, "audit record failed", "err", err)
 		}
 	}
 	return nil
+}
+
+// recordAuthFailure logs a rejected GitHub OAuth callback (bad/missing
+// state, a code exchange GitHub itself refused) — PCI-DSS 10.2.4's
+// "invalid logical access attempts". No identity is known yet at either
+// call site (that's exactly why the attempt is worth logging), so Actor/
+// TenantID stay empty; never logs the state/code value itself, only the
+// reason and request-origin context.
+func (h *Handler) recordAuthFailure(ctx context.Context, c *gin.Context, reason string) {
+	if h.Audit == nil {
+		return
+	}
+	event := audit.Event{
+		Action:   audit.ActionAuthFailure,
+		Detail:   reason,
+		Metadata: map[string]any{"ip": c.ClientIP(), "user_agent": c.Request.UserAgent()},
+	}
+	if err := h.Audit.Record(ctx, event); err != nil {
+		slog.WarnContext(ctx, "audit record failed", "err", err)
+	}
 }
 
 func randomToken() string {

@@ -3,7 +3,9 @@ package postgres_test
 import (
 	"context"
 	"os"
+	"reflect"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,11 +41,16 @@ func TestStoreRecord(t *testing.T) {
 
 	tenantID := uniqueID("tenant")
 	orgID := uniqueID("org")
+	// A unique action, not the bare "license.verify" constant, so this
+	// test's own count assertion below stays exactly 1 across repeated
+	// runs against a persistent (not per-test-reset) dev database — same
+	// reasoning as tenantID/orgID already being unique per run.
+	systemAction := uniqueID("license.verify")
 
 	events := []audit.Event{
 		{TenantID: tenantID, Actor: "user-1", Action: "tenant.update", Artifact: "", Detail: "renamed"},
 		{OrganizationID: orgID, Actor: "user-2", Action: "organization.delete"},
-		{Actor: "system", Action: "license.verify", Detail: "license_id=abc"},
+		{Actor: "system", Action: systemAction, Detail: "license_id=abc"},
 	}
 	for _, e := range events {
 		if err := store.Record(ctx, e); err != nil {
@@ -73,7 +80,7 @@ func TestStoreRecord(t *testing.T) {
 
 	var systemCount int
 	if err := database.NewSelect().Table("audit_events").
-		Where("tenant_id = ?", "").Where("organization_id = ?", "").Where("action = ?", "license.verify").
+		Where("tenant_id = ?", "").Where("organization_id = ?", "").Where("action = ?", systemAction).
 		ColumnExpr("count(*)").Scan(ctx, &systemCount); err != nil {
 		t.Fatalf("count system-level row: %v", err)
 	}
@@ -82,8 +89,70 @@ func TestStoreRecord(t *testing.T) {
 	}
 }
 
+// TestStoreRecord_MetadataRoundTrip confirms Event.Metadata survives a
+// real Record -> ListForTenant round trip through the jsonb column added
+// alongside this test — the foundation every later structured-context
+// addition (actor IP/user-agent today, more later) depends on actually
+// working, not just compiling.
+func TestStoreRecord_MetadataRoundTrip(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := auditpg.New(database)
+	tenantID := uniqueID("tenant")
+
+	want := audit.Event{
+		TenantID: tenantID,
+		Actor:    "user-1",
+		Action:   "token.create",
+		Metadata: map[string]any{"ip": "203.0.113.7", "user_agent": "kurra-test-agent/1.0"},
+	}
+	if err := store.Record(ctx, want); err != nil {
+		t.Fatalf("Record: %v", err)
+	}
+
+	page, err := store.ListForTenant(ctx, tenantID, audit.Filter{})
+	if err != nil {
+		t.Fatalf("ListForTenant: %v", err)
+	}
+	if len(page.Rows) != 1 {
+		t.Fatalf("got %d rows, want 1: %+v", len(page.Rows), page.Rows)
+	}
+	got := page.Rows[0].Metadata
+	if got["ip"] != "203.0.113.7" || got["user_agent"] != "kurra-test-agent/1.0" {
+		t.Fatalf("Metadata round-tripped as %+v, want %+v", got, want.Metadata)
+	}
+
+	// An event with no metadata at all (the vast majority of call sites
+	// that predate this column, and every enterprise/ call site) round-
+	// trips too — nil in, empty-or-nil map out, never an error.
+	noMeta := audit.Event{TenantID: tenantID, Actor: "user-1", Action: "tenant.update"}
+	if err := store.Record(ctx, noMeta); err != nil {
+		t.Fatalf("Record (no metadata): %v", err)
+	}
+}
+
+// uniqueIDCounter guards uniqueID against colliding when called more
+// than once for the same prefix within a single clock tick — observed
+// in practice for back-to-back calls with no intervening syscall (e.g.
+// TestStore_ListForOrgTenants setting up several tenant/org IDs in a
+// row), where time.Now().UnixNano() alone isn't guaranteed to advance.
+var uniqueIDCounter atomic.Int64
+
 func uniqueID(prefix string) string {
-	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatInt(uniqueIDCounter.Add(1), 36)
 }
 
 // TestStore_ListForTenant_MultiPageWalk inserts 7 events for one tenant
@@ -205,5 +274,431 @@ func TestStore_ListForTenant_MultiPageWalk(t *testing.T) {
 	}
 	if len(emptyPage.Rows) != 0 || emptyPage.HasMore || emptyPage.NextCursor != "" {
 		t.Fatalf("empty-tenant page = %+v, want zero rows, HasMore=false, NextCursor=\"\"", emptyPage)
+	}
+}
+
+// TestStore_ListForTenant_ActorFilter proves Filter.Actor narrows
+// ListForTenant's results to one identity's own events within the
+// tenant — the self-service Activity feed's whole security boundary
+// (see the api package's listMyActivityHandler) rests on this actually
+// filtering at the query level, not just being accepted and ignored.
+func TestStore_ListForTenant_ActorFilter(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := auditpg.New(database)
+	tenantID := uniqueID("tenant")
+
+	for _, e := range []audit.Event{
+		{TenantID: tenantID, Actor: "user-1", Action: "walk.seq", Detail: "a"},
+		{TenantID: tenantID, Actor: "user-1", Action: "walk.seq", Detail: "b"},
+		{TenantID: tenantID, Actor: "user-2", Action: "walk.seq", Detail: "c"},
+	} {
+		if err := store.Record(ctx, e); err != nil {
+			t.Fatalf("Record(%+v): %v", e, err)
+		}
+	}
+
+	page, err := store.ListForTenant(ctx, tenantID, audit.Filter{Actor: "user-1"})
+	if err != nil {
+		t.Fatalf("ListForTenant: %v", err)
+	}
+	if len(page.Rows) != 2 {
+		t.Fatalf("got %d rows, want exactly the 2 belonging to user-1: %+v", len(page.Rows), page.Rows)
+	}
+	for _, row := range page.Rows {
+		if row.Actor != "user-1" {
+			t.Fatalf("row leaked from another actor: %+v", row)
+		}
+	}
+}
+
+// TestStore_ListForOrganization proves the org-scoped read path returns
+// only organization-scoped events (no single tenant) for orgID — never a
+// tenant-scoped event just because that tenant belongs to the same
+// organization, and never another organization's rows.
+func TestStore_ListForOrganization(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := auditpg.New(database)
+	orgID := uniqueID("org")
+	otherOrgID := uniqueID("org")
+	tenantID := uniqueID("tenant")
+
+	for _, e := range []audit.Event{
+		{OrganizationID: orgID, Actor: "owner-1", Action: "organization.update", Detail: "org-scoped, belongs to orgID"},
+		{OrganizationID: orgID, TenantID: tenantID, Actor: "admin-1", Action: "tenant.update", Detail: "tenant-scoped, must NOT appear"},
+		{OrganizationID: otherOrgID, Actor: "owner-2", Action: "organization.update", Detail: "a different organization entirely"},
+	} {
+		if err := store.Record(ctx, e); err != nil {
+			t.Fatalf("Record(%+v): %v", e, err)
+		}
+	}
+
+	page, err := store.ListForOrganization(ctx, orgID, audit.Filter{})
+	if err != nil {
+		t.Fatalf("ListForOrganization: %v", err)
+	}
+	if len(page.Rows) != 1 {
+		t.Fatalf("got %d rows, want exactly 1: %+v", len(page.Rows), page.Rows)
+	}
+	got := page.Rows[0]
+	if got.OrganizationID != orgID || got.TenantID != "" || got.Actor != "owner-1" {
+		t.Fatalf("unexpected row: %+v", got)
+	}
+}
+
+// TestStore_ListForTenant_ActionAndDateFilter proves Filter.Action and
+// Filter.From/To narrow ListForTenant's results — the Activity tab's
+// action-type and date-range filters (internal/api's
+// listMyActivityHandler) rest on these actually filtering at the query
+// level.
+func TestStore_ListForTenant_ActionAndDateFilter(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := auditpg.New(database)
+	tenantID := uniqueID("tenant")
+
+	for _, e := range []audit.Event{
+		{TenantID: tenantID, Actor: "user-1", Action: "walk.a", Detail: "first"},
+		{TenantID: tenantID, Actor: "user-1", Action: "walk.b", Detail: "second"},
+	} {
+		if err := store.Record(ctx, e); err != nil {
+			t.Fatalf("Record(%+v): %v", e, err)
+		}
+	}
+	// A real margin, not a razor-thin one: created_at is assigned by the
+	// DB server's own clock, not this process's, and the two can differ
+	// by a couple of milliseconds even on localhost — a tight `mid :=
+	// time.Now()` right against the boundary row is exactly what that
+	// skew flips.
+	time.Sleep(50 * time.Millisecond)
+	mid := time.Now()
+	time.Sleep(50 * time.Millisecond)
+	if err := store.Record(ctx, audit.Event{TenantID: tenantID, Actor: "user-1", Action: "walk.a", Detail: "third"}); err != nil {
+		t.Fatalf("Record: %v", err)
+	}
+
+	t.Run("Action narrows to one action value", func(t *testing.T) {
+		page, err := store.ListForTenant(ctx, tenantID, audit.Filter{Action: "walk.a"})
+		if err != nil {
+			t.Fatalf("ListForTenant: %v", err)
+		}
+		if len(page.Rows) != 2 {
+			t.Fatalf("got %d rows, want exactly the 2 walk.a rows: %+v", len(page.Rows), page.Rows)
+		}
+		for _, row := range page.Rows {
+			if row.Action != "walk.a" {
+				t.Fatalf("row leaked from another action: %+v", row)
+			}
+		}
+	})
+
+	t.Run("From/To bound created_at", func(t *testing.T) {
+		page, err := store.ListForTenant(ctx, tenantID, audit.Filter{From: mid})
+		if err != nil {
+			t.Fatalf("ListForTenant: %v", err)
+		}
+		if len(page.Rows) != 1 || page.Rows[0].Detail != "third" {
+			t.Fatalf("got %+v, want exactly the 1 row created after `mid`", page.Rows)
+		}
+
+		page, err = store.ListForTenant(ctx, tenantID, audit.Filter{To: mid})
+		if err != nil {
+			t.Fatalf("ListForTenant: %v", err)
+		}
+		if len(page.Rows) != 2 {
+			t.Fatalf("got %d rows, want exactly the 2 rows created before `mid`: %+v", len(page.Rows), page.Rows)
+		}
+	})
+}
+
+// TestStore_ListDistinctActions proves it returns each distinct action
+// exactly once, sorted, scoped to the tenant and to Filter.Actor/From/To
+// but NOT narrowed by Filter.Action itself (a caller who already picked
+// one action must still see every other action they could switch to).
+func TestStore_ListDistinctActions(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := auditpg.New(database)
+	tenantID := uniqueID("tenant")
+	otherTenantID := uniqueID("other-tenant")
+
+	for _, e := range []audit.Event{
+		{TenantID: tenantID, Actor: "user-1", Action: "walk.b"},
+		{TenantID: tenantID, Actor: "user-1", Action: "walk.a"},
+		{TenantID: tenantID, Actor: "user-1", Action: "walk.a"}, // duplicate action, must collapse
+		{TenantID: tenantID, Actor: "user-2", Action: "walk.c"}, // different actor
+		{TenantID: otherTenantID, Actor: "user-1", Action: "walk.decoy"},
+	} {
+		if err := store.Record(ctx, e); err != nil {
+			t.Fatalf("Record(%+v): %v", e, err)
+		}
+	}
+
+	actions, err := store.ListDistinctActions(ctx, tenantID, audit.Filter{Actor: "user-1"})
+	if err != nil {
+		t.Fatalf("ListDistinctActions: %v", err)
+	}
+	if want := []string{"walk.a", "walk.b"}; !reflect.DeepEqual(actions, want) {
+		t.Fatalf("actions = %v, want %v (sorted, deduped, own-actor/own-tenant only)", actions, want)
+	}
+
+	t.Run("Filter.Action itself is ignored, not applied", func(t *testing.T) {
+		actions, err := store.ListDistinctActions(ctx, tenantID, audit.Filter{Actor: "user-1", Action: "walk.a"})
+		if err != nil {
+			t.Fatalf("ListDistinctActions: %v", err)
+		}
+		if want := []string{"walk.a", "walk.b"}; !reflect.DeepEqual(actions, want) {
+			t.Fatalf("actions = %v, want %v — Filter.Action must not narrow this result", actions, want)
+		}
+	})
+}
+
+// TestStore_ListForOrgTenants proves the org-wide Activity feed's
+// aggregate: every tenant-scoped row across tenantIDs, org-level rows
+// included only when includeOrgLevel, a foreign tenant/org never
+// leaking in, and a single-tenant filter (includeOrgLevel=false)
+// excluding org-level rows the way the "narrowed to one tenant"
+// semantics require (see resolveOrgActivityScope's doc).
+func TestStore_ListForOrgTenants(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := auditpg.New(database)
+	orgID := uniqueID("org")
+	otherOrgID := uniqueID("org")
+	tenantA := uniqueID("tenant")
+	tenantB := uniqueID("tenant")
+	otherOrgTenant := uniqueID("tenant")
+
+	for _, e := range []audit.Event{
+		{OrganizationID: orgID, TenantID: tenantA, Actor: "user-1", Action: "tenant.update", Detail: "tenant A, must appear"},
+		{OrganizationID: orgID, TenantID: tenantB, Actor: "user-2", Action: "tenant.update", Detail: "tenant B, must appear"},
+		{OrganizationID: orgID, Actor: "owner-1", Action: "organization.update", Detail: "org-level, orgID"},
+		{OrganizationID: otherOrgID, TenantID: otherOrgTenant, Actor: "user-3", Action: "tenant.update", Detail: "a different organization entirely, must NOT appear"},
+	} {
+		if err := store.Record(ctx, e); err != nil {
+			t.Fatalf("Record(%+v): %v", e, err)
+		}
+	}
+
+	t.Run("every tenant plus org-level, when includeOrgLevel", func(t *testing.T) {
+		page, err := store.ListForOrgTenants(ctx, orgID, []string{tenantA, tenantB}, true, audit.Filter{})
+		if err != nil {
+			t.Fatalf("ListForOrgTenants: %v", err)
+		}
+		if len(page.Rows) != 3 {
+			t.Fatalf("got %d rows, want exactly 3 (2 tenant-scoped + 1 org-level): %+v", len(page.Rows), page.Rows)
+		}
+		for _, row := range page.Rows {
+			if row.OrganizationID == otherOrgID || row.TenantID == otherOrgTenant {
+				t.Fatalf("row leaked from another organization: %+v", row)
+			}
+		}
+	})
+
+	t.Run("org-level excluded when includeOrgLevel is false", func(t *testing.T) {
+		page, err := store.ListForOrgTenants(ctx, orgID, []string{tenantA, tenantB}, false, audit.Filter{})
+		if err != nil {
+			t.Fatalf("ListForOrgTenants: %v", err)
+		}
+		if len(page.Rows) != 2 {
+			t.Fatalf("got %d rows, want exactly the 2 tenant-scoped rows: %+v", len(page.Rows), page.Rows)
+		}
+		for _, row := range page.Rows {
+			if row.TenantID == "" {
+				t.Fatalf("org-level row leaked in despite includeOrgLevel=false: %+v", row)
+			}
+		}
+	})
+
+	t.Run("narrowed to one tenant excludes the other tenant and org-level rows", func(t *testing.T) {
+		page, err := store.ListForOrgTenants(ctx, orgID, []string{tenantA}, false, audit.Filter{})
+		if err != nil {
+			t.Fatalf("ListForOrgTenants: %v", err)
+		}
+		if len(page.Rows) != 1 || page.Rows[0].TenantID != tenantA {
+			t.Fatalf("got %+v, want exactly tenant A's own row", page.Rows)
+		}
+	})
+
+	t.Run("Actor filter narrows across the aggregate", func(t *testing.T) {
+		page, err := store.ListForOrgTenants(ctx, orgID, []string{tenantA, tenantB}, true, audit.Filter{Actor: "user-2"})
+		if err != nil {
+			t.Fatalf("ListForOrgTenants: %v", err)
+		}
+		if len(page.Rows) != 1 || page.Rows[0].Actor != "user-2" {
+			t.Fatalf("got %+v, want exactly user-2's own row", page.Rows)
+		}
+	})
+}
+
+// TestStore_ListForOrgTenants_MultiPageWalk proves the aggregate's
+// keyset cursor walks a real multi-page result with no row skipped or
+// duplicated — same proof shape as TestStore_ListForTenant_MultiPageWalk,
+// but across two tenants merged by one ordered scan rather than one
+// tenant alone.
+func TestStore_ListForOrgTenants_MultiPageWalk(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := auditpg.New(database)
+	orgID := uniqueID("org")
+	tenantA := uniqueID("tenant")
+	tenantB := uniqueID("tenant")
+
+	const total = 25
+	for i := 0; i < total; i++ {
+		tenantID := tenantA
+		if i%2 == 0 {
+			tenantID = tenantB
+		}
+		e := audit.Event{OrganizationID: orgID, TenantID: tenantID, Actor: "user-1", Action: "walk", Detail: strconv.Itoa(i)}
+		if err := store.Record(ctx, e); err != nil {
+			t.Fatalf("Record(%d): %v", i, err)
+		}
+	}
+
+	seen := map[string]bool{}
+	cursor := ""
+	for {
+		page, err := store.ListForOrgTenants(ctx, orgID, []string{tenantA, tenantB}, false, audit.Filter{Cursor: cursor, Limit: 7})
+		if err != nil {
+			t.Fatalf("ListForOrgTenants: %v", err)
+		}
+		for _, row := range page.Rows {
+			if seen[row.ID] {
+				t.Fatalf("row %s (%s) seen twice across pages — cursor walk skipped or duplicated", row.ID, row.Detail)
+			}
+			seen[row.ID] = true
+		}
+		if !page.HasMore {
+			break
+		}
+		cursor = page.NextCursor
+	}
+	if len(seen) != total {
+		t.Fatalf("walked %d distinct rows, want exactly %d", len(seen), total)
+	}
+}
+
+// TestStore_ListDistinctActionsForOrgTenants mirrors
+// TestStore_ListDistinctActions for the org-wide aggregate — dedup/sort
+// across every tenant in tenantIDs, plus org-level rows when
+// includeOrgLevel, still ignoring Filter.Action itself.
+func TestStore_ListDistinctActionsForOrgTenants(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := auditpg.New(database)
+	orgID := uniqueID("org")
+	tenantA := uniqueID("tenant")
+	tenantB := uniqueID("tenant")
+
+	for _, e := range []audit.Event{
+		{OrganizationID: orgID, TenantID: tenantA, Actor: "user-1", Action: "org-tenants.a"},
+		{OrganizationID: orgID, TenantID: tenantB, Actor: "user-1", Action: "org-tenants.b"},
+		{OrganizationID: orgID, Actor: "owner-1", Action: "org-tenants.org-level"},
+	} {
+		if err := store.Record(ctx, e); err != nil {
+			t.Fatalf("Record(%+v): %v", e, err)
+		}
+	}
+
+	actions, err := store.ListDistinctActionsForOrgTenants(ctx, orgID, []string{tenantA, tenantB}, true, audit.Filter{Action: "org-tenants.a"})
+	if err != nil {
+		t.Fatalf("ListDistinctActionsForOrgTenants: %v", err)
+	}
+	want := []string{"org-tenants.a", "org-tenants.b", "org-tenants.org-level"}
+	if !reflect.DeepEqual(actions, want) {
+		t.Fatalf("actions = %v, want %v (Filter.Action must be ignored, org-level included)", actions, want)
 	}
 }

@@ -247,12 +247,14 @@ func createTenantSessionHandler(deps Deps) gin.HandlerFunc {
 		c.SetCookie(session.CookieName, plaintext, int(time.Until(sess.ExpiresAt).Seconds()), "/", "", true, true)
 
 		if deps.Audit != nil {
-			if err := deps.Audit.Record(ctx, audit.Event{
-				Actor:    targetUserID,
-				Action:   "session.switch_tenant",
-				Detail:   fmt.Sprintf("from tenant %s to %s", current.TenantID, targetTenantID),
-				TenantID: targetTenantID,
-			}); err != nil {
+			event := newAuditEvent(c, audit.ActionSessionSwitchTenant)
+			// targetUserID, not the principal's own — the cross-org branch
+			// above resolves a different tenancy.User row entirely (same
+			// person, different org's directory entry).
+			event.Actor = targetUserID
+			event.Detail = fmt.Sprintf("from tenant %s to %s", current.TenantID, targetTenantID)
+			event.TenantID = targetTenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}

@@ -890,6 +890,11 @@ func NewRouter(deps Deps) http.Handler {
 	// "+ Create organization" from the org/tenant switcher — see
 	// createMyOrganizationOnboardingTokenHandler's doc.
 	admin.POST("/me/organizations/onboarding-token", createMyOrganizationOnboardingTokenHandler(deps))
+	// The caller's own recent activity — see listMyActivityHandler's
+	// doc. Same "no RequireAdminPermission" posture as /me/tokens
+	// above: every role gets to see their own activity, regardless of
+	// whether they separately hold audit:read.
+	admin.GET("/me/activity", listMyActivityHandler(deps))
 
 	// Each RequireAdminPermission below uses the permission string 1.4's
 	// audited catalog assigns this route (see
@@ -993,6 +998,9 @@ func NewRouter(deps Deps) http.Handler {
 	// PermissionAuditRead's doc), unlike the OSS-tier/ungated advisories
 	// route above.
 	tenants.GET("/audit-events", RequireAdminPermission(rbac.PermissionAuditRead), listAuditEventsHandler(deps))
+	// CSV/NDJSON evidence download is an enterprise-only capability
+	// (entitlement.FeatureAuditExport) — see enterprise/auditexport,
+	// registered via ExtendRoutes below, not here.
 
 	// OCI-specific tag/layer structure — see internal/api/oci_images.go
 	// and internal/ociimage. /oci-images/tags backs the package detail
@@ -1056,6 +1064,22 @@ func NewRouter(deps Deps) http.Handler {
 	orgs.GET("/settings", RequireAdminPermission(rbac.PermissionOrgSettingsRead), getOrgSettingsHandler(deps))
 	orgs.PUT("/settings", RequireAdminPermission(rbac.PermissionOrgSettingsWrite), putOrgSettingsHandler(deps))
 	orgs.GET("/entitlements", RequireAdminPermission(rbac.PermissionEntitlementsRead), getEntitlementsHandler(deps))
+	// Organization-scoped audit trail (org rename/delete, org settings
+	// updates — events with no single tenant) — the counterpart to
+	// tenants.GET("/audit-events") above for what that route can never
+	// surface. Same audit:read permission tier gates entry, sameOrg's own
+	// OrgRoleOwner check inside the handler is the actual org-membership
+	// gate, same two-layer posture as every other orgs.* route here.
+	orgs.GET("/audit-events", RequireAdminPermission(rbac.PermissionAuditRead), listOrgAuditEventsHandler(deps))
+	// The org-wide Activity feed: every tenant-scoped event across every
+	// live tenant of the org, plus the org-level events above — see
+	// listOrgActivityHandler's own doc for why this needs a separate
+	// path from /audit-events rather than overloading it. Same two-layer
+	// gate as every other orgs.* route here.
+	orgs.GET("/activity", RequireAdminPermission(rbac.PermissionAuditRead), listOrgActivityHandler(deps))
+	// CSV/NDJSON evidence download (both /audit-events/export and
+	// /activity/export) is an enterprise-only capability — see
+	// enterprise/auditexport, registered via ExtendRoutes below.
 	// The organization's own record — distinct from the settings
 	// sub-resource above.
 	orgs.GET("", RequireAdminPermission(rbac.PermissionOrganizationsRead), getOrganizationHandler(deps))

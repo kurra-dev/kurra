@@ -147,12 +147,11 @@ func updateOrganizationHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			if err := deps.Audit.Record(ctx, audit.Event{
-				Actor:          PrincipalFrom(c).UserID,
-				Action:         "organization.update",
-				Detail:         fmt.Sprintf("renamed to %q", req.Name),
-				OrganizationID: orgID,
-			}); err != nil {
+			event := newAuditEvent(c, audit.ActionOrganizationUpdate)
+			event.TenantID = "" // org-scoped, not tenant-scoped
+			event.Detail = fmt.Sprintf("renamed to %q", req.Name)
+			event.OrganizationID = orgID
+			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}
@@ -196,11 +195,10 @@ func deleteOrganizationHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			if err := deps.Audit.Record(ctx, audit.Event{
-				Actor:          PrincipalFrom(c).UserID,
-				Action:         "organization.delete",
-				OrganizationID: orgID,
-			}); err != nil {
+			event := newAuditEvent(c, audit.ActionOrganizationDelete)
+			event.TenantID = "" // org-scoped, not tenant-scoped
+			event.OrganizationID = orgID
+			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}

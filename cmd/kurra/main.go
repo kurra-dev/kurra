@@ -413,7 +413,13 @@ func main() {
 	// interface, not the concrete *rbacpg.Store.
 	rbacStore := rbac.NewInstrumentedStore(rbacpg.New(database), providers.TracerProvider)
 	tenancyStore := tenancypg.New(database, rbacStore)
-	tokenStore := auth.NewInstrumentedTokenStore(authpg.New(database, rbacStore), providers.TracerProvider)
+	// auditLogger here is already the durable-sink version reassigned
+	// above at db.Migrate — safe, since this construction happens after
+	// that reassignment, not before it. Every invalid/expired/revoked
+	// bearer token across every ecosystem this process serves records an
+	// ActionAuthFailure event through it — see instrumented.go's
+	// VerifyToken doc.
+	tokenStore := auth.NewInstrumentedTokenStore(authpg.New(database, rbacStore), providers.TracerProvider, auditLogger)
 	usageStore := usagepg.New(database)
 	upstreamStore := upstreampg.New(database)
 	aptUpstreamStore := aptupstreampg.New(database)
@@ -692,6 +698,28 @@ func main() {
 	// the private network allowlist design.
 	extendNetAllowlistRoutes := newNetAllowlistExtension(database, entitlementChecker, auditLogger)
 
+	// Hoisted above Deps.Profile's own construction below (~line 947) so
+	// newAuditExportExtension can share the exact same resolver — an
+	// export row's actor enrichment (email/login/display name) needs to
+	// resolve the same GitHub-login-or-enterprise-SSO profile the console
+	// itself shows, not a second lookup path. See api.ProfileResolvers's
+	// doc for why chaining rather than either/or is correct here.
+	profileResolver := api.ProfileResolvers{
+		newGitHubProfileResolver(database),
+		newSSOProfileResolver(database),
+	}
+
+	// Bulk CSV/NDJSON audit-trail export/download is likewise an
+	// enterprise-only capability (entitlement.FeatureAuditExport) — nil
+	// in the OSS build. The paginated JSON read path (GET
+	// .../audit-events) stays OSS-core and unaffected either way — see
+	// newAuditExportExtension's _oss.go/_enterprise.go twins and
+	// enterprise/auditexport's own doc. auditpg.New(database) here is a
+	// second, independent lightweight wrapper — same "cheap, stateless,
+	// fine to construct more than once" posture as Deps.AuditStore's own
+	// below.
+	extendAuditExportRoutes := newAuditExportExtension(auditpg.New(database), auditLogger, entitlementChecker, orgAccessChecker, tenancyStore, orgStore, profileResolver)
+
 	// Manual artifact block/quarantine overrides ("denylist"/"isolate")
 	// are an enterprise-only capability — nil in the OSS build, same
 	// degrade-gracefully posture as the two checkers above. Wired into
@@ -923,15 +951,9 @@ func main() {
 		SessionMaxLifetime: cfg.SessionMaxLifetime,
 		SessionIdleTimeout: cfg.SessionIdleTimeout,
 
-		// Chained, not either/or: a user is provisioned by exactly one
-		// login mechanism, so at most one of these ever actually
-		// resolves — see api.ProfileResolvers's doc. newSSOProfileResolver
-		// is nil in the OSS build (ProfileResolvers skips nil entries).
-		Profile: api.ProfileResolvers{
-			newGitHubProfileResolver(database),
-			newSSOProfileResolver(database),
-		},
-		WebUI: webUI,
+		// Constructed above, shared with newAuditExportExtension.
+		Profile: profileResolver,
+		WebUI:   webUI,
 		ExtendRoutes: composeExtendRoutes(
 			extendHelmRoutes,
 			extendOrgAccessRoutes,
@@ -951,6 +973,7 @@ func main() {
 			extendGoModuleRoutes,
 			extendTerraformModuleRoutes,
 			extendNetAllowlistRoutes,
+			extendAuditExportRoutes,
 		),
 
 		Buckets:           bucketStore,

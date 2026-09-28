@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/aptupstream"
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -90,6 +91,139 @@ func TestCreateCredentialHandler_AptRequiresUpstreamID(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
 	}
+}
+
+// TestCredentialHandlers_RecordAudit confirms create (an upsert — also
+// covers rotate) and delete both write an audit.Event, previously
+// missing entirely for both.
+func TestCredentialHandlers_RecordAudit(t *testing.T) {
+	t.Run("create", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, Credentials: newFakeCredentialStore(), Audit: auditLogger}
+
+		req := createCredentialRequest{Ecosystem: "npm", Scheme: "bearer", Secret: "s3cr3t"}
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/credentials", adminJSONBody(req))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1"})
+
+		createCredentialHandler(deps)(c)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 {
+			t.Fatalf("got %d audit events, want 1: %+v", len(auditStore.events), auditStore.events)
+		}
+		if got := auditStore.events[0]; got.Actor != "u1" || got.Action != audit.ActionCredentialSet || got.TenantID != "t1" {
+			t.Fatalf("event = %+v, want actor=u1 action=%s tenant_id=t1", got, audit.ActionCredentialSet)
+		}
+	})
+
+	t.Run("create records nothing on a validation failure", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, Credentials: newFakeCredentialStore(), Audit: auditLogger}
+
+		req := createCredentialRequest{Ecosystem: "npm", Scheme: "bearer", Secret: ""} // missing secret
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/credentials", adminJSONBody(req))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1"})
+
+		createCredentialHandler(deps)(c)
+
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 0 {
+			t.Fatalf("got %d audit events on a failed create, want 0", len(auditStore.events))
+		}
+	})
+
+	t.Run("delete", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
+		credentials := newFakeCredentialStore()
+		credentials.set("t1", "npm", "", credential.Resolved{Credential: credential.Credential{ID: "cred1"}})
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, Credentials: credentials, Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/credentials/cred1", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "credential_id", Value: "cred1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1"})
+
+		deleteCredentialHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionCredentialDelete {
+			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionCredentialDelete)
+		}
+	})
+}
+
+// TestOCIUpstreamHandlers_RecordAudit confirms create/delete both write
+// an audit.Event, previously missing entirely for both.
+func TestOCIUpstreamHandlers_RecordAudit(t *testing.T) {
+	t.Run("create", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", MaxUpstreams: 10}}}
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, Upstreams: newFakeUpstreamStore(), Audit: auditLogger}
+
+		req := createUpstreamRequest{Name: "Docker Hub mirror", Hostname: "mirror.example.com", UpstreamHost: "registry-1.docker.io", Ecosystem: "docker"}
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/upstreams", adminJSONBody(req))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1"})
+
+		createUpstreamHandler(deps)(c)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 {
+			t.Fatalf("got %d audit events, want 1: %+v", len(auditStore.events), auditStore.events)
+		}
+		if got := auditStore.events[0]; got.Actor != "u1" || got.Action != audit.ActionUpstreamCreate || got.TenantID != "t1" {
+			t.Fatalf("event = %+v, want actor=u1 action=%s tenant_id=t1", got, audit.ActionUpstreamCreate)
+		}
+	})
+
+	t.Run("delete", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
+		upstreams := newFakeUpstreamStore()
+		up, err := upstreams.CreateUpstream(t.Context(), "t1", "Docker Hub mirror", "mirror3.example.com", "registry-1.docker.io", "docker")
+		if err != nil {
+			t.Fatalf("CreateUpstream: %v", err)
+		}
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, Upstreams: upstreams, Credentials: newFakeCredentialStore(), Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/upstreams/"+up.ID, nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "upstream_id", Value: up.ID}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1"})
+
+		deleteUpstreamHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionUpstreamDelete {
+			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionUpstreamDelete)
+		}
+	})
 }
 
 // TestDeleteUpstreamHandler_DeletesOrphanedCredential is a regression

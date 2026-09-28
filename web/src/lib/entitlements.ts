@@ -69,4 +69,10 @@ export const FEATURE_CATALOG: {
     description:
       "Except specific internal addresses from the default SSRF block (self-hosted only).",
   },
+  {
+    key: "audit_export",
+    label: "Audit trail export",
+    description:
+      "Bulk CSV/NDJSON download of a tenant's or organization's audit trail.",
+  },
 ];

@@ -177,6 +177,60 @@ export interface MySession {
   is_current: boolean;
 }
 
+// myActivityRow (internal/api/me_self_service.go) — one row of the
+// caller's own recent audit-trail activity, for the Account screen's
+// Activity tab. No actor field: every row is already known to be the
+// caller's own. tenant_name/artifact/detail are omitted server-side
+// when empty, same "omitempty" convention as everywhere else.
+export interface MyActivityEvent {
+  action: string;
+  artifact?: string;
+  detail?: string;
+  tenant_name?: string;
+  created_at: string;
+}
+
+// myActivityMeta (internal/api/me_self_service.go) — next_cursor/
+// has_more follow the same shape every cursor-paginated list uses,
+// plus available_actions: every distinct action value the caller's
+// own activity currently holds (given whatever from/to is active),
+// which the Activity tab's action filter renders its options from —
+// never a hardcoded list, so it can't drift out of sync with the
+// backend (including enterprise-only actions on a licensed org).
+export interface MyActivityMeta {
+  next_cursor?: string;
+  has_more: boolean;
+  available_actions: string[];
+}
+
+// auditEventRow (internal/api/audit_events.go) — one row of the org-wide
+// Activity feed (GET .../organizations/{org_id}/activity), the
+// aggregate of every tenant-scoped event across every tenant of the
+// organization plus its own organization-scoped events. Unlike
+// MyActivityEvent (the self-service /me/activity feed, which resolves
+// tenant_name server-side since it never needs the raw id), this carries
+// the raw actor/tenant_id/organization_id: the org-wide screen already
+// fetches the org's tenant list for its own tenant filter, so it joins
+// tenant_id -> name client-side rather than duplicating that lookup
+// server-side for every row of every page.
+export interface OrgActivityEvent {
+  actor: string;
+  action: string;
+  artifact?: string;
+  detail?: string;
+  tenant_id?: string;
+  organization_id?: string;
+  created_at: string;
+}
+
+// orgActivityMeta (internal/api/audit_events.go) — same shape as
+// MyActivityMeta, for the org-wide feed above.
+export interface OrgActivityMeta {
+  next_cursor?: string;
+  has_more: boolean;
+  available_actions: string[];
+}
+
 // upstream.Upstream — ecosystem is always "docker" or "helm"; every
 // other ecosystem has a fixed public upstream, no row here. See
 // createUpstreamHandler's doc.
@@ -415,6 +469,7 @@ export interface Entitlements {
   distributed_runtime: boolean;
   slsa_provenance: boolean;
   private_network_allowlist: boolean;
+  audit_export: boolean;
 }
 
 // enterprise/saas.planResponse — one purchasable plan (GET

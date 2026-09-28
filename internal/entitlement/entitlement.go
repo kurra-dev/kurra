@@ -117,6 +117,15 @@ const (
 	// own shared VPC, not the customer's, so the premise this feature
 	// exists for ("except your own private network") doesn't hold there.
 	FeaturePrivateNetworkAllowlist Feature = "private_network_allowlist"
+	// FeatureAuditExport gates bulk CSV/NDJSON download of a tenant's or
+	// organization's durable audit trail (enterprise/auditexport) — the
+	// "give the auditor a file" capability. Deliberately separate from
+	// ordinary audit-trail visibility (the paginated GET .../audit-events
+	// read path is OSS-core, gated only by the audit:read RBAC
+	// permission, unconditionally): every tier can already see its own
+	// audit trail in the console; this flag gates only the bulk-export
+	// capability compliance evidence-gathering needs.
+	FeatureAuditExport Feature = "audit_export"
 )
 
 // Limits are ceilings a license offers, overriding the Organization/

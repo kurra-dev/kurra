@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -195,6 +196,85 @@ func TestRevokeInviteHandler(t *testing.T) {
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+// TestInviteHandlers_RecordAudit confirms create/revoke both write an
+// audit.Event, previously missing entirely for both.
+func TestInviteHandlers_RecordAudit(t *testing.T) {
+	t.Run("create", func(t *testing.T) {
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore(), Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"github_login": "octocat", "role": "member"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "admin-1"})
+
+		createInviteHandler(deps)(c)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 {
+			t.Fatalf("got %d audit events, want 1: %+v", len(auditStore.events), auditStore.events)
+		}
+		if got := auditStore.events[0]; got.Actor != "admin-1" || got.Action != audit.ActionTenantInviteCreate || got.TenantID != "t1" {
+			t.Fatalf("event = %+v, want actor=admin-1 action=%s tenant_id=t1", got, audit.ActionTenantInviteCreate)
+		}
+	})
+
+	t.Run("create records nothing on a duplicate pending invite", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{}
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), Audit: auditLogger}
+
+		if _, err := tenancyStore.CreateInvite(context.Background(), "t1", "octocat", tenancy.RoleMember, "admin-1"); err != nil {
+			t.Fatalf("seed invite: %v", err)
+		}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"github_login": "octocat", "role": "member"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "admin-1"})
+
+		createInviteHandler(deps)(c)
+
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("status = %d, want 409 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 0 {
+			t.Fatalf("got %d audit events on a failed create, want 0", len(auditStore.events))
+		}
+	})
+
+	t.Run("revoke", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{}
+		invite, err := tenancyStore.CreateInvite(context.Background(), "t1", "octocat", tenancy.RoleMember, "admin-1")
+		if err != nil {
+			t.Fatalf("seed invite: %v", err)
+		}
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/invites/"+invite.ID, nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "invite_id", Value: invite.ID}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "admin-1"})
+
+		revokeInviteHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionTenantInviteRevoke {
+			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionTenantInviteRevoke)
 		}
 	})
 }

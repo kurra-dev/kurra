@@ -26,7 +26,13 @@ type fakeAuditStore struct {
 	page      audit.Page
 	err       error
 	gotTenant string
+	gotOrg    string
 	gotFilter audit.Filter
+
+	// Exercised by TestListOrgActivityHandler only.
+	actions            []string
+	gotTenantIDs       []string
+	gotIncludeOrgLevel bool
 }
 
 func (f *fakeAuditStore) Record(context.Context, audit.Event) error {
@@ -37,6 +43,31 @@ func (f *fakeAuditStore) ListForTenant(_ context.Context, tenantID string, filte
 	f.gotTenant = tenantID
 	f.gotFilter = filter
 	return f.page, f.err
+}
+
+func (f *fakeAuditStore) ListDistinctActions(context.Context, string, audit.Filter) ([]string, error) {
+	panic("not used by listAuditEventsHandler")
+}
+
+func (f *fakeAuditStore) ListForOrganization(_ context.Context, orgID string, filter audit.Filter) (audit.Page, error) {
+	f.gotOrg = orgID
+	f.gotFilter = filter
+	return f.page, f.err
+}
+
+func (f *fakeAuditStore) ListForOrgTenants(_ context.Context, orgID string, tenantIDs []string, includeOrgLevel bool, filter audit.Filter) (audit.Page, error) {
+	f.gotOrg = orgID
+	f.gotTenantIDs = tenantIDs
+	f.gotIncludeOrgLevel = includeOrgLevel
+	f.gotFilter = filter
+	return f.page, f.err
+}
+
+func (f *fakeAuditStore) ListDistinctActionsForOrgTenants(_ context.Context, orgID string, tenantIDs []string, includeOrgLevel bool, filter audit.Filter) ([]string, error) {
+	f.gotOrg = orgID
+	f.gotTenantIDs = tenantIDs
+	f.gotIncludeOrgLevel = includeOrgLevel
+	return f.actions, f.err
 }
 
 var _ audit.Store = (*fakeAuditStore)(nil)
@@ -149,6 +180,147 @@ func TestListAuditEventsHandler(t *testing.T) {
 			t.Fatalf("status = %d, want 400 (body: %s)", w.Code, w.Body.String())
 		}
 	})
+
+	t.Run("passes action/from/to through to the store's Filter", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		deps := Deps{AuditStore: store}
+		w := newAuditEventsRequest(deps, "t1", "action=tenant.update&from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z", auth.Principal{TenantID: "t1"})
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		if store.gotFilter.Action != "tenant.update" {
+			t.Fatalf("filter.Action = %q, want tenant.update", store.gotFilter.Action)
+		}
+		wantFrom, _ := time.Parse(time.RFC3339, "2026-01-01T00:00:00Z")
+		wantTo, _ := time.Parse(time.RFC3339, "2026-01-02T00:00:00Z")
+		if !store.gotFilter.From.Equal(wantFrom) || !store.gotFilter.To.Equal(wantTo) {
+			t.Fatalf("filter From/To = %v/%v, want %v/%v", store.gotFilter.From, store.gotFilter.To, wantFrom, wantTo)
+		}
+	})
+
+	t.Run("400s a malformed from", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		deps := Deps{AuditStore: store}
+		w := newAuditEventsRequest(deps, "t1", "from=not-a-date", auth.Principal{TenantID: "t1"})
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+}
+
+func newOrgAuditEventsRequest(deps Deps, orgID, query string, principal auth.Principal) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgID+"/audit-events?"+query, nil)
+	c.Params = gin.Params{{Key: "org_id", Value: orgID}}
+	c.Set(principalContextKey, principal)
+	listOrgAuditEventsHandler(deps)(c)
+	return w
+}
+
+// TestListOrgAuditEventsHandler mirrors TestListAuditEventsHandler's
+// coverage for the organization-scoped counterpart — same behaviors,
+// gated by organization membership (sameOrg) instead of tenant identity
+// (SameAdminTenant).
+func TestListOrgAuditEventsHandler(t *testing.T) {
+	checkedAt := time.Now().Truncate(time.Second)
+	row := audit.Event{
+		Actor: "owner-1", Action: "organization.update", Detail: `renamed to "Acme"`,
+		OrganizationID: "org1", CreatedAt: checkedAt,
+	}
+
+	t.Run("degrades to an empty page when AuditStore is unconfigured", func(t *testing.T) {
+		w := newOrgAuditEventsRequest(Deps{}, "org1", "", auth.Principal{OrganizationID: "org1"})
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("happy path returns rows plus next_cursor/has_more", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{
+			Rows:       []audit.Event{row},
+			NextCursor: "opaque-cursor",
+			HasMore:    true,
+		}}
+		deps := Deps{AuditStore: store}
+		w := newOrgAuditEventsRequest(deps, "org1", "limit=10", auth.Principal{OrganizationID: "org1"})
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		var body struct {
+			Data []auditEventRow `json:"data"`
+			Meta paginationMeta  `json:"meta"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if len(body.Data) != 1 || body.Data[0].Actor != "owner-1" || body.Data[0].OrganizationID != "org1" {
+			t.Fatalf("unexpected body: %+v", body.Data)
+		}
+		if body.Meta.NextCursor != "opaque-cursor" || !body.Meta.HasMore {
+			t.Fatalf("meta = %+v, want next_cursor=opaque-cursor, has_more=true", body.Meta)
+		}
+		if store.gotOrg != "org1" {
+			t.Fatalf("ListForOrganization called with org %q, want org1", store.gotOrg)
+		}
+		if store.gotFilter.Limit != 10 {
+			t.Fatalf("filter.Limit = %d, want 10", store.gotFilter.Limit)
+		}
+	})
+
+	t.Run("cross-organization request is rejected", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		deps := Deps{AuditStore: store}
+		// Principal belongs to a different organization than the path names.
+		w := newOrgAuditEventsRequest(deps, "org1", "", auth.Principal{OrganizationID: "org2"})
+
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", w.Code, w.Body.String())
+		}
+		if store.gotOrg != "" {
+			t.Fatalf("ListForOrganization must not be called on an org mismatch, got org=%q", store.gotOrg)
+		}
+	})
+
+	t.Run("500s when the Store errors", func(t *testing.T) {
+		store := &fakeAuditStore{err: context.DeadlineExceeded}
+		deps := Deps{AuditStore: store}
+		w := newOrgAuditEventsRequest(deps, "org1", "", auth.Principal{OrganizationID: "org1"})
+		if w.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("400s an invalid cursor", func(t *testing.T) {
+		store := &fakeAuditStore{err: pagination.ErrInvalidCursor}
+		deps := Deps{AuditStore: store}
+		w := newOrgAuditEventsRequest(deps, "org1", "cursor=not-valid", auth.Principal{OrganizationID: "org1"})
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("passes action/from/to through to the store's Filter", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		deps := Deps{AuditStore: store}
+		w := newOrgAuditEventsRequest(deps, "org1", "action=organization.update&from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z", auth.Principal{OrganizationID: "org1"})
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		if store.gotFilter.Action != "organization.update" {
+			t.Fatalf("filter.Action = %q, want organization.update", store.gotFilter.Action)
+		}
+	})
+
+	t.Run("400s a malformed from", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		deps := Deps{AuditStore: store}
+		w := newOrgAuditEventsRequest(deps, "org1", "from=not-a-date", auth.Principal{OrganizationID: "org1"})
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", w.Code, w.Body.String())
+		}
+	})
 }
 
 // TestRequireAdminPermission_AuditRead exercises the audit:read gate
@@ -187,4 +359,165 @@ func TestRequireAdminPermission_AuditRead(t *testing.T) {
 			}
 		})
 	}
+}
+
+func newOrgActivityRequest(deps Deps, orgID, query string, principal auth.Principal) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgID+"/activity?"+query, nil)
+	c.Params = gin.Params{{Key: "org_id", Value: orgID}}
+	c.Set(principalContextKey, principal)
+	listOrgActivityHandler(deps)(c)
+	return w
+}
+
+// TestListOrgActivityHandler covers listOrgActivityHandler's own
+// concerns beyond what TestListOrgAuditEventsHandler already proves for
+// the shared sameOrg/parseAuditListQuery machinery: tenant-scope
+// resolution (all-org-tenants vs. one tenant_id, validated against the
+// path organization) and the available_actions meta field. fakeAuditStore
+// here is the enterprise/auditexport-style fixture, extended in
+// audit_events_test.go's own copy to also implement ListForOrgTenants/
+// ListDistinctActionsForOrgTenants.
+func TestListOrgActivityHandler(t *testing.T) {
+	checkedAt := time.Now().Truncate(time.Second)
+	row := audit.Event{
+		Actor: "user-1", Action: "tenant.update", Detail: "renamed",
+		TenantID: "t1", OrganizationID: "", CreatedAt: checkedAt,
+	}
+	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+		"t1": {ID: "t1", OrganizationID: "org1"},
+		"t2": {ID: "t2", OrganizationID: "org1"},
+		"t3": {ID: "t3", OrganizationID: "org2"},
+	}}
+
+	t.Run("degrades to an empty page when AuditStore is unconfigured", func(t *testing.T) {
+		w := newOrgActivityRequest(Deps{Tenancy: tenancyStore}, "org1", "", auth.Principal{OrganizationID: "org1"})
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("no tenant_id resolves to every tenant of the org, org-level included", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+		w := newOrgActivityRequest(deps, "org1", "", auth.Principal{OrganizationID: "org1"})
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		if !store.gotIncludeOrgLevel {
+			t.Fatalf("expected includeOrgLevel=true when no tenant_id filter is set")
+		}
+		gotSet := map[string]bool{}
+		for _, id := range store.gotTenantIDs {
+			gotSet[id] = true
+		}
+		if len(store.gotTenantIDs) != 2 || !gotSet["t1"] || !gotSet["t2"] {
+			t.Fatalf("gotTenantIDs = %v, want exactly {t1, t2} (org1's own tenants)", store.gotTenantIDs)
+		}
+	})
+
+	t.Run("tenant_id narrows to that one tenant, org-level excluded", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+		w := newOrgActivityRequest(deps, "org1", "tenant_id=t1", auth.Principal{OrganizationID: "org1"})
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		if store.gotIncludeOrgLevel {
+			t.Fatalf("expected includeOrgLevel=false when tenant_id is set")
+		}
+		if len(store.gotTenantIDs) != 1 || store.gotTenantIDs[0] != "t1" {
+			t.Fatalf("gotTenantIDs = %v, want exactly [t1]", store.gotTenantIDs)
+		}
+	})
+
+	t.Run("tenant_id belonging to another organization is rejected", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+		w := newOrgActivityRequest(deps, "org1", "tenant_id=t3", auth.Principal{OrganizationID: "org1"})
+
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", w.Code, w.Body.String())
+		}
+		if store.gotTenantIDs != nil {
+			t.Fatalf("ListForOrgTenants must not be called on a foreign tenant_id, got %v", store.gotTenantIDs)
+		}
+	})
+
+	t.Run("unknown tenant_id is a 400, not a 500", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+		w := newOrgActivityRequest(deps, "org1", "tenant_id=does-not-exist", auth.Principal{OrganizationID: "org1"})
+
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("cross-organization request is rejected before any store call", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+		w := newOrgActivityRequest(deps, "org1", "", auth.Principal{OrganizationID: "org2"})
+
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", w.Code, w.Body.String())
+		}
+		if store.gotTenantIDs != nil {
+			t.Fatalf("ListForOrgTenants must not be called on an org mismatch, got %v", store.gotTenantIDs)
+		}
+	})
+
+	t.Run("actor filter passes through to the store's Filter", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+		w := newOrgActivityRequest(deps, "org1", "actor=user-1", auth.Principal{OrganizationID: "org1"})
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		if store.gotFilter.Actor != "user-1" {
+			t.Fatalf("filter.Actor = %q, want user-1", store.gotFilter.Actor)
+		}
+	})
+
+	t.Run("meta.available_actions reflects the store's distinct-actions result", func(t *testing.T) {
+		store := &fakeAuditStore{
+			page:    audit.Page{Rows: []audit.Event{row}},
+			actions: []string{"tenant.update", "organization.update"},
+		}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+		w := newOrgActivityRequest(deps, "org1", "", auth.Principal{OrganizationID: "org1"})
+
+		var body struct {
+			Meta orgActivityMeta `json:"meta"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		want := []string{"organization.update", "tenant.update"}
+		if len(body.Meta.AvailableActions) != 2 || body.Meta.AvailableActions[0] != want[0] || body.Meta.AvailableActions[1] != want[1] {
+			t.Fatalf("available_actions = %v, want %v (sorted)", body.Meta.AvailableActions, want)
+		}
+	})
+
+	t.Run("500s when the store errors", func(t *testing.T) {
+		store := &fakeAuditStore{err: context.DeadlineExceeded}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+		w := newOrgActivityRequest(deps, "org1", "", auth.Principal{OrganizationID: "org1"})
+		if w.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("400s an invalid cursor", func(t *testing.T) {
+		store := &fakeAuditStore{err: pagination.ErrInvalidCursor}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+		w := newOrgActivityRequest(deps, "org1", "cursor=not-valid", auth.Principal{OrganizationID: "org1"})
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", w.Code, w.Body.String())
+		}
+	})
 }

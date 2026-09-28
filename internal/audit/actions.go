@@ -1,0 +1,63 @@
+package audit
+
+// Action* are the known values Event.Action takes across this repo's OSS
+// code — a discoverable, typo-safe registry rather than a scattered set of
+// inline string literals, and the foundation Store.ListDistinctActions'
+// results (and the Activity tab's action filter) can be labeled from.
+//
+// Deliberately plain string constants, not a distinct `type Action string`:
+// the private enterprise/ submodule already builds some of its own Action
+// values dynamically (e.g. artifactgovernance's "artifact."+decision) and
+// needs to stay free to add more of its own without an OSS change, so
+// Event.Action stays a bare string — see that field's own doc. This list is
+// deliberately not exhaustive of every module: enterprise/ maintains its own
+// action vocabulary in its own repo.
+const (
+	ActionTenantUpdate               = "tenant.update"
+	ActionTenantDelete               = "tenant.delete"
+	ActionTenantMemberGrant          = "tenant.member.grant"
+	ActionTenantUserCreate           = "tenant.user.create"
+	ActionTenantUserRemove           = "tenant.user.remove"
+	ActionTenantUserRoleUpdate       = "tenant.user.role_update"
+	ActionTenantInviteCreate         = "tenant.invite.create"
+	ActionTenantInviteRevoke         = "tenant.invite.revoke"
+	ActionOrganizationUpdate         = "organization.update"
+	ActionOrganizationDelete         = "organization.delete"
+	ActionOrganizationSelfSignup     = "organization.self_signup"
+	ActionSessionCreate              = "session.create"
+	ActionSessionSwitchTenant        = "session.switch_tenant"
+	ActionSessionRevokeAll           = "session.revoke_all"
+	ActionLicenseVerify              = "license.verify"
+	ActionLicenseReject              = "license.reject"
+	ActionLicenseStateVerify         = "license.state.verify"
+	ActionLicenseStateReject         = "license.state.reject"
+	ActionCredentialSet              = "credential.set"    //nolint:gosec // an audit action name, not a credential value
+	ActionCredentialDelete           = "credential.delete" //nolint:gosec // ditto
+	ActionUpstreamCreate             = "upstream.create"
+	ActionUpstreamDelete             = "upstream.delete"
+	ActionAptUpstreamCreate          = "apt_upstream.create"
+	ActionAptUpstreamDelete          = "apt_upstream.delete"
+	ActionTenantCreate               = "tenant.create"
+	ActionTenantSettingsUpdate       = "tenant.settings.update"
+	ActionOrganizationSettingsUpdate = "organization.settings.update"
+	ActionTokenCreate                = "token.create"
+	ActionTokenRevoke                = "token.revoke"
+	ActionSessionRevoke              = "session.revoke"
+	ActionBucketSet                  = "bucket.set"
+	ActionBucketDelete               = "bucket.delete"
+	// ActionAuthFailure covers every rejected authentication attempt —
+	// an invalid/expired/revoked bearer token or session cookie, a failed
+	// dev-login, a failed GitHub OAuth exchange — PCI-DSS 10.2.4's
+	// "invalid logical access attempts". Never carries the presented
+	// credential itself, only outcome/origin context.
+	ActionAuthFailure = "auth.failure"
+	// ActionAuditExport records a durable-audit-trail export (CSV/NDJSON
+	// download) — PCI-DSS 10.2.3's "access to audit trails is logged",
+	// without needing to log every ordinary paginated read. Detail
+	// carries the row count, range, and a sha256 of the exact bytes
+	// streamed — the authoritative chain-of-custody record for a given
+	// export, since it lives in this table's own tamper-evident,
+	// insert-only storage rather than only inside the downloaded file
+	// itself.
+	ActionAuditExport = "audit.export"
+)

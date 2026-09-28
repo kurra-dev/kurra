@@ -2,15 +2,21 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -481,6 +487,558 @@ func TestRevokeMyOtherSessionsHandler(t *testing.T) {
 	}
 }
 
+func TestMySelfServiceHandlers_RecordAudit(t *testing.T) {
+	t.Run("create my token", func(t *testing.T) {
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tokens: &fakeMyTokenStore{}, Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(map[string]string{"name": "My laptop"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1", Role: tenancy.RoleMember})
+
+		createMyTokenHandler(deps)(c)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 {
+			t.Fatalf("got %d audit events, want 1: %+v", len(auditStore.events), auditStore.events)
+		}
+		if got := auditStore.events[0]; got.Actor != "u1" || got.Action != audit.ActionTokenCreate || got.TenantID != "t1" {
+			t.Fatalf("event = %+v, want actor=u1 action=%s tenant_id=t1", got, audit.ActionTokenCreate)
+		}
+	})
+
+	t.Run("revoke my token", func(t *testing.T) {
+		auditLogger, auditStore := newRecordingAudit()
+		tokens := &fakeMyTokenStore{tokens: []auth.Token{{ID: "tok1", TenantID: "t1", CreatedBy: "u1"}}}
+		tenancyStore := &fakeAdminTenancyStore{
+			tenants:     map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}},
+			memberships: map[string]bool{"u1|t1": true},
+		}
+		deps := Deps{Tokens: tokens, Tenancy: tenancyStore, Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/me/tokens/tok1", nil)
+		c.Params = gin.Params{{Key: "token_id", Value: "tok1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "u1"})
+
+		revokeMyTokenHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionTokenRevoke {
+			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionTokenRevoke)
+		}
+	})
+
+	t.Run("revoke one of my sessions", func(t *testing.T) {
+		auditLogger, auditStore := newRecordingAudit()
+		sessions := &fakeAdminSessionStore{sessions: map[string]session.Session{
+			"sess1": {ID: "sess1", UserID: "u1"},
+			"sess2": {ID: "sess2", UserID: "u1"},
+		}}
+		deps := Deps{Sessions: sessions, Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/me/sessions/sess2", nil)
+		c.Params = gin.Params{{Key: "session_id", Value: "sess2"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1", SessionID: "sess1"})
+
+		revokeMySessionHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionSessionRevoke {
+			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionSessionRevoke)
+		}
+	})
+
+	t.Run("revoke my other sessions", func(t *testing.T) {
+		auditLogger, auditStore := newRecordingAudit()
+		sessions := &fakeAdminSessionStore{sessions: map[string]session.Session{
+			"sess1": {ID: "sess1", UserID: "u1"},
+			"sess2": {ID: "sess2", UserID: "u1"},
+		}}
+		deps := Deps{Sessions: sessions, Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/me/sessions", nil)
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1", SessionID: "sess1"})
+
+		revokeMyOtherSessionsHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionSessionRevokeAll {
+			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionSessionRevokeAll)
+		}
+	})
+}
+
 func (f *fakeMyTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
 	return nil, nil
+}
+
+// fakeMyActivityStore is a real-enough-to-test-pagination audit.Store:
+// ListForTenant honors Actor/Action/From/To/Cursor/Limit with the exact
+// same keyset semantics (created_at DESC, id DESC, "(created_at, id) <
+// cursor") as the real internal/audit/postgres.Store, and
+// ListDistinctActions matches its contract too — unlike fakeAuditStore
+// in audit_events_test.go (which only needs to record what it was
+// called with for that file's tenant-wide-trail tests). This is what
+// lets TestListMyActivityHandler_DeepPagination actually exercise
+// mergeActivityPage's k-way merge against realistic multi-page,
+// multi-tenant behavior instead of a single canned response.
+type fakeMyActivityStore struct {
+	events []audit.Event // each must have a unique, valid-UUID ID — see newFakeActivityEvent
+}
+
+func (f *fakeMyActivityStore) Record(context.Context, audit.Event) error {
+	panic("not used by listMyActivityHandler")
+}
+
+func (f *fakeMyActivityStore) ListForTenant(_ context.Context, tenantID string, filter audit.Filter) (audit.Page, error) {
+	var matched []audit.Event
+	for _, e := range f.events {
+		if e.TenantID != tenantID {
+			continue
+		}
+		if filter.Actor != "" && e.Actor != filter.Actor {
+			continue
+		}
+		if filter.Action != "" && e.Action != filter.Action {
+			continue
+		}
+		if !filter.From.IsZero() && e.CreatedAt.Before(filter.From) {
+			continue
+		}
+		if !filter.To.IsZero() && e.CreatedAt.After(filter.To) {
+			continue
+		}
+		matched = append(matched, e)
+	}
+	sort.SliceStable(matched, func(i, j int) bool {
+		if !matched[i].CreatedAt.Equal(matched[j].CreatedAt) {
+			return matched[i].CreatedAt.After(matched[j].CreatedAt)
+		}
+		return matched[i].ID > matched[j].ID
+	})
+
+	if filter.Cursor != "" {
+		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
+		if err != nil {
+			return audit.Page{}, err
+		}
+		createdAt, err := time.Parse(time.RFC3339Nano, fields[0])
+		if err != nil {
+			return audit.Page{}, pagination.ErrInvalidCursor
+		}
+		var after []audit.Event
+		for _, e := range matched {
+			if e.CreatedAt.Before(createdAt) || (e.CreatedAt.Equal(createdAt) && e.ID < id) {
+				after = append(after, e)
+			}
+		}
+		matched = after
+	}
+
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+	hasMore := len(matched) > limit
+	if hasMore {
+		matched = matched[:limit]
+	}
+	page := audit.Page{Rows: matched, HasMore: hasMore}
+	if hasMore {
+		last := matched[len(matched)-1]
+		page.NextCursor = pagination.Encode(last.CreatedAt.Format(time.RFC3339Nano), last.ID)
+	}
+	return page, nil
+}
+
+func (f *fakeMyActivityStore) ListDistinctActions(_ context.Context, tenantID string, filter audit.Filter) ([]string, error) {
+	set := map[string]struct{}{}
+	for _, e := range f.events {
+		if e.TenantID != tenantID {
+			continue
+		}
+		if filter.Actor != "" && e.Actor != filter.Actor {
+			continue
+		}
+		if !filter.From.IsZero() && e.CreatedAt.Before(filter.From) {
+			continue
+		}
+		if !filter.To.IsZero() && e.CreatedAt.After(filter.To) {
+			continue
+		}
+		set[e.Action] = struct{}{}
+	}
+	out := make([]string, 0, len(set))
+	for a := range set {
+		out = append(out, a)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func (f *fakeMyActivityStore) ListForOrganization(context.Context, string, audit.Filter) (audit.Page, error) {
+	panic("not used by listMyActivityHandler")
+}
+
+func (f *fakeMyActivityStore) ListForOrgTenants(context.Context, string, []string, bool, audit.Filter) (audit.Page, error) {
+	panic("not used by listMyActivityHandler")
+}
+
+func (f *fakeMyActivityStore) ListDistinctActionsForOrgTenants(context.Context, string, []string, bool, audit.Filter) ([]string, error) {
+	panic("not used by listMyActivityHandler")
+}
+
+var _ audit.Store = (*fakeMyActivityStore)(nil)
+
+// newFakeActivityEvent stamps a real random UUID into ID, since
+// fakeMyActivityStore's cursor semantics (like the real store's)
+// require one — see pagination.DecodeUUIDTiebreak.
+func newFakeActivityEvent(tenantID, actor, action string, createdAt time.Time) audit.Event {
+	return audit.Event{ID: uuid.NewString(), TenantID: tenantID, Actor: actor, Action: action, CreatedAt: createdAt}
+}
+
+func TestListMyActivityHandler(t *testing.T) {
+	t.Run("single tenant, own events only", func(t *testing.T) {
+		e1 := newFakeActivityEvent("t1", "u1", "tenant.update", time.Now())
+		e1.Detail = "renamed"
+		e2 := newFakeActivityEvent("t1", "u2", "tenant.delete", time.Now())
+		e2.Detail = "someone else's"
+		store := &fakeMyActivityStore{events: []audit.Event{e1, e2}}
+		tenancyStore := &fakeAdminTenancyStore{
+			tenants:     map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1", Name: "Default"}},
+			memberships: map[string]bool{"u1|t1": true},
+		}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me/activity", nil)
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "u1"})
+
+		listMyActivityHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `"action":"tenant.update"`) {
+			t.Fatalf("body = %s, want my own event", body)
+		}
+		if strings.Contains(body, `"action":"tenant.delete"`) {
+			t.Fatalf("body = %s, should not contain another user's activity", body)
+		}
+		if !strings.Contains(body, `"tenant_name":"Default"`) {
+			t.Fatalf("body = %s, want the real tenant_name attached, never a raw tenant_id", body)
+		}
+		if !strings.Contains(body, `"available_actions":["tenant.update"]`) {
+			t.Fatalf("body = %s, want available_actions scoped to my own events only", body)
+		}
+	})
+
+	t.Run("aggregates across every tenant of my organization where my identity has an account", func(t *testing.T) {
+		store := &fakeMyActivityStore{events: []audit.Event{
+			newFakeActivityEvent("t1", "u1", "walk.a", time.Now()),
+			newFakeActivityEvent("t2", "u1", "walk.b", time.Now()),
+			newFakeActivityEvent("t3", "u1", "walk.c", time.Now()), // different org
+		}}
+		tenancyStore := &fakeAdminTenancyStore{
+			tenants: map[string]tenancy.Tenant{
+				"t1": {ID: "t1", OrganizationID: "org1", Name: "Prod"},
+				"t2": {ID: "t2", OrganizationID: "org1", Name: "Staging"},
+				"t3": {ID: "t3", OrganizationID: "org-other", Name: "Unrelated"},
+			},
+			memberships: map[string]bool{"u1|t1": true, "u1|t2": true},
+		}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me/activity", nil)
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "u1"})
+
+		listMyActivityHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `"action":"walk.a"`) || !strings.Contains(body, `"action":"walk.b"`) {
+			t.Fatalf("body = %s, want activity from both of my tenants in the org", body)
+		}
+		if strings.Contains(body, `"action":"walk.c"`) {
+			t.Fatalf("body = %s, should not cross the organization boundary", body)
+		}
+	})
+
+	t.Run("newest first, and has_more with a resumable cursor once the merge exceeds the requested limit", func(t *testing.T) {
+		now := time.Now()
+		store := &fakeMyActivityStore{events: []audit.Event{
+			newFakeActivityEvent("t1", "u1", "walk.old", now.Add(-time.Hour)),
+			newFakeActivityEvent("t1", "u1", "walk.new", now),
+		}}
+		tenancyStore := &fakeAdminTenancyStore{
+			tenants:     map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1", Name: "Default"}},
+			memberships: map[string]bool{"u1|t1": true},
+		}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me/activity?limit=1", nil)
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "u1"})
+
+		listMyActivityHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `"action":"walk.new"`) {
+			t.Fatalf("body = %s, want the single newest row kept", body)
+		}
+		if strings.Contains(body, `"action":"walk.old"`) {
+			t.Fatalf("body = %s, want the older row held back for the next page", body)
+		}
+		if !strings.Contains(body, `"has_more":true`) {
+			t.Fatalf("body = %s, want has_more=true", body)
+		}
+
+		var parsed struct {
+			Meta myActivityMeta `json:"meta"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &parsed); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if parsed.Meta.NextCursor == "" {
+			t.Fatalf("want a non-empty next_cursor when has_more is true")
+		}
+
+		// Following the cursor must surface the older row next.
+		rec2 := httptest.NewRecorder()
+		c2, _ := gin.CreateTestContext(rec2)
+		c2.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me/activity?limit=1&cursor="+parsed.Meta.NextCursor, nil)
+		c2.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "u1"})
+		listMyActivityHandler(deps)(c2)
+
+		if rec2.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec2.Code, rec2.Body.String())
+		}
+		body2 := rec2.Body.String()
+		if !strings.Contains(body2, `"action":"walk.old"`) {
+			t.Fatalf("page 2 body = %s, want the older row now", body2)
+		}
+		if !strings.Contains(body2, `"has_more":false`) {
+			t.Fatalf("page 2 body = %s, want has_more=false — nothing left", body2)
+		}
+	})
+
+	t.Run("action/from/to filters narrow the feed", func(t *testing.T) {
+		now := time.Now()
+		store := &fakeMyActivityStore{events: []audit.Event{
+			newFakeActivityEvent("t1", "u1", "walk.a", now.Add(-time.Hour)),
+			newFakeActivityEvent("t1", "u1", "walk.b", now),
+		}}
+		tenancyStore := &fakeAdminTenancyStore{
+			tenants:     map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1", Name: "Default"}},
+			memberships: map[string]bool{"u1|t1": true},
+		}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me/activity?action=walk.a", nil)
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "u1"})
+		listMyActivityHandler(deps)(c)
+
+		body := rec.Body.String()
+		if !strings.Contains(body, `"action":"walk.a"`) || strings.Contains(body, `"action":"walk.b"`) {
+			t.Fatalf("body = %s, want only walk.a", body)
+		}
+
+		rec2 := httptest.NewRecorder()
+		c2, _ := gin.CreateTestContext(rec2)
+		c2.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me/activity?from="+now.Add(-time.Minute).UTC().Format(time.RFC3339), nil)
+		c2.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "u1"})
+		listMyActivityHandler(deps)(c2)
+
+		body2 := rec2.Body.String()
+		if strings.Contains(body2, `"action":"walk.a"`) || !strings.Contains(body2, `"action":"walk.b"`) {
+			t.Fatalf("body = %s, want only walk.b (from bound excludes the hour-old row)", body2)
+		}
+	})
+
+	t.Run("400s a malformed from", func(t *testing.T) {
+		deps := Deps{AuditStore: &fakeMyActivityStore{}, Tenancy: &fakeAdminTenancyStore{
+			tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}},
+		}}
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me/activity?from=not-a-date", nil)
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "u1"})
+		listMyActivityHandler(deps)(c)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("unattributed bearer token sees an empty feed, never every actor's events", func(t *testing.T) {
+		store := &fakeMyActivityStore{events: []audit.Event{
+			newFakeActivityEvent("t1", "u1", "walk.a", time.Now()),
+			newFakeActivityEvent("t1", "u2", "walk.b", time.Now()),
+		}}
+		deps := Deps{AuditStore: store, Tenancy: &fakeAdminTenancyStore{
+			tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}},
+		}}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me/activity", nil)
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1"})
+
+		listMyActivityHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Data []myActivityRow `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if len(body.Data) != 0 {
+			t.Fatalf("body.Data = %+v, want empty — an unattributed caller has no identity to filter by", body.Data)
+		}
+	})
+
+	t.Run("degrades to an empty feed when AuditStore is unconfigured", func(t *testing.T) {
+		deps := Deps{}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me/activity", nil)
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "u1"})
+
+		listMyActivityHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `"data":[]`) {
+			t.Fatalf("body = %s, want an empty data array", rec.Body.String())
+		}
+	})
+}
+
+// TestListMyActivityHandler_DeepPagination is the correctness proof
+// for mergeActivityPage's k-way merge (see activity_cursor.go's doc):
+// two tenants, 30 events apiece with deliberately interleaved
+// timestamps (so neither tenant's contribution is ever fully drained
+// before the other's), walked a page (size 5) at a time through the
+// real HTTP handler until has_more is false. Every event must appear
+// exactly once, and the whole walk must come back strictly newest
+// first — proof that no row is skipped or duplicated across the
+// merge, not just that some single page comes back plausible.
+func TestListMyActivityHandler_DeepPagination(t *testing.T) {
+	const perTenant = 30
+	base := time.Now()
+	var events []audit.Event
+	wantIDs := map[string]bool{}
+	for i := 0; i < perTenant; i++ {
+		// Interleaved: t1's events land on even ticks, t2's on odd —
+		// neither tenant's supply is ever exhausted well before the
+		// other's, which is exactly the case a naive implementation
+		// (e.g. one that drains one source before touching the next)
+		// would get wrong.
+		e1 := newFakeActivityEvent("t1", "u1", "walk.t1", base.Add(time.Duration(2*i)*time.Second))
+		e2 := newFakeActivityEvent("t2", "u1", "walk.t2", base.Add(time.Duration(2*i+1)*time.Second))
+		events = append(events, e1, e2)
+		wantIDs[e1.ID] = true
+		wantIDs[e2.ID] = true
+	}
+	store := &fakeMyActivityStore{events: events}
+	tenancyStore := &fakeAdminTenancyStore{
+		tenants: map[string]tenancy.Tenant{
+			"t1": {ID: "t1", OrganizationID: "org1", Name: "One"},
+			"t2": {ID: "t2", OrganizationID: "org1", Name: "Two"},
+		},
+		memberships: map[string]bool{"u1|t1": true, "u1|t2": true},
+	}
+	deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+
+	const pageSize = 5
+	gotIDs := map[string]bool{}
+	var prevCreatedAt time.Time
+	cursor := ""
+	pages := 0
+	for {
+		pages++
+		if pages > 2*perTenant { // guard against a non-terminating walk
+			t.Fatalf("more than %d pages walked for %d total events — not terminating", pages, 2*perTenant)
+		}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		url := fmt.Sprintf("/api/v1/me/activity?limit=%d", pageSize)
+		if cursor != "" {
+			url += "&cursor=" + cursor
+		}
+		c.Request = httptest.NewRequest(http.MethodGet, url, nil)
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "u1"})
+		listMyActivityHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("page %d: status = %d, want 200 (body: %s)", pages, rec.Code, rec.Body.String())
+		}
+		var parsed struct {
+			Data []myActivityRow `json:"data"`
+			Meta myActivityMeta  `json:"meta"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &parsed); err != nil {
+			t.Fatalf("page %d: unmarshal: %v", pages, err)
+		}
+
+		for _, row := range parsed.Data {
+			key := row.TenantName + "|" + row.Action + "|" + row.CreatedAt.Format(time.RFC3339Nano)
+			if gotIDs[key] {
+				t.Fatalf("page %d: row duplicated across the walk: %+v", pages, row)
+			}
+			gotIDs[key] = true
+			if !prevCreatedAt.IsZero() && row.CreatedAt.After(prevCreatedAt) {
+				t.Fatalf("page %d: ordering violated — %+v came after a newer row already returned", pages, row)
+			}
+			prevCreatedAt = row.CreatedAt
+		}
+
+		if !parsed.Meta.HasMore {
+			if parsed.Meta.NextCursor != "" {
+				t.Fatalf("page %d: has_more is false but next_cursor = %q, want empty", pages, parsed.Meta.NextCursor)
+			}
+			break
+		}
+		if parsed.Meta.NextCursor == "" {
+			t.Fatalf("page %d: has_more is true but next_cursor is empty", pages)
+		}
+		cursor = parsed.Meta.NextCursor
+	}
+
+	if len(gotIDs) != 2*perTenant {
+		t.Fatalf("collected %d distinct rows across the whole walk, want %d — some row was skipped", len(gotIDs), 2*perTenant)
+	}
+	if pages < perTenant/pageSize {
+		t.Fatalf("walked only %d pages for %d events at page size %d — suspiciously few, did pagination even engage?", pages, 2*perTenant, pageSize)
+	}
 }

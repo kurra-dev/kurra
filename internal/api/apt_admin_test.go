@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/aptupstream"
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -226,6 +227,73 @@ func TestDeleteAptUpstreamHandler_OK(t *testing.T) {
 	if n, _ := upstreams.CountUpstreams(t.Context(), "t1"); n != 0 {
 		t.Fatalf("CountUpstreams after delete = %d, want 0", n)
 	}
+}
+
+// TestAptUpstreamHandlers_RecordAudit confirms create/delete both write
+// an audit.Event (previously neither did at all) with the right
+// Actor/Action/TenantID, and that a failed create never does.
+func TestAptUpstreamHandlers_RecordAudit(t *testing.T) {
+	t.Run("create records credential.set-shaped tenant.audit on success", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", MaxUpstreams: 10}}}
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, AptUpstreams: newFakeAptUpstreamStore(), Audit: auditLogger}
+
+		req := &createAptUpstreamRequest{Name: "Debian main", Slug: "debian", UpstreamBase: "https://deb.debian.org/debian"}
+		c, rec := newAptUpstreamAdminContext(t, http.MethodPost, "/api/v1/tenants/t1/apt-upstreams", req, "t1")
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1"})
+		createAptUpstreamHandler(deps)(c)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 {
+			t.Fatalf("got %d audit events, want 1: %+v", len(auditStore.events), auditStore.events)
+		}
+		got := auditStore.events[0]
+		if got.Actor != "u1" || got.Action != audit.ActionAptUpstreamCreate || got.TenantID != "t1" {
+			t.Fatalf("event = %+v, want actor=u1 action=%s tenant_id=t1", got, audit.ActionAptUpstreamCreate)
+		}
+	})
+
+	t.Run("create records nothing on a slug conflict", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", MaxUpstreams: 10}}}
+		upstreams := newFakeAptUpstreamStore()
+		upstreams.set("t1", "debian", aptupstream.Upstream{ID: "up1"})
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, AptUpstreams: upstreams, Audit: auditLogger}
+
+		req := &createAptUpstreamRequest{Name: "Debian main", Slug: "debian", UpstreamBase: "https://deb.debian.org/debian"}
+		c, rec := newAptUpstreamAdminContext(t, http.MethodPost, "/api/v1/tenants/t1/apt-upstreams", req, "t1")
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1"})
+		createAptUpstreamHandler(deps)(c)
+
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("status = %d, want 409 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 0 {
+			t.Fatalf("got %d audit events on a failed create, want 0: %+v", len(auditStore.events), auditStore.events)
+		}
+	})
+
+	t.Run("delete records audit.Event on success", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
+		upstreams := newFakeAptUpstreamStore()
+		upstreams.set("t1", "debian", aptupstream.Upstream{ID: "up1"})
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, AptUpstreams: upstreams, Audit: auditLogger}
+
+		c, rec := newAptUpstreamAdminContext(t, http.MethodDelete, "/api/v1/tenants/t1/apt-upstreams/up1", nil, "t1")
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1"})
+		c.Params = append(c.Params, gin.Param{Key: "upstream_id", Value: "up1"})
+		deleteAptUpstreamHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionAptUpstreamDelete {
+			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionAptUpstreamDelete)
+		}
+	})
 }
 
 // TestAptUpstreamHandlers_RejectTenantMismatch confirms all three

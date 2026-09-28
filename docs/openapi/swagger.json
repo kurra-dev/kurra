@@ -53,6 +53,83 @@
                 }
             }
         },
+        "/api/v1/me/activity": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Available to any authenticated principal, any role: never anyone\nelse's activity, regardless of the caller's own audit:read grant.\nAggregates across every tenant of the caller's own organization\nwhere their identity has an account. Newest first.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List my own recent activity",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a previous page's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact action value to filter to — see meta.available_actions for the known set",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 lower bound (inclusive) on created_at",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 upper bound (inclusive) on created_at",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/internal_api.myActivityRow"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.myActivityMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor, or a malformed from/to",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/organizations/onboarding-token": {
             "post": {
                 "security": [
@@ -513,6 +590,346 @@
                         "description": "internal_error",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/activity": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires OrgRoleOwner on org_id (same posture as GET .../audit-events).\nEvery tenant-scoped event across every live tenant of the organization,\nplus the organization's own organization-scoped events — the \"everything\nrelevant to this organization\" view GET .../audit-events deliberately\ndoesn't provide (see that route's own doc). Optionally narrowed to one\ntenant (tenant_id) or one identity (actor), in which case organization-\nscoped events are excluded when tenant_id is set (they belong to no\nsingle tenant). Newest first.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List an organization's aggregate activity feed",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a previous page's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Narrow to one tenant of this organization",
+                        "name": "tenant_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Narrow to one identity's events",
+                        "name": "actor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact action value to filter to",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 lower bound (inclusive) on created_at",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 upper bound (inclusive) on created_at",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/internal_api.auditEventRow"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.orgActivityMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor, a malformed from/to, or an unknown tenant_id",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: organization mismatch, insufficient organization role, or tenant_id belongs to another organization",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/activity/export": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires OrgRoleOwner on org_id and entitlement.FeatureAuditExport\nlicensed for the organization — same gate as /audit-events/export.\nEvery tenant-scoped event across every live tenant of the organization,\nplus organization-level events, optionally narrowed to one tenant\n(tenant_id, which excludes organization-level rows) or one identity\n(actor) — the export counterpart to GET .../activity. See\nexportTenantHandler's doc for the response shape and why the\nActionAuditExport event, not the file itself, is authoritative.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Export an organization's aggregate activity feed",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ndjson (default) or csv",
+                        "name": "format",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Narrow to one tenant of this organization",
+                        "name": "tenant_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Narrow to one identity's events",
+                        "name": "actor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact action value to filter to",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 lower bound (inclusive) on created_at",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 upper bound (inclusive) on created_at",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: bad format, a malformed from/to, or an unknown tenant_id",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: organization mismatch, insufficient organization role, tenant_id belongs to another organization, or not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/audit-events": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires OrgRoleOwner on org_id — a compliance-sensitive surface, same\nrestrictive posture as the tenant-scoped equivalent's audit:read gate.\nOnly events with no single tenant (organization rename/delete, org settings\nupdates) — never a tenant-scoped event just because that tenant belongs to\nthis organization; see GET .../tenants/{tenant_id}/audit-events for those.\nNewest first (created_at DESC).",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List an organization's durable, organization-scoped audit trail",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a previous page's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact action value to filter to",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 lower bound (inclusive) on created_at",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 upper bound (inclusive) on created_at",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/internal_api.auditEventRow"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/internal_api.paginationMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor, or a malformed from/to",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: organization mismatch, or insufficient organization role",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/audit-events/export": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires OrgRoleOwner on org_id (same posture as the paginated list endpoint)\nand entitlement.FeatureAuditExport licensed for the organization. Only events\nwith no single tenant; see GET .../tenants/{tenant_id}/audit-events/export for\nthose. See exportTenantHandler's doc for the response shape and why the\nActionAuditExport event, not the file itself, is authoritative.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Export an organization's durable, organization-scoped audit trail",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ndjson (default) or csv",
+                        "name": "format",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact action value to filter to",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 lower bound (inclusive) on created_at",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 upper bound (inclusive) on created_at",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: bad format, or a malformed from/to",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: organization mismatch, insufficient organization role, or not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     }
                 }
@@ -2885,6 +3302,24 @@
                         "description": "Page size",
                         "name": "limit",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact action value to filter to",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 lower bound (inclusive) on created_at",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 upper bound (inclusive) on created_at",
+                        "name": "to",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -2906,7 +3341,7 @@
                         }
                     },
                     "400": {
-                        "description": "bad_request: invalid cursor",
+                        "description": "bad_request: invalid cursor, or a malformed from/to",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
                         }
@@ -2915,6 +3350,74 @@
                         "description": "internal_error",
                         "schema": {
                             "$ref": "#/definitions/internal_api.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/audit-events/export": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires audit:read (same permission as the paginated list endpoint) and\nentitlement.FeatureAuditExport licensed for the caller's organization.\nStreams every event matching action/from/to (cursor/limit are ignored — this\nis the full matching range, not one page), newest first. The response's own\nbytes are not the authoritative record of this export — the ActionAuditExport\nevent this call also records is; see this package's own doc.",
+                "tags": [
+                    "admin",
+                    "enterprise"
+                ],
+                "summary": "Export this tenant's durable audit trail",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ndjson (default) or csv",
+                        "name": "format",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact action value to filter to",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 lower bound (inclusive) on created_at",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 upper bound (inclusive) on created_at",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: bad format, or a malformed from/to",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: audit trail export is not licensed for this organization",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_api.APIError"
                         }
                     }
                 }
@@ -9242,6 +9745,9 @@
                 "settings": {
                     "type": "object",
                     "additionalProperties": {}
+                },
+                "slug": {
+                    "type": "string"
                 }
             }
         },
@@ -9767,6 +10273,9 @@
                 "artifact_governance": {
                     "type": "boolean"
                 },
+                "audit_export": {
+                    "type": "boolean"
+                },
                 "custom_roles": {
                     "type": "boolean"
                 },
@@ -9908,6 +10417,46 @@
                     "type": "integer"
                 },
                 "name": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.myActivityMeta": {
+            "type": "object",
+            "properties": {
+                "available_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "has_more": {
+                    "type": "boolean"
+                },
+                "next_cursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.myActivityRow": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "artifact": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "detail": {
+                    "type": "string"
+                },
+                "tenant_name": {
                     "type": "string"
                 }
             }
@@ -10056,6 +10605,23 @@
                     "type": "string"
                 },
                 "tag": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.orgActivityMeta": {
+            "type": "object",
+            "properties": {
+                "available_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "has_more": {
+                    "type": "boolean"
+                },
+                "next_cursor": {
                     "type": "string"
                 }
             }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -125,6 +127,60 @@ func TestValidatePutBucketRequest_EndpointSSRF(t *testing.T) {
 			t.Errorf("endpoint %q: want no validation error, got %+v", endpoint, details)
 		}
 	}
+}
+
+func TestBucketHandlers_RecordAudit(t *testing.T) {
+	t.Run("set", func(t *testing.T) {
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Buckets: &fakeBucketStore{byTenant: map[string]bucket.Bucket{}}, Audit: auditLogger}
+
+		body, _ := json.Marshal(putBucketRequest{
+			Bucket: "acme-cache", Region: "us-east-1", AuthMode: bucket.AuthModeStatic,
+			AccessKeyID: "AKIA...", SecretAccessKey: "super-secret",
+		})
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/bucket", bytes.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+
+		putBucketHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 {
+			t.Fatalf("got %d audit events, want 1: %+v", len(auditStore.events), auditStore.events)
+		}
+		got := auditStore.events[0]
+		if got.Actor != "admin-1" || got.Action != audit.ActionBucketSet || got.TenantID != "t1" {
+			t.Fatalf("event = %+v, want actor=admin-1 action=%s tenant_id=t1", got, audit.ActionBucketSet)
+		}
+		if bytes.Contains([]byte(got.Detail), []byte("super-secret")) {
+			t.Fatalf("event detail leaked the secret access key: %+v", got)
+		}
+	})
+
+	t.Run("delete", func(t *testing.T) {
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Buckets: &fakeBucketStore{byTenant: map[string]bucket.Bucket{"t1": {TenantID: "t1", Name: "b", Region: "us-east-1"}}}, Audit: auditLogger}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/bucket", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+
+		deleteBucketHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionBucketDelete {
+			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionBucketDelete)
+		}
+	})
 }
 
 func TestBucketTestConnectionHandler(t *testing.T) {

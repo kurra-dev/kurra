@@ -2,12 +2,17 @@ package api
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -66,10 +71,19 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		principal := PrincipalFrom(c)
-		token, err := deps.Tokens.CreateToken(c.Request.Context(), principal.TenantID, req.Name, principal.Role, principal.UserID)
+		ctx := c.Request.Context()
+		token, err := deps.Tokens.CreateToken(ctx, principal.TenantID, req.Name, principal.Role, principal.UserID)
 		if err != nil {
 			WriteInternalError(c, err, "create my token")
 			return
+		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionTokenCreate)
+			event.Detail = fmt.Sprintf("name=%q role=%s", req.Name, principal.Role)
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.JSON(http.StatusCreated, token)
 	}
@@ -218,6 +232,18 @@ func revokeMyTokenHandler(deps Deps) gin.HandlerFunc {
 						WriteInternalError(c, err, "revoke my token")
 						return
 					}
+					if deps.Audit != nil {
+						event := newAuditEvent(c, audit.ActionTokenRevoke)
+						event.Detail = "token_id=" + tokenID
+						// The tenant that actually holds the token, which
+						// can be a sibling tenant of the caller's own
+						// organization — see reachableTenantsForIdentity's
+						// doc — not necessarily principal.TenantID.
+						event.TenantID = tenant.ID
+						if err := deps.Audit.Record(ctx, event); err != nil {
+							slog.WarnContext(ctx, "audit record failed", "err", err)
+						}
+					}
 					c.AbortWithStatus(http.StatusNoContent)
 					return
 				}
@@ -324,6 +350,14 @@ func revokeMySessionHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "revoke session")
 			return
 		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionSessionRevoke)
+			event.Detail = "session_id=" + sessionID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
+		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}
 }
@@ -347,10 +381,174 @@ func revokeMySessionHandler(deps Deps) gin.HandlerFunc {
 func revokeMyOtherSessionsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		principal := PrincipalFrom(c)
-		if err := deps.Sessions.RevokeAllForUserExcept(c.Request.Context(), principal.UserID, principal.SessionID); err != nil {
+		ctx := c.Request.Context()
+		if err := deps.Sessions.RevokeAllForUserExcept(ctx, principal.UserID, principal.SessionID); err != nil {
 			WriteInternalError(c, err, "revoke other sessions")
 			return
 		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionSessionRevokeAll)
+			event.Detail = "self, excludes current session"
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
+		}
 		c.AbortWithStatus(http.StatusNoContent)
+	}
+}
+
+// myActivityRow is one row of the caller's own personal activity feed
+// — the self-service counterpart to audit_events.go's auditEventRow,
+// scoped to the caller's own actor identity instead of gated by
+// audit:read. Actor itself is omitted: every row is already known to
+// be the caller's own. TenantName is resolved server-side, same as
+// myTokenResponse above, so the web console never needs a client-side
+// tenant_id -> name join.
+type myActivityRow struct {
+	Action     string    `json:"action"`
+	Artifact   string    `json:"artifact,omitempty"`
+	Detail     string    `json:"detail,omitempty"`
+	TenantName string    `json:"tenant_name,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// myActivityMeta is listMyActivityHandler's own response envelope —
+// paginationMeta's NextCursor/HasMore (this endpoint's cursor is
+// activityCursor's opaque encoding, not that shared type's own format,
+// but the JSON shape is identical) plus AvailableActions, the known
+// set the Activity tab's action filter can offer right now.
+type myActivityMeta struct {
+	NextCursor       string   `json:"next_cursor,omitempty"`
+	HasMore          bool     `json:"has_more"`
+	AvailableActions []string `json:"available_actions"`
+}
+
+// listMyActivityHandler lists the caller's own recent audit-trail
+// activity — the Account screen's Activity tab, open to every role
+// unlike GET /tenants/{tenant_id}/audit-events (audit_events.go),
+// which is gated by audit:read and held only by
+// admin/security_manager/auditor. Filters audit.Store.ListForTenant by
+// the caller's own actor identity instead of checking that permission,
+// same "any role, own data only" posture as listMyTokensHandler.
+//
+// Aggregates across every tenant of the caller's organization where
+// their identity has an account (see reachableTenantsForIdentity's
+// doc), same as listMyTokensHandler — but genuinely cursor-paginated
+// across that aggregate via a k-way merge (see activity_cursor.go's
+// mergeActivityPage), so a caller with thousands of events can walk
+// arbitrarily deep, not just the most recent couple hundred rows.
+//
+// An unattributed bearer token (no UserID, e.g. the bootstrap admin
+// token) has no personal identity to filter by — rather than pass an
+// empty Actor through to ListForTenant, which would disable the
+// filter entirely and leak every actor's events in every reachable
+// tenant, this returns an empty feed. There's nothing "mine" to show
+// for an identity that isn't one.
+//
+// @Summary		List my own recent activity
+// @Description	Available to any authenticated principal, any role: never anyone
+// @Description	else's activity, regardless of the caller's own audit:read grant.
+// @Description	Aggregates across every tenant of the caller's own organization
+// @Description	where their identity has an account. Newest first.
+// @Tags			admin
+// @Security		BearerAuth
+// @Param			limit	query	int		false	"Page size (default 50, max 200)"
+// @Param			cursor	query	string	false	"Opaque pagination cursor from a previous page's meta.next_cursor"
+// @Param			action	query	string	false	"Exact action value to filter to — see meta.available_actions for the known set"
+// @Param			from	query	string	false	"RFC3339 lower bound (inclusive) on created_at"
+// @Param			to		query	string	false	"RFC3339 upper bound (inclusive) on created_at"
+// @Success		200	{object}	object{data=[]myActivityRow,meta=myActivityMeta}
+// @Failure		400	{object}	APIError	"bad_request: invalid cursor, or a malformed from/to"
+// @Failure		500	{object}	APIError	"internal_error"
+// @Router			/api/v1/me/activity [get]
+func listMyActivityHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx := c.Request.Context()
+		principal := PrincipalFrom(c)
+
+		if deps.AuditStore == nil || principal.UserID == "" {
+			c.JSON(http.StatusOK, gin.H{"data": []myActivityRow{}, "meta": myActivityMeta{AvailableActions: []string{}}})
+			return
+		}
+
+		limit, _ := strconv.Atoi(c.Query("limit"))
+		limit = pagination.BoundLimit(limit, pagination.DefaultLimit, pagination.MaxLimit)
+
+		prevCursor, err := decodeActivityCursor(c.Query("cursor"))
+		if errors.Is(err, pagination.ErrInvalidCursor) {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+			return
+		}
+
+		filter := audit.Filter{Actor: principal.UserID, Action: c.Query("action"), Limit: limit}
+		if raw := c.Query("from"); raw != "" {
+			if filter.From, err = time.Parse(time.RFC3339, raw); err != nil {
+				WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid from")
+				return
+			}
+		}
+		if raw := c.Query("to"); raw != "" {
+			if filter.To, err = time.Parse(time.RFC3339, raw); err != nil {
+				WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid to")
+				return
+			}
+		}
+
+		reachable, err := reachableTenantsForIdentity(ctx, deps, principal)
+		if err != nil {
+			WriteInternalError(c, err, "resolve reachable tenants")
+			return
+		}
+
+		fetched := make(map[string]activityTenantPage, len(reachable))
+		actionSet := make(map[string]struct{})
+		for _, t := range reachable {
+			if prevCursor.Done[t.ID] {
+				continue
+			}
+			tenantFilter := filter
+			tenantFilter.Cursor = prevCursor.Tenants[t.ID]
+			page, err := deps.AuditStore.ListForTenant(ctx, t.ID, tenantFilter)
+			if err != nil {
+				WriteInternalError(c, err, "list my activity")
+				return
+			}
+			fetched[t.ID] = activityTenantPage{tenantName: t.Name, page: page}
+
+			actions, err := deps.AuditStore.ListDistinctActions(ctx, t.ID, audit.Filter{Actor: principal.UserID, From: filter.From, To: filter.To})
+			if err != nil {
+				WriteInternalError(c, err, "list my activity actions")
+				return
+			}
+			for _, a := range actions {
+				actionSet[a] = struct{}{}
+			}
+		}
+
+		merged, nextCursor, hasMore := mergeActivityPage(fetched, prevCursor, limit)
+
+		rows := make([]myActivityRow, len(merged))
+		for i, m := range merged {
+			rows[i] = myActivityRow{
+				Action:     m.event.Action,
+				Artifact:   m.event.Artifact,
+				Detail:     m.event.Detail,
+				TenantName: m.tenantName,
+				CreatedAt:  m.event.CreatedAt,
+			}
+		}
+
+		availableActions := make([]string, 0, len(actionSet))
+		for a := range actionSet {
+			availableActions = append(availableActions, a)
+		}
+		sort.Strings(availableActions)
+
+		meta := myActivityMeta{HasMore: hasMore, AvailableActions: availableActions}
+		if hasMore {
+			meta.NextCursor = nextCursor.encode()
+		}
+		c.JSON(http.StatusOK, gin.H{"data": rows, "meta": meta})
 	}
 }

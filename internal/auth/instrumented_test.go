@@ -3,6 +3,8 @@ package auth
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -10,8 +12,37 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
+
+// recordingAuditStore is a minimal audit.Store that only needs to
+// capture what Record was called with — same shape as internal/api's own
+// test-only fake of the same name, duplicated here rather than exported
+// from either package just for a test.
+type recordingAuditStore struct {
+	events []audit.Event
+}
+
+func (r *recordingAuditStore) Record(_ context.Context, e audit.Event) error {
+	r.events = append(r.events, e)
+	return nil
+}
+func (r *recordingAuditStore) ListForTenant(context.Context, string, audit.Filter) (audit.Page, error) {
+	panic("not used")
+}
+func (r *recordingAuditStore) ListDistinctActions(context.Context, string, audit.Filter) ([]string, error) {
+	panic("not used")
+}
+func (r *recordingAuditStore) ListForOrganization(context.Context, string, audit.Filter) (audit.Page, error) {
+	panic("not used")
+}
+func (r *recordingAuditStore) ListForOrgTenants(context.Context, string, []string, bool, audit.Filter) (audit.Page, error) {
+	panic("not used")
+}
+func (r *recordingAuditStore) ListDistinctActionsForOrgTenants(context.Context, string, []string, bool, audit.Filter) ([]string, error) {
+	panic("not used")
+}
 
 // fakeTokenStore is a minimal in-memory TokenStore, for asserting the
 // instrumented decorator passes calls (and their results) through
@@ -50,7 +81,7 @@ func TestNewInstrumentedTokenStore_PassThrough(t *testing.T) {
 	defer func() { _ = tp.Shutdown(context.Background()) }()
 
 	next := &fakeTokenStore{principal: Principal{TenantID: "t1"}}
-	store := NewInstrumentedTokenStore(next, tp)
+	store := NewInstrumentedTokenStore(next, tp, nil)
 
 	ctx := context.Background()
 	token, err := store.CreateToken(ctx, "t1", "ci", tenancy.RoleMember, "")
@@ -85,22 +116,32 @@ func TestNewInstrumentedTokenStore_VerifyTokenOutcome(t *testing.T) {
 	defer func() { _ = tp.Shutdown(context.Background()) }()
 
 	cases := []struct {
-		name          string
-		verifyErr     error
-		wantOutcome   string
-		wantSpanError bool
+		name            string
+		verifyErr       error
+		wantOutcome     string
+		wantSpanError   bool
+		wantAuditEvents int
 	}{
-		{name: "valid", verifyErr: nil, wantOutcome: "valid", wantSpanError: false},
-		{name: "invalid", verifyErr: ErrInvalidToken, wantOutcome: "invalid", wantSpanError: false},
-		{name: "store error", verifyErr: errors.New("db unreachable"), wantOutcome: "error", wantSpanError: true},
+		{name: "valid", verifyErr: nil, wantOutcome: "valid", wantSpanError: false, wantAuditEvents: 0},
+		{name: "invalid", verifyErr: ErrInvalidToken, wantOutcome: "invalid", wantSpanError: false, wantAuditEvents: 1},
+		{name: "store error", verifyErr: errors.New("db unreachable"), wantOutcome: "error", wantSpanError: true, wantAuditEvents: 0},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			next := &fakeTokenStore{verifyErr: tc.verifyErr, principal: Principal{TenantID: "t1"}}
-			store := NewInstrumentedTokenStore(next, tp)
+			auditStore := &recordingAuditStore{}
+			auditLogger := audit.NewLogger(slog.New(slog.NewTextHandler(io.Discard, nil)), auditStore)
+			store := NewInstrumentedTokenStore(next, tp, auditLogger)
 
 			_, _ = store.VerifyToken(context.Background(), "kurra_tok_x")
+
+			if len(auditStore.events) != tc.wantAuditEvents {
+				t.Fatalf("recorded %d audit events, want %d: %+v", len(auditStore.events), tc.wantAuditEvents, auditStore.events)
+			}
+			if tc.wantAuditEvents > 0 && auditStore.events[0].Action != audit.ActionAuthFailure {
+				t.Fatalf("Action = %q, want %q", auditStore.events[0].Action, audit.ActionAuthFailure)
+			}
 
 			ended := recorder.Ended()
 			span := ended[len(ended)-1]

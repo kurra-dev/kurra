@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { api } from "../api";
 
@@ -9,6 +14,7 @@ import { api } from "../api";
 // per-tenant.
 export const myTokensKey = ["me", "tokens"] as const;
 export const mySessionsKey = ["me", "sessions"] as const;
+export const myActivityKey = ["me", "activity"] as const;
 
 // useMyTokens returns tokens across every tenant of the caller's own
 // organization where their identity has an account (see
@@ -63,6 +69,28 @@ export function useRevokeMyOtherSessions() {
     mutationFn: () => api.myAccount.revokeOtherSessions(),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: mySessionsKey }),
+  });
+}
+
+// useInfiniteMyActivity backs the Account screen's Activity tab — same
+// cursor "Load more" pattern as useInfiniteTokens, following
+// meta.next_cursor through the real k-way-merged pagination
+// listMyActivityHandler now does (see that handler's doc). filters is
+// part of the query key: changing the action/date filters starts a
+// fresh paginated query rather than reusing a cached one scoped to the
+// old filters.
+export function useInfiniteMyActivity(filters: {
+  action?: string;
+  from?: string;
+  to?: string;
+}) {
+  return useInfiniteQuery({
+    queryKey: [...myActivityKey, filters] as const,
+    queryFn: ({ pageParam }) =>
+      api.myAccount.activity({ ...filters, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.meta.has_more ? lastPage.meta.next_cursor : undefined,
   });
 }
 

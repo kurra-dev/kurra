@@ -17,6 +17,16 @@ type Event struct {
 	Artifact string // registry.Artifact.CacheKey(), when applicable
 	Detail   string
 
+	// Metadata is structured, machine-queryable context — actor IP/user-
+	// agent, a role change's before/after, an export's row-count/digest,
+	// and so on. Detail stays the free-text human-readable one-liner shown
+	// in the Activity tab; Metadata is the extension point for anything a
+	// future caller needs to filter or verify programmatically, without
+	// ever requiring a new column — see the migration that added this
+	// field's own doc comment. Nil/omitted is exactly as valid as an empty
+	// map; a caller with nothing structured to add sets nothing.
+	Metadata map[string]any
+
 	// TenantID scopes this Event to a tenant. Empty for an
 	// organization-scoped or system-level Event that has no single
 	// tenant — mirrors registry.Artifact.Version's "empty for X, Y"
@@ -31,14 +41,37 @@ type Event struct {
 	// Event a caller passes into Record (the store assigns it), set on
 	// every Event a Store.ListForTenant read returns.
 	CreatedAt time.Time
+	// ID is the store-assigned row identifier — same "zero on the
+	// write path, set on the read path" convention as CreatedAt above.
+	// Exists so a caller merging results from more than one
+	// ListForTenant call (e.g. the api package's listMyActivityHandler,
+	// aggregating across several tenants) can build a resume cursor for
+	// any individual row, not just the last row of a page — see
+	// pagination.Encode's doc for the (created_at, id) tuple this
+	// package's own cursors already encode.
+	ID string
 }
 
 // Filter narrows Store.ListForTenant's results. Cursor/Limit are the
 // same keyset-pagination convention as advisory.TenantAdvisoryFilter;
 // Limit <= 0 means the implementation's own default page size.
 type Filter struct {
-	Cursor string
-	Limit  int
+	// Actor narrows results to one identity's own events — the personal
+	// activity feed on the Account screen (see the api package's
+	// listMyActivityHandler) sets this to the caller's own user id.
+	// Empty means every actor, the tenant-wide audit-trail's own read
+	// path (listAuditEventsHandler) never sets it.
+	Actor string
+	// Action narrows results to one exact Event.Action value — see
+	// actions.go for the known values a caller can filter by. Empty
+	// means every action.
+	Action string
+	// From/To bound Event.CreatedAt (inclusive both ends). Zero value
+	// means unbounded on that side, same "zero means unset" convention
+	// Cursor/Limit already use here.
+	From, To time.Time
+	Cursor   string
+	Limit    int
 }
 
 // Page is one page of Store.ListForTenant's results.
@@ -61,6 +94,47 @@ type Store interface {
 	// audit review UI, unlike advisory.Store.ListForTenant's oldest-
 	// first walk.
 	ListForTenant(ctx context.Context, tenantID string, filter Filter) (Page, error)
+	// ListDistinctActions returns every distinct Event.Action value
+	// among rows tenantID's audit trail holds matching filter's
+	// Actor/From/To (Action/Cursor/Limit are ignored — this answers
+	// "what actions COULD I filter by", not a page of rows), sorted
+	// ascending. Backs the Account screen's Activity-tab action
+	// dropdown: populated from what actually happened, so it never
+	// offers an option with zero matching rows and needs no hardcoded
+	// list kept in sync with every module (including enterprise/)
+	// that calls Record with its own Action values.
+	ListDistinctActions(ctx context.Context, tenantID string, filter Filter) ([]string, error)
+	// ListForOrganization keyset-paginates orgID's organization-scoped
+	// audit trail, newest first — the counterpart to ListForTenant for
+	// events with no single tenant (organization rename/delete, org
+	// settings updates: see Event.TenantID's own doc on why those are
+	// empty). Never returns a tenant-scoped event just because that
+	// tenant happens to belong to orgID — this is "events about the
+	// organization itself," not "every event under any of its tenants."
+	ListForOrganization(ctx context.Context, orgID string, filter Filter) (Page, error)
+	// ListForOrgTenants keyset-paginates every audit event across every
+	// tenant in tenantIDs, plus organizationID's own organization-scoped
+	// events (see ListForOrganization) when includeOrgLevel is true —
+	// the "everything relevant to this organization" aggregate the
+	// org-wide Activity feed needs (as opposed to ListForOrganization
+	// alone, which deliberately excludes every tenant-scoped event).
+	// One ordered scan (tenant_id IN tenantIDs, OR'd with organization-
+	// level rows), not a per-tenant merge: unlike
+	// me_self_service.go's own listMyActivityHandler (which merges N
+	// independently-cursored ListForTenant calls because a personal
+	// feed's tenant set is "wherever this identity has an account" and
+	// isn't expressible as one WHERE clause up front), an org-wide
+	// feed's tenant set is exactly "every live tenant of this org" (or
+	// one, once the caller applies its own tenant filter) — a plain
+	// tenant_id IN (...), so the same (created_at, id) keyset cursor
+	// ListForTenant/ListForOrganization already use works unchanged.
+	ListForOrgTenants(ctx context.Context, organizationID string, tenantIDs []string, includeOrgLevel bool, filter Filter) (Page, error)
+	// ListDistinctActionsForOrgTenants is ListDistinctActions'
+	// counterpart for the ListForOrgTenants aggregate — backs the
+	// org-wide feed's action-filter dropdown the same
+	// never-hardcoded-list way ListDistinctActions backs the personal
+	// feed's.
+	ListDistinctActionsForOrgTenants(ctx context.Context, organizationID string, tenantIDs []string, includeOrgLevel bool, filter Filter) ([]string, error)
 }
 
 // Logger records Events. The default implementation writes structured logs;
@@ -91,6 +165,7 @@ func (l *Logger) Record(ctx context.Context, e Event) error {
 		slog.String("detail", e.Detail),
 		slog.String("tenant_id", e.TenantID),
 		slog.String("organization_id", e.OrganizationID),
+		slog.Any("metadata", e.Metadata),
 	)
 	if l.store == nil {
 		return nil

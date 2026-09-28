@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,11 +15,44 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
+
+// recordingAuditStore is a minimal audit.Store that only needs to
+// capture what Record was called with.
+type recordingAuditStore struct {
+	events []audit.Event
+}
+
+func (r *recordingAuditStore) Record(_ context.Context, e audit.Event) error {
+	r.events = append(r.events, e)
+	return nil
+}
+func (r *recordingAuditStore) ListForTenant(context.Context, string, audit.Filter) (audit.Page, error) {
+	panic("not used")
+}
+func (r *recordingAuditStore) ListDistinctActions(context.Context, string, audit.Filter) ([]string, error) {
+	panic("not used")
+}
+func (r *recordingAuditStore) ListForOrganization(context.Context, string, audit.Filter) (audit.Page, error) {
+	panic("not used")
+}
+func (r *recordingAuditStore) ListForOrgTenants(context.Context, string, []string, bool, audit.Filter) (audit.Page, error) {
+	panic("not used")
+}
+func (r *recordingAuditStore) ListDistinctActionsForOrgTenants(context.Context, string, []string, bool, audit.Filter) ([]string, error) {
+	panic("not used")
+}
+
+func newRecordingAudit() (*audit.Logger, *recordingAuditStore) {
+	store := &recordingAuditStore{}
+	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
+	return audit.NewLogger(discard, store), store
+}
 
 func TestIsSafeRedirectPath(t *testing.T) {
 	cases := []struct {
@@ -286,6 +321,66 @@ func TestCallbackHandler_RedirectsToNextAfterSignIn(t *testing.T) {
 	loc := rec.Header().Get("Location")
 	if loc != "/oauth/terraform/authz?state=xyz" {
 		t.Fatalf("redirect = %q, want the preserved next path", loc)
+	}
+}
+
+// TestCallbackHandler_InvalidStateRecordsAuthFailure covers the CSRF-
+// suspicious case (missing/mismatched oauth state) — a rejected access
+// attempt PCI-DSS 10.2.4 wants captured, with no identity known yet.
+func TestCallbackHandler_InvalidStateRecordsAuthFailure(t *testing.T) {
+	auditLogger, auditStore := newRecordingAudit()
+	h := &Handler{
+		Store: fakeStore{}, Tenancy: fakeTenancy{}, Org: fakeOrg{}, Sessions: fakeSessions{},
+		Audit:  auditLogger,
+		Config: Config{ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1"},
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/oauth/github/callback?code=abc&state=the-state", nil)
+	req.AddCookie(&http.Cookie{Name: oauthStateCookie, Value: "a-different-state"}) //nolint:gosec
+
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.CallbackHandler()(c)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionAuthFailure {
+		t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionAuthFailure)
+	}
+}
+
+// TestCallbackHandler_CodeExchangeFailureRecordsAuthFailure covers
+// GitHub itself refusing the code exchange (expired/already-used/invalid
+// code) — same PCI-DSS 10.2.4 coverage as the invalid-state case above.
+func TestCallbackHandler_CodeExchangeFailureRecordsAuthFailure(t *testing.T) {
+	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(githubTokenResponse{Error: "bad_verification_code", ErrorDescription: "expired"})
+	}))
+	defer github.Close()
+
+	auditLogger, auditStore := newRecordingAudit()
+	h := &Handler{
+		Store: fakeStore{}, Tenancy: fakeTenancy{}, Org: fakeOrg{}, Sessions: fakeSessions{},
+		Audit:  auditLogger,
+		Config: Config{ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1"},
+	}
+	h.httpClient = githubTestClient(github.URL)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/oauth/github/callback?code=abc&state=the-state", nil)
+	req.AddCookie(&http.Cookie{Name: oauthStateCookie, Value: "the-state"}) //nolint:gosec
+
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.CallbackHandler()(c)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionAuthFailure {
+		t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionAuthFailure)
 	}
 }
 

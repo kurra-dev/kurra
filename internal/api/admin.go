@@ -211,6 +211,15 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionTokenCreate)
+			event.Detail = fmt.Sprintf("name=%q role=%s target_user=%s", req.Name, role, createdBy)
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
+		}
+
 		// token.Plaintext is only ever returned here, once.
 		c.JSON(http.StatusCreated, token)
 	}
@@ -280,6 +289,15 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 		} else if err != nil {
 			WriteInternalError(c, err, "membership lookup")
 			return
+		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionTenantUserCreate)
+			event.Detail = "email=" + req.Email
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.JSON(http.StatusCreated, user)
 	}
@@ -464,6 +482,15 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "set user role")
 			return
 		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionTenantUserRoleUpdate)
+			event.Detail = fmt.Sprintf("target_user=%s role=%s", userID, role)
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
+		}
 		c.JSON(http.StatusOK, membership)
 	}
 }
@@ -544,6 +571,15 @@ func removeTenantUserHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionTenantUserRemove)
+			event.Detail = "target_user=" + userID
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
+		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}
 }
@@ -566,9 +602,20 @@ func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		if err := deps.Tokens.RevokeToken(c.Request.Context(), tenantID, c.Param("token_id")); err != nil {
+		ctx := c.Request.Context()
+		tokenID := c.Param("token_id")
+		if err := deps.Tokens.RevokeToken(ctx, tenantID, tokenID); err != nil {
 			WriteInternalError(c, err, "revoke token")
 			return
+		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionTokenRevoke)
+			event.Detail = "token_id=" + tokenID
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}
@@ -665,12 +712,10 @@ func revokeUserSessionsHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if deps.Audit != nil {
-			if err := deps.Audit.Record(ctx, audit.Event{
-				Actor:    PrincipalFrom(c).UserID,
-				Action:   "session.revoke_all",
-				Detail:   "target_user=" + userID,
-				TenantID: tenantID,
-			}); err != nil {
+			event := newAuditEvent(c, audit.ActionSessionRevokeAll)
+			event.Detail = "target_user=" + userID
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}
@@ -812,6 +857,16 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionTenantCreate)
+			event.Detail = fmt.Sprintf("name=%q slug=%s", tenant.Name, tenant.Slug)
+			event.TenantID = tenant.ID
+			event.OrganizationID = orgID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
+		}
+
 		seedDefaultUpstreams(ctx, deps, tenant.ID)
 
 		c.JSON(http.StatusCreated, tenant)
@@ -900,9 +955,22 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 		if !validateUpstreamOverrideSettings(c, orgID, req.Settings) {
 			return
 		}
-		if err := deps.Org.SetSettings(c.Request.Context(), orgID, req.Settings); err != nil {
+		ctx := c.Request.Context()
+		if err := deps.Org.SetSettings(ctx, orgID, req.Settings); err != nil {
 			WriteInternalError(c, err, "set organization settings")
 			return
+		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionOrganizationSettingsUpdate)
+			// Org-scoped, not tenant-scoped — clear the caller's current
+			// tenant context newAuditEvent defaults in, same "empty means
+			// N/A" convention as every other org-scoped event.
+			event.TenantID = ""
+			event.OrganizationID = orgID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}
@@ -928,6 +996,7 @@ type entitlementsResponse struct {
 	DistributedRuntime      bool `json:"distributed_runtime"`
 	SLSAProvenance          bool `json:"slsa_provenance"`
 	PrivateNetworkAllowlist bool `json:"private_network_allowlist"`
+	AuditExport             bool `json:"audit_export"`
 }
 
 // getEntitlementsHandler returns what organizationID is currently
@@ -1045,6 +1114,13 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			resp.PrivateNetworkAllowlist = privateNetworkAllowlist
+
+			auditExport, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureAuditExport)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.AuditExport = auditExport
 		}
 		c.JSON(http.StatusOK, resp)
 	}
@@ -1109,9 +1185,18 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 		if !validateSeverityFloors(c, deps, tenantID, req.Settings) {
 			return
 		}
-		if err := deps.Tenancy.SetTenantSettings(c.Request.Context(), tenantID, req.Settings); err != nil {
+		ctx := c.Request.Context()
+		if err := deps.Tenancy.SetTenantSettings(ctx, tenantID, req.Settings); err != nil {
 			WriteInternalError(c, err, "set tenant settings")
 			return
+		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionTenantSettingsUpdate)
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}
@@ -1182,6 +1267,15 @@ func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 		if err != nil {
 			WriteInternalError(c, err, "create upstream")
 			return
+		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionUpstreamCreate)
+			event.Detail = fmt.Sprintf("ecosystem=%s hostname=%s", req.Ecosystem, req.Hostname)
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
+				slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
+			}
 		}
 		c.JSON(http.StatusCreated, up)
 	}
@@ -1322,14 +1416,28 @@ func deleteUpstreamHandler(deps Deps) gin.HandlerFunc {
 		// success/failure, and the ecosystem value (which of the two
 		// credential "buckets", "docker" or "helm", this upstream's
 		// credential would be filed under) is only on the row itself.
-		up, getErr := deps.Upstreams.GetUpstream(c.Request.Context(), tenantID, c.Param("upstream_id"))
+		upstreamID := c.Param("upstream_id")
+		up, getErr := deps.Upstreams.GetUpstream(c.Request.Context(), tenantID, upstreamID)
 
-		if err := deps.Upstreams.DeleteUpstream(c.Request.Context(), tenantID, c.Param("upstream_id")); err != nil {
+		if err := deps.Upstreams.DeleteUpstream(c.Request.Context(), tenantID, upstreamID); err != nil {
 			WriteInternalError(c, err, "delete upstream")
 			return
 		}
 		if getErr == nil {
 			deleteOrphanedUpstreamCredential(c.Request.Context(), deps, tenantID, up.Ecosystem, up.ID)
+		}
+
+		if deps.Audit != nil {
+			detail := "upstream_id=" + upstreamID
+			if getErr == nil {
+				detail = fmt.Sprintf("upstream_id=%s ecosystem=%s hostname=%s", up.ID, up.Ecosystem, up.Hostname)
+			}
+			event := newAuditEvent(c, audit.ActionUpstreamDelete)
+			event.Detail = detail
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
+				slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
+			}
 		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}
@@ -1572,6 +1680,15 @@ func createAptUpstreamHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "create apt upstream")
 			return
 		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionAptUpstreamCreate)
+			event.Detail = fmt.Sprintf("slug=%s upstream_base=%s", req.Slug, req.UpstreamBase)
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
+				slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
+			}
+		}
 		c.JSON(http.StatusCreated, up)
 	}
 }
@@ -1643,6 +1760,15 @@ func deleteAptUpstreamHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		deleteOrphanedUpstreamCredential(c.Request.Context(), deps, tenantID, "apt", upstreamID)
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionAptUpstreamDelete)
+			event.Detail = "upstream_id=" + upstreamID
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
+				slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
+			}
+		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}
 }
@@ -1725,6 +1851,15 @@ func createCredentialHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "set credential")
 			return
 		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionCredentialSet)
+			event.Detail = fmt.Sprintf("ecosystem=%s upstream_id=%q scheme=%s", req.Ecosystem, req.UpstreamID, req.Scheme)
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
+				slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
+			}
+		}
 		c.JSON(http.StatusCreated, cred)
 	}
 }
@@ -1786,7 +1921,8 @@ func deleteCredentialHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		err := deps.Credentials.DeleteCredential(c.Request.Context(), tenantID, c.Param("credential_id"))
+		credentialID := c.Param("credential_id")
+		err := deps.Credentials.DeleteCredential(c.Request.Context(), tenantID, credentialID)
 		if errors.Is(err, credential.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "credential not found")
 			return
@@ -1794,6 +1930,15 @@ func deleteCredentialHandler(deps Deps) gin.HandlerFunc {
 		if err != nil {
 			WriteInternalError(c, err, "delete credential")
 			return
+		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionCredentialDelete)
+			event.Detail = "credential_id=" + credentialID
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
+				slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
+			}
 		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}

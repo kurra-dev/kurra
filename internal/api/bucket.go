@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/bucket"
 )
 
@@ -76,7 +79,8 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		b, err := deps.Buckets.SetBucket(c.Request.Context(), tenantID, bucket.SetBucketParams{
+		ctx := c.Request.Context()
+		b, err := deps.Buckets.SetBucket(ctx, tenantID, bucket.SetBucketParams{
 			Bucket:          req.Bucket,
 			Region:          req.Region,
 			AuthMode:        req.AuthMode,
@@ -89,6 +93,18 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 		if err != nil {
 			WriteInternalError(c, err, "set bucket")
 			return
+		}
+
+		// Detail deliberately omits AccessKeyID/SecretAccessKey/RoleARN —
+		// bucket/region/auth_mode identify what changed without echoing
+		// anything credential-shaped into the audit trail.
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionBucketSet)
+			event.Detail = fmt.Sprintf("bucket=%s region=%s auth_mode=%s", req.Bucket, req.Region, req.AuthMode)
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.JSON(http.StatusOK, toBucketResponse(deps, b))
 	}
@@ -232,7 +248,8 @@ func deleteBucketHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		err := deps.Buckets.DeleteBucket(c.Request.Context(), tenantID)
+		ctx := c.Request.Context()
+		err := deps.Buckets.DeleteBucket(ctx, tenantID)
 		if errors.Is(err, bucket.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "bucket not configured")
 			return
@@ -240,6 +257,14 @@ func deleteBucketHandler(deps Deps) gin.HandlerFunc {
 		if err != nil {
 			WriteInternalError(c, err, "delete bucket")
 			return
+		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionBucketDelete)
+			event.TenantID = tenantID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 		c.AbortWithStatus(http.StatusNoContent)
 	}
