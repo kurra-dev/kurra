@@ -23,6 +23,36 @@ async function openMore(page: Page) {
     .evaluateAll((els) => els.map((e) => e.textContent?.trim() ?? ""));
 }
 
+async function rgbOf(page: Page, css: string) {
+  return page.evaluate((c) => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.fillStyle = "#000";
+    ctx.fillStyle = c;
+    ctx.fillRect(0, 0, 1, 1);
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+  }, css);
+}
+const lum = (rgb: number[]) => {
+  const [r, g, b] = rgb.map((v) => {
+    const c = (v ?? 0) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
+const ratio = (a: number[], b: number[]) => {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+};
+const tokenColor = (page: Page, token: string) =>
+  page.evaluate((t) => {
+    const probe = document.createElement("i");
+    probe.style.color = `var(${t})`;
+    document.body.appendChild(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  }, token);
+
 test.describe("tabs browser behavior", () => {
   // P1 TAB-04, TAB-06: 480 shows all four, 479 moves one, 359 moves two; never scroll or ellipsis.
   for (const [w, visible, more] of [
@@ -274,6 +304,68 @@ test.describe("tabs browser behavior", () => {
     expect(b!.width).toBe(18);
     expect(b!.height).toBe(18);
   });
+
+  // P11 TAB-02: the 5.3 pairs, computed in the browser; text 4.5:1, non-text edges 3:1.
+  for (const theme of ["light", "dark"] as const) {
+    test(`P11 TAB-02 [contrast]: the 5.3 pairs hold (${theme})`, async ({
+      page,
+    }) => {
+      await openState(page, { slug: SLUG, stateId: "registry-full", theme });
+      const prop = (sel: string, p: string) =>
+        page
+          .locator(sel)
+          .first()
+          .evaluate(
+            (el, name) => getComputedStyle(el).getPropertyValue(name),
+            p,
+          );
+      const surface = await rgbOf(page, await tokenColor(page, "--bg-surface"));
+      const subtle = await rgbOf(page, await tokenColor(page, "--bg-subtle"));
+      const rest = links(page).nth(1);
+      const restColor = await rgbOf(
+        page,
+        await rest.evaluate((el) => getComputedStyle(el).color),
+      );
+      const activeSel = '[aria-current="page"]';
+      const pairs: [string, number[], number[], number][] = [
+        ["inactive label", restColor, surface, 4.5],
+        [
+          "active label",
+          await rgbOf(page, await prop(activeSel, "color")),
+          surface,
+          4.5,
+        ],
+        [
+          "underline",
+          await rgbOf(page, await prop(activeSel, "border-bottom-color")),
+          surface,
+          3,
+        ],
+        [
+          "count",
+          await rgbOf(page, await prop('[data-slot="count-badge"]', "color")),
+          subtle,
+          4.5,
+        ],
+        [
+          "hover label",
+          await rgbOf(page, await tokenColor(page, "--fg-default")),
+          subtle,
+          4.5,
+        ],
+      ];
+      await openState(page, { slug: SLUG, stateId: "attention-count", theme });
+      pairs.push([
+        "attention count",
+        await rgbOf(page, await prop('[data-slot="count-badge"]', "color")),
+        subtle,
+        4.5,
+      ]);
+      for (const [name, fg, bg, min] of pairs) {
+        expect(ratio(fg, bg), `${name} ${theme}`).toBeGreaterThanOrEqual(min);
+      }
+    });
+  }
 
   // P10 TAB-02: axe in the real browser (contrast included) for both variants and the live states.
   for (const theme of ["light", "dark"] as const) {
