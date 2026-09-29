@@ -1,4 +1,5 @@
 import { defineStates } from "@/gallery/types";
+import { EcosystemTile } from "@/components/ecosystem-tile";
 import { Icon } from "@/components/icon";
 
 import { VerdictPill } from "./index";
@@ -19,15 +20,9 @@ const ghsa = (
   </>
 );
 
-// Scaffolding for the header host (owned by another component): panel, title row, ecosystem tile.
+// Scaffolding for the header host (owned by another component): panel and title row.
 const hdr =
   "grid w-full gap-2 rounded-panel border border-border-default bg-bg-surface p-4";
-const tile =
-  "inline-grid size-6 shrink-0 place-items-center rounded-control bg-bg-subtle text-fg-muted";
-
-// Scaffolding only: the ecosystem tile is another component, so its npm mark is drawn here.
-const NPM_PATH =
-  "M1.763 0C.786 0 0 .786 0 1.763v20.474C0 23.214.786 24 1.763 24h20.474c.977 0 1.763-.786 1.763-1.763V1.763C24 .786 23.214 0 22.237 0zM5.13 5.323l13.837.019-.009 13.836h-3.464l.01-10.382h-3.456L12.04 19.17H5.113z";
 
 export const states = defineStates([
   {
@@ -131,17 +126,7 @@ export const states = defineStates([
     render: () => (
       <div className={hdr}>
         <div className="flex flex-wrap items-center gap-3">
-          <span className={tile} aria-hidden="true">
-            <svg
-              width={16}
-              height={16}
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path d={NPM_PATH} />
-            </svg>
-          </span>
+          <EcosystemTile ecosystem="npm" variant="glyph" />
           <b
             className="text-page"
             style={{
