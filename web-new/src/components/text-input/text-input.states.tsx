@@ -28,7 +28,7 @@ function Field({
         {optional ? (
           <>
             {" "}
-            <i className="text-body not-italic text-fg-muted">(optional)</i>
+            <i className="font-normal not-italic text-fg-muted">(optional)</i>
           </>
         ) : null}
       </label>
