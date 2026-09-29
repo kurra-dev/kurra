@@ -368,8 +368,10 @@ describe("list", () => {
     );
     const option = screen.getByRole("option");
     expect(option).toHaveAttribute("aria-disabled", "true");
+    expect(option).not.toHaveAttribute("title");
     await user.tab();
     expect(option).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("No access");
     await user.keyboard("{Enter}");
     await user.click(option);
     expect(onSelect).not.toHaveBeenCalled();
@@ -562,7 +564,7 @@ describe("list", () => {
     expect(listMessages.moreFactsLabel(2)).toBe("Show 2 more details");
   });
 
-  it("LST-04 [unit] a truncated primary line exposes its full text as a title", () => {
+  it("LST-04 [unit] a truncated primary line shows its full text in a tooltip on hover", async () => {
     const sw = vi
       .spyOn(HTMLElement.prototype, "scrollWidth", "get")
       .mockReturnValue(200);
@@ -570,14 +572,15 @@ describe("list", () => {
       .spyOn(HTMLElement.prototype, "clientWidth", "get")
       .mockReturnValue(100);
     try {
-      renderWithProviders(
+      const { user } = renderWithProviders(
         <List aria-label="x">
           <ListItem id="a">a-very-long-package-name 1.0.0</ListItem>
         </List>,
       );
       const primary = document.querySelector('[data-slot="list-item-primary"]');
-      expect(primary).toHaveAttribute(
-        "title",
+      expect(primary).not.toHaveAttribute("title");
+      await user.hover(primary as Element);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
         "a-very-long-package-name 1.0.0",
       );
     } finally {

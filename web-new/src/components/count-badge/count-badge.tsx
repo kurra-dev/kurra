@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 
 import { Icon } from "@/components/icon";
 import { Skeleton } from "@/components/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 
 import {
   countBadgeMessages,
@@ -147,14 +148,18 @@ export function CountBadge({
       style={style}
     >
       {!dot && attention && <Icon name="attention" size={12} />}
-      {!dot && (
-        <span
-          aria-hidden={overflow ? true : undefined}
-          title={overflow ? exact : undefined}
-        >
-          {overflow ? OVERFLOW_TEXT : count}
-        </span>
-      )}
+      {!dot &&
+        (overflow ? (
+          // The exact value is in the sr-only text (G-22); the tooltip is hover convenience (CNT-01).
+          <Tooltip kind="explanation" describedBy="never">
+            <TooltipTrigger>
+              <span aria-hidden="true">{OVERFLOW_TEXT}</span>
+            </TooltipTrigger>
+            <TooltipContent>{exact}</TooltipContent>
+          </Tooltip>
+        ) : (
+          <span>{count}</span>
+        ))}
       {srText && (
         <>
           {!dot && !overflow && " "}

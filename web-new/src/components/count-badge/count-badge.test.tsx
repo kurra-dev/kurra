@@ -53,8 +53,10 @@ describe("CountBadge", () => {
     expect(badge(container)).toHaveAttribute("data-variant", "attention");
   });
 
-  it("V3 CNT-01: 999 shows 999, 1000 shows 1k+, exact value in sr text and tooltip", () => {
-    const { container, rerender } = render(<CountBadge count={999} />);
+  it("V3 CNT-01: 999 shows 999, 1000 shows 1k+, exact value in sr text and tooltip", async () => {
+    const { container, rerender, user } = renderWithProviders(
+      <CountBadge count={999} />,
+    );
     expect(badge(container)).toHaveTextContent("999");
     expect(badge(container).querySelector(".sr-only")).toBeNull();
     rerender(<CountBadge count={1000} />);
@@ -63,7 +65,9 @@ describe("CountBadge", () => {
     expect(b.querySelector(".sr-only")).toHaveTextContent("1,000");
     const visible = b.querySelector('[aria-hidden="true"]') as HTMLElement;
     expect(visible).toHaveTextContent("1k+");
-    expect(visible).toHaveAttribute("title", "1,000");
+    expect(visible).not.toHaveAttribute("title");
+    await user.hover(visible);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("1,000");
     rerender(<CountBadge count={1204} />);
     expect(badge(container).querySelector(".sr-only")).toHaveTextContent(
       "1,204",
@@ -211,7 +215,7 @@ describe("CountBadge", () => {
   });
 
   it("V11 CC-36: messages override the defaults", () => {
-    const { container } = render(
+    const { container } = renderWithProviders(
       <CountBadge
         variant="attention"
         count={1500}

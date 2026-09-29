@@ -16,9 +16,9 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 
 import { Skeleton, useSkeleton } from "@/components/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import {
   useControllableState,
-  useIsTruncated,
   useMergedRef,
   useReducedMotion,
   warnOnce,
@@ -52,25 +52,29 @@ const ESTIMATE: Record<ListVariant, number> = {
 function Truncating({
   slot,
   className,
+  mono = false,
   children,
 }: {
   slot: string;
   className: string;
+  mono?: boolean;
   children: ReactNode;
 }) {
   const own = useRef<HTMLSpanElement>(null);
-  const { ref, truncated } = useIsTruncated<HTMLSpanElement>();
-  const merged = useMergedRef(own, ref);
+  const [text, setText] = useState("");
   useLayoutEffect(() => {
-    const el = own.current;
-    if (!el) return;
-    if (truncated) el.title = el.textContent ?? "";
-    else el.removeAttribute("title");
-  });
+    setText(own.current?.textContent ?? "");
+  }, [children]);
+  // Hover only: the row is the keyboard target, so the cut text is not a tab stop (tabIndex -1).
   return (
-    <span data-slot={slot} ref={merged} className={className}>
-      {children}
-    </span>
+    <Tooltip kind="truncated" route="detail">
+      <TooltipTrigger>
+        <span data-slot={slot} ref={own} tabIndex={-1} className={className}>
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent mono={mono}>{text}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -198,7 +202,7 @@ export function ListItem({
   const span = variant === "two-line" ? "row-span-2" : "";
 
   const Comp = (isOption ? "div" : "li") as "li";
-  return (
+  const row = (
     <Comp
       data-slot="list-item"
       data-id={id}
@@ -218,11 +222,6 @@ export function ListItem({
       aria-setsize={virt?.count}
       aria-posinset={virt ? virt.index + 1 : undefined}
       data-index={virt?.index}
-      title={
-        unavailable && typeof unavailable.reason === "string"
-          ? unavailable.reason
-          : undefined
-      }
       {...props}
       ref={useMergedRef<HTMLLIElement>(
         ref,
@@ -251,6 +250,7 @@ export function ListItem({
       )}
       <Truncating
         slot="list-item-primary"
+        mono
         className="col-start-(--x-main) row-start-1 block min-w-0 truncate text-mono text-fg-default"
       >
         {children}
@@ -329,6 +329,16 @@ export function ListItem({
       )}
     </Comp>
   );
+  // The reason shows on hover and focus; the row's own aria-describedby already carries it (CC-27).
+  if (unavailable && typeof unavailable.reason === "string") {
+    return (
+      <Tooltip kind="explanation" describedBy="never">
+        <TooltipTrigger>{row}</TooltipTrigger>
+        <TooltipContent>{unavailable.reason}</TooltipContent>
+      </Tooltip>
+    );
+  }
+  return row;
 }
 
 export function ListGroup({

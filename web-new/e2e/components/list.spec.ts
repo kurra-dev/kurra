@@ -66,7 +66,7 @@ test.describe("list browser behavior", () => {
     await expect(more).toBeHidden();
   });
 
-  test("P2 LST-04 [viewport]: a long primary line end-truncates with the full text as a tooltip title", async ({
+  test("P2 LST-04 [viewport]: a long primary line end-truncates with the full text in a tooltip", async ({
     page,
   }) => {
     await openState(page, { slug: "list", stateId: "truncation", width: 360 });
@@ -76,7 +76,10 @@ test.describe("list browser behavior", () => {
       return [cs.textOverflow, cs.whiteSpace, el.scrollWidth > el.clientWidth];
     });
     expect(style).toEqual(["ellipsis", "nowrap", true]);
-    await expect(primary).toHaveAttribute("title", /a-very-long-package-name/);
+    await primary.hover();
+    await expect(page.getByRole("tooltip")).toContainText(
+      "a-very-long-package-name",
+    );
     const secondary = page.locator('[data-slot="list-item-secondary"]').first();
     const h = await secondary.evaluate(
       (el) => el.getBoundingClientRect().height,

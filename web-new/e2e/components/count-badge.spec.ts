@@ -91,13 +91,14 @@ test.describe("count-badge browser behavior", () => {
     expect(tab).toContain("tabular-nums");
   });
 
-  test("P2 CNT-01 [visual]: 1k+ is visible, the exact value is in the name and the title", async ({
+  test("P2 CNT-01 [visual]: 1k+ is visible, the exact value is in the name and the tooltip", async ({
     page,
   }) => {
     await openState(page, { slug: "count-badge", stateId: "overflow" });
     const first = badges(page).first();
     await expect(first).toContainText("1k+");
-    await expect(first.locator("[title]")).toHaveAttribute("title", "1,204");
+    await first.locator('[aria-hidden="true"]').hover();
+    await expect(page.getByRole("tooltip")).toHaveText("1,204");
     await expect(first.locator(".sr-only")).toHaveText("1,204");
   });
 
