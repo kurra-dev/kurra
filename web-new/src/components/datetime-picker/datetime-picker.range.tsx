@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import {
   AnchoredOverlay,
@@ -52,13 +52,13 @@ const monthOf = (ms: number) => {
 };
 const flag = (on: boolean | undefined) => (on ? "" : undefined);
 
-// Whole literals so Tailwind sees them; the container is the root, never the viewport (DTP-12).
+// Whole literals so Tailwind sees them; `@max-[N]` is width < N. The container is the root, never the viewport (DTP-12).
 // 14px mono needs 410px for the full text, so 400 to 409 drops to 13px; below 240 the chevron goes and the UTC suffix stays.
 const tier = {
-  full: "@max-[399px]/x-datetime-trigger:hidden @max-[409px]/x-datetime-trigger:text-mono",
-  short: "hidden @max-[399px]/x-datetime-trigger:inline",
-  mid: "hidden text-mono @min-[240px]/x-datetime-trigger:@max-[399px]/x-datetime-trigger:inline",
-  tiny: "hidden text-mono-small @max-[239px]/x-datetime-trigger:inline",
+  full: "@max-[400px]/x-datetime-trigger:hidden @max-[410px]/x-datetime-trigger:text-mono",
+  short: "hidden @max-[400px]/x-datetime-trigger:inline",
+  mid: "hidden text-mono @min-[240px]/x-datetime-trigger:@max-[400px]/x-datetime-trigger:inline",
+  tiny: "hidden text-mono-small @max-[240px]/x-datetime-trigger:inline",
 };
 
 /** A UTC range with presets: a trigger whose text is chosen by its own width (DTP-12). */
@@ -359,20 +359,24 @@ export function RangePicker(props: Props) {
   };
 
   const invalid = invalidProp ?? field?.invalid ?? undefined;
-  const accessibleName = ariaLabelledby ? undefined : ariaLabel;
+  const summaryId = useId();
+  // The name is the consumer's label plus the full range (DTP-12); a Field label stands in when there is none.
+  const labelledby = ariaLabelledby
+    ? `${ariaLabelledby} ${summaryId}`
+    : !ariaLabel && field
+      ? `${field.labelId} ${summaryId}`
+      : undefined;
 
   const trigger = (
     <AnchoredOverlayTrigger asChild>
       <Button
         ref={ref as React.Ref<HTMLButtonElement>}
+        id={field?.controlId}
         aria-label={
-          ariaLabelledby
-            ? undefined
-            : accessibleName
-              ? `${accessibleName}: ${full}`
-              : full
+          labelledby ? undefined : ariaLabel ? `${ariaLabel}: ${full}` : full
         }
-        aria-labelledby={ariaLabelledby}
+        aria-labelledby={labelledby}
+        aria-describedby={field?.describedBy}
         aria-expanded={open}
         aria-invalid={invalid ? true : undefined}
         aria-required={required ? true : undefined}
@@ -385,9 +389,10 @@ export function RangePicker(props: Props) {
         onKeyDown={onKeyDown as never}
         data-state={open ? "open" : "closed"}
         data-invalid={flag(!!invalid)}
-        className="w-fit min-w-44 max-w-full justify-between @max-[399px]/x-datetime-trigger:w-full @max-[239px]/x-datetime-trigger:gap-1 @max-[239px]/x-datetime-trigger:[&>[data-slot=button-trailing]]:hidden [&>[data-slot=button-label]]:min-w-0 [&>[data-slot=button-label]]:overflow-hidden [&>[data-slot=button-label]]:text-ellipsis"
+        className="w-fit min-w-44 max-w-full justify-between @max-[400px]/x-datetime-trigger:w-full @max-[240px]/x-datetime-trigger:gap-1 @max-[240px]/x-datetime-trigger:[&>[data-slot=button-trailing]]:hidden [&>[data-slot=button-label]]:min-w-0 [&>[data-slot=button-label]]:overflow-hidden [&>[data-slot=button-label]]:text-ellipsis"
       >
         <span
+          id={summaryId}
           data-slot="datetime-picker-summary-full"
           className={cn("font-mono tabular-nums", tier.full)}
         >

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Field, FieldLabel } from "@/components/field";
 import { Icon } from "@/components/icon";
 import { defineStates } from "@/gallery/types";
 
@@ -107,6 +108,9 @@ function ErrorCell() {
   );
 }
 
+// The interactive scenes need a real cell width (the visual states get theirs from the specimen).
+const wide = (node: ReactNode) => <div className="w-[440px]">{node}</div>;
+
 export const states = defineStates([
   {
     id: "default",
@@ -206,22 +210,76 @@ export const states = defineStates([
     label: "single, popover open",
     visual: false,
     render: () =>
-      expiry({
-        defaultOpen: true,
-        presets: ["in-7d", "in-30d", "in-90d"],
-        allow: "future",
-      }),
+      wide(
+        expiry({
+          defaultOpen: true,
+          presets: ["in-7d", "in-30d", "in-90d"],
+          allow: "future",
+        }),
+      ),
   },
   {
     id: "live-range-open",
     label: "range, popover open",
     visual: false,
-    render: () => range("custom", { defaultOpen: true, maxRangeDays: 90 }),
+    render: () =>
+      wide(range("custom", { defaultOpen: true, maxRangeDays: 90 })),
   },
   {
     id: "live-range",
     label: "range, closed",
     visual: false,
-    render: () => range("custom"),
+    render: () => wide(range("custom")),
+  },
+  {
+    id: "live-range-24h",
+    label: "range, closed, Last 24 hours",
+    visual: false,
+    render: () =>
+      wide(
+        <DateTimePicker
+          variant="range"
+          aria-label="Period"
+          now={now}
+          defaultPreset="last-24h"
+        />,
+      ),
+  },
+  {
+    id: "live-range-30d",
+    label: "range, closed, Last 30 days",
+    visual: false,
+    render: () =>
+      wide(
+        <DateTimePicker
+          variant="range"
+          aria-label="Period"
+          now={now}
+          defaultPreset="last-30d"
+        />,
+      ),
+  },
+  {
+    id: "live-range-low",
+    label: "range, low in the frame",
+    visual: false,
+    render: () => <div className="mt-[240px] w-[440px]">{range("custom")}</div>,
+  },
+  {
+    id: "live-single",
+    label: "single, closed",
+    visual: false,
+    render: () => wide(expiry()),
+  },
+  {
+    id: "live-field",
+    label: "single, in a field",
+    visual: false,
+    render: () => (
+      <Field error="Enter a date as YYYY-MM-DD HH:mm.">
+        <FieldLabel>Expires</FieldLabel>
+        <DateTimePicker now={now} defaultValue="2026-10-29T00:00:00.000Z" />
+      </Field>
+    ),
   },
 ]);

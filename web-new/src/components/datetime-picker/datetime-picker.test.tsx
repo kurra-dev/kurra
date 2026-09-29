@@ -835,3 +835,158 @@ describe("Cancel discards the draft", () => {
     await waitFor(() => expect(heading()).toBe("September 2026"));
   });
 });
+
+describe("CC-20 data-* mirrors and CC-27 attributes", () => {
+  it("mirrors state, invalid, disabled and unavailable on the ref element", async () => {
+    const view = renderWithProviders(
+      single({ defaultValue: "2026-10-01T09:00:00.000Z" }),
+    );
+    expect(input()).toHaveAttribute("data-state", "closed");
+    expect(calendarButton()).toHaveAttribute("aria-haspopup", "dialog");
+    expect(calendarButton()).toHaveAttribute("aria-expanded", "false");
+    await view.user.click(calendarButton());
+    await screen.findByRole("dialog");
+    expect(input()).toHaveAttribute("data-state", "open");
+    expect(calendarButton()).toHaveAttribute("aria-expanded", "true");
+    view.unmount();
+    renderWithProviders(
+      single({ invalid: true, unavailable: { reason: "Ask an admin" } }),
+    );
+    expect(input()).toHaveAttribute("aria-invalid", "true");
+    expect(input()).toHaveAttribute("data-invalid");
+    expect(input()).toHaveAttribute("data-unavailable");
+    expect(input()).toHaveAttribute("data-disabled");
+  });
+  it("range trigger mirrors state and invalid", async () => {
+    const view = renderWithProviders(range({ invalid: true }));
+    const trigger = screen.getByRole("button", { name: /Period/ });
+    expect(trigger).toHaveAttribute("data-state", "closed");
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    expect(trigger).toHaveAttribute("aria-invalid", "true");
+    expect(trigger).toHaveAttribute("data-invalid");
+    await view.user.click(trigger);
+    await screen.findByRole("dialog");
+    expect(trigger).toHaveAttribute("data-state", "open");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+  });
+  it("range: Escape returns focus to the trigger", async () => {
+    const view = await openRange();
+    // Focus opens on the first selected day of the default Last 24 hours.
+    await waitFor(() => expect(focusedName()).toBe("28 September 2026"));
+    await view.user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Period/ })).toHaveFocus(),
+    );
+  });
+});
+
+describe("DTP-05 min and max", () => {
+  it("rejects a typed value before min and after max, stating the bound", async () => {
+    const onInvalidInput = vi.fn();
+    const view = renderWithProviders(
+      single({
+        min: "2026-10-01T00:00:00.000Z",
+        max: "2026-12-31T00:00:00.000Z",
+        onInvalidInput,
+      }),
+    );
+    await view.user.type(input(), "2026-09-01 00:00");
+    await view.user.tab();
+    expect(onInvalidInput).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        reason: "min",
+        message: "Choose a time after 2026-10-01 00:00 UTC.",
+      }),
+    );
+    await view.user.clear(input());
+    await view.user.type(input(), "2027-01-15 00:00");
+    await view.user.tab();
+    expect(onInvalidInput).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        reason: "max",
+        message: "Choose a time before 2026-12-31 00:00 UTC.",
+      }),
+    );
+  });
+  it("blocks days outside min and max in the grid", async () => {
+    await openSingle({
+      defaultValue: "2026-10-15T00:00:00.000Z",
+      min: "2026-10-10T00:00:00.000Z",
+      max: "2026-10-20T00:00:00.000Z",
+    });
+    expect(day("9 October 2026")).toHaveAttribute("aria-disabled", "true");
+    expect(day("10 October 2026")).not.toHaveAttribute("aria-disabled");
+    expect(day("21 October 2026")).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("Range selection in the grid", () => {
+  it("picks a start, then an end, and swaps a backwards pick", async () => {
+    const onValueChange = vi.fn();
+    const view = await openRange({ onValueChange });
+    await view.user.click(day("10 September 2026"));
+    await view.user.click(day("5 September 2026"));
+    expect(within(dialog()).getByLabelText("Start")).toHaveValue(
+      "2026-09-05 00:00",
+    );
+    expect(within(dialog()).getByLabelText("End")).toHaveValue(
+      "2026-09-10 23:59",
+    );
+    await view.user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(onValueChange).toHaveBeenCalledWith({
+      from: "2026-09-05T00:00:00.000Z",
+      to: "2026-09-10T23:59:00.000Z",
+    });
+  });
+  it("holds a picked end on today to now when only the past is allowed", async () => {
+    const onValueChange = vi.fn();
+    const view = await openRange({ onValueChange });
+    await view.user.click(day("28 September 2026"));
+    await view.user.click(day("29 September 2026"));
+    await view.user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(onValueChange).toHaveBeenCalledWith({
+      from: "2026-09-28T00:00:00.000Z",
+      to: "2026-09-29T14:30:00.000Z",
+    });
+  });
+  it("shows the draft summary in the footer", async () => {
+    await openRange();
+    expect(
+      within(dialog()).getByText("2026-09-28 14:30 to 2026-09-29 14:30 UTC"),
+    ).toBeInTheDocument();
+  });
+  it("a typed start and end reposition the grid", async () => {
+    const view = await openRange();
+    const start = within(dialog()).getByLabelText("Start");
+    await view.user.clear(start);
+    await view.user.click(start);
+    await view.user.paste("2026-07-04 10:00");
+    await view.user.tab();
+    await waitFor(() => expect(heading()).toBe("July 2026"));
+    expect(day("4 July 2026").closest("td")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+  it("a bad typed start marks the field invalid and reports the target", async () => {
+    const onInvalidInput = vi.fn();
+    const view = await openRange({ onInvalidInput });
+    const start = within(dialog()).getByLabelText("Start");
+    await view.user.clear(start);
+    await view.user.click(start);
+    await view.user.paste("soon");
+    await view.user.tab();
+    expect(start).toHaveAttribute("aria-invalid", "true");
+    expect(onInvalidInput).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: "start",
+        text: "soon",
+        reason: "format",
+      }),
+    );
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent(
+      "Enter a date as YYYY-MM-DD HH:mm.",
+    );
+  });
+});

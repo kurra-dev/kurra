@@ -39,9 +39,15 @@ export const bodyVariants = cva("grid gap-4", {
   defaultVariants: { two: false, sheet: false },
 });
 
-export const presetsVariants = cva(
-  "grid content-start min-w-[120px] [grid-auto-flow:row]",
-);
+export const presetsVariants = cva("grid content-start", {
+  variants: {
+    two: {
+      true: "min-w-[120px]",
+      false: "w-0 min-w-full grid-flow-col auto-cols-max overflow-x-auto",
+    },
+  },
+  defaultVariants: { two: false },
+});
 
 export const fieldsVariants = cva("grid items-end gap-2", {
   variants: { two: { true: "grid-cols-2", false: "grid-cols-1" } },
