@@ -17,7 +17,7 @@ export const viewportClass =
 export const innerClass = "relative min-w-full";
 
 export const rowVariants = cva(
-  "relative grid min-h-5 min-w-full grid-cols-[var(--log-ts-w)_4ch_1fr] gap-x-3 px-3 hover:bg-log-line-hover @max-[480px]/x-log-viewer:grid-cols-[8ch_4ch_1fr] data-[selected]:bg-log-line-sel data-[selected]:shadow-[inset_2px_0_0_var(--log-accent)]",
+  "relative grid min-h-5 min-w-full grid-cols-[var(--log-ts-w)_4ch_1fr] gap-x-3 px-3 hover:bg-log-line-hover @max-[480px]/x-log-viewer:grid-cols-[8ch_4ch_1fr] data-[selected]:bg-log-line-sel data-[selected]:shadow-[inset_2px_0_0_var(--log-accent)] forced-colors:data-[selected]:-outline-offset-2 forced-colors:data-[selected]:outline forced-colors:data-[selected]:outline-2 forced-colors:data-[selected]:outline-[Highlight]",
   {
     variants: {
       wrap: {
@@ -30,7 +30,7 @@ export const rowVariants = cva(
 );
 
 export const dayClass =
-  "min-h-5 select-none border-b border-solid border-border-strong px-3 text-[12px] text-log-ts";
+  "min-h-5 select-none border-0 border-b border-solid border-border-strong px-3 text-[12px] text-log-ts";
 
 export const tsClass = "select-none text-[12px] text-log-ts";
 export const msFullClass = "@max-[480px]/x-log-viewer:hidden";
@@ -54,7 +54,11 @@ export const maskedClass = "text-log-ts";
 export const chipWrapClass =
   "pointer-events-none absolute inset-x-0 bottom-2 flex justify-end pr-3";
 export const chipClass =
-  "pointer-events-auto h-control rounded-pill border-log-accent bg-log-line-sel px-3 text-log-fg text-small-strong not-aria-disabled:not-disabled:hover:bg-log-line-sel focus-visible:outline-log-accent";
+  "pointer-events-auto h-control gap-1 rounded-pill [&>[data-slot=button-label]]:inline-flex [&>[data-slot=button-label]]:items-center [&>[data-slot=button-label]]:gap-1 border-log-accent bg-log-line-sel px-3 text-log-fg text-small-strong not-aria-disabled:not-disabled:hover:bg-log-line-sel focus-visible:outline-log-accent";
+
+// Under 480: Follow, Wrap and Download move into the overflow menu.
+export const narrowHiddenClass = "@max-[480px]/x-log-viewer:hidden";
+export const overflowClass = "hidden @max-[480px]/x-log-viewer:inline-flex";
 
 export const loadingClass = "grid content-start gap-2 px-3 py-2";
 export const emptyClass = "grid place-items-center text-log-ts";
