@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { defineStates } from "@/gallery/types";
 
@@ -25,24 +25,90 @@ function Btn({
   loading,
   primary,
   target,
+  probe,
+  delayed,
 }: {
   label: string;
   loading?: boolean;
   primary?: boolean;
   target?: boolean;
+  probe?: string;
+  delayed?: boolean;
 }) {
-  const busy = useBusyState(loading ?? false, { delay: 0, min: 0 });
+  const busy = useBusyState(
+    loading ?? false,
+    delayed ? undefined : { delay: 0, min: 0 },
+  );
   return (
     <button
       type="button"
       {...busy.props}
       onClick={busy.guard()}
       {...(target ? { "data-visual-target": true } : {})}
+      {...(probe ? { "data-probe": probe } : {})}
       className={`${btn} ${primary ? btnPrimary : btnSecondary} focus-ring`}
     >
-      {busy.shown ? <Spinner variant="inherit" size={16} /> : null}
+      {delayed ? (
+        // A real button reserves the icon slot so its box never changes (LDG-02, G-83).
+        <Spinner variant="inherit" size={16} active={loading ?? false} />
+      ) : busy.shown ? (
+        <Spinner variant="inherit" size={16} />
+      ) : null}
       {label}
     </button>
+  );
+}
+
+function LiveButton() {
+  const [loading, setLoading] = useState(false);
+  return (
+    <div className="grid gap-4">
+      <button
+        type="button"
+        data-probe="toggle"
+        onClick={() => setLoading((v) => !v)}
+        className={`${btn} ${btnSecondary} focus-ring`}
+      >
+        Toggle
+      </button>
+      <span>
+        <Btn
+          primary
+          loading={loading}
+          label="Rotate credential"
+          probe="busy"
+          delayed
+        />
+      </span>
+    </div>
+  );
+}
+
+function LiveRefresh() {
+  const [refreshing, setRefreshing] = useState(false);
+  return (
+    <div className="grid gap-2">
+      <button
+        type="button"
+        data-probe="toggle"
+        onClick={() => setRefreshing((v) => !v)}
+        className={`${btn} ${btnSecondary} focus-ring`}
+      >
+        Toggle
+      </button>
+      <p data-probe="before" className="m-0 text-body text-fg-default">
+        Above
+      </p>
+      <RefreshIndicator
+        data-probe="refresh"
+        refreshing={refreshing}
+        updatedAt="2026-09-29T11:58:00Z"
+        now={Date.parse("2026-09-29T12:00:00Z")}
+      />
+      <p data-probe="after" className="m-0 text-body text-fg-default">
+        Below
+      </p>
+    </div>
   );
 }
 
@@ -197,6 +263,157 @@ export const states = defineStates([
         <div className="h-3 rounded-sm bg-skeleton-base" />
         <div className="h-3 w-4/5 rounded-sm bg-skeleton-base" />
       </div>
+    ),
+  },
+  {
+    id: "button-busy-compact",
+    label:
+      "button: idle, busy (label kept, width unchanged), busy secondary, focused",
+    mask: MASK,
+    widths: [840],
+    density: "compact",
+    render: () => (
+      <Wrap>
+        <div className="flex flex-wrap items-start gap-4">
+          <Btn primary label="Rotate credential" />
+          <Btn primary loading label="Rotate credential" />
+          <Btn loading label="Test connection" />
+          <Btn primary loading target label="Rotate credential" />
+        </div>
+      </Wrap>
+    ),
+    interaction: "focus-visible",
+  },
+  {
+    id: "determinate-compact",
+    label: "determinate 0, 40, 100",
+    mask: MASK,
+    widths: [840],
+    density: "compact",
+    render: () => (
+      <Wrap>
+        <div className={stack}>
+          <LoadingProgress
+            label="Exporting SBOM for platform-team"
+            value={0}
+            max={100}
+            valueText="0 of 120 packages"
+            announceCompletion={false}
+          />
+          <LoadingProgress
+            label="Exporting SBOM for platform-team"
+            value={40}
+            max={100}
+            valueText="48 of 120 packages"
+            announceCompletion={false}
+          />
+          <LoadingProgress
+            label="Exporting SBOM for platform-team"
+            status="complete"
+            value={100}
+            max={100}
+            valueText="120 of 120 packages"
+            completeLabel="SBOM export ready."
+            resultHint="Find it in Activity."
+            announceCompletion={false}
+          />
+        </div>
+      </Wrap>
+    ),
+  },
+  {
+    id: "indeterminate-compact",
+    label: "indeterminate (reduced motion: static half fill)",
+    mask: MASK,
+    widths: [840],
+    density: "compact",
+    render: () => (
+      <Wrap>
+        <div className={one}>
+          <LoadingProgress
+            variant="indeterminate"
+            label="Re-scanning cached packages for platform-team"
+            resultHint="Runs in the background. Results appear in Activity."
+          />
+        </div>
+      </Wrap>
+    ),
+  },
+  {
+    id: "refresh-compact",
+    label: "refresh: data stays, small spinner and timestamp",
+    mask: MASK,
+    widths: [840],
+    density: "compact",
+    render: () => (
+      <Wrap>
+        <RefreshIndicator
+          refreshing
+          updatedAt="2026-09-29T11:58:00Z"
+          now={Date.parse("2026-09-29T12:00:00Z")}
+        />
+      </Wrap>
+    ),
+  },
+  // Live states (no specimen cell): browser cases drive them with openState.
+  {
+    id: "live-spinners",
+    label: "live: spinners rotating",
+    visual: false,
+    render: () => (
+      <div className="flex items-center gap-6">
+        <Spinner size={12} />
+        <Spinner size={16} />
+        <Spinner size={20} />
+      </div>
+    ),
+  },
+  {
+    id: "live-button",
+    label: "live: button busy toggle",
+    visual: false,
+    render: () => <LiveButton />,
+  },
+  {
+    id: "live-refresh",
+    label: "live: refresh toggle",
+    visual: false,
+    render: () => <LiveRefresh />,
+  },
+  {
+    id: "live-progress",
+    label: "live: determinate and indeterminate",
+    visual: false,
+    render: () => (
+      <div className={stack}>
+        <LoadingProgress
+          label="Exporting SBOM for platform-team"
+          value={40}
+          max={100}
+          valueText="48 of 120 packages"
+          announceCompletion={false}
+        />
+        <LoadingProgress
+          variant="indeterminate"
+          label="Re-scanning cached packages for platform-team"
+          resultHint="Runs in the background. Results appear in Activity."
+        />
+      </div>
+    ),
+  },
+  {
+    id: "live-long-label",
+    label: "live: long label",
+    visual: false,
+    render: () => (
+      <LoadingProgress
+        label="Exporting the software bill of materials for every package cached by the platform-team tenant across all registries"
+        value={40}
+        max={100}
+        valueText="48 of 120 packages"
+        resultHint="Find it in Activity."
+        announceCompletion={false}
+      />
     ),
   },
 ]);

@@ -32,14 +32,13 @@ import {
   trackVariants,
 } from "./loading-indicator.variants";
 
-export { useBusyState } from "./use-busy-state";
-export type { BusyState } from "./use-busy-state";
-
-/** LDG-07: at most one progress announcement per this many ms. */
-export const LOADING_ANNOUNCE_INTERVAL_MS = 10000;
+import { LOADING_ANNOUNCE_INTERVAL_MS } from "./constants";
 
 export type SpinnerSize = 12 | 16 | 20;
-export type SpinnerProps = Omit<ComponentProps<"span">, "children"> & {
+export type SpinnerProps = Omit<
+  ComponentProps<"span">,
+  "children" | "color"
+> & {
   size?: SpinnerSize;
   variant?: "brand" | "inherit";
   active?: boolean;
