@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { defineStates } from "@/gallery/types";
 
 import { Chip } from "../chip-scoped-label";
-import { Icon, VerdictIcon } from "../icon";
+import { Icon } from "../icon";
 import {
   SectionHeader,
   SectionHeaderActions,
@@ -134,7 +134,8 @@ export const states = defineStates([
         </SectionHeader>
         <div className="grid gap-2 p-4 text-body text-fg-muted">
           <div className="flex items-center gap-3 text-fg-default">
-            <VerdictIcon verdict="quarantined" size={16} />
+            {/* Scaffold row: a 16px mark stands in for the verdict glyph, which is masked anyway. */}
+            <Icon name="warning" size={16} />
             <span className="font-mono tabular-nums">lodash-es 4.17.22</span>
             <span className="text-fg-muted">
               flagged by typosquat heuristic
@@ -225,5 +226,109 @@ export const states = defineStates([
     label: "live: collapsible header with a region",
     visual: false,
     render: () => <LiveCollapsible />,
+  },
+  {
+    id: "live-strip",
+    label: "live: strip with actions",
+    visual: false,
+    render: () => (
+      <Panel>
+        <SectionHeader variant="strip">
+          <SectionHeaderTitle level={3}>Security advisories</SectionHeaderTitle>
+          <SectionHeaderCount value={1204} />
+          <SectionHeaderActions
+            actions={[reviewAll, filter]}
+            overflow={[exportList]}
+          />
+        </SectionHeader>
+      </Panel>
+    ),
+  },
+  {
+    id: "live-strip-loading",
+    label: "live: strip with a loading count",
+    visual: false,
+    render: () => (
+      <Panel>
+        <SectionHeader variant="strip">
+          <SectionHeaderTitle level={3}>Security advisories</SectionHeaderTitle>
+          <SectionHeaderCount value={null} />
+          <SectionHeaderActions
+            actions={[reviewAll, filter]}
+            overflow={[exportList]}
+          />
+        </SectionHeader>
+      </Panel>
+    ),
+  },
+  {
+    id: "live-plain",
+    label: "live: plain with actions and description",
+    visual: false,
+    render: () => (
+      <Panel className="px-4 pb-4">
+        <SectionHeader>
+          <SectionHeaderTitle>Effective settings</SectionHeaderTitle>
+          <SectionHeaderActions actions={[compare]} />
+          <SectionHeaderDescription>
+            Applies to tenant platform-team. Values inherited from the
+            Organization are marked.
+          </SectionHeaderDescription>
+        </SectionHeader>
+      </Panel>
+    ),
+  },
+  {
+    id: "live-long",
+    label: "live: long title and long description",
+    visual: false,
+    render: () => (
+      <Panel className="px-4 pb-4">
+        <SectionHeader>
+          <SectionHeaderTitle>
+            Effective settings inherited from the Organization and overridden by
+            tenant platform-team across every registry ecosystem
+          </SectionHeaderTitle>
+          <SectionHeaderCount value={12} />
+          <SectionHeaderDescription>
+            Applies to tenant platform-team. Values inherited from the
+            Organization are marked with a scope chip, and a value that the
+            tenant overrides shows the inherited value beside it so the way back
+            is always visible without opening another page.
+          </SectionHeaderDescription>
+        </SectionHeader>
+      </Panel>
+    ),
+  },
+  {
+    id: "live-nested",
+    label: "live: nested collapsible sections",
+    visual: false,
+    render: () => (
+      <Panel>
+        <SectionHeader variant="strip" collapsible controls="outer-region">
+          <SectionHeaderTitle level={3}>Members</SectionHeaderTitle>
+        </SectionHeader>
+        <div id="outer-region">
+          <SectionHeader variant="strip" collapsible controls="inner-region">
+            <SectionHeaderTitle level={3}>Tokens</SectionHeaderTitle>
+          </SectionHeader>
+          <div id="inner-region" />
+        </div>
+      </Panel>
+    ),
+  },
+  {
+    id: "live-scroll",
+    label: "live: long panel",
+    visual: false,
+    render: () => (
+      <Panel>
+        <SectionHeader variant="strip">
+          <SectionHeaderTitle level={3}>Policies</SectionHeaderTitle>
+        </SectionHeader>
+        <div className="h-[1600px]" />
+      </Panel>
+    ),
   },
 ]);
