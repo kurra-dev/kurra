@@ -413,15 +413,16 @@ describe("InlineEdit", () => {
     const button = pencil();
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button).not.toBeDisabled();
+    await user.hover(button);
+    expect(
+      await screen.findByRole("tooltip", undefined, { timeout: 3000 }),
+    ).toHaveTextContent("Requires tenants:write");
+    await user.unhover(button);
     await user.tab();
     expect(button).toHaveFocus();
     await user.keyboard("{Enter}");
     await user.click(button);
     expect(screen.queryByRole("textbox")).toBeNull();
-    await user.hover(button);
-    expect(
-      await screen.findByRole("tooltip", undefined, { timeout: 3000 }),
-    ).toHaveTextContent("Requires tenants:write");
     expect(await axe(container)).toHaveNoViolations();
   });
 

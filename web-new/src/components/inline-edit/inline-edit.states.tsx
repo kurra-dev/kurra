@@ -81,7 +81,8 @@ function Beside({ children }: { children: ReactNode }) {
     const cell = host.current?.querySelector('[data-slot="inline-edit-cell"]');
     if (cell && host.current) {
       host.current.style.width = "9999px";
-      host.current.style.width = `${cell.getBoundingClientRect().width}px`;
+      // One layout unit (1/64 px) less: the width is rounded up when applied, which moved the tip by 1/64 px.
+      host.current.style.width = `${cell.getBoundingClientRect().width - 1 / 64}px`;
     }
   }, []);
   return (
@@ -194,6 +195,71 @@ export const states = defineStates([
     ),
   },
   // Browser-case fixtures (no specimen cell): visual: false.
+  {
+    id: "row-single",
+    label: "in a single-line row",
+    visual: false,
+    render: () => (
+      <div className="w-full">
+        <div
+          data-probe="row"
+          className="flex min-h-row items-center rounded-control border border-border-default bg-bg-surface px-3"
+        >
+          <div data-probe="cell" className="w-full">
+            <InlineEdit label="tenant name" defaultValue="platform-team" />
+          </div>
+        </div>
+        <div data-probe="after" className="h-2 bg-brand-tint" />
+      </div>
+    ),
+  },
+  {
+    id: "row-two-line",
+    label: "in a two-line row",
+    visual: false,
+    render: () => (
+      <div className="w-full">
+        <div
+          data-probe="row"
+          data-row="two-line"
+          className="flex min-h-row2 items-center rounded-control border border-border-default bg-bg-surface px-3"
+        >
+          <div data-probe="cell" className="w-full">
+            <InlineEdit label="tenant name" defaultValue="platform-team" />
+          </div>
+        </div>
+        <div data-probe="after" className="h-2 bg-brand-tint" />
+      </div>
+    ),
+  },
+  {
+    id: "saving-live",
+    label: "saving (live spinner)",
+    visual: false,
+    render: () => (
+      <Drive type="platform-engineering" save>
+        <InlineEdit
+          label="tenant name"
+          defaultValue="platform-team"
+          defaultEditing
+          onCommit={() => new Promise<void>(() => {})}
+        />
+      </Drive>
+    ),
+  },
+  {
+    id: "long-value",
+    label: "long value",
+    visual: false,
+    render: () => (
+      <div data-probe="cell" className="w-[160px]">
+        <InlineEdit
+          label="tenant name"
+          defaultValue="platform-engineering-and-reliability-team"
+        />
+      </div>
+    ),
+  },
   {
     id: "provider-two",
     label: "two fields in one scope",
