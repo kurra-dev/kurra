@@ -48,9 +48,7 @@ const panel =
 
 const scope = (
   <FormLayoutScope>
-    <Chip variant="scoped" label="Tenant">
-      platform-team
-    </Chip>
+    <Chip>Tenant: platform-team</Chip>
   </FormLayoutScope>
 );
 
@@ -100,10 +98,13 @@ function SubmitOnMount({ blur }: { blur?: boolean }) {
 
 function AddUpstream({
   failed,
+  two,
   submitting,
   blur = true,
 }: {
   failed?: boolean;
+  /** Only two errors are listed, so no summary shows (the field messages still do). */
+  two?: boolean;
   submitting?: boolean;
   blur?: boolean;
 }) {
@@ -111,7 +112,13 @@ function AddUpstream({
     <div className={panel}>
       <FormLayout
         onSubmit={(e) => e.preventDefault()}
-        errors={failed ? ADD_UPSTREAM_ERRORS : []}
+        errors={
+          failed
+            ? two
+              ? ADD_UPSTREAM_ERRORS.slice(0, 2)
+              : ADD_UPSTREAM_ERRORS
+            : []
+        }
         submitting={submitting}
       >
         <FormLayoutHeader>
@@ -438,6 +445,13 @@ export const states = defineStates([
     visual: false,
     widths: [360, 840, 1280],
     render: () => <AddUpstream failed />,
+  },
+  {
+    id: "add-upstream-two-errors",
+    label: "Add upstream, 2 fields need attention (no summary)",
+    visual: false,
+    widths: [360, 840, 1280],
+    render: () => <AddUpstream failed two />,
   },
   {
     id: "add-upstream-pristine",

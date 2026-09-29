@@ -1,7 +1,19 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { COARSE_CONTEXT_OPTIONS } from "../support/chromium";
+import fs from "node:fs";
+import path from "node:path";
+
+import pixelmatch from "pixelmatch";
+import { PNG } from "pngjs";
+
+import {
+  COARSE_CONTEXT_OPTIONS,
+  CONTEXT_OPTIONS,
+  SCREENSHOT_OPTIONS,
+} from "../support/chromium";
+import { outPaths, VISUAL_DIR } from "../support/manifest";
+import { NOISE_FLOOR_PIXELS, PIXEL_THRESHOLD } from "../support/visual";
 
 // The specimen draws one demo panel and no `.state` cell, so there is no reference to diff: every state is
 // `visual: false` and the rows below prove the contract in the real browser (see the handoff notes).
@@ -498,4 +510,215 @@ for (const theme of ["light", "dark"] as const) {
       description: JSON.stringify(r),
     });
   });
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Pixel comparison with the specimen demo panel (`#c-form-layout .stage .x-actions-panel`). The specimen has no
+// `.state` cell, so the panel is screenshotted from the built specimen page and diffed with the harness state at
+// the same measured width (same approach as wizard and diff-view). Where the specimen contradicts the contract the
+// case carries a ceiling measured from the real component (KnownSpecDefect semantics: measured plus at most 10
+// percent); no mask, no neutralized component. Images of different heights are padded to the taller one, so the
+// extra height counts as difference.
+const SPECIMEN = path.join(VISUAL_DIR, "ds", "dist", "component-spec.html");
+const FONTS = [
+  ["geist", ["400", "500", "600"]],
+  ["geist-mono", ["400", "500"]],
+] as const;
+const fontCss = () =>
+  FONTS.flatMap(([pkg, weights]) =>
+    weights.map((w) =>
+      fs
+        .readFileSync(
+          path.resolve("node_modules", "@fontsource", pkg, `${w}.css`),
+          "utf8",
+        )
+        .replaceAll("url(./files/", `url(/__fonts__/${pkg}/files/`),
+    ),
+  ).join("\n");
+
+const SETUP_CSS = `
+.hero,.ctl,.layout{display:none!important}
+#ref-root{margin:0;padding:0;width:max-content}
+#ref-root .cmp{padding:0!important;border:0!important;gap:0!important}
+#ref-root .cmp-h,#ref-root .viol,#ref-root .top-rules,#ref-root .x-actions-none{display:none!important}
+#ref-root .stage-wrap{max-width:none!important;flex:none}
+`;
+
+async function openSpecimen(page: Page, width: number, theme: string) {
+  await page.route("http://spec.local/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/component-spec.html")
+      return route.fulfill({
+        path: SPECIMEN,
+        contentType: "text/html; charset=utf-8",
+      });
+    const m = /^\/__fonts__\/([^/]+)\/files\/([^/]+)$/.exec(url.pathname);
+    if (m?.[1] && m[2])
+      return route.fulfill({
+        path: path.resolve("node_modules", "@fontsource", m[1], "files", m[2]),
+        contentType: "font/woff2",
+      });
+    return route.abort();
+  });
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await page.addInitScript(
+    ({ w }) =>
+      localStorage.setItem(
+        "kurra-spec",
+        JSON.stringify({
+          theme: "light",
+          contrast: "normal",
+          density: "comfortable",
+          vp: "custom",
+          w,
+          h: 800,
+          viol: false,
+        }),
+      ),
+    { w: width },
+  );
+  await page.goto("http://spec.local/component-spec.html");
+  await page.addStyleTag({ content: fontCss() });
+  await page.evaluate(
+    ({ css, w, t }) => {
+      const st = document.createElement("style");
+      st.textContent = css;
+      document.head.appendChild(st);
+      const root = document.createElement("div");
+      root.id = "ref-root";
+      document.body.appendChild(root);
+      const art = document.getElementById("c-form-layout")!;
+      root.appendChild(art);
+      art
+        .querySelectorAll<HTMLElement>(".stage-wrap")
+        .forEach((wrap) => (wrap.style.width = `${w + 2}px`));
+      window.dispatchEvent(new Event("resize"));
+      document.documentElement.setAttribute("data-theme", t);
+      document.body.setAttribute("data-density", "comfortable");
+    },
+    { css: SETUP_CSS, w: width, t: theme },
+  );
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((r) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => r())),
+    );
+  });
+}
+
+type Pair = {
+  id: string;
+  hideSummary: boolean;
+  reason: string;
+  selector: string;
+};
+const PAIRS: Pair[] = [
+  {
+    id: "add-upstream-errors",
+    hideSummary: false,
+    selector:
+      ".x-actions-sum, .x-actions-fs+.x-actions-fs, .x-actions-two, .x-actions-foot",
+    reason:
+      "specimen hand-draws the summary (.x-actions-sum, not inline-alert), spaces sections 16px not 32px (FRM-07), uses 2fr 1fr columns and stacks the footer under 480 (contract: equal columns, under 360)",
+  },
+  {
+    id: "add-upstream-two-errors",
+    hideSummary: true,
+    selector: ".x-actions-fs+.x-actions-fs, .x-actions-two, .x-actions-foot",
+    reason:
+      "specimen spaces sections 16px not 32px (FRM-07), uses 2fr 1fr columns and stacks the footer under 480 (contract: equal columns, under 360); the specimen summary is hidden here (scaffold) so only those remain",
+  },
+];
+// Measured ceilings (worst of light and dark, plus at most 10 percent), see the handoff notes.
+const CEILING: Record<string, Record<number, number>> = {
+  "add-upstream-errors": { 360: 54200, 840: 72900, 1280: 85100 },
+  "add-upstream-two-errors": { 360: 6900, 840: 16900, 1280: 24200 },
+};
+
+function padTo(img: PNG, w: number, h: number): PNG {
+  const out = new PNG({ width: w, height: h });
+  out.data.fill(0);
+  PNG.bitblt(img, out, 0, 0, img.width, img.height, 0, 0);
+  return out;
+}
+
+for (const pair of PAIRS) {
+  for (const theme of ["light", "dark"] as const) {
+    for (const width of [360, 840, 1280]) {
+      test(`specimen panel pixel match ${pair.id} [${theme}, ${width}px]`, async ({
+        browser,
+      }) => {
+        test.setTimeout(120_000);
+        const ctx = await browser.newContext({
+          ...CONTEXT_OPTIONS,
+          viewport: { width: 1600, height: 1000 },
+        });
+        const spec = await ctx.newPage();
+        await openSpecimen(spec, width, theme);
+        if (pair.hideSummary)
+          await spec.addStyleTag({
+            content: ".x-actions-sum{display:none!important}",
+          });
+        const panel = spec
+          .locator("#c-form-layout .stage .x-actions-panel")
+          .first();
+        await panel.scrollIntoViewIfNeeded();
+        const b = (await panel.boundingBox())!;
+        const cw =
+          Math.abs(b.width - Math.round(b.width)) < 0.02
+            ? Math.round(b.width)
+            : Number(b.width.toFixed(3));
+        const refBuf = await panel.screenshot(SCREENSHOT_OPTIONS);
+        const ours = await ctx.newPage();
+        await ours.setViewportSize({ width: width + 64, height: 1200 });
+        await ours.goto(
+          `/?${new URLSearchParams({ c: SLUG, s: pair.id, theme, w: String(width), density: "comfortable", pointer: "fine", cw: String(cw) })}`,
+        );
+        await ours.waitForFunction(() => window.__KURRA_READY__ === true);
+        await ours.evaluate(() => document.fonts.ready);
+        const actBuf = await ours
+          .locator(".harness .state > :not(.lbl)")
+          .first()
+          .screenshot(SCREENSHOT_OPTIONS);
+        const out = outPaths(SLUG, pair.id, theme, width);
+        fs.mkdirSync(path.dirname(out.actual), { recursive: true });
+        fs.writeFileSync(out.actual, actBuf);
+        fs.writeFileSync(out.reference, refBuf);
+        const r0 = PNG.sync.read(refBuf);
+        const a0 = PNG.sync.read(actBuf);
+        const W = Math.max(r0.width, a0.width);
+        const H = Math.max(r0.height, a0.height);
+        const ref = padTo(r0, W, H);
+        const act = padTo(a0, W, H);
+        const diff = new PNG({ width: W, height: H });
+        const n = pixelmatch(ref.data, act.data, diff.data, W, H, {
+          threshold: PIXEL_THRESHOLD,
+          includeAA: true,
+        });
+        fs.writeFileSync(out.diff, PNG.sync.write(diff));
+        const ceiling = CEILING[pair.id]![width]!;
+        fs.writeFileSync(
+          out.json,
+          JSON.stringify(
+            {
+              diffPixels: n,
+              ceiling,
+              sizeSpec: [r0.width, r0.height],
+              sizeActual: [a0.width, a0.height],
+              reason: pair.reason,
+              specSelector: pair.selector,
+            },
+            null,
+            2,
+          ),
+        );
+        console.log(
+          `known spec defect ${SLUG}/${pair.id} ${theme} ${width}: ${n} px (ceiling ${ceiling}), spec ${r0.width}x${r0.height} vs ${a0.width}x${a0.height}: ${pair.reason} [${pair.selector}]`,
+        );
+        await ctx.close();
+        expect(r0.width).toBe(a0.width);
+        expect(n <= NOISE_FLOOR_PIXELS || n <= ceiling).toBe(true);
+      });
+    }
+  }
 }
