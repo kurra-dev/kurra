@@ -31,7 +31,12 @@ const warned = (fragment: string) =>
 const px = (v: number) => `${v} px`;
 const pixels = (v: number) => `${v} pixels`;
 
-function Basic(props: Partial<React.ComponentProps<typeof Slider>>) {
+type BasicProps = Omit<
+  Partial<React.ComponentProps<typeof Slider>>,
+  "aria-label" | "aria-labelledby"
+> & { "aria-label"?: string };
+
+function Basic(props: BasicProps) {
   return (
     <Slider
       aria-label="Text size"
