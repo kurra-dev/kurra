@@ -82,7 +82,7 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	@echo "==> Waiting for kurra's general (:8080, TLS — API + web UI) and OCI (:8081) listeners"
 	@echo "    (first build compiles the web console into the image, can take a minute)"
 	@for i in $$(seq 1 90); do \
-		curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 && curl -sf http://localhost:8081/v2/ >/dev/null 2>&1 && break; \
+		curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 && curl -s -o /dev/null -w '%{http_code}' http://localhost:8081/v2/ 2>/dev/null | grep -qE '^(200|401)$$' && break; \
 		sleep 1; \
 	done
 	@curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 || { \
@@ -130,7 +130,7 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 
 .PHONY: dev-down
 dev-down: ## Stop the full local dev stack (docker compose down — keeps volumes, so fixtures/data persist)
-	docker compose -f deploy/docker-compose.dev.yml down --profile oss
+	docker compose -f deploy/docker-compose.dev.yml --profile oss down
 
 .PHONY: dev-restart
 dev-restart: ## Rebuild + restart just the kurra container (e.g. after web/ or Go changes) — skips dev-up's fixture seeding, needs the rest of the stack already up

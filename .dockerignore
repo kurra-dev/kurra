@@ -1,0 +1,21 @@
+# Keep the build context tiny: the Dockerfile copies only what it needs,
+# and anything here would otherwise be uploaded on every build.
+.git
+.github
+.claude
+.playwright-mcp
+bin
+local
+docs/*
+!docs/openapi
+contributing
+tests
+deploy
+web/node_modules
+web/dist
+web/e2e
+vendor
+*.test
+coverage.out
+.env
+.dev-admin-token

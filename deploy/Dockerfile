@@ -6,15 +6,23 @@
 FROM node:20 AS webbuild
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 COPY web/ ./
 RUN npm run build
 
 FROM golang:1.26-alpine AS build
 RUN apk add --no-cache gcc musl-dev
 WORKDIR /src
-COPY go.mod ./
-COPY . .
+# Deps first, so a source-only change reuses the download layer; the cache
+# mounts keep the module + Go build caches across builds (the GOCACHE the
+# host has doesn't exist inside the builder).
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY cmd ./cmd
+COPY internal ./internal
+COPY enterprise ./enterprise
+COPY docs/openapi ./docs/openapi
+COPY web/embed.go ./web/embed.go
 COPY --from=webbuild /src/web/dist ./web/dist
 # Both empty by default — this is what makes the plain, no-args `docker
 # build`/`docker compose build kurra` path (deploy/docker-compose.dev.yml's
@@ -27,7 +35,9 @@ COPY --from=webbuild /src/web/dist ./web/dist
 # only there and nowhere else.
 ARG GO_BUILD_TAGS=""
 ARG GO_LDFLAGS=""
-RUN CGO_ENABLED=1 go build -tags "${GO_BUILD_TAGS}" -ldflags "${GO_LDFLAGS}" -o /out/kurra ./cmd/kurra
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=1 go build -tags "${GO_BUILD_TAGS}" -ldflags "${GO_LDFLAGS}" -o /out/kurra ./cmd/kurra
 
 # FROM gcr.io/distroless/static-debian12
 FROM alpine
