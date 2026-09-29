@@ -124,7 +124,8 @@ export function Link({
     "data-variant": variant,
     className: cn(
       linkVariants({ variant }),
-      mono && (variant === "identity" ? "font-mono tabular-nums" : "text-mono"),
+      mono &&
+        (variant === "identity" ? "font-mono! tabular-nums!" : "text-mono"),
       truncate && linkTruncate,
       className,
     ),
