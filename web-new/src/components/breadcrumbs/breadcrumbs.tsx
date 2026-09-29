@@ -131,7 +131,12 @@ function Crumb({
         data-slot="breadcrumbs-current"
         aria-current="page"
         data-selected=""
-        className={cn(currentClass, mono && !loading && monoClass)}
+        className={cn(
+          currentClass,
+          mono && !loading && monoClass,
+          // Centre the bar on the row (no 20px line box around it); the specimen's line box collapses the same way.
+          loading && "flex items-center",
+        )}
       >
         {loading ? <Skeleton className={skeletonClass} /> : label}
       </span>

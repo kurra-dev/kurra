@@ -25,7 +25,7 @@ export const parentClass =
 export const parentTextClass = "min-w-0 truncate";
 
 export const collapseClass =
-  "inline-grid min-h-6 min-w-6 cursor-pointer place-items-center rounded-sm border-0 bg-transparent p-0 text-crumb text-fg-muted [font-weight:600] hover:bg-bg-subtle hover:text-fg-default focus-ring pointer-coarse:min-target-touch";
+  "inline-grid min-h-6 min-w-6 cursor-pointer place-items-center rounded-sm border-0 bg-transparent p-0 text-fg-muted [font:600_13px/20px_var(--font-sans)] hover:bg-bg-subtle hover:text-fg-default focus-ring pointer-coarse:min-target-touch";
 
 export const skeletonClass = "inline-block h-[14px] w-[80px] align-baseline";
 
