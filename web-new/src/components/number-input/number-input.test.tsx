@@ -174,7 +174,7 @@ describe("NumberInput", () => {
       />,
     );
     input().focus();
-    const before = input().value;
+    const before = (input() as HTMLInputElement).value;
     fireEvent.keyDown(input(), { key: "End" });
     expect(input()).toHaveValue(before);
     half.unmount();
@@ -458,7 +458,7 @@ describe("NumberInput", () => {
   });
 
   it("V3 NUM-02 [unit] range messages for one bound", async () => {
-    const outcomes: { message?: string }[] = [];
+    const outcomes: { message?: unknown }[] = [];
     const { user } = renderWithProviders(
       <NumberInput
         aria-label="A"
