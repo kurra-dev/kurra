@@ -14,6 +14,14 @@ import {
 
 import { Button } from "@/components/button";
 import { CopyControl } from "@/components/copy-control";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/dropdown-menu";
+import { IconButton } from "@/components/icon-button";
 import { Icon } from "@/components/icon";
 import { InlineAlert } from "@/components/inline-alert";
 import { SearchField } from "@/components/search-field";
@@ -42,6 +50,8 @@ import {
   chipWrapClass,
   countClass,
   currentClass,
+  narrowHiddenClass,
+  overflowClass,
   dayClass,
   emptyClass,
   frameClass,
@@ -547,6 +557,7 @@ export function LogViewer(props: LogViewerProps) {
                 pressed={follow}
                 onPressedChange={(next) => (next ? resume() : setFollow(false))}
                 leading={<Icon name="chevron-down" size={16} />}
+                className={narrowHiddenClass}
               >
                 {msg.followLabel}
               </ToggleButton>
@@ -554,7 +565,7 @@ export function LogViewer(props: LogViewerProps) {
             <ToggleButton
               pressed={wrap}
               onPressedChange={setWrap}
-              className="@max-[480px]/x-log-viewer:hidden"
+              className={narrowHiddenClass}
             >
               {msg.wrapLabel}
             </ToggleButton>
@@ -562,6 +573,7 @@ export function LogViewer(props: LogViewerProps) {
               <Button
                 leading={<Icon name="upload" size={16} />}
                 onClick={onDownload}
+                className={narrowHiddenClass}
               >
                 {msg.downloadLabel}
               </Button>
@@ -569,19 +581,57 @@ export function LogViewer(props: LogViewerProps) {
             {selected.length > 0 ? (
               <>
                 <ToggleButton
+                  iconOnly
+                  aria-label={msg.timestampsLabel}
                   pressed={withTimes}
                   onPressedChange={setWithTimes}
                 >
-                  {msg.timestampsLabel}
+                  <Icon name="clock" size={16} />
                 </ToggleButton>
                 <CopyControl
-                  variant="labelled"
+                  variant="standalone"
                   noun="selected lines"
                   value={copyText}
                   messages={{ copyLabel: () => msg.copyLabel }}
                 />
               </>
             ) : null}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton
+                  aria-label={msg.moreActionsLabel}
+                  className={overflowClass}
+                >
+                  <Icon name="more" size={16} />
+                </IconButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {live ? (
+                  <DropdownMenuCheckboxItem
+                    checked={follow}
+                    onCheckedChange={(next) =>
+                      next ? resume() : setFollow(false)
+                    }
+                  >
+                    {msg.followLabel}
+                  </DropdownMenuCheckboxItem>
+                ) : null}
+                <DropdownMenuCheckboxItem
+                  checked={wrap}
+                  onCheckedChange={setWrap}
+                >
+                  {msg.wrapLabel}
+                </DropdownMenuCheckboxItem>
+                {onDownload ? (
+                  <DropdownMenuItem
+                    icon={<Icon name="upload" size={16} />}
+                    onSelect={() => void onDownload()}
+                  >
+                    {msg.downloadLabel}
+                  </DropdownMenuItem>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         ) : null}
         {status === "error" && error ? (
@@ -642,13 +692,9 @@ export function LogViewer(props: LogViewerProps) {
             )}
           </div>
           {showChip ? (
-            <div className={chipWrapClass}>
-              <Button
-                data-slot="log-viewer-new-lines"
-                className={chipClass}
-                leading={<Icon name="chevron-down" size={12} />}
-                onClick={resume}
-              >
+            <div data-slot="log-viewer-new-lines" className={chipWrapClass}>
+              <Button className={chipClass} onClick={resume}>
+                <Icon name="chevron-down" size={12} />
                 {msg.newLines(newCount)}
               </Button>
             </div>

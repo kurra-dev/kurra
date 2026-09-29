@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createRef, useState, type ReactNode } from "react";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -506,6 +508,9 @@ describe("LogViewer", () => {
     await user.tab();
     expect(screen.getByRole("button", { name: "Download raw" })).toHaveFocus();
     await user.tab();
+    // under 480 the overflow trigger stands in for the three (hidden by container query, not by jsdom)
+    expect(screen.getByRole("button", { name: "More actions" })).toHaveFocus();
+    await user.tab();
     expect(vp).toHaveFocus();
     expect(await axe(container)).toHaveNoViolations();
   });
@@ -632,12 +637,41 @@ describe("LogViewer", () => {
     expect(btn).not.toHaveAttribute("aria-busy");
   });
 
+  it("V10 LOG-10 [unit] the overflow menu carries Follow, Wrap and Download for narrow containers", async () => {
+    const onDownload = vi.fn();
+    const onWrapChange = vi.fn();
+    const { user } = renderWithProviders(
+      <LogViewer
+        variant="live"
+        aria-label={NAME}
+        lines={scanLines}
+        onDownload={onDownload}
+        onWrapChange={onWrapChange}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu).getByRole("menuitemcheckbox", { name: "Follow" }),
+    ).toBeChecked();
+    await user.click(
+      within(menu).getByRole("menuitemcheckbox", { name: "Wrap lines" }),
+    );
+    expect(onWrapChange).toHaveBeenLastCalledWith(true);
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Download raw" }),
+    );
+    expect(onDownload).toHaveBeenCalledTimes(1);
+  });
+
   it("V10 [unit] toolbar={false} hides the whole toolbar", () => {
     renderWithProviders(
       <LogViewer aria-label={NAME} lines={scanLines} toolbar={false} />,
     );
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
   it("V11 CC-43 [unit] loading shows skeleton bars and aria-busy and keeps the region", () => {
@@ -727,12 +761,22 @@ describe("LogViewer", () => {
     expect(within(log()).getByText(long)).toBeInTheDocument();
   });
 
-  it("LOG-01 [lint] the viewport uses only the fixed --log-* tokens", () => {
+  it("LOG-01 [lint] the viewport uses only the --log-* tokens", () => {
     renderWithProviders(<LogViewer aria-label={NAME} lines={scanLines} />);
     const cls = log().className;
     expect(cls).toContain("bg-log-bg");
     expect(cls).toContain("text-log-fg");
     expect(cls).not.toMatch(/bg-inset|syn-/);
+  });
+
+  it("P10 LOG-01 [lint] the component sources never use the inset fill or syntax tokens", () => {
+    for (const file of ["log-viewer.variants.ts", "log-viewer.tsx"]) {
+      const src = readFileSync(
+        join(process.cwd(), "src/components/log-viewer", file),
+        "utf8",
+      );
+      expect(src, file).not.toMatch(/bg-inset|--syn-|syn-/);
+    }
   });
 
   it("LOG-01 [unit] a controlled search keeps typed text and the count is announced by Search", async () => {
