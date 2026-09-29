@@ -17,11 +17,13 @@ export const settingsRowVariants = cva(
 export type SettingsRowVariants = VariantProps<typeof settingsRowVariants>;
 
 export const groupClass = "block min-w-0 border-border-default";
-export const textColumn = "grid min-w-0 gap-1";
+export const textColumn = "grid min-w-0 grid-cols-1 gap-1";
 export const heading =
   "flex flex-wrap items-center gap-2 text-body-strong text-fg-default";
 export const descriptionClass = "m-0 max-w-[68ch] text-body text-fg-muted";
 export const controlColumn = "flex min-w-0 flex-wrap items-center gap-2";
+// The chip may wrap inside a narrow row instead of overflowing it (200% zoom).
+export const chipFit = "h-auto min-h-5 max-w-full min-w-0 whitespace-normal";
 export const overriddenChip = "bg-bg-subtle text-fg-default";
 export const dirtyText = "text-small text-fg-muted";
 export const lockedClass =
@@ -29,9 +31,9 @@ export const lockedClass =
 
 // Override sits at 44px when stacked or on a coarse pointer (SET-06, D-21).
 export const overrideButton =
-  "@max-cq-md/vp:min-target-touch pointer-coarse:min-target-touch";
+  "max-w-full whitespace-normal @max-cq-md/vp:min-target-touch pointer-coarse:min-target-touch";
 export const resetButton = [
-  "min-w-0 gap-1 border-0 px-2 text-brand underline underline-offset-2 pointer-coarse:min-target-touch",
+  "h-auto min-h-control max-w-full min-w-0 gap-1 border-0 px-2 text-start whitespace-normal text-brand underline underline-offset-2 pointer-coarse:min-target-touch",
   "not-aria-disabled:not-disabled:hover:bg-transparent not-aria-disabled:not-disabled:hover:text-brand-hover",
   "not-aria-disabled:not-disabled:active:bg-transparent",
 ].join(" ");

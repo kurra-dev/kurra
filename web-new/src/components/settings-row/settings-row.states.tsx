@@ -93,7 +93,7 @@ function SwitchRow({
 }
 
 const INPUT =
-  "w-auto min-w-0 max-w-none flex-[1_1_120px] @max-cq-md/vp:min-h-target-touch";
+  "w-auto min-w-0 max-w-none flex-[1_1_120px] @cq-md/vp:h-control @max-cq-md/vp:min-h-[var(--target-touch)]";
 
 function Frame({
   label,
@@ -222,7 +222,74 @@ function ErrorRow() {
   );
 }
 
+// Browser-case rows (visual: false): one row on a surface, fed by the stage `vp` container.
+function Panel({ children }: { children: ReactNode }) {
+  return (
+    <div className="rounded-panel border border-border-default bg-bg-surface">
+      {children}
+    </div>
+  );
+}
+
+function ProbeRow({
+  mode,
+  description = "Cached versions not requested for this long are removed from the cache.",
+  ...props
+}: {
+  mode: Mode | "locked";
+  description?: string;
+  dirty?: boolean;
+  error?: string;
+}) {
+  const inheritance = useMode(mode === "locked" ? "local" : mode, "30");
+  return (
+    <Panel>
+      <SettingsRow
+        label="Package retention"
+        inheritance={inheritance}
+        locked={mode === "locked" ? { feature: "Governance" } : undefined}
+        {...props}
+      >
+        <SettingsRowLabel />
+        <SettingsRowDescription>{description}</SettingsRowDescription>
+        <SettingsRowControl>
+          {({ readOnly, ...p }) => (
+            <TextInput
+              {...p}
+              readOnly={readOnly}
+              defaultValue="30"
+              className="w-auto max-w-none min-w-0 flex-[1_1_120px]"
+            />
+          )}
+        </SettingsRowControl>
+      </SettingsRow>
+    </Panel>
+  );
+}
+
+const LONG =
+  "Cached versions that nobody has requested for this long are removed from the cache to free space, and the next request fetches them from the upstream again. Applies to every ecosystem in platform-team, including npm, PyPI, Maven, Go and Cargo, and never removes a version that is Quarantined or Blocked.";
+
 export const states = defineStates([
+  ...(
+    [
+      ["probe-local", <ProbeRow key="l" mode="local" />],
+      ["probe-inherited", <ProbeRow key="i" mode="inherited" />],
+      ["probe-overridden", <ProbeRow key="o" mode="overridden" />],
+      ["probe-dirty", <ProbeRow key="d" mode="overridden" dirty />],
+      [
+        "probe-error",
+        <ProbeRow key="e" mode="overridden" error="Enter a number of days." />,
+      ],
+      ["probe-locked", <ProbeRow key="k" mode="locked" />],
+      ["probe-long", <ProbeRow key="g" mode="inherited" description={LONG} />],
+    ] as [string, ReactNode][]
+  ).map(([id, node]) => ({
+    id,
+    label: id,
+    visual: false as const,
+    render: () => node,
+  })),
   {
     id: "reflow",
     label: "reflow: wide and narrow (click Override and Reset to inherited)",

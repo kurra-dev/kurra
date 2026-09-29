@@ -37,6 +37,7 @@ import {
   type SettingsRowMessages,
 } from "./settings-row.messages";
 import {
+  chipFit,
   controlColumn,
   descriptionClass,
   dirtyText,
@@ -195,7 +196,10 @@ export function SettingsRowMessage({
       className={cn("@cq-md/vp:col-span-full", className)}
     >
       {ctx.invalid ? (
-        <InlineValidation id={ctx.messageId} className="[&_svg]:size-4">
+        <InlineValidation
+          id={ctx.messageId}
+          className="items-center [&_svg]:mt-0! [&_svg]:size-4"
+        >
           {children}
         </InlineValidation>
       ) : (
@@ -352,9 +356,14 @@ export function SettingsRow(props: SettingsRowProps) {
   );
 
   const chip = inherited ? (
-    <Chip leading={<Icon name="lock" size={12} />}>{m.inheritedChipLabel}</Chip>
+    <Chip leading={<Icon name="lock" size={12} />} className={chipFit}>
+      {m.inheritedChipLabel}
+    </Chip>
   ) : state === "overridden" ? (
-    <Chip leading={<Icon name="edit" size={12} />} className={overriddenChip}>
+    <Chip
+      leading={<Icon name="edit" size={12} />}
+      className={cn(chipFit, overriddenChip)}
+    >
       {m.overriddenChipLabel}
     </Chip>
   ) : null;
