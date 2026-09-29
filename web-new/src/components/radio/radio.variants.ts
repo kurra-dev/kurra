@@ -16,7 +16,7 @@ export const radioRowClass =
   "group/radio relative inline-flex min-h-control items-start gap-2 py-1 text-body text-fg-default cursor-pointer pointer-coarse:gap-3 data-[disabled]:cursor-not-allowed data-[disabled]:text-fg-disabled data-[unavailable]:cursor-not-allowed data-[unavailable]:text-fg-disabled";
 
 export const radioCircleClass = [
-  "focus-ring relative mt-0.5 box-border size-4 flex-none rounded-pill border border-border-control bg-bg-surface p-0 transition-colors duration-fast",
+  "focus-ring relative [margin-top:2px] box-border size-4 flex-none rounded-pill border border-border-control bg-bg-surface p-0 transition-colors duration-fast",
   "group-hover/radio:border-fg-muted",
   "data-[state=checked]:border-brand data-[state=checked]:shadow-[inset_0_0_0_1px_var(--brand)] group-hover/radio:data-[state=checked]:border-brand",
   "group-data-[invalid]/rg:border-verdict-block group-data-[invalid]/rg:group-hover/radio:border-verdict-block group-data-[invalid]/rg:data-[state=checked]:shadow-[inset_0_0_0_1px_var(--verdict-block)]",

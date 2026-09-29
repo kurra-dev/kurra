@@ -55,6 +55,7 @@ export function RadioGroup({
   invalid = false,
   disabled = false,
   unavailable,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- reserved, empty in this version
   messages: _messages,
   children,
   className,

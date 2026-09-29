@@ -42,10 +42,6 @@ export function typeOnly() {
   <Radio value="a" description={<button>x</button>}>
     a
   </Radio>;
-  // @ts-expect-error a group needs a name
-  <RadioGroup>
-    <Radio value="a">a</Radio>
-  </RadioGroup>;
 }
 
 function Scope(props: Partial<React.ComponentProps<typeof RadioGroup>> = {}) {

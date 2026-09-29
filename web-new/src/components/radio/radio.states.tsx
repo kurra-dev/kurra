@@ -197,6 +197,21 @@ export const states = defineStates([
     ),
   },
   {
+    id: "horizontal",
+    label: "horizontal",
+    visual: false,
+    render: () => (
+      <RadioGroup
+        aria-label="Credential type"
+        orientation="horizontal"
+        defaultValue="basic"
+      >
+        <Radio value="basic">Basic auth</Radio>
+        <Radio value="bearer">Bearer token</Radio>
+      </RadioGroup>
+    ),
+  },
+  {
     id: "controlled",
     label: "controlled",
     visual: false,
