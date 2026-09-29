@@ -64,4 +64,76 @@ describe("cn", () => {
     expect(cn("pad-chip", "px-2")).toBe("px-2");
     expect(cn("gap-pill", "gap-1")).toBe("gap-1");
   });
+
+  // Every custom size, width and spacing utility of styles.css merges with its stock siblings (last wins).
+  const custom: [string, string][] = [
+    ["max-w-form", "max-w-field-compact"],
+    ["max-w-field-compact", "max-w-form"],
+    ["max-w-form", "max-w-full"],
+    ["max-w-full", "max-w-form"],
+    ["max-w-form", "max-w-sm"],
+    ["max-w-detail-sidebar", "max-w-affix"],
+    ["max-w-search-max", "max-w-full"],
+    ["max-w-affix", "max-w-form"],
+    ["max-w-settings-control", "max-w-form"],
+    ["max-w-toolbar-search", "max-w-form"],
+    ["max-w-toolbar-filter", "max-w-form"],
+    ["min-w-field", "min-w-0"],
+    ["min-w-0", "min-w-field"],
+    ["min-w-btn", "min-w-0"],
+    ["min-w-count", "min-w-0"],
+    ["min-w-search", "min-w-0"],
+    ["min-w-popover", "min-w-0"],
+    ["min-w-panel", "min-w-0"],
+    ["min-w-settings-control", "min-w-0"],
+    ["min-w-toolbar-search", "min-w-0"],
+    ["min-w-toolbar-filter", "min-w-0"],
+    ["w-rail", "w-full"],
+    ["w-log-ts", "w-full"],
+    ["w-switch", "w-4"],
+    ["w-wizard-steps", "w-4"],
+    ["size-control", "size-4"],
+    ["size-stepper-node", "size-4"],
+    ["size-switch-thumb", "size-4"],
+    ["size-slider-thumb", "size-slider-thumb-drag"],
+    ["h-count", "h-4"],
+    ["h-kbd", "h-kbd-lg"],
+    ["h-menu-link", "h-4"],
+    ["h-head", "h-4"],
+    ["h-switch", "h-4"],
+    ["min-h-panel-header", "min-h-0"],
+    ["min-h-card", "min-h-0"],
+    ["min-h-dropzone", "min-h-0"],
+    ["min-h-overlay", "min-h-0"],
+    ["min-h-slider-hit", "min-h-0"],
+    ["min-h-menu-link", "min-h-0"],
+    ["min-h-row-desc", "min-h-0"],
+    ["min-h-panel-footer", "min-h-0"],
+    ["gap-detail", "gap-4"],
+    ["gap-pill", "gap-2"],
+    ["grid-cols-detail", "grid-cols-2"],
+    ["max-h-sticky-cap", "max-h-4"],
+    ["top-sticky", "top-0"],
+    ["px-pad", "px-2"],
+    ["pad-chip", "px-2"],
+    ["px-safe", "px-2"],
+    ["max-w-popover", "max-w-full"],
+    ["max-w-tooltip", "max-w-full"],
+    ["max-w-toast", "max-w-full"],
+    ["max-w-content", "max-w-full"],
+    ["max-w-dialog-sm", "max-w-full"],
+  ];
+  it.each(custom)(
+    "merges custom utility %s then %s to the last",
+    (first, last) => {
+      expect(cn(first, last)).toBe(last);
+    },
+  );
+
+  it("keeps the mono type styles next to color and replaces another type style", () => {
+    expect(cn("text-page-mono", "text-fg-muted")).toBe(
+      "text-page-mono text-fg-muted",
+    );
+    expect(cn("text-small-strong-mono", "text-body")).toBe("text-body");
+  });
 });

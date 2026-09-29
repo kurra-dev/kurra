@@ -41,15 +41,74 @@ export const twMerge = extendTailwindMerge({
             "small-strong-tabular",
             "body-medium",
             "count",
+            "page-mono",
+            "small-strong-mono",
           ],
         },
       ],
       px: [
         {
           pad: ["chip", "count-glyph", "pill-glyph", "pill-header"],
+          px: ["pad", "safe"],
         },
       ],
-      gap: [{ gap: ["count-glyph", "pill", "pill-header"] }],
+      "max-w": [
+        {
+          "max-w": [
+            "form",
+            "field-compact",
+            "detail-sidebar",
+            "search-max",
+            "affix",
+            "settings-control",
+            "toolbar-search",
+            "toolbar-filter",
+            "drawer",
+            "drawer-sm",
+            "dialog-sm",
+            "dialog-md",
+            "dialog-lg",
+            "content",
+            "toast",
+            "popover",
+            "tooltip",
+            "anchor",
+            "master",
+            "split",
+          ],
+        },
+      ],
+      "min-w": [
+        {
+          "min-w": [
+            "field",
+            "btn",
+            "count",
+            "search",
+            "popover",
+            "panel",
+            "settings-control",
+            "toolbar-search",
+            "toolbar-filter",
+          ],
+        },
+      ],
+      w: [{ w: ["rail", "log-ts", "switch", "wizard-steps"] }],
+      size: [
+        {
+          size: [
+            "control",
+            "stepper-node",
+            "switch-thumb",
+            "slider-thumb",
+            "slider-thumb-drag",
+          ],
+        },
+      ],
+      "grid-cols": [{ "grid-cols": ["detail"] }],
+      "max-h": [{ "max-h": ["sticky-cap"] }],
+      top: [{ top: ["sticky"] }],
+      gap: [{ gap: ["count-glyph", "pill", "pill-header", "detail"] }],
       h: [
         {
           h: [

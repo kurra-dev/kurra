@@ -269,7 +269,7 @@ export function StatTile(props: StatTileProps) {
         <span
           id={valueId}
           data-slot="stat-tile-value"
-          className="text-fg-default"
+          className="text-page-mono text-fg-default"
         >
           {EMPTY_VALUE}
         </span>
@@ -291,7 +291,11 @@ export function StatTile(props: StatTileProps) {
   const showExact = compact && !empty && format === "count";
   const exactText = showExact ? m.exactValue(exactStat(value)) : null;
   const valueNode = (
-    <span id={valueId} data-slot="stat-tile-value" className="text-fg-default">
+    <span
+      id={valueId}
+      data-slot="stat-tile-value"
+      className="text-page-mono text-fg-default"
+    >
       {exactText ? (
         <>
           <span aria-hidden="true">{text}</span>
@@ -330,7 +334,7 @@ export function StatTile(props: StatTileProps) {
         <b
           aria-hidden="true"
           data-slot="stat-tile-delta-value"
-          className="text-fg-muted"
+          className="text-small-strong-mono text-fg-muted"
         >
           {d.text}
         </b>
