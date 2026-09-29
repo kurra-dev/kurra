@@ -21,7 +21,10 @@ import {
  * A comparison passes when BOTH hold:
  *   differing pixels <= MAX_DIFF_PIXELS   and   differing pixels / total pixels <= MAX_DIFF_RATIO
  */
-export const PIXEL_THRESHOLD = 0.1; // pixelmatch per-pixel color distance (0 strict, 1 loose)
+// Strict by default: both sides render in the same Chromium with the same fonts, so a correct component
+// gives 0 differing pixels. 0.1 hid pale elements (a 238 vs 255 grey skeleton bar). Loosen only with the env var.
+export const PIXEL_THRESHOLD = Number(process.env.KURRA_VISUAL_THRESHOLD ?? 0);
+const INCLUDE_AA = process.env.KURRA_VISUAL_INCLUDE_AA !== "0"; // count anti-aliased pixels too
 export const MAX_DIFF_RATIO = Number(
   process.env.KURRA_VISUAL_MAX_RATIO ?? 0.0005,
 ); // 0.05 percent
@@ -226,6 +229,7 @@ export async function expectMatchesSpec(
   const total = w * h;
   const raw = pixelmatch(reference.data, actual.data, undefined, w, h, {
     threshold: PIXEL_THRESHOLD,
+    includeAA: INCLUDE_AA,
   });
 
   paintMasks(actual, masks);
@@ -234,6 +238,7 @@ export async function expectMatchesSpec(
   const diff = new PNG({ width: w, height: h });
   const diffPixels = pixelmatch(maskedRef.data, actual.data, diff.data, w, h, {
     threshold: PIXEL_THRESHOLD,
+    includeAA: INCLUDE_AA,
   });
   fs.writeFileSync(out.diff, PNG.sync.write(diff));
 
