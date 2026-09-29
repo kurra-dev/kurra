@@ -18,6 +18,7 @@ import {
   SearchHighlight,
   SearchTrigger,
   foldSearchQuery,
+  type SearchFieldProps,
   normalizeSearchQuery,
 } from "./index";
 
@@ -49,7 +50,10 @@ afterEach(() => {
 });
 
 const box = () => screen.getByRole("searchbox", { name: "Search packages" });
-const field = (props: Partial<Parameters<typeof SearchField>[0]> = {}) =>
+type FieldProps = Partial<
+  Omit<SearchFieldProps, "aria-label" | "aria-labelledby">
+>;
+const field = (props: FieldProps = {}) =>
   withKbd(<SearchField aria-label="Search packages" {...props} />);
 
 // Type-only cases: never called.
