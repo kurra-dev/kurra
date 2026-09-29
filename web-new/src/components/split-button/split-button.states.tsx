@@ -4,6 +4,11 @@ import { defineStates } from "@/gallery/types";
 import { Settled } from "../button/settled";
 import { DropdownMenuItem } from "../dropdown-menu";
 import { Icon } from "../icon";
+import {
+  ModalLayer,
+  ModalLayerContent,
+  ModalLayerTitle,
+} from "../overlay-stack";
 
 import {
   SplitButton,
@@ -196,22 +201,63 @@ export const states = defineStates([
     id: "live-full",
     label: "live: full width",
     visual: false,
+    // The state cell shrink-wraps; give the scene the vp width so the consumer's w-full has something to fill.
     render: () => (
-      <SplitButton
-        variant="primary"
-        aria-label="Approve version"
-        className="@max-cq-sm/vp:w-full"
-      >
-        <SplitButtonMain
-          leading={<Icon name="check" size={16} />}
-          className="@max-cq-sm/vp:flex-1"
+      <div className="w-[100cqw]">
+        <SplitButton
+          variant="primary"
+          aria-label="Approve version"
+          className="@max-cq-sm/vp:w-full"
         >
-          Approve version
-        </SplitButtonMain>
-        <SplitButtonMenu menuLabel="More approve options">
-          {items}
-        </SplitButtonMenu>
-      </SplitButton>
+          <SplitButtonMain
+            leading={<Icon name="check" size={16} />}
+            className="@max-cq-sm/vp:flex-1"
+          >
+            Approve version
+          </SplitButtonMain>
+          <SplitButtonMenu menuLabel="More approve options">
+            {items}
+            <DropdownMenuItem>Approve for 30 days</DropdownMenuItem>
+            <DropdownMenuItem>Approve in staging</DropdownMenuItem>
+          </SplitButtonMenu>
+        </SplitButton>
+      </div>
+    ),
+  },
+  {
+    id: "live-end",
+    label: "live: end aligned",
+    visual: false,
+    render: () => (
+      <div className="flex w-[600px] justify-end">
+        <SplitButton aria-label="Approve version">
+          <SplitButtonMain>Approve version</SplitButtonMain>
+          <SplitButtonMenu
+            menuLabel="More approve options"
+            contentProps={{ align: "end" }}
+          >
+            {items}
+          </SplitButtonMenu>
+        </SplitButton>
+      </div>
+    ),
+  },
+  {
+    id: "live-dialog",
+    label: "live: inside a dialog",
+    visual: false,
+    render: () => (
+      <ModalLayer kind="dialog" defaultOpen>
+        <ModalLayerContent
+          aria-describedby={undefined}
+          className="absolute left-8 top-24 w-[420px] rounded-dialog border border-border-default bg-bg-raised p-4"
+        >
+          <ModalLayerTitle>Review version</ModalLayerTitle>
+          <div className="mt-4">
+            <Approve />
+          </div>
+        </ModalLayerContent>
+      </ModalLayer>
     ),
   },
   {
