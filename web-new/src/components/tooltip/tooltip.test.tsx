@@ -632,6 +632,19 @@ describe("Tooltip", () => {
     expect(warned("repeats the trigger")).toBe(true);
   });
 
+  it("V11 [TIP-10] kind truncated may repeat the trigger text without a warning", async () => {
+    renderWithProviders(
+      <Tooltip kind="truncated" route="detail">
+        <TooltipTrigger>
+          <span>a-very-long-package-name</span>
+        </TooltipTrigger>
+        <TooltipContent>a-very-long-package-name</TooltipContent>
+      </Tooltip>,
+    );
+    await act(async () => {});
+    expect(warned("repeats the trigger")).toBe(false);
+  });
+
   it("V11 [TIP-01] a non-string content warns", async () => {
     renderWithProviders(
       <Tooltip>

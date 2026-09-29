@@ -539,6 +539,34 @@
   }
 }
 
+/* shared keyframes (both from and to, transform only, G-87); consumers name them in an animation utility */
+/* LDG-10: the arc turns about its own center, centering is by grid. */
+@keyframes loading-indicator-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes loading-indicator-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(286%);
+  }
+}
+/* PRG-11 */
+@keyframes progress-meter-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
 /* scoping variants */
 @custom-variant compact (&:where([data-density="compact"], [data-density="compact"] *));
 @custom-variant comfortable (&:where([data-density="comfortable"], [data-density="comfortable"] *));

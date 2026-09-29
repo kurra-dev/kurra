@@ -121,6 +121,8 @@ export function VerdictPill(props: VerdictPillProps) {
     (verdict === "quarantined" || verdict === "blocked");
 
   useEffect(() => {
+    // TRE-08: a tree keeps the reason in its details area, so a pill in a treeitem carries none.
+    if (own.current?.closest('[role="treeitem"]')) return;
     if (needsReason && !hasReason && !busy && !empty) {
       warnOnce(
         `verdict-pill-reason-${verdict}`,
@@ -132,6 +134,8 @@ export function VerdictPill(props: VerdictPillProps) {
   useEffect(() => {
     const el = own.current;
     if (!el || busy || empty || variant === "attention") return;
+    // An expanded tree parent's `li` holds its children's pills; the tree draws one pill per row.
+    if (el.closest('[role="treeitem"]')) return;
     const row = el.closest(ROW_SELECTOR);
     if (!row) return;
     const pills = row.querySelectorAll(

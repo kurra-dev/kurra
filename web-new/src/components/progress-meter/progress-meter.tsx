@@ -13,7 +13,6 @@ import { Icon } from "@/components/icon";
 import { useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import "./progress-meter.css";
 import { floorPercent, fillRatio, quotaState } from "./progress-meter.math";
 import type { QuotaState } from "./progress-meter.math";
 import {

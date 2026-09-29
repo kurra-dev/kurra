@@ -262,6 +262,22 @@ describe("VerdictPill", () => {
     expect(String(warns.mock.calls[0]?.[0])).toContain("VDP-03");
   });
 
+  it("V9 TRE-08 [unit]: pills inside a tree carry no reason and an expanded parent's pills do not warn", () => {
+    render(
+      <ul role="tree">
+        <li role="treeitem" aria-expanded="true">
+          <VerdictPill verdict="blocked" reason={null} />
+          <ul role="group">
+            <li role="treeitem">
+              <VerdictPill verdict="quarantined" reason={null} />
+            </li>
+          </ul>
+        </li>
+      </ul>,
+    );
+    expect(warns).not.toHaveBeenCalled();
+  });
+
   it("V10 entry 12 [unit]: accessible text reads Blocked: GHSA-35jh-r3h4-6jhm critical", () => {
     const { container } = render(
       <VerdictPill verdict="blocked" reason="GHSA-35jh-r3h4-6jhm critical" />,

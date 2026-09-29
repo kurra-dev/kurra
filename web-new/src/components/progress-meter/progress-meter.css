@@ -1,9 +1,0 @@
-/* PRG-11: the indeterminate segment defines both from and to (G-87); transform only. */
-@keyframes progress-meter-slide {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(340%);
-  }
-}

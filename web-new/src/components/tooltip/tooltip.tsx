@@ -345,7 +345,7 @@ export function TooltipContent({
       }
     }
     const own = trigger.textContent?.trim();
-    if (own && own === children.trim()) {
+    if (kind !== "truncated" && own && own === children.trim()) {
       warnOnce(
         "tooltip-repeat",
         "A tooltip repeats the trigger's visible text (TIP-10).",
