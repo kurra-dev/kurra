@@ -22,7 +22,7 @@ import { Button } from "@/components/button";
 import { FieldFormScope } from "@/components/field";
 import { InlineAlert } from "@/components/inline-alert";
 import { Link } from "@/components/link";
-import { StickyRegion } from "@/components/sticky-regions";
+import { StickyRegion, useStickyBudget } from "@/components/sticky-regions";
 import { useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
@@ -569,10 +569,13 @@ export function FormLayoutFooter({
   ...props
 }: FormLayoutFooterProps) {
   const cls = cn(formLayoutFooterVariants(), className);
+  const { keyboardOpen } = useStickyBudget();
   if (sticky) {
     return (
       <StickyRegion
         kind="bottom-bar"
+        // The primary must stay reachable: with the keyboard open the footer returns to the flow, never hidden.
+        enabled={!keyboardOpen}
         {...props}
         ref={ref}
         data-slot="form-layout-footer"

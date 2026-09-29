@@ -2,26 +2,28 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { COARSE_CONTEXT_OPTIONS } from "../support/chromium";
-import { openState } from "../support/visual";
 
 // The specimen draws one demo panel and no `.state` cell, so there is no reference to diff: every state is
 // `visual: false` and the rows below prove the contract in the real browser (see the handoff notes).
 const SLUG = "form-layout";
 type Theme = "light" | "dark";
 
+// The cell spans the whole stage content (the specimen grid gives this panel one full-width column).
 async function open(
   page: Page,
   stateId: string,
   o: { theme?: Theme; width?: number; height?: number } = {},
 ) {
   const { theme = "light", width = 840, height } = o;
-  if (height === undefined) {
-    await openState(page, { slug: SLUG, stateId, theme, width });
-    return;
-  }
-  await page.goto(
-    `/?${new URLSearchParams({ c: SLUG, s: stateId, theme, w: String(width), h: String(height) })}`,
-  );
+  const query: Record<string, string> = {
+    c: SLUG,
+    s: stateId,
+    theme,
+    w: String(width),
+    cw: String(width - 32),
+  };
+  if (height !== undefined) query.h = String(height);
+  await page.goto(`/?${new URLSearchParams(query)}`);
   await page.waitForFunction(() => window.__KURRA_READY__ === true);
   await page.evaluate(() => document.fonts.ready);
 }

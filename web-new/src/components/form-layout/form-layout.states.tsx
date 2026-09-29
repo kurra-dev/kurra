@@ -87,9 +87,13 @@ function SubmitOnMount({ blur }: { blur?: boolean }) {
   const submit = useFormSubmit();
   useEffect(() => {
     submit();
-    if (blur && document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
+    if (!blur) return;
+    // The root moves focus in its own effect, after this one.
+    const id = window.setTimeout(() => {
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
+    }, 0);
+    return () => window.clearTimeout(id);
   }, [submit, blur]);
   return null;
 }
