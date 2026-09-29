@@ -24,12 +24,9 @@ function Field({
   return (
     <div className="grid w-full min-w-0 max-w-form gap-1">
       <label htmlFor={htmlFor} className="text-body-strong text-fg-default">
-        {label}
+        {optional ? `${label} ` : label}
         {optional ? (
-          <>
-            {" "}
-            <i className="font-normal not-italic text-fg-muted">(optional)</i>
-          </>
+          <i className="font-normal not-italic text-fg-muted">(optional)</i>
         ) : null}
       </label>
       {children}
