@@ -79,7 +79,7 @@ export type StatTileProps = Omit<
   );
 
 const tileClass =
-  "relative grid min-w-40 content-start gap-1 rounded-panel border border-border-default bg-bg-surface p-4 text-fg-default no-underline compact:p-3";
+  "relative grid w-full min-w-40 content-start gap-1 rounded-panel border border-border-default bg-bg-surface p-4 text-fg-default no-underline compact:p-3";
 const rowClass = "flex flex-wrap items-center gap-1 text-small text-fg-muted";
 const verdictColor: Record<IconVerdict, string> = {
   allowed: "text-verdict-allow",
@@ -147,7 +147,7 @@ function Retry({ label, onClick }: { label: string; onClick?: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="text-body text-brand underline underline-offset-2 hover:text-brand-hover focus-ring"
+      className="cursor-pointer border-0 bg-transparent p-0 text-body text-brand underline underline-offset-2 hover:text-brand-hover focus-ring"
     >
       {label}
     </button>
@@ -248,7 +248,7 @@ export function StatTile(props: StatTileProps) {
         <span
           id={valueId}
           data-slot="stat-tile-value"
-          className="text-page font-mono text-fg-default [font-variant-numeric:tabular-nums]"
+          className="text-fg-default"
         >
           {EMPTY_VALUE}
         </span>
@@ -268,11 +268,7 @@ export function StatTile(props: StatTileProps) {
   const empty = value === null;
   const text = empty ? EMPTY_VALUE : formatStat(value, format, compact);
   const valueNode = (
-    <span
-      id={valueId}
-      data-slot="stat-tile-value"
-      className="text-page font-mono text-fg-default [font-variant-numeric:tabular-nums]"
-    >
+    <span id={valueId} data-slot="stat-tile-value" className="text-fg-default">
       {text}
       {unit && !empty ? (
         <small className="ml-1 text-body text-fg-muted">{unit}</small>
@@ -303,7 +299,8 @@ export function StatTile(props: StatTileProps) {
         )}
         <b
           aria-hidden="true"
-          className="text-small-strong font-mono text-fg-muted"
+          data-slot="stat-tile-delta-value"
+          className="text-fg-muted"
         >
           {d.text}
         </b>

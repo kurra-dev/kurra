@@ -5,6 +5,7 @@ import { StatTileShell, StatTileSkeleton } from "./stat-tile";
 import { StatTileProbe } from "./stat-tile.probe";
 import { SparkStandIn } from "./stat-tile.spark";
 
+const WIDTHS = [360, 840, 1280];
 const P = "vs previous 7 days";
 // Glyph interiors: the specimen sprite is a stand-in for lucide (sanctioned mask).
 const MASK = ["svg.lucide"];
@@ -59,6 +60,7 @@ export function SpecimenStrip() {
 export const states = defineStates([
   {
     id: "loading",
+    widths: WIDTHS,
     label: "loading",
     // The delayed path (300 ms) is proven in Vitest and a browser case; the box is drawn directly, as the
     // specimen draws it (bars at the specimen offsets, no reserved height).
@@ -70,6 +72,7 @@ export const states = defineStates([
   },
   {
     id: "no-data-yet",
+    widths: WIDTHS,
     label: "no data yet",
     render: () => (
       <StatTile
@@ -81,6 +84,7 @@ export const states = defineStates([
   },
   {
     id: "error",
+    widths: WIDTHS,
     label: "error",
     mask: MASK,
     render: () => (
@@ -94,6 +98,7 @@ export const states = defineStates([
   },
   {
     id: "zero-stale",
+    widths: WIDTHS,
     label: "zero, stale",
     render: () => <StatTile label="Blocked" value={0} updatedAt={staleAt()} />,
   },
