@@ -75,6 +75,25 @@ function InputElement({
     setInvalid(invalid);
   }, [search, invalid, setInvalid]);
 
+  // G-82: while the sheet is open the field stays inside the visual viewport, above a virtual keyboard.
+  const open = ctx.open;
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const el = ctx.inputRef.current;
+    if (!display || !open || !viewport || !el) return;
+    const keepVisible = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom <= viewport.height && rect.top >= 0) return;
+      window.scrollBy({
+        top: rect.top - (viewport.height - rect.height) / 2,
+        behavior: "instant",
+      });
+    };
+    keepVisible();
+    viewport.addEventListener("resize", keepVisible);
+    return () => viewport.removeEventListener("resize", keepVisible);
+  }, [display, open, ctx.inputRef]);
+
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     onKeyDown?.(event);
     if (event.defaultPrevented || ctx.blocked) return;

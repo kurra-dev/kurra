@@ -19,7 +19,7 @@ import {
   ComboboxStatus,
   comboboxMessages,
 } from "./index";
-import { EcosystemScene, RemoteScene } from "./combobox.demo";
+import { EcosystemScene, LongScene, RemoteScene } from "./combobox.demo";
 import { ItemBody } from "./combobox.item";
 import {
   headingClass,
@@ -312,6 +312,18 @@ export const states = defineStates([
     label: "live ecosystem (13 options, static)",
     visual: false,
     render: () => <EcosystemScene />,
+  },
+  {
+    id: "live-long",
+    label: "live long option label",
+    visual: false,
+    render: () => <LongScene />,
+  },
+  {
+    id: "live-low",
+    label: "live field low on a long page",
+    visual: false,
+    render: () => <LongScene low />,
   },
   {
     id: "live-wide",

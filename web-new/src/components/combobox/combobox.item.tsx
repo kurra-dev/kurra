@@ -1,8 +1,14 @@
 import { Command, useCommandState } from "cmdk";
-import { useContext, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Icon } from "@/components/icon";
-import { UnavailableTooltip } from "@/components/tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  UnavailableTooltip,
+} from "@/components/tooltip";
+import { useMergedRef } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import { RecentContext, useCombobox } from "./combobox.context";
@@ -24,6 +30,9 @@ type BodyProps = {
   secondary?: ReactNode;
   leading?: ReactNode;
   selected?: boolean;
+  /** Live rows only: the full label as a truncated-kind tooltip while the row is highlighted (G-41). */
+  tooltipOpen?: boolean;
+  onTooltipDismiss?: () => void;
 };
 
 /** The row content, shared by the live item and the static specimen panels. */
@@ -34,16 +43,37 @@ export function ItemBody({
   secondary,
   leading,
   selected,
+  tooltipOpen,
+  onTooltipDismiss,
 }: BodyProps) {
+  const text = (
+    <span
+      data-slot="combobox-item-text"
+      // Never a tab stop: the row is reached by aria-activedescendant.
+      tabIndex={onTooltipDismiss ? -1 : undefined}
+      className={cn(itemTextClass, mono && monoClass)}
+    >
+      {highlight(label, query)}
+    </span>
+  );
   return (
     <>
       {leading}
-      <span
-        data-slot="combobox-item-text"
-        className={cn(itemTextClass, mono && monoClass)}
-      >
-        {highlight(label, query)}
-      </span>
+      {onTooltipDismiss ? (
+        <Tooltip
+          kind="truncated"
+          route="detail"
+          open={tooltipOpen}
+          onOpenChange={(next) => {
+            if (!next) onTooltipDismiss();
+          }}
+        >
+          <TooltipTrigger>{text}</TooltipTrigger>
+          <TooltipContent side="bottom">{label}</TooltipContent>
+        </Tooltip>
+      ) : (
+        text
+      )}
       {secondary ? (
         <span data-slot="combobox-item-secondary" className={secondaryClass}>
           {secondary}
@@ -78,6 +108,21 @@ export function ComboboxItem({
   const highlighted = useCommandState((s) => s.value === cmdkValue);
   const selected = ctx.value === value;
   const blocked = !!unavailable;
+  const own = useRef<HTMLDivElement>(null);
+  const merged = useMergedRef<HTMLDivElement>(ref, own);
+  // Tooltip while highlighted and cut (G-41); Escape dismisses it until the highlight moves.
+  const [cut, setCut] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => {
+    if (!highlighted) {
+      setDismissed(false);
+      return;
+    }
+    const text = own.current?.querySelector<HTMLElement>(
+      '[data-slot="combobox-item-text"]',
+    );
+    setCut(!!text && text.scrollWidth > text.clientWidth);
+  }, [highlighted]);
   const row = (
     <Command.Item
       asChild
@@ -90,7 +135,7 @@ export function ComboboxItem({
       <div
         data-slot="combobox-item"
         {...rest}
-        ref={ref}
+        ref={merged}
         data-highlighted={highlighted ? "" : undefined}
         data-selected={selected ? "" : undefined}
         data-disabled={disabled || blocked ? "" : undefined}
@@ -105,6 +150,8 @@ export function ComboboxItem({
           secondary={secondary}
           leading={leading}
           selected={selected}
+          tooltipOpen={highlighted && cut && !dismissed}
+          onTooltipDismiss={() => setDismissed(true)}
         />
       </div>
     </Command.Item>

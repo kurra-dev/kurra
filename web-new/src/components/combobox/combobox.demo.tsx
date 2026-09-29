@@ -143,3 +143,31 @@ export function RemoteScene({
     </div>
   );
 }
+
+const LONG =
+  "@acme-corp/platform-engineering-internal-design-system-components-react";
+
+export function LongScene({ low = false }: { low?: boolean }) {
+  return (
+    <div
+      className="grid w-60 gap-1"
+      style={low ? { marginTop: 560, marginBottom: 400 } : undefined}
+    >
+      <span className={label}>Package</span>
+      <Combobox fieldName="Package">
+        <ComboboxField>
+          <ComboboxInput aria-label="Package" placeholder="Search packages" />
+        </ComboboxField>
+        <ComboboxContent>
+          {[
+            "react",
+            LONG,
+            ...ECOSYSTEM_IDS.map((id) => ECOSYSTEM_NAMES[id]),
+          ].map((n) => (
+            <ComboboxItem key={n} value={n} label={n} mono />
+          ))}
+        </ComboboxContent>
+      </Combobox>
+    </div>
+  );
+}

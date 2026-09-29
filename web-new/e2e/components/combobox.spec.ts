@@ -284,7 +284,7 @@ test.describe("combobox browser behavior", () => {
     await expect(content(page)).toHaveCount(0);
   });
 
-  test("P6 G-82 [viewport]: with a virtual keyboard the sheet sits above it", async ({
+  test("P6 G-82 [viewport]: with a virtual keyboard the field scrolls into view above it and the sheet sits above it", async ({
     browser,
   }) => {
     const ctx = await browser.newContext({
@@ -311,9 +311,12 @@ test.describe("combobox browser behavior", () => {
     });
     const page = await ctx.newPage();
     await page.goto(
-      "/?c=combobox&s=live-ecosystem&theme=light&w=368&density=comfortable&pointer=coarse",
+      "/?c=combobox&s=live-low&theme=light&w=368&density=comfortable&pointer=coarse",
     );
     await page.waitForFunction(READY);
+    // The field starts below the future keyboard line.
+    await input(page).scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollTo(0, 300));
     await input(page).tap();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.evaluate(() =>
@@ -321,12 +324,63 @@ test.describe("combobox browser behavior", () => {
         300,
       ),
     );
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400);
+    const visible = 720 - 300;
+    const f = await box(input(page));
+    expect(f.y).toBeGreaterThanOrEqual(0);
+    expect(f.y + f.height).toBeLessThanOrEqual(visible);
     const c = await box(content(page));
-    expect(c.y + c.height).toBeLessThanOrEqual(720 - 300 + 1);
-    expect(c.y).toBeGreaterThanOrEqual(0);
+    expect(c.y + c.height).toBeLessThanOrEqual(visible + 1);
     await ctx.close();
   });
+
+  test("G-41 [visual]: a truncated option label shows the full text as a tooltip on hover and on keyboard highlight, a short one does not", async ({
+    page,
+  }) => {
+    const tip = page.locator('[data-slot="tooltip-content"]');
+    const long = page.getByRole("option").nth(1);
+    await openState(page, { slug: "combobox", stateId: "live-long" });
+    await input(page).click();
+    await expect(content(page)).toBeVisible();
+    await page.waitForTimeout(350);
+    // Highlight is on "react" (short): no tooltip.
+    await expect(tip).toHaveCount(0);
+    expect(
+      await long
+        .locator('[data-slot="combobox-item-text"]')
+        .evaluate((el) => el.scrollWidth > el.clientWidth),
+    ).toBe(true);
+    await input(page).press("ArrowDown");
+    await expect(tip).toHaveText(/@acme-corp\/platform-engineering/);
+    await input(page).press("ArrowUp");
+    await expect(tip).toHaveCount(0);
+    await long.hover();
+    await expect(tip).toHaveText(/@acme-corp\/platform-engineering/);
+    // Escape dismisses the tooltip first and leaves the list open.
+    await input(page).press("Escape");
+    await expect(tip).toHaveCount(0);
+    await expect(content(page)).toBeVisible();
+  });
+
+  for (const theme of ["light", "dark"] as Theme[]) {
+    test(`G-27 [visual]: prefers-contrast more draws a 3px focus ring in ${theme}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ contrast: "more" });
+      await openState(page, {
+        slug: "combobox",
+        stateId: "live-ecosystem",
+        theme,
+      });
+      await page.mouse.click(1, 1);
+      await page.keyboard.press("Tab");
+      await expect(input(page)).toBeFocused();
+      const w = await field(page).evaluate(
+        (el) => getComputedStyle(el).outlineWidth,
+      );
+      expect(w).toBe("3px");
+    });
+  }
 
   test("P7 G-07, G-08 [visual]: forced colors mark the highlighted option with an outline", async ({
     page,
