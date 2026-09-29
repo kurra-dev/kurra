@@ -43,8 +43,9 @@ export const nodeClass = cva(
         skipped: "",
         complete:
           "border-transparent bg-brand text-on-brand forced-colors:border-[Highlight]",
-        current: "border-2 border-brand text-fg-default",
-        error: "border-2 border-verdict-block text-verdict-block",
+        current: "border-[length:var(--focus-w)] border-brand text-fg-default",
+        error:
+          "border-[length:var(--focus-w)] border-verdict-block text-verdict-block",
         locked: "border-border-default bg-bg-subtle text-fg-muted",
       },
     },
@@ -72,6 +73,6 @@ export const buttonFillClass = "@max-cq-sm/x-wizard:w-full";
 // The first of the trailing group takes the free space; a skip in front of continue hands it over.
 export const trailingClass = "ml-auto @max-cq-sm/x-wizard:ml-0";
 export const continueClass =
-  "[[data-slot=wizard-skip]+&]:ml-0 [[data-slot=wizard-skip]+&]:@max-cq-sm/x-wizard:ml-0";
+  "not-only:@max-cq-sm/x-wizard:mb-3 [[data-slot=wizard-skip]+&]:ml-0 [[data-slot=wizard-skip]+&]:@max-cq-sm/x-wizard:ml-0";
 
 export const summaryClass = "grid max-w-form gap-4";

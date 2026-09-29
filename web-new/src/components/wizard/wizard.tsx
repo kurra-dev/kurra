@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 
 import { Ctx, useInternal, type Internal } from "./wizard.context";
 import { WizardStepItem } from "./wizard-step";
-import { wizardMessages, type WizardMessages } from "./wizard.messages";
+import { wizardMessages } from "./wizard.messages";
 import {
   indexOf,
   isBadFinishLabel,
@@ -38,12 +38,10 @@ import {
 import type {
   WizardBackProps,
   WizardCancelProps,
-  WizardContext,
   WizardContinueProps,
   WizardContinueResult,
   WizardFooterProps,
   WizardProps,
-  WizardRenderLink,
   WizardSkipProps,
   WizardStepHeadingProps,
   WizardStepPanelProps,

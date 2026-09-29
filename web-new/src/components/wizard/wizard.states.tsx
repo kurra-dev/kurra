@@ -89,7 +89,7 @@ function Field({
   );
 }
 
-const intent = "text-body text-fg-muted";
+const intent = "m-0 text-body text-fg-muted";
 
 export const onboarding: readonly [
   WizardStepData,
@@ -136,7 +136,7 @@ const demo = (width?: number) => {
       </WizardFooter>
     </Wizard>
   );
-  return width ? <div style={{ width }}>{body}</div> : body;
+  return <div style={{ width: width ?? "100cqw" }}>{body}</div>;
 };
 
 /** The full onboarding flow with a commit hook, a skippable last step and a summary. */
@@ -156,37 +156,41 @@ function Flow({
     { id: "client", label: "Point your client", optional: true },
   ];
   return (
-    <Wizard
-      steps={steps}
-      value={value}
-      onValueChange={setValue}
-      finishLabel="Finish setup"
-      {...(onContinue ? { onContinue } : {})}
-    >
-      <WizardStepper />
-      <WizardStepPanel value="upstream">
-        <WizardStepHeading>Add upstream</WizardStepHeading>
-        <Field name="Upstream name" value="npmjs" max={320} />
-      </WizardStepPanel>
-      <WizardStepPanel value="token" keepMounted={false}>
-        <WizardStepHeading>Create token</WizardStepHeading>
-        <Field name="Token name" value="ci-token" max={320} />
-      </WizardStepPanel>
-      <WizardStepPanel value="client">
-        <WizardStepHeading>Point your client</WizardStepHeading>
-        <p className={intent}>Use the registry URL in your package manager.</p>
-      </WizardStepPanel>
-      <WizardSummary>
-        <WizardStepHeading>Setup complete</WizardStepHeading>
-      </WizardSummary>
-      <WizardFooter>
-        <WizardCancel />
-        <WizardBack />
-        <WizardSkip />
-        <WizardContinue />
-      </WizardFooter>
-      <Where />
-    </Wizard>
+    <div style={{ width: "100cqw" }}>
+      <Wizard
+        steps={steps}
+        value={value}
+        onValueChange={setValue}
+        finishLabel="Finish setup"
+        {...(onContinue ? { onContinue } : {})}
+      >
+        <WizardStepper />
+        <WizardStepPanel value="upstream">
+          <WizardStepHeading>Add upstream</WizardStepHeading>
+          <Field name="Upstream name" value="npmjs" max={320} />
+        </WizardStepPanel>
+        <WizardStepPanel value="token" keepMounted={false}>
+          <WizardStepHeading>Create token</WizardStepHeading>
+          <Field name="Token name" value="ci-token" max={320} />
+        </WizardStepPanel>
+        <WizardStepPanel value="client">
+          <WizardStepHeading>Point your client</WizardStepHeading>
+          <p className={intent}>
+            Use the registry URL in your package manager.
+          </p>
+        </WizardStepPanel>
+        <WizardSummary>
+          <WizardStepHeading>Setup complete</WizardStepHeading>
+        </WizardSummary>
+        <WizardFooter>
+          <WizardCancel />
+          <WizardBack />
+          <WizardSkip />
+          <WizardContinue />
+        </WizardFooter>
+        <Where />
+      </Wizard>
+    </div>
   );
 }
 
