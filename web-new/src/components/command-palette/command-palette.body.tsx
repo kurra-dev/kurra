@@ -21,7 +21,7 @@ import {
 } from "@/components/kbd";
 import { Skeleton } from "@/components/skeleton";
 import { VerdictPill, type Verdict } from "@/components/verdict-pill";
-import { truncateMiddle, useMergedRef } from "@/hooks";
+import { truncateMiddle, useIsTruncated, useMergedRef } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import { splitMatch } from "./command-palette.group";
@@ -90,17 +90,44 @@ function PackageVerdict({ verdict }: { verdict: Verdict }) {
   );
 }
 
-function PackageLabel({ pkg, query }: { pkg: CommandPackage; query: string }) {
+// An end-truncated label carries its full text as a title, only while it is cut (G-41). The overlay matrix refuses a tooltip
+// over the palette (OVS section 8), so the native title is the route; the row's accessible name always has the full text.
+function Truncated({
+  full,
+  className,
+  children,
+  ...rest
+}: {
+  full: string;
+  className: string;
+  children: ReactNode;
+  "data-slot"?: string;
+}) {
+  const { ref, truncated } = useIsTruncated<HTMLSpanElement>();
   return (
     <span
+      {...rest}
+      ref={ref}
+      title={truncated ? full : undefined}
+      className={className}
+    >
+      {children}
+    </span>
+  );
+}
+
+function PackageLabel({ pkg, query }: { pkg: CommandPackage; query: string }) {
+  return (
+    <Truncated
+      full={`${pkg.name} ${pkg.version}`}
       className={cn(labelClass, "text-mono")}
       data-slot="command-palette-package"
     >
       <Highlight text={pkg.name} query={query} />{" "}
-      <span className="text-fg-muted" title={pkg.version}>
+      <span className="text-fg-muted">
         {truncateMiddle(pkg.version, VERSION_MAX)}
       </span>
-    </span>
+    </Truncated>
   );
 }
 
@@ -137,12 +164,12 @@ function Option({
       {entry.pkg ? (
         <PackageLabel pkg={entry.pkg} query={query} />
       ) : (
-        <span className={labelClass}>
+        <Truncated full={entry.label} className={labelClass}>
           <Highlight
             text={entry.label}
             query={entry.kind === "search" ? "" : query}
           />
-        </span>
+        </Truncated>
       )}
       {entry.pkg ? (
         <span className="flex items-center gap-2">
@@ -305,6 +332,28 @@ export function PaletteBody({
       if (selected) el.setAttribute("aria-activedescendant", selected.id);
       else el.removeAttribute("aria-activedescendant");
     }
+    // With no options the popup is collapsed and the list is no listbox (an empty listbox fails aria-required-children).
+    const empty = order.length === 0 && !pending;
+    inputNode.current?.setAttribute("aria-expanded", String(!empty));
+    listRef.current
+      ?.querySelector("[cmdk-list]")
+      ?.setAttribute("role", empty ? "presentation" : "listbox");
+  });
+
+  // A list that scrolls is a tab stop so keyboard users can scroll it without the active option (WCAG 2.1.1).
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const sync = () => {
+      if (el.scrollHeight > el.clientHeight) el.tabIndex = 0;
+      else el.removeAttribute("tabindex");
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    const content = el.querySelector("[cmdk-list]");
+    if (content) observer.observe(content);
+    return () => observer.disconnect();
   });
 
   useEffect(() => {
@@ -379,11 +428,16 @@ export function PaletteBody({
             />
           </span>
         </div>
-        <div ref={listRef} className={cn(listScroller, scrollerClassName)}>
+        <div
+          ref={listRef}
+          // Mouse presses keep focus in the input; a scrolling list is also reachable by Tab (see the effect).
+          onMouseDown={(event) => event.preventDefault()}
+          className={cn(listScroller, scrollerClassName)}
+        >
           <Command.List
             label={messages.dialogLabel}
             data-slot="command-palette-list"
-            aria-busy={showSkeleton ? true : undefined}
+            aria-busy={pending ? true : undefined}
           >
             {entries.recent.length > 0 ? (
               <Group heading={messages.recentLabel}>

@@ -488,6 +488,9 @@ describe("command-palette", () => {
     expect(empty).toHaveTextContent(
       "No results for lodashh. Try a package name, or go to Search.",
     );
+    // The search row is an option, so the popup stays a listbox.
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    expect(input()).toHaveAttribute("aria-expanded", "true");
     expect(
       within(empty as HTMLElement).getByText("lodashh"),
     ).toBeInTheDocument();
@@ -498,6 +501,21 @@ describe("command-palette", () => {
       kind: "search",
       href: "/search?q=lodashh",
     });
+  });
+
+  it("V10 CMD [axe] with no options at all the popup is collapsed and there is no empty listbox", async () => {
+    const { user, container } = setup({
+      recent: [],
+      destinations: [],
+      actions: [],
+    });
+    await user.type(input(), "lodashh");
+    await waitFor(() =>
+      expect(screen.getByText(/No results for/)).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(input()).toHaveAttribute("aria-expanded", "false");
+    expect(await axe(container)).toHaveNoViolations();
   });
 
   it("V11 CMD [unit] a rejection shows the unavailable row and Go to and Actions stay; an abort does not", async () => {
