@@ -34,7 +34,7 @@ const typeOnly = (fn: () => unknown): void => void fn;
 
 describe("Banner", () => {
   it("V1 CC-12 CC-13 CC-14 CC-20: ref, className, style, data-tone, data-*", () => {
-    const ref = createRef<HTMLElement>();
+    const ref = createRef<HTMLDivElement>();
     renderWithProviders(
       <Banner
         ref={ref}
@@ -107,7 +107,7 @@ describe("Banner", () => {
     async (tone) => {
       const { container } = renderWithProviders(
         <Banner
-          tone={tone}
+          {...({ tone } as { tone: "info" })}
           scope="Organization acme"
           action={{ label: "View usage", onClick: noop }}
         >
@@ -294,7 +294,11 @@ describe("Banner", () => {
     async (tone) => {
       for (const insertion of ["static", "dynamic"] as const) {
         const { container, unmount } = renderWithProviders(
-          <Banner tone={tone} insertion={insertion} scope="Organization acme">
+          <Banner
+            {...({ tone } as { tone: "info" })}
+            insertion={insertion}
+            scope="Organization acme"
+          >
             Text.
           </Banner>,
         );
@@ -335,7 +339,7 @@ describe("Banner", () => {
         Text.
       </Banner>,
     );
-    expect(screen.getByText("Attention")).toBeInTheDocument();
+    expect(screen.getByText("Attention.")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Close notice" }),
     ).toBeInTheDocument();

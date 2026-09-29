@@ -15,15 +15,13 @@ import { useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import { bannerMessages, type BannerMessages } from "./banner.messages";
+import type { BannerInsertion, BannerTone } from "./banner.helpers";
+import { bannerRole } from "./banner.helpers";
 import {
   bannerGlyphVariants,
   bannerSlots,
   bannerVariants,
 } from "./banner.variants";
-
-export type BannerTone = "info" | "warning" | "error";
-export type BannerInsertion = "static" | "dynamic";
-export type BannerRole = "region" | "status" | "alert";
 
 export type BannerAction = { readonly label: string } & (
   | {
@@ -61,34 +59,6 @@ export type BannerProps = BannerBaseProps &
     | { tone?: "info" | "warning"; onDismiss: () => void; dismissName: string }
     | { tone: "error"; onDismiss?: never; dismissName?: never }
   );
-
-export type BannerCandidate = {
-  readonly id: string;
-  readonly tone: BannerTone;
-};
-
-const RANK: Record<BannerTone, number> = { error: 2, warning: 1, info: 0 };
-
-/** Pure (BNR-01). Severity error over warning over info; ties keep the earliest. */
-export function mergeBanners<T extends BannerCandidate>(
-  items: readonly T[],
-): { readonly primary: T | null; readonly extraCount: number } {
-  let primary: T | null = null;
-  for (const item of items) {
-    if (primary === null || RANK[item.tone] > RANK[primary.tone])
-      primary = item;
-  }
-  return { primary, extraCount: Math.max(0, items.length - 1) };
-}
-
-/** Pure (BNR-07). */
-export function bannerRole(
-  tone: BannerTone,
-  insertion: BannerInsertion,
-): BannerRole {
-  if (insertion === "static") return "region";
-  return tone === "error" ? "alert" : "status";
-}
 
 const GLYPH: Record<BannerTone, IconName> = {
   info: "info",
@@ -143,6 +113,13 @@ export function Banner({
     className: cn(bannerVariants({ tone }), className),
     ref: merged as never,
   };
+  // A string body keeps its gap spaces inside one text node, so the run shapes like plain text.
+  const text = typeof children === "string";
+  const lead = text ? null : " ";
+  const tail = more && !text ? " " : null;
+  // The period joins the lead text node: "Warning." shapes as one run, like the specimen.
+  const lead0 = title ?? label;
+  const titleText = typeof lead0 === "string" ? `${lead0}.` : [lead0, "."];
   const body = (
     <>
       <span data-slot="banner-glyph" className={bannerGlyphVariants({ tone })}>
@@ -158,8 +135,8 @@ export function Banner({
             data-slot={title ? "banner-title" : "banner-label"}
             className={bannerSlots.lead}
           >
-            {title ?? label}
-          </span>{" "}
+            {titleText}
+          </span>
           {title ? (
             <span data-slot="banner-label" className="sr-only">
               {label}.{" "}
@@ -168,22 +145,19 @@ export function Banner({
           <span data-slot="banner-scope" className="sr-only">
             {scope}.{" "}
           </span>
-          {children}
+          {text ? ` ${children}${more ? " " : ""}` : [lead, children, tail]}
           {more ? (
-            <>
-              {" "}
-              {more.href !== undefined ? (
-                <Link data-slot="banner-more" href={more.href}>
+            more.href !== undefined ? (
+              <Link data-slot="banner-more" href={more.href}>
+                {copy.moreLabel(more.count)}
+              </Link>
+            ) : (
+              <Link data-slot="banner-more" asChild href={undefined}>
+                <button type="button" onClick={more.onClick}>
                   {copy.moreLabel(more.count)}
-                </Link>
-              ) : (
-                <Link data-slot="banner-more" asChild href={undefined}>
-                  <button type="button" onClick={more.onClick}>
-                    {copy.moreLabel(more.count)}
-                  </button>
-                </Link>
-              )}
-            </>
+                </button>
+              </Link>
+            )
           ) : null}
         </span>
       </div>
