@@ -114,6 +114,22 @@ function useMenuWarnings(a: MenuAnalysis) {
   });
 }
 
+const SETTLE_MS = 50;
+
+/**
+ * A branch change remounts the trigger, which re-measures its container; a container whose border box and content
+ * box differ can then flip the raw value each time. Only a value that holds for a moment switches the branch.
+ */
+function useSettled<T>(raw: T): T {
+  const [settled, setSettled] = useState(raw);
+  useEffect(() => {
+    if (raw === settled) return;
+    const timer = window.setTimeout(() => setSettled(raw), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [raw, settled]);
+  return settled;
+}
+
 export function DropdownMenu({
   open,
   defaultOpen,
@@ -150,7 +166,7 @@ export function DropdownMenu({
   const analysis = analyzeMenu(children);
   useMenuWarnings(analysis);
   const coarse = useCoarsePointer();
-  const presentation = usePresentation(triggerEl);
+  const presentation = useSettled(usePresentation(triggerEl));
   // R-01, MNU-11: coarse always; xs only for more than 4 items.
   const sheet = presentation === "sheet" && (coarse || analysis.items > 4);
 
@@ -532,6 +548,17 @@ function PopperContent({
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event);
           if (event.defaultPrevented) return;
+          // Focus already went somewhere on purpose (another menu's trigger, say): leave it there.
+          const active = document.activeElement;
+          if (
+            active &&
+            active !== document.body &&
+            !active.closest('[data-slot="dropdown-menu-content"]')
+          ) {
+            event.preventDefault();
+            suppressTooltipFocus();
+            return;
+          }
           surface.onCloseAutoFocus(event);
           suppressTooltipFocus();
         }}
