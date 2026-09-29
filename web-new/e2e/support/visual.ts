@@ -6,8 +6,10 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 
+import type { KnownSpecDefect } from "../../src/gallery/types";
 import { COARSE_CONTEXT_OPTIONS, SCREENSHOT_OPTIONS } from "./chromium";
 import {
+  isGlyphMask,
   outPaths,
   readManifest,
   referencePaths,
@@ -18,19 +20,32 @@ import {
  * Tolerance. Tighten these as components stabilize; never loosen them in a component's own spec
  * without a written reason in its HANDOFFS note.
  *
- * A comparison passes when BOTH hold:
+ * A comparison passes when differing pixels <= NOISE_FLOOR_PIXELS, or when BOTH hold:
  *   differing pixels <= MAX_DIFF_PIXELS   and   differing pixels / total pixels <= MAX_DIFF_RATIO
+ * A state with `knownSpecDefect` passes on its hard pixel ceiling instead (see StateDef).
  */
 // Strict by default. 0.1 hid pale elements (a 238 vs 255 grey bar is about 17 levels). 0.02 flags a difference of
 // roughly 6 grey levels or more and ignores 1 to 5 levels of anti-aliasing noise on rounded corners (a threshold of
 // 0 flagged 30 to 40 such pixels on a correct skeleton). Set KURRA_VISUAL_THRESHOLD=0 for a fully strict run.
-export const PIXEL_THRESHOLD = Number(process.env.KURRA_VISUAL_THRESHOLD ?? 0.02);
+export const PIXEL_THRESHOLD = Number(
+  process.env.KURRA_VISUAL_THRESHOLD ?? 0.02,
+);
 const INCLUDE_AA = process.env.KURRA_VISUAL_INCLUDE_AA !== "0"; // count anti-aliased pixels too
 export const MAX_DIFF_RATIO = Number(
   process.env.KURRA_VISUAL_MAX_RATIO ?? 0.0005,
 ); // 0.05 percent
 export const MAX_DIFF_PIXELS = Number(
   process.env.KURRA_VISUAL_MAX_PIXELS ?? 25,
+);
+
+/**
+ * Absolute noise floor: a case passes when it differs by at most this many pixels, whatever the ratio cap says. A small
+ * cell (a wizard node is about 5700 px) made the 0.05 percent cap 2.86 px, and 1 to 5 level anti-aliasing on rounded
+ * corners is not a finding. Anything above it still has to meet MAX_DIFF_RATIO and MAX_DIFF_PIXELS. Env override:
+ * KURRA_VISUAL_NOISE_FLOOR.
+ */
+export const NOISE_FLOOR_PIXELS = Number(
+  process.env.KURRA_VISUAL_NOISE_FLOOR ?? 8,
 );
 
 export type Theme = "light" | "dark";
@@ -48,6 +63,8 @@ export type MatchOptions = {
   mask?: string[];
   /** Override for one call. Requires a comment in the spec file saying why. */
   tolerance?: { ratio?: number; pixels?: number };
+  /** StateDef.knownSpecDefect: a hard pixel ceiling replaces the ratio and pixel caps. No masks besides glyphs. */
+  knownSpecDefect?: KnownSpecDefect | null;
 };
 
 export type Metrics = {
@@ -62,6 +79,8 @@ export type Metrics = {
   rawDiffPixels: number;
   maxDiffPixels: number;
   maxDiffRatio: number;
+  noiseFloor: number;
+  knownSpecDefect?: KnownSpecDefect;
 };
 
 type Mask = { x: number; y: number; w: number; h: number };
@@ -155,6 +174,12 @@ export async function expectMatchesSpec(
   opts: MatchOptions,
 ): Promise<Metrics> {
   const { slug, stateId, theme, width } = opts;
+  const known = opts.knownSpecDefect ?? null;
+  const hiding = (opts.mask ?? []).filter((m) => !isGlyphMask(m));
+  if (known && hiding.length)
+    throw new Error(
+      `${slug}/${stateId}: a knownSpecDefect state cannot also mask (${hiding.join(", ")}); remove the mask or the marker.`,
+    );
   const ref = referencePaths(slug, stateId, theme, width);
   const out = outPaths(slug, stateId, theme, width);
   if (!fs.existsSync(ref.png) || !fs.existsSync(ref.json)) {
@@ -246,7 +271,11 @@ export async function expectMatchesSpec(
   const maxPixels = opts.tolerance?.pixels ?? MAX_DIFF_PIXELS;
   const maxRatio = opts.tolerance?.ratio ?? MAX_DIFF_RATIO;
   const ratio = diffPixels / total;
-  const passed = diffPixels <= maxPixels && ratio <= maxRatio;
+  const passed =
+    diffPixels <= NOISE_FLOOR_PIXELS ||
+    (known
+      ? diffPixels <= known.pixels
+      : diffPixels <= maxPixels && ratio <= maxRatio);
   const metrics: Metrics = {
     passed,
     diffPixels,
@@ -258,6 +287,8 @@ export async function expectMatchesSpec(
     rawDiffPixels: raw,
     maxDiffPixels: maxPixels,
     maxDiffRatio: maxRatio,
+    noiseFloor: NOISE_FLOOR_PIXELS,
+    ...(known ? { knownSpecDefect: known } : {}),
   };
   fs.writeFileSync(out.json, JSON.stringify(metrics, null, 2));
 
@@ -275,10 +306,18 @@ export async function expectMatchesSpec(
     description: `${diffPixels}px differ of ${total} (${(ratio * 100).toFixed(4)}%); masked ${maskedPixels}px; raw ${raw}px`,
   });
 
+  if (known) {
+    const line = `known spec defect ${slug}/${stateId} ${theme} ${width}: ${diffPixels} px (ceiling ${known.pixels}): ${known.reason}`;
+    console.log(line);
+    testInfo.annotations.push({ type: "known-spec-defect", description: line });
+  }
+
   expect(
     passed,
     `${slug}/${stateId} ${theme} ${width}: ${diffPixels} differing px of ${total} (${(ratio * 100).toFixed(4)} percent); ` +
-      `allowed <= ${maxPixels} px and <= ${(maxRatio * 100).toFixed(4)} percent. ` +
+      (known
+        ? `known spec defect ceiling ${known.pixels} px (${known.reason}). `
+        : `allowed <= ${maxPixels} px and <= ${(maxRatio * 100).toFixed(4)} percent (noise floor ${NOISE_FLOOR_PIXELS} px). `) +
       `Masked ${maskedPixels} px, raw diff without masks ${raw} px.\n` +
       `LOOK at it: /compare.html?c=${slug}&s=${stateId}&theme=${theme}&w=${width}  or  ${out.diff}`,
   ).toBe(true);
@@ -348,6 +387,7 @@ export function visualSuite(slug: string, only: SuiteOptions = {}) {
                 pointer: state.pointer,
                 interaction: state.interaction,
                 mask: state.mask,
+                knownSpecDefect: state.knownSpecDefect,
               });
               if (only.axe !== false) {
                 await expectNoAxeViolations(page, [
