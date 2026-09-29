@@ -136,11 +136,15 @@ function Frame({
 const field = "grid gap-1 text-body-strong text-fg-default";
 const input =
   "box-border min-h-control w-full rounded-control border border-border-strong bg-bg-surface px-pad text-body text-fg-default";
+// The specimen page decorates its native selects with a caret; a two-gradient caret stands in (`field` is not composed).
+const arrow =
+  "appearance-none pr-8 bg-[linear-gradient(45deg,transparent_50%,var(--fg-muted)_50%),linear-gradient(135deg,var(--fg-muted)_50%,transparent_50%)] bg-[position:calc(100%-18px)_50%,calc(100%-13px)_50%] bg-[size:5px_5px] bg-no-repeat";
+
 function Select({ label, option }: { label: string; option: string }) {
   return (
     <label className={field}>
       {label}
-      <select className={input}>
+      <select className={`${input} ${arrow}`}>
         <option>{option}</option>
       </select>
     </label>
@@ -270,6 +274,12 @@ export const states = defineStates([
     label: "Filters drawer, 360 wide",
     widths: WIDE,
     mask: MASK,
+    knownSpecDefect: {
+      reason:
+        "The specimen page decorates its native selects with a caret whose anti-aliasing the stand-in gradient cannot reproduce (two 4 to 5 px triangles).",
+      specSelector: ".x-feedback-field .k-input",
+      pixels: 10,
+    },
     render: () => (
       <Frame w={600} h={340}>
         <DrawerSurface aria-label="Filters" size="sm">
@@ -294,6 +304,12 @@ export const states = defineStates([
     label: "live modal drawer (browser cases)",
     visual: false,
     render: () => <Live />,
+  },
+  {
+    id: "live-sm",
+    label: "live Filters drawer, sm (browser cases)",
+    visual: false,
+    render: () => <Live size="sm" />,
   },
   {
     id: "live-inspector",
@@ -343,7 +359,7 @@ function Live({ size }: { size?: DrawerSize }) {
                 defaultValue="https://registry.npmjs.org"
               />
             </label>
-            {Array.from({ length: 6 }, (_, i) => (
+            {Array.from({ length: 16 }, (_, i) => (
               <p key={i} className="m-0 text-fg-muted">
                 Cached packages are re-checked against policy every hour.
               </p>

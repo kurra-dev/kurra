@@ -451,7 +451,7 @@ function InspectorContent({
   const track = (event: Event) => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
-    if (target.closest("[data-overlay-kind]")) return;
+    if (target.closest("[data-overlay-kind],[data-radix-focus-guard]")) return;
     lastOutside.current =
       target.closest<HTMLElement>(
         "a[href],button,input,select,textarea,[tabindex]",
@@ -693,6 +693,10 @@ export function DrawerDescription({
   );
 }
 
+// 44 px target on a coarse pointer only; the fine-pointer row keeps its 16 px line.
+const coarse =
+  "pointer-coarse:inline-flex pointer-coarse:items-center pointer-coarse:min-target-touch";
+
 export function DrawerPageLink({
   asChild,
   children,
@@ -702,13 +706,18 @@ export function DrawerPageLink({
   const ctx = useContext(DrawerContentContext);
   if (asChild) {
     return (
-      <Link asChild href={href} {...rest}>
+      <Link
+        asChild
+        href={href}
+        {...rest}
+        className={cn(coarse, rest.className)}
+      >
         {children}
       </Link>
     );
   }
   return (
-    <Link href={href ?? ""} {...rest}>
+    <Link href={href ?? ""} {...rest} className={cn(coarse, rest.className)}>
       {children ?? ctx.openAsPageLabel}
     </Link>
   );
