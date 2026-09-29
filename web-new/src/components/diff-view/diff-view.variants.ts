@@ -36,9 +36,9 @@ export const dividerClass = "border-0 border-s border-border-default";
 export const selectedGutterClass =
   "!text-fg-default shadow-[inset_2px_0_0_var(--brand)]";
 export const addRowClass =
-  "[&>td]:bg-diff-add-bg forced-colors:[&>td:first-child]:shadow-[inset_3px_0_0_CanvasText]";
+  "[&>td]:bg-diff-add-bg forced-colors:[&>td:first-child]:[border-inline-start:3px_solid_CanvasText]";
 export const removeRowClass =
-  "[&>td]:bg-diff-remove-bg forced-colors:[&>td:first-child]:shadow-[inset_3px_0_0_CanvasText]";
+  "[&>td]:bg-diff-remove-bg forced-colors:[&>td:first-child]:[border-inline-start:3px_solid_CanvasText]";
 export const hunkRowClass =
   "[&>td]:bg-brand-tint [&>td]:text-fg-muted [&>td]:[font-size:12px] [&>td]:align-middle";
 export const foldRowClass =
