@@ -1,11 +1,11 @@
-export { InlineAlert, inlineAlertRole } from "./inline-alert";
+export { InlineAlert } from "./inline-alert";
+export type { InlineAlertProps, InlineAlertAction } from "./inline-alert";
+export { inlineAlertRole } from "./inline-alert.role";
 export type {
-  InlineAlertProps,
   InlineAlertTone,
   InlineAlertInsertion,
-  InlineAlertAction,
   InlineAlertRole,
-} from "./inline-alert";
+} from "./inline-alert.role";
 export {
   inlineAlertVariants,
   inlineAlertGlyphVariants,

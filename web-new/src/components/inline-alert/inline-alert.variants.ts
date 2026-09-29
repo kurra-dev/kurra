@@ -19,7 +19,7 @@ export const inlineAlertVariants = cva(
   },
 );
 
-export const inlineAlertGlyphVariants = cva("col-start-1 mt-0.5 flex", {
+export const inlineAlertGlyphVariants = cva("col-start-1 flex", {
   variants: {
     tone: {
       info: "text-fg-muted",

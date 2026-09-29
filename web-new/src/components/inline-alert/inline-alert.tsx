@@ -12,6 +12,11 @@ import { IconButton } from "@/components/icon-button";
 import { useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
+import { inlineAlertRole } from "./inline-alert.role";
+import type {
+  InlineAlertInsertion,
+  InlineAlertTone,
+} from "./inline-alert.role";
 import {
   inlineAlertMessages,
   type InlineAlertMessages,
@@ -20,10 +25,6 @@ import {
   inlineAlertGlyphVariants,
   inlineAlertVariants,
 } from "./inline-alert.variants";
-
-export type InlineAlertTone = "info" | "success" | "warning" | "error";
-export type InlineAlertInsertion = "static" | "dynamic" | "after-action";
-export type InlineAlertRole = "status" | "alert" | undefined;
 
 /** No `variant` or `tone` here: the action can never be destructive (ALT-03). */
 export type InlineAlertAction = {
@@ -49,16 +50,6 @@ export type InlineAlertProps = InlineAlertBaseProps &
     | { tone?: "info" | "success" | "warning"; onDismiss?: () => void }
     | { tone: "error"; onDismiss?: never }
   );
-
-/** Pure (ALT-05). */
-export function inlineAlertRole(
-  tone: InlineAlertTone,
-  insertion: InlineAlertInsertion,
-): InlineAlertRole {
-  if (insertion === "static") return undefined;
-  if (insertion === "dynamic") return "status";
-  return tone === "error" || tone === "warning" ? "alert" : "status";
-}
 
 const GLYPH: Record<InlineAlertTone, IconName> = {
   info: "info",
@@ -151,7 +142,7 @@ export function InlineAlert({
         data-slot="inline-alert-glyph"
         className={inlineAlertGlyphVariants({ tone })}
       >
-        <Icon name={GLYPH[tone]} size={16} />
+        <Icon name={GLYPH[tone]} size={16} align="first-line" />
       </span>
       <div className="col-start-2 grid min-w-0 gap-1 wrap-anywhere">
         <span data-slot="inline-alert-label" className="sr-only">
