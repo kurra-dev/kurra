@@ -24,7 +24,7 @@ export const axe = configureAxe({
 export type RenderWithProvidersOptions = Omit<RenderOptions, "wrapper"> & {
   /** Skip the shared providers (TooltipProvider, LiveRegionProvider, OverlayStack) when a test needs none. */
   providers?: boolean;
-  /** Skip only the app-level ToastProvider (the toast tests mount their own with a private store). */
+  /** Mount the app-level ToastProvider (off by default: its empty list and region would show up in other components' queries). */
   toast?: boolean;
   /** Written as `data-theme` / `data-density` on a wrapper element (CSS cascade only, CC-32). */
   theme?: "light" | "dark";
@@ -42,7 +42,7 @@ export function renderWithProviders(
   ui: ReactElement,
   {
     providers = true,
-    toast = true,
+    toast = false,
     theme,
     density,
     ...options
