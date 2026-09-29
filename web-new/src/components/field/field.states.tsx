@@ -59,12 +59,8 @@ function StandInInput({
 }
 
 const spinner = (
-  <span className="absolute inset-y-0 right-3 my-auto h-4 text-fg-muted">
-    <Icon
-      name="spinner"
-      size={16}
-      className="animate-spin motion-reduce:animate-none"
-    />
+  <span className="absolute inset-y-0 right-3 my-auto flex h-4 items-center text-fg-muted">
+    <Icon name="spinner" size={16} />
   </span>
 );
 
