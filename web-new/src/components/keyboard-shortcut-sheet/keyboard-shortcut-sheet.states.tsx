@@ -8,12 +8,17 @@ import { TextInput } from "@/components/text-input";
 import { suppressTooltipFocus } from "@/components/tooltip";
 import { defineStates } from "@/gallery/types";
 
+import { KeyboardShortcutSheet } from "./keyboard-shortcut-sheet";
 import { KeyboardShortcutSheetPanel } from "./keyboard-shortcut-sheet-panel";
 import { keyboardShortcutSheetMessages } from "./keyboard-shortcut-sheet.messages";
 import { useShortcut } from "./shortcut-registry.context";
 import { ShortcutRegistryProvider } from "./shortcut-registry";
 import { defaultPageLabels, defaultShortcuts } from "./shortcuts.inventory";
 import { defineShortcut } from "./shortcuts";
+import type {
+  ShortcutAccess,
+  ShortcutDefinition,
+} from "./keyboard-shortcut-sheet.types";
 
 // Glyph interiors: the specimen draws a stand-in sprite, so lucide glyphs are masked (sanctioned).
 const MASK = ["svg.lucide"];
@@ -248,6 +253,122 @@ function Live() {
   );
 }
 
+// Browser-case states (no specimen cell): the real sheet mounted through the overlay stack, and a static
+// panel whose width follows the stage so the two-column threshold can be probed at 479 and 480.
+const denyWrite = (permission: string): ShortcutAccess =>
+  permission === "governance:write" ? "denied" : "granted";
+
+const fullKeys = {
+  navigation: "abcdefghijkl".split(""),
+  lists: "mnopqrstuvwx".split(""),
+  page: ["y", "z", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+  general: "F1 F2 F3 F4 F5 F6 F7 F9 F10 F11 F12".split(" "),
+};
+// The sheet's own `?` row is the twelfth General row.
+const fullCatalog: ShortcutDefinition[] = [
+  defaultShortcuts.find((d) => d.id === "toggle-shortcut-sheet")!,
+  ...fullKeys.navigation.map((key, i) =>
+    defineShortcut({
+      id: `full-nav-${i}`,
+      scope: "global",
+      group: "navigation",
+      binding: { shape: "single", key },
+      effect: "navigate",
+      description: `Navigation action ${i + 1} with a description long enough to wrap in a narrow column`,
+    }),
+  ),
+  ...fullKeys.general.map((key, i) =>
+    defineShortcut({
+      id: `full-general-${i}`,
+      scope: "global",
+      group: "general",
+      binding: { shape: "single", key },
+      effect: "focus",
+      description: `General action ${i + 1}`,
+    }),
+  ),
+  ...fullKeys.lists.map((key, i) =>
+    defineShortcut({
+      id: `full-list-${i}`,
+      scope: { page: "governance" },
+      group: "lists-and-tables",
+      binding: { shape: "single", key },
+      effect: "focus",
+      description: `List action ${i + 1}`,
+    }),
+  ),
+  ...fullKeys.page.map((key, i) =>
+    defineShortcut({
+      id: `full-page-${i}`,
+      scope: { page: "governance" },
+      group: "page",
+      binding: { shape: "single", key },
+      effect: "stage",
+      description: `Governance action ${i + 1}`,
+    }),
+  ),
+  ...fullKeys.lists.map((key, i) =>
+    defineShortcut({
+      id: `full-search-${i}`,
+      scope: { page: "search" },
+      group: "lists-and-tables",
+      binding: { shape: "single", key },
+      effect: "focus",
+      description: `Search action ${i + 1}`,
+    }),
+  ),
+];
+
+function LiveSheet({
+  shortcuts,
+  access,
+}: {
+  shortcuts: readonly ShortcutDefinition[];
+  access?: (permission: string) => ShortcutAccess;
+}) {
+  return (
+    <ShortcutRegistryProvider
+      shortcuts={shortcuts}
+      page="governance"
+      pageLabels={specimenLabels}
+      access={access}
+      platform="other"
+    >
+      <button
+        type="button"
+        className="rounded-control border border-border-strong bg-bg-surface px-3 py-1 text-body text-fg-default"
+      >
+        Before
+      </button>
+      <KeyboardShortcutSheet />
+    </ShortcutRegistryProvider>
+  );
+}
+
+function StaticFit({
+  access,
+}: {
+  access?: (permission: string) => ShortcutAccess;
+}) {
+  return (
+    <ShortcutRegistryProvider
+      shortcuts={specimenCatalog}
+      page="governance"
+      pageLabels={specimenLabels}
+      access={access}
+      platform="other"
+    >
+      <DialogSurface
+        size="lg"
+        aria-label={keyboardShortcutSheetMessages.title}
+        className="w-[100cqw] max-h-none overflow-visible [&_[data-slot=dialog-body]]:overflow-visible"
+      >
+        <KeyboardShortcutSheetPanel messages={keyboardShortcutSheetMessages} />
+      </DialogSurface>
+    </ShortcutRegistryProvider>
+  );
+}
+
 export const states = defineStates([
   {
     id: "open-governance",
@@ -303,5 +424,35 @@ export const states = defineStates([
     label:
       "live: focus the pad and press j, k, ?, / or g then r. Typing in the field below fires nothing.",
     render: () => <Live />,
+  },
+  {
+    id: "sheet-live",
+    label: "live sheet",
+    visual: false,
+    render: () => <LiveSheet shortcuts={specimenCatalog} />,
+  },
+  {
+    id: "sheet-live-gated",
+    label: "live sheet, permission-gated rows",
+    visual: false,
+    render: () => <LiveSheet shortcuts={specimenCatalog} access={denyWrite} />,
+  },
+  {
+    id: "sheet-live-full",
+    label: "live sheet, 12 rows per group",
+    visual: false,
+    render: () => <LiveSheet shortcuts={fullCatalog} />,
+  },
+  {
+    id: "static-fit",
+    label: "static panel, width follows the stage",
+    visual: false,
+    render: () => <StaticFit />,
+  },
+  {
+    id: "static-fit-gated",
+    label: "static panel, permission-gated rows",
+    visual: false,
+    render: () => <StaticFit access={denyWrite} />,
   },
 ]);

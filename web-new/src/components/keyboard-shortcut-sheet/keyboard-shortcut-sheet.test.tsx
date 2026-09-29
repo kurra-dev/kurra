@@ -939,4 +939,12 @@ describe("KeyboardShortcutSheet", () => {
     expect(keys(rowFor("Focus Search"))).toEqual(["/"]);
     expect(keys(rowFor("Open the command palette"))).toEqual(["Ctrl", "K"]);
   });
+
+  it("P12 KSH-09 KSH-14 [lint] the default catalog validates clean and stays under 25 shortcuts", () => {
+    expect(validateShortcuts(defaultShortcuts)).toEqual([]);
+    expect(defaultShortcuts.length).toBeLessThan(25);
+    for (const d of defaultShortcuts) {
+      expect(d.description).not.toMatch(/[!\u2014]/);
+    }
+  });
 });
