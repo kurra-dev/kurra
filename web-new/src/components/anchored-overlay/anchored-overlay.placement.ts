@@ -45,13 +45,13 @@ export type SideInput = {
 };
 
 /** ANO-03: flip when below is under the threshold and above is larger. */
-export function chooseSide({
-  below,
-  above,
-  natural,
-  flipMin,
-}: SideInput): AnchoredSide {
+export function chooseSide(
+  { below, above, natural, flipMin }: SideInput,
+  preferred: AnchoredSide = "bottom",
+): AnchoredSide {
   const threshold = natural !== null && natural < flipMin ? natural : flipMin;
+  if (preferred === "top")
+    return above < threshold && below > above ? "bottom" : "top";
   return below < threshold && above > below ? "top" : "bottom";
 }
 
@@ -70,8 +70,9 @@ export type Placement = {
 export function resolvePlacement(
   input: SideInput,
   tokens: Pick<PlacementTokens, "margin" | "minH">,
+  preferred: AnchoredSide = "bottom",
 ): Placement {
-  const side = chooseSide(input);
+  const side = chooseSide(input, preferred);
   const space = side === "top" ? input.above : input.below;
   const coversTrigger =
     Math.max(input.above, input.below) - tokens.margin < tokens.minH;

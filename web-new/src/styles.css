@@ -603,3 +603,13 @@
 @custom-variant surface-inset (&:where([data-surface="inset"], [data-surface="inset"] *));
 @custom-variant contrast-more-on (&:where([data-contrast="more"], [data-contrast="more"] *));
 @custom-variant unavailable (&:where([data-unavailable]));
+
+/* tokens.css binds its palette to any [data-theme] element, which re-declares --border-default on the overlay root and
+   beats the :root prefers-contrast block for everything portaled into it. Same rule, one step more specific. */
+@media (prefers-contrast: more) {
+  [data-theme][data-theme] {
+    --border-default: var(--border-strong);
+    --pill-bd: 1px;
+    --focus-w: 3px;
+  }
+}

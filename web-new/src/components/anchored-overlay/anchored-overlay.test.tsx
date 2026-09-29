@@ -284,6 +284,13 @@ describe("placement rules", () => {
     expect(chooseSide(input)).toBe("top");
   });
 
+  it("V4 ANO-03 [unit]: a top preference stays on top and flips to bottom only when it does not fit", () => {
+    const fits = { below: 900, above: 400, natural: null, flipMin: 200 };
+    expect(chooseSide(fits, "top")).toBe("top");
+    expect(chooseSide({ ...fits, above: 150 }, "top")).toBe("bottom");
+    expect(chooseSide({ ...fits, above: 150, below: 100 }, "top")).toBe("top");
+  });
+
   it("V5 ANO-04 ANO-05 [unit]: height is the space on the chosen side less the margin, floor 120", () => {
     expect(capHeight(500, 8, 120)).toBe(492);
     expect(capHeight(130, 8, 120)).toBe(122);

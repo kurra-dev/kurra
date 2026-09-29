@@ -13,7 +13,7 @@ import type {
   AnchoredOverlayVariant,
   AnchoredOwner,
   AnchoredPopup,
-  AnchoredSide,
+  AnchoredSidePreference,
 } from "./anchored-overlay.types";
 
 export type EscapeGuard = ((event: KeyboardEvent) => void) | undefined;
@@ -37,7 +37,7 @@ export type RootContext = {
   guardRef: MutableRefObject<EscapeGuard>;
   /** The sheet's level stack registers here; returns true when it popped one level (Escape). */
   popLevelRef: MutableRefObject<(() => boolean) | undefined>;
-  reportSide: (side: AnchoredSide | null) => void;
+  reportSide: (side: AnchoredSidePreference | null) => void;
   api: AnchoredOverlayContext;
 };
 

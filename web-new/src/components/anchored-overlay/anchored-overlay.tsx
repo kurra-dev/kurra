@@ -52,7 +52,7 @@ import type {
   AnchoredOverlayProps,
   AnchoredOverlayTitleProps,
   AnchoredOverlayTriggerProps,
-  AnchoredSide,
+  AnchoredSidePreference,
 } from "./anchored-overlay.types";
 import {
   bodyClass,
@@ -108,7 +108,7 @@ export function AnchoredOverlay({
   const popLevelRef = useRef<(() => boolean) | undefined>(undefined);
   const [triggerEl, setTriggerEl] = useState<Element | null>(null);
   const [anchorEl, setAnchorEl] = useState<Element | null>(null);
-  const [side, setSide] = useState<AnchoredSide | null>(null);
+  const [side, setSide] = useState<AnchoredSidePreference | null>(null);
 
   const setTrigger = useCallback((element: Element | null) => {
     triggerNode.current = element;
@@ -142,23 +142,32 @@ export function AnchoredOverlay({
     [setOpen],
   );
 
-  // Crossing 480 while open changes the branch; the open surface closes (V12).
+  // Crossing 480 while open changes the branch; the open surface closes (V12). The presentation is only settled
+  // once the anchor is measured and two frames have passed, so the first measurement of a defaultOpen surface
+  // (popper until the trigger's container width is known) is not read as a crossing.
   const settled = useRef<"popper" | "sheet" | null>(null);
-  const openRef = useRef(open);
+  const presentationRef = useRef(presentation);
   useLayoutEffect(() => {
-    openRef.current = open;
+    presentationRef.current = presentation;
   });
+  const measured = measureEl !== null;
   useEffect(() => {
     if (!open) {
       settled.current = null;
       return;
     }
-    const frame = requestAnimationFrame(() => {
-      settled.current = presentation;
+    if (!measured) return;
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        settled.current = presentationRef.current;
+      });
     });
-    return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- captured once per open
-  }, [open]);
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
+  }, [open, measured]);
   useEffect(() => {
     if (open && settled.current && settled.current !== presentation) {
       commit("resize");
@@ -216,13 +225,13 @@ export function AnchoredOverlay({
     ],
   );
 
+  // One fixed chain of providers so children keep their identity across the presentation switch; only the
+  // branch that matches the presentation is open.
   return (
     <RootCtx.Provider value={value}>
-      {presentation === "sheet" ? (
+      <PopperShell>
         <SheetShell>{children}</SheetShell>
-      ) : (
-        <PopperShell>{children}</PopperShell>
-      )}
+      </PopperShell>
     </RootCtx.Provider>
   );
 }
@@ -233,9 +242,10 @@ function PopperShell({
   children: AnchoredOverlayProps["children"];
 }) {
   const ctx = useRoot("AnchoredOverlay");
+  const active = ctx.presentation === "popper";
   const overlay = useOverlayLayer({
     kind: ownerKind[ctx.owner],
-    open: ctx.open,
+    open: ctx.open && active,
     onOpenChange: ctx.handleOpenChange,
     presentation: "popper",
     onEscapeKeyDown: (event) => {
@@ -268,7 +278,7 @@ function SheetShell({
     <ModalLayer
       kind={kind}
       presentation="sheet"
-      open={ctx.open}
+      open={ctx.open && ctx.presentation === "sheet"}
       onOpenChange={ctx.handleOpenChange}
     >
       {children}
@@ -382,6 +392,8 @@ function PopperContent({
   onFocusOutside,
   onInteractOutside,
   onOpenAutoFocus,
+  onCloseAutoFocus,
+  side: sidePreference,
   children,
   ...rest
 }: AnchoredOverlayContentProps) {
@@ -404,6 +416,7 @@ function PopperContent({
     onClose: ctx.commit,
     restoreFocus: overlay.onCloseAutoFocus,
     closeReasonRef: ctx.closeReasonRef,
+    side: sidePreference,
   });
   const placed = !surface.hidden;
   const { reportSide } = ctx;
@@ -462,11 +475,11 @@ function PopperContent({
     <Popover.Portal container={overlay.container}>
       <Popover.Content
         data-slot="anchored-overlay-content"
+        data-variant={surface["data-variant"]}
         {...rest}
         {...overlay.surfaceProps}
         {...surface.scope}
         role={role}
-        data-variant={surface["data-variant"]}
         ref={merged}
         side={surface.side}
         sideOffset={surface.sideOffset}
@@ -478,7 +491,11 @@ function PopperContent({
         className={cn(surface.className, overlay.layerClassName, className)}
         style={pressStyle}
         onOpenAutoFocus={focusInside}
-        onCloseAutoFocus={surface.onCloseAutoFocus}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented) return;
+          surface.onCloseAutoFocus(event);
+        }}
         onEscapeKeyDown={(event) => event.preventDefault()}
         onPointerDownOutside={(event) => {
           onPointerDownOutside?.(event);
@@ -525,6 +542,8 @@ function SheetContent({
   onInteractOutside,
   onOpenAutoFocus,
   onFocusOutside,
+  onCloseAutoFocus,
+  side,
   children,
   ...rest
 }: AnchoredOverlayContentProps) {
@@ -532,6 +551,7 @@ function SheetContent({
   // A sheet is always a named dialog and traps focus: role and focus-outside do not apply.
   void role;
   void onFocusOutside;
+  void side;
   const scope = useScopeAttributes(ctx.measureRef.current);
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const merged = useMergedRef<HTMLDivElement>(ref, setNode);
@@ -562,10 +582,10 @@ function SheetContent({
   } as CSSProperties;
   return (
     <ModalLayerContent
+      data-variant={ctx.variant}
       {...rest}
       {...scope}
       ref={merged}
-      data-variant={ctx.variant}
       className={cn(
         surfaceVariants({
           variant: ctx.variant,
@@ -576,6 +596,7 @@ function SheetContent({
       )}
       style={sheetStyle}
       onOpenAutoFocus={onOpenAutoFocus}
+      onCloseAutoFocus={onCloseAutoFocus}
       onEscapeKeyDown={(event) => {
         if (ctx.popLevelRef.current?.()) {
           event.preventDefault();

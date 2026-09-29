@@ -17,6 +17,7 @@ export type {
   AnchoredOverlayVariant,
   AnchoredAlign,
   AnchoredSide,
+  AnchoredSidePreference,
   AnchoredPopup,
   AnchoredCloseReason,
   AnchoredCloseBehavior,
