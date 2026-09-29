@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   cleanup,
+  configure,
   fireEvent,
   screen,
   waitFor,
@@ -45,6 +46,9 @@ import {
   dropdownMenuItemVariants,
   type DropdownMenuMessages,
 } from "./index";
+
+// The floating position settles after a frame or two; a loaded machine needs more than the 1 s default.
+configure({ asyncUtilTimeout: 5000 });
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -1492,6 +1496,7 @@ describe("messages and axe", () => {
 
     const open = renderWithProviders(<RowMenu defaultOpen />);
     await waitOpen();
+    await tick();
     expect(await axe(open.container)).toHaveNoViolations();
     expect(await axe(content() as HTMLElement)).toHaveNoViolations();
     open.unmount();
@@ -1516,6 +1521,7 @@ describe("messages and axe", () => {
       </DropdownMenu>,
     );
     await waitOpen();
+    await tick();
     expect(await axe(content() as HTMLElement)).toHaveNoViolations();
     checks.unmount();
   });

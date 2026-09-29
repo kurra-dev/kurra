@@ -448,7 +448,21 @@ function PopperContent({
     align,
     presentation: "popper",
     closeReasonRef,
-    restoreFocus: overlay.onCloseAutoFocus,
+    restoreFocus: (event) => {
+      // Decide after the press has moved focus: another menu's trigger keeps it (no steal from a menu opening).
+      event.preventDefault();
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (
+          active &&
+          active !== document.body &&
+          !active.closest('[data-slot="dropdown-menu-content"]')
+        ) {
+          return;
+        }
+        overlay.onCloseAutoFocus(new Event("focus", { cancelable: true }));
+      }, 0);
+    },
     onClose: (reason) => {
       closeReasonRef.current = reason;
       setOpen(false);
@@ -548,17 +562,6 @@ function PopperContent({
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event);
           if (event.defaultPrevented) return;
-          // Focus already went somewhere on purpose (another menu's trigger, say): leave it there.
-          const active = document.activeElement;
-          if (
-            active &&
-            active !== document.body &&
-            !active.closest('[data-slot="dropdown-menu-content"]')
-          ) {
-            event.preventDefault();
-            suppressTooltipFocus();
-            return;
-          }
           surface.onCloseAutoFocus(event);
           suppressTooltipFocus();
         }}
