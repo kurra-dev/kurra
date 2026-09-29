@@ -20,7 +20,7 @@ export const inputClass =
   "min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-input-lg text-fg-default outline-none placeholder:text-fg-subtle focus-ring-inset";
 
 export const listScroller =
-  "min-h-0 max-h-[60dvh] flex-1 overflow-y-auto p-2 @max-cq-sm/vp:[[data-short]_&]:max-h-none";
+  "min-h-0 max-h-[60dvh] flex-1 overflow-y-auto p-2 outline-none focus-ring-inset @max-cq-sm/vp:[[data-short]_&]:max-h-none";
 
 export const groupClass =
   "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-overline [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.06em] [&_[cmdk-group-heading]]:text-fg-subtle";
