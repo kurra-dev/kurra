@@ -13,10 +13,15 @@ import {
   type SettingsRowInheritance,
 } from "./index";
 
-// mask: lucide glyph interiors (sanctioned), plus the two controls the specimen draws as stand-ins
-// (a 36px hand-drawn switch and a plain k-input); production uses the real Switch and TextInput,
-// whose look is owned by their own components. Their boxes are still compared for position.
-const MASK = ["svg.lucide", "[data-visual-control]"];
+// mask: lucide glyph interiors (sanctioned), plus two specimen stand-ins that contradict their own
+// components (spec feedback in the handoff notes): the 36px hand-drawn switch (real Switch is 32px) and the
+// inherited input drawn as a plain disabled k-input (real TextInput unavailable is read-only with a lock).
+// Only those two boxes are masked; every other control is compared exactly.
+const MASK = [
+  "svg.lucide",
+  "[data-visual-control]",
+  '[data-slot="text-input"]:has(input[data-unavailable])',
+];
 const WIDTHS = [360, 840, 1280];
 
 type Mode = "local" | "inherited" | "overridden";
@@ -154,7 +159,6 @@ function TextRow() {
             {...p}
             readOnly={readOnly}
             defaultValue="30 days"
-            data-visual-control
             className={INPUT}
           />
         )}
