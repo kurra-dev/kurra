@@ -6,7 +6,8 @@ import {
   type ReactNode,
 } from "react";
 
-import { Icon, type IconName } from "@/components/icon";
+import { Icon } from "@/components/icon";
+import { VerdictPill } from "@/components/verdict-pill";
 import { defineStates } from "@/gallery/types";
 
 import { List, ListGroup, ListItem } from "./index";
@@ -19,23 +20,10 @@ const WIDTHS = [360, 840, 1280];
 // Hosts owned by other components, re-drawn with utilities as scaffolding only.
 // button (ghost), verdict-pill (glyph variant), empty-state, inline-alert.
 const btnBase =
-  "inline-flex items-center justify-center gap-2 min-h-control px-pad rounded-control border whitespace-nowrap [font:500_14px/20px_var(--font-sans)]";
+  "inline-flex items-center justify-center gap-2 min-h-control px-pad rounded-control border whitespace-nowrap text-body-medium";
 const ghostBtn = `${btnBase} border-transparent bg-transparent text-fg-muted hover:bg-bg-subtle hover:text-fg-default`;
 const unavailableBtn = `${btnBase} border-dashed border-border-disabled bg-bg-disabled text-fg-disabled`;
 type Verdict = "allowed" | "quarantined" | "blocked" | "scanning";
-// verdict-pill glyph stand-in: VerdictIcon is reserved to verdict components (ICN-07).
-const glyphIcon: Record<Verdict, IconName> = {
-  allowed: "check",
-  quarantined: "warning",
-  blocked: "close",
-  scanning: "spinner",
-};
-const glyphTone: Record<Verdict, string> = {
-  allowed: "text-verdict-allow",
-  quarantined: "text-verdict-quarantine",
-  blocked: "text-verdict-block",
-  scanning: "text-verdict-scan",
-};
 
 function Review({ disabled }: { disabled?: boolean }) {
   return (
@@ -50,11 +38,7 @@ function Review({ disabled }: { disabled?: boolean }) {
 }
 
 function Glyph({ verdict }: { verdict: Verdict }) {
-  return (
-    <span className={`inline-flex flex-none ${glyphTone[verdict]}`}>
-      <Icon name={glyphIcon[verdict]} />
-    </span>
-  );
+  return <VerdictPill variant="glyph" verdict={verdict} />;
 }
 
 const strong = "font-semibold text-fg-default";

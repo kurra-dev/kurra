@@ -55,4 +55,13 @@ describe("cn", () => {
       ),
     ).toBe("px-pad text-small bg-bg-subtle");
   });
+
+  it("keeps the coordinator type, padding and gap utilities next to color and overrides", () => {
+    expect(cn("text-small-strong", "text-fg-muted")).toBe(
+      "text-small-strong text-fg-muted",
+    );
+    expect(cn("text-count", "text-fg-muted")).toBe("text-count text-fg-muted");
+    expect(cn("pad-chip", "px-2")).toBe("px-2");
+    expect(cn("gap-pill", "gap-1")).toBe("gap-1");
+  });
 });

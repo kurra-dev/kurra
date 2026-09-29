@@ -3,13 +3,12 @@ import { cva, type VariantProps } from "class-variance-authority";
 const tinted =
   "whitespace-nowrap rounded-pill pill-border forced-colors:bg-transparent";
 
-// Medium weight has no type-style utility yet, so the font shorthand is written out (HANDOFFS).
 export const verdictPillVariants = cva("inline-flex shrink-0 items-center", {
   variants: {
     variant: {
-      standard: `${tinted} h-5 [gap:5px] [padding-inline:6px_8px] [font:500_12px/16px_var(--font-sans)]`,
-      header: `${tinted} h-6 [gap:6px] [padding-inline:8px_10px] [font:500_14px/20px_var(--font-sans)]`,
-      attention: `${tinted} h-5 [gap:5px] [padding-inline:6px_8px] [font:500_12px/16px_var(--font-sans)]`,
+      standard: `${tinted} h-5 gap-pill pad-pill-glyph text-small-strong`,
+      header: `${tinted} h-6 gap-pill-header pad-pill-header text-body-medium`,
+      attention: `${tinted} h-5 gap-pill pad-pill-glyph text-small-strong`,
       glyph: "size-4 justify-center",
     },
     verdict: {

@@ -11,9 +11,9 @@ const WIDTHS = [360, 840, 1280];
 // Scaffolding owned by other components: the row line (list row), the "+2" count badge, the Panel header strip.
 const rowline =
   "flex min-h-9 w-fit max-w-full flex-wrap items-center gap-2 rounded-panel border border-border-default bg-bg-surface px-3 text-mono text-fg-default";
-// Local stand-in for count-badge (not merged yet) and its popover trigger.
+// The specimen draws the "+2" overflow trigger 24px tall (a popover trigger), not a count badge.
 const more =
-  "inline-flex h-6 min-w-6 items-center justify-center rounded-pill bg-bg-subtle px-[6px] [font:500_12px/16px_var(--font-sans)] text-fg-muted tabular-nums";
+  "inline-flex h-6 min-w-6 items-center justify-center rounded-pill bg-bg-subtle pad-chip text-small-strong-tabular text-fg-muted";
 const strip =
   "flex min-h-10 w-fit max-w-full items-center gap-2 rounded-panel border border-border-default bg-bg-subtle px-3 text-body-strong text-fg-default";
 

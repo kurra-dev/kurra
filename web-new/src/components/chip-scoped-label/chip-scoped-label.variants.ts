@@ -1,8 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 
-// Neutral tokens only (CHP-01). 6px side padding is 1.5 spacing steps; the specimen draws 6px in
-// both densities (see the handoff notes).
-export const CHIP_PAD = "px-[calc(var(--spacing)*1.5)]";
+// Neutral tokens only (CHP-01). The specimen draws 6px side padding in both densities.
+export const CHIP_PAD = "pad-chip";
 
 export const chipVariants = cva(
   [
@@ -29,10 +28,9 @@ export const scopedValue = `inline-flex items-center ${CHIP_PAD} bg-bg-surface t
 
 // Overflow trigger, count-badge shaped (24px target, 44px coarse).
 export const overflowTrigger = [
-  "appearance-none border-0 items-center justify-center min-target pointer-coarse:min-target-touch px-[calc(var(--spacing)*1.5)]",
+  "appearance-none border-0 items-center justify-center min-target pointer-coarse:min-target-touch pad-chip",
   "rounded-pill bg-bg-subtle text-fg-muted cursor-pointer select-none",
-  // Longhands: the `font` shorthand would reset tabular-nums.
-  "[font-family:var(--font-sans)] [font-size:12px] [font-weight:500] [line-height:16px] tabular-nums",
+  "text-small-strong-tabular",
   "hover:bg-bg-inset hover:text-fg-default focus-ring",
   "forced-colors:outline forced-colors:outline-1 forced-colors:outline-[ButtonBorder]",
 ].join(" ");

@@ -5,16 +5,16 @@ import { cva, type VariantProps } from "class-variance-authority";
 export const countBadgeVariants = cva(
   [
     "inline-flex shrink-0 items-center justify-center whitespace-nowrap",
-    "h-count min-w-count rounded-pill font-sans text-[12px]/[18px] font-medium tabular-nums",
+    "h-count min-w-count rounded-pill text-count",
     "pill-border",
   ],
   {
     variants: {
       variant: {
         neutral:
-          "bg-bg-subtle [padding-inline:6px] text-fg-muted surface-subtle:bg-bg-inset",
+          "bg-bg-subtle pad-chip text-fg-muted surface-subtle:bg-bg-inset",
         attention:
-          "[gap:3px] bg-verdict-quarantine-bg [padding-inline:5px_6px] text-verdict-quarantine",
+          "gap-count-glyph bg-verdict-quarantine-bg pad-count-glyph text-verdict-quarantine",
       },
     },
     defaultVariants: { variant: "neutral" },

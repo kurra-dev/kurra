@@ -37,9 +37,19 @@ export const twMerge = extendTailwindMerge({
             "input",
             "input-lg",
             "body-tabular",
+            "small-strong",
+            "small-strong-tabular",
+            "body-medium",
+            "count",
           ],
         },
       ],
+      px: [
+        {
+          pad: ["chip", "count-glyph", "pill-glyph", "pill-header"],
+        },
+      ],
+      gap: [{ gap: ["count-glyph", "pill", "pill-header"] }],
       h: [
         {
           h: [

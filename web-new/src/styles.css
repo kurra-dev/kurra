@@ -204,6 +204,21 @@
   font: var(--t-body);
   font-variant-numeric: tabular-nums;
 }
+/* medium-weight (500) siblings the components need; not in tokens.css (spec drew them as literals) */
+@utility text-small-strong {
+  font: 500 12px/16px var(--font-sans);
+}
+@utility text-small-strong-tabular {
+  font: 500 12px/16px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+@utility text-body-medium {
+  font: 500 14px/20px var(--font-sans);
+}
+@utility text-count {
+  font: 500 12px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
 @utility ligatures-none {
   font-variant-ligatures: none;
 }
@@ -441,6 +456,29 @@
 }
 @utility scroll-pb-safe-* {
   scroll-padding-bottom: calc(--spacing(--value(integer)) + var(--safe-b));
+}
+
+/* chip, badge and pill paddings and gaps that sit off the 0-6, 8, 10, 12, 16 spacing scale */
+@utility pad-chip {
+  padding-inline: 6px;
+}
+@utility pad-count-glyph {
+  padding-inline: 5px 6px;
+}
+@utility pad-pill-glyph {
+  padding-inline: 6px 8px;
+}
+@utility pad-pill-header {
+  padding-inline: 8px 10px;
+}
+@utility gap-count-glyph {
+  gap: 3px;
+}
+@utility gap-pill {
+  gap: 5px;
+}
+@utility gap-pill-header {
+  gap: 6px;
 }
 
 /* focus and pills */
