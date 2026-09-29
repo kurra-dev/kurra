@@ -34,7 +34,7 @@ export const gutterClass =
 export const signClass = "w-[2ch] select-none text-center text-fg-default";
 export const dividerClass = "border-0 border-s border-border-default";
 export const selectedGutterClass =
-  "!text-fg-default shadow-[inset_2px_0_0_var(--brand)]";
+  "!text-fg-default shadow-[inset_2px_0_0_var(--brand)] forced-colors:[outline:2px_solid_Highlight] forced-colors:[outline-offset:-2px]";
 export const addRowClass =
   "[&>td]:bg-diff-add-bg forced-colors:[&>td:first-child]:[border-inline-start:3px_solid_CanvasText]";
 export const removeRowClass =

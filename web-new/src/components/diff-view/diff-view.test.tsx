@@ -215,6 +215,21 @@ describe("V4 DIF-02 two gutters", () => {
   });
 });
 
+describe("selected row forced-colors mark", () => {
+  it("V4 DIF-02 [unit] a selected gutter carries a Highlight outline in forced colors", () => {
+    expect(variants.selectedGutterClass).toContain(
+      "forced-colors:[outline:2px_solid_Highlight]",
+    );
+    const { container } = renderWithProviders(
+      <DiffView aria-label={NAME} lines={packageLines} selected={["d4"]} />,
+    );
+    const row = container.querySelector("[data-selected]")!;
+    expect(row.querySelector("td")!.className).toContain(
+      "forced-colors:[outline",
+    );
+  });
+});
+
 describe("V5 DIF-03 diff tokens only", () => {
   it("V5 DIF-03 [lint] no class in the component names a verdict token", () => {
     const all = (Object.values(variants) as unknown[])

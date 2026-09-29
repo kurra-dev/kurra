@@ -415,6 +415,32 @@ test.describe("diff-view browser cases", () => {
     expect(ctx).toBe("0px");
   });
 
+  test("P4 G-08 [visual]: forced colors mark a selected row with a visible outline", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await open(page, "selected");
+    const gutter = page
+      .locator("[data-selected]")
+      .first()
+      .locator('[data-slot="diff-view-gutter"]')
+      .first();
+    const o = await gutter.evaluate((el) => {
+      const c = getComputedStyle(el);
+      return [c.outlineStyle, c.outlineWidth, c.outlineColor];
+    });
+    expect(o[0]).toBe("solid");
+    expect(o[1]).toBe("2px");
+    expect(o[2]).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    const plain = await page
+      .locator('[data-kind="context"]')
+      .first()
+      .locator('[data-slot="diff-view-gutter"]')
+      .first()
+      .evaluate((el) => getComputedStyle(el).outlineStyle);
+    expect(plain).toBe("none");
+  });
+
   test("P5 G-32 [motion]: reduced motion changes nothing and nothing animates", async ({
     browser,
   }) => {
