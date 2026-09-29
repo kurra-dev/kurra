@@ -20,12 +20,12 @@ export const fillVariants = cva("absolute rounded-pill bg-brand", {
   variants: {
     mode: {
       determinate:
-        "inset-0 [transform:translateX(calc((var(--x-p,0)-1)*100%))] forced-colors:bg-[Highlight]",
+        "inset-y-0 left-0 w-[calc(var(--x-p,0)*100%)] forced-colors:bg-[Highlight]",
       indeterminate:
         "inset-y-0 left-0 w-[35%] animate-[loading-indicator-slide_var(--dur-indeterminate)_ease-in-out_infinite] motion-reduce:w-1/2 motion-reduce:animate-none forced-colors:bg-[Highlight]",
     },
     animated: {
-      true: "transition-transform duration-base",
+      true: "transition-[width] duration-base",
       false: "",
     },
   },
