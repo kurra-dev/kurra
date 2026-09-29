@@ -38,6 +38,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// Axe runs on real time; settle the 300 ms delay first so no timer fires outside act.
+const settleDelay = () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  return () => act(() => void vi.advanceTimersByTime(300));
+};
+
 const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
 const withAnnounce = (say: Announce, ui: ReactElement) => (
@@ -270,6 +276,7 @@ describe("V5 LDG-10 no drift", () => {
 
 describe("V6 LDG-04 determinate", () => {
   it("V6 LDG-04 [axe][unit] progressbar with value, min, max, valuetext and visible text", async () => {
+    const settle = settleDelay();
     const { container } = renderWithProviders(job());
     const bar = screen.getByRole("progressbar", {
       name: "Exporting SBOM for platform-team",
@@ -279,6 +286,7 @@ describe("V6 LDG-04 determinate", () => {
     expect(bar).toHaveAttribute("aria-valuemax", "120");
     expect(bar).toHaveAttribute("aria-valuetext", "40 of 120 packages");
     expect(screen.getByText("40 of 120 packages")).toBeVisible();
+    settle();
     expect(await axe(container)).toHaveNoViolations();
   });
 
@@ -293,6 +301,7 @@ describe("V6 LDG-04 determinate", () => {
 
 describe("V7 LDG-05 indeterminate", () => {
   it("V7 LDG-05 [unit][axe] renders label and hint, omits aria-valuenow", async () => {
+    const settle = settleDelay();
     const { container } = renderWithProviders(
       <LoadingProgress
         variant="indeterminate"
@@ -311,6 +320,7 @@ describe("V7 LDG-05 indeterminate", () => {
       "data-state",
       "indeterminate",
     );
+    settle();
     expect(await axe(container)).toHaveNoViolations();
   });
 });
@@ -352,6 +362,7 @@ describe("V8 LDG-07 completion announcement", () => {
   });
 
   it("V8 LDG-07 [axe] complete shows the check, the label and passes axe", async () => {
+    const settle = settleDelay();
     const { container } = renderWithProviders(
       job({
         status: "complete",
@@ -365,6 +376,7 @@ describe("V8 LDG-07 completion announcement", () => {
       "data-state",
       "complete",
     );
+    settle();
     expect(await axe(container)).toHaveNoViolations();
   });
 });
@@ -545,6 +557,7 @@ describe("V13 CC-36 CC-45", () => {
   });
 
   it("V13 CC-45 [axe] spinner with a label and the refresh indicator pass axe", async () => {
+    const settle = settleDelay();
     const { container } = renderWithProviders(
       <>
         <Spinner label="Loading upstreams" />
@@ -555,6 +568,7 @@ describe("V13 CC-36 CC-45", () => {
         />
       </>,
     );
+    settle();
     expect(await axe(container)).toHaveNoViolations();
   });
 });
