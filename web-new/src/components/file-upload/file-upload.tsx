@@ -492,7 +492,10 @@ export function FileUpload(props: FileUploadProps) {
                 off && "text-fg-disabled",
               )}
             >
-              <Icon name="upload" size={20} />
+              <Icon
+                name={attrs["aria-disabled"] ? "lock" : "upload"}
+                size={20}
+              />
             </span>
             <span
               data-slot="file-upload-instruction"
@@ -533,7 +536,10 @@ export function FileUpload(props: FileUploadProps) {
         {compact ? null : (
           <p
             data-slot="file-upload-constraint"
-            className="m-0 text-small text-fg-muted aria-disabled:text-fg-disabled"
+            className={cn(
+              "m-0 text-small text-fg-muted",
+              off && "text-fg-disabled",
+            )}
           >
             {constraintText}
           </p>
