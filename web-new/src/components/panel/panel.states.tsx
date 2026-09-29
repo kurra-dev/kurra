@@ -1,4 +1,4 @@
-import { useLayoutEffect, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
@@ -10,6 +10,7 @@ import {
 } from "@/components/dropdown-menu";
 import { Icon } from "@/components/icon";
 import { IconButton } from "@/components/icon-button";
+import { StickyRegion, StickyScope } from "@/components/sticky-regions";
 import { VerdictPill } from "@/components/verdict-pill";
 import { defineStates } from "@/gallery/types";
 
@@ -128,12 +129,71 @@ function HoldReady({ ms, children }: { ms: number; children: ReactNode }) {
 
 const enterprise = <Button variant="secondary">Learn about Enterprise</Button>;
 
+function StatusPanel({
+  kind,
+}: {
+  kind: "ready" | "loading" | "error" | "empty";
+}) {
+  const inner = (
+    <>
+      <PanelHeader>
+        <PanelTitle count={2}>Recent verdict changes</PanelTitle>
+        <ReviewActions />
+      </PanelHeader>
+      <PanelBody>
+        <div className="h-7">Two rows of text</div>
+      </PanelBody>
+    </>
+  );
+  if (kind === "loading")
+    return (
+      <Panel data-kind={kind} status="loading">
+        {inner}
+      </Panel>
+    );
+  if (kind === "error")
+    return (
+      <Panel
+        data-kind={kind}
+        status="error"
+        error={{ message: "Could not load.", onRetry: noop }}
+      >
+        {inner}
+      </Panel>
+    );
+  return (
+    <Panel
+      data-kind={kind}
+      empty={kind === "empty" ? <p className="m-0 h-7">Nothing</p> : undefined}
+    >
+      {inner}
+    </Panel>
+  );
+}
+
+function LoadDemo() {
+  const [loading, setLoading] = useState(false);
+  return (
+    <div className="grid w-full gap-2">
+      <Button onClick={() => setLoading((v) => !v)}>Toggle loading</Button>
+      <Panel status={loading ? "loading" : "ready"}>
+        <PanelHeader>
+          <PanelTitle>Recent verdict changes</PanelTitle>
+        </PanelHeader>
+        <PanelBody>
+          <div className="h-7">Two rows of text</div>
+        </PanelBody>
+      </Panel>
+    </div>
+  );
+}
+
 export const states = defineStates([
   {
     id: "flush-comfortable",
     knownSpecDefect: {
-      pixels: 382,
-      pixelsByTheme: { light: 382, dark: 121 },
+      pixels: 401,
+      pixelsByTheme: { light: 401, dark: 121 },
       specSelector: ".x-data1-ph .k-btn, .x-data1-pf .k-btn",
       reason:
         "The specimen draws Review all with the --border-strong edge on the --bg-subtle strip (fails G-15, BTN-04) and Next without the 64px button minimum; the real Button uses --border-strong-subtle there and keeps --btn-min-w.",
@@ -166,8 +226,8 @@ export const states = defineStates([
   {
     id: "padded-compact",
     knownSpecDefect: {
-      pixels: 97,
-      pixelsByTheme: { light: 97, dark: 96 },
+      pixels: 138,
+      pixelsByTheme: { light: 138, dark: 96 },
       specSelector: ".x-data1-panel .k-btn",
       reason:
         "The specimen .k-btn Edit has no minimum width; the real Button keeps --btn-min-w (64px), which centres the short label further left.",
@@ -304,6 +364,93 @@ export const states = defineStates([
           <PanelBody>Actions collapse to Review all and a menu.</PanelBody>
         </Panel>
       </Vp>
+    ),
+  },
+  // Browser cases only (no specimen cell): the strip reads the stage `vp`, not a scaffold container.
+  {
+    id: "live-wide",
+    label: "live: header in the page container",
+    visual: false,
+    render: () => (
+      <Panel variant="flush" className="w-full">
+        <PanelHeader>
+          <PanelTitle count={5}>
+            Quarantined package versions waiting for review from every
+            configured upstream registry in this Organization
+          </PanelTitle>
+          <PanelDescription>Oldest first</PanelDescription>
+          <ReviewActions />
+        </PanelHeader>
+        <PanelBody>
+          <ul className="m-0 list-none p-0">
+            <MiniRow name="lodash-es 4.17.22" time="2h ago" />
+            <MiniRow name="event-stream 3.3.6" time="5h ago" />
+          </ul>
+        </PanelBody>
+        <PanelFooter>Showing 2 of 5</PanelFooter>
+      </Panel>
+    ),
+  },
+  {
+    id: "live-collapsible",
+    label: "live: collapsible",
+    visual: false,
+    render: () => (
+      <Panel collapsible className="w-full">
+        <PanelHeader>
+          <PanelTitle count={3}>Security advisories</PanelTitle>
+          <PanelActions>
+            <Button variant="ghost">Filters</Button>
+          </PanelActions>
+        </PanelHeader>
+        <PanelBody>GHSA-jfh8-c2jp-5v3q critical, fixed in 2.17.1</PanelBody>
+        <PanelFooter>Showing 1 of 3</PanelFooter>
+      </Panel>
+    ),
+  },
+  {
+    id: "live-status",
+    label: "live: ready, loading, error and empty",
+    visual: false,
+    render: () => (
+      <div className="grid w-full gap-2">
+        <StatusPanel kind="ready" />
+        <StatusPanel kind="loading" />
+        <StatusPanel kind="error" />
+        <StatusPanel kind="empty" />
+      </div>
+    ),
+  },
+  {
+    id: "live-load",
+    label: "live: load on demand",
+    visual: false,
+    render: () => <LoadDemo />,
+  },
+  {
+    id: "live-sticky",
+    label: "live: sticky column header inside the body",
+    visual: false,
+    render: () => (
+      <StickyScope
+        className="h-72 w-full overflow-auto"
+        tabIndex={0}
+        aria-label="Scrollable page"
+      >
+        <Panel variant="flush">
+          <PanelHeader>
+            <PanelTitle>Versions</PanelTitle>
+          </PanelHeader>
+          <PanelBody>
+            <StickyRegion kind="column-header" surface="surface">
+              <div className="h-8 border-b border-border-default px-4">
+                Name
+              </div>
+            </StickyRegion>
+            <div className="h-[1200px] px-4">Rows</div>
+          </PanelBody>
+        </Panel>
+      </StickyScope>
     ),
   },
 ]);

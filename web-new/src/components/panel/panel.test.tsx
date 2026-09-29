@@ -444,14 +444,9 @@ describe("panel", () => {
       void (<Panel role="alert" />);
       // @ts-expect-error a locked Panel needs its feature and action
       void (<Panel variant="locked" />);
+      const both = { feature: "x", action: null };
       // @ts-expect-error a locked Panel does not collapse
-      void (
-        <Panel
-          variant="locked"
-          collapsible
-          locked={{ feature: "x", action: null }}
-        />
-      );
+      void (<Panel variant="locked" collapsible locked={both} />);
       // @ts-expect-error heading levels are 2 or 3
       void (<PanelTitle level={4}>x</PanelTitle>);
       // @ts-expect-error an error status needs the error

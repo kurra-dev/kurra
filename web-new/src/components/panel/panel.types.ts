@@ -3,8 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import type { PanelMessages } from "./panel.messages";
 
 export type PanelStatus =
-  | { status?: "ready"; error?: never }
-  | { status: "loading"; error?: never }
+  | { status?: "ready" | "loading"; error?: never }
   | { status: "error"; error: { message: ReactNode; onRetry?: () => void } };
 
 type PanelCollapse =
