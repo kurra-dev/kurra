@@ -1,0 +1,281 @@
+import * as RadixRadioGroup from "@radix-ui/react-radio-group";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
+
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/tooltip";
+import { useControllableState, useMergedRef, warnOnce } from "@/hooks";
+import { cn } from "@/lib/utils";
+
+import {
+  RadioGroupContext,
+  useRadioGroupContext,
+  type RadioInfo,
+} from "./radio-context";
+import type {
+  RadioGroupLabelProps,
+  RadioGroupProps,
+  RadioProps,
+} from "./radio.types";
+import {
+  radioCircleClass,
+  radioDotClass,
+  radioRowClass,
+  radioVariants,
+} from "./radio.variants";
+
+const MAX_HORIZONTAL_OPTIONS = 3;
+const MAX_HORIZONTAL_LABEL = 16;
+
+/** Choose one of 2 to 4 visible options, applied on submit. */
+export function RadioGroup({
+  value,
+  defaultValue,
+  onValueChange,
+  orientation = "vertical",
+  name,
+  form,
+  required = false,
+  invalid = false,
+  disabled = false,
+  unavailable,
+  messages: _messages,
+  children,
+  className,
+  ref,
+  onKeyDownCapture,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledby,
+  ...props
+}: RadioGroupProps) {
+  const labelId = useId();
+  const [hasLabel, setHasLabel] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const mergedRef = useMergedRef<HTMLDivElement>(ref, rootRef);
+  const registry = useRef(new Map<string, RadioInfo>());
+  const initial = useRef<string | null>(value ?? defaultValue ?? null);
+
+  const [current, setCurrent] = useControllableState<string | null>({
+    value,
+    defaultValue,
+    fallback: null,
+    onChange: onValueChange,
+    name: "RadioGroup value",
+  });
+
+  const register = useCallback((id: string, info: RadioInfo) => {
+    registry.current.set(id, info);
+    return () => {
+      registry.current.delete(id);
+    };
+  }, []);
+
+  // Children register in their effects, which run before this one (RAD-01, RAD-06, RAD-08).
+  useEffect(() => {
+    const items = [...registry.current.values()];
+    if (items.length < 2 || items.length > 4) {
+      warnOnce(
+        `radio-count:${labelId}`,
+        `RadioGroup holds 2 to 4 options, found ${items.length}; use Select or Combobox for more (RAD-01).`,
+      );
+    }
+    const start = items.find((i) => i.value === initial.current);
+    if (start?.caution) {
+      warnOnce(
+        `radio-caution:${labelId}`,
+        "A caution radio must not be the initial value (RAD-06).",
+      );
+    }
+    if (orientation === "horizontal") {
+      const long = items.some(
+        (i) => i.labelLength !== null && i.labelLength > MAX_HORIZONTAL_LABEL,
+      );
+      if (items.length > MAX_HORIZONTAL_OPTIONS || long) {
+        warnOnce(
+          `radio-horizontal:${labelId}`,
+          "A horizontal RadioGroup takes 2 to 3 options with labels of 16 characters or fewer (RAD-08).",
+        );
+      }
+    }
+  }, [labelId, orientation]);
+
+  const ctx = useMemo(
+    () => ({ labelId, setHasLabel, unavailable, register }),
+    [labelId, unavailable, register],
+  );
+
+  // Radix roving focus moves on Home and End but does not select: focus and click (RAD-03).
+  const onKeyDownCaptureWrapped = (event: KeyboardEvent<HTMLDivElement>) => {
+    onKeyDownCapture?.(event);
+    if (event.defaultPrevented) return;
+    if (event.key !== "Home" && event.key !== "End") return;
+    const target = event.target as HTMLElement;
+    if (target.getAttribute("role") !== "radio") return;
+    const radios = [
+      ...(rootRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[role="radio"]:not(:disabled)',
+      ) ?? []),
+    ];
+    const next = event.key === "Home" ? radios[0] : radios[radios.length - 1];
+    if (!next) return;
+    event.preventDefault();
+    event.stopPropagation();
+    next.focus();
+    next.click();
+  };
+
+  return (
+    <RadixRadioGroup.Root
+      data-slot="radio-group"
+      data-orientation={orientation}
+      data-invalid={invalid ? "" : undefined}
+      data-required={required ? "" : undefined}
+      data-unavailable={unavailable ? "" : undefined}
+      aria-invalid={invalid ? true : undefined}
+      aria-disabled={unavailable ? true : undefined}
+      aria-label={ariaLabel}
+      aria-labelledby={
+        ariaLabelledby ?? (ariaLabel === undefined && hasLabel ? labelId : undefined)
+      }
+      {...props}
+      ref={mergedRef}
+      value={current ?? ""}
+      onValueChange={(next) => {
+        if (next !== "") setCurrent(next);
+      }}
+      name={name}
+      form={form}
+      required={required}
+      disabled={disabled}
+      onKeyDownCapture={onKeyDownCaptureWrapped}
+      className={cn(radioVariants({ orientation }), className)}
+    >
+      <RadioGroupContext value={ctx}>{children}</RadioGroupContext>
+    </RadixRadioGroup.Root>
+  );
+}
+
+export function RadioGroupLabel({
+  className,
+  ref,
+  ...props
+}: RadioGroupLabelProps) {
+  const { labelId, setHasLabel } = useRadioGroupContext("RadioGroupLabel");
+  useLayoutEffect(() => {
+    setHasLabel(true);
+    return () => setHasLabel(false);
+  }, [setHasLabel]);
+  return (
+    <span
+      data-slot="radio-group-label"
+      id={labelId}
+      {...props}
+      ref={ref}
+      className={cn("text-body-strong text-fg-default", className)}
+    />
+  );
+}
+
+export function Radio({
+  value,
+  children,
+  description,
+  caution = false,
+  disabled = false,
+  unavailable: ownUnavailable,
+  className,
+  style,
+  ref,
+  onClick,
+  "aria-describedby": describedBy,
+  ...props
+}: RadioProps) {
+  const group = useRadioGroupContext("Radio");
+  const unavailable = ownUnavailable ?? group.unavailable;
+  const id = useId();
+  const textId = `${id}-label`;
+  const descId = `${id}-desc`;
+  const { register } = group;
+  const labelLength = typeof children === "string" ? children.length : null;
+
+  useEffect(
+    () => register(id, { value, caution, labelLength }),
+    [register, id, value, caution, labelLength],
+  );
+
+  // Blocks the click Radix issues on arrow focus too, so selection never changes (CC-27).
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    onClick?.(event);
+    if (unavailable) event.preventDefault();
+  };
+
+  const item = (
+    <RadixRadioGroup.Item
+      data-slot="radio"
+      data-unavailable={unavailable ? "" : undefined}
+      aria-disabled={unavailable ? true : undefined}
+      aria-labelledby={textId}
+      aria-describedby={
+        [describedBy, description ? descId : undefined]
+          .filter(Boolean)
+          .join(" ") || undefined
+      }
+      {...props}
+      ref={ref}
+      value={value}
+      disabled={disabled}
+      style={style}
+      onClick={handleClick}
+      className={cn(radioCircleClass, className)}
+    >
+      <RadixRadioGroup.Indicator
+        data-slot="radio-circle"
+        className={radioDotClass}
+      />
+    </RadixRadioGroup.Item>
+  );
+
+  return (
+    <label
+      data-slot="radio-row"
+      data-disabled={disabled ? "" : undefined}
+      data-unavailable={unavailable ? "" : undefined}
+      className={radioRowClass}
+    >
+      {unavailable ? (
+        <Tooltip kind="explanation" describedBy="always">
+          <TooltipTrigger>{item}</TooltipTrigger>
+          <TooltipContent>{unavailable.reason as string}</TooltipContent>
+        </Tooltip>
+      ) : (
+        item
+      )}
+      <span className="grid">
+        <span id={textId} data-slot="radio-label">
+          {children}
+        </span>
+        {description ? (
+          <span
+            id={descId}
+            data-slot="radio-description"
+            className="text-small text-fg-muted"
+          >
+            {description}
+          </span>
+        ) : null}
+      </span>
+    </label>
+  );
+}
