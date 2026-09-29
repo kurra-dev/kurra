@@ -8,7 +8,7 @@ export const rootVariants = cva(
       variant: {
         plain: "pt-6 pb-3 compact:pt-4 compact:pb-2",
         strip:
-          "min-h-12 rounded-t-panel border-b border-border-default bg-bg-subtle px-4 py-2 compact:min-h-10 compact:px-3",
+          "min-h-12 rounded-t-panel border-b border-border-default bg-bg-subtle px-4 py-2 compact:min-h-10 compact:px-3 compact:py-1",
       },
     },
     defaultVariants: { variant: "plain" },
