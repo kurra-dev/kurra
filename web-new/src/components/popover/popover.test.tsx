@@ -153,7 +153,7 @@ describe("escape hatches", () => {
     expect(ref.current).toBe(surface());
     expect(ref.current).toBeInstanceOf(HTMLDivElement);
     expect(surface()?.className).toContain("min-w-64");
-    expect(surface()?.className).not.toContain("min-w-popover");
+    expect(surface()?.className).not.toContain("min-w-(--popover-min)");
     expect(surface()?.className.split(" ").pop()).toBe("min-w-64");
     expect(surface()?.style.color).toBe("red");
     expect(surface()).toHaveAttribute("data-variant", "content");
@@ -644,6 +644,34 @@ describe("body status", () => {
   });
 });
 
+const warned = (needle: string) =>
+  warns.mock.calls.some((c: unknown[]) => String(c[0]).includes(needle));
+
+describe("scroll region", () => {
+  it("POP-04 [unit]: the body takes a tab stop only while it overflows, and is not counted as a focusable item", async () => {
+    const a = renderWithProviders(<Fixture />);
+    await open(a.user);
+    expect(
+      document.querySelector('[data-slot="popover-body"]'),
+    ).not.toHaveAttribute("tabindex");
+    a.unmount();
+    const spy = vi
+      .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+      .mockReturnValue(500);
+    const b = renderWithProviders(<Fixture items={6} />);
+    await open(b.user);
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-slot="popover-body"]'),
+      ).toHaveAttribute("tabindex", "0"),
+    );
+    await tick();
+    await tick();
+    expect(warned("at most 6 focusable")).toBe(false);
+    spy.mockRestore();
+  });
+});
+
 // ---- V10: layer --------------------------------------------------------------
 
 describe("layer", () => {
@@ -702,9 +730,6 @@ describe("layer", () => {
 });
 
 // ---- V11, V12: dev warnings --------------------------------------------------
-
-const warned = (needle: string) =>
-  warns.mock.calls.some((c: unknown[]) => String(c[0]).includes(needle));
 
 describe("dev warnings", () => {
   it("V11 POP-06 [unit]: a primary Button warns", async () => {
@@ -859,7 +884,7 @@ describe("close", () => {
 describe("layout classes", () => {
   it("POP-04 [unit]: 200 to 360 wide, body scrolls at 60dvh, full width under 480", () => {
     const cls = popoverContentVariants();
-    expect(cls).toContain("min-w-popover");
+    expect(cls).toContain("min-w-(--popover-min)");
     expect(cls).toContain("max-w-popover");
     expect(cls).toContain("60dvh");
     expect(cls).toContain(

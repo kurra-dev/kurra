@@ -202,8 +202,7 @@ export type PopoverContentProps = Omit<ComponentProps<"div">, "role"> & {
 /** Shift+Tab from the first item (or the surface itself) closes and leaves for the trigger (POP-03); anchored-overlay moves the focus, this closes. */
 function useShiftTabOut(node: HTMLElement | null) {
   const api = useAnchoredOverlay();
-  const close = api.close;
-  const open = api.open;
+  const { close, open, triggerElement } = api;
   useEffect(() => {
     if (!node || !open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -213,11 +212,17 @@ function useShiftTabOut(node: HTMLElement | null) {
       const tabbables = Array.from(
         node.querySelectorAll<HTMLElement>(FOCUSABLE),
       );
-      if (tabbables.indexOf(active as HTMLElement) <= 0) close("tab");
+      if (tabbables.indexOf(active as HTMLElement) > 0) return;
+      // Move focus first: closing unmounts anchored-overlay's own Tab handler before it runs.
+      event.preventDefault();
+      (triggerElement as HTMLElement | null)?.focus?.({
+        preventScroll: true,
+      });
+      close("tab");
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [node, open, close]);
+  }, [node, open, close, triggerElement]);
 }
 
 export function PopoverContent({
@@ -265,7 +270,11 @@ export function PopoverContent({
       }
       const focusable = Array.from(
         node.querySelectorAll<HTMLElement>(FOCUSABLE),
-      ).filter((el) => !el.closest('[data-slot="popover-close"]'));
+      ).filter(
+        (el) =>
+          !el.closest('[data-slot="popover-close"]') &&
+          el.getAttribute("data-slot") !== "popover-body",
+      );
       if (node.querySelector('[data-variant="primary"]')) {
         warnOnce(
           "popover-primary",
@@ -463,6 +472,33 @@ type BodyStatus =
 
 export type PopoverBodyProps = ComponentProps<"div"> & BodyStatus;
 
+/** A scroll region takes a tab stop only while it overflows, so a keyboard can scroll it. */
+function useOverflows(ref: RefObject<HTMLElement | null>): boolean {
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setOverflows(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const resize =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(measure);
+    resize?.observe(el);
+    const mutation = new MutationObserver(measure);
+    mutation.observe(el, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    return () => {
+      resize?.disconnect();
+      mutation.disconnect();
+    };
+  }, [ref]);
+  return overflows;
+}
+
 export function PopoverBody({
   status = "ready",
   error,
@@ -484,6 +520,7 @@ export function PopoverBody({
       lock(Math.round(surface.getBoundingClientRect().width));
     }
   }, [status, surface, lock]);
+  const scrollable = useOverflows(own);
   const rows = Math.min(Math.max(Math.floor(loadingRows), 1), MAX_LOADING_ROWS);
   const m = content?.messages ?? popoverMessages;
   return (
@@ -491,6 +528,7 @@ export function PopoverBody({
       data-slot="popover-body"
       {...props}
       ref={merged}
+      tabIndex={scrollable ? 0 : undefined}
       aria-busy={status === "loading" ? true : undefined}
       data-loading={status === "loading" ? "" : undefined}
       className={cn(bodyClass, className)}

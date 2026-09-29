@@ -9,6 +9,7 @@ import {
   PopoverBody,
   PopoverClose,
   PopoverContent,
+  PopoverDescription,
   PopoverFooter,
   PopoverTitle,
   PopoverTrigger,
@@ -51,6 +52,7 @@ export function TabScene() {
         <PopoverContent>
           <PopoverTitle>Scopes on ci-deploy</PopoverTitle>
           <PopoverBody>
+            <Link href="#registry">Registry settings</Link>
             <ScopeList />
           </PopoverBody>
           <PopoverFooter>
@@ -113,6 +115,9 @@ export function FormScene() {
       <PopoverContent variant="form" aria-label="Rename credential">
         <PopoverClose />
         <PopoverTitle>Rename credential</PopoverTitle>
+        <PopoverDescription>
+          Shown in Access and in audit logs.
+        </PopoverDescription>
         <PopoverBody>
           <input
             aria-label="Credential name"
