@@ -576,6 +576,23 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     if (rows.length > 0) focusRow(0);
   }, [cursor, rows.length, focusRow]);
 
+  // Live insert flash (P5): rows that arrive after the first page, without a page change.
+  const knownIds = useRef<Set<string> | null>(null);
+  const flashCursor = useRef(cursor);
+  const [inserted, setInserted] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const prev = knownIds.current;
+    knownIds.current = new Set(pageIds);
+    const moved = flashCursor.current !== cursor;
+    flashCursor.current = cursor;
+    if (!prev || prev.size === 0 || moved) return;
+    const fresh = pageIds.filter((id) => !prev.has(id));
+    if (fresh.length === 0 || fresh.length === pageIds.length) return;
+    setInserted(new Set(fresh));
+    const timer = setTimeout(() => setInserted(new Set()), 400);
+    return () => clearTimeout(timer);
+  }, [pageIds, cursor]);
+
   const onRowKey = (
     event: KeyboardEvent<HTMLElement>,
     row: AnyRow,
@@ -673,6 +690,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
             : undefined
         }
         data-selected={isSel ? "" : undefined}
+        data-inserted={inserted.has(row.id) ? "" : undefined}
         data-state={hasDetail ? (isOpen ? "expanded" : "collapsed") : undefined}
         aria-selected={selectable ? isSel : undefined}
         aria-rowindex={virtual ? index + 2 : undefined}
@@ -848,7 +866,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     </Suspense>
   );
 
-  const stickyOn = scroll === "page" && !overflowing;
+  const stickyOn = scroll === "self" || !overflowing;
   const headerSticky = stickyOn && !(bulkOn && wide);
   const ScrollHost = scroll === "self" ? StickyScope : "div";
 
@@ -940,6 +958,11 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     </>
   );
 
+  const bulkSlot = (
+    <div data-slot="table-bulk-bar" data-dock={dock ? "on" : "off"}>
+      {bulkBar}
+    </div>
+  );
   const headerHidden = noRows || dock || (bulkOn && wide);
   const headRow = (
     <tr
@@ -1073,17 +1096,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
             } as CSSProperties
           }
         >
-          {bulkOn && (
-            <StickyRegion
-              kind={dock ? "bottom-bar" : "column-header"}
-              enabled={dock ? scroll === "page" : stickyOn}
-              data-slot="table-bulk-bar"
-              data-dock={dock ? "on" : "off"}
-              className={dock ? "" : "border-b"}
-            >
-              {bulkBar}
-            </StickyRegion>
-          )}
+          {bulkOn && !dock && bulkSlot}
           <ScrollHost
             ref={setScroll}
             data-slot="table-scroll"
@@ -1131,6 +1144,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
               </tbody>
             </table>
           </ScrollHost>
+          {bulkOn && dock && bulkSlot}
         </div>
         {footer !== undefined && footer !== null && (
           <div

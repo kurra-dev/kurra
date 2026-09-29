@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 
 import { BulkBar } from "@/components/bulk-bar";
 import { Pagination } from "@/components/pagination";
@@ -35,6 +35,7 @@ import {
   TableSelectToggle,
   TableSortMenu,
   useTable,
+  type TableColumn,
   type TableSort,
 } from "./index";
 
@@ -105,6 +106,7 @@ function Packages({
   scroll,
   className,
   variant = "ledger",
+  scroller,
 }: {
   selected?: readonly string[];
   rows?: PackageRow[];
@@ -112,6 +114,8 @@ function Packages({
   scroll?: "page" | "self";
   className?: string;
   variant?: "ledger" | "registry";
+  /** A page scroller of fixed height (the harness stage clips, so a real scroller stands in for the app shell). */
+  scroller?: boolean;
 }) {
   const [selected, setSelected] = useState<readonly string[]>(initial);
   const [sort, setSort] = useState<TableSort | null>({
@@ -120,7 +124,11 @@ function Packages({
   });
   const [cursor, setCursor] = useState<string | null>(null);
   return (
-    <StickyScope>
+    <StickyScope
+      className={
+        scroller ? "h-[520px] w-full min-w-0 overflow-auto" : "w-full min-w-0"
+      }
+    >
       <Table<PackageRow>
         variant={variant}
         caption="Packages, 1,204 results"
@@ -129,6 +137,7 @@ function Packages({
         rows={rows}
         getRowLabel={packageLabel}
         selectionMode="multiple"
+        rowShortcuts
         selected={selected}
         onSelectedChange={setSelected}
         sort={sort}
@@ -168,6 +177,67 @@ function PaginationFooter() {
     />
   );
 }
+
+// Rows arrive after the first page: the insert flash (P5).
+function LiveInsert() {
+  const [list, setList] = useState(PACKAGES.slice(0, 2));
+  return (
+    <StickyScope className="w-full min-w-0">
+      <button
+        type="button"
+        onClick={() => setList([PACKAGES[3] as PackageRow, ...list])}
+      >
+        Insert row
+      </button>
+      <Table<PackageRow>
+        variant="ledger"
+        aria-label="Packages"
+        columns={packageColumns}
+        rows={list}
+        getRowLabel={packageLabel}
+      />
+    </StickyScope>
+  );
+}
+
+// Loading, then rows: the layout shift on arrival (P10).
+function LoadThenReady() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setReady(true), 900);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <StickyScope className="w-full min-w-0">
+      <Table<PackageRow>
+        variant="ledger"
+        aria-label="Packages"
+        status={ready ? "ready" : "loading"}
+        columns={packageColumns}
+        rows={ready ? PACKAGES : []}
+        getRowLabel={packageLabel}
+        footer={<PaginationFooter />}
+      />
+    </StickyScope>
+  );
+}
+
+const wideColumns: TableColumn<PackageRow>[] = [
+  {
+    id: "name",
+    header: "Package",
+    priority: 1,
+    identity: true,
+    cell: (r: PackageRow) => r.name,
+  },
+  ...["a", "b", "c", "d", "e"].map((id) => ({
+    id,
+    header: `Fact ${id}`,
+    priority: 2 as const,
+    width: 220,
+    cell: (r: PackageRow) => r.version,
+  })),
+];
 
 export const states = defineStates([
   {
@@ -301,7 +371,7 @@ export const states = defineStates([
     label: "packages, 1,204 rows virtualized",
     visual: false,
     density: "compact",
-    render: () => <Packages rows={packageRows(1204)} />,
+    render: () => <Packages rows={packageRows(1204)} scroller />,
   },
   {
     id: "packages-self",
@@ -323,7 +393,7 @@ export const states = defineStates([
     visual: false,
     widths: WIDTHS,
     render: () => (
-      <StickyScope>
+      <StickyScope className="w-full min-w-0">
         <Table
           aria-label="Upstreams"
           columns={upstreamColumns}
@@ -339,7 +409,7 @@ export const states = defineStates([
     visual: false,
     widths: WIDTHS,
     render: () => (
-      <StickyScope>
+      <StickyScope className="w-full min-w-0">
         <Table
           aria-label="Credentials"
           columns={credentialColumns}
@@ -355,7 +425,7 @@ export const states = defineStates([
     visual: false,
     widths: WIDTHS,
     render: () => (
-      <StickyScope>
+      <StickyScope className="w-full min-w-0">
         <Table
           aria-label="Members"
           columns={memberColumns}
@@ -372,7 +442,7 @@ export const states = defineStates([
     visual: false,
     widths: WIDTHS,
     render: () => (
-      <StickyScope>
+      <StickyScope className="w-full min-w-0">
         <Table
           aria-label="Tokens"
           columns={tokenColumns}
@@ -388,7 +458,7 @@ export const states = defineStates([
     visual: false,
     widths: WIDTHS,
     render: () => (
-      <StickyScope>
+      <StickyScope className="w-full min-w-0">
         <Table
           aria-label="Tenants"
           columns={tenantColumns()}
@@ -405,7 +475,7 @@ export const states = defineStates([
     widths: WIDTHS,
     density: "compact",
     render: () => (
-      <StickyScope>
+      <StickyScope className="w-full min-w-0">
         <Table<PackageRow>
           variant="ledger"
           aria-label="Needs review"
@@ -426,7 +496,7 @@ export const states = defineStates([
     widths: WIDTHS,
     density: "compact",
     render: () => (
-      <StickyScope>
+      <StickyScope className="w-full min-w-0">
         <Table
           variant="ledger"
           aria-label="Activity"
@@ -442,7 +512,7 @@ export const states = defineStates([
     label: "Usage with sparklines (comfortable)",
     visual: false,
     render: () => (
-      <StickyScope>
+      <StickyScope className="w-full min-w-0">
         <Table
           aria-label="Usage"
           columns={usageColumns}
@@ -453,11 +523,41 @@ export const states = defineStates([
     ),
   },
   {
+    id: "live-insert",
+    label: "live insert flash",
+    visual: false,
+    density: "compact",
+    render: () => <LiveInsert />,
+  },
+  {
+    id: "load-then-ready",
+    label: "loading, then rows",
+    visual: false,
+    density: "compact",
+    render: () => <LoadThenReady />,
+  },
+  {
+    id: "overflowing",
+    label: "last resort horizontal scroll",
+    visual: false,
+    render: () => (
+      <StickyScope className="w-full min-w-0">
+        <Table<PackageRow>
+          aria-label="Wide table"
+          columns={wideColumns}
+          rows={PACKAGES}
+          getRowLabel={packageLabel}
+          selectionMode="multiple"
+        />
+      </StickyScope>
+    ),
+  },
+  {
     id: "refreshing",
     label: "refreshing",
     visual: false,
     render: () => (
-      <StickyScope>
+      <StickyScope className="w-full min-w-0">
         <Table
           aria-label="Members"
           refreshing

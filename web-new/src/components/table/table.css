@@ -174,7 +174,6 @@
 [data-slot="table"][data-scroll="self"] {
   display: flex;
   flex-direction: column;
-  height: 100%;
 }
 /* sticky first column and the clipped-side fade, only while overflowing */
 [data-slot="table-scroll"][data-overflowing] [data-first] {
