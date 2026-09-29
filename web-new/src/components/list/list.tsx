@@ -191,6 +191,10 @@ export function ListItem({
     "--x-act-wide": main + (hasMeta ? 2 : 1),
     "--x-act-narrow": main + 1,
   } as CSSProperties;
+  const m = ctx?.messages ?? listMessages;
+  const [expanded, setExpanded] = useState(false);
+  const facts =
+    Array.isArray(secondary) && secondary.length > 1 ? secondary : null;
   const span = variant === "two-line" ? "row-span-2" : "";
 
   const Comp = (isOption ? "div" : "li") as "li";
@@ -256,7 +260,34 @@ export function ListItem({
           slot="list-item-secondary"
           className="col-start-(--x-main) row-start-2 block min-w-0 truncate text-small text-fg-muted"
         >
-          {secondary}
+          {facts ? (
+            <>
+              <span className={cn(!expanded && "@max-cq-xs/x-list:hidden")}>
+                {facts.map((f, i) => (
+                  <Fragment key={i}>
+                    {i > 0 && " · "}
+                    {f}
+                  </Fragment>
+                ))}
+              </span>
+              {!expanded && (
+                <span className="hidden @max-cq-xs/x-list:inline">
+                  {facts[0]}{" "}
+                  <button
+                    type="button"
+                    aria-label={m.moreFactsLabel(facts.length - 1)}
+                    aria-expanded={false}
+                    onClick={() => setExpanded(true)}
+                    className="text-small text-fg-muted underline focus-ring"
+                  >
+                    {m.moreFactsText(facts.length - 1)}
+                  </button>
+                </span>
+              )}
+            </>
+          ) : (
+            secondary
+          )}
         </Truncating>
       )}
       {hasMeta && (
@@ -541,6 +572,7 @@ export function List<TItem extends Id>(props: ListProps<TItem>) {
   const ctx: ListContextValue = {
     mode: isListbox ? "listbox" : "list",
     variant,
+    messages: m,
     selectedIds,
     activeId: activeId ?? selectedIds[0] ?? firstId,
     select,

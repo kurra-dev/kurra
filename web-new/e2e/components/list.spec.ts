@@ -47,6 +47,25 @@ test.describe("list browser behavior", () => {
     expect(act!.x + act!.width).toBeGreaterThan(row!.x + row!.width - 24);
   });
 
+  test("P2 LST-04 [viewport]: under 360 the second line is one fact plus +N, at 359 and 360", async ({
+    page,
+  }) => {
+    await openState(page, { slug: "list", stateId: "facts", width: 840 });
+    const more = page.getByRole("button", { name: "Show 2 more details" });
+    const setContent = (content: number) =>
+      page.evaluate((w) => {
+        document.querySelector<HTMLElement>(".harness .state")!.style.width =
+          `${w + 2}px`;
+      }, content);
+    await setContent(360);
+    await expect(more).toBeHidden();
+    await setContent(359);
+    await expect(more).toBeVisible();
+    await expect(more).toHaveText("+2");
+    await setContent(361);
+    await expect(more).toBeHidden();
+  });
+
   test("P2 LST-04 [viewport]: a long primary line end-truncates with the full text as a tooltip title", async ({
     page,
   }) => {

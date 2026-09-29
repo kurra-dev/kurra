@@ -537,6 +537,20 @@ describe("list", () => {
     expect(warned("LST-02")).toBe(false);
   });
 
+  it("LST-04 [unit] a facts array shows a +N button naming the hidden facts; activating it expands", async () => {
+    const { user } = renderWithProviders(
+      <List aria-label="x">
+        <ListItem id="a" secondary={["Blocked", "critical", "npmjs"]}>
+          log4j-core
+        </ListItem>
+      </List>,
+    );
+    const btn = screen.getByRole("button", { name: "Show 2 more details" });
+    expect(btn).toHaveTextContent("+2");
+    await user.click(btn);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("V12 CC-36 [unit] messages override the default copy", () => {
     renderWithProviders(
       <List aria-label="x" messages={{ emptyLabel: "Nothing here" }}>

@@ -1,10 +1,12 @@
 import { createContext, type MutableRefObject, type Ref } from "react";
 
+import type { ListMessages } from "./list.messages";
 import type { ListVariant } from "./list.types";
 
 export type ListContextValue = {
   mode: "list" | "listbox";
   variant: ListVariant;
+  messages: ListMessages;
   selectedIds: readonly string[];
   activeId: string | undefined;
   select: (id: string) => void;

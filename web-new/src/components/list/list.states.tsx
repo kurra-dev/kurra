@@ -433,6 +433,27 @@ export const states = defineStates([
     render: () => <Lifecycle />,
   },
   {
+    id: "facts",
+    label: "second line with facts",
+    visual: false,
+    render: () => (
+      <List aria-label="Needs review, 1 item">
+        <ListItem
+          id="f"
+          secondary={[
+            <b key="w" className={strong}>
+              Quarantined
+            </b>,
+            "flagged by typosquat heuristic",
+            "npmjs",
+          ]}
+        >
+          lodash-es 4.17.22
+        </ListItem>
+      </List>
+    ),
+  },
+  {
     id: "single-line",
     label: "single-line variant",
     visual: false,
