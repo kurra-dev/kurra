@@ -84,6 +84,13 @@ const SEVEN = [
   "members:read",
 ];
 
+const THIRTY: MultiSelectOption[] = Array.from({ length: 30 }, (_, i) => ({
+  value: `scope-${i}:read`,
+  label: `scope-${i}:read`,
+  group: `Group ${Math.floor(i / 10) + 1}`,
+  mono: true,
+}));
+
 const VERDICTS: MultiSelectOption[] = [
   { value: "allowed", label: "Allowed" },
   { value: "quarantined", label: "Quarantined" },
@@ -228,6 +235,12 @@ export const states = defineStates([
     widths: WIDTHS,
     mask: MASK,
     interaction: "focus-visible",
+    knownSpecDefect: {
+      pixels: 410,
+      reason:
+        "The specimen draws a 20px remove control (its focus ring is 20px); the contract requires a 24px remove target (MSL-04, G-21) and the real Tag draws it, so the ring is 4px larger. The count varies by 192 to 372 px because the icon button's hidden spinner slot rotates under the glyph mask.",
+      specSelector: ".x-select-chip button",
+    },
     render: () => (
       <Wrap>
         <FirstRemoveTarget>
@@ -263,6 +276,13 @@ export const states = defineStates([
     label: "disabled",
     widths: WIDTHS,
     mask: MASK,
+    knownSpecDefect: {
+      pixels: 707,
+      pixelsByTheme: { dark: 658 },
+      reason:
+        "The specimen's disabled trigger puts the placeholder text straight in the box (x 9) while its default, focus and error triggers wrap it in a span with 4px inline padding (x 13). The component keeps one placeholder position.",
+      specSelector: ".x-select-mt-trig",
+    },
     render: () => (
       <Wrap>
         <MultiSelect
@@ -309,6 +329,46 @@ export const states = defineStates([
           selectAll
         />
       </Wrap>
+    ),
+  },
+  {
+    id: "live-none",
+    label: "live none",
+    visual: false,
+    render: () => <Demo fill initial={[]} />,
+  },
+  {
+    id: "live-three",
+    label: "live three",
+    visual: false,
+    render: () => (
+      <Demo
+        fill
+        initial={["upstreams:read", "upstreams:write", "tokens:read"]}
+      />
+    ),
+  },
+  {
+    id: "live-short",
+    label: "live short",
+    visual: false,
+    render: () => (
+      <Wrap fill>
+        <MultiSelect
+          aria-label="Verdict"
+          options={VERDICTS}
+          defaultValue={["allowed", "blocked"]}
+          placeholder="All verdicts"
+        />
+      </Wrap>
+    ),
+  },
+  {
+    id: "live-thirty",
+    label: "live thirty",
+    visual: false,
+    render: () => (
+      <Demo fill options={THIRTY} initial={THIRTY.map((o) => o.value)} />
     ),
   },
   {

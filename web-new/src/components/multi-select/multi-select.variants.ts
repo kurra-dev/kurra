@@ -13,7 +13,7 @@ export type MultiSelectVariants = VariantProps<typeof multiSelectVariants>;
 // The box: ring on the box while the trigger has keyboard focus (R-39). Chips are 24px (tag), so the row grows
 // only past the visible limit; a coarse row keeps its height with 44px chips.
 export const innerClass = [
-  "relative flex min-h-control w-full min-w-0 flex-wrap items-center gap-2 rounded-control border border-border-control bg-bg-surface ps-2 pe-8 py-[3px]",
+  "relative flex min-h-control w-full min-w-0 flex-wrap items-center gap-2 rounded-control border border-border-control bg-bg-surface ps-2 pe-8 [padding-block:3px]",
   "pointer-coarse:py-0 pointer-coarse:min-h-[calc(var(--control-h)+2px)]",
   "transition-colors duration-fast ease-std",
   "surface-subtle:border-border-strong-subtle surface-inset:border-border-strong-subtle",
@@ -31,7 +31,7 @@ export const triggerClass = [
 // The specimen chip (contract 5.3): surface fill, default edge, muted text, 22px. The remove target stays 24px and
 // overlaps the chip by 2px each side so the chip box matches.
 export const chipClass =
-  "relative h-[22px] border border-border-default bg-bg-surface text-fg-muted ps-[6px] [&_[data-slot=tag-remove]]:-mx-[2px]";
+  "relative h-[22px] border border-border-default bg-bg-surface text-fg-muted [&_[data-slot=tag-remove]]:[margin-inline:-2px]";
 export const chipsClass = "contents";
 
 export const overflowClass =
@@ -44,7 +44,7 @@ export const chevronClass =
 export const contentClass =
   "min-w-[min(max(var(--x-anchored-overlay-min-w,0px),240px),var(--popover-max))] max-w-popover";
 
-export const searchWrapClass = "shrink-0 px-1 pt-1 pb-[6px]";
+export const searchWrapClass = "shrink-0 px-1 pt-1 [padding-bottom:6px]";
 export const searchClass =
   "h-control w-full min-w-0 rounded-control border border-border-control bg-bg-surface px-pad text-input text-fg-default outline-none placeholder:text-fg-subtle focus-ring [--focus-offset:1px] focus-visible:border-brand hover:border-fg-muted";
 

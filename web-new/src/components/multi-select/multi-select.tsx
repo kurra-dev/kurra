@@ -50,6 +50,8 @@ export const ANNOUNCE_DEBOUNCE_MS = 300;
 const VISIBLE_WIDE = 3;
 const VISIBLE_NARROW = 2;
 const EMPTY: readonly string[] = [];
+// The specimen chip starts its text 6px in (the Tag default is 8px); inline so no utility order can win.
+const chipStyle = { paddingInlineStart: "6px" } as const;
 
 const sameSet = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((v) => b.includes(v));
@@ -228,6 +230,27 @@ export function MultiSelect(props: MultiSelectProps) {
   const root = useRef<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const skipRestore = useRef(false);
+  const pendingFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (expanded) {
+      pendingFocus.current = null;
+      return;
+    }
+    // The page behind a sheet is inert until the layer store settles: retry for a few frames.
+    const el = pendingFocus.current;
+    pendingFocus.current = null;
+    if (!el) return;
+    let tries = 0;
+    let frame = 0;
+    const tick = () => {
+      el.focus();
+      if (document.activeElement !== el && tries++ < 20) {
+        frame = requestAnimationFrame(tick);
+      }
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [expanded]);
   const mergedRoot = useMergedRef<HTMLDivElement>(ref, root);
   const mergedTrigger = useMergedRef<HTMLButtonElement>(triggerRef, trigger);
 
@@ -248,9 +271,10 @@ export function MultiSelect(props: MultiSelectProps) {
       [...buttons].reverse().find((b) => b.getClientRects().length > 0) ??
       buttons[buttons.length - 1];
     if (!last) return false;
+    // Focus after the surface has unmounted: a sheet traps focus until then.
     skipRestore.current = true;
+    pendingFocus.current = last;
     setOpen(false);
-    last.focus();
     return true;
   };
   const removeChip = (chipValue: string) => {
@@ -387,7 +411,6 @@ export function MultiSelect(props: MultiSelectProps) {
                 triggerButton
               )}
               {count > 0 ? (
-                // eslint-disable-next-line jsx-a11y/no-static-element-interactions
                 <div
                   role="list"
                   data-slot="multi-select-chips"
@@ -399,6 +422,7 @@ export function MultiSelect(props: MultiSelectProps) {
                       key={o.value}
                       data-value={o.value}
                       data-slot="multi-select-chip"
+                      style={chipStyle}
                       label={o.label}
                       mono={o.mono}
                       disabled={disabled}
