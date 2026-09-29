@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createRef, useState, type ReactNode } from "react";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -698,5 +699,16 @@ describe("Wizard", () => {
       </Wizard>,
     );
     expect(warned(/matches no step/)).toBe(true);
+  });
+
+  it("CC-48 [unit] the fade is armed by a step change only, and the css drops it under reduced motion", async () => {
+    const { user, container } = setup();
+    const root = container.querySelector('[data-slot="wizard"]')!;
+    expect(root).not.toHaveAttribute("data-changed");
+    await user.click(cont());
+    expect(root).toHaveAttribute("data-changed");
+    const css = readFileSync("src/components/wizard/wizard.css", "utf8");
+    expect(css).toMatch(/@keyframes wizard-heading-fade/);
+    expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*animation: none/);
   });
 });

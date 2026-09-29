@@ -571,4 +571,28 @@ test.describe("wizard browser behavior", () => {
       ).toBeGreaterThanOrEqual(3);
     });
   }
+
+  // Heading fade: present with normal motion, none with reduce, no layout shift.
+  test("P7 G-32 [visual]: the heading fades on a step change with normal motion, not with reduced motion, and nothing shifts", async ({
+    browser,
+  }) => {
+    for (const [motion, expected] of [
+      ["no-preference", "wizard-heading-fade"],
+      ["reduce", "none"],
+    ] as const) {
+      const ctx = await browser.newContext({ reducedMotion: motion });
+      const page = await ctx.newPage();
+      await openFlow(page, "flow");
+      const before = (await footer(page).boundingBox())!;
+      await cont(page).click();
+      const h = page.getByRole("heading", { name: "Create token" });
+      await expect(h).toBeFocused();
+      expect(await h.evaluate((el) => getComputedStyle(el).animationName)).toBe(
+        expected,
+      );
+      const after = (await footer(page).boundingBox())!;
+      expect(after.x).toBe(before.x);
+      await ctx.close();
+    }
+  });
 });

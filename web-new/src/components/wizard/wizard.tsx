@@ -23,6 +23,7 @@ import {
 } from "@/hooks";
 import { cn } from "@/lib/utils";
 
+import "./wizard.css";
 import { Ctx, useInternal, type Internal } from "./wizard.context";
 import { WizardStepItem } from "./wizard-step";
 import { wizardMessages } from "./wizard.messages";
@@ -154,9 +155,11 @@ export function Wizard({
 
   // Step change (not mount): announce once and move focus to the new heading (WIZ-09).
   const seen = useRef(current);
+  const [changed, setChanged] = useState(false);
   useEffect(() => {
     if (seen.current === current) return;
     seen.current = current;
+    setChanged(true);
     if (!summary) {
       const step = steps[index];
       if (step)
@@ -228,6 +231,7 @@ export function Wizard({
         ref={merged}
         data-slot="wizard"
         data-density="comfortable"
+        {...(changed ? { "data-changed": "" } : {})}
         className={cn(rootClass, className)}
       >
         <div data-slot="wizard-inner" className={innerClass}>
