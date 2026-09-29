@@ -93,11 +93,13 @@ describe("Select", () => {
   it("V2 [CC-13, CC-14] className is last, style and data-* reach the trigger", () => {
     renderWithProviders(
       <Basic
-        trigger={{
-          className: "extra-class",
-          style: { color: "red" },
-          "data-foo": "bar",
-        }}
+        trigger={
+          {
+            className: "extra-class",
+            style: { color: "red" },
+            "data-foo": "bar",
+          } as never
+        }
       />,
     );
     const el = trigger();

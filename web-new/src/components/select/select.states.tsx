@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 
 import { Icon } from "@/components/icon";
+import {
+  ModalLayer,
+  ModalLayerContent,
+  ModalLayerTitle,
+} from "@/components/overlay-stack";
 import { defineStates } from "@/gallery/types";
 
 import {
@@ -221,6 +226,51 @@ export const states = defineStates([
           </SelectGroup>
         </SelectContent>
       </Select>
+    ),
+  },
+  {
+    id: "live-bottom",
+    label: "live near the bottom",
+    visual: false,
+    render: () => (
+      <div className="fixed bottom-4 left-4 w-60">
+        <Role />
+      </div>
+    ),
+  },
+  {
+    id: "live-clipped",
+    label: "live in clipped, scrolled and scaled ancestors",
+    visual: false,
+    render: () => (
+      <div className="h-16 w-60 overflow-hidden">
+        <div style={{ transform: "scale(0.8)", transformOrigin: "0 0" }}>
+          <Role />
+        </div>
+      </div>
+    ),
+  },
+  {
+    id: "live-dark-scope",
+    label: "live in a dark scope",
+    visual: false,
+    render: () => (
+      <div data-theme="dark" className="w-60 bg-bg-canvas p-4">
+        <Role />
+      </div>
+    ),
+  },
+  {
+    id: "live-dialog",
+    label: "live inside a dialog",
+    visual: false,
+    render: () => (
+      <ModalLayer kind="dialog" defaultOpen>
+        <ModalLayerContent className="fixed left-8 top-8 w-96 rounded-dialog bg-bg-raised p-4">
+          <ModalLayerTitle>Invite member</ModalLayerTitle>
+          <Role />
+        </ModalLayerContent>
+      </ModalLayer>
     ),
   },
   {
