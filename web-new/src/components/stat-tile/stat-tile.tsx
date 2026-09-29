@@ -108,9 +108,11 @@ export function StatTileShell({
 export function StatTileSkeleton({
   variant = "delta",
   reserve = false,
+  bars = true,
 }: {
   variant?: "plain" | "delta" | "sparkline";
   reserve?: boolean;
+  bars?: boolean;
 }) {
   return (
     <div
@@ -120,11 +122,15 @@ export function StatTileSkeleton({
         reserve && "min-h-(--x-stat-rows)",
       )}
     >
-      <Skeleton style={{ width: "40%" }} />
-      <Skeleton className="mt-1 h-6" style={{ width: "60%" }} />
-      {variant !== "plain" && <Skeleton style={{ width: "80%" }} />}
-      {variant === "sparkline" && (
-        <Skeleton className="mt-1 h-6 w-24 compact:hidden" />
+      {bars && (
+        <>
+          <Skeleton style={{ width: "40%" }} />
+          <Skeleton className="mt-1 h-6" style={{ width: "60%" }} />
+          {variant !== "plain" && <Skeleton style={{ width: "80%" }} />}
+          {variant === "sparkline" && (
+            <Skeleton className="mt-1 h-6 w-24 compact:hidden" />
+          )}
+        </>
       )}
     </div>
   );
@@ -224,7 +230,7 @@ export function StatTile(props: StatTileProps) {
         data-loading=""
         className={className}
       >
-        {shown ? <StatTileSkeleton variant={variant} reserve /> : null}
+        <StatTileSkeleton variant={variant} reserve bars={shown} />
       </StatTileShell>
     );
   }
