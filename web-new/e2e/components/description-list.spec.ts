@@ -160,6 +160,7 @@ test.describe("description-list browser behavior", () => {
       width: 840,
       density: "compact",
     });
+    await pinWidth(page, 700);
     const rows = page.locator(ITEM);
     for (let i = 0; i < 3; i += 1)
       expect((await rows.nth(i).boundingBox())!.height).toBe(32);
@@ -188,6 +189,7 @@ test.describe("description-list browser behavior", () => {
       width: 840,
       density: "compact",
     });
+    await pinWidth(page, 700);
     const buttons = page.getByRole("button", { name: "Copy digest" });
     const rest = (await buttons.nth(0).boundingBox())!;
     await buttons.nth(0).hover();
@@ -249,6 +251,7 @@ test.describe("description-list browser behavior", () => {
       width: 840,
       density: "compact",
     });
+    await pinWidth(page, 700);
     const buttons = page.getByRole("button", { name: "Copy digest" });
     const a = (await buttons.nth(0).boundingBox())!;
     const b = (await buttons.nth(1).boundingBox())!;
