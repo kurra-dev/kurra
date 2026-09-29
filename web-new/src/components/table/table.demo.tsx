@@ -149,8 +149,8 @@ export const packageColumns: TableColumn<PackageRow>[] = [
     id: "ecosystem",
     header: "Ecosystem",
     priority: 2,
-    width: 40,
-    cell: (r) => <EcosystemTile ecosystem={r.ecosystem} />,
+    width: 88,
+    cell: (r) => <EcosystemTile variant="glyph" ecosystem={r.ecosystem} />,
   },
   {
     id: "upstream",
@@ -299,8 +299,8 @@ export const upstreamColumns: TableColumn<UpstreamRow>[] = [
     id: "ecosystem",
     header: "Ecosystem",
     priority: 2,
-    width: 40,
-    cell: (r) => <EcosystemTile ecosystem={r.ecosystem} />,
+    width: 88,
+    cell: (r) => <EcosystemTile variant="glyph" ecosystem={r.ecosystem} />,
   },
   {
     id: "url",

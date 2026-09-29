@@ -123,21 +123,35 @@ function Rows({
   );
 }
 
+function findScroller(from: Element | null): HTMLElement | null {
+  for (
+    let node = from?.parentElement ?? null;
+    node;
+    node = node.parentElement
+  ) {
+    const { overflowY } = getComputedStyle(node);
+    if (overflowY === "auto" || overflowY === "scroll") return node;
+  }
+  return null;
+}
+
 /** Windowed rows (R-29). Loaded lazily by the Table, only when virtualization is on. */
 export default function VirtualBody(props: VirtualBodyProps) {
   const anchor = useRef<HTMLTableRowElement>(null);
-  const [margin, setMargin] = useState(0);
+  const [state, setState] = useState<{
+    margin: number;
+    scroller: HTMLElement | null;
+    ready: boolean;
+  }>({ margin: 0, scroller: null, ready: false });
   useLayoutEffect(() => {
     const el = anchor.current;
     if (!el) return;
+    const scroller = props.mode === "self" ? props.scrollEl : findScroller(el);
     const top = el.getBoundingClientRect().top;
-    const offset =
-      props.mode === "page"
-        ? top + window.scrollY
-        : top -
-          (props.scrollEl?.getBoundingClientRect().top ?? 0) +
-          (props.scrollEl?.scrollTop ?? 0);
-    setMargin(Math.round(offset));
+    const margin = scroller
+      ? top - scroller.getBoundingClientRect().top + scroller.scrollTop
+      : top + window.scrollY;
+    setState({ margin: Math.round(margin), scroller, ready: true });
   }, [props.mode, props.scrollEl, props.count]);
   return (
     <>
@@ -148,10 +162,14 @@ export default function VirtualBody(props: VirtualBodyProps) {
         data-slot="table-spacer"
         style={{ display: "block", height: 0 }}
       />
-      {props.mode === "page" ? (
-        <PageRows {...props} margin={margin} />
+      {!state.ready ? null : state.scroller ? (
+        <SelfScroll
+          {...props}
+          scrollEl={state.scroller}
+          margin={state.margin}
+        />
       ) : (
-        <SelfScroll {...props} margin={margin} />
+        <PageRows {...props} margin={state.margin} />
       )}
     </>
   );

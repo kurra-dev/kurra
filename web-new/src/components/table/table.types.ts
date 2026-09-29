@@ -50,8 +50,7 @@ export type TableColumn<TRow> = TableColumnBase<TRow> &
   );
 
 export type TableStatus =
-  | { status?: "ready"; error?: never }
-  | { status: "loading"; error?: never }
+  | { status?: "ready" | "loading"; error?: never }
   | { status: "error"; error: { message: ReactNode; onRetry?: () => void } };
 
 export type TableEmpty =
