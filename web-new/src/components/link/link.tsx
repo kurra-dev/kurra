@@ -119,12 +119,12 @@ export function Link({
   const props = {
     ...rest,
     ref: mergedRef,
-    href,
+    ...(href !== undefined ? { href } : {}),
     "data-slot": "link",
     "data-variant": variant,
     className: cn(
       linkVariants({ variant }),
-      mono && "text-mono",
+      mono && (variant === "identity" ? "font-mono tabular-nums" : "text-mono"),
       truncate && linkTruncate,
       className,
     ),
@@ -153,12 +153,13 @@ export function Link({
       {children}
       {opensNew ? (
         <>
-          <Icon
-            name="external-link"
-            size={12}
-            className="ml-[2px]"
-            data-slot="link-external-icon"
-          />
+          <span data-slot="link-external-icon" className="contents">
+            <Icon
+              name="external-link"
+              size={12}
+              className="[margin-inline-start:2px]"
+            />
+          </span>
           <span className="sr-only" data-slot="link-external-text">
             {" "}
             {text}

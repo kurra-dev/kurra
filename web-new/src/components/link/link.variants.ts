@@ -2,7 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 // Underline at rest for inline and standalone; identity and muted get it on hover and focus (LNK-01).
 export const linkBase =
-  "rounded-sm focus-ring cursor-pointer transition-colors duration-fast ease-std underline-offset-2 aria-disabled:text-fg-muted aria-disabled:underline aria-disabled:decoration-dotted aria-disabled:cursor-not-allowed aria-disabled:hover:text-fg-muted";
+  "focus-ring cursor-pointer transition-colors duration-fast ease-std underline-offset-2 aria-disabled:text-fg-muted aria-disabled:underline aria-disabled:decoration-dotted aria-disabled:decoration-auto aria-disabled:hover:decoration-auto aria-disabled:cursor-not-allowed aria-disabled:hover:text-fg-muted";
 
 const quiet =
   "no-underline decoration-[length:var(--link-ul-w)] hover:text-brand-hover hover:underline focus-visible:underline forced-colors:underline";
