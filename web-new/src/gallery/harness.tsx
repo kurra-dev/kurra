@@ -116,7 +116,8 @@ export function Harness({ params }: { params: HarnessParams }) {
     );
   }
   return (
-    <AppProviders>
+    // The toast states draw their own regions on private stores.
+    <AppProviders toast={params.c !== "toast"}>
       <Cell
         state={state}
         width={params.w}

@@ -38,6 +38,7 @@ export const twMerge = extendTailwindMerge({
             "input-lg",
             "body-tabular",
             "small-strong",
+            "small-tabular",
             "small-strong-tabular",
             "body-medium",
             "count",
@@ -48,6 +49,7 @@ export const twMerge = extendTailwindMerge({
           ],
         },
       ],
+      ps: [{ pad: ["tag-invalid"] }],
       px: [
         {
           pad: ["chip", "count-glyph", "pill-glyph", "pill-header"],
@@ -110,7 +112,7 @@ export const twMerge = extendTailwindMerge({
       "grid-cols": [{ "grid-cols": ["detail"] }],
       "max-h": [{ "max-h": ["sticky-cap"] }],
       top: [{ top: ["sticky"] }],
-      gap: [{ gap: ["count-glyph", "pill", "pill-header", "detail"] }],
+      gap: [{ gap: ["count-glyph", "pill", "pill-header", "tag", "detail"] }],
       h: [
         {
           h: [

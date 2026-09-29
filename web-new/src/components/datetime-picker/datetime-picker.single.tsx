@@ -344,7 +344,7 @@ export function SinglePicker(props: Props) {
         inputMode="numeric"
         spellCheck={false}
         data-state={open ? "open" : "closed"}
-        className="min-w-0! max-w-none! flex-1"
+        className="min-w-0 max-w-none flex-1"
         inputClassName="text-input-mono"
       />
     </>

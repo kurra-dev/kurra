@@ -16,6 +16,7 @@ const mods = {
   overlayStack: import.meta.glob("/src/components/overlay-stack/index.ts", {
     eager: true,
   }),
+  toast: import.meta.glob("/src/components/toast/index.ts", { eager: true }),
 } satisfies Record<string, Record<string, unknown>>;
 
 function pick<P>(
@@ -38,9 +39,19 @@ const OverlayStack = pick<Children & { pathname: string }>(
   "OverlayStack",
 );
 
-/** Wraps children in whichever shared providers exist yet: TooltipProvider > LiveRegionProvider > OverlayStack. */
-export function AppProviders({ children }: { children?: ReactNode }) {
+const ToastProvider = pick<Children>(mods.toast, "ToastProvider");
+
+/** Wraps children in whichever shared providers exist yet: TooltipProvider > LiveRegionProvider > OverlayStack > ToastProvider. */
+export function AppProviders({
+  children,
+  toast = true,
+}: {
+  children?: ReactNode;
+  /** false: no app-level ToastProvider (a test or state that mounts its own with a private store). */
+  toast?: boolean;
+}) {
   let tree = children;
+  if (ToastProvider && toast) tree = <ToastProvider>{tree}</ToastProvider>;
   if (OverlayStack) tree = <OverlayStack pathname="/">{tree}</OverlayStack>;
   if (LiveRegionProvider)
     tree = <LiveRegionProvider>{tree}</LiveRegionProvider>;

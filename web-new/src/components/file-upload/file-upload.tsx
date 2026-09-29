@@ -708,7 +708,7 @@ function FileRow({
           />
         </span>
       ) : (
-        <span className="text-small text-fg-muted [font-variant-numeric:tabular-nums]!">
+        <span className="text-small-tabular text-fg-muted">
           {done ? `${m.doneLabel}, ${sizeText}` : sizeText}
         </span>
       )}
@@ -727,7 +727,7 @@ function FileRow({
                 aria-label={m.retryLabel(name)}
                 onClick={() => onRetry?.(id)}
               >
-                <Icon name="undo" size={16} />
+                <Icon name="retry" size={16} />
               </IconButton>
             ) : null}
             <IconButton
