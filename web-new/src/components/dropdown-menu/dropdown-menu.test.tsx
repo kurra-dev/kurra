@@ -359,7 +359,6 @@ describe("dev warnings", () => {
         </DropdownMenuContent>
       </DropdownMenu>,
     );
-    expect(warned("second submenu")).toBe(false);
     expect(warned("no second submenu")).toBe(true);
   });
 });

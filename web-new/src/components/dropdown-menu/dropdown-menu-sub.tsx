@@ -1,5 +1,6 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import {
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -70,6 +71,17 @@ export function DropdownMenuSub({
     },
     [],
   );
+  // Radix re-runs an effect that closes the sub whenever this callback changes: keep it stable.
+  const setOpenRef = useRef(setOpen);
+  useLayoutEffect(() => {
+    setOpenRef.current = setOpen;
+  });
+  const gate = useCallback((next: boolean) => {
+    if (next && blocked.current) return;
+    // Radix's own 100 ms hover request: the 150 ms timer of the trigger opens it instead.
+    if (next && hoverPending.current && !explicit.current) return;
+    setOpenRef.current(next);
+  }, []);
   const value: SubContext = {
     open: isOpen,
     setOpen,
@@ -87,12 +99,7 @@ export function DropdownMenuSub({
       ) : (
         <Menu.Sub
           open={isOpen}
-          onOpenChange={(next) => {
-            if (next && blocked.current) return;
-            // Radix's own 100 ms hover request: the 150 ms timer of the trigger opens it instead.
-            if (next && hoverPending.current && !explicit.current) return;
-            setOpen(next);
-          }}
+          onOpenChange={gate}
         >
           {children}
         </Menu.Sub>
