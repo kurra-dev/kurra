@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { defineStates } from "@/gallery/types";
 
@@ -8,8 +8,8 @@ import { BulkBar, type BulkAction, type BulkSelection } from "./index";
 
 // The table, its column header, rows and the frame are owned by `table` (not merged); they are re-drawn
 // here with utilities as scaffolding, matching the specimen's .x-blk-tbl inside .x-page-frame.
-// mask: the specimen draws the row glyph and the overflow dots with its stand-in sprite; production uses lucide.
-const MASK = ["svg.lucide"];
+// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide. The invisible idle spinner in a Button is not masked, so labels stay compared.
+const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 const ROWS = [
   ["lodash-es 4.17.22", "flagged by typosquat heuristic", "2h ago"],
@@ -97,7 +97,7 @@ function Scene({
         >
           {on ? null : (
             <div
-              className={`${cell} rounded-t-panel border-b border-border-default bg-bg-subtle text-fg-muted [font:600_12px/16px_var(--font-sans)] @max-[719px]/x-table:hidden`}
+              className={`${cell} rounded-t-panel border-b border-border-default bg-bg-subtle text-fg-muted [font:600_12px/16px_var(--font-sans)] @max-cq-md/x-table:hidden`}
             >
               <input
                 type="checkbox"
@@ -132,7 +132,7 @@ function Scene({
             actions={actions}
             overflow={overflow}
             // In the bottom placement the table renders the bar after its body.
-            className="@max-[719px]/x-table:order-last"
+            className="@max-cq-md/x-table:order-last"
           />
           {ROWS.map(([name, why, age], i) => (
             <div
@@ -147,13 +147,118 @@ function Scene({
               />
               <Icon name="package" size={16} />
               <span className="whitespace-nowrap text-mono">{name}</span>
-              <span className="min-w-0 flex-1 truncate text-fg-muted @max-[719px]/x-table:hidden">
+              <span className="min-w-0 flex-1 truncate text-fg-muted @max-cq-md/x-table:hidden">
                 {why}
               </span>
-              <span className="whitespace-nowrap text-fg-subtle text-small @max-[719px]/x-table:hidden">
+              <span className="whitespace-nowrap text-fg-subtle text-small @max-cq-md/x-table:hidden">
                 {age}
               </span>
             </div>
+          ))}
+        </StickyScope>
+      </div>
+    </div>
+  );
+}
+
+const live = [
+  "a",
+  "b",
+  "c",
+  "d",
+  "e",
+  "f",
+  "g",
+  "h",
+  "i",
+  "j",
+  "k",
+  "l",
+].flatMap((x) => ROWS.map(([name]) => `${name} ${x}`));
+
+/** Browser-only scene for the Playwright cases: a scrolling table with real selection state. */
+function LiveScene() {
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [note, setNote] = useState("");
+  const toggle = (name: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(name)) next.add(name);
+      return next;
+    });
+  const count = picked.size;
+  return (
+    <div className="grid gap-2">
+      <input
+        aria-label="Filter versions"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        className="h-control rounded-control border border-border-strong bg-bg-surface px-pad text-input"
+      />
+      <div
+        data-fixture="frame"
+        className="@container/x-table"
+        style={{ width: "100%" }}
+      >
+        <StickyScope
+          data-fixture="scope"
+          className="relative flex flex-col overflow-auto rounded-panel border border-border-default bg-bg-surface"
+          style={{ height: 320 }}
+        >
+          {count > 0 ? null : (
+            <div
+              data-fixture="header"
+              className={`${cell} border-b border-border-default bg-bg-subtle text-fg-muted [font:600_12px/16px_var(--font-sans)] @max-cq-md/x-table:hidden`}
+            >
+              <input
+                type="checkbox"
+                className={checkbox}
+                aria-label="Select all on page"
+                onChange={() => setPicked(new Set(live))}
+              />
+              <span>Version</span>
+            </div>
+          )}
+          <BulkBar
+            data-fixture="bar"
+            selection={{ mode: "rows", count, matchingTotal: 1204 }}
+            loadedCount={live.length}
+            headerCheckbox={
+              <input
+                type="checkbox"
+                className={checkbox}
+                aria-label="Selection"
+                checked
+                onChange={() => setPicked(new Set())}
+              />
+            }
+            selectAllLabel={(n) =>
+              `Select all ${n.toLocaleString("en")} matching versions`
+            }
+            allMatchingLabel={(n) =>
+              `All ${n.toLocaleString("en")} matching versions.`
+            }
+            onSelectAllMatching={noop}
+            onClear={() => setPicked(new Set())}
+            actions={actions}
+            overflow={overflow}
+            className="@max-cq-md/x-table:order-last"
+          />
+          {live.map((name) => (
+            <label
+              key={name}
+              data-fixture="row"
+              className={`${cell} border-b border-border-default text-body text-fg-default`}
+            >
+              <input
+                type="checkbox"
+                className={checkbox}
+                checked={picked.has(name)}
+                onChange={() => toggle(name)}
+                aria-label={`Select ${name}`}
+              />
+              <span className="text-mono">{name}</span>
+            </label>
           ))}
         </StickyScope>
       </div>
@@ -166,6 +271,12 @@ const page: BulkSelection = { mode: "rows", count: 25, matchingTotal: 1204 };
 const all: BulkSelection = { mode: "all-matching", matchingTotal: 1204 };
 
 export const states = defineStates([
+  {
+    id: "live",
+    label: "live: select rows in a scrolling table",
+    visual: false,
+    render: () => <LiveScene />,
+  },
   {
     id: "interactive-wide",
     label: "interactive: header replaced when rows are selected (wide 800px)",

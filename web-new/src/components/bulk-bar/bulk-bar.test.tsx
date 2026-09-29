@@ -610,21 +610,22 @@ describe("BulkBar", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("CC-45 [axe] header, bottom, busy and all-matching have no violations", async () => {
-    for (const [width, over] of [
-      [800, {}],
-      [600, {}],
-      [800, { busyActionId: "approve" }],
-      [800, { selection: { mode: "all-matching", matchingTotal: 1204 } }],
-    ] as const) {
-      const { container, unmount } = mountAt(
-        width,
-        base(over as Partial<BulkBarProps>),
-      );
+  const axeCases = [
+    ["header", 800, {}],
+    ["bottom", 600, {}],
+    ["busy", 800, { busyActionId: "approve" }],
+    [
+      "all-matching",
+      800,
+      { selection: { mode: "all-matching", matchingTotal: 1204 } },
+    ],
+  ] as const;
+  for (const [name, width, over] of axeCases) {
+    it(`CC-45 [axe] ${name} has no violations`, async () => {
+      const { container } = mountAt(width, base(over as Partial<BulkBarProps>));
       expect(await axe(container)).toHaveNoViolations();
-      unmount();
-    }
-  });
+    });
+  }
 
   it("the header checkbox slot is rendered in the leading position", () => {
     renderWithProviders(
