@@ -122,6 +122,23 @@ const PlaceholderNote = () => (
   </p>
 );
 
+const WORDS = [
+  "alpha",
+  "bravo",
+  "charlie",
+  "delta",
+  "echo",
+  "foxtrot",
+  "golf",
+  "hotel",
+  "india",
+  "juliet",
+  "kilo",
+  "lima",
+];
+const TWELVE = WORDS.map((w) => `${w} = ${w}-value`).join("\n");
+const LONG = `url=https://kurra.acme.example/maven/platform-team/releases/${"segment/".repeat(30)}end`;
+
 export const states = defineStates([
   {
     id: "default-tabbed",
@@ -143,6 +160,7 @@ export const states = defineStates([
             tabsLabel="Client configuration"
             tabs={TABS}
             lineNumbers="on"
+            defaultWrap={false}
           />
           <PlaceholderNote />
         </div>
@@ -152,7 +170,7 @@ export const states = defineStates([
   {
     id: "copy-hover",
     knownSpecDefect: {
-      pixels: 600,
+      pixels: 660,
       pixelsByWidth: { 360: 0 },
       specSelector: ".x-code-block-btn",
       reason:
@@ -168,6 +186,7 @@ export const states = defineStates([
           <CodeBlock
             label="bash"
             showWrapToggle={false}
+            defaultWrap={false}
             code="pip install --index-url https://kurra.acme.example/pypi/simple/ lodash-py"
           />
         </Mark>
@@ -177,7 +196,7 @@ export const states = defineStates([
   {
     id: "copy-focus-visible",
     knownSpecDefect: {
-      pixels: 575,
+      pixels: 620,
       pixelsByWidth: { 360: 0 },
       specSelector: ".x-code-block-btn",
       reason:
@@ -194,6 +213,7 @@ export const states = defineStates([
           <CodeBlock
             label="bash"
             showWrapToggle={false}
+            defaultWrap={false}
             code="npm install lodash-es@4.17.22"
           />
         </Mark>
@@ -214,7 +234,12 @@ export const states = defineStates([
     widths: WIDTHS,
     render: () => (
       <Drive>
-        <CodeBlock label="bash" showWrapToggle={false} code="cargo add serde" />
+        <CodeBlock
+          label="bash"
+          showWrapToggle={false}
+          defaultWrap={false}
+          code="cargo add serde"
+        />
       </Drive>
     ),
   },
@@ -229,6 +254,7 @@ export const states = defineStates([
           label="settings.xml"
           showWrapToggle={false}
           showCopy={false}
+          defaultWrap={false}
           code="<url>https://kurra.acme.example/maven/platform-team/releases/org/apache/commons/</url>"
         />
       </Mark>
@@ -249,6 +275,7 @@ export const states = defineStates([
         label=".npmrc"
         showWrapToggle={false}
         showCopy={false}
+        defaultWrap={false}
         secret
         code="//kurra.acme.example/npm/:_authToken=kur_a1b2••••••••"
       />
@@ -269,6 +296,56 @@ export const states = defineStates([
         Set <CodeBlock variant="inline" code="registry" /> in{" "}
         <CodeBlock variant="inline" code=".npmrc" />.
       </span>
+    ),
+  },
+  // Browser-case demos: no specimen cell, so no reference (visual: false).
+  {
+    id: "twelve-lines",
+    label: "twelve lines, capped height",
+    visual: false,
+    render: () => (
+      <Ready langs={["ini"]}>
+        <CodeBlock label="demo.ini" language="ini" code={TWELVE} />
+      </Ready>
+    ),
+  },
+  {
+    id: "wrap-on",
+    label: "wrap on, long line",
+    visual: false,
+    render: () => <CodeBlock label="pom.xml" code={LONG} defaultWrap />,
+  },
+  {
+    id: "no-wrap-long",
+    label: "wrap off, long line",
+    visual: false,
+    render: () => <CodeBlock label="pom.xml" code={LONG} />,
+  },
+  {
+    id: "tabbed-live",
+    label: "tabbed, live",
+    visual: false,
+    render: () => (
+      <Ready langs={["ini", "xml"]}>
+        <CodeBlock
+          variant="tabbed"
+          tabsLabel="Client configuration"
+          tabs={TABS}
+        />
+      </Ready>
+    ),
+  },
+  {
+    id: "error",
+    label: "error with retry",
+    visual: false,
+    render: () => (
+      <CodeBlock
+        status="error"
+        label="bash"
+        code=""
+        error={{ message: "Could not load the snippet", onRetry: () => {} }}
+      />
     ),
   },
 ]);

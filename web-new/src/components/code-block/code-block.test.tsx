@@ -32,6 +32,7 @@ const NPMRC =
 const root = (c: HTMLElement) =>
   c.querySelector<HTMLElement>('[data-slot="code-block"]')!;
 const body = () => screen.getByRole("region", { name: /, code$/ });
+const pre = () => body().querySelector("pre")!;
 const lineTexts = (el: HTMLElement) =>
   [...el.querySelectorAll('[data-slot="code-block-line"]')].map(
     (l) => l.textContent,
@@ -134,7 +135,7 @@ describe("V2 CC-22 state parity", () => {
     await user.click(toggle);
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     expect(onWrapChange).toHaveBeenCalledWith(true);
-    expect(body().className).toContain("whitespace-pre-wrap");
+    expect(pre().className).toContain("whitespace-pre-wrap");
   });
   it("V2 CC-22 [controlled] wrap follows the prop", async () => {
     const onWrapChange = vi.fn();
@@ -157,13 +158,13 @@ describe("V2 CC-22 state parity", () => {
     const narrow = renderWithProviders(
       <CodeBlock label=".npmrc" code={NPMRC} />,
     );
-    expect(body().className).toContain("whitespace-pre-wrap");
+    expect(pre().className).toContain("whitespace-pre-wrap");
     narrow.unmount();
     narrowMedia.restore();
     const wideMedia = mockMatchMedia({});
     renderWithProviders(<CodeBlock label=".npmrc" code={NPMRC} />);
-    expect(body().classList.contains("whitespace-pre")).toBe(true);
-    expect(body().className).not.toContain("whitespace-pre-wrap");
+    expect(pre().classList.contains("whitespace-pre")).toBe(true);
+    expect(pre().className).not.toContain("whitespace-pre-wrap");
     wideMedia.restore();
   });
 });
@@ -549,7 +550,7 @@ describe("Overflow menu below cq-sm", () => {
     });
     expect(item.getAttribute("aria-checked")).toBe("false");
     await user.click(item);
-    expect(body().className).toContain("whitespace-pre-wrap");
+    expect(pre().className).toContain("whitespace-pre-wrap");
   });
 });
 
