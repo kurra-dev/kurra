@@ -19,8 +19,8 @@ export const radioRowClass =
 export const radioCircleClass = [
   "focus-ring relative mt-0.5 box-border size-4 flex-none rounded-pill border border-border-control bg-bg-surface p-0 transition-colors duration-fast",
   "group-hover/radio:border-fg-muted",
-  "data-[state=checked]:border-2 data-[state=checked]:border-brand group-hover/radio:data-[state=checked]:border-brand",
-  "group-data-[invalid]/rg:border-verdict-block group-data-[invalid]/rg:group-hover/radio:border-verdict-block",
+  "data-[state=checked]:border-brand data-[state=checked]:shadow-[inset_0_0_0_1px_var(--brand)] group-hover/radio:data-[state=checked]:border-brand",
+  "group-data-[invalid]/rg:border-verdict-block group-data-[invalid]/rg:group-hover/radio:border-verdict-block group-data-[invalid]/rg:data-[state=checked]:shadow-[inset_0_0_0_1px_var(--verdict-block)]",
   "data-[disabled]:border-dashed data-[disabled]:border-border-disabled data-[disabled]:bg-bg-disabled data-[disabled]:group-hover/radio:border-border-disabled",
   "data-[unavailable]:border-dashed data-[unavailable]:border-border-disabled data-[unavailable]:bg-bg-disabled data-[unavailable]:group-hover/radio:border-border-disabled",
   "forced-colors:border-current",

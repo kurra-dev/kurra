@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { InlineValidation } from "@/components/inline-validation";
+import { Icon } from "@/components/icon";
 import { defineStates } from "@/gallery/types";
 
 import { Radio, RadioGroup, RadioGroupLabel } from "./index";
@@ -88,6 +88,8 @@ export const states = defineStates([
     id: "error",
     label: "error",
     widths: WIDTHS,
+    // The specimen draws the warning glyph with its stand-in sprite; production uses lucide.
+    mask: ["svg.lucide"],
     render: () => (
       <>
         <RadioGroup
@@ -97,9 +99,13 @@ export const states = defineStates([
         >
           <Radio value="basic">Basic auth</Radio>
         </RadioGroup>
-        <InlineValidation id="radio-err">
+        <div
+          id="radio-err"
+          className="flex items-center gap-pill-header text-small text-verdict-block"
+        >
+          <Icon name="warning" size={16} />
           Choose a credential type.
-        </InlineValidation>
+        </div>
       </>
     ),
   },
