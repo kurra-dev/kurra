@@ -391,6 +391,11 @@ export function ListGroup({
   );
 }
 
+const SKELETON_COLS = {
+  "--x-cols-wide": "24px minmax(0,1fr) auto auto",
+  "--x-cols-narrow": "24px minmax(0,1fr) auto",
+} as CSSProperties;
+
 function SkeletonRows({
   rows,
   variant,
@@ -406,9 +411,11 @@ function SkeletonRows({
         data-slot="list-loading-row"
         aria-hidden="true"
         className={cn(
-          "grid grid-cols-[24px_minmax(0,1fr)] items-center gap-x-3 border-b border-border-default px-4 py-2 last:border-b-0",
+          "grid grid-cols-(--x-cols-wide) items-center gap-x-3 border-b border-border-default px-4 py-2 last:border-b-0 @max-cq-md/x-list:grid-cols-(--x-cols-narrow)",
           variant === "two-line" ? "min-h-row2" : "min-h-row",
         )}
+        // Same tracks as a full row (leading, main, meta, action) so bars sit where the content lands.
+        style={SKELETON_COLS}
       >
         <Skeleton
           variant="avatar"

@@ -78,7 +78,9 @@ function Row({
       action={<Review disabled={disabled} />}
       {...rest}
     >
-      {name} <span className="text-fg-muted">{version}</span>
+      {/* one text node, as in the specimen: two nodes round to 1/64 px separately and shift later glyphs */}
+      {`${name} `}
+      <span className="text-fg-muted">{version}</span>
     </ListItem>
   );
 }
