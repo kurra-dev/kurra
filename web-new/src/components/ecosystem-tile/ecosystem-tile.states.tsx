@@ -116,29 +116,25 @@ export const states = defineStates([
     id: "package-header",
     label: "package header: glyph and name",
     widths: WIDTHS,
-    mask: MASK,
+
     render: () => (
       <>
         <div className={`${ctx} w-full`}>
           <div className="flex items-center gap-3 p-3">
             <EcosystemTile ecosystem="cargo" variant="glyph" size="lg" />
             <div>
-              <b className="text-sub">serde 1.0.210</b>
-              <br />
-              <span className="text-small text-fg-muted">
-                Cargo · crates.io
-              </span>
+              <div className="text-sub">serde 1.0.210</div>
+              <div className="text-small text-fg-muted">Cargo · crates.io</div>
             </div>
           </div>
         </div>
-        {/* The specimen's second .lbl is visible and is a grid item of the cell. */}
+        {/* The specimen's chip tile is 24px (its k-tile--sm rule is scoped away); second .lbl is visible and is a grid item of the cell. */}
         <span className="mt-3 text-fg-subtle [font:500_11px/16px_var(--font-mono)]">
           chip prefix, 20px
         </span>
         <span className="inline-flex h-5 items-center rounded-control border border-border-default bg-bg-surface px-[6px] text-fg-muted [font:400_12px/16px_var(--font-sans)] whitespace-nowrap">
           <EcosystemTile
             ecosystem="nuget"
-            size="sm"
             className="[&_[data-slot=ecosystem-tile-mark]]:bg-transparent"
           />
         </span>
@@ -156,6 +152,34 @@ export const states = defineStates([
         <span className="text-small text-fg-muted">
           two lines of detail text
         </span>
+      </div>
+    ),
+  },
+  {
+    id: "matrix",
+    label: "13 glyphs, 3 sizes, default selected disabled",
+    visual: false,
+    render: () => (
+      <div data-slot="card-group" className="grid gap-2">
+        {ECOSYSTEM_IDS.flatMap((id) =>
+          (["sm", "md", "lg"] as const).map((size) => (
+            <div key={`${id}-${size}`} className="flex gap-2">
+              <EcosystemTile ecosystem={id} variant="glyph" size={size} />
+              <EcosystemTile
+                ecosystem={id}
+                variant="glyph"
+                size={size}
+                selected
+              />
+              <EcosystemTile
+                ecosystem={id}
+                variant="glyph"
+                size={size}
+                disabled
+              />
+            </div>
+          )),
+        )}
       </div>
     ),
   },

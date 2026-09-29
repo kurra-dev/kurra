@@ -15,18 +15,20 @@ import {
   GLYPH_PX,
   ecosystemTileVariants,
   markVariants,
-  type EcosystemTileVariants,
 } from "./ecosystem-tile.variants";
+
+export type EcosystemTileSize = "sm" | "md" | "lg";
 
 type Forbidden = "children" | "role" | "onClick" | "tabIndex";
 
-export type EcosystemTileProps = Omit<ComponentProps<"span">, Forbidden> &
-  EcosystemTileVariants & {
-    selected?: boolean;
-    disabled?: boolean;
-    loading?: boolean;
-    messages?: Partial<EcosystemTileMessages>;
-  } & (
+export type EcosystemTileProps = Omit<ComponentProps<"span">, Forbidden> & {
+  variant?: "glyph" | "named";
+  size?: EcosystemTileSize;
+  selected?: boolean;
+  disabled?: boolean;
+  loading?: boolean;
+  messages?: Partial<EcosystemTileMessages>;
+} & (
     | { ecosystem: Ecosystem; name?: never }
     | { ecosystem: "unknown"; name: string }
   );
@@ -36,7 +38,7 @@ export function EcosystemTileSkeleton({
   size = "md",
   className,
 }: {
-  size?: "sm" | "md" | "lg";
+  size?: EcosystemTileSize;
   className?: string;
 }) {
   return (
@@ -106,6 +108,9 @@ export function EcosystemTile({
         aria-busy="true"
         className={cn(
           ecosystemTileVariants({ variant: "glyph", size }),
+          size === "sm" && "w-5",
+          size === "md" && "w-6",
+          size === "lg" && "w-8",
           className,
         )}
       >
