@@ -40,10 +40,10 @@ var notAvailableAttestations = notAvailable{Status: "not_available", Reason: "no
 // only — not a routing table (see internal/registry/<eco>'s own
 // defaultUpstream for the actual fetch URL, which this must stay
 // consistent with but doesn't import to avoid pulling every adapter
-// package into this one just for a display string). docker/helm/apt
-// aren't here: each tenant points those at its own configured upstream
-// host (RegistryOCIMirrors/Upstreams), so there's no single registry
-// name to give. terraform isn't here either — its own sub-case
+// package into this one just for a display string). docker/helm/apt/
+// composer/rpm aren't here: each tenant points those at its own
+// configured upstream host (RegistryOCIMirrors/Upstreams), so there's no
+// single registry name to give. terraform isn't here either — its own sub-case
 // messaging in terraformAttestationStatus already explains itself.
 var registryDisplayName = map[string]string{
 	"npm":   "npm's registry",

@@ -11,9 +11,12 @@
 // registry.k8s.io — see wellKnownOCIUpstreams) for exercising the real
 // outbound challenge-response fetch (internal/registry/oci) against
 // actual upstream traffic rather than the throwaway local one, an apt
-// upstream pointed at the real deb.debian.org mirror (apt has no local
-// throwaway registry to seed the way docker does — a real public mirror
-// is the only anonymous option — see docs/apt/README.md), the
+// upstream pointed at the real deb.debian.org mirror, a composer
+// upstream pointed at the real repo.packagist.org, and an rpm upstream
+// pointed at the real download.fedoraproject.org EPEL mirror (none of
+// the three has a local throwaway registry to seed the way docker does
+// — a real public mirror is the only anonymous option — see
+// docs/apt/README.md), the
 // fixed user a `-tags devlogin` server binary signs in as (see
 // seedDevLoginUser and internal/devlogin's package doc), and a standing
 // admin invite for a real GitHub login (see githubInviteLogin's doc), so
@@ -45,12 +48,16 @@ import (
 	authpg "github.com/kurra-dev/kurra/internal/auth/postgres"
 	"github.com/kurra-dev/kurra/internal/bucket"
 	bucketpg "github.com/kurra-dev/kurra/internal/bucket/postgres"
+	"github.com/kurra-dev/kurra/internal/composerupstream"
+	composerupstreampg "github.com/kurra-dev/kurra/internal/composerupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/devlogin"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/rpmupstream"
+	rpmupstreampg "github.com/kurra-dev/kurra/internal/rpmupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
@@ -196,7 +203,17 @@ func main() {
 		log.Fatalf("create apt upstream: %v", err)
 	}
 
-	slog.Info("devseed: seeded default organization/tenant, admin token, tenant bucket, docker upstreams, apt upstream, dev login user, and a github invite",
+	composerUpstreamStore := composerupstreampg.New(database)
+	if _, err := composerUpstreamStore.CreateUpstream(ctx, tenant.ID, "Packagist", "packagist", "https://repo.packagist.org", composerupstream.KindMirror); err != nil {
+		log.Fatalf("create composer upstream: %v", err)
+	}
+
+	rpmUpstreamStore := rpmupstreampg.New(database)
+	if _, err := rpmUpstreamStore.CreateUpstream(ctx, tenant.ID, "EPEL 9", "epel", "https://download.fedoraproject.org/pub/epel/9/Everything/x86_64", rpmupstream.KindMirror); err != nil {
+		log.Fatalf("create rpm upstream: %v", err)
+	}
+
+	slog.Info("devseed: seeded default organization/tenant, admin token, tenant bucket, docker upstreams, apt upstream, composer upstream, rpm upstream, dev login user, and a github invite",
 		"organization_id", organization.ID,
 		"tenant_id", tenant.ID,
 		"admin_token", token.Plaintext,

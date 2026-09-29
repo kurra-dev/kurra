@@ -43,6 +43,7 @@ const (
 	PermissionNuGetPublish     Permission = "nuget:publish"
 	PermissionCargoPublish     Permission = "cargo:publish"
 	PermissionPyPIPublish      Permission = "pypi:publish"
+	PermissionRubyGemsPublish  Permission = "rubygems:publish"
 
 	// Enterprise
 	PermissionGovernanceRead            Permission = "governance:read"
@@ -65,6 +66,26 @@ const (
 	// PermissionGoModulesWrite: the module registry protocol has no
 	// public write API to mimic.
 	PermissionTerraformModulesWrite Permission = "terraform_modules:write"
+	// PermissionComposerPackagesWrite gates the admin-API upload endpoint
+	// for a tenant's own published Composer packages
+	// (enterprise/composerpublish). Composer has no client-initiated push
+	// protocol at all — a private repo is just a document Satis/private
+	// Packagist regenerates from stored packages — so, like
+	// PermissionGoModulesWrite/PermissionTerraformModulesWrite, this
+	// follows the ordinary admin-API resource:action naming convention.
+	// Unlike those two module-registry ecosystems, this gates a specific
+	// tenant-configured upstream row (one marked Kind=="published" — see
+	// internal/composerupstream.Upstream's doc), not the ecosystem as a
+	// whole, since a tenant can have several Composer upstreams and only
+	// some may be self-hosted.
+	PermissionComposerPackagesWrite Permission = "composer_packages:write"
+	// PermissionRPMPackagesWrite gates the admin-API upload endpoint for
+	// a tenant's own published RPM packages (enterprise/rpmpublish) —
+	// same reasoning and same per-upstream-row (not whole-ecosystem)
+	// scoping as PermissionComposerPackagesWrite: yum/dnf has no
+	// client-initiated push protocol either, and only some of a tenant's
+	// RPM upstreams may be Kind=="published".
+	PermissionRPMPackagesWrite Permission = "rpm_packages:write"
 	// PermissionProvenanceRead/Write gate SLSA/in-toto build-provenance
 	// verification for a tenant's self-produced artifacts
 	// (enterprise/provenance) — read is granted broadly (informational,
@@ -215,6 +236,7 @@ func AllPermissions() []Permission {
 		PermissionNuGetPublish,
 		PermissionCargoPublish,
 		PermissionPyPIPublish,
+		PermissionRubyGemsPublish,
 		PermissionGovernanceRead,
 		PermissionGovernanceWrite,
 		PermissionSBOMRead,
@@ -224,6 +246,8 @@ func AllPermissions() []Permission {
 		PermissionHelmRegistriesChartsWrite,
 		PermissionGoModulesWrite,
 		PermissionTerraformModulesWrite,
+		PermissionComposerPackagesWrite,
+		PermissionRPMPackagesWrite,
 		PermissionProvenanceRead,
 		PermissionProvenanceWrite,
 		PermissionAuditRead,

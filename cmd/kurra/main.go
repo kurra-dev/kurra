@@ -100,14 +100,20 @@
 // @tag.name					cargo
 // @tag.description			Cargo registry protocol: sparse index and downloads, publish, yank and unyank, and crate owner management.
 // @tag.name					apt
-// @tag.description			Debian/Ubuntu APT archive layout: `InRelease`, `Packages` indexes and `.deb` downloads proxied from a configured APT upstream.
+// @tag.description			Debian/Ubuntu APT archive layout: `InRelease`, `Packages` indexes and `.deb` downloads proxied from a configured, tenant-specific APT upstream.
+// @tag.name					composer
+// @tag.description			Composer/Packagist protocol: `packages.json`, the v2 `p2/{vendor}/{package}.json` provider index, and dist downloads (often third-party, e.g. GitHub) proxied from a configured, tenant-specific Composer upstream.
+// @tag.name					rpm
+// @tag.description			yum/dnf repository layout: `repodata/repomd.xml` and its indexed files, plus `.rpm` downloads, proxied from a configured, tenant-specific RPM upstream.
+// @tag.name					rubygems
+// @tag.description			RubyGems compact-index protocol: `versions`, per-gem `info/{name}`, and `.gem` downloads, proxied from the public rubygems.org.
 // @tag.name					helm-classic
 // @tag.description			Classic (index.yaml) Helm chart repositories: `index.yaml` and chart tarball downloads. OCI-based Helm registries use the OCI routes instead.
 // @tag.name					oci-distribution-spec
 // @tag.description			OCI Distribution Spec subset: a pull-through cache for docker/helm mirrors plus `helm push`. Served on per-tenant mirror hostnames by Host-header dispatch, never on kurra's own host.
 // @tag.name					terraform
 // @tag.description			Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives.
-// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","helm-registries","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","helm-classic","oci-distribution-spec","terraform"]}]
+// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","helm-registries","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
 //
 // @securityDefinitions.basic	BasicAuth
 //
@@ -153,6 +159,7 @@ import (
 	bucketpg "github.com/kurra-dev/kurra/internal/bucket/postgres"
 	"github.com/kurra-dev/kurra/internal/cache"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
+	composerupstreampg "github.com/kurra-dev/kurra/internal/composerupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/credential"
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
@@ -173,8 +180,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/registry/nuget"
 	"github.com/kurra-dev/kurra/internal/registry/pypi"
+	"github.com/kurra-dev/kurra/internal/registry/rubygems"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
 	terraformpg "github.com/kurra-dev/kurra/internal/registry/terraform/postgres"
+	rpmupstreampg "github.com/kurra-dev/kurra/internal/rpmupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/storage"
 	storages3 "github.com/kurra-dev/kurra/internal/storage/s3"
@@ -387,6 +396,9 @@ func main() {
 	nugetAdapter := nuget.New()
 	nugetAdapter.Client = upstreamHTTPClient
 	reg.Register(nugetAdapter)
+	rubygemsAdapter := rubygems.New()
+	rubygemsAdapter.Client = upstreamHTTPClient
+	reg.Register(rubygemsAdapter)
 	gomodAdapter := gomod.New()
 	gomodAdapter.Client = upstreamHTTPClient
 	reg.Register(gomodAdapter)
@@ -475,6 +487,8 @@ func main() {
 	usageStore := usagepg.New(database)
 	upstreamStore := upstreampg.New(database)
 	aptUpstreamStore := aptupstreampg.New(database)
+	composerUpstreamStore := composerupstreampg.New(database)
+	rpmUpstreamStore := rpmupstreampg.New(database)
 	credentialStore := credential.NewInstrumentedStore(credentialpg.New(database), providers.TracerProvider)
 	bucketStore := bucketpg.New(database)
 	// Set below, only when cfg.AWSAssumerRoleARN is configured — see
@@ -726,6 +740,28 @@ func main() {
 	// public write protocol either.
 	terraformModulePublish, extendTerraformModuleRoutes := newTerraformModulePublishExtension(database, gateway, usageStore, entitlementChecker)
 
+	// Hosting a tenant's own published Composer packages is likewise an
+	// enterprise-only capability — nil in the OSS build. See
+	// newComposerPublishExtension's _oss.go/_enterprise.go twins and
+	// api.ComposerPublishExtension's doc. Same admin-API-only write side
+	// as Go/Terraform modules — Composer has no public write protocol at
+	// all — but scoped to one specific Kind=="published" upstream row
+	// rather than the whole ecosystem, hence composerUpstreamStore.
+	composerPublish, extendComposerRoutes := newComposerPublishExtension(database, composerUpstreamStore, gateway, usageStore, entitlementChecker)
+
+	// Hosting a tenant's own published RPM packages is likewise an
+	// enterprise-only capability — nil in the OSS build. See
+	// newRPMPublishExtension's _oss.go/_enterprise.go twins and
+	// api.RPMPublishExtension's doc. Same admin-API-only, per-upstream-row
+	// shape as Composer.
+	rpmPublish, extendRPMRoutes := newRPMPublishExtension(database, rpmUpstreamStore, gateway, usageStore, entitlementChecker)
+
+	// Pushing a tenant's own gems is likewise enterprise-only — nil in the
+	// OSS build. See newRubyGemsPublishExtension's twins and
+	// api.RubyGemsPublishExtension's doc. `gem push` is a real client
+	// protocol, so (like Cargo) there are no admin routes to extend.
+	rubygemsPublish := newRubyGemsPublishExtension(database, gateway, usageStore, entitlementChecker)
+
 	// entitlementChecker (what this deployment is actually licensed for)
 	// was already resolved and verified at the very top of main — see the
 	// comment there and the licensing design.
@@ -969,6 +1005,8 @@ func main() {
 		Org:                   orgStore,
 		Upstreams:             upstreamStore,
 		AptUpstreams:          aptUpstreamStore,
+		ComposerUpstreams:     composerUpstreamStore,
+		RPMUpstreams:          rpmUpstreamStore,
 		Credentials:           credentialStore,
 		Usage:                 usageStore,
 		Catalog:               catalogStore,
@@ -998,6 +1036,9 @@ func main() {
 		PyPIPublish:            pypiPublish,
 		GoModulePublish:        goModulePublish,
 		TerraformModulePublish: terraformModulePublish,
+		ComposerPublish:        composerPublish,
+		RPMPublish:             rpmPublish,
+		RubyGemsPublish:        rubygemsPublish,
 		GitHubAuth:             githubAuth,
 		Sessions:               sessionStore,
 		Audit:                  auditLogger,
@@ -1032,6 +1073,8 @@ func main() {
 			extendPyPIRoutes,
 			extendGoModuleRoutes,
 			extendTerraformModuleRoutes,
+			extendComposerRoutes,
+			extendRPMRoutes,
 			extendNetAllowlistRoutes,
 			extendAuditExportRoutes,
 			extendWorkloadIdentityRoutes,

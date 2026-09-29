@@ -18,6 +18,13 @@
 // the embedded expiry would otherwise make every independent request for
 // the same upstream URL cache separately.
 //
+// EncodeUpstreamURL/DecodeUpstreamURL/SetSigningKey are thin,
+// purpose-scoped wrappers around registry.EncodeOpaqueUpstreamURL et al
+// — internal/registry/composer needs the identical opaque-third-party-URL
+// mechanism for dist tarball downloads, so the encoding/signing/expiry
+// logic itself lives there now, shared, rather than duplicated per
+// ecosystem. See that package's doc for the full convention.
+//
 // Deliberately does not implement registry.CredentialedAdapter, unlike
 // every other ecosystem adapter: the URL Fetch requests is opaque and can
 // legitimately point at a third-party host unrelated to the tenant's
@@ -28,30 +35,16 @@ package terraform
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"errors"
-	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"strconv"
-	"strings"
-	"sync"
-	"time"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// archiveTokenTTL bounds how long an issued archive URL stays fetchable.
-// See EncodeUpstreamURL's doc for why this route authenticates off the
-// token itself rather than a fresh Authorization header — a real
-// `terraform init` fetches the archive within moments of reading
-// download-metadata, so this costs nothing for the real client while
-// bounding how long a copied/leaked URL keeps working.
-const archiveTokenTTL = 5 * time.Minute
+// archiveURLPurpose scopes this package's opaque-URL tokens to
+// terraform-archive downloads — see registry.EncodeOpaqueUpstreamURL's
+// doc on why a fixed, ecosystem-specific purpose string matters.
+const archiveURLPurpose = "terraform-archive"
 
 // Adapter fetches provider/module archives from whatever upstream URL is
 // encoded into an Artifact's Path.
@@ -81,119 +74,39 @@ func New() *Adapter {
 // Name implements registry.Adapter.
 func (a *Adapter) Name() string { return "terraform" }
 
-var (
-	signingKeyMu sync.Mutex
-	signingKey   []byte
-)
-
 // SetSigningKey sets the key EncodeUpstreamURL/DecodeUpstreamURL use to
-// authenticate an issued archive URL as kurra's own. Call once at
-// startup, before serving requests — cmd/kurra does this from
-// config.URLSigningKey. In a highly-available deployment (multiple
-// instances behind a load balancer), every instance must be given the
-// *same* key, or a download request that lands on a different instance
-// than the one that issued the URL fails signature verification. If
-// never called, a random key is generated on first use — fine for a
-// single instance, not for more than one.
+// authenticate an issued archive URL as kurra's own — a thin wrapper
+// around registry.SetOpaqueURLSigningKey; see that function's doc for the
+// operational detail (call once at startup, same key across every
+// instance in an HA deployment).
 func SetSigningKey(key []byte) {
-	signingKeyMu.Lock()
-	defer signingKeyMu.Unlock()
-	signingKey = key
-}
-
-func getSigningKey() []byte {
-	signingKeyMu.Lock()
-	defer signingKeyMu.Unlock()
-	if signingKey == nil {
-		signingKey = make([]byte, 32)
-		if _, err := rand.Read(signingKey); err != nil {
-			panic("terraform: generate signing key: " + err.Error())
-		}
-	}
-	return signingKey
+	registry.SetOpaqueURLSigningKey(key)
 }
 
 // EncodeUpstreamURL is the encoding half of this adapter's Artifact.Path
-// convention: since a provider/module archive's real location is an opaque
-// URL handed back by upstream (not something reconstructable from
-// name/version), internal/api/terraform.go base64url-encodes that URL,
-// alongside the requesting tenant and an expiry, into the path segment of
-// kurra's own download route.
+// convention: since a provider/module archive's real location is an
+// opaque URL handed back by upstream (not something reconstructable from
+// name/version), internal/api/terraform.go encodes that URL, alongside
+// the requesting tenant, into the path segment of kurra's own download
+// route — see registry.EncodeOpaqueUpstreamURL's doc for the full
+// mechanism (signing, expiry, why tenantID rides along).
 //
-// The encoded value is HMAC-signed, not just encoded: kurra's route
-// only knows to fetch whatever URL is embedded in the request path, so
-// without a signature, a client holding nothing more than a valid API
-// token could hand kurra an arbitrary URL directly — including an
-// internal address — and get the server to fetch (and cache) it, an SSRF
-// primitive. Signing means DecodeUpstreamURL only accepts a value this
-// package itself produced a moment earlier in a rewritten response, never
-// one a client constructed on its own.
-//
-// tenantID rides along in the same signed payload because the archive
-// route can't require a fresh Authorization header the way every other
-// ecosystem's cached-binary route does: real `terraform` never forwards
-// the registry's stored credentials to download_url/X-Terraform-Get,
-// even when kurra rewrites it to point back at its own host — it treats
-// that URL as opaque and possibly third-party (confirmed against a real
-// `terraform init`, see tests/terraform/README.md). So this token
-// doubles as the archive route's only proof of tenant identity:
-// internal/api/terraform.go decodes it directly into an auth.Principal
-// instead of verifying a bearer token. The signature is exactly what
-// makes that safe — a value this package didn't sign moments earlier for
-// a real authenticated caller is rejected the same as a forged one. The
-// short expiry (archiveTokenTTL) bounds how long a copied/leaked archive
-// URL keeps working, the same role a short TTL plays for any presigned
-// URL.
+// tenantID doubles as the archive route's only proof of tenant identity:
+// real `terraform` never forwards the registry's stored credentials to
+// download_url/X-Terraform-Get, even when kurra rewrites it to point
+// back at its own host — it treats that URL as opaque and possibly
+// third-party (confirmed against a real `terraform init`, see
+// tests/terraform/README.md). So internal/api/terraform.go decodes this
+// token directly into an auth.Principal instead of verifying a bearer
+// token; the signature is what makes that safe.
 func EncodeUpstreamURL(u, tenantID string) string {
-	payload := url.Values{
-		"u": {u},
-		"t": {tenantID},
-		"x": {strconv.FormatInt(time.Now().Add(archiveTokenTTL).Unix(), 10)},
-	}.Encode()
-	encoded := base64.RawURLEncoding.EncodeToString([]byte(payload))
-	return encoded + "." + base64.RawURLEncoding.EncodeToString(sign(payload))
+	return registry.EncodeOpaqueUpstreamURL(archiveURLPurpose, u, tenantID)
 }
 
 // DecodeUpstreamURL reverses EncodeUpstreamURL, rejecting a missing,
 // malformed, tampered, or expired token.
 func DecodeUpstreamURL(s string) (u, tenantID string, err error) {
-	encoded, sigPart, ok := strings.Cut(s, ".")
-	if !ok {
-		return "", "", errors.New("terraform: malformed archive token")
-	}
-
-	raw, err := base64.RawURLEncoding.DecodeString(encoded)
-	if err != nil {
-		return "", "", fmt.Errorf("terraform: decode archive token: %w", err)
-	}
-	gotSig, err := base64.RawURLEncoding.DecodeString(sigPart)
-	if err != nil {
-		return "", "", errors.New("terraform: malformed archive token signature")
-	}
-
-	payload := string(raw)
-	if !hmac.Equal(gotSig, sign(payload)) {
-		return "", "", errors.New("terraform: invalid archive token signature")
-	}
-
-	vals, err := url.ParseQuery(payload)
-	if err != nil {
-		return "", "", errors.New("terraform: malformed archive token payload")
-	}
-	expiresAt, err := strconv.ParseInt(vals.Get("x"), 10, 64)
-	if err != nil {
-		return "", "", errors.New("terraform: malformed archive token expiry")
-	}
-	if time.Now().Unix() > expiresAt {
-		return "", "", errors.New("terraform: expired archive token")
-	}
-	return vals.Get("u"), vals.Get("t"), nil
-}
-
-func sign(payload string) []byte {
-	mac := hmac.New(sha256.New, getSigningKey())
-	mac.Write([]byte(payload))
-	return mac.Sum(nil)
+	return registry.DecodeOpaqueUpstreamURL(archiveURLPurpose, s)
 }
 
 // Fetch implements registry.Adapter. art.Path is expected to be the plain

@@ -6,11 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -71,23 +68,11 @@ func TestDecodeUpstreamURL_RejectsClientCraftedURL(t *testing.T) {
 	}
 }
 
-// TestDecodeUpstreamURL_RejectsExpiredToken confirms archiveTokenTTL is
-// actually enforced, not just embedded — a genuinely-signed token past its
-// expiry must still be rejected. Built by hand (sign is unexported but
-// this file is in-package) since EncodeUpstreamURL always stamps "now".
-func TestDecodeUpstreamURL_RejectsExpiredToken(t *testing.T) {
-	payload := url.Values{
-		"u": {"https://releases.hashicorp.com/real.zip"},
-		"t": {"tenant1"},
-		"x": {strconv.FormatInt(time.Now().Add(-time.Minute).Unix(), 10)},
-	}.Encode()
-	encoded := base64.RawURLEncoding.EncodeToString([]byte(payload))
-	token := encoded + "." + base64.RawURLEncoding.EncodeToString(sign(payload))
-
-	if _, _, err := DecodeUpstreamURL(token); err == nil {
-		t.Fatal("expected an expired token to be rejected")
-	}
-}
+// Expiry enforcement (a genuinely-signed token past its expiry must
+// still be rejected) and cross-purpose rejection are now tested once,
+// generically, in internal/registry/opaque_url_test.go — this package's
+// own EncodeUpstreamURL/DecodeUpstreamURL are thin wrappers around that
+// shared mechanism, not a reimplementation of it.
 
 func TestAdapterFetch_DecodesPathAndFetches(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -21,6 +21,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/composerupstream"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/githubauth"
@@ -31,6 +32,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
+	"github.com/kurra-dev/kurra/internal/rpmupstream"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
@@ -160,6 +162,61 @@ type TerraformModulePublishExtension interface {
 	ServeArchive(c *gin.Context, principal auth.Principal, namespace, name, system, version string) (served bool)
 }
 
+// ComposerPublishExtension optionally serves a tenant's own published
+// Composer repository — see Deps.ComposerPublish's doc. Shaped
+// differently from every publish extension above: those all shadow-check
+// a tenant's own artifact against one fixed public mirror and fall
+// through when nothing's been published. Composer (like apt/rpm) has no
+// single fixed mirror at all — a tenant's composerupstream.Upstream row
+// carries its own Kind ("mirror" | "published") — so composerHandler
+// dispatches every request for a Kind=="published" row unconditionally
+// to ServePath instead, with no mirror left to fall through to for that
+// specific row. ServePath itself fans out across that one upstream's
+// packages.json/p2/.../files/... paths (repoRelativePath is exactly
+// composerHandler's own "rest" value) rather than exposing three
+// separate Serve* methods, since there's a single admin resource (one
+// upstream row) behind all three, not three independently-shadow-checked
+// ones. served reports whether repoRelativePath matched a recognized
+// shape at all — false means composerHandler writes a generic 404;
+// ServePath writes its own 404 directly for a recognized shape naming an
+// unknown package/version.
+type ComposerPublishExtension interface {
+	ServePath(c *gin.Context, principal auth.Principal, upstreamID, slug, repoRelativePath string) (served bool)
+}
+
+// RPMPublishExtension optionally serves a tenant's own published RPM
+// repository — see Deps.RPMPublish's doc. Same Group C shape and same
+// reasoning as ComposerPublishExtension: RPM/yum (like apt/composer) has
+// no single fixed mirror to shadow-check, so rpmHandler dispatches every
+// request for a Kind=="published" rpmupstream.Upstream row
+// unconditionally to ServePath, which fans out across that upstream's
+// repodata/{repomd.xml,primary.xml.gz,filelists.xml.gz,other.xml.gz} and
+// Packages/... paths itself. served has the identical meaning as
+// ComposerPublishExtension.ServePath's own doc.
+type RPMPublishExtension interface {
+	ServePath(c *gin.Context, principal auth.Principal, upstreamID, slug, repoRelativePath string) (served bool)
+}
+
+// RubyGemsPublishExtension optionally serves a tenant's own pushed gems
+// alongside the rubygems.org mirror — see Deps.RubyGemsPublish's doc.
+// ServeInfo/ServeGemFile are ordinary name-keyed shadow-checks (false =
+// fall through to the mirror) like CargoPublishExtension's. The compact
+// index's `versions` document is different: it's one global, gem-agnostic
+// file, so it can't be shadow-checked per name —
+// AppendPublishedVersionLines instead composes the tenant's gems into the
+// already-proxied mirror body (dropping mirror lines for gem names the
+// tenant published) and returns the merged document. HandlePush/
+// HandleYank/HandleUnyank are `gem push`/`gem yank`/`gem yank --undo`
+// (yank params arrive form-encoded, possibly in a DELETE body).
+type RubyGemsPublishExtension interface {
+	AppendPublishedVersionLines(ctx context.Context, principal auth.Principal, body []byte) ([]byte, error)
+	ServeInfo(c *gin.Context, principal auth.Principal, gemName string) (served bool)
+	ServeGemFile(c *gin.Context, principal auth.Principal, filename string) (served bool)
+	HandlePush(c *gin.Context)
+	HandleYank(c *gin.Context)
+	HandleUnyank(c *gin.Context)
+}
+
 // HelmRegistryExtension optionally backs tenant-hosted virtual Helm
 // registries — see Deps.HelmRegistries's doc. CountRegistries backs
 // HostnameQuotaOK's shared hostname-claim quota (an oci_upstreams mirror
@@ -264,6 +321,23 @@ type Deps struct {
 	// every other ecosystem's, is a base-tier capability. See
 	// internal/aptupstream and the apt ecosystem design.
 	AptUpstreams aptupstream.Store
+	// ComposerUpstreams is a tenant's configured Composer repository
+	// upstreams (Packagist itself, a private Packagist instance, a
+	// Satis-generated static repo, ...) — Composer's own multi-upstream
+	// store, path-slug addressed like AptUpstreams above, for the same
+	// "no forced-addressing constraint requiring a dedicated hostname"
+	// reason. Unconditionally wired, same base-tier posture as
+	// AptUpstreams. See internal/composerupstream and
+	// the Composer ecosystem design.
+	ComposerUpstreams composerupstream.Store
+	// RPMUpstreams is a tenant's configured yum/dnf repository upstreams
+	// (EPEL, Fedora, CentOS/RHEL, a vendor repo, ...) — RPM's own
+	// multi-upstream store, path-slug addressed like AptUpstreams above,
+	// for the same "no forced-addressing constraint requiring a
+	// dedicated hostname" reason. Unconditionally wired, same base-tier
+	// posture as AptUpstreams. See internal/rpmupstream and
+	// the RPM ecosystem design.
+	RPMUpstreams rpmupstream.Store
 	Credentials  credential.Store
 	Usage        usage.Store
 
@@ -417,6 +491,32 @@ type Deps struct {
 	// enterprise-only capability — see TerraformModulePublishExtension's
 	// doc and the architecture doc's "Extending kurra" section.
 	TerraformModulePublish TerraformModulePublishExtension
+
+	// ComposerPublish optionally serves a tenant's own published Composer
+	// upstreams (rows with Kind=="published" — see
+	// composerupstream.Upstream.Kind's doc). Nil (the default) means
+	// composerHandler treats every resolved upstream as a mirror
+	// regardless of its Kind, and the admin package-upload endpoint isn't
+	// registered at all — so a "published" row an OSS/unlicensed
+	// deployment somehow has 404s instead of ever being served. A real
+	// implementation is an enterprise-only capability — see
+	// ComposerPublishExtension's doc and the architecture doc's
+	// "Extending kurra" section.
+	ComposerPublish ComposerPublishExtension
+
+	// RubyGemsPublish optionally serves a tenant's own pushed gems. Nil
+	// (the default) means every /rubygems/ request is the rubygems.org
+	// mirror and push/yank routes aren't registered at all. A real
+	// implementation is an enterprise-only capability — see
+	// RubyGemsPublishExtension's doc.
+	RubyGemsPublish RubyGemsPublishExtension
+
+	// RPMPublish optionally serves a tenant's own published RPM
+	// upstreams (rows with Kind=="published") — same nil-default posture
+	// as ComposerPublish. A real implementation is an enterprise-only
+	// capability — see RPMPublishExtension's doc and
+	// the architecture doc's "Extending kurra" section.
+	RPMPublish RPMPublishExtension
 
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
@@ -710,6 +810,24 @@ func NewRouter(deps Deps) http.Handler {
 		nugetGroup.DELETE("/v3/push/:id/:version", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNuGetPublish), deps.NuGetPublish.HandleDelete)
 	}
 
+	// RubyGems — see rubygems.go's doc comments. Fixed public upstream
+	// (rubygems.org), same registration shape as npm/PyPI/NuGet above —
+	// unlike apt/composer/rpm, there's no per-tenant multi-upstream CRUD
+	// here.
+	rubygemsGroup := engine.Group("/rubygems")
+	rubygemsGroup.GET("/versions", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), rubygemsVersionsHandler(deps))
+	rubygemsGroup.GET("/info/:name", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), rubygemsInfoHandler(deps))
+	rubygemsGroup.GET("/gems/:filename", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), rubygemsGemFileHandler(deps))
+	// `gem push`/`gem yank` back a tenant's own gems — an enterprise-only
+	// capability (see RubyGemsPublishExtension), so only registered when
+	// deps.RubyGemsPublish is non-nil, gated by rubygems:publish like
+	// every other publish route.
+	if deps.RubyGemsPublish != nil {
+		rubygemsGroup.POST("/api/v1/gems", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionRubyGemsPublish), deps.RubyGemsPublish.HandlePush)
+		rubygemsGroup.DELETE("/api/v1/gems/yank", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionRubyGemsPublish), deps.RubyGemsPublish.HandleYank)
+		rubygemsGroup.PUT("/api/v1/gems/unyank", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionRubyGemsPublish), deps.RubyGemsPublish.HandleUnyank)
+	}
+
 	// Go modules — see gomod.go's doc comment.
 	engine.GET("/go/*module", withGoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), goModHandler(deps))
 
@@ -750,6 +868,20 @@ func NewRouter(deps Deps) http.Handler {
 	// is (see its doc). Pull-through only for now — no PUT/DELETE; see
 	// the apt ecosystem design's non-goals.
 	engine.GET("/apt/*path", withAptAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), aptHandler(deps))
+
+	// Composer — see composer.go's composerHandler doc. Same
+	// per-tenant-multi-upstream shape as apt immediately above (a
+	// Composer repository URL has no forced-addressing constraint
+	// either), dispatched the same way: one wildcard route, split
+	// internally by sub-path.
+	engine.GET("/composer/*path", withComposerAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), composerHandler(deps))
+
+	// RPM/yum — see rpm.go's rpmHandler doc. Same per-tenant-multi-upstream
+	// shape as apt/composer above (a yum/dnf repository baseurl has no
+	// forced-addressing constraint either), dispatched the same way: one
+	// wildcard route, split internally by sub-path. Pull-through only for
+	// now — no PUT/DELETE; see the RPM ecosystem design's non-goals.
+	engine.GET("/rpm/*path", withRPMAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), rpmHandler(deps))
 
 	// Docker/OCI + Helm are NOT here — see oci.go's NewHostRouter doc
 	// comment. Real OCI clients only ever address "<host>/v2/..." with no
@@ -959,6 +1091,26 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.POST("/apt-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsWrite), createAptUpstreamHandler(deps))
 	tenants.GET("/apt-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsRead), listAptUpstreamsHandler(deps))
 	tenants.DELETE("/apt-upstreams/:upstream_id", RequireAdminPermission(rbac.PermissionUpstreamsWrite), deleteAptUpstreamHandler(deps))
+
+	// Tenant-configured Composer upstreams — CRUD only, same shape as
+	// apt-upstreams immediately above (one concept, applied to a third
+	// ecosystem). Dispatch is path-slug-based on the existing
+	// /composer/*path route (composer.go's composerHandler), not a
+	// separate engine. Under its own "/composer-upstreams" prefix to
+	// avoid colliding with OCI's "/upstreams" resource.
+	tenants.POST("/composer-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsWrite), createComposerUpstreamHandler(deps))
+	tenants.GET("/composer-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsRead), listComposerUpstreamsHandler(deps))
+	tenants.DELETE("/composer-upstreams/:upstream_id", RequireAdminPermission(rbac.PermissionUpstreamsWrite), deleteComposerUpstreamHandler(deps))
+
+	// Tenant-configured RPM upstreams — CRUD only, same shape as
+	// apt-upstreams/composer-upstreams above (one concept, applied to a
+	// fourth ecosystem). Dispatch is path-slug-based on the existing
+	// /rpm/*path route (rpm.go's rpmHandler), not a separate engine.
+	// Under its own "/rpm-upstreams" prefix to avoid colliding with
+	// OCI's "/upstreams" resource.
+	tenants.POST("/rpm-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsWrite), createRPMUpstreamHandler(deps))
+	tenants.GET("/rpm-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsRead), listRPMUpstreamsHandler(deps))
+	tenants.DELETE("/rpm-upstreams/:upstream_id", RequireAdminPermission(rbac.PermissionUpstreamsWrite), deleteRPMUpstreamHandler(deps))
 
 	// Tenant-configured upstream credentials — outbound auth kurra
 	// attaches to a fetch instead of always going anonymous. See
