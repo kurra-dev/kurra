@@ -188,6 +188,14 @@ tester.run("verdict-glyph-scope", r("verdict-glyph-scope"), {
       code: `import { VerdictIcon } from "@/components/icon";`,
       filename: "/r/src/components/verdict-pill/verdict-pill.tsx",
     },
+    {
+      code: `import { VerdictIcon } from "@/components/icon";`,
+      filename: "/r/src/components/stat-tile/stat-tile.tsx",
+    },
+    {
+      code: `import { VerdictIcon } from "@/components/icon";`,
+      filename: "/r/src/components/count-badge/count-badge.tsx",
+    },
   ],
   invalid: [
     {
@@ -244,5 +252,64 @@ tester.run("no-vh", r("no-vh"), {
     { code: `const c = "min-h-screen";`, errors: 1 },
     { code: `const c = "max-h-[80lvh]";`, errors: 1 },
     { code: `const s = "height: calc(100vh - 40px)";`, errors: 1 },
+  ],
+});
+
+tester.run("no-container-fixed", r("no-container-fixed"), {
+  valid: [
+    `const c = "relative @container/x-card grid";`,
+    `const c = "fixed inset-0";`,
+    {
+      code: `const c = "fixed inset-0 @container/vp";`,
+      filename: "/r/src/components/overlay-stack/overlay-stack.tsx",
+    },
+  ],
+  invalid: [
+    {
+      code: `const a = "@container/x-bar"; const b = "fixed bottom-0";`,
+      errors: 1,
+    },
+    {
+      code: `const s = { containerType: "inline-size", position: "fixed" };`,
+      errors: 1,
+    },
+  ],
+});
+
+tester.run("no-literal-shortcut", r("no-literal-shortcut"), {
+  valid: [
+    { code: `const a = <Kbd shortcut="palette.open" />;` },
+    { code: `const a = <p>Press the plus button</p>;` },
+  ],
+  invalid: [
+    { code: `const a = <p>Press Ctrl+K to search</p>;`, errors: 1 },
+    { code: `const a = <b title="\u2318K" />;`, errors: 1 },
+    { code: `const a = <p>{"Cmd + Enter"}</p>;`, errors: 1 },
+  ],
+});
+
+tester.run("field-label", r("field-label"), {
+  valid: [
+    { code: `const a = <FieldLabel>Upstream URL</FieldLabel>;` },
+    { code: `const a = <FieldLabel>Display name</FieldLabel>;` },
+  ],
+  invalid: [
+    { code: `const a = <FieldLabel>Name:</FieldLabel>;`, errors: 1 },
+    {
+      code: `const a = <FieldLabel>Upstream Registry Address</FieldLabel>;`,
+      errors: 1,
+    },
+    {
+      code: "const a = <FieldLabel>" + "a".repeat(41) + "</FieldLabel>;",
+      errors: 1,
+    },
+  ],
+});
+
+tester.run("no-secret-textarea", r("no-secret-textarea"), {
+  valid: [{ code: `const a = <Textarea name="notes" />;` }],
+  invalid: [
+    { code: `const a = <Textarea name="api_key" />;`, errors: 1 },
+    { code: `const a = <TextareaControl id="Password" />;`, errors: 1 },
   ],
 });

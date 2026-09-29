@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from "react";
 
-// eslint-disable-next-line kurra/verdict-glyph-scope -- a verdict tile shows its verdict glyph (G-37); see HANDOFFS
 import { Icon, VerdictIcon, type IconVerdict } from "@/components/icon";
 import { Skeleton } from "@/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";

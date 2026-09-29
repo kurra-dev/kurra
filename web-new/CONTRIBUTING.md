@@ -279,12 +279,17 @@ images are the same and where the masks are; for a fail, where the differing pix
 - No em dashes in code or comments (`kurra/no-em-dash`).
 - Comments short (repo convention); the "why" of a design decision goes in the handoff notes, not in the source.
 
-Lint rules **not** implemented (listed so nobody assumes they run): `kurra/classname-allowlist` (runs on
-consumer code), `kurra/no-container-fixed` (needs component-level analysis), `kurra/no-literal-shortcut`,
-`stylelint declaration-strict-value` for `.css` files (stylelint is not installed), `kurra/verdict-glyph-scope`
-for `CacheStateIcon` and the full "transform on a layout element" analysis of `kurra/no-transform-layout`
-(only centering by translate and inline `transform` are caught). Do not rely on them; the contract's test
-rows still apply.
+Also enforced: `kurra/no-container-fixed` (file-level: no `fixed` where the file declares a container; the overlay root is
+exempt), `kurra/no-literal-shortcut` (a chord typed as literal keys in JSX), `kurra/field-label` (`FieldLabel` text: at most
+40 characters, no colon, sentence case), `kurra/no-secret-textarea` (TXA-06), and `kurra/verdict-glyph-scope` allows
+verdict-pill, stat-tile, count-badge, tree-view, timeline and command-palette.
+
+Lint rules **not** implemented (listed so nobody assumes they run): `kurra/classname-allowlist` (runs on consumer code, no
+allowlist is specified per component), `kurra/verdict-token-owner` (components legitimately use `--verdict-block` as the error
+colour, so the rule text "for verdicts" needs a definition of a verdict use first), `stylelint declaration-strict-value` for
+`.css` files (stylelint is not installed), `kurra/verdict-glyph-scope` for `CacheStateIcon` and the full "transform on a layout
+element" analysis of `kurra/no-transform-layout` (only centering by translate and inline `transform` are caught). Do not rely
+on them; the contract's test rows still apply.
 
 ## Definition of done
 

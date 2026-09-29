@@ -64,6 +64,10 @@ export default tseslint.config(
       "kurra/verdict-glyph-scope": "error",
       "kurra/sticky-allowlist": "error",
       "kurra/no-vh": "error",
+      "kurra/no-container-fixed": "error",
+      "kurra/no-literal-shortcut": "error",
+      "kurra/field-label": "error",
+      "kurra/no-secret-textarea": "error",
     },
   },
   {
@@ -74,6 +78,9 @@ export default tseslint.config(
       "kurra/no-jsx-literal": "off",
       "kurra/no-transform-layout": "off",
       "kurra/sticky-allowlist": "off",
+      "kurra/no-literal-shortcut": "off",
+      "kurra/field-label": "off",
+      "kurra/no-secret-textarea": "off",
     },
   },
   {

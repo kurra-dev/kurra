@@ -551,18 +551,170 @@ const rules = {
     "Verdict glyphs are reserved to verdict components (ICN-07, G-37).",
     {
       scope:
-        "VerdictIcon is reserved to verdict-pill, tree-view, timeline and command-palette; never reuse it as a generic mark (ICN-07).",
+        "VerdictIcon is reserved to verdict-pill, stat-tile, count-badge, tree-view, timeline and command-palette; never reuse it as a generic mark (ICN-07).",
     },
     (context) => ({
       ImportSpecifier(node) {
         if (node.imported.name !== "VerdictIcon") return;
         if (
-          /\/components\/(verdict-pill|tree-view|timeline|command-palette|icon)\//.test(
+          /\/components\/(verdict-pill|stat-tile|count-badge|tree-view|timeline|command-palette|icon)\//.test(
             fileOf(context),
           )
         )
           return;
         context.report({ node, messageId: "scope" });
+      },
+    }),
+  ),
+  "no-container-fixed": rule(
+    "A file that declares a container never positions anything fixed inside it (CC-61).",
+    {
+      fixed:
+        "`{{value}}` in a file that declares a container: container-type makes the container the containing block for fixed descendants. Render fixed and layered elements in the overlay root (CC-61).",
+    },
+    (context) => {
+      // The overlay root is the sanctioned owner of fixed layers (CC-61).
+      if (/\/components\/overlay-stack\//.test(fileOf(context))) return {};
+      const containers = [];
+      const fixed = [];
+      return {
+        ...onStrings((text, node) => {
+          for (const t of tokensOf(text)) {
+            if (/^@container(\/|$)/.test(t.utility)) containers.push(node);
+            if (t.utility === "fixed") fixed.push({ node, value: t.raw });
+          }
+          if (/container-type\s*:/.test(text)) containers.push(node);
+          const decl = /position\s*:\s*fixed\b/.exec(text);
+          if (decl) fixed.push({ node, value: decl[0] });
+        }),
+        Property(node) {
+          const key = node.key.name ?? node.key.value;
+          if (key === "containerType") containers.push(node);
+        },
+        "Program:exit"() {
+          if (containers.length === 0) return;
+          for (const f of fixed)
+            context.report({
+              node: f.node,
+              messageId: "fixed",
+              data: { value: f.value },
+            });
+        },
+      };
+    },
+  ),
+
+  "no-literal-shortcut": rule(
+    "A keyboard chord is never typed as literal keys; it comes from the shortcut registry (KBD-03).",
+    {
+      chord:
+        "`{{value}}` looks like a keyboard chord typed as literal keys. Pass a registry id to Kbd (KBD-03).",
+    },
+    (context) => {
+      const CHORD =
+        /(?:^|\s)(?:[\u2318\u2303\u2325\u21e7]\s*[A-Za-z0-9/?]|(?:Ctrl|Control|Cmd|Command|Meta|Alt|Option|Shift)\s*\+\s*\S)/;
+      const check = (text, node) => {
+        const hit = CHORD.exec(text);
+        if (hit)
+          context.report({
+            node,
+            messageId: "chord",
+            data: { value: text.trim() },
+          });
+      };
+      return {
+        JSXText(node) {
+          check(node.value, node);
+        },
+        JSXAttribute(node) {
+          if (
+            node.value?.type === "Literal" &&
+            typeof node.value.value === "string"
+          )
+            check(node.value.value, node);
+        },
+        JSXExpressionContainer(node) {
+          if (
+            node.expression.type === "Literal" &&
+            typeof node.expression.value === "string"
+          )
+            check(node.expression.value, node);
+        },
+      };
+    },
+  ),
+
+  "field-label": rule(
+    "A field label is a noun in sentence case, at most 40 characters, with no trailing colon (FLD-09).",
+    {
+      long: "Field label `{{value}}` is longer than 40 characters (FLD-09).",
+      colon:
+        "Field label `{{value}}` ends with a colon; the layout supplies the separation (FLD-09).",
+      title:
+        "Field label `{{value}}` is in title case; write sentence case (FLD-09).",
+    },
+    (context) => ({
+      JSXElement(node) {
+        const open = node.openingElement.name;
+        if (open.type !== "JSXIdentifier" || open.name !== "FieldLabel") return;
+        const parts = node.children.filter((c) => c.type === "JSXText");
+        if (
+          parts.length === 0 ||
+          node.children.some((c) => c.type !== "JSXText")
+        )
+          return;
+        const text = parts
+          .map((c) => c.value)
+          .join("")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (!text) return;
+        const data = { value: text };
+        if (text.length > 40) context.report({ node, messageId: "long", data });
+        if (/:$/.test(text)) context.report({ node, messageId: "colon", data });
+        const capped = text
+          .split(" ")
+          .slice(1)
+          .filter((w) => /^[A-Z][a-z]/.test(w));
+        if (capped.length >= 2)
+          context.report({ node, messageId: "title", data });
+      },
+    }),
+  ),
+
+  "no-secret-textarea": rule(
+    "A Textarea or TextareaControl must not hold a secret; use secret-input (TXA-06).",
+    {
+      secret:
+        "`{{name}}` looks like secret material: a Textarea must not hold a secret. Use secret-input (TXA-06).",
+    },
+    (context) => ({
+      JSXOpeningElement(node) {
+        const el = node.name.type === "JSXIdentifier" ? node.name.name : "";
+        if (el !== "Textarea" && el !== "TextareaControl") return;
+        for (const attr of node.attributes) {
+          if (
+            attr.type !== "JSXAttribute" ||
+            !["name", "id"].includes(attr.name.name)
+          )
+            continue;
+          const v =
+            attr.value?.type === "JSXExpressionContainer"
+              ? attr.value.expression
+              : attr.value;
+          if (
+            v?.type === "Literal" &&
+            typeof v.value === "string" &&
+            /(secret|token|password|passwd|api[-_]?key|credential)/i.test(
+              v.value,
+            )
+          )
+            context.report({
+              node: attr,
+              messageId: "secret",
+              data: { name: v.value },
+            });
+        }
       },
     }),
   ),
