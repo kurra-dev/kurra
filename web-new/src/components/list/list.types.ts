@@ -1,6 +1,10 @@
 import type { ComponentProps, ReactNode } from "react";
 
+import type { AccessibleName, Unavailable } from "@/lib/types";
+
 import type { ListMessages } from "./list.messages";
+
+export type { AccessibleName };
 
 export type ListVariant = "two-line" | "single-line";
 export type ListDensity = "comfortable" | "compact";
@@ -9,10 +13,6 @@ export type ListStatus =
   | { status?: "ready"; error?: never }
   | { status: "loading"; error?: never }
   | { status: "error"; error: { message: ReactNode; onRetry?: () => void } };
-
-export type AccessibleName =
-  | { "aria-label": string; "aria-labelledby"?: never }
-  | { "aria-labelledby": string; "aria-label"?: never };
 
 type ListSelectionProps =
   | {
@@ -70,7 +70,7 @@ export type ListItemProps = Omit<ComponentProps<"li">, "onSelect" | "id"> & {
   meta?: ReactNode;
   /** One node only (LST-03); extra actions go in an overflow menu the consumer places. */
   action?: Exclude<ReactNode, Iterable<ReactNode>>;
-  unavailable?: { reason: ReactNode };
+  unavailable?: Unavailable;
   onSelect?: (event: Event) => void;
 };
 

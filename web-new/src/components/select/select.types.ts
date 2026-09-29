@@ -3,11 +3,10 @@ import type { ComponentProps, ReactNode } from "react";
 import type { SelectMessages } from "./select.messages";
 
 export type { SelectMessages };
-export type SelectUnavailable = { reason: ReactNode };
+import type { AccessibleName, Unavailable } from "@/lib/types";
 
-export type AccessibleName =
-  | { "aria-label": string; "aria-labelledby"?: never }
-  | { "aria-labelledby": string; "aria-label"?: never };
+export type { AccessibleName };
+export type SelectUnavailable = Unavailable;
 
 export type SelectProps = {
   value?: string | null;

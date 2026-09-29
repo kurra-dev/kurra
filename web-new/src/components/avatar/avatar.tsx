@@ -5,6 +5,7 @@ import { Icon } from "@/components/icon";
 import { Skeleton } from "@/components/skeleton";
 import { UnavailableTooltip } from "@/components/tooltip";
 import { useDelayedFlag } from "@/hooks";
+import type { AccessibleName } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { initialsOf } from "./avatar.initials";
@@ -20,10 +21,6 @@ import {
   stackItem,
   type AvatarSize,
 } from "./avatar.variants";
-
-type AccessibleName =
-  | { "aria-label": string; "aria-labelledby"?: never }
-  | { "aria-labelledby": string; "aria-label"?: never };
 
 type AvatarNaming =
   | { paired: true; "aria-label"?: never; "aria-labelledby"?: never }

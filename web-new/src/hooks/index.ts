@@ -28,3 +28,5 @@ export type { Announce, AnnounceOptions, Politeness } from "./use-announce";
 export { truncateMiddle, truncateDigest, ELLIPSIS } from "./truncate";
 export type { TruncateMiddleOptions, TruncateDigestOptions } from "./truncate";
 export { formatUtcTimestamp, EMPTY_VALUE } from "./format";
+export { useUnavailable } from "./use-unavailable";
+export type { UnavailableState } from "./use-unavailable";

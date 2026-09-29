@@ -14,13 +14,14 @@ import {
   TooltipTrigger,
   UnavailableTooltip,
 } from "@/components/tooltip";
-import { useMergedRef, warnOnce } from "@/hooks";
+import { useMergedRef, useUnavailable, warnOnce } from "@/hooks";
+import type { Unavailable } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { linkMessages, type LinkMessages } from "./link.messages";
 import { linkTruncate, linkVariants, type LinkVariants } from "./link.variants";
 
-export type Unavailable = { reason: ReactNode };
+export type { Unavailable };
 
 type LinkCommonProps = Omit<
   ComponentProps<"a">,
@@ -62,7 +63,7 @@ export function Link({
 }: LinkProps) {
   const own = useRef<HTMLAnchorElement | null>(null);
   const mergedRef = useMergedRef<HTMLAnchorElement>(own, ref);
-  const blocked = unavailable !== undefined;
+  const { blocked, attrs, block } = useUnavailable(unavailable);
   const opensNew = external === true || target === "_blank";
   const text = messages?.opensInNewTab ?? linkMessages.opensInNewTab;
 
@@ -111,11 +112,6 @@ export function Link({
     }
   });
 
-  const block = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (blocked) event.preventDefault();
-    return blocked;
-  };
-
   const props = {
     ...rest,
     ref: mergedRef,
@@ -132,13 +128,7 @@ export function Link({
     ...(opensNew && !asChild
       ? { target: "_blank", rel: "noopener noreferrer" }
       : { target, rel }),
-    ...(blocked
-      ? {
-          "aria-disabled": true as const,
-          "data-disabled": "",
-          "data-unavailable": "",
-        }
-      : {}),
+    ...attrs,
     onClick: (event: MouseEvent<HTMLAnchorElement>) => {
       if (!block(event)) onClick?.(event);
     },
@@ -170,7 +160,7 @@ export function Link({
     </a>
   );
 
-  if (blocked) {
+  if (blocked && unavailable) {
     return (
       <UnavailableTooltip reason={unavailable.reason as string}>
         {anchor}

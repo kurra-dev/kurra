@@ -1,10 +1,9 @@
 import type { ComponentProps, ReactNode } from "react";
 
 import type { Verdict } from "@/components/verdict-pill";
+import type { AccessibleName, Unavailable } from "@/lib/types";
 
-export type AccessibleName =
-  | { "aria-label": string; "aria-labelledby"?: never }
-  | { "aria-labelledby": string; "aria-label"?: never };
+export type { AccessibleName };
 
 export type TreeUnit = { one: string; other: string };
 
@@ -20,7 +19,7 @@ export type TreeNode = {
   children?: readonly TreeNode[];
   hasChildren?: boolean;
   childCount?: number;
-  unavailable?: { reason: ReactNode };
+  unavailable?: Unavailable;
 } & (
   | { childrenStatus?: "ready" | "loading"; childrenError?: never }
   | {

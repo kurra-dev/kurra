@@ -1,5 +1,7 @@
 import type { ComponentProps, ReactElement, ReactNode, RefObject } from "react";
 
+import type { AccessibleName } from "@/lib/types";
+
 import type { ScopeAttributes } from "../overlay-stack";
 
 export type AnchoredOwner =
@@ -36,10 +38,6 @@ export type AnchoredCloseBehavior = {
   ancestorScroll: "reposition" | "close" | "locked";
   windowResize: "reposition" | "close" | "close-if-crossing-480";
 };
-
-type AccessibleName =
-  | { "aria-label": string; "aria-labelledby"?: never }
-  | { "aria-labelledby": string; "aria-label"?: never };
 
 export type AnchoredContentRole =
   | ({ role: "dialog" | "listbox" | "menu" | "navigation" } & AccessibleName)

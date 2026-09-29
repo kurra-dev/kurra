@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import type { Unavailable } from "@/lib/types";
+
 /** Result of a validation run. Text is rendered by `field` or `inline-validation`, never by the control. */
 export type ValidationOutcome =
   | { tone: "error"; message: ReactNode }
@@ -19,7 +21,7 @@ export type FieldControlProps<TValue> = {
   readOnly?: boolean;
   invalid?: boolean;
   loading?: boolean;
-  unavailable?: { reason: ReactNode };
+  unavailable?: Unavailable;
   validate?: Validator<TValue>;
   onValidityChange?: (outcome: ValidationOutcome | null) => void;
   "aria-describedby"?: string;

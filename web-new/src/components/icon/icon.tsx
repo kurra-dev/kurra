@@ -1,5 +1,6 @@
 import type { ComponentProps, CSSProperties } from "react";
 
+import type { AccessibleName } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { CACHE_STATE_SHAPES, type CacheState } from "./cache-state";
@@ -15,9 +16,6 @@ import {
 export const ICON_SIZES = [12, 16, 18, 20, 48] as const;
 export type IconSize = (typeof ICON_SIZES)[number];
 
-type AccessibleName =
-  | { "aria-label": string; "aria-labelledby"?: never }
-  | { "aria-labelledby": string; "aria-label"?: never };
 type IconNaming =
   AccessibleName | { "aria-label"?: undefined; "aria-labelledby"?: undefined };
 

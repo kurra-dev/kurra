@@ -6,12 +6,12 @@ import {
   useState,
   type ComponentProps,
   type CSSProperties,
-  type ReactNode,
   type Ref,
 } from "react";
 
 import { UnavailableTooltip } from "@/components/tooltip";
 import { useControllableState, useMergedRef, warnOnce } from "@/hooks";
+import type { AccessibleName, Unavailable } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import "./slider.css";
@@ -30,9 +30,7 @@ import {
   type SliderVariants,
 } from "./slider.variants";
 
-export type AccessibleName =
-  | { "aria-label": string; "aria-labelledby"?: never }
-  | { "aria-labelledby": string; "aria-label"?: never };
+export type { AccessibleName };
 
 export type SliderProps = Omit<
   ComponentProps<"span">,
@@ -49,7 +47,7 @@ export type SliderProps = Omit<
     onValueCommit?: (value: number) => void;
     formatValue: (value: number) => string;
     formatAriaValueText?: (value: number) => string;
-    unavailable?: { reason: ReactNode };
+    unavailable?: Unavailable;
     disabled?: boolean;
     name?: string;
     form?: string;

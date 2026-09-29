@@ -15,7 +15,13 @@ import {
 
 import { Icon } from "@/components/icon";
 import { UnavailableTooltip } from "@/components/tooltip";
-import { useControllableState, useMergedRef, warnOnce } from "@/hooks";
+import {
+  useControllableState,
+  useMergedRef,
+  useUnavailable,
+  warnOnce,
+} from "@/hooks";
+import type { Unavailable } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import type { CheckedState } from "./checkbox.state";
@@ -28,7 +34,7 @@ import {
   rowClasses,
 } from "./checkbox.variants";
 
-export type CheckboxUnavailable = { reason: ReactNode };
+export type CheckboxUnavailable = Unavailable;
 export type CheckboxSelectionTarget = { row: string } | "page";
 
 type CheckboxCommonProps = Omit<
@@ -148,6 +154,7 @@ export function Checkbox(props: CheckboxProps) {
   const unavailableNow = unavailable ?? group?.unavailable;
   const isInvalid = invalid === true || group?.invalid === true;
   const isRequired = required === true || group?.required === true;
+  const { attrs } = useUnavailable(unavailableNow, isDisabled);
   const inert = unavailableNow !== undefined || readOnly;
   const status =
     isDisabled || unavailableNow ? "disabled" : readOnly ? "readonly" : "idle";
@@ -236,12 +243,10 @@ export function Checkbox(props: CheckboxProps) {
       ref={mergedRef}
       data-slot="checkbox"
       data-variant={variant}
-      data-unavailable={unavailableNow ? "" : undefined}
-      data-disabled={isDisabled || unavailableNow ? "" : undefined}
+      {...attrs}
       data-invalid={isInvalid ? "" : undefined}
       data-readonly={readOnly ? "" : undefined}
       data-required={isRequired ? "" : undefined}
-      aria-disabled={unavailableNow ? true : undefined}
       aria-readonly={readOnly ? true : undefined}
       aria-invalid={isInvalid ? true : undefined}
       aria-required={isRequired ? true : undefined}

@@ -1,11 +1,10 @@
 import type { ComponentProps, ReactNode } from "react";
 
-// Local stand-in until the shared a11y module lands (CC-40).
-export type AccessibleName =
-  | { "aria-label": string; "aria-labelledby"?: never }
-  | { "aria-labelledby": string; "aria-label"?: never };
+import type { AccessibleName, Unavailable } from "@/lib/types";
 
-export type RadioUnavailable = { reason: ReactNode };
+export type { AccessibleName };
+
+export type RadioUnavailable = Unavailable;
 export type RadioMessages = Record<never, never>;
 
 export type RadioGroupProps = Omit<
