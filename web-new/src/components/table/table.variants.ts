@@ -21,7 +21,7 @@ export const headRowClasses =
 export const headClasses = "text-small";
 
 export const sortButtonClasses = [
-  "group/sort inline-flex min-h-target items-center gap-1 rounded-sm px-0.5",
+  "group/sort inline-flex min-h-target items-center gap-1 rounded-sm [padding-inline:2px]",
   "text-inherit hover:text-fg-default focus-ring cursor-pointer",
   "pointer-coarse:min-h-target-touch",
 ].join(" ");
