@@ -141,6 +141,46 @@ function LoadingDemo() {
   );
 }
 
+// Behavior demos with no specimen cell: a consumer that owns the status, and a drawer-style scroller.
+function Live() {
+  const [status, setStatus] = useState<"ready" | "loading" | "error">("ready");
+  return (
+    <div className="grid w-full gap-2">
+      <h2 id="results" tabIndex={-1} className="text-body-strong">
+        Results
+      </h2>
+      <Panel>
+        <Pagination
+          {...base}
+          status={status}
+          error={status === "error" ? <Alert /> : undefined}
+          onCursorChange={() => setStatus("loading")}
+        />
+      </Panel>
+      <div className="flex gap-2">
+        <Button data-probe="settle" onClick={() => setStatus("ready")}>
+          Settle
+        </Button>
+        <Button data-probe="fail" onClick={() => setStatus("error")}>
+          Fail
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function StickyDemo() {
+  return (
+    <div
+      data-probe="scroller"
+      className="h-[240px] w-full overflow-auto rounded-panel border border-border-default bg-bg-surface"
+    >
+      <div className="h-[600px] px-3 text-body">Rows</div>
+      <Pagination {...base} sticky />
+    </div>
+  );
+}
+
 const cell = (props: Partial<PaginationProps>, error?: ReactNode) => (
   <Panel>
     {error}
@@ -214,5 +254,17 @@ export const states = defineStates([
         <Pagination {...base} status="error" error={<Alert />} />
       </Panel>
     ),
+  },
+  {
+    id: "live",
+    label: "live",
+    visual: false,
+    render: () => <Live />,
+  },
+  {
+    id: "sticky",
+    label: "sticky",
+    visual: false,
+    render: () => <StickyDemo />,
   },
 ]);

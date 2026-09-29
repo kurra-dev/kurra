@@ -240,14 +240,18 @@ export function Pagination({
       ref={merged}
       data-slot="pagination"
       data-loading={loading ? "" : undefined}
-      className={cn(paginationRootClass, className)}
+      className={cn(
+        paginationRootClass,
+        sticky && paginationStickyClass,
+        className,
+      )}
     >
       {status === "error" ? error : null}
       <nav
         data-slot="pagination-nav"
         aria-label={ariaLabel ?? m.navLabel}
         aria-busy={loading ? true : undefined}
-        className={cn(paginationNavClass, sticky && paginationStickyClass)}
+        className={paginationNavClass}
       >
         <span className={paginationSizeClass}>
           <span aria-hidden="true">{m.pageSizeCaption}</span>

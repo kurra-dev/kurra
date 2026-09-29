@@ -534,9 +534,13 @@ describe("Pagination", () => {
 
   it("PGN-09 [unit]: sticky adds the bottom-sticky footer class only when asked", () => {
     const a = setup({ sticky: true });
-    expect(nav().className).toContain("sticky");
+    expect(
+      a.container.querySelector('[data-slot="pagination"]')!.className,
+    ).toContain("sticky");
     a.unmount();
-    setup({});
-    expect(nav().className).not.toContain("sticky");
+    const b = setup({});
+    expect(
+      b.container.querySelector('[data-slot="pagination"]')!.className,
+    ).not.toContain("sticky");
   });
 });
