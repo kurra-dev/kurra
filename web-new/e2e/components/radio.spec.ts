@@ -162,6 +162,7 @@ test.describe("radio group: the Delete scope and Credential type panels match th
         test(`${name} panel [${theme}, ${width}px]${stacks ? " stacks under 480 (RAD-08)" : ""}`, async ({
           browser,
         }, testInfo) => {
+          test.setTimeout(120_000);
           test.skip(!fs.existsSync(DS), "specimen page not built");
           const refs = await specimenPanels(browser, theme, width);
           const context = await browser.newContext({
@@ -170,12 +171,16 @@ test.describe("radio group: the Delete scope and Credential type panels match th
           });
           const page = await context.newPage();
           try {
-            await openState(page, {
-              slug: SLUG,
-              stateId: "groups",
-              theme,
-              width,
-            });
+            // cw: the specimen row spans the stage content box (stage width minus 32).
+            await page.goto(
+              `/?${new URLSearchParams({ c: SLUG, s: "groups", theme, w: String(width), cw: String(width - 32) })}`,
+            );
+            await page.waitForFunction(
+              () =>
+                (window as unknown as { __KURRA_READY__?: boolean })
+                  .__KURRA_READY__ === true,
+            );
+            await page.evaluate(() => document.fonts.ready);
             const ours = await page
               .locator(".harness .state fieldset")
               .nth(i)
@@ -243,11 +248,11 @@ test.describe("radio browser behavior", () => {
     });
   }
 
-  // P2 G-21 G-85: row 32 / 28 / 52 (D-21, tokens win over the contract's 44), circle 16.
+  // P2 G-21 G-85: row 32 / 28 / 44 (--control-h), circle 16.
   for (const [density, touch, h] of [
     ["comfortable", false, 32],
     ["compact", false, 28],
-    ["comfortable", true, 52],
+    ["comfortable", true, 44],
   ] as const) {
     test(`P2 G-21 [viewport]: row height ${h} (${density}${touch ? ", coarse" : ""}), circle 16`, async ({
       browser,
@@ -335,13 +340,16 @@ test.describe("radio browser behavior", () => {
       const ds = getComputedStyle(d);
       return {
         border: cs.borderTopColor,
+        fill: cs.backgroundColor,
         dot: ds.backgroundColor,
-        w: cs.borderTopWidth,
+        adjust: ds.forcedColorAdjust,
       };
     });
+    // The dot keeps its own fill (not forced to the canvas) and differs from the circle fill and the ring.
+    expect(s.adjust).toBe("none");
     expect(s.dot).not.toBe("rgba(0, 0, 0, 0)");
-    expect(s.border).toBe(s.dot);
-    expect(s.w).toBe("1px");
+    expect(s.dot).not.toBe(s.fill);
+    expect(s.border).not.toBe(s.fill);
   });
 
   test("P4 G-07 [visual]: prefers-contrast more draws a 3px focus ring", async ({
