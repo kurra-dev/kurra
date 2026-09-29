@@ -59,6 +59,27 @@ test.describe("description-list browser behavior", () => {
     });
   }
 
+  for (const [content, inline] of [
+    [480, true],
+    [479, false],
+  ] as const) {
+    test(`P1 DSC-05 [viewport]: compact at ${content}px is ${inline ? "inline" : "stacked"}`, async ({
+      page,
+    }) => {
+      await openState(page, {
+        slug: SLUG,
+        stateId: "compact-copy-hover-focus",
+        width: 1280,
+        density: "compact",
+      });
+      await pinWidth(page, content);
+      const dt = await box(page, `${ITEM} dt`, 0);
+      const dd = await box(page, `${ITEM} dd`, 0);
+      if (inline) expect(Math.abs(dd.y - dt.y)).toBeLessThan(6);
+      else expect(dd.y).toBeGreaterThan(dt.y + dt.height - 1);
+    });
+  }
+
   test("P1 DSC-05 [viewport]: the term column clamps a consumer width to 128 and 192", async ({
     page,
   }) => {

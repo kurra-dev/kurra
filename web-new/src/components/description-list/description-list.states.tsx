@@ -121,8 +121,10 @@ export const states = defineStates([
   {
     id: "compact-copy-hover-focus",
     label: "compact, copy hover and focus",
-    mask: MASK,
-    widths: WIDTHS,
+    // Specimen defect (`.x-data1-dl[data-density="compact"] .x-data1-dr` outranks the 479px stacking rule, so
+    // compact never stacks). The real component stacks (DSC-05), so heights differ and knownSpecDefect cannot
+    // cover a size mismatch: kept as a non-visual state until the harness can (see the handoff notes).
+    visual: false,
     interaction: "hover",
     render: () => <CompactTokens />,
   },
