@@ -62,7 +62,10 @@ export type RadioContext = {
 };
 export const RadioCtx = createContext<RadioContext | null>(null);
 
-export type GroupContext = { labelId: string; setHasLabel: (has: boolean) => void };
+export type GroupContext = {
+  labelId: string;
+  setHasLabel: (has: boolean) => void;
+};
 export const GroupCtx = createContext<GroupContext | null>(null);
 
 /** Sheet branch: a returning pop puts focus back on the submenu trigger that pushed. */

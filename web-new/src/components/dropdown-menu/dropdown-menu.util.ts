@@ -1,4 +1,9 @@
-import { Children, isValidElement, useLayoutEffect, type ReactNode } from "react";
+import {
+  Children,
+  isValidElement,
+  useLayoutEffect,
+  type ReactNode,
+} from "react";
 
 import { useMenu } from "./dropdown-menu-context";
 
@@ -32,7 +37,8 @@ export const ITEM_SELECTOR =
 /** Items that can take focus: an unavailable item stays in, a natively disabled one is out (CC-27). */
 export function focusableItems(root: ParentNode): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(ITEM_SELECTOR)).filter(
-    (el) => !el.hasAttribute("data-disabled") || el.hasAttribute("data-unavailable"),
+    (el) =>
+      !el.hasAttribute("data-disabled") || el.hasAttribute("data-unavailable"),
   );
 }
 

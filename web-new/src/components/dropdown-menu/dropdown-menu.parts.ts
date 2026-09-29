@@ -97,7 +97,9 @@ export function analyzeMenu(children: ReactNode): MenuAnalysis {
     (acc, n, i) => (ITEM_KINDS.includes(n.kind) ? i : acc),
     -1,
   );
-  const groups = body.filter((n) => n.kind === "group" || n.kind === "radio-group");
+  const groups = body.filter(
+    (n) => n.kind === "group" || n.kind === "radio-group",
+  );
   const mixed = groups.filter((g) => {
     const its = g.children.filter((c) => ITEM_KINDS.includes(c.kind));
     const withIcon = its.filter((c) => c.props.icon != null).length;

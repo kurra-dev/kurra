@@ -48,7 +48,11 @@ import {
   type OpenIntent,
 } from "./dropdown-menu-context";
 import { dropdownMenuMessages } from "./dropdown-menu.messages";
-import { analyzeMenu, markPart, type MenuAnalysis } from "./dropdown-menu.parts";
+import {
+  analyzeMenu,
+  markPart,
+  type MenuAnalysis,
+} from "./dropdown-menu.parts";
 import type {
   DropdownMenuContentProps,
   DropdownMenuProps,
@@ -79,7 +83,10 @@ function useMenuWarnings(a: MenuAnalysis) {
       );
     }
     if (a.groups > 3) {
-      warnOnce("dropdown-menu:groups", "A menu holds at most 3 groups (MNU-09).");
+      warnOnce(
+        "dropdown-menu:groups",
+        "A menu holds at most 3 groups (MNU-09).",
+      );
     }
     if (a.mixedIconGroups > 0) {
       warnOnce(
@@ -258,7 +265,14 @@ function SheetShell({
       closeReasonRef: api.closeReasonRef,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- base is rebuilt each render, its members are the dependencies
-    [base.open, base.messages, base.query, base.matchCount, close, api.closeReasonRef],
+    [
+      base.open,
+      base.messages,
+      base.query,
+      base.matchCount,
+      close,
+      api.closeReasonRef,
+    ],
   );
   return (
     <MenuCtx value={value}>
@@ -297,7 +311,12 @@ export function DropdownMenuTrigger({
       }
     },
   };
-  const shared = { "data-slot": "dropdown-menu-trigger", ref: merged, ...props, ...handlers };
+  const shared = {
+    "data-slot": "dropdown-menu-trigger",
+    ref: merged,
+    ...props,
+    ...handlers,
+  };
   if (ctx.sheet) {
     const sheetProps = { ...shared, asChild, children } as ComponentProps<
       typeof AnchoredOverlayTrigger
@@ -403,7 +422,8 @@ function PopperContent({
 }: DropdownMenuContentProps) {
   const ctx = useMenu("DropdownMenuContent");
   const overlay = ctx.overlay;
-  if (!overlay) throw new Error("DropdownMenuContent: popper branch without a layer");
+  if (!overlay)
+    throw new Error("DropdownMenuContent: popper branch without a layer");
   const { triggerRef, closeReasonRef, setOpen } = ctx;
   const surface = useAnchoredSurface({
     owner: "menu",
@@ -418,7 +438,10 @@ function PopperContent({
       setOpen(false);
       // MNU-03: Tab closes and focus returns to the trigger (the hook would move on to the next tabbable).
       if (reason === "tab") {
-        setTimeout(() => (triggerRef.current as HTMLElement | null)?.focus(), 0);
+        setTimeout(
+          () => (triggerRef.current as HTMLElement | null)?.focus(),
+          0,
+        );
       }
     },
   });
@@ -483,6 +506,7 @@ function PopperContent({
         {...surface.scope}
         {...scope}
         data-variant={surface["data-variant"]}
+        {...(rest["aria-label"] ? { "aria-labelledby": undefined } : {})}
         ref={merged}
         loop
         side={side ?? surface.side}
@@ -535,10 +559,9 @@ function PopperContent({
           if (isOwnTrigger(event)) event.preventDefault();
           else keepOpenOnTransient(event);
         }}
-        onKeyDown={(event) => {
-          onKeyDown?.(event);
-          if (event.defaultPrevented) return;
-          // ArrowUp from the first item goes back to the search field.
+        onKeyDown={onKeyDown}
+        onKeyDownCapture={(event) => {
+          // ArrowUp from the first item goes back to the search field (before the item wraps to the last).
           if (event.key !== "ArrowUp") return;
           const content = own.current;
           const search = content?.querySelector<HTMLElement>(
@@ -547,6 +570,7 @@ function PopperContent({
           const first = content ? focusableItems(content)[0] : undefined;
           if (search && first && document.activeElement === first) {
             event.preventDefault();
+            event.stopPropagation();
             search.focus();
           }
         }}
@@ -591,7 +615,11 @@ function SheetContent({
   void _onCloseAutoFocus;
   const ctx = useMenu("DropdownMenuContent");
   const trigger = ctx.triggerRef.current;
-  const { "aria-label": ariaLabel, "aria-labelledby": _labelledBy, ...others } = rest;
+  const {
+    "aria-label": ariaLabel,
+    "aria-labelledby": _labelledBy,
+    ...others
+  } = rest;
   void _labelledBy;
   const label =
     ariaLabel ??
@@ -631,9 +659,7 @@ function SheetContent({
     >
       <AnchoredOverlayTitle className="sr-only">{label}</AnchoredOverlayTitle>
       <AnchoredOverlayBody>
-        <AnchoredOverlayLevels
-          messages={{ back: ctx.messages.drillBackLabel }}
-        >
+        <AnchoredOverlayLevels messages={{ back: ctx.messages.drillBackLabel }}>
           <SheetList label={label}>
             {children}
             <NoResults />

@@ -211,7 +211,8 @@ export function TruncateScene() {
       </DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuItem>
-          Approve every quarantined version published by the platform team this week
+          Approve every quarantined version published by the platform team this
+          week
         </DropdownMenuItem>
         <DropdownMenuItem>Copy digest</DropdownMenuItem>
       </DropdownMenuContent>

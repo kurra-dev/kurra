@@ -97,10 +97,7 @@ export function DropdownMenuSub({
       {menu.sheet ? (
         children
       ) : (
-        <Menu.Sub
-          open={isOpen}
-          onOpenChange={gate}
-        >
+        <Menu.Sub open={isOpen} onOpenChange={gate}>
           {children}
         </Menu.Sub>
       )}
@@ -130,7 +127,11 @@ markPart(DropdownMenuSubTrigger, "sub-trigger");
 
 type Inner = DropdownMenuSubTriggerProps & { text: string };
 
-function Body({ icon, unavailable, children }: Pick<Inner, "icon" | "unavailable" | "children">) {
+function Body({
+  icon,
+  unavailable,
+  children,
+}: Pick<Inner, "icon" | "unavailable" | "children">) {
   return (
     <>
       {icon ? <span className={slotClass}>{icon}</span> : null}
@@ -179,7 +180,13 @@ function PopperSubTrigger({
   };
   return (
     <ItemStateCtx
-      value={{ hostState: unavailable ? "unavailable" : disabled ? "disabled" : "available" }}
+      value={{
+        hostState: unavailable
+          ? "unavailable"
+          : disabled
+            ? "disabled"
+            : "available",
+      }}
     >
       <Menu.SubTrigger
         {...rest}
@@ -187,7 +194,11 @@ function PopperSubTrigger({
         data-slot="dropdown-menu-sub-trigger"
         data-variant="default"
         {...(unavailable
-          ? { "aria-disabled": true, "data-disabled": "", "data-unavailable": "" }
+          ? {
+              "aria-disabled": true,
+              "data-disabled": "",
+              "data-unavailable": "",
+            }
           : {})}
         textValue={text}
         disabled={disabled}
@@ -260,7 +271,7 @@ function SheetSubTrigger({
       aria-haspopup="menu"
       data-slot="dropdown-menu-sub-trigger"
       data-variant="default"
-      data-menu-id={sub.id}
+      data-menu-id={text}
       data-highlighted={focused ? "" : undefined}
       {...(unavailable
         ? { "aria-disabled": true, "data-disabled": "", "data-unavailable": "" }
@@ -271,7 +282,7 @@ function SheetSubTrigger({
       onClick={(event) => {
         onClick?.(event);
         if (event.defaultPrevented || disabled || unavailable) return;
-        if (sheet) sheet.returnFocusRef.current = sub.id;
+        if (sheet) sheet.returnFocusRef.current = text;
         levels.push({
           key: sub.id,
           title: text,

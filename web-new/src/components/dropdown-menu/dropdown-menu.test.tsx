@@ -83,7 +83,10 @@ afterEach(async () => {
 const bindings: Record<string, KbdBinding> = {
   "menu.copy": { form: "key", key: { char: "c" } },
 };
-const registry = { resolve: (id: string) => bindings[id] ?? null, subscribe: () => () => {} };
+const registry = {
+  resolve: (id: string) => bindings[id] ?? null,
+  subscribe: () => () => {},
+};
 
 const rowName = "lodash-es 4.17.22";
 const rowLabel = `Actions for ${rowName}`;
@@ -99,20 +102,16 @@ type RowProps = {
   extra?: ReactNode;
 };
 
-function RowMenu({
-  onApprove,
-  onDelete,
-  onRevoke,
-  extra,
-  ...root
-}: RowProps) {
+function RowMenu({ onApprove, onDelete, onRevoke, extra, ...root }: RowProps) {
   return (
     <KbdProvider registry={registry} platform="other">
       <button type="button">Before</button>
       <DropdownMenu {...root}>
         <DropdownMenuRowActionsTrigger rowName={rowName} />
         <DropdownMenuContent align="end" aria-label="Row actions">
-          <DropdownMenuItem onSelect={onApprove}>Approve version</DropdownMenuItem>
+          <DropdownMenuItem onSelect={onApprove}>
+            Approve version
+          </DropdownMenuItem>
           <DropdownMenuItem>Block version</DropdownMenuItem>
           <DropdownMenuItem>
             Copy digest
@@ -146,7 +145,10 @@ async function waitOpen() {
   await waitFor(() => expect(content()).not.toBeNull());
   await waitFor(() => expect(content()?.style.visibility).toBe(""));
 }
-async function openWith(user: ReturnType<typeof userEvent.setup>, key?: string) {
+async function openWith(
+  user: ReturnType<typeof userEvent.setup>,
+  key?: string,
+) {
   if (key === undefined) await user.click(rowTrigger());
   else {
     rowTrigger().focus();
@@ -155,7 +157,8 @@ async function openWith(user: ReturnType<typeof userEvent.setup>, key?: string) 
   await waitOpen();
 }
 const closed = () => waitFor(() => expect(content()).toBeNull());
-const tick = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+const tick = () =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
 
 // ---- V1, V2: ref, className, style -------------------------------------------
 
@@ -277,9 +280,12 @@ describe("open state", () => {
 // ---- V4: dev warnings ---------------------------------------------------------
 
 describe("dev warnings", () => {
-  const names = (n: number) => Array.from({ length: n }, (_, i) => `Item ${i + 1}`);
+  const names = (n: number) =>
+    Array.from({ length: n }, (_, i) => `Item ${i + 1}`);
   const warned = (fragment: string) =>
-    warns.mock.calls.some((call: unknown[]) => String(call[0]).includes(fragment));
+    warns.mock.calls.some((call: unknown[]) =>
+      String(call[0]).includes(fragment),
+    );
 
   it("V4 MNU-02 [unit]: more than 12 items without a search field warns; with one it does not", () => {
     renderWithProviders(
@@ -434,7 +440,9 @@ describe("open and close", () => {
 
   it("V5 MNU-03 [keyboard]: a press on the open trigger closes it once", async () => {
     const onOpenChange = vi.fn();
-    const { user } = renderWithProviders(<RowMenu onOpenChange={onOpenChange} />);
+    const { user } = renderWithProviders(
+      <RowMenu onOpenChange={onOpenChange} />,
+    );
     await openWith(user);
     await user.click(rowTrigger());
     await closed();
@@ -606,8 +614,12 @@ describe("unavailable", () => {
 describe("row actions trigger", () => {
   it("V11 MNU-04 [axe]: named Actions for the row, visible without hover, tooltip on focus", async () => {
     const { container, user } = renderWithProviders(<RowMenu />);
-    const trigger = screen.getByRole("button", { name: `Actions for ${rowName}` });
-    expect(trigger.className).not.toMatch(/opacity|invisible|group-hover|hidden/);
+    const trigger = screen.getByRole("button", {
+      name: `Actions for ${rowName}`,
+    });
+    expect(trigger.className).not.toMatch(
+      /opacity|invisible|group-hover|hidden/,
+    );
     expect(trigger).toBeVisible();
     expect(await axe(container)).toHaveNoViolations();
     await user.tab();
@@ -655,8 +667,12 @@ describe("checkable items and danger", () => {
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuRadioGroup value={sort} onValueChange={setSort}>
-            <DropdownMenuRadioItem value="name">Sort by name</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="updated">Sort by updated</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="name">
+              Sort by name
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="updated">
+              Sort by updated
+            </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -667,7 +683,9 @@ describe("checkable items and danger", () => {
     const { user } = renderWithProviders(<Checks />);
     await user.click(screen.getByRole("button", { name: "View options" }));
     await waitOpen();
-    const dense = screen.getByRole("menuitemcheckbox", { name: "Compact density" });
+    const dense = screen.getByRole("menuitemcheckbox", {
+      name: "Compact density",
+    });
     expect(dense).toHaveAttribute("aria-checked", "false");
     expect(dense).toHaveAttribute("data-state", "unchecked");
     expect(dense.querySelector("svg")).toBeNull();
@@ -677,7 +695,9 @@ describe("checkable items and danger", () => {
     expect(dense).toHaveAttribute("data-state", "checked");
     expect(dense.querySelector("svg")).not.toBeNull();
     const byName = screen.getByRole("menuitemradio", { name: "Sort by name" });
-    const byUpdated = screen.getByRole("menuitemradio", { name: "Sort by updated" });
+    const byUpdated = screen.getByRole("menuitemradio", {
+      name: "Sort by updated",
+    });
     expect(byName).toHaveAttribute("aria-checked", "true");
     expect(byUpdated).toHaveAttribute("aria-checked", "false");
     await user.click(byUpdated);
@@ -691,14 +711,18 @@ describe("checkable items and danger", () => {
         <DropdownMenuTrigger>Sort</DropdownMenuTrigger>
         <DropdownMenuContent>
           <DropdownMenuRadioGroup value={null} onValueChange={onValueChange}>
-            <DropdownMenuRadioItem value="name">Sort by name</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="name">
+              Sort by name
+            </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>,
     );
     await user.click(screen.getByRole("button", { name: "Sort" }));
     await waitOpen();
-    await user.click(screen.getByRole("menuitemradio", { name: "Sort by name" }));
+    await user.click(
+      screen.getByRole("menuitemradio", { name: "Sort by name" }),
+    );
     expect(onValueChange).toHaveBeenCalledWith("name");
   });
 
@@ -716,7 +740,9 @@ describe("checkable items and danger", () => {
         <DropdownMenuTrigger>Open</DropdownMenuTrigger>
         <DropdownMenuContent>
           <DropdownMenuGroup>
-            <DropdownMenuItem icon={<Icon name="copy" size={16} />}>Copy digest</DropdownMenuItem>
+            <DropdownMenuItem icon={<Icon name="copy" size={16} />}>
+              Copy digest
+            </DropdownMenuItem>
             <DropdownMenuItem>Approve version</DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -746,7 +772,9 @@ describe("checkable items and danger", () => {
       <DropdownMenu>
         <DropdownMenuTrigger>Open</DropdownMenuTrigger>
         <DropdownMenuContent>
-          <DropdownMenuItem variant="danger">Delete cached copy</DropdownMenuItem>
+          <DropdownMenuItem variant="danger">
+            Delete cached copy
+          </DropdownMenuItem>
           <DropdownMenuItem>Approve version</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>,
@@ -761,7 +789,9 @@ describe("checkable items and danger", () => {
         <DropdownMenuContent>
           <DropdownMenuItem>Approve version</DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem variant="danger">Delete cached copy</DropdownMenuItem>
+          <DropdownMenuItem variant="danger">
+            Delete cached copy
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>,
     );
@@ -773,7 +803,9 @@ describe("checkable items and danger", () => {
     expect(dropdownMenuItemVariants({ variant: "danger" })).toContain(
       "data-[highlighted]:bg-verdict-block-bg",
     );
-    expect(dropdownMenuItemVariants()).toContain("data-[highlighted]:bg-bg-subtle");
+    expect(dropdownMenuItemVariants()).toContain(
+      "data-[highlighted]:bg-bg-subtle",
+    );
   });
 });
 
@@ -798,7 +830,8 @@ describe("submenu", () => {
       </DropdownMenu>
     );
   }
-  const subTrigger = () => screen.getByRole("menuitem", { name: "Move to tenant" });
+  const subTrigger = () =>
+    screen.getByRole("menuitem", { name: "Move to tenant" });
 
   it("V10 MNU-06 [keyboard]: ArrowRight opens the sub, ArrowLeft closes it and focus returns to the trigger", async () => {
     const { user } = renderWithProviders(<Sub />);
@@ -810,11 +843,15 @@ describe("submenu", () => {
     await user.keyboard("{ArrowRight}");
     await screen.findByRole("menuitem", { name: "platform-team" });
     await waitFor(() =>
-      expect(screen.getByRole("menuitem", { name: "platform-team" })).toHaveFocus(),
+      expect(
+        screen.getByRole("menuitem", { name: "platform-team" }),
+      ).toHaveFocus(),
     );
     await user.keyboard("{ArrowLeft}");
     await waitFor(() =>
-      expect(screen.queryByRole("menuitem", { name: "platform-team" })).toBeNull(),
+      expect(
+        screen.queryByRole("menuitem", { name: "platform-team" }),
+      ).toBeNull(),
     );
     expect(subTrigger()).toHaveFocus();
   });
@@ -831,11 +868,15 @@ describe("submenu", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(110);
     });
-    expect(screen.queryByRole("menuitem", { name: "platform-team" })).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "platform-team" }),
+    ).toBeNull();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60);
     });
-    expect(screen.getByRole("menuitem", { name: "platform-team" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "platform-team" }),
+    ).toBeInTheDocument();
   });
 
   it("V10 MNU-06 [keyboard]: leaving the trigger before 150 ms cancels the hover open", async () => {
@@ -851,7 +892,9 @@ describe("submenu", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(400);
     });
-    expect(screen.queryByRole("menuitem", { name: "platform-team" })).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "platform-team" }),
+    ).toBeNull();
   });
 
   it("V10 MNU-06 [keyboard]: a click opens the sub at once", async () => {
@@ -859,16 +902,18 @@ describe("submenu", () => {
     await user.click(screen.getByRole("button", { name: "Open" }));
     await waitOpen();
     await user.click(subTrigger());
-    expect(await screen.findByRole("menuitem", { name: "build-agents" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("menuitem", { name: "build-agents" }),
+    ).toBeInTheDocument();
   });
 
-  it("V10 CC-22 [unit]: the sub open state is controllable", async () => {
+  it("V10 CC-22 [unit]: the sub open state is controllable and onOpenChange reports requests", async () => {
     const onOpenChange = vi.fn();
     const { user } = renderWithProviders(
       <DropdownMenu>
         <DropdownMenuTrigger>Open</DropdownMenuTrigger>
         <DropdownMenuContent>
-          <DropdownMenuSub defaultOpen onOpenChange={onOpenChange}>
+          <DropdownMenuSub open={false} onOpenChange={onOpenChange}>
             <DropdownMenuSubTrigger>Move to tenant</DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
               <DropdownMenuItem>platform-team</DropdownMenuItem>
@@ -879,7 +924,12 @@ describe("submenu", () => {
     );
     await user.click(screen.getByRole("button", { name: "Open" }));
     await waitOpen();
-    expect(await screen.findByRole("menuitem", { name: "platform-team" })).toBeInTheDocument();
+    await user.keyboard("{ArrowDown}{ArrowRight}");
+    await tick();
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+    expect(
+      screen.queryByRole("menuitem", { name: "platform-team" }),
+    ).toBeNull();
   });
 });
 
@@ -939,15 +989,26 @@ describe("portal and layer", () => {
       </>,
     );
     await user.click(screen.getByRole("button", { name: "First menu" }));
-    await waitFor(() => expect(screen.getByRole("menu", { name: "First" })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("menu", { name: "First" })).toBeInTheDocument(),
+    );
     await user.click(screen.getByRole("button", { name: "Second menu" }));
-    await waitFor(() => expect(screen.getByRole("menu", { name: "Second" })).toBeInTheDocument());
-    await waitFor(() => expect(screen.queryByRole("menu", { name: "First" })).toBeNull());
-    expect(document.querySelectorAll('[data-slot="dropdown-menu-content"]')).toHaveLength(1);
+    await waitFor(() =>
+      expect(screen.getByRole("menu", { name: "Second" })).toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("menu", { name: "First" })).toBeNull(),
+    );
+    expect(
+      document.querySelectorAll('[data-slot="dropdown-menu-content"]'),
+    ).toHaveLength(1);
   });
 
   it("V12 MNU-07 [unit]: the portaled menu carries the theme and density of the trigger", async () => {
-    const { user } = renderWithProviders(<RowMenu />, { theme: "dark", density: "compact" });
+    const { user } = renderWithProviders(<RowMenu />, {
+      theme: "dark",
+      density: "compact",
+    });
     await openWith(user);
     expect(content()).toHaveAttribute("data-theme", "dark");
     expect(content()).toHaveAttribute("data-density", "compact");
@@ -957,13 +1018,34 @@ describe("portal and layer", () => {
 // ---- V13: search -----------------------------------------------------------------
 
 describe("search", () => {
-  const ecosystems = ["npm", "PyPI", "Maven", "Go", "Cargo", "NuGet", "OCI (Docker)", "Helm", "Terraform", "apt", "Composer", "RPM", "RubyGems"];
-  function Searchable({ onQueryChange }: { onQueryChange?: (q: string) => void }) {
+  const ecosystems = [
+    "npm",
+    "PyPI",
+    "Maven",
+    "Go",
+    "Cargo",
+    "NuGet",
+    "OCI (Docker)",
+    "Helm",
+    "Terraform",
+    "apt",
+    "Composer",
+    "RPM",
+    "RubyGems",
+  ];
+  function Searchable({
+    onQueryChange,
+  }: {
+    onQueryChange?: (q: string) => void;
+  }) {
     return (
       <DropdownMenu>
         <DropdownMenuTrigger>Filter</DropdownMenuTrigger>
         <DropdownMenuContent>
-          <DropdownMenuSearch aria-label="Filter ecosystems" onQueryChange={onQueryChange} />
+          <DropdownMenuSearch
+            aria-label="Filter ecosystems"
+            onQueryChange={onQueryChange}
+          />
           {ecosystems.map((e) => (
             <DropdownMenuItem key={e}>{e}</DropdownMenuItem>
           ))}
@@ -974,7 +1056,9 @@ describe("search", () => {
 
   it("V13 MNU-02 [unit]: focus starts in the search field and typing filters by textValue, case-insensitively", async () => {
     const onQueryChange = vi.fn();
-    const { user } = renderWithProviders(<Searchable onQueryChange={onQueryChange} />);
+    const { user } = renderWithProviders(
+      <Searchable onQueryChange={onQueryChange} />,
+    );
     await user.click(screen.getByRole("button", { name: "Filter" }));
     await waitOpen();
     const input = screen.getByRole("searchbox", { name: "Filter ecosystems" });
@@ -1049,9 +1133,11 @@ describe("search", () => {
     await user.click(screen.getByRole("button", { name: "Filter" }));
     await waitOpen();
     await waitFor(() => expect(screen.getByRole("searchbox")).toHaveFocus());
-    await user.keyboard("go");
+    await user.keyboard("helm");
     await waitFor(() => {
-      const live = Array.from(document.querySelectorAll('[aria-live]')).map((el) => el.textContent).join("|");
+      const live = Array.from(document.querySelectorAll("[aria-live]"))
+        .map((el) => el.textContent)
+        .join("|");
       expect(live).toContain("1 result");
     });
   });
@@ -1105,8 +1191,10 @@ describe("presentation", () => {
       const base = realGetComputedStyle(el);
       return new Proxy(base, {
         get(target, prop) {
-          if (prop === "containerName") return el.getAttribute("data-cname") ?? "";
-          if (prop === "containerType") return el.hasAttribute("data-cname") ? "inline-size" : "normal";
+          if (prop === "containerName")
+            return el.getAttribute("data-cname") ?? "";
+          if (prop === "containerType")
+            return el.hasAttribute("data-cname") ? "inline-size" : "normal";
           const v = Reflect.get(target, prop);
           return typeof v === "function" ? v.bind(target) : v;
         },
@@ -1142,7 +1230,9 @@ describe("presentation", () => {
     expect(sheet).toHaveAttribute("data-slot", "dropdown-menu-content");
     expect(sheet.className).toContain("rounded-t-sheet");
     expect(sheet.querySelector('[role="menu"]')).not.toBeNull();
-    expect(document.querySelector("[data-radix-popper-content-wrapper]")).toBeNull();
+    expect(
+      document.querySelector("[data-radix-popper-content-wrapper]"),
+    ).toBeNull();
     five.unmount();
     cleanup();
 
@@ -1151,11 +1241,19 @@ describe("presentation", () => {
     await four.user.click(screen.getByRole("button", { name: "Open" }));
     await waitOpen();
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.querySelector("[data-radix-popper-content-wrapper]")).not.toBeNull();
+    expect(
+      document.querySelector("[data-radix-popper-content-wrapper]"),
+    ).not.toBeNull();
   });
 
   it("V15 MNU-11 [unit]: at 480 the popper form", async () => {
     const view = renderWithProviders(<Five count={5} />);
+    // jsdom has no layout: give the remounted trigger's container the width the observer reports.
+    vi.spyOn(screen.getByTestId("vp"), "getBoundingClientRect").mockReturnValue(
+      {
+        width: 480,
+      } as DOMRect,
+    );
     ro.fire(screen.getByTestId("vp"), { width: 480 });
     await view.user.click(screen.getByRole("button", { name: "Open" }));
     await waitOpen();
@@ -1167,7 +1265,9 @@ describe("presentation", () => {
     const view = renderWithProviders(<Five count={2} />);
     await view.user.click(screen.getByRole("button", { name: "Open" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    expect(document.querySelector("[data-radix-popper-content-wrapper]")).toBeNull();
+    expect(
+      document.querySelector("[data-radix-popper-content-wrapper]"),
+    ).toBeNull();
   });
 
   it("V15 MNU-11 [keyboard]: the sheet list reuses the item components and roves with arrows, Home and End", async () => {
@@ -1190,7 +1290,9 @@ describe("presentation", () => {
     expect(items()[4]).toHaveFocus();
     await view.user.keyboard("{Home}");
     expect(items()[0]).toHaveFocus();
-    expect(items().filter((el) => el.getAttribute("tabindex") === "0")).toHaveLength(1);
+    expect(
+      items().filter((el) => el.getAttribute("tabindex") === "0"),
+    ).toHaveLength(1);
   });
 
   it("V15 MNU-03 [keyboard]: on the sheet, select closes and focus returns to the trigger; Escape closes", async () => {
@@ -1198,7 +1300,9 @@ describe("presentation", () => {
     const onApprove = vi.fn();
     const view = renderWithProviders(<RowMenu onApprove={onApprove} />);
     await view.user.click(rowTrigger());
-    await view.user.click(await screen.findByRole("menuitem", { name: "Approve version" }));
+    await view.user.click(
+      await screen.findByRole("menuitem", { name: "Approve version" }),
+    );
     expect(onApprove).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(rowTrigger()).toHaveFocus());
@@ -1214,8 +1318,10 @@ describe("presentation", () => {
     const onRevoke = vi.fn();
     const view = renderWithProviders(<RowMenu onRevoke={onRevoke} />);
     await view.user.click(rowTrigger());
-    const revoke = await screen.findByRole("menuitem", { name: "Revoke token" });
-    revoke.focus();
+    const revoke = await screen.findByRole("menuitem", {
+      name: "Revoke token",
+    });
+    act(() => revoke.focus());
     expect(revoke).toHaveFocus();
     expect(revoke).toHaveAttribute("aria-disabled", "true");
     await view.user.keyboard("{Enter}");
@@ -1242,25 +1348,37 @@ describe("presentation", () => {
       </DropdownMenu>,
     );
     await view.user.click(screen.getByRole("button", { name: "Open" }));
-    const trigger = await screen.findByRole("menuitem", { name: "Move to tenant" });
+    const trigger = await screen.findByRole("menuitem", {
+      name: "Move to tenant",
+    });
     await view.user.click(trigger);
     const back = await screen.findByRole("button", { name: "Back" });
     await waitFor(() => expect(back).toHaveFocus());
-    expect(screen.getByRole("menuitem", { name: "platform-team" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Approve version" })).toBeNull();
+    expect(
+      screen.getByRole("menuitem", { name: "platform-team" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: "Approve version" }),
+    ).toBeNull();
     await view.user.keyboard("{ArrowDown}");
-    expect(screen.getByRole("menuitem", { name: "platform-team" })).toHaveFocus();
+    expect(
+      screen.getByRole("menuitem", { name: "platform-team" }),
+    ).toHaveFocus();
     await view.user.keyboard("{ArrowUp}");
     expect(screen.getByRole("button", { name: "Back" })).toHaveFocus();
     await view.user.click(screen.getByRole("button", { name: "Back" }));
     await waitFor(() =>
-      expect(screen.getByRole("menuitem", { name: "Move to tenant" })).toHaveFocus(),
+      expect(
+        screen.getByRole("menuitem", { name: "Move to tenant" }),
+      ).toHaveFocus(),
     );
     await view.user.keyboard("{ArrowRight}");
     await screen.findByRole("menuitem", { name: "build-agents" });
     await view.user.keyboard("{Escape}");
     await waitFor(() =>
-      expect(screen.getByRole("menuitem", { name: "Move to tenant" })).toHaveFocus(),
+      expect(
+        screen.getByRole("menuitem", { name: "Move to tenant" }),
+      ).toHaveFocus(),
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
@@ -1298,7 +1416,9 @@ describe("presentation", () => {
     const dir = path.dirname(new URL(import.meta.url).pathname);
     const shipped = fs
       .readdirSync(dir)
-      .filter((f) => /\.(ts|tsx|css)$/.test(f) && !/\.(test|states|demo)\./.test(f));
+      .filter(
+        (f) => /\.(ts|tsx|css)$/.test(f) && !/\.(test|states|demo)\./.test(f),
+      );
     for (const file of shipped) {
       const text = fs.readFileSync(path.join(dir, file), "utf8");
       expect(text, file).not.toMatch(/!important/);
@@ -1314,7 +1434,12 @@ describe("presentation", () => {
 describe("messages and axe", () => {
   it("V16 CC-36 [unit]: messages override the row label, the No results copy and the Back label", async () => {
     const { user } = renderWithProviders(
-      <DropdownMenu messages={{ rowActionsLabel: (n) => `Aktionen fuer ${n}`, noResults: "Keine Treffer" }}>
+      <DropdownMenu
+        messages={{
+          rowActionsLabel: (n) => `Aktionen fuer ${n}`,
+          noResults: "Keine Treffer",
+        }}
+      >
         <DropdownMenuRowActionsTrigger rowName="lodash-es" />
         <DropdownMenuContent>
           <DropdownMenuSearch aria-label="Filter" />
@@ -1322,7 +1447,9 @@ describe("messages and axe", () => {
         </DropdownMenuContent>
       </DropdownMenu>,
     );
-    const trigger = screen.getByRole("button", { name: "Aktionen fuer lodash-es" });
+    const trigger = screen.getByRole("button", {
+      name: "Aktionen fuer lodash-es",
+    });
     await user.click(trigger);
     await waitOpen();
     await waitFor(() => expect(screen.getByRole("searchbox")).toHaveFocus());
@@ -1347,8 +1474,12 @@ describe("messages and axe", () => {
         </DropdownMenu>,
       );
       await user.click(screen.getByRole("button", { name: "Open" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Move to tenant" }));
-      expect(await screen.findByRole("button", { name: "Zurueck" })).toBeInTheDocument();
+      await user.click(
+        await screen.findByRole("menuitem", { name: "Move to tenant" }),
+      );
+      expect(
+        await screen.findByRole("button", { name: "Zurueck" }),
+      ).toBeInTheDocument();
     } finally {
       media.restore();
     }
@@ -1369,11 +1500,17 @@ describe("messages and axe", () => {
       <DropdownMenu defaultOpen>
         <DropdownMenuTrigger>View options</DropdownMenuTrigger>
         <DropdownMenuContent aria-label="View options">
-          <DropdownMenuCheckboxItem checked>Compact density</DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem checked={false}>Show ecosystem glyphs</DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem checked>
+            Compact density
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem checked={false}>
+            Show ecosystem glyphs
+          </DropdownMenuCheckboxItem>
           <DropdownMenuSeparator />
           <DropdownMenuRadioGroup value="a">
-            <DropdownMenuRadioItem value="a">Sort by name</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="a">
+              Sort by name
+            </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>,
@@ -1386,6 +1523,8 @@ describe("messages and axe", () => {
   it("V17 CC-45 [unit]: within(content) queries work and no console.error was written", async () => {
     const { user } = renderWithProviders(<RowMenu />);
     await openWith(user);
-    expect(within(content() as HTMLElement).getAllByRole("menuitem")).toHaveLength(5);
+    expect(
+      within(content() as HTMLElement).getAllByRole("menuitem"),
+    ).toHaveLength(5);
   });
 });

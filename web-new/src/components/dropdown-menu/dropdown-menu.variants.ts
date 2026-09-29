@@ -30,8 +30,7 @@ export const contentClass = "w-max min-w-44 max-w-80 overflow-y-auto";
 export const subContentClass =
   "pointer-events-auto flex w-max min-w-44 max-w-80 flex-col overflow-y-auto rounded-panel border border-border-default bg-bg-raised p-1 text-body text-fg-default shadow-menu outline-none forced-colors:border-[CanvasText] contrast-more:border-border-strong max-h-[60dvh] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-base data-[state=open]:ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-fast motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none";
 
-export const labelClass =
-  "min-w-0 flex-1 truncate";
+export const labelClass = "min-w-0 flex-1 truncate";
 export const slotClass = "flex size-4 shrink-0 items-center justify-center";
 export const groupLabelClass = "px-3 py-1 text-overline text-fg-subtle";
 export const separatorClass = "my-1 h-px shrink-0 bg-border-default";

@@ -96,7 +96,12 @@ export function SheetList({
           ?.focus();
         return;
       }
-      next = items[index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length];
+      next =
+        items[
+          index < 0
+            ? items.length - 1
+            : (index - 1 + items.length) % items.length
+        ];
     } else if (event.key === "Home") {
       next = items[0];
     } else if (event.key === "End") {

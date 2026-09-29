@@ -22,7 +22,13 @@ const WIDTHS = [360, 840, 1280];
 const ROW = "lodash-es 4.17.22";
 
 // The specimen menu is a static drawing in flow (portaled in practice): the surface and items wear the real skin.
-function Menu({ label, children }: { label: string; children: React.ReactNode }) {
+function Menu({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div
       role="menu"

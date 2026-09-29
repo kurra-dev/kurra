@@ -17,11 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { Icon } from "../icon";
 import { Kbd } from "../kbd";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
 import {
   GroupCtx,
   ItemStateCtx,
@@ -68,7 +64,10 @@ function EntryBody({
   checked,
   unavailable,
   children,
-}: Pick<EntryProps, "kind" | "variant" | "icon" | "checked" | "unavailable" | "children">) {
+}: Pick<
+  EntryProps,
+  "kind" | "variant" | "icon" | "checked" | "unavailable" | "children"
+>) {
   const nodes = Children.toArray(children);
   const shortcuts = nodes.filter(
     (n) => isValidElement(n) && partKindOf(n.type) === "shortcut",
@@ -171,7 +170,14 @@ function PopperEntry({
     "data-variant": variant ?? "default",
     ...unavailableAttrs(unavailable),
     ...(unavailable && kind !== "item"
-      ? { "data-state": kind === "checkbox" ? (checked ? "checked" : "unchecked") : undefined }
+      ? {
+          "data-state":
+            kind === "checkbox"
+              ? checked
+                ? "checked"
+                : "unchecked"
+              : undefined,
+        }
       : {}),
     textValue: text,
     disabled,
@@ -237,7 +243,11 @@ function PopperEntry({
   } else {
     el = <Menu.Item {...common}>{body}</Menu.Item>;
   }
-  const state = unavailable ? "unavailable" : disabled ? "disabled" : "available";
+  const state = unavailable
+    ? "unavailable"
+    : disabled
+      ? "disabled"
+      : "available";
   return (
     <ItemStateCtx value={{ hostState: state }}>
       {unavailable ? (
@@ -306,7 +316,11 @@ function SheetEntry({
       {children}
     </EntryBody>
   );
-  const state = unavailable ? "unavailable" : disabled ? "disabled" : "available";
+  const state = unavailable
+    ? "unavailable"
+    : disabled
+      ? "disabled"
+      : "available";
   const el = (
     <Comp
       {...rest}
@@ -383,7 +397,10 @@ export function DropdownMenuRadioGroup({
   ...props
 }: DropdownMenuRadioGroupProps) {
   const menu = useMenu("DropdownMenuRadioGroup");
-  const ctx = { value, onValueChange: (next: string | null) => onValueChange?.(next) };
+  const ctx = {
+    value,
+    onValueChange: (next: string | null) => onValueChange?.(next),
+  };
   return (
     <RadioCtx value={ctx}>
       {menu.sheet ? (
