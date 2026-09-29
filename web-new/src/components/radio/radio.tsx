@@ -11,11 +11,7 @@ import {
   type MouseEvent,
 } from "react";
 
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import { useControllableState, useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +34,14 @@ import {
 
 const MAX_HORIZONTAL_OPTIONS = 3;
 const MAX_HORIZONTAL_LABEL = 16;
+const STEP: Record<string, 1 | -1 | "first" | "last"> = {
+  ArrowDown: 1,
+  ArrowRight: 1,
+  ArrowUp: -1,
+  ArrowLeft: -1,
+  Home: "first",
+  End: "last",
+};
 
 /** Choose one of 2 to 4 visible options, applied on submit. */
 export function RadioGroup({
@@ -116,19 +120,30 @@ export function RadioGroup({
     [labelId, unavailable, register],
   );
 
-  // Radix roving focus moves on Home and End but does not select: focus and click (RAD-03).
+  // Arrows, Home and End move focus and select in one synchronous step. Radix moves focus on a timer
+  // and selects only while an arrow key is still held, which drops Home and End and quick presses.
   const onKeyDownCaptureWrapped = (event: KeyboardEvent<HTMLDivElement>) => {
     onKeyDownCapture?.(event);
     if (event.defaultPrevented) return;
-    if (event.key !== "Home" && event.key !== "End") return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
+      return;
     const target = event.target as HTMLElement;
     if (target.getAttribute("role") !== "radio") return;
+    const step = STEP[event.key];
+    if (step === undefined) return;
     const radios = [
       ...(rootRef.current?.querySelectorAll<HTMLButtonElement>(
         '[role="radio"]:not(:disabled)',
       ) ?? []),
     ];
-    const next = event.key === "Home" ? radios[0] : radios[radios.length - 1];
+    const from = radios.indexOf(target as HTMLButtonElement);
+    if (from < 0) return;
+    const next =
+      step === "first"
+        ? radios[0]
+        : step === "last"
+          ? radios[radios.length - 1]
+          : radios[(from + step + radios.length) % radios.length];
     if (!next) return;
     event.preventDefault();
     event.stopPropagation();
@@ -147,7 +162,8 @@ export function RadioGroup({
       aria-disabled={unavailable ? true : undefined}
       aria-label={ariaLabel}
       aria-labelledby={
-        ariaLabelledby ?? (ariaLabel === undefined && hasLabel ? labelId : undefined)
+        ariaLabelledby ??
+        (ariaLabel === undefined && hasLabel ? labelId : undefined)
       }
       {...props}
       ref={mergedRef}

@@ -133,7 +133,11 @@ export const states = defineStates([
             >
               This version only
             </Radio>
-            <Radio value="all" caution description="Removes 38 cached versions.">
+            <Radio
+              value="all"
+              caution
+              description="Removes 38 cached versions."
+            >
               All versions of lodash-es
             </Radio>
           </RadioGroup>
@@ -163,7 +167,10 @@ export const states = defineStates([
     render: () => (
       <RadioGroup name="deleteScope" defaultValue="one">
         <RadioGroupLabel>Delete scope</RadioGroupLabel>
-        <Radio value="one" description="Removes lodash-es 4.17.22 from the cache.">
+        <Radio
+          value="one"
+          description="Removes lodash-es 4.17.22 from the cache."
+        >
           This version only
         </Radio>
         <Radio value="all" caution description="Removes every cached version.">

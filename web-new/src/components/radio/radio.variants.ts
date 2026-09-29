@@ -4,8 +4,7 @@ export const radioVariants = cva("group/rg flex", {
   variants: {
     orientation: {
       vertical: "flex-col gap-1",
-      horizontal:
-        "flex-row gap-4 @max-cq-sm/vp:flex-col @max-cq-sm/vp:gap-1",
+      horizontal: "flex-row gap-4 @max-cq-sm/vp:flex-col @max-cq-sm/vp:gap-1",
     },
   },
   defaultVariants: { orientation: "vertical" },
