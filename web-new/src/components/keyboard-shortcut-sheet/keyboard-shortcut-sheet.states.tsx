@@ -52,17 +52,11 @@ const flow =
 const box =
   "relative grid min-h-[340px] w-full min-w-0 content-start justify-items-center overflow-hidden rounded-panel border border-border-default bg-bg-canvas px-4 pt-6 pb-6 @max-cq-sm/vp:content-end @max-cq-sm/vp:px-0 @max-cq-sm/vp:pb-0 @max-cq-sm/vp:pt-12";
 
-// The specimen's key caps use `.k-kbd` with 5px padding; the real `kbd` uses 4px (contract open question 7,
-// resolved "fix in kbd"). At 840 and 1280 those 6px widen the "Cmd + Enter" row until its description wraps, so
-// the specimen is 8px taller and the size check cannot run. `specChips` restyles the key caps to the specimen's
-// 5px around the real sheet, only to prove every other pixel; the 360 state below renders the honest 4px caps.
 function Open({
   page,
-  specChips,
   children,
 }: {
   page: string | null;
-  specChips?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -72,7 +66,7 @@ function Open({
       pageLabels={specimenLabels}
       platform="apple"
     >
-      <div className={specChips ? `${box} [&_kbd]:px-[5px]` : box}>
+      <div className={box}>
         <div className="absolute inset-0 bg-scrim" />
         <DialogSurface
           size="lg"
@@ -391,7 +385,18 @@ export const states = defineStates([
       "open on Compliance > Governance (page group first, other pages collapsed)",
     widths: [840, 1280],
     mask: MASK,
-    render: () => <Open page="governance" specChips />,
+    knownSpecDefect: {
+      pixels: 37218,
+      pixelsByCase: {
+        light: { 840: 32893, 1280: 37218 },
+        dark: { 840: 31032, 1280: 35365 },
+      },
+      allowSizeMismatch: true,
+      specSelector: ".x-ksh-r dd .k-kbd",
+      reason:
+        "The specimen key caps use the primitive .k-kbd with 5px padding; kbd (contract open question 7, resolved 4px) is 1px narrower per side. The 6px in the Cmd + Enter row wrap its description in the specimen, which is 8px taller than the real sheet.",
+    },
+    render: () => <Open page="governance" />,
   },
   {
     id: "focus-visible-close",

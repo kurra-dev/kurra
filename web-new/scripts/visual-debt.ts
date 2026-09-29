@@ -9,6 +9,27 @@ import { buildManifest } from "./lib/load-states";
 const manifest = await buildManifest();
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
 
+type Defect = NonNullable<(typeof manifest)[string][number]["knownSpecDefect"]>;
+const ceilingCell = (d: Defect) => {
+  const size = d.allowSizeMismatch ? " (size differs, padded)" : "";
+  if (d.pixelsByCase) {
+    const parts = Object.entries(d.pixelsByCase).map(
+      ([theme, byWidth]) =>
+        `${theme} ${Object.entries(byWidth)
+          .map(([w, n]) => `${w}: ${n}`)
+          .join(", ")}`,
+    );
+    return `${parts.join("; ")}${size}`;
+  }
+  if (d.pixelsByWidth)
+    return `${d.pixels} (${Object.entries(d.pixelsByWidth)
+      .map(([w, n]) => `${w}: ${n}`)
+      .join(", ")})${size}`;
+  if (d.pixelsByTheme)
+    return `light ${d.pixelsByTheme.light ?? d.pixels}, dark ${d.pixelsByTheme.dark ?? d.pixels}${size}`;
+  return `${d.pixels}${size}`;
+};
+
 const defects: string[][] = [];
 const masks: string[][] = [];
 for (const [component, states] of Object.entries(manifest)) {
@@ -18,13 +39,7 @@ for (const [component, states] of Object.entries(manifest)) {
       defects.push([
         component,
         s.id,
-        d.pixelsByWidth
-          ? `${d.pixels} (${Object.entries(d.pixelsByWidth)
-              .map(([w, n]) => `${w}: ${n}`)
-              .join(", ")})`
-          : d.pixelsByTheme
-            ? `light ${d.pixelsByTheme.light ?? d.pixels}, dark ${d.pixelsByTheme.dark ?? d.pixels}`
-            : String(d.pixels),
+        ceilingCell(d),
         d.specSelector ? `\`${d.specSelector}\`` : "",
         d.reason,
       ]);

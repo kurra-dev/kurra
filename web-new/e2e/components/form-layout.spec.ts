@@ -12,8 +12,13 @@ import {
   CONTEXT_OPTIONS,
   SCREENSHOT_OPTIONS,
 } from "../support/chromium";
-import { outPaths, VISUAL_DIR } from "../support/manifest";
-import { NOISE_FLOOR_PIXELS, PIXEL_THRESHOLD } from "../support/visual";
+import { outPaths, readManifest, VISUAL_DIR } from "../support/manifest";
+import {
+  knownCeiling,
+  NOISE_FLOOR_PIXELS,
+  padToSize,
+  PIXEL_THRESHOLD,
+} from "../support/visual";
 
 // The specimen draws one demo panel and no `.state` cell, so there is no reference to diff: every state is
 // `visual: false` and the rows below prove the contract in the real browser (see the handoff notes).
@@ -629,18 +634,12 @@ const PAIRS: Pair[] = [
       "specimen spaces sections 16px not 32px (FRM-07), uses 2fr 1fr columns and stacks the footer under 480 (contract: equal columns, under 360); the specimen summary is hidden here (scaffold) so only those remain",
   },
 ];
-// Measured ceilings (worst of light and dark, plus at most 10 percent), see the handoff notes.
-const CEILING: Record<string, Record<number, number>> = {
-  "add-upstream-errors": { 360: 54200, 840: 72900, 1280: 85100 },
-  "add-upstream-two-errors": { 360: 6900, 840: 16900, 1280: 24200 },
+// Ceilings live on the states' knownSpecDefect (form-layout.states.tsx), so `npm run visual:debt` lists them.
+const known = (id: string) => {
+  const d = readManifest()[SLUG]?.find((st) => st.id === id)?.knownSpecDefect;
+  if (!d) throw new Error(`${SLUG}/${id} has no knownSpecDefect`);
+  return d;
 };
-
-function padTo(img: PNG, w: number, h: number): PNG {
-  const out = new PNG({ width: w, height: h });
-  out.data.fill(0);
-  PNG.bitblt(img, out, 0, 0, img.width, img.height, 0, 0);
-  return out;
-}
 
 for (const pair of PAIRS) {
   for (const theme of ["light", "dark"] as const) {
@@ -688,15 +687,15 @@ for (const pair of PAIRS) {
         const a0 = PNG.sync.read(actBuf);
         const W = Math.max(r0.width, a0.width);
         const H = Math.max(r0.height, a0.height);
-        const ref = padTo(r0, W, H);
-        const act = padTo(a0, W, H);
+        const ref = padToSize(r0, W, H);
+        const act = padToSize(a0, W, H);
         const diff = new PNG({ width: W, height: H });
         const n = pixelmatch(ref.data, act.data, diff.data, W, H, {
           threshold: PIXEL_THRESHOLD,
           includeAA: true,
         });
         fs.writeFileSync(out.diff, PNG.sync.write(diff));
-        const ceiling = CEILING[pair.id]![width]!;
+        const ceiling = knownCeiling(known(pair.id), theme, width);
         fs.writeFileSync(
           out.json,
           JSON.stringify(

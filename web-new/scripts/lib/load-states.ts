@@ -42,6 +42,8 @@ export async function buildManifest(only?: string[]): Promise<Manifest> {
             pixels: number;
             pixelsByTheme?: { light?: number; dark?: number };
             pixelsByWidth?: Record<number, number>;
+            pixelsByCase?: Record<string, Record<number, number>>;
+            allowSizeMismatch?: boolean;
             reason: string;
             specSelector?: string;
           };

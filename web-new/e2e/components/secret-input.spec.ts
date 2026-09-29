@@ -200,17 +200,15 @@ test.describe("secret-input browser behavior", () => {
     await openState(page, { slug: SLUG, stateId: "focus-visible-toggle" });
     await page.locator("body").click({ position: { x: 1, y: 1 } });
     await page.keyboard.press("Tab");
-    await page
-      .getByLabel("Access token for npmjs")
-      .evaluate((el) =>
-        el.dispatchEvent(
-          new KeyboardEvent("keydown", {
-            key: "a",
-            modifierCapsLock: true,
-            bubbles: true,
-          }),
-        ),
-      );
+    await page.getByLabel("Access token for npmjs").evaluate((el) =>
+      el.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "a",
+          modifierCapsLock: true,
+          bubbles: true,
+        }),
+      ),
+    );
     await expect(page.getByText("Caps Lock is on")).toBeVisible();
     await expect(
       page.locator('[data-slot="secret-input-hint"] svg'),
