@@ -22,7 +22,8 @@ import { StickyScope } from "../sticky-regions";
 import { VerdictPill } from "../verdict-pill";
 
 // mask: the specimen draws glyphs with its stand-in sprite; production uses lucide.
-const MASK = ["svg.lucide"];
+// The invisible idle spinner slot in a Button is not masked, so labels stay compared.
+const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const ROWS = [
@@ -49,8 +50,13 @@ function Allowed() {
             key={name}
             className={`flex justify-between gap-3 rounded-control border border-border-default bg-bg-surface px-3 py-2 text-body ${i === ROWS.length - 1 ? "mb-12" : ""}`}
           >
-            <span className="text-mono">{name}</span>
-            <VerdictPill verdict={verdict} />
+            <span className="font-mono tabular-nums">{name}</span>
+            {verdict === "allowed" ? (
+              <VerdictPill verdict="allowed" />
+            ) : (
+              // The specimen shows no reason beside the pill; VDP-04 asks for one (the handoff notes).
+              <VerdictPill verdict="quarantined" reason={undefined} />
+            )}
           </div>
         ))}
       </div>
@@ -88,32 +94,17 @@ function Live() {
     });
   return (
     <div data-fixture="page" className="grid gap-3">
-      <PageHeader data-fixture="header">
+      <PageHeader data-fixture="header" routeKey="registry/upstreams">
         <PageHeaderTitle>Upstreams</PageHeaderTitle>
         <PageHeaderActions
           primary={{ id: "add", label: "Add upstream", onSelect: noop }}
         />
       </PageHeader>
-      <div className="@container/x-table">
+      <div className="@container/x-table w-[600px] max-w-full">
         <StickyScope
           data-fixture="scope"
           className="relative flex h-[320px] flex-col overflow-auto rounded-panel border border-border-default bg-bg-surface"
         >
-          <BulkBar
-            data-fixture="bar"
-            selection={{ mode: "rows", count: picked.size }}
-            loadedCount={names.length}
-            onClear={() => setPicked(new Set())}
-            actions={[
-              {
-                id: "approve",
-                label: "Approve",
-                kind: "reversible",
-                onSelect: noop,
-              },
-            ]}
-            className="@max-cq-md/x-table:order-last"
-          />
           {names.map((n) => (
             <label
               key={n}
@@ -130,6 +121,20 @@ function Live() {
               <span className="text-mono">{n}</span>
             </label>
           ))}
+          <BulkBar
+            data-fixture="bar"
+            selection={{ mode: "rows", count: picked.size }}
+            loadedCount={names.length}
+            onClear={() => setPicked(new Set())}
+            actions={[
+              {
+                id: "approve",
+                label: "Approve",
+                kind: "reversible",
+                onSelect: noop,
+              },
+            ]}
+          />
         </StickyScope>
       </div>
       <Dialog>

@@ -1,3 +1,4 @@
+/* eslint-disable kurra/sticky-allowlist -- the strings name the mechanisms, they are not classes */
 /** The only surfaces allowed to stay in view while the page scrolls (FAB-04). */
 export type FixedSurface = "bulk-bar" | "form-footer" | "toast-region";
 
