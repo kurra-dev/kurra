@@ -133,6 +133,16 @@ export const states = defineStates([
     ),
   },
   {
+    id: "standalone-wrap",
+    label: "standalone wrapping",
+    visual: false,
+    render: () => (
+      <Link variant="standalone" href={HREF}>
+        Manage credentials and rotate every upstream token in Registry
+      </Link>
+    ),
+  },
+  {
     id: "unavailable-live",
     label: "unavailable with live tooltip",
     visual: false,
