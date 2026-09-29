@@ -234,8 +234,7 @@ export const states = defineStates([
     id: "loading",
     label: "loading (skeleton, same size)",
     widths: WIDTHS,
-    // The specimen draws the loading crumbs as plain muted text; the real trail styles the current crumb.
-    mask: ["[data-slot=page-header-breadcrumbs]"],
+    mask: MASK,
     render: () => (
       <Panel>
         <PageHeader status="loading" routeKey="registry/upstreams/npmjs">
