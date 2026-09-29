@@ -92,6 +92,21 @@ export const states = defineStates([
     render: () => <Badge loading>Mirror</Badge>,
   },
   {
+    id: "subtle-host",
+    label: "on a data-surface subtle host",
+    visual: false,
+    render: () => (
+      <div className="grid gap-2">
+        <div data-surface="subtle" className="w-fit bg-bg-subtle p-2">
+          <Badge>Owner</Badge>
+        </div>
+        <div className="w-fit bg-bg-surface p-2">
+          <Badge>Owner</Badge>
+        </div>
+      </div>
+    ),
+  },
+  {
     id: "long-text",
     label: "long text, no truncation",
     visual: false,

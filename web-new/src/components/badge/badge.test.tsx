@@ -213,6 +213,12 @@ describe("Badge", () => {
     }
   });
 
+  it("V12 CC-45: neutral carries the subtle-host outline treatment as a surface-subtle variant", () => {
+    const cls = badgeVariants({ variant: "neutral" });
+    expect(cls).toContain("surface-subtle:border-border-default");
+    expect(cls).toContain("surface-subtle:bg-bg-surface");
+  });
+
   it("V11 G-07: high contrast draws the border through pill-border on neutral", () => {
     expect(badgeVariants({ variant: "neutral" })).toContain("pill-border");
   });

@@ -81,6 +81,46 @@ test.describe("badge browser behavior", () => {
     expect(boxes[2]!.l - boxes[1]!.r).toBe(8);
   });
 
+  test("data-surface subtle host switches the neutral badge to the outline treatment, both themes", async ({
+    page,
+  }) => {
+    for (const theme of ["light", "dark"] as const) {
+      await openState(page, { slug: "badge", stateId: "subtle-host", theme });
+      const r = await page.evaluate(() => {
+        const [onSubtle, onSurface] = [
+          ...document.querySelectorAll<HTMLElement>('[data-slot="badge"]'),
+        ] as [HTMLElement, HTMLElement];
+        const probe = document.createElement("i");
+        const token = (name: string) => {
+          probe.style.color = `var(${name})`;
+          document.body.append(probe);
+          const c = getComputedStyle(probe).color;
+          probe.remove();
+          return c;
+        };
+        const a = getComputedStyle(onSubtle);
+        const b = getComputedStyle(onSurface);
+        return {
+          edge: a.borderTopColor,
+          width: a.borderTopWidth,
+          fill: a.backgroundColor,
+          defaultEdge: b.borderTopColor,
+          defaultWidth: b.borderTopWidth,
+          defaultFill: b.backgroundColor,
+          borderDefault: token("--border-default"),
+          surface: token("--bg-surface"),
+          subtle: token("--bg-subtle"),
+        };
+      });
+      expect(r.width, theme).toBe("1px");
+      expect(r.edge, theme).toBe(r.borderDefault);
+      expect(r.fill, theme).toBe(r.surface);
+      expect(r.defaultWidth, theme).toBe("0px");
+      expect(r.defaultFill, theme).toBe(r.subtle);
+      expect(r.edge, theme).not.toBe(r.defaultEdge);
+    }
+  });
+
   test("Coarse pointer: no change to a badge (height 20), and it takes no focus", async ({
     browser,
   }) => {
