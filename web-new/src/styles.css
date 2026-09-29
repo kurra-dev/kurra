@@ -18,6 +18,11 @@
 /* Enter and exit animation utilities (already used by the console); defines no colliding theme keys. */
 @import "tw-animate-css";
 
+/* Coordinator additions; tokens.css stays byte-identical to the spec's. */
+:root {
+  --z-raise: 1; /* a segment or ring lifted over siblings inside its own stacking context */
+}
+
 @layer base {
   *,
   *::before,
@@ -118,6 +123,7 @@
 
   /* z-index layers */
   --z-index-base: var(--z-base);
+  --z-index-raise: var(--z-raise);
   --z-index-sticky: var(--z-sticky);
   --z-index-topbar: var(--z-topbar);
   --z-index-sidebar: var(--z-sidebar);
@@ -170,6 +176,10 @@
 @utility text-body-strong {
   font: var(--t-body-strong);
 }
+@utility text-body-strong-tabular {
+  font: var(--t-body-strong);
+  font-variant-numeric: tabular-nums;
+}
 @utility text-small {
   font: var(--t-small);
 }
@@ -218,6 +228,10 @@
 @utility text-count {
   font: 500 12px/18px var(--font-sans);
   font-variant-numeric: tabular-nums;
+}
+@utility text-input-mono {
+  font: var(--t-input);
+  font-family: var(--font-mono);
 }
 @utility text-page-mono {
   font: var(--t-page);
@@ -291,6 +305,9 @@
 }
 @utility h-tabbar {
   height: var(--tabbar-h);
+}
+@utility w-stepper {
+  width: var(--stepper-w);
 }
 @utility w-rail {
   width: var(--rail-w);

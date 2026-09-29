@@ -29,8 +29,8 @@ import { labelClass, segmentClass, trackClass } from "./lens-switcher.variants";
 
 const ORDER: readonly LensId[] = ["list", "table", "timeline"];
 const GLYPH: Record<LensId, IconName> = {
-  list: "menu",
-  table: "grip",
+  list: "list",
+  table: "table",
   timeline: "clock",
 };
 const ICON_ONLY_UNDER_PX = 480;

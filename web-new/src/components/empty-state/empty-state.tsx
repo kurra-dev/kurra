@@ -63,7 +63,7 @@ export type EmptyStateProps = EmptyStateBase &
 type Variant = NonNullable<EmptyStateProps["variant"]>;
 
 const DEFAULT_ICON: Record<Variant, IconName> = {
-  "first-use": "package",
+  "first-use": "cube",
   "no-results": "search",
   "all-clear": "check",
   locked: "lock",
@@ -153,16 +153,10 @@ export function EmptyState(props: EmptyStateProps) {
 
   useEffect(() => {
     if (loading || variant !== "no-results") return;
-    // A tick later: the provider is not ready until its own effect has run (the handoff notes).
-    const id = setTimeout(
-      () =>
-        announce(copy.noResultsAnnouncement, {
-          politeness: "polite",
-          key: "empty-state:no-results",
-        }),
-      0,
-    );
-    return () => clearTimeout(id);
+    announce(copy.noResultsAnnouncement, {
+      politeness: "polite",
+      key: "empty-state:no-results",
+    });
     // Mount only (CC-41, open question 5).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, variant]);

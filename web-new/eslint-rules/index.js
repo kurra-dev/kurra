@@ -455,11 +455,11 @@ const rules = {
   "sticky-allowlist": rule(
     "sticky and fixed positioning only inside the allowed components (STK-03).",
     {
-      pos: "`{{value}}` positions an element outside the allowed components. Only sticky-regions (and the overlay surfaces: dialog, drawer, overlay-stack, live-region) may use sticky or fixed (STK-03, STK-04).",
+      pos: "`{{value}}` positions an element outside the allowed components. Only sticky-regions (and the overlay surfaces: dialog, drawer, overlay-stack, live-region; and the pagination, wizard and anchor-nav sticky parts) may use sticky or fixed (STK-03, STK-04).",
     },
     (context) => {
       if (
-        /\/components\/(sticky-regions|dialog|drawer|overlay-stack|live-region|anchor-nav)\//.test(
+        /\/components\/(sticky-regions|dialog|drawer|overlay-stack|live-region|anchor-nav|pagination|wizard)\//.test(
           fileOf(context),
         )
       )

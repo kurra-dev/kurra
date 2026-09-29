@@ -55,6 +55,23 @@ describe("LiveRegionProvider", () => {
     error.mockRestore();
   });
 
+  it("V1 LVR-01 [unit] an announcement made by a child on mount is delivered", () => {
+    function Mounter() {
+      const say = useAnnounce();
+      useEffect(() => {
+        say("Mounted message");
+      }, [say]);
+      return null;
+    }
+    render(
+      <LiveRegionProvider>
+        <Mounter />
+      </LiveRegionProvider>,
+    );
+    tick(LIVE_REGION_TIMING.settleMs + 500);
+    expect(polite()).toHaveTextContent("Mounted message");
+  });
+
   it("V1 LVR-01 [unit] a second sibling provider throws in development", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(() =>
@@ -347,8 +364,7 @@ describe("LiveRegionProvider", () => {
     expect(polite()).toHaveTextContent("Version a < 3 is fine");
   });
 
-  it("V12 LVR-12 [unit] a mount-time announce is dropped; an event-handler announce works", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("V12 LVR-12 [unit] a mount-time announce is queued until the provider is ready; an event-handler announce works", () => {
     function Early() {
       const a = useAnnounce() as Announce;
       useEffect(() => a("Too early"), [a]);
@@ -360,8 +376,8 @@ describe("LiveRegionProvider", () => {
       </LiveRegionProvider>,
     );
     tick(1000);
-    expect(polite()).toBeEmptyDOMElement();
-    expect(warn).toHaveBeenCalled();
+    expect(polite()).toHaveTextContent("Too early");
+    tick(LIVE_REGION_TIMING.clearMs + LIVE_REGION_TIMING.gapMs);
     act(() => screen.getByRole("button", { name: "Copy" }).click());
     tick(100);
     expect(polite()).toHaveTextContent("Digest copied");

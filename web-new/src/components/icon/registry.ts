@@ -5,6 +5,7 @@ import {
   Archive,
   ArrowLeft,
   ArrowUpDown,
+  Box,
   Building2,
   Calendar,
   Check,
@@ -25,6 +26,8 @@ import {
   GripVertical,
   Info,
   KeyRound,
+  List,
+  ListTree,
   LoaderCircle,
   Lock,
   Menu,
@@ -36,11 +39,14 @@ import {
   Search,
   ShieldCheck,
   SquarePause,
+  Table,
   Terminal,
   Trash2,
   TriangleAlert,
+  Undo2,
   Upload,
   UserRound,
+  WrapText,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -57,6 +63,7 @@ export type UiIconName =
   | "clock"
   | "close"
   | "copy"
+  | "cube"
   | "delete"
   | "edit"
   | "error"
@@ -67,6 +74,7 @@ export type UiIconName =
   | "grip"
   | "info"
   | "key"
+  | "list"
   | "lock"
   | "menu"
   | "minus"
@@ -77,9 +85,13 @@ export type UiIconName =
   | "search"
   | "sort"
   | "spinner"
+  | "table"
   | "terminal"
+  | "tree"
+  | "undo"
   | "upload"
-  | "warning";
+  | "warning"
+  | "wrap";
 
 export type SectionIconName =
   | "section-search"
@@ -121,6 +133,7 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
   clock: { component: Clock, meaning: "time or recency" },
   close: { component: X, meaning: "dismiss or remove" },
   copy: { component: Copy, meaning: "copy to the clipboard" },
+  cube: { component: Box, meaning: "an empty collection (empty-state glyph)" },
   delete: { component: Trash2, meaning: "delete" },
   edit: { component: Pencil, meaning: "edit" },
   error: { component: OctagonAlert, meaning: "error marker beside text" },
@@ -131,6 +144,7 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
   grip: { component: GripVertical, meaning: "drag handle" },
   info: { component: Info, meaning: "neutral information" },
   key: { component: KeyRound, meaning: "credential or key" },
+  list: { component: List, meaning: "list view" },
   lock: { component: Lock, meaning: "locked or read-only by permission" },
   menu: { component: Menu, meaning: "open the navigation menu" },
   minus: { component: Minus, meaning: "decrease, or indeterminate" },
@@ -151,12 +165,16 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
     component: LoaderCircle,
     meaning: "busy (static here; loading-indicator rotates it)",
   },
+  table: { component: Table, meaning: "table view" },
   terminal: { component: Terminal, meaning: "command or shell" },
+  tree: { component: ListTree, meaning: "tree view or hierarchy" },
+  undo: { component: Undo2, meaning: "undo or reset to the inherited value" },
   upload: { component: Upload, meaning: "upload a file" },
   warning: {
     component: TriangleAlert,
     meaning: "warning or failure marker beside text",
   },
+  wrap: { component: WrapText, meaning: "wrap long lines" },
   "section-search": {
     component: Search,
     meaning: "the Search section",

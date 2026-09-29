@@ -1,4 +1,3 @@
-/* eslint-disable kurra/sticky-allowlist -- the footer sticks under 720 (contract 11); wizard is not on the allowlist yet, see the handoff notes */
 import { cva, type VariantProps } from "class-variance-authority";
 
 // The root is the `x-wizard` container; the panel (inner) carries the rules that depend on its width (CC-59).

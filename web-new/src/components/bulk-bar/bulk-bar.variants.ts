@@ -8,7 +8,7 @@ export const bulkBarBottom =
   "bottom-2! mx-2 mt-auto mb-2 min-h-14 flex-wrap rounded-panel pt-2 pb-safe-2 shadow-menu forced-colors:border-t-2 animate-in fade-in-0 slide-in-from-bottom-2 duration-base ease-out motion-reduce:slide-in-from-bottom-0";
 
 export const bulkBarCount =
-  "whitespace-nowrap text-fg-default text-body-strong [&&]:[font-variant-numeric:tabular-nums]";
+  "whitespace-nowrap text-fg-default text-body-strong-tabular";
 
 export const bulkBarLink =
   "focus-ring m-0 cursor-pointer border-0 bg-transparent p-0 text-left text-brand underline underline-offset-2 text-body hover:text-brand-hover";

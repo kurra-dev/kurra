@@ -9,7 +9,7 @@ const attached =
   "[&>[data-slot=button]:last-child]:rounded-e-control " +
   "[&>[data-slot=button]:not(:first-child)]:-ms-px " +
   "[&>[data-slot=button]:is(:hover,:focus-visible)]:relative " +
-  "[&>[data-slot=button]:is(:hover,:focus-visible)]:z-sticky";
+  "[&>[data-slot=button]:is(:hover,:focus-visible)]:z-raise";
 
 const spaced =
   "flex flex-wrap items-center gap-2 @max-cq-xs/vp:flex-col @max-cq-xs/vp:[&>[data-slot=button]]:w-full";
