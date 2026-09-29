@@ -11,7 +11,10 @@ export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  // Several agents run browsers at once; a Chromium worker occasionally dies (SIGSEGV), so keep the
+  // pool small and retry once. A real mismatch fails both attempts.
+  workers: process.env.CI ? undefined : 3,
+  retries: process.env.CI ? 2 : 1,
   reporter: "list",
   // Screenshots and diffs are written to .visual/out by e2e/support/visual.ts, not test-results.
   use: {
