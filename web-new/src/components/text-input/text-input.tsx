@@ -53,9 +53,9 @@ function useTextControl(
     autoComplete,
     inputMode,
     type = "text",
-    readOnly,
-    disabled,
-    required,
+    readOnly: readOnlyProp,
+    disabled: disabledProp,
+    required: requiredProp,
     name,
     form,
     placeholder,
@@ -80,7 +80,6 @@ function useTextControl(
   const reduced = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const setRef = useMergedRef<HTMLInputElement>(ref, inputRef);
-  const isUnavailable = !!unavailable && !disabled;
   const state = useFieldControl<string>({
     value,
     defaultValue: defaultValue ?? "",
@@ -90,10 +89,13 @@ function useTextControl(
     unavailable,
     validate,
     onValidityChange,
-    required,
-    disabled,
+    required: requiredProp,
+    disabled: disabledProp,
+    readOnly: readOnlyProp,
     "aria-describedby": describedBy,
   });
+  const { required, disabled, readOnly } = state.resolved;
+  const isUnavailable = !!unavailable && !disabled;
   const locked = !disabled && (!!readOnly || isUnavailable);
 
   useEffect(() => {

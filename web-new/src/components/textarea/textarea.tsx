@@ -13,6 +13,7 @@ import {
   type Ref,
 } from "react";
 
+import { useFieldContext } from "@/components/field";
 import { Icon } from "@/components/icon";
 import { UnavailableTooltip } from "@/components/tooltip";
 import {
@@ -163,9 +164,9 @@ export function TextareaControl({
   minRows = DEFAULT_MIN_ROWS,
   maxRows = DEFAULT_MAX_ROWS,
   invalid: invalidProp,
-  required,
-  readOnly,
-  disabled,
+  required: requiredProp,
+  readOnly: readOnlyProp,
+  disabled: disabledProp,
   loading,
   unavailable,
   validate,
@@ -179,6 +180,11 @@ export function TextareaControl({
   "aria-describedby": describedBy,
   ...props
 }: TextareaControlProps & ControlInternals) {
+  // CC-26: the Field supplies what the control leaves unset; explicit props win.
+  const field = useFieldContext();
+  const required = requiredProp ?? field?.required;
+  const readOnly = readOnlyProp ?? field?.readOnly;
+  const disabled = disabledProp ?? field?.disabled;
   const [value, setValue] = useControllableState<string>({
     value: valueProp,
     defaultValue,
@@ -189,7 +195,9 @@ export function TextareaControl({
   const [el, setEl] = useState<HTMLTextAreaElement | null>(null);
   const merged = useMergedRef<HTMLTextAreaElement>(setEl, ref);
   const validation = useTextareaValidation(value, validate, onValidityChange);
-  const showBusy = useDelayedFlag(loading === true);
+  const showBusy = useDelayedFlag(
+    loading === true || field?.validating === true,
+  );
   const growFallback = useRef(!supportsFieldSizing()).current;
   useGrowFallback(el, value, growFallback);
 
@@ -206,9 +214,13 @@ export function TextareaControl({
 
   const isUnavailable = unavailable !== undefined && !disabled;
   const invalid =
-    invalidProp ?? (validation.outcome?.tone === "error" ? true : undefined);
+    invalidProp ??
+    (field?.invalid || validation.outcome?.tone === "error" ? true : undefined);
+  // R-11: the field's description or message, then the counter, then the consumer's own.
   const describedByIds =
-    [describedByExtra, describedBy].filter(Boolean).join(" ") || undefined;
+    [field?.describedBy, describedByExtra, describedBy]
+      .filter(Boolean)
+      .join(" ") || undefined;
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     onKeyDown?.(event);
@@ -237,6 +249,7 @@ export function TextareaControl({
   const control = (
     <textarea
       {...props}
+      id={props.id ?? field?.controlId}
       ref={merged}
       value={value}
       onChange={(event) => {
@@ -257,7 +270,9 @@ export function TextareaControl({
       {...(describedByIds ? { "aria-describedby": describedByIds } : {})}
       aria-invalid={invalid ? true : undefined}
       aria-required={required ? true : undefined}
-      aria-disabled={isUnavailable ? true : undefined}
+      aria-disabled={
+        isUnavailable || (field?.busy && !disabled) ? true : undefined
+      }
       aria-busy={showBusy ? true : undefined}
       data-slot="textarea-control"
       data-invalid={invalid ? "" : undefined}

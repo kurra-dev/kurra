@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useFieldContext } from "@/components/field";
 import { Icon } from "@/components/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import { useMergedRef, warnOnce } from "@/hooks";
@@ -169,7 +170,7 @@ function FineTrigger(props: TriggerBase) {
       data-invalid={invalid ? "" : undefined}
       data-unavailable={unavailable ? "" : undefined}
       aria-invalid={invalid ? true : undefined}
-      aria-disabled={unavailable ? true : undefined}
+      aria-disabled={unavailable ? true : rest["aria-disabled"]}
       aria-labelledby={labelledBy}
       onKeyDown={handleKeyDown}
       className={cn(selectVariants({ variant }), className)}
@@ -269,7 +270,7 @@ function NativeTrigger(props: TriggerBase) {
         data-invalid={invalid ? "" : undefined}
         data-unavailable={unavailable ? "" : undefined}
         aria-invalid={invalid ? true : undefined}
-        aria-disabled={unavailable ? true : undefined}
+        aria-disabled={unavailable ? true : rest["aria-disabled"]}
         aria-labelledby={labelledBy}
         onMouseDown={(event) => {
           selectProps.onMouseDown?.(event);
@@ -329,6 +330,17 @@ function NativeTrigger(props: TriggerBase) {
 
 export function SelectTrigger(props: SelectTriggerProps) {
   const ctx = useSelect("SelectTrigger");
-  const base = props as TriggerBase;
+  const field = useFieldContext();
+  // CC-26 and R-11: the Field's id, description or message, then the consumer's own; explicit props win.
+  const describedBy =
+    [field?.describedBy, props["aria-describedby"]].filter(Boolean).join(" ") ||
+    undefined;
+  const base = {
+    ...props,
+    id: props.id ?? field?.controlId,
+    "aria-describedby": describedBy,
+    invalid: props.invalid ?? (field?.invalid ? true : undefined),
+    ...(field?.busy && !ctx.disabled ? { "aria-disabled": true } : {}),
+  } as TriggerBase;
   return ctx.coarse ? <NativeTrigger {...base} /> : <FineTrigger {...base} />;
 }

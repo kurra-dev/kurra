@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useFieldContext } from "@/components/field";
 import { Icon } from "@/components/icon";
 import { UnavailableTooltip } from "@/components/tooltip";
 import {
@@ -124,7 +125,7 @@ export function Checkbox(props: CheckboxProps) {
     value,
     form,
     required,
-    readOnly = false,
+    readOnly: readOnlyProp,
     invalid,
     disabled,
     unavailable,
@@ -142,6 +143,10 @@ export function Checkbox(props: CheckboxProps) {
     ...rest
   } = props;
   const group = use(GroupContext);
+  // CC-26: a form checkbox reads the Field for what it leaves unset; explicit props win.
+  const fieldContext = useFieldContext();
+  const field = variant === "selection" ? null : fieldContext;
+  const readOnly = readOnlyProp ?? field?.readOnly ?? false;
   const rowId = useId();
   const labelId = `${rowId}-label`;
   const descriptionId = `${rowId}-description`;
@@ -150,10 +155,13 @@ export function Checkbox(props: CheckboxProps) {
   const mergedRef = useMergedRef<HTMLButtonElement>(ref, local);
 
   const itemValue = value ?? "on";
-  const isDisabled = disabled === true || group?.disabled === true;
+  const isDisabled =
+    (disabled ?? field?.disabled) === true || group?.disabled === true;
   const unavailableNow = unavailable ?? group?.unavailable;
-  const isInvalid = invalid === true || group?.invalid === true;
-  const isRequired = required === true || group?.required === true;
+  const isInvalid =
+    (invalid ?? field?.invalid) === true || group?.invalid === true;
+  const isRequired =
+    (required ?? field?.required) === true || group?.required === true;
   const { attrs } = useUnavailable(unavailableNow, isDisabled);
   const inert = unavailableNow !== undefined || readOnly;
   const status =
@@ -231,8 +239,9 @@ export function Checkbox(props: CheckboxProps) {
 
   const describedBy =
     [
-      rest["aria-describedby"],
+      field?.describedBy,
       !selection && description != null ? descriptionId : undefined,
+      rest["aria-describedby"],
     ]
       .filter(Boolean)
       .join(" ") || undefined;
@@ -240,6 +249,7 @@ export function Checkbox(props: CheckboxProps) {
   const button = (
     <RadixCheckbox.Root
       {...rest}
+      id={rest.id ?? field?.controlId}
       ref={mergedRef}
       data-slot="checkbox"
       data-variant={variant}

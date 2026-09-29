@@ -34,6 +34,12 @@ export type FieldControlState<TValue> = {
   invalid: boolean;
   /** `loading` after the 300 ms delay and 500 ms minimum. */
   showBusy: boolean;
+  /** Props after the Field's values fill the ones left unset (CC-26). */
+  resolved: {
+    required: boolean | undefined;
+    disabled: boolean | undefined;
+    readOnly: boolean | undefined;
+  };
   /** Attributes for the native control; ids come from `field` when present (CC-26). */
   aria: {
     id: string;

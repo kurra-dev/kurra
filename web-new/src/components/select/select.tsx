@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 
+import { useFieldContext } from "@/components/field";
 import { useOverlayLayer } from "@/components/overlay-stack";
 import { useCoarsePointer, useControllableState, warnOnce } from "@/hooks";
 
@@ -35,10 +36,14 @@ export function Select({
   onOpenChange,
   name,
   form,
-  required = false,
-  disabled = false,
+  required: requiredProp,
+  disabled: disabledProp,
   children,
 }: SelectProps) {
+  // CC-26: the Field supplies what the control leaves unset; explicit props win.
+  const field = useFieldContext();
+  const required = requiredProp ?? field?.required ?? false;
+  const disabled = disabledProp ?? field?.disabled ?? false;
   const coarse = useCoarsePointer();
   const [val, setVal] = useControllableState<string | null>({
     value,

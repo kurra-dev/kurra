@@ -11,6 +11,7 @@ import {
   type MouseEvent,
 } from "react";
 
+import { useFieldContext } from "@/components/field";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import { useControllableState, useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
@@ -51,9 +52,9 @@ export function RadioGroup({
   orientation = "vertical",
   name,
   form,
-  required = false,
-  invalid = false,
-  disabled = false,
+  required: requiredProp,
+  invalid: invalidProp,
+  disabled: disabledProp,
   unavailable,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- reserved, empty in this version
   messages: _messages,
@@ -63,8 +64,18 @@ export function RadioGroup({
   onKeyDownCapture,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledby,
+  "aria-describedby": describedByProp,
+  id,
   ...props
 }: RadioGroupProps) {
+  // CC-26 and R-11: the Field supplies what the group leaves unset; explicit props win.
+  const field = useFieldContext();
+  const required = requiredProp ?? field?.required ?? false;
+  const invalid = invalidProp ?? field?.invalid ?? false;
+  const disabled = disabledProp ?? field?.disabled ?? false;
+  const describedBy =
+    [field?.describedBy, describedByProp].filter(Boolean).join(" ") ||
+    undefined;
   const labelId = useId();
   const [hasLabel, setHasLabel] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -159,8 +170,10 @@ export function RadioGroup({
       data-invalid={invalid ? "" : undefined}
       data-required={required ? "" : undefined}
       data-unavailable={unavailable ? "" : undefined}
+      id={id ?? field?.controlId}
       aria-invalid={invalid ? true : undefined}
       aria-disabled={unavailable ? true : undefined}
+      aria-describedby={describedBy}
       aria-label={ariaLabel}
       aria-labelledby={
         ariaLabelledby ??

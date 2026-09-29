@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { useFieldContext } from "@/components/field";
 import { useDelayedFlag } from "@/hooks";
 
 import type {
@@ -25,13 +26,17 @@ export function useFieldControl<TValue>(
     validate,
     onValidityChange,
     loading = false,
-    required,
-    disabled,
     unavailable,
     extraDescribedBy,
     "aria-describedby": consumerDescribedBy,
   } = props;
-  const id = useId();
+  // CC-26: the Field supplies what the control leaves unset; explicit props win.
+  const field = useFieldContext();
+  const required = props.required ?? field?.required;
+  const disabled = props.disabled ?? field?.disabled;
+  const readOnly = props.readOnly ?? field?.readOnly;
+  const generatedId = useId();
+  const id = field?.controlId ?? generatedId;
   const controlled = controlledValue !== undefined;
   const [inner, setInner] = useState<TValue>(defaultValue);
   const value = controlled ? controlledValue : inner;
@@ -125,9 +130,17 @@ export function useFieldControl<TValue>(
     run(latest.current.value);
   }, [run]);
 
-  const invalid = props.invalid ?? outcome?.tone === "error";
-  const showBusy = useDelayedFlag(loading || pending);
-  const describedBy = [...(extraDescribedBy ?? []), consumerDescribedBy]
+  const invalid =
+    props.invalid ?? (field?.invalid === true || outcome?.tone === "error");
+  const showBusy = useDelayedFlag(
+    loading || pending || field?.validating === true,
+  );
+  // R-11: description or message, then the control's own ids (counter, unit), then the consumer's.
+  const describedBy = [
+    field?.describedBy,
+    ...(extraDescribedBy ?? []),
+    consumerDescribedBy,
+  ]
     .filter(Boolean)
     .join(" ");
   const isUnavailable = !!unavailable && !disabled;
@@ -139,12 +152,15 @@ export function useFieldControl<TValue>(
     outcome,
     invalid,
     showBusy,
+    resolved: { required, disabled, readOnly },
     aria: {
       id,
       ...(describedBy ? { "aria-describedby": describedBy } : {}),
       ...(invalid ? { "aria-invalid": true as const } : {}),
       ...(required ? { "aria-required": true as const } : {}),
-      ...(isUnavailable ? { "aria-disabled": true as const } : {}),
+      ...(isUnavailable || (field?.busy && !disabled)
+        ? { "aria-disabled": true as const }
+        : {}),
       ...(showBusy ? { "aria-busy": true as const } : {}),
     },
   };

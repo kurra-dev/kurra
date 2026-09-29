@@ -9,6 +9,7 @@ import {
   type Ref,
 } from "react";
 
+import { useFieldContext } from "@/components/field";
 import { UnavailableTooltip } from "@/components/tooltip";
 import { useControllableState, useMergedRef, warnOnce } from "@/hooks";
 import type { AccessibleName, Unavailable } from "@/lib/types";
@@ -74,7 +75,7 @@ export function Slider({
   formatValue,
   formatAriaValueText,
   unavailable,
-  disabled,
+  disabled: disabledProp,
   name,
   form,
   thumbRef,
@@ -84,10 +85,19 @@ export function Slider({
   ref,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
+  "aria-describedby": describedByProp,
+  "aria-invalid": invalidProp,
   onPointerDown,
   ...rest
 }: SliderProps) {
   void messages; // owns no copy (CC-36)
+  // CC-26 and R-11: the Field supplies what the slider leaves unset; explicit props win.
+  const field = useFieldContext();
+  const disabled = disabledProp ?? field?.disabled;
+  const describedBy =
+    [field?.describedBy, describedByProp].filter(Boolean).join(" ") ||
+    undefined;
+  const invalid = invalidProp ?? (field?.invalid ? true : undefined);
   const rootRef = useRef<HTMLSpanElement>(null);
   const mergedRef = useMergedRef<HTMLSpanElement>(ref, rootRef);
   const [value, setValue] = useControllableState<number>({
@@ -164,6 +174,7 @@ export function Slider({
   const thumb = (
     <RadixSlider.Thumb
       ref={thumbRef}
+      id={rest.id === undefined ? field?.controlId : undefined}
       data-slot="slider-thumb"
       data-dragging={dragging ? "" : undefined}
       data-unavailable={unavailable ? "" : undefined}
@@ -171,6 +182,8 @@ export function Slider({
       aria-disabled={inactive ? true : undefined}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
+      aria-describedby={describedBy}
+      aria-invalid={invalid}
       aria-valuetext={(formatAriaValueText ?? formatValue)(value)}
       className={thumbVariants()}
     />
