@@ -4,6 +4,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
@@ -228,6 +229,11 @@ export function ToastRegionView({
   const wide = useMediaQuery("(min-width: 480px)");
   const scope = useScopeAttributes(container ?? document.documentElement);
   const region = useRef<HTMLOListElement | null>(null);
+  const [list, setList] = useState<HTMLOListElement | null>(null);
+  const attach = useCallback((el: HTMLOListElement | null) => {
+    region.current = el;
+    setList(el);
+  }, []);
   const lastOutside = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -246,6 +252,32 @@ export function ToastRegionView({
     return () => document.removeEventListener("focusin", onFocusIn);
   }, []);
 
+  // Native listeners: the items are portaled into the list, so React's tree-based enter and focus events miss them.
+  useEffect(() => {
+    if (!list) return;
+    const enter = () => store.pause("pointer");
+    const leave = () => store.resume("pointer");
+    const focusIn = () => store.pause("focus");
+    const focusOut = (event: FocusEvent) => {
+      const next = event.relatedTarget;
+      if (!(next instanceof Node) || !list.parentElement?.contains(next)) {
+        store.resume("focus");
+      }
+    };
+    list.addEventListener("pointerenter", enter);
+    list.addEventListener("pointerleave", leave);
+    list.addEventListener("focusin", focusIn);
+    list.addEventListener("focusout", focusOut);
+    return () => {
+      list.removeEventListener("pointerenter", enter);
+      list.removeEventListener("pointerleave", leave);
+      list.removeEventListener("focusin", focusIn);
+      list.removeEventListener("focusout", focusOut);
+      store.resume("pointer");
+      store.resume("focus");
+    };
+  }, [list, store]);
+
   const onLeave = useCallback(() => {
     const target = lastOutside.current;
     const wrapper = region.current?.parentElement;
@@ -258,24 +290,15 @@ export function ToastRegionView({
 
   const viewport = (
     <RadixToast.Viewport
-      ref={region}
+      ref={attach}
       label={messages.regionLabel}
       data-slot="toast-region"
       aria-live="off"
+      data-overlay-kind="toast"
+      data-layer="toast"
       data-theme={scope["data-theme"]}
+      data-contrast={scope["data-contrast"]}
       className={cn(toastRegionClass, className)}
-      onPointerEnter={() => store.pause("pointer")}
-      onPointerLeave={() => store.resume("pointer")}
-      onFocus={() => store.pause("focus")}
-      onBlur={(event) => {
-        const next = event.relatedTarget;
-        if (
-          !(next instanceof Node) ||
-          !region.current?.parentElement?.contains(next)
-        ) {
-          store.resume("focus");
-        }
-      }}
     />
   );
 

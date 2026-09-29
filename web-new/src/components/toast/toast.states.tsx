@@ -12,6 +12,7 @@ import { Button } from "../button";
 import { IconButton } from "../icon-button";
 import { Icon } from "../icon";
 import { ToastName, ToastRegionView } from "./toast";
+import { Live } from "./toast.demo";
 import { createToastStore, type ToastStore } from "./toast.store";
 
 // The frame, the page bars, the scrim, the dialog and the safe-area band are owned by other components or by
@@ -287,6 +288,12 @@ function Failure() {
 }
 
 export const states = defineStates([
+  {
+    id: "live",
+    label: "live host for browser cases",
+    render: () => <Live />,
+    visual: false,
+  },
   {
     id: "plain-success-info",
     label: "success (5 s), success with Undo (10 s), info (5 s)",

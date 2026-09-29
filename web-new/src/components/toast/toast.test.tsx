@@ -14,6 +14,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -834,14 +835,28 @@ describe("provider, roles and keyboard", () => {
     expect(after.className).toContain("starting:translate-y-2");
   });
 
-  it("TST-05 [unit]: the region sits on the toast layer and carries the theme copied from its scope (E-04)", () => {
+  it("TST-05, E-04 [unit]: the region sits on the toast layer and copies the theme and contrast of its scope", async () => {
     const { store } = mount(undefined);
     act(() => void store.add({ message: "Copied" }));
     const list = region().querySelector("ol") as HTMLElement;
     expect(list).toHaveClass("z-toast", "absolute");
+    expect(list).toHaveAttribute("data-overlay-kind", "toast");
+    expect(list).toHaveAttribute("aria-live", "off");
     expect(list.getAttribute("data-theme")).toBe(
       document.documentElement.getAttribute("data-theme"),
     );
+    await act(async () => {
+      document.documentElement.setAttribute("data-theme", "dark");
+      document.documentElement.setAttribute("data-contrast", "more");
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(list).toHaveAttribute("data-contrast", "more"));
+    expect(list).toHaveAttribute("data-theme", "dark");
+    await act(async () => {
+      document.documentElement.removeAttribute("data-theme");
+      document.documentElement.removeAttribute("data-contrast");
+      await Promise.resolve();
+    });
   });
 
   it("V17 CC-45 [unit]: toast before mount is queued in the default store and rendered when a provider subscribes", () => {
