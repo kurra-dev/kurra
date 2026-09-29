@@ -161,4 +161,27 @@ export const states = defineStates([
       </Field>
     ),
   },
+  // Browser-case states: no specimen cell (P2).
+  {
+    id: "longest-affixes",
+    label: "longest affixes",
+    visual: false,
+    render: () => (
+      <div className="grid w-full min-w-0 gap-4">
+        <AffixInput
+          aria-label="Leading"
+          leading="https://api."
+          identifier
+          autoComplete="off"
+          inputMode="url"
+          defaultValue="registry.npmjs.org"
+        />
+        <AffixInput
+          aria-label="Trailing"
+          trailing="megabytes/s"
+          defaultValue="100"
+        />
+      </div>
+    ),
+  },
 ]);

@@ -70,7 +70,7 @@ describe("AffixInput", () => {
     expect(input()).toHaveClass("in-x");
     expect(input()).not.toHaveClass("box-x");
     await user.type(input(), "registry.npmjs.org");
-    const data = new FormData(screen.getByRole("form"));
+    const data = new FormData(screen.getByRole("form") as HTMLFormElement);
     expect(data.get("host")).toBe("registry.npmjs.org");
   });
 

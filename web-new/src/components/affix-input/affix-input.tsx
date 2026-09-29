@@ -138,8 +138,7 @@ export function AffixInput({
 
   return (
     <TextInput
-      {...(rest as Omit<TextInputProps, "leading" | "trailing">)}
-      identifier={identifier as true}
+      {...({ ...rest, identifier } as TextInputProps)}
       aria-label={ariaLabel}
       aria-describedby={describedIds || undefined}
       ref={setRef}
@@ -167,7 +166,7 @@ export function AffixInput({
             <CopyControl
               noun={copyNoun ?? ariaLabel ?? affixInputMessages.copyNoun}
               value={() => inputRef.current?.value ?? ""}
-              className="ms-0 size-control"
+              className="size-control"
             />
           </TextInputAdornment>
         ) : trailing ? (
