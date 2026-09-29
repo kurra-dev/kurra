@@ -261,3 +261,88 @@ test.describe("breadcrumbs browser behavior", () => {
     }
   });
 });
+
+async function rgbOf(page: Page, css: string) {
+  return page.evaluate((c) => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.fillStyle = "#000";
+    ctx.fillStyle = c;
+    ctx.fillRect(0, 0, 1, 1);
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+  }, css);
+}
+const lum = (rgb: number[]) => {
+  const [r, g, b] = rgb.map((v) => {
+    const c = (v ?? 0) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
+const ratio = (a: number[], b: number[]) => {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+};
+const token = (page: Page, name: string) =>
+  page.evaluate((t) => {
+    const probe = document.createElement("i");
+    probe.style.color = `var(${t})`;
+    document.body.appendChild(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  }, name);
+
+test.describe("breadcrumbs contrast", () => {
+  for (const theme of ["light", "dark"] as const) {
+    test(`P9 BRC-02 [contrast]: the 5.3 pairs hold on surface and canvas (${theme})`, async ({
+      page,
+    }) => {
+      await open(page, "default", 808, theme);
+      const computed = async (sel: string, pseudo?: string) =>
+        rgbOf(
+          page,
+          await page
+            .locator(sel)
+            .first()
+            .evaluate(
+              (el, ps) => getComputedStyle(el, ps ?? null).color,
+              pseudo,
+            ),
+        );
+      const surface = await rgbOf(page, await token(page, "--bg-surface"));
+      const canvas = await rgbOf(page, await token(page, "--bg-canvas"));
+      const light = theme === "light";
+      const pairs: [string, number[], number, number][] = [
+        [
+          "ancestor link",
+          await computed("ol a"),
+          light ? 6.97 : 7.1,
+          light ? 6.51 : 7.5,
+        ],
+        [
+          "current item",
+          await computed("[aria-current]"),
+          light ? 17.92 : 15.17,
+          light ? 16.71 : 16.03,
+        ],
+        [
+          "separator",
+          await computed("ol > li:nth-child(2)", "::before"),
+          light ? 5.79 : 6.45,
+          light ? 5.4 : 6.82,
+        ],
+      ];
+      for (const [name, fg, onSurface, onCanvas] of pairs) {
+        expect(
+          ratio(fg, surface),
+          `${name} on surface ${theme}`,
+        ).toBeGreaterThanOrEqual(onSurface - 0.05);
+        expect(
+          ratio(fg, canvas),
+          `${name} on canvas ${theme}`,
+        ).toBeGreaterThanOrEqual(onCanvas - 0.05);
+        expect(ratio(fg, canvas)).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+});
