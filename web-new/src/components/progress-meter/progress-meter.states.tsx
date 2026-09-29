@@ -17,6 +17,9 @@ const gbWarn = (n: number) => (n === 42 ? "42.1 GB" : `${n} GB`);
 const banner =
   "flex items-start gap-3 rounded-panel border border-verdict-block bg-verdict-block-bg px-4 py-3 text-body text-fg-default";
 
+// The specimen draws these three on its live panel (bg-surface); the compared box is the meter itself.
+const onPanel = "bg-bg-surface";
+
 export const states = defineStates([
   {
     id: "quota-below-80",
@@ -112,6 +115,7 @@ export const states = defineStates([
     visual: false,
     render: () => (
       <ProgressBar
+        className={onPanel}
         label="Generating SBOM for nginx:1.27"
         value={0}
         max={120}
@@ -125,7 +129,13 @@ export const states = defineStates([
     label: "live: quota meter",
     visual: false,
     render: () => (
-      <QuotaMeter label="Bytes served" used={21} limit={50} formatValue={gb} />
+      <QuotaMeter
+        className={onPanel}
+        label="Bytes served"
+        used={21}
+        limit={50}
+        formatValue={gb}
+      />
     ),
   },
   {
@@ -134,6 +144,7 @@ export const states = defineStates([
     visual: false,
     render: () => (
       <ProgressBar
+        className={onPanel}
         label="Syncing the npmjs index"
         value={null}
         max={100}
