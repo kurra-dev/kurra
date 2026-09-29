@@ -11,6 +11,7 @@
 [data-slot="stat-strip-grid"] > [data-slot="stat-tile"] {
   border: 0;
   border-radius: 0;
+  background: transparent;
   border-top: 1px solid var(--border-default);
 }
 [data-slot="stat-strip-grid"] > [data-slot="stat-tile"]:first-child {

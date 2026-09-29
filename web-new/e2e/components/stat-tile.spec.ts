@@ -687,7 +687,8 @@ test.describe("stat-tile browser behavior", () => {
         const tile = document.querySelector<HTMLElement>(
           '[data-slot="stat-tile"]',
         )!;
-        const bg = getComputedStyle(tile).backgroundColor;
+        // the strip grid paints the surface; strip tiles are transparent over it
+        const bg = getComputedStyle(tile.parentElement!).backgroundColor;
         const col = (sel: string) =>
           getComputedStyle(tile.querySelector(sel)!).color;
         const stroke = getComputedStyle(
