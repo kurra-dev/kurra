@@ -10,6 +10,6 @@ export const scopeClass =
   "mt-1 flex flex-wrap items-center gap-2 text-small text-fg-muted";
 export const effectClass = "grid gap-2";
 export const consequencesClass = "m-0 list-disc pl-5 text-fg-muted";
-export const helpClass = "m-0 mt-1 text-small text-fg-muted";
+export const helpClass = "m-0 mt-1 text-small text-fg-muted wrap-anywhere";
 export const matchClass =
   "m-0 flex items-center gap-2 text-small text-verdict-allow";

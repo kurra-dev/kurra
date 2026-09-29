@@ -248,7 +248,7 @@ export function ConfirmPanel({
   const glyph = (
     <span
       aria-hidden="true"
-      className="mt-[2px] flex shrink-0 text-verdict-block"
+      className="flex h-[22px] shrink-0 items-end text-verdict-block"
     >
       <Icon name="warning" size={20} />
     </span>
@@ -312,7 +312,9 @@ export function ConfirmPanel({
         </div>
         {isTyped ? (
           <Field>
-            <FieldLabel>{m.typedLabel(expected)}</FieldLabel>
+            <FieldLabel className="wrap-anywhere">
+              {m.typedLabel(expected)}
+            </FieldLabel>
             <TextInput
               identifier
               inputClassName="text-body"
