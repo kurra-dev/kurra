@@ -1,13 +1,12 @@
-export { Banner, mergeBanners, bannerRole } from "./banner";
+export { Banner } from "./banner";
+export type { BannerProps, BannerAction, BannerMore } from "./banner";
+export { mergeBanners, bannerRole } from "./banner.helpers";
 export type {
-  BannerProps,
   BannerTone,
   BannerInsertion,
   BannerRole,
-  BannerAction,
-  BannerMore,
   BannerCandidate,
-} from "./banner";
+} from "./banner.helpers";
 export { bannerVariants } from "./banner.variants";
 export type { BannerVariants } from "./banner.variants";
 export { bannerMessages } from "./banner.messages";

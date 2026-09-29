@@ -5,7 +5,8 @@ import { defineStates } from "@/gallery/types";
 import { Banner } from "./index";
 
 // mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
+// The busy slot of Button holds an invisible spinner: only visible glyphs are masked.
+const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 const noop = () => undefined;
 
@@ -20,7 +21,11 @@ function FocusAction({ children }: { children: ReactNode }) {
       ?.querySelector('[data-slot="banner-action"] > *')
       ?.setAttribute("data-visual-target", "");
   }, []);
-  return <div ref={ref}>{children}</div>;
+  return (
+    <div ref={ref} className="w-full">
+      {children}
+    </div>
+  );
 }
 
 export const states = defineStates([
@@ -146,6 +151,53 @@ export const states = defineStates([
         action={{ label: "View license", onClick: noop }}
         onDismiss={noop}
         dismissName="license expiry"
+      >
+        Your license expires in 6 days.
+      </Banner>
+    ),
+  },
+  {
+    id: "tones-same-text",
+    label: "tones with the same text",
+    visual: false,
+    render: () => (
+      <div className="grid w-[760px] gap-3">
+        <Banner
+          scope="Organization acme"
+          action={{ label: "View usage", onClick: noop }}
+          onDismiss={noop}
+          dismissName="quota notice"
+        >
+          Request quota reached. Requests are limited until the quota resets.
+        </Banner>
+        <Banner
+          tone="warning"
+          scope="Organization acme"
+          action={{ label: "View usage", onClick: noop }}
+          onDismiss={noop}
+          dismissName="quota notice"
+        >
+          Request quota reached. Requests are limited until the quota resets.
+        </Banner>
+        <Banner
+          tone="error"
+          scope="Organization acme"
+          action={{ label: "View usage", onClick: noop }}
+        >
+          Request quota reached. Requests are limited until the quota resets.
+        </Banner>
+      </div>
+    ),
+  },
+  {
+    id: "merged-link",
+    label: "merged with a link",
+    visual: false,
+    render: () => (
+      <Banner
+        tone="warning"
+        scope="Organization acme"
+        more={{ count: 1, href: "#c-banner" }}
       >
         Your license expires in 6 days.
       </Banner>

@@ -35,7 +35,7 @@ export const bannerSlots = {
   action:
     "col-start-3 row-start-1 @max-cq-sm/vp:col-span-3 @max-cq-sm/vp:col-start-1 @max-cq-sm/vp:row-start-2 @max-cq-sm/vp:*:w-full",
   dismiss: "col-start-4 row-start-1 @max-cq-sm/vp:col-start-3",
-  lead: "font-semibold after:content-['.']",
+  lead: "font-semibold",
 } as const;
 
 export type BannerVariants = VariantProps<typeof bannerVariants>;
