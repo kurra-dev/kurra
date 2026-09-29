@@ -195,4 +195,63 @@ export const states = defineStates([
       </Host>
     ),
   },
+  // Browser-only states (no specimen cell): container thresholds, keyboard, highlight.
+  {
+    id: "container-widths",
+    label: "container widths",
+    visual: false,
+    render: () => (
+      <Host>
+        <div data-host style={{ width: 240 }}>
+          <SearchField
+            aria-label="Search packages"
+            placeholder="Search packages"
+            className="max-w-none"
+          />
+        </div>
+      </Host>
+    ),
+  },
+  {
+    id: "interactive",
+    label: "interactive",
+    visual: false,
+    render: () => (
+      <Host>
+        <div className="grid w-full gap-2">
+          <button type="button">Before</button>
+          <SearchField
+            aria-label="Search packages"
+            placeholder="Search packages"
+            className="max-w-none"
+          />
+          <input aria-label="Other" />
+        </div>
+      </Host>
+    ),
+  },
+  {
+    id: "filled",
+    label: "filled",
+    visual: false,
+    render: () => (
+      <Host>
+        <SearchField
+          aria-label="Search packages"
+          defaultQuery="lodash"
+          className="max-w-none"
+        />
+      </Host>
+    ),
+  },
+  {
+    id: "highlight",
+    label: "highlight",
+    visual: false,
+    render: () => (
+      <p className="m-0 text-body text-fg-default">
+        <SearchHighlight text="lodash-es" query="lodash" />
+      </p>
+    ),
+  },
 ]);
