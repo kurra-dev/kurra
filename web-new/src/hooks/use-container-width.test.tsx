@@ -74,4 +74,20 @@ describe("useContainerWidth (CC-33, CC-58)", () => {
     });
     expect(screen.getByText("300")).toBeInTheDocument();
   });
+
+  it("seeds with the content box (border box less padding and border), not the border box", () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        return this.hasAttribute("data-cname")
+          ? ({ width: 360 } as DOMRect)
+          : ({ width: 0 } as DOMRect);
+      },
+    );
+    render(
+      <div data-cname="vp" style={{ padding: "0 16px", border: "1px solid" }}>
+        <Probe name="vp" />
+      </div>,
+    );
+    expect(screen.getByText("326")).toBeInTheDocument();
+  });
 });

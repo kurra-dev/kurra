@@ -14,6 +14,20 @@ export function findNamedContainer(
   return null;
 }
 
+/** Content-box inline size: the border box less padding and border, the same box the observer reports. */
+function contentBoxWidth(element: Element): number {
+  const cs = getComputedStyle(element);
+  const inset = (
+    [
+      "paddingLeft",
+      "paddingRight",
+      "borderLeftWidth",
+      "borderRightWidth",
+    ] as const
+  ).reduce((sum, key) => sum + (parseFloat(cs[key]) || 0), 0);
+  return Math.max(0, element.getBoundingClientRect().width - inset);
+}
+
 /**
  * Content-box width (CC-58) of the nearest container named `name`, for behavior CSS
  * cannot express (CC-33). Attach `ref` to any element inside that container.
@@ -47,7 +61,7 @@ export function useElementContainerWidth(
     const read = (entry?: ResizeObserverEntry) =>
       entry?.contentBoxSize?.[0]?.inlineSize ??
       entry?.contentRect?.width ??
-      container.getBoundingClientRect().width;
+      contentBoxWidth(container);
     setWidth(read());
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver((entries) =>
