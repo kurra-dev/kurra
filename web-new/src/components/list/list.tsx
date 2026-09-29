@@ -15,7 +15,7 @@ import {
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 
-import { Button } from "@/components/button";
+import { InlineAlert } from "@/components/inline-alert";
 import { Skeleton, useSkeleton } from "@/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import {
@@ -614,16 +614,18 @@ export function List<TItem extends Id>(props: ListProps<TItem>) {
     return (
       <>
         <div {...(rootProps as object)} style={style}>
-          <div
-            data-slot="list-error"
-            className="flex items-center justify-between gap-3 px-4 py-3 text-body text-fg-default"
-          >
-            <span className="min-w-0">{error.message}</span>
-            {error.onRetry && (
-              <Button onClick={error.onRetry} className="shrink-0">
-                {m.retryLabel}
-              </Button>
-            )}
+          <div data-slot="list-error" className="p-3">
+            <InlineAlert
+              tone="error"
+              insertion="after-action"
+              {...(error.onRetry
+                ? {
+                    action: { label: m.retryLabel, onClick: error.onRetry },
+                  }
+                : {})}
+            >
+              {error.message}
+            </InlineAlert>
           </div>
         </div>
         {footer}

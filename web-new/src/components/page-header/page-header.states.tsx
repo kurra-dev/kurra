@@ -232,6 +232,12 @@ export const states = defineStates([
   },
   {
     id: "loading",
+    knownSpecDefect: {
+      pixels: 761,
+      pixelsByWidth: { 840: 651, 1280: 651 },
+      reason:
+        "The specimen loading header draws the trail in plain regular weight and muted colour, but its own ready states (and the breadcrumbs contract, BRC) give the current crumb weight 600 in the default colour. The real trail is rendered in every state; an earlier trail mask hid this.",
+    },
     label: "loading (skeleton, same size)",
     widths: WIDTHS,
     mask: MASK,

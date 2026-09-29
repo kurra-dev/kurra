@@ -13,7 +13,7 @@ import {
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
-import { Icon } from "@/components/icon";
+import { InlineAlert } from "@/components/inline-alert";
 import { Skeleton } from "@/components/skeleton";
 import {
   stickyRegionVariants,
@@ -46,7 +46,6 @@ import type {
   PageHeaderTitleProps,
 } from "./page-header.types";
 import {
-  alertClass,
   condensedClass,
   crumbsClass,
   condensedTitleClass,
@@ -442,15 +441,20 @@ export function PageHeader({
                 {failed ? null : s.badges}
               </div>
               {failed ? (
-                <div role="alert" className={alertClass}>
-                  <Icon name="error" size={16} />
-                  <span>{error.message}</span>
-                  {error.onRetry ? (
-                    <Button variant="secondary" onClick={error.onRetry}>
-                      {text.retryLabel}
-                    </Button>
-                  ) : null}
-                </div>
+                <InlineAlert
+                  tone="error"
+                  insertion="after-action"
+                  {...(error.onRetry
+                    ? {
+                        action: {
+                          label: text.retryLabel,
+                          onClick: error.onRetry,
+                        },
+                      }
+                    : {})}
+                >
+                  {error.message}
+                </InlineAlert>
               ) : (
                 s.description
               )}

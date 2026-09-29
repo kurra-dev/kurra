@@ -33,8 +33,6 @@ export const descriptionSkeletonClass = "h-4 w-[min(100%,420px)]";
 export const descriptionClass = "m-0 max-w-[68ch] text-body text-fg-muted";
 export const descriptionClampClass = "@max-cq-sm/vp:line-clamp-2";
 
-export const alertClass =
-  "flex min-w-0 flex-wrap items-center gap-2 text-body text-fg-default";
 export const tabsClass = "min-w-0";
 
 export const condensedClass =
