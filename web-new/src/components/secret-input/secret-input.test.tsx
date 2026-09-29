@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { createRef, useState } from "react";
 import {
   act,
@@ -583,5 +585,21 @@ describe("secret-input", () => {
     await user.click(screen.getByRole("button", { name: /Replace/ }));
     expect(within(container).getByLabelText(NAME)).toHaveValue("");
     expect(container.innerHTML).not.toContain(FIXTURE);
+  });
+
+  it("P9 SEC-07 [lint]: production sources never log, toast, push history or touch the page title", () => {
+    const dir = __dirname;
+    const files = readdirSync(dir).filter(
+      (f) => /\.(ts|tsx)$/.test(f) && !/\.(test|states)\./.test(f),
+    );
+    expect(files.length).toBeGreaterThan(3);
+    for (const file of files) {
+      const text = readFileSync(join(dir, file), "utf8");
+      expect(text, file).not.toMatch(/\bconsole\./);
+      expect(text, file).not.toMatch(/\btoast\(/);
+      expect(text, file).not.toMatch(/\bhistory\./);
+      expect(text, file).not.toMatch(/document\.title/);
+      expect(text, file).not.toMatch(/localStorage|sessionStorage/);
+    }
   });
 });

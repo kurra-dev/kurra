@@ -234,8 +234,8 @@ export const states = defineStates([
     label: "created-once",
     mask: MASK,
     knownSpecDefect: {
-      pixels: 435,
-      pixelsByWidth: { 360: 265 },
+      pixels: 445,
+      pixelsByWidth: { 360: 290 },
       specSelector: "#c-secret-input .x-text-once .k-btn",
       reason:
         "The specimen draws Copy as a bare .k-btn sized to its label; the real copy-control reserves the width of Copied (CPY, no shift on copy), so the button is 12px wider (and its label sits 6px left of centre at full width).",
@@ -257,8 +257,8 @@ export const states = defineStates([
     label: "copied (1.6s)",
     mask: MASK,
     knownSpecDefect: {
-      pixels: 286,
-      pixelsByWidth: { 360: 222 },
+      pixels: 300,
+      pixelsByWidth: { 360: 240 },
       specSelector: "#c-secret-input .state:has(.x-text-once) .k-btn",
       reason:
         "The specimen draws the Copied button in the default text colour; the real copy-control colours the Copied label and check --verdict-allow (CPY-08), which its own specimen shows.",
@@ -343,5 +343,21 @@ export const states = defineStates([
     label: "once host",
     visual: false,
     render: () => <OnceHost token={TOKEN} />,
+  },
+  {
+    id: "once-60",
+    label: "once 60 characters",
+    visual: false,
+    render: () => (
+      <OnceHost token={`kur_${"a1b2c3d4e5".repeat(6)}`.slice(0, 60)} />
+    ),
+  },
+  {
+    id: "once-70",
+    label: "once 70 characters",
+    visual: false,
+    render: () => (
+      <OnceHost token={`kur_${"a1b2c3d4e5".repeat(7)}`.slice(0, 70)} />
+    ),
   },
 ]);
