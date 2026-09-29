@@ -1,0 +1,105 @@
+/* Harness scaffolding: reproduces the specimen cell environment (spec/primitives.css
+   .stage-wrap / .stage / .state-grid / .state and build/template.html .scaler).
+   Plain CSS on purpose: it is not part of any component. Keep values identical to the spec. */
+
+.stage-wrap {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
+  background: var(--bg-canvas);
+}
+.scaler {
+  overflow: hidden;
+  width: 100%;
+}
+.stage {
+  container: vp / inline-size;
+  padding: var(--space-4);
+  min-width: 0;
+  transform-origin: 0 0;
+}
+.state-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.state {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  justify-items: start;
+}
+.state > .lbl {
+  font: 500 11px/16px var(--font-mono);
+  color: var(--fg-subtle);
+}
+/* Reference screenshots hide the label text but keep its box. */
+.harness:not([data-labels]) .state > .lbl {
+  visibility: hidden;
+}
+
+/* Gallery pages (not screenshotted). */
+.gx-page {
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: var(--space-6) var(--space-4);
+  display: grid;
+  gap: var(--space-6);
+}
+.gx-page h1 {
+  margin: 0;
+  font: var(--t-page);
+}
+.gx-page h2 {
+  margin: 0;
+  font: var(--t-section);
+}
+.gx-page a {
+  color: var(--brand);
+}
+.gx-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  font: var(--t-small);
+}
+.gx-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  font: var(--t-small);
+  color: var(--fg-muted);
+}
+.gx-cmp {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.gx-cmp img {
+  max-width: 100%;
+  border: 1px dashed var(--border-strong);
+  background: repeating-conic-gradient(
+      var(--bg-subtle) 0% 25%,
+      var(--bg-surface) 0% 50%
+    )
+    0 0 / 16px 16px;
+  image-rendering: pixelated;
+}
+.gx-cmp figcaption {
+  font: 500 11px/16px var(--font-mono);
+  color: var(--fg-subtle);
+  margin-bottom: var(--space-1);
+}
+.gx-metrics {
+  font: var(--t-mono-small);
+  white-space: pre-wrap;
+}

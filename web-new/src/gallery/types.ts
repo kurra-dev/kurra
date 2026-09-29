@@ -1,0 +1,52 @@
+import type { ReactNode } from "react";
+
+export type Theme = "light" | "dark";
+export type Density = "comfortable" | "compact";
+export type Pointer = "fine" | "coarse";
+export type Interaction = "hover" | "focus" | "focus-visible" | "active";
+
+/** One renderable state of a component: the unit of the gallery and of every visual test. */
+export type StateDef = {
+  /** Stable, kebab-case; used in reference file names and URLs. */
+  id: string;
+  /** MUST equal the specimen's `.lbl` text for this state exactly (it is the join key to the specimen). */
+  label: string;
+  render: () => ReactNode;
+  /**
+   * Applied by Playwright to the element matching `[data-visual-target]` before the screenshot.
+   * The specimen forces these with classes, so the reference is already in that state.
+   */
+  interaction?: Interaction;
+  /** Container (stage) widths in px this state is checked at. Default: DEFAULT_WIDTHS. */
+  widths?: number[];
+  /** Default: both. */
+  themes?: Theme[];
+  /** Default: fine. `coarse` runs in a touch context (hasTouch) so `pointer: coarse` matches. */
+  pointer?: Pointer;
+  /** Default: comfortable. */
+  density?: Density;
+  /**
+   * CSS selectors whose boxes are blanked in BOTH images before the diff. Only for pixels that differ
+   * by design (for example lucide glyphs against the specimen's stand-in sprite). Add a comment saying
+   * why; the raw unmasked diff is still reported.
+   */
+  mask?: string[];
+  /**
+   * axe rules to skip for this state only, with a comment saying why. Typical: `color-contrast` on a
+   * deliberately disabled control (G-17 exempts it) drawn as a plain element.
+   */
+  axeDisable?: string[];
+};
+
+export type StatesModule = { states: StateDef[] };
+
+/** Widths for a state that does not declare its own. Responsive components list 360, 840 and 1280. */
+export const DEFAULT_WIDTHS = [840];
+export const DEFAULT_THEMES: Theme[] = ["light", "dark"];
+export const DEFAULT_DENSITY: Density = "comfortable";
+export const DEFAULT_POINTER: Pointer = "fine";
+
+/** Identity helper so a states file is type-checked: `export const states = defineStates([...])`. */
+export function defineStates(states: StateDef[]): StateDef[] {
+  return states;
+}

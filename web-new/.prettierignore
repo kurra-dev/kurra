@@ -1,0 +1,8 @@
+node_modules
+dist
+.visual
+test-results
+playwright-report
+package-lock.json
+# Verbatim copy of the spec's tokens.css (upstream is the spec branch): never reformat.
+src/styles/tokens.css

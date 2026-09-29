@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-ssr
+*.local
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+# Visual-diff artifacts (see CONTRIBUTING.md): reference PNGs captured from the
+# spec by `npm run spec:reference`, and per-run actual/diff output.
+/.visual/

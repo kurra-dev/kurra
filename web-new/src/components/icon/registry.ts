@@ -1,0 +1,169 @@
+// The ONE module that imports lucide-react (ICN-11, lint: kurra/icon-registry). Named imports
+// only, one meaning per entry, no dynamic string lookup. Adding a glyph: see ICN-12 checklist in
+// the component contracts (look in lucide first; custom glyphs are 24-unit owned paths).
+import {
+  Archive,
+  ArrowLeft,
+  ArrowUpDown,
+  Building2,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  CircleCheck,
+  CircleDashed,
+  CircleSlash,
+  Clock,
+  Copy,
+  Ellipsis,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Funnel,
+  GripVertical,
+  Info,
+  KeyRound,
+  LoaderCircle,
+  Lock,
+  Menu,
+  Minus,
+  Package,
+  Pencil,
+  Plus,
+  Search,
+  ShieldCheck,
+  SquarePause,
+  Terminal,
+  Trash2,
+  TriangleAlert,
+  Upload,
+  UserRound,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+
+export type UiIconName =
+  | "arrow-left"
+  | "calendar"
+  | "check"
+  | "chevron-down"
+  | "chevron-left"
+  | "chevron-right"
+  | "chevron-up"
+  | "clock"
+  | "close"
+  | "copy"
+  | "delete"
+  | "edit"
+  | "external-link"
+  | "eye"
+  | "eye-off"
+  | "filter"
+  | "grip"
+  | "info"
+  | "key"
+  | "lock"
+  | "menu"
+  | "minus"
+  | "more"
+  | "package"
+  | "plus"
+  | "search"
+  | "sort"
+  | "spinner"
+  | "terminal"
+  | "upload"
+  | "warning";
+
+export type SectionIconName =
+  | "section-search"
+  | "section-registry"
+  | "section-access"
+  | "section-compliance"
+  | "section-organization";
+
+export type IconName = UiIconName | SectionIconName;
+
+export type IconVerdict = "allowed" | "quarantined" | "blocked" | "scanning";
+
+export type RegistryEntry = {
+  component: LucideIcon;
+  /** ICN-11: the single meaning this glyph carries. */
+  meaning: string;
+  /** Names that intentionally share a glyph with another entry (ICN-11 alias rule). */
+  aliasOf?: IconName;
+};
+
+export const REGISTRY: Record<IconName, RegistryEntry> = {
+  "arrow-left": { component: ArrowLeft, meaning: "go back" },
+  calendar: { component: Calendar, meaning: "a date" },
+  check: { component: Check, meaning: "confirmed or selected" },
+  "chevron-down": { component: ChevronDown, meaning: "expand, or open a menu" },
+  "chevron-left": {
+    component: ChevronLeft,
+    meaning: "previous, or collapse toward the start",
+  },
+  "chevron-right": { component: ChevronRight, meaning: "next, or drill in" },
+  "chevron-up": {
+    component: ChevronUp,
+    meaning: "collapse, or sorted ascending",
+  },
+  clock: { component: Clock, meaning: "time or recency" },
+  close: { component: X, meaning: "dismiss or remove" },
+  copy: { component: Copy, meaning: "copy to the clipboard" },
+  delete: { component: Trash2, meaning: "delete" },
+  edit: { component: Pencil, meaning: "edit" },
+  "external-link": { component: ExternalLink, meaning: "opens elsewhere" },
+  eye: { component: Eye, meaning: "reveal a hidden value" },
+  "eye-off": { component: EyeOff, meaning: "hide a revealed value" },
+  filter: { component: Funnel, meaning: "filter a list" },
+  grip: { component: GripVertical, meaning: "drag handle" },
+  info: { component: Info, meaning: "neutral information" },
+  key: { component: KeyRound, meaning: "credential or key" },
+  lock: { component: Lock, meaning: "locked or read-only by permission" },
+  menu: { component: Menu, meaning: "open the navigation menu" },
+  minus: { component: Minus, meaning: "decrease, or indeterminate" },
+  more: { component: Ellipsis, meaning: "overflow actions" },
+  package: {
+    component: Package,
+    meaning: "generic package, and the unknown-ecosystem fallback",
+  },
+  plus: { component: Plus, meaning: "add or increase" },
+  search: { component: Search, meaning: "search" },
+  sort: { component: ArrowUpDown, meaning: "sortable column" },
+  spinner: {
+    component: LoaderCircle,
+    meaning: "busy (static here; loading-indicator rotates it)",
+  },
+  terminal: { component: Terminal, meaning: "command or shell" },
+  upload: { component: Upload, meaning: "upload a file" },
+  warning: {
+    component: TriangleAlert,
+    meaning: "warning or failure marker beside text",
+  },
+  "section-search": {
+    component: Search,
+    meaning: "the Search section",
+    aliasOf: "search",
+  },
+  "section-registry": { component: Archive, meaning: "the Registry section" },
+  "section-access": { component: UserRound, meaning: "the Access section" },
+  "section-compliance": {
+    component: ShieldCheck,
+    meaning: "the Compliance section",
+  },
+  "section-organization": {
+    component: Building2,
+    meaning: "the Organization section",
+  },
+};
+
+/** ICN-07: verdict glyphs are reserved and live apart from `IconName`. */
+export const VERDICT_REGISTRY: Record<IconVerdict, RegistryEntry> = {
+  allowed: { component: CircleCheck, meaning: "Allowed verdict" },
+  quarantined: { component: SquarePause, meaning: "Quarantined verdict" },
+  blocked: { component: CircleSlash, meaning: "Blocked verdict" },
+  scanning: { component: CircleDashed, meaning: "Scanning verdict" },
+};
