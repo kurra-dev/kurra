@@ -47,6 +47,27 @@ server on that port and does not reuse an existing one, so a busy port fails lou
 testing another worktree's code. `.visual/` (references, actual images, diffs, the specimen build) is
 per worktree and gitignored: two agents never share a cache. Two agents in the same worktree are not supported.
 
+#### Creating a worktree for a component agent
+
+Sparse worktree plus a cloned `node_modules` (fast, no reinstall). From the coordinator checkout:
+
+```sh
+git worktree add --no-checkout -b wn/<slug> ../kurra-web-new-wt/<slug> feat/web-new
+cd ../kurra-web-new-wt/<slug>
+git sparse-checkout set web-new && git checkout
+cp -cR ../../kurra-web-new/web-new/node_modules web-new/node_modules   # -c: APFS copy-on-write clone
+```
+
+Branch prefix is `wn/<slug>`. The component agent commits on its branch only; the coordinator merges
+(`git merge --no-ff -m "web-new: merge <slug>" wn/<slug>`), applies the shared changes listed in the
+component's the handoff notes, then removes the worktree and deletes the branch.
+
+### Test runner notes
+
+- Playwright workers occasionally die with SIGSEGV. Rerun; only a failure that repeats is real.
+- Cells in a multi-column state grid can have fractional widths (for example 258.656px). The reference capture
+  and the harness both snap the cell to whole pixels (`alignShift`), so do not add masks for sub-pixel glyph edges.
+
 ## The workflow, per component
 
 1. **Read the contract** and list every prop, part, `data-*` attribute, key, message and rule ID
@@ -152,6 +173,12 @@ Set `interaction` and mark the element to drive with `data-visual-target`:
 Never fake a state in production code with a class or prop. A state that is only reachable through
 behavior (open menu, typed value) is a Vitest or an `openState` case, not a visual state, unless the
 specimen shows it.
+
+### `visual: false`
+
+A state with no specimen `.state` cell (an interactive demo, an invisible component) sets `visual: false`. The
+reference capture and `visualSuite` skip it and the compare page says so. It stays in the gallery and is opened
+from browser cases with `openState`.
 
 ### Masking (`mask`) and `axeDisable`
 

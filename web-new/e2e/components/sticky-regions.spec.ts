@@ -346,7 +346,13 @@ test.describe("sticky-regions browser behavior", () => {
     await openState(page, { slug: "sticky-regions", stateId: "live" });
     const found = await positioned(page, "body");
     expect(found.length).toBeGreaterThan(0);
-    for (const f of found) expect(f.slot).toBe("sticky-region");
+    // the app-wide overlay root and live-region dev log are fixed by their own contracts
+    const own = found.filter(
+      (f) =>
+        f.slot !== "overlay-stack-root" && !f.slot?.startsWith("live-region"),
+    );
+    expect(own.length).toBeGreaterThan(0);
+    for (const f of own) expect(f.slot).toBe("sticky-region");
   });
 
   test("P10 G-32 [visual]: reduced motion leaves edge and shadow with a 0s transition", async ({

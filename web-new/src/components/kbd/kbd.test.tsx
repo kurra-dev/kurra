@@ -229,14 +229,15 @@ describe("Kbd", () => {
 
   it("V8 KBD-09 [keyboard][axe]: no tabindex, no role, Tab skips the chip; handler props do not type-check", async () => {
     const { container, user } = setup(
-      <div>
+      <div data-testid="app-node">
         <button type="button">Approve</button>
         <Kbd shortcut="governance.approve" />
         <button type="button">Block</button>
       </div>,
     );
+    const app = screen.getByTestId("app-node");
     expect(container.querySelector("[tabindex]")).toBeNull();
-    expect(container.querySelector('[role]:not([role="button"])')).toBeNull();
+    expect(app.querySelector('[role]:not([role="button"])')).toBeNull();
     await user.tab();
     expect(screen.getByRole("button", { name: "Approve" })).toHaveFocus();
     await user.tab();
@@ -305,7 +306,7 @@ describe("Kbd", () => {
   });
 
   it("V12 KBD-12 [unit]: warns in development for more than 3 hints and for a hint inside a tooltip", () => {
-    setup(
+    const first = setup(
       <div>
         {[1, 2, 3, 4].map((n) => (
           <Kbd key={n} shortcut="search.focus" />
@@ -320,6 +321,7 @@ describe("Kbd", () => {
 
     warns.mockClear();
     resetWarnOnce();
+    first.unmount(); // one LiveRegionProvider per document (LVR-01)
     setup(
       <div data-slot="tooltip-content">
         <Kbd shortcut="search.focus" />

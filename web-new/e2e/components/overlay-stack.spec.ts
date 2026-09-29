@@ -357,7 +357,10 @@ test.describe("overlay-stack browser behavior", () => {
     const box = await page
       .locator('[data-slot="overlay-stack-scrim"]')
       .boundingBox();
-    expect(box).toEqual({ x: 0, y: 0, width: 800, height: 600 });
+    // Not moved by the 40px transform. Width is 800, or 785 where the browser draws a 15px classic
+    // scrollbar and `scrollbar-gutter: stable` keeps its gutter out of fixed boxes.
+    expect([box?.x, box?.y, box?.height]).toEqual([0, 0, 600]);
+    expect([785, 800]).toContain(box?.width);
     const transformed = await page
       .locator("[data-overlay-root]")
       .evaluate((el) => {
