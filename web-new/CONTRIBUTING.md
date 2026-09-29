@@ -66,7 +66,10 @@ component's the handoff notes, then removes the worktree and deletes the branch.
 
 - Playwright workers occasionally die with SIGSEGV. Rerun; only a failure that repeats is real.
 - Cells in a multi-column state grid can have fractional widths (for example 258.656px). The reference capture
-  and the harness both snap the cell to whole pixels (`alignShift`), so do not add masks for sub-pixel glyph edges.
+  snaps the cell origin to whole pixels (`alignShift`); the harness does the same in a layout effect (`Cell` in
+  `src/gallery/harness.tsx`) and rounds the recorded `cellWidth` (3 decimals) to the nearest 1/64 px, which is
+  Chromium's layout unit. Both were needed for a 0 px diff on fractional cells (`scroll-lock`, `shifted` at 840);
+  do not add masks for sub-pixel glyph edges.
 
 ## The workflow, per component
 
@@ -97,6 +100,28 @@ visualSuite("button");
 For behavior a screenshot of the fine-pointer specimen cannot show (coarse pointer, container thresholds,
 real Tab order, `:focus-visible`), add a second `test.describe` in the same file using `openState(page, {...})`;
 see `e2e/components/kbd.spec.ts`.
+
+## Cross-component calls
+
+- **`suppressTooltipFocus()`** is exported from `@/components/tooltip` (not from `overlay-stack`, which cannot import
+  tooltip). Dialog, drawer, popover and menu call it in their `onCloseAutoFocus` (after restoring focus to the trigger)
+  so a tooltip on that trigger does not open from the restored focus:
+
+  ```ts
+  import { suppressTooltipFocus } from "@/components/tooltip";
+  // inside useOverlayLayer / Radix content
+  onCloseAutoFocus={(event) => { overlay.onCloseAutoFocus(event); suppressTooltipFocus(); }}
+  ```
+
+- **Shared utilities added by the coordinator** (`src/styles.css`, never `tokens.css`): `text-small-strong` (500 12/16),
+  `text-small-strong-tabular`, `text-body-medium` (500 14/20), `text-count` (500 12/18, tabular); paddings and gaps that
+  sit off the spacing scale: `pad-chip` (6px inline), `pad-count-glyph` (5px 6px), `pad-pill-glyph` (6px 8px),
+  `pad-pill-header` (8px 10px), `gap-count-glyph` (3px), `gap-pill` (5px), `gap-pill-header` (6px). Use these instead of
+  `[font:...]` or `[padding-inline:...]` arbitrary values. Type-style utilities are `font` shorthands: the
+  `kurra/type-style-alone` rule knows the new ones.
+- **Icons** for the count-badge attention mark (`attention`), inline-validation error (`error`) and progress-meter
+  failure or limit (`octagon-stop`, an alias of `error`) are registry names: use `<Icon name=... />`, never inline glyphs
+  and never `VerdictIcon` outside the verdict components.
 
 ## Files of a component
 

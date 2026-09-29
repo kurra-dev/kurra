@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { AppProviders } from "@/lib/app-providers";
 
@@ -29,13 +29,27 @@ export function Cell({
   height: number | null;
   showLabel: boolean;
 }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const cellRef = useRef<HTMLDivElement>(null);
+  // Mirror the reference capture: put the cell on whole pixels (scripts/spec-reference.ts alignTarget).
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current;
+    const el = cellRef.current;
+    if (!wrap || !el) return;
+    wrap.style.position = "relative";
+    wrap.style.left = "0px";
+    wrap.style.top = "0px";
+    const r = el.getBoundingClientRect();
+    wrap.style.left = `${Math.round(r.left) - r.left}px`;
+    wrap.style.top = `${Math.round(r.top) - r.top}px`;
+  });
   return (
     <div
       className="harness"
       data-labels={showLabel ? "" : undefined}
       data-state-id={state.id}
     >
-      <div className="stage-wrap" style={{ width: width + 2 }}>
+      <div className="stage-wrap" ref={wrapRef} style={{ width: width + 2 }}>
         <div className="scaler">
           <div
             className="stage"
@@ -46,7 +60,13 @@ export function Cell({
             <div className="state-grid">
               <div
                 className="state"
-                style={cellWidth ? { width: cellWidth } : undefined}
+                ref={cellRef}
+                style={
+                  // The sidecar keeps 3 decimals; layout is in 1/64 px, so snap to the nearest step.
+                  cellWidth
+                    ? { width: Math.round(cellWidth * 64) / 64 }
+                    : undefined
+                }
               >
                 <span className="lbl">{state.label}</span>
                 {state.render()}
