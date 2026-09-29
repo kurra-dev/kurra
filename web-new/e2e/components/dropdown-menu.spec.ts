@@ -94,16 +94,18 @@ test.describe("dropdown-menu browser behavior", () => {
     const label = page
       .locator('[data-slot="dropdown-menu-item-label"]')
       .first();
-    const cut = await label.evaluate(
-      (el) => el.scrollWidth > el.clientWidth,
-    );
+    const cut = await label.evaluate((el) => el.scrollWidth > el.clientWidth);
     expect(cut).toBe(true);
     await label.hover();
     await expect(page.getByRole("tooltip")).toContainText(
       "Approve every quarantined version",
     );
     // A short label has no tooltip.
-    await page.getByRole("menuitem", { name: "Copy digest" }).locator("span").first().hover();
+    await page
+      .getByRole("menuitem", { name: "Copy digest" })
+      .locator("span")
+      .first()
+      .hover();
     await expect(page.getByRole("tooltip")).toHaveCount(0);
   });
 
@@ -115,14 +117,20 @@ test.describe("dropdown-menu browser behavior", () => {
     await scene(page, "live-row", { width: 840 });
     await rowTrigger(page).tap();
     await expect(page.getByRole("dialog")).toBeVisible();
-    await expect(page.locator('[data-slot="dropdown-menu-shortcut"] [data-slot="kbd"]')).toBeHidden();
+    await expect(
+      page.locator('[data-slot="dropdown-menu-shortcut"] [data-slot="kbd"]'),
+    ).toBeHidden();
     await ctx.close();
     const fine = await browser.newContext();
     const finePage = await fine.newPage();
     await scene(finePage, "live-row", { width: 840 });
     await rowTrigger(finePage).click();
     await settled(finePage);
-    await expect(finePage.locator('[data-slot="dropdown-menu-shortcut"] [data-slot="kbd"]')).toBeVisible();
+    await expect(
+      finePage.locator(
+        '[data-slot="dropdown-menu-shortcut"] [data-slot="kbd"]',
+      ),
+    ).toBeVisible();
     await fine.close();
   });
 
@@ -169,10 +177,16 @@ test.describe("dropdown-menu browser behavior", () => {
     await page.getByRole("menuitem", { name: "Move to tenant" }).tap();
     const back = page.getByRole("button", { name: "Back" });
     await expect(back).toBeFocused();
-    await expect(page.getByRole("menuitem", { name: "platform-team" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Copy digest" })).toHaveCount(0);
+    await expect(
+      page.getByRole("menuitem", { name: "platform-team" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: "Copy digest" }),
+    ).toHaveCount(0);
     await back.tap();
-    await expect(page.getByRole("menuitem", { name: "Move to tenant" })).toBeFocused();
+    await expect(
+      page.getByRole("menuitem", { name: "Move to tenant" }),
+    ).toBeFocused();
     await ctx.close();
   });
 
@@ -198,7 +212,9 @@ test.describe("dropdown-menu browser behavior", () => {
     await page.getByRole("button", { name: "First menu" }).click();
     await settled(page);
     await page.getByRole("button", { name: "Second menu" }).click();
-    await expect(page.getByRole("menuitem", { name: "Block version" })).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: "Block version" }),
+    ).toBeVisible();
     await expect(page.locator(CONTENT)).toHaveCount(1);
   });
 
@@ -240,11 +256,18 @@ test.describe("dropdown-menu browser behavior", () => {
     await rowTrigger(page).focus();
     await page.keyboard.press("Enter");
     await settled(page);
+    await expect(
+      page.getByRole("menuitem", { name: "Approve version" }),
+    ).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
-    await expect(page.getByRole("menuitem", { name: "Revoke token" })).toBeFocused();
-    await expect(page.getByRole("tooltip")).toContainText("Requires versions:write");
+    await expect(
+      page.getByRole("menuitem", { name: "Revoke token" }),
+    ).toBeFocused();
+    await expect(page.getByRole("tooltip")).toContainText(
+      "Requires versions:write",
+    );
   });
 
   test("P10 MNU-02 [viewport]: the search filters and the menu scrolls inside at 60dvh", async ({
