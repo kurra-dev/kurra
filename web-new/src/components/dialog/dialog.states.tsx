@@ -3,6 +3,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
 import { Icon } from "@/components/icon";
+import {
+  ModalLayer,
+  ModalLayerClose,
+  ModalLayerContent,
+  ModalLayerTitle,
+  ModalLayerTrigger,
+} from "@/components/overlay-stack";
 import { defineStates } from "@/gallery/types";
 
 import { Settled } from "../button/settled";
@@ -277,10 +284,7 @@ const sizes: { size: DialogSize; title: string; body: ReactNode }[] = [
     body: (
       <>
         <p className="m-0">Copy the value now. It will not be shown again.</p>
-        <div
-          role="tablist"
-          className="flex gap-4 border-b border-border-default text-body"
-        >
+        <div className="flex gap-4 border-b border-border-default text-body">
           {["npm", "PyPI", "Maven", "Cargo"].map((t, i) => (
             <span
               key={t}
@@ -453,39 +457,97 @@ export const states = defineStates([
       </div>
     ),
   },
-  // Live dialog for the browser cases (real Dialog through the overlay stack); the specimen has no cell for it.
+  // Live dialogs for the browser cases (real Dialog through the overlay stack); the specimen has no cell for them.
   {
     id: "live",
     label: "live dialog (browser cases)",
     visual: false,
     render: () => <Live />,
   },
+  {
+    id: "live-secret",
+    label: "live dialog with a one-time secret (browser cases)",
+    visual: false,
+    render: () => <Live secret />,
+  },
+  {
+    id: "live-over-drawer",
+    label: "confirm over a drawer (browser cases)",
+    visual: false,
+    render: () => <ConfirmOverDrawer />,
+  },
 ]);
 
-function Live() {
+// Typing in the first field makes the dialog dirty; the primary starts a submit that never settles (busy).
+function Live({ secret }: { secret?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [loading, setLoading] = useState(false);
   return (
     <div className="grid gap-2">
+      <output
+        data-testid-state
+      >{`open ${open} dirty ${dirty} loading ${loading}`}</output>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
           <Button variant="primary">Add upstream</Button>
         </DialogTrigger>
-        <DialogContent scoped>
+        <DialogContent
+          scoped
+          dirty={dirty}
+          loading={loading}
+          containsSecret={secret}
+        >
           <DialogHeader scope={scope}>
             <DialogTitle>Add upstream</DialogTitle>
             <DialogDescription>Registry, Upstreams.</DialogDescription>
           </DialogHeader>
-          <DialogBody>
+          <DialogBody onInput={() => setDirty(true)}>
             <UpstreamFields />
           </DialogBody>
           <DialogFooter>
             <DialogClose asChild>
               <Button>Cancel</Button>
             </DialogClose>
-            <Button variant="primary">Add upstream</Button>
+            <Button variant="primary" onClick={() => setLoading(true)}>
+              Add upstream
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+// Stand-ins for the drawer and confirm-dialog that do not exist yet: the overlay stack's own modal parts.
+function ConfirmOverDrawer() {
+  const [drawer, setDrawer] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <>
+      <ModalLayer kind="drawer" open={drawer} onOpenChange={setDrawer}>
+        <ModalLayerTrigger asChild>
+          <Button>Open drawer</Button>
+        </ModalLayerTrigger>
+        <ModalLayerContent
+          aria-describedby={undefined}
+          className="pointer-events-auto absolute inset-y-0 right-0 w-96 bg-bg-raised p-4"
+        >
+          <ModalLayerTitle>lodash-es 4.17.22</ModalLayerTitle>
+          <ModalLayer kind="confirm" open={confirm} onOpenChange={setConfirm}>
+            <ModalLayerTrigger asChild>
+              <Button variant="danger">Delete version</Button>
+            </ModalLayerTrigger>
+            <ModalLayerContent
+              aria-describedby={undefined}
+              className="pointer-events-auto absolute inset-0 m-auto h-fit w-96 bg-bg-raised p-4"
+            >
+              <ModalLayerTitle>Delete lodash-es 4.17.22?</ModalLayerTitle>
+              <ModalLayerClose>Cancel</ModalLayerClose>
+            </ModalLayerContent>
+          </ModalLayer>
+        </ModalLayerContent>
+      </ModalLayer>
+    </>
   );
 }

@@ -978,3 +978,19 @@ describe("accessibility", () => {
     ).toHaveAttribute("data-slot", "icon-button");
   });
 });
+
+// Forbidden props (contract 3): a type-only case, never called.
+export function typeOnly() {
+  return (
+    <>
+      {/* @ts-expect-error modal is not a Dialog prop: a dialog is always modal */}
+      <Dialog modal={false}>x</Dialog>
+      {/* @ts-expect-error density is not a DialogContent prop: dialogs are always comfortable */}
+      <DialogContent density="compact" />
+      {/* @ts-expect-error variant is not a DialogContent prop */}
+      <DialogContent variant="danger" />
+      {/* @ts-expect-error DialogContent is not asChild */}
+      <DialogContent asChild />
+    </>
+  );
+}
