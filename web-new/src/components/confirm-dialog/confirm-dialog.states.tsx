@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 
+import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
 import { dialogPlacement } from "@/components/dialog";
 import { defineStates } from "@/gallery/types";
 
 import {
+  ConfirmDialog,
+  ConfirmDialogTrigger,
   ConfirmName,
   ConfirmPanel,
   type ConfirmPanelProps,
@@ -98,6 +101,44 @@ function Phone() {
       <div className="absolute inset-x-0 bottom-0 grid h-[var(--safe-b)] place-items-center border-0 border-t border-dashed border-border-strong bg-bg-subtle font-mono text-[10px] leading-none font-medium text-fg-subtle">
         safe area
       </div>
+    </div>
+  );
+}
+
+// Live dialogs for the browser cases: the real ConfirmDialog through the overlay stack, opened from an
+// on-page outlined danger trigger (CFM-04). The specimen has no cell for them.
+function Live({ name = "npmjs", settle }: { name?: string; settle?: "never" }) {
+  return (
+    <div className="grid max-w-[400px] gap-2 rounded-panel border border-border-default bg-bg-raised p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <b>{name}</b>
+        <ConfirmDialog
+          title={`Delete upstream ${name}`}
+          scope={tenant}
+          effect={
+            <>
+              This removes <b>1,204</b> cached packages from{" "}
+              <ConfirmName>{name}</ConfirmName>.
+            </>
+          }
+          clientImpact="Clients get 404 until a new upstream is added."
+          confirmLabel="Delete upstream"
+          target={{ kind: "single", name }}
+          impact={upstream.impact}
+          onConfirm={
+            settle === "never" ? () => new Promise<void>(() => {}) : noop
+          }
+        >
+          <ConfirmDialogTrigger asChild>
+            <Button variant="danger" aria-haspopup="dialog">
+              Delete npmjs
+            </Button>
+          </ConfirmDialogTrigger>
+        </ConfirmDialog>
+      </div>
+      <p className="m-0 text-small text-fg-muted">
+        On the page the trigger is outlined danger.
+      </p>
     </div>
   );
 }
@@ -214,5 +255,25 @@ export const states = defineStates([
     widths: WIDE,
     mask: MASK,
     render: () => <Phone />,
+  },
+  {
+    id: "live",
+    label: "live confirm dialog (browser cases)",
+    visual: false,
+    render: () => <Live />,
+  },
+  {
+    id: "live-busy",
+    label: "live confirm dialog, confirm never settles (browser cases)",
+    visual: false,
+    render: () => <Live settle="never" />,
+  },
+  {
+    id: "live-long",
+    label: "live confirm dialog, long unbroken name (browser cases)",
+    visual: false,
+    render: () => (
+      <Live name="registry-mirror-eu-central-1-production-readonly-mirror-of-npmjs-org-01" />
+    ),
   },
 ]);
