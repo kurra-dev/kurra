@@ -129,4 +129,39 @@ export const states = defineStates([
       />
     ),
   },
+  {
+    // Browser cases only: an unavailable segment with its reason tooltip.
+    id: "unavailable-segment",
+    label: "unavailable segment",
+    visual: false,
+    render: () => (
+      <SegmentedControl
+        aria-label="Usage measure"
+        options={[
+          { value: "requests", label: "Requests" },
+          {
+            value: "storage",
+            label: "Storage",
+            unavailable: { reason: "Requires usage:read" },
+          },
+          { value: "bytes", label: "Bytes served" },
+        ]}
+      />
+    ),
+  },
+  {
+    // Browser cases only (SEG-10, P5): the longest label with a 5-digit count.
+    id: "extremes",
+    label: "long labels with counts",
+    visual: false,
+    render: () => (
+      <SegmentedControl
+        aria-label="Ecosystem"
+        options={[
+          { value: "all", label: "All ecosystems", count: 12345 },
+          { value: "npm", label: "npm and PyPI", count: 99999 },
+        ]}
+      />
+    ),
+  },
 ]);

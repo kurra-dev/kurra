@@ -37,7 +37,7 @@ export const segmentClass = [
   "forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText] forced-colors:aria-checked:shadow-none",
 ].join(" ");
 
-export const fewSegmentClass = "@max-cq-sm/vp:flex-1";
+export const fewSegmentClass = "@max-cq-sm/vp:flex-1 @max-[300px]/vp:min-w-min";
 
 export const iconSegmentClass = "min-w-10";
 
