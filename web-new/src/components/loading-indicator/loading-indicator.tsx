@@ -276,10 +276,7 @@ export function LoadingProgress(props: LoadingProgressProps) {
   );
 }
 
-export type RefreshIndicatorProps = Omit<
-  ComponentProps<"span">,
-  "children"
-> & {
+export type RefreshIndicatorProps = Omit<ComponentProps<"span">, "children"> & {
   refreshing: boolean;
   updatedAt: string;
   now?: number;

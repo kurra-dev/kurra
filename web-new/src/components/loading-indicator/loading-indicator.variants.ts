@@ -1,15 +1,12 @@
 import { cva, type VariantProps } from "class-variance-authority";
 
-export const spinnerVariants = cva(
-  "inline-grid shrink-0 place-items-center",
-  {
-    variants: {
-      size: { 12: "size-3", 16: "size-4", 20: "size-5" },
-      variant: { brand: "text-brand", inherit: "text-current" },
-    },
-    defaultVariants: { size: 16, variant: "brand" },
+export const spinnerVariants = cva("inline-grid shrink-0 place-items-center", {
+  variants: {
+    size: { 12: "size-3", 16: "size-4", 20: "size-5" },
+    variant: { brand: "text-brand", inherit: "text-current" },
   },
-);
+  defaultVariants: { size: 16, variant: "brand" },
+});
 
 export const progressVariants = cva(
   "grid w-full min-w-0 gap-2 text-small text-fg-muted",

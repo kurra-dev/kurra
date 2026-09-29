@@ -2,7 +2,12 @@ import type { ReactNode } from "react";
 
 import { defineStates } from "@/gallery/types";
 
-import { LoadingProgress, RefreshIndicator, Spinner, useBusyState } from "./index";
+import {
+  LoadingProgress,
+  RefreshIndicator,
+  Spinner,
+  useBusyState,
+} from "./index";
 import { Settled } from "./settled";
 
 // mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
