@@ -7,7 +7,8 @@ import { Button } from "./index";
 import { Settled } from "./settled";
 
 // mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
+// Glyphs inside an invisible wrapper (the idle spinner slot) are not painted, so they stay unmasked.
+const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding for the specimen's .x-actions-panel (secondary buttons sit on a surface, BTN-04).

@@ -403,9 +403,8 @@ describe("Button", () => {
     ));
   });
 
-  it("V13 BTN-09 [unit]: trailing chevron is aria-hidden and warns without aria-haspopup; leading swaps to the spinner", () => {
-    vi.useFakeTimers();
-    const { rerender, unmount } = renderWithProviders(
+  it("V13 BTN-09 [unit]: trailing chevron is aria-hidden and warns without aria-haspopup", () => {
+    const { unmount } = renderWithProviders(
       <Button trailing="chevron">Export report</Button>,
     );
     const b = screen.getByRole("button", { name: "Export report" });
@@ -566,7 +565,6 @@ describe("Button", () => {
         <Button unavailable={{ reason: "Requires members:write" }}>
           Invite member
         </Button>
-        <Button loading>Creating token</Button>
         <Button trailing="chevron" aria-haspopup="menu">
           Export report
         </Button>
@@ -575,6 +573,19 @@ describe("Button", () => {
         </Button>
       </div>,
     );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("V16 CC-45 [axe]: a busy button with the spinner shown has no violations", async () => {
+    const { container } = renderWithProviders(
+      <Button loading leading={<Icon name="plus" />}>
+        Creating token
+      </Button>,
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 350));
+    });
+    expect(spinnerShown(container)).toBe(true);
     expect(await axe(container)).toHaveNoViolations();
   });
 
