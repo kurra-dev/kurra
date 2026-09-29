@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { Button } from "@/components/button";
 import { Icon, VerdictIcon, type IconName } from "@/components/icon";
 import { Skeleton } from "@/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
@@ -91,9 +92,6 @@ function useNow(fixed: number | undefined): number {
   }, [fixed]);
   return fixed ?? now;
 }
-
-const buttonClass =
-  "relative inline-flex min-h-control cursor-pointer items-center justify-center whitespace-nowrap rounded-control border border-border-strong bg-bg-surface px-pad text-body-medium text-fg-default transition-colors duration-fast hover:bg-bg-subtle active:bg-bg-inset focus-ring";
 
 /** One placeholder row: disc, two bars (the loading state draws it directly). */
 export function TimelineSkeletonRow() {
@@ -238,11 +236,9 @@ function EventRow({ event, last, open, flash, now, m, onToggle }: RowProps) {
 
 function LoadMore({
   label,
-  loadingLabel,
   onLoadMore,
 }: {
   label: string;
-  loadingLabel: string;
   onLoadMore?: () => void | Promise<void>;
 }) {
   const [pending, setPending] = useState(false);
@@ -265,23 +261,10 @@ function LoadMore({
     }
   };
   return (
-    <div className="mt-4">
-      <button
-        type="button"
-        data-slot="timeline-load-more"
-        aria-disabled={pending || undefined}
-        data-loading={pending ? "" : undefined}
-        onClick={press}
-        className={buttonClass}
-      >
-        <span className={pending ? "invisible" : undefined}>{label}</span>
-        {pending ? (
-          <span className="absolute inset-0 grid place-items-center">
-            <Icon name="spinner" size={16} className="animate-k-spin" />
-            <span className="sr-only">{loadingLabel}</span>
-          </span>
-        ) : null}
-      </button>
+    <div className="mt-4" data-slot="timeline-load-more">
+      <Button loading={pending} onClick={press}>
+        {label}
+      </Button>
     </div>
   );
 }
@@ -425,9 +408,7 @@ export function Timeline(props: TimelineProps) {
         <Icon name="warning" size={16} />
         <span>{error?.message}</span>
         {error?.onRetry ? (
-          <button type="button" onClick={error.onRetry} className={buttonClass}>
-            {m.retryLabel}
-          </button>
+          <Button onClick={error.onRetry}>{m.retryLabel}</Button>
         ) : null}
       </div>
     );
@@ -448,11 +429,7 @@ export function Timeline(props: TimelineProps) {
           {items}
         </ol>
         {hasMore ? (
-          <LoadMore
-            label={m.loadMoreLabel}
-            loadingLabel={m.loadingLabel}
-            onLoadMore={onLoadMore}
-          />
+          <LoadMore label={m.loadMoreLabel} onLoadMore={onLoadMore} />
         ) : null}
       </>
     );

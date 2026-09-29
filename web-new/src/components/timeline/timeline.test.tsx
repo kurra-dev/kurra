@@ -338,7 +338,7 @@ describe("V6 TML-04 Load more", () => {
     const btn = screen.getByRole("button", { name: "Load more" });
     await user.click(btn);
     expect(btn).toHaveAttribute("data-loading");
-    expect(btn).toHaveAttribute("aria-disabled", "true");
+    expect(btn).toHaveAttribute("aria-busy", "true");
     await user.click(btn);
     expect(onLoadMore).toHaveBeenCalledTimes(1);
     await act(async () => {

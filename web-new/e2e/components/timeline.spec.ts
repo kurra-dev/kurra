@@ -272,7 +272,7 @@ test.describe("timeline browser behavior", () => {
     page,
   }) => {
     await open(page, "load-more-pending");
-    const btn = slot(page, "timeline-load-more");
+    const btn = slot(page, "timeline-load-more").getByRole("button");
     const before = await box(btn);
     await btn.click();
     await expect(btn).toHaveAttribute("data-loading", "");

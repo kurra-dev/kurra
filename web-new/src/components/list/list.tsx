@@ -15,6 +15,7 @@ import {
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 
+import { Button } from "@/components/button";
 import { Skeleton, useSkeleton } from "@/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import {
@@ -612,13 +613,9 @@ export function List<TItem extends Id>(props: ListProps<TItem>) {
           >
             <span className="min-w-0">{error.message}</span>
             {error.onRetry && (
-              <button
-                type="button"
-                onClick={error.onRetry}
-                className="inline-flex min-h-control shrink-0 items-center rounded-control border border-border-strong px-pad text-body-strong focus-ring"
-              >
+              <Button onClick={error.onRetry} className="shrink-0">
                 {m.retryLabel}
-              </button>
+              </Button>
             )}
           </div>
         </div>
