@@ -1,3 +1,4 @@
+/* eslint-disable kurra/no-vh -- rule-tester fixtures contain the forbidden shapes */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -23,7 +24,7 @@ const plugin = (await import(/* @vite-ignore */ pluginPath)).default as {
 
 RuleTester.describe = describe;
 RuleTester.it = it;
-RuleTester.afterAll = afterAll;
+(RuleTester as unknown as { afterAll: typeof afterAll }).afterAll = afterAll;
 const tester = new RuleTester({
   languageOptions: {
     ecmaVersion: 2022,
@@ -112,7 +113,7 @@ tester.run("FAB-05 V2 no 100vh (no-vh)", plugin.rules["no-vh"]!, {
 
 describe("floating-actions: the allowed scene", () => {
   it("V3 FAB-01 FAB-02 [unit] the scene has no floating launcher: no fixed element, no help, chat, feedback or back-to-top control", () => {
-    const { container } = renderWithProviders(allowed.render());
+    const { container } = renderWithProviders(<>{allowed.render()}</>);
     for (const el of container.querySelectorAll("*")) {
       expect(el.className.toString()).not.toMatch(/(^|\s)fixed(\s|$)/);
     }
@@ -122,7 +123,7 @@ describe("floating-actions: the allowed scene", () => {
   });
 
   it("FAB-03 [unit] the primary action is in the header, before the rows, not in the bar", () => {
-    renderWithProviders(allowed.render());
+    renderWithProviders(<>{allowed.render()}</>);
     const bar = screen.getByRole("region", { name: "Bulk actions" });
     const primary = screen.getByRole("button", { name: "Add upstream" });
     expect(bar.contains(primary)).toBe(false);
@@ -132,7 +133,7 @@ describe("floating-actions: the allowed scene", () => {
   });
 
   it("FAB-06 [unit] the last row keeps a gap for the bar (DOM order: rows then the bar)", () => {
-    renderWithProviders(allowed.render());
+    renderWithProviders(<>{allowed.render()}</>);
     const bar = screen.getByRole("region", { name: "Bulk actions" });
     const last = screen.getByText("serde 1.0.210").parentElement!;
     expect(last.className).toMatch(/mb-12/);
@@ -142,7 +143,7 @@ describe("floating-actions: the allowed scene", () => {
   });
 
   it("G-31 [keyboard] Tab reaches the bar after the header primary and rows, in DOM order", async () => {
-    const { user } = renderWithProviders(allowed.render());
+    const { user } = renderWithProviders(<>{allowed.render()}</>);
     await user.tab();
     expect(screen.getByRole("button", { name: "Add upstream" })).toHaveFocus();
     await user.tab();
@@ -154,7 +155,7 @@ describe("floating-actions: the allowed scene", () => {
 
   it("V4 CC-45 [unit] no console.error and no axe violations", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { container } = renderWithProviders(allowed.render());
+    const { container } = renderWithProviders(<>{allowed.render()}</>);
     expect(await axe(container)).toHaveNoViolations();
     expect(error).not.toHaveBeenCalled();
   });
