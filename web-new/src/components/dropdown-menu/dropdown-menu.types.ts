@@ -28,6 +28,8 @@ export type DropdownMenuContentProps = Omit<
 > & {
   align?: "start" | "center" | "end";
   side?: "top" | "bottom";
+  /** Shift along the alignment axis in px (Radix). */
+  alignOffset?: number;
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   onPointerDownOutside?: (event: Event) => void;
   onInteractOutside?: (event: Event) => void;

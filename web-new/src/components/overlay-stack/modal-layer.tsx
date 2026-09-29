@@ -114,6 +114,8 @@ export function ModalLayerTrigger({
 
 export type ModalLayerContentProps = ComponentProps<"div"> & {
   onOpenAutoFocus?: (event: Event) => void;
+  /** Called first; `preventDefault()` skips the stack's focus return. */
+  onCloseAutoFocus?: (event: Event) => void;
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   onPointerDownOutside?: (event: Event) => void;
   onInteractOutside?: (event: Event) => void;
@@ -137,6 +139,7 @@ export function ModalLayerContent({
   className,
   children,
   onEscapeKeyDown,
+  onCloseAutoFocus,
   onPointerDownOutside,
   onInteractOutside,
   ...props
@@ -173,7 +176,11 @@ export function ModalLayerContent({
           {...overlay.surfaceProps}
           aria-modal={overlay.topmost && !overlay.covered ? true : undefined}
           onEscapeKeyDown={(event) => event.preventDefault()}
-          onCloseAutoFocus={overlay.onCloseAutoFocus}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            if (event.defaultPrevented) return;
+            overlay.onCloseAutoFocus(event);
+          }}
           onPointerDownOutside={(event) => {
             onPointerDownOutside?.(event);
             keepOpenOnTransient(event);

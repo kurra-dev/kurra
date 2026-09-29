@@ -6,7 +6,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 /** Panel skin, shared with confirm-dialog. Positioning and motion belong to `DialogContent`. */
 export const dialogVariants = cva(
   [
-    "relative flex min-w-0 flex-col rounded-dialog border border-border-default bg-bg-raised text-body text-fg-default shadow-dialog contrast-more:border-border-strong",
+    "relative flex min-w-0 flex-col rounded-dialog border border-border-default bg-bg-raised text-body text-fg-default shadow-dialog",
     "w-[calc(100%-var(--space-8))] max-h-[calc(100%-2*var(--space-8))]",
     "@max-cq-sm/vp:w-full @max-cq-sm/vp:max-w-none @max-cq-sm/vp:max-h-[calc(100%-var(--space-8))] @max-cq-sm/vp:rounded-t-sheet @max-cq-sm/vp:rounded-b-none @max-cq-sm/vp:border-b-0",
     "@max-cq-sm/vp:[[data-short]_&]:h-full @max-cq-sm/vp:[[data-short]_&]:max-h-none @max-cq-sm/vp:[[data-short]_&]:rounded-none @max-cq-sm/vp:[[data-short]_&]:border-0",

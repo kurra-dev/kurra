@@ -15,6 +15,8 @@ export type AnchoredOwner =
 export type AnchoredOverlayVariant = "list" | "content";
 export type AnchoredAlign = "start" | "center" | "end";
 export type AnchoredSide = "top" | "bottom";
+/** A preferred side: top and bottom are chosen by fit (ANO-03) starting from the preference, left and right are kept. */
+export type AnchoredSidePreference = AnchoredSide | "left" | "right";
 export type AnchoredPopup = "menu" | "listbox" | "dialog" | "none";
 export type AnchoredCloseReason =
   | "escape"
@@ -77,6 +79,10 @@ export type AnchoredOverlayContentProps = Omit<ComponentProps<"div">, "role"> &
     onFocusOutside?: (event: Event) => void;
     onInteractOutside?: (event: Event) => void;
     onOpenAutoFocus?: (event: Event) => void;
+    /** Called first; `preventDefault()` skips the focus return (Radix convention). */
+    onCloseAutoFocus?: (event: Event) => void;
+    /** Preferred side, default bottom. */
+    side?: AnchoredSidePreference;
   };
 export type AnchoredOverlayHeaderProps = ComponentProps<"div">;
 export type AnchoredOverlayTitleProps = ComponentProps<"h2"> & {
@@ -94,7 +100,7 @@ export type AnchoredOverlayContext = {
   readonly owner: AnchoredOwner;
   readonly presentation: "popper" | "sheet";
   /** null until placed. */
-  readonly side: AnchoredSide | null;
+  readonly side: AnchoredSidePreference | null;
   readonly triggerElement: Element | null;
   /** Last close reason, set before onOpenChange(false) runs (Combobox: "tab" commits nothing). */
   readonly closeReasonRef: RefObject<AnchoredCloseReason | null>;
@@ -119,10 +125,12 @@ export type AnchoredSurfaceOptions = {
   variant?: AnchoredOverlayVariant;
   /** Additive: presentation override (test and specimen only). */
   presentation?: "popper" | "sheet";
+  /** Additive: preferred side, default bottom. */
+  side?: AnchoredSidePreference;
 };
 
 export type AnchoredSurfaceProps = {
-  side: AnchoredSide;
+  side: AnchoredSidePreference;
   sideOffset: number;
   align: AnchoredAlign;
   collisionPadding: number;

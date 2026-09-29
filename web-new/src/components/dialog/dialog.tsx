@@ -203,12 +203,6 @@ export function DialogContent({
     [],
   );
 
-  // The stack default-prevents Radix's close focus and restores it itself (OVS-10). This capture listener runs
-  // first: the consumer may prevent the restore, and the tooltip gate is held off after it (CONTRIBUTING).
-  const closeFocus = useRef(onCloseAutoFocus);
-  useEffect(() => {
-    closeFocus.current = onCloseAutoFocus;
-  });
   const listening = useRef<HTMLElement | null>(null);
   const scopedRef = useRef(scoped);
   useEffect(() => {
@@ -219,18 +213,6 @@ export function DialogContent({
     if (!node || listening.current === node) return;
     queueMicrotask(() => checkContent(node, scopedRef.current));
     listening.current = node;
-    node.addEventListener(
-      "focusScope.autoFocusOnUnmount",
-      (event) => {
-        closeFocus.current?.(event);
-        if (event.defaultPrevented) {
-          event.stopImmediatePropagation();
-          return;
-        }
-        suppressTooltipFocus(250);
-      },
-      true,
-    );
   }, []);
   const merged = useMergedRef<HTMLDivElement>(attach, ref);
 
@@ -284,6 +266,10 @@ export function DialogContent({
         onInteractOutside={(event) => {
           onInteractOutside?.(event);
           if (guarded) event.preventDefault();
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (!event.defaultPrevented) suppressTooltipFocus(250);
         }}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event);

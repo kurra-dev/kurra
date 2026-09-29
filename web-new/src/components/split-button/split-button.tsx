@@ -321,7 +321,7 @@ export function SplitButtonMenu({
         side={contentProps?.side}
         onEscapeKeyDown={contentProps?.onEscapeKeyDown as never}
         onCloseAutoFocus={contentProps?.onCloseAutoFocus}
-        {...({ alignOffset } as object)}
+        alignOffset={alignOffset}
         style={
           { "--x-split-button-w": `${ctx.measuredWidth}px` } as CSSProperties
         }

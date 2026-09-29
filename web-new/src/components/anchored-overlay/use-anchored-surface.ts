@@ -29,6 +29,7 @@ import {
 } from "./anchored-overlay.placement";
 import type {
   AnchoredCloseReason,
+  AnchoredSidePreference,
   AnchoredSurfaceOptions,
   AnchoredSurfaceProps,
 } from "./anchored-overlay.types";
@@ -64,7 +65,7 @@ export function neighbourTabbable(
 }
 
 type Measured = {
-  side: "top" | "bottom";
+  side: AnchoredSidePreference;
   maxHeight: number;
   minWidth: number;
   maxWidth: number;
@@ -91,6 +92,7 @@ export function useAnchoredSurface(
     align = "start",
     itemCount,
     variant = ownerVariant[owner],
+    side: preferredSide = "bottom",
   } = options;
   const matchTriggerWidth =
     options.matchTriggerWidth ?? ownerMatchesWidth(owner);
@@ -207,6 +209,7 @@ export function useAnchoredSurface(
       const natural = contentRef.current
         ? naturalHeightOf(contentRef.current) || null
         : null;
+      const beside = preferredSide === "left" || preferredSide === "right";
       const p = resolvePlacement(
         {
           below: vh - rect.bottom - t.offset,
@@ -215,10 +218,14 @@ export function useAnchoredSurface(
           flipMin: t.flipMin,
         },
         t,
+        beside ? "bottom" : preferredSide,
       );
       const next: Measured = {
-        side: p.side,
-        maxHeight: p.maxHeight,
+        side: beside ? preferredSide : p.side,
+        // Beside the trigger the surface may use the viewport height less the margins.
+        maxHeight: beside
+          ? Math.max(t.minH, Math.floor(vh - 2 * t.margin))
+          : p.maxHeight,
         minWidth:
           Math.round(
             Math.min(rect.width, maxSurfaceWidth(vw, t.margin)) * 100,
@@ -322,7 +329,7 @@ export function useAnchoredSurface(
       viewport?.removeEventListener("resize", schedule);
       observer?.disconnect();
     };
-  }, [open, sheet, owner, triggerEl, contentEl]);
+  }, [open, sheet, owner, triggerEl, contentEl, preferredSide]);
 
   // ANO-10: focus returns per close reason.
   const onCloseAutoFocus = useCallback(

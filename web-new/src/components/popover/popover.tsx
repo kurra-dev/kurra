@@ -30,7 +30,6 @@ import {
   AnchoredOverlayTrigger,
   useAnchoredOverlay,
   type AnchoredAlign,
-  type AnchoredCloseReason,
 } from "../anchored-overlay";
 import {
   ContentCtx,
@@ -70,44 +69,17 @@ export type PopoverProps = {
   children?: ReactNode;
 };
 
-/** Reads the close reason from the anchored root so a close that returns focus to the trigger gates the tooltip (TIP-03). */
-function ReasonBridge({
-  target,
-}: {
-  target: RefObject<RefObject<AnchoredCloseReason | null> | null>;
-}) {
-  const api = useAnchoredOverlay();
-  useLayoutEffect(() => {
-    target.current = api.closeReasonRef;
-  });
-  return null;
-}
-
 export function Popover({
   open: openProp,
   defaultOpen,
   onOpenChange,
   children,
 }: PopoverProps) {
-  const reasonRef = useRef<RefObject<AnchoredCloseReason | null> | null>(null);
   const [open, setOpenState] = useControllableState<boolean>({
     value: openProp,
     defaultValue: defaultOpen,
     fallback: false,
-    onChange: (next) => {
-      if (!next) {
-        const reason = reasonRef.current?.current ?? null;
-        if (
-          reason === null ||
-          reason === "escape" ||
-          reason === "select" ||
-          reason === "programmatic"
-        ) {
-          suppressTooltipFocus();
-        }
-      }
-      onOpenChange?.(next);
-    },
+    onChange: onOpenChange,
     name: "Popover open",
   });
   const [titleId, setTitleId] = useState<string | undefined>();
@@ -157,7 +129,6 @@ export function Popover({
         open={open}
         onOpenChange={setOpenState}
       >
-        <ReasonBridge target={reasonRef} />
         {children}
       </AnchoredOverlay>
     </RootCtx.Provider>
@@ -187,7 +158,7 @@ export function PopoverTrigger({
 
 export type PopoverContentProps = Omit<ComponentProps<"div">, "role"> & {
   variant?: PopoverVariant;
-  /** Preferred side. anchored-overlay picks bottom or top by fit (see HANDOFFS). */
+  /** Preferred side; top and bottom flip by fit. */
   side?: "top" | "right" | "bottom" | "left";
   align?: AnchoredAlign;
   messages?: Partial<PopoverMessages>;
@@ -239,16 +210,12 @@ export function PopoverContent({
   "aria-labelledby": ariaLabelledBy,
   ...rest
 }: PopoverContentProps) {
-  void side;
   const root = useRoot("PopoverContent");
+  const anchored = useAnchoredOverlay();
   const { setAlign, minInline, open } = root;
   const [node, setNode] = useState<HTMLElement | null>(null);
   const merged = useMergedRef<HTMLDivElement>(ref, setNode);
   useLayoutEffect(() => setAlign(align), [align, setAlign]);
-  // anchored-overlay owns data-variant (its skin); the popover variant is mirrored on the element (CC-20).
-  useLayoutEffect(() => {
-    node?.setAttribute("data-variant", variant);
-  }, [node, variant]);
   useShiftTabOut(node);
 
   const labelledBy = ariaLabelledBy ?? (ariaLabel ? undefined : root.titleId);
@@ -329,13 +296,27 @@ export function PopoverContent({
     "aria-label": ariaLabel,
     "aria-labelledby": labelledBy,
   } as AccessibleName;
-  // onCloseAutoFocus is owned by anchored-overlay (focus returns per close reason, then the tooltip gate).
-  void onCloseAutoFocus;
+  // Focus goes back to the trigger except after an outside press, a Tab out or a scroll: gate its tooltip then.
+  const handleCloseAutoFocus = (event: Event) => {
+    onCloseAutoFocus?.(event);
+    if (event.defaultPrevented) return;
+    const reason = anchored.closeReasonRef.current;
+    if (
+      reason === null ||
+      reason === "escape" ||
+      reason === "select" ||
+      reason === "programmatic"
+    ) {
+      suppressTooltipFocus();
+    }
+  };
   return (
     <AnchoredOverlayContent
       data-slot="popover-content"
       {...rest}
       role="dialog"
+      side={side}
+      onCloseAutoFocus={handleCloseAutoFocus}
       {...name}
       aria-describedby={rest["aria-describedby"] ?? root.descriptionId}
       ref={merged}
