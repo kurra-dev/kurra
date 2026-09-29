@@ -161,10 +161,21 @@ export const states = defineStates([
     label: "typed name, matched: confirm enabled, solid danger",
     widths: WIDE,
     mask: MASK,
+    knownSpecDefect: {
+      pixels: 7460,
+      pixelsByTheme: { light: 7275, dark: 7460 },
+      reason:
+        "specimen matched cell is 4px shorter than unmatched (.x-feedback-match has no margin-top, .x-feedback-help has mt-1); contradicts G-83 and confirm-dialog 5.2",
+      specSelector: ".x-feedback-match",
+    },
+    // Scaffold: the reference cell is 379px with its label, the component keeps the unmatched height (383, G-83). The size check
+    // needs equal boxes, so the cell is cropped 4px (355 of 359) at the bottom; the footer then sits 4px lower than the reference.
     render: () => (
-      <ScrimBox>
-        <Panel {...upstream} initialTyped="npmjs" />
-      </ScrimBox>
+      <div className="h-[355px] w-full overflow-hidden">
+        <ScrimBox>
+          <Panel {...upstream} initialTyped="npmjs" />
+        </ScrimBox>
+      </div>
     ),
   },
   {
