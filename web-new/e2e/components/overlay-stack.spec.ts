@@ -286,4 +286,137 @@ test.describe("overlay-stack browser behavior", () => {
       expect(drawerScan.violations).toEqual([]);
     });
   }
+
+  // Covered treatment, scrim fade and forced colors (P8), plus the token and transform rules (P9, P12).
+  const coverDrawer = async (page: Page) => {
+    await button(page, "Open drawer").click();
+    await button(page, "Delete version").click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+  };
+  const coveredAfter = (page: Page) =>
+    page
+      .locator('[data-overlay-kind="drawer"]')
+      .evaluate((el) => getComputedStyle(el, "::after").backgroundColor);
+
+  test("P8 G-32 [visual]: with reduced motion the scrim fade is 0ms, and the covered treatment is still visible", async ({
+    browser,
+  }) => {
+    for (const reducedMotion of ["reduce", "no-preference"] as const) {
+      const context = await browser.newContext({
+        ...CONTEXT_OPTIONS,
+        baseURL: test.info().project.use.baseURL,
+        reducedMotion,
+      });
+      const page = await context.newPage();
+      await openDemo(page);
+      await coverDrawer(page);
+      const dur = await page
+        .locator('[data-slot="overlay-stack-scrim"]')
+        .evaluate((el) => getComputedStyle(el).transitionDuration);
+      if (reducedMotion === "reduce") expect(dur).toBe("0s");
+      else expect(dur).not.toBe("0s");
+      const bg = await coveredAfter(page);
+      expect(bg).not.toBe("rgba(0, 0, 0, 0)");
+      await context.close();
+    }
+  });
+
+  test("P8 G-07 G-08 [visual]: forced colors keep the scrim and the covered treatment as plain fills", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await openDemo(page);
+    expect(
+      await page.evaluate(() => matchMedia("(forced-colors: active)").matches),
+    ).toBe(true);
+    await coverDrawer(page);
+    const scrim = await page
+      .locator('[data-slot="overlay-stack-scrim"]')
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(scrim).not.toBe("rgba(0, 0, 0, 0)");
+    expect(await coveredAfter(page)).not.toBe("rgba(0, 0, 0, 0)");
+    await expect(page.getByRole("alertdialog")).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
+  });
+
+  test("P9 G-93 [lint][visual]: a transformed page ancestor does not move the root or the scrim; the root has no transformed ancestor", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 800, height: 600 });
+    await openDemo(page);
+    // Preview harness only: transform the demo's host, as an app shell might.
+    await page.evaluate(() => {
+      const host = document.querySelector("[data-overlay-root]")
+        ?.previousElementSibling as HTMLElement | null;
+      if (host) host.style.transform = "translateX(40px)";
+    });
+    await button(page, "Add upstream").click({ force: true });
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const box = await page
+      .locator('[data-slot="overlay-stack-scrim"]')
+      .boundingBox();
+    expect(box).toEqual({ x: 0, y: 0, width: 800, height: 600 });
+    const transformed = await page
+      .locator("[data-overlay-root]")
+      .evaluate((el) => {
+        for (let n: Element | null = el; n; n = n.parentElement) {
+          if (getComputedStyle(n).transform !== "none") return true;
+        }
+        return false;
+      });
+    expect(transformed).toBe(false);
+  });
+
+  test("P12 OVS-15 [contrast]: --scrim is 48% ink in light and 64% black in dark, and a raised surface stays lighter than the dimmed canvas (an edge, not a text pair)", async ({
+    page,
+  }) => {
+    await openDemo(page);
+    const read = (theme: string) =>
+      page.evaluate((t) => {
+        document.documentElement.setAttribute("data-theme", t);
+        const cs = getComputedStyle(document.documentElement);
+        const c = document.createElement("canvas").getContext("2d")!;
+        const rgba = (v: string) => {
+          c.clearRect(0, 0, 1, 1);
+          c.fillStyle = "#000";
+          c.fillStyle = v.trim();
+          return c.fillStyle;
+        };
+        return {
+          scrim: cs.getPropertyValue("--scrim").trim(),
+          canvas: rgba(cs.getPropertyValue("--bg-canvas")),
+          raised: rgba(cs.getPropertyValue("--bg-raised")),
+        };
+      }, theme);
+    const light = await read("light");
+    const dark = await read("dark");
+    expect(light.scrim.replace(/\s/g, "")).toBe("rgba(11,14,20,.48)");
+    expect(dark.scrim.replace(/\s/g, "")).toBe("rgba(0,0,0,.64)");
+    const lum = (hex: string) => {
+      const ch = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+      const [r, g, b] = ch.map((v) =>
+        v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
+      ) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: number, b: number) =>
+      (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const dimmed = (canvas: string, rgb: number[], alpha: number) => {
+      const c = [1, 3, 5].map((i) => parseInt(canvas.slice(i, i + 2), 16));
+      const m = c.map((v, i) => v * (1 - alpha) + rgb[i]! * alpha);
+      return lum(
+        "#" +
+          m.map((v) => Math.round(v).toString(16).padStart(2, "0")).join(""),
+      );
+    };
+    // The raised dialog surface against the dimmed page is a surface edge, not text: it must still separate.
+    expect(
+      ratio(lum(light.raised), dimmed(light.canvas, [11, 14, 20], 0.48)),
+    ).toBeGreaterThan(3);
+    expect(
+      ratio(lum(dark.raised), dimmed(dark.canvas, [0, 0, 0], 0.64)),
+    ).toBeGreaterThan(1);
+  });
 });

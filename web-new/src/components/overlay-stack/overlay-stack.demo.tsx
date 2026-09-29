@@ -36,6 +36,8 @@ const copy = {
   sheetTitle: "Actions",
   sheetFooter: "Sheet footer",
   openSheet: "Open sheet",
+  deleteVersion: "Delete version",
+  confirmTitle: "Delete lodash-es 4.17.22?",
 };
 
 function Surface({
@@ -89,6 +91,7 @@ function Demo() {
   const [dialog, setDialog] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [confirm, setConfirm] = useState(false);
   const [menu, setMenu] = useState(false);
   const [tip, setTip] = useState(false);
   const [toast, setToast] = useState(false);
@@ -170,7 +173,20 @@ function Demo() {
             className="fixed inset-y-0 right-0 w-drawer bg-bg-raised p-4"
           >
             <ModalLayerTitle>{copy.drawerTitle}</ModalLayerTitle>
+            <button onClick={() => setConfirm(true)}>
+              {copy.deleteVersion}
+            </button>
             <ModalLayerClose>{copy.close}</ModalLayerClose>
+          </ModalLayerContent>
+        </ModalLayer>
+        <ModalLayer kind="confirm" open={confirm} onOpenChange={setConfirm}>
+          <ModalLayerContent
+            aria-describedby={undefined}
+            className="fixed rounded-panel bg-bg-raised p-4"
+            style={{ left: 200, top: 200 }}
+          >
+            <ModalLayerTitle>{copy.confirmTitle}</ModalLayerTitle>
+            <ModalLayerClose>{copy.cancel}</ModalLayerClose>
           </ModalLayerContent>
         </ModalLayer>
         <ModalLayer
