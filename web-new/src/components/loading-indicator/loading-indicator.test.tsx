@@ -18,6 +18,8 @@ import {
 import source from "./loading-indicator.tsx?raw";
 import variantsSource from "./loading-indicator.variants.ts?raw";
 
+// The keyframes live in the shared stylesheet; the spinner rule stays in the component css.
+const sharedCss = readFileSync("src/styles.css", "utf8");
 const css = readFileSync(
   "src/components/loading-indicator/loading-indicator.css",
   "utf8",
@@ -251,12 +253,12 @@ describe("V5 LDG-10 no drift", () => {
     expect(el.className).toMatch(/place-items-center/);
     expect(el.querySelector("svg")!.getAttribute("style")).toBeNull();
     const spin = /@keyframes loading-indicator-spin\s*{([\s\S]*?)}\s*}/.exec(
-      css,
+      sharedCss,
     )![1]!;
     expect(spin).toMatch(/\bfrom\b/);
     expect(spin).toMatch(/\bto\b/);
     const slide = /@keyframes loading-indicator-slide\s*{([\s\S]*?)}\s*}/.exec(
-      css,
+      sharedCss,
     )![1]!;
     expect(slide).toMatch(/\bfrom\b/);
     expect(slide).toMatch(/\bto\b/);
