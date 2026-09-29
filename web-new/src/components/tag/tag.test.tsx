@@ -277,11 +277,7 @@ describe("Tag", () => {
       // @ts-expect-error asChild is forbidden
       void (<Tag label="a" onRemove={() => {}} asChild />);
       // @ts-expect-error children is forbidden
-      void (
-        <Tag label="a" onRemove={() => {}}>
-          a
-        </Tag>
-      );
+      void (<Tag label="a" onRemove={() => {}} children="a" />);
       // @ts-expect-error onRemove is required
       void (<Tag label="a" />);
       // @ts-expect-error onDismiss is not the name (CC-23)
