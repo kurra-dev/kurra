@@ -197,3 +197,52 @@ tester.run("verdict-glyph-scope", r("verdict-glyph-scope"), {
     },
   ],
 });
+
+tester.run("sticky-allowlist", r("sticky-allowlist"), {
+  valid: [
+    `const c = "relative top-0 stickyish";`,
+    {
+      code: `const c = "sticky top-sticky"; const s = { position: "fixed" };`,
+      filename: "/repo/src/components/sticky-regions/sticky-regions.tsx",
+    },
+    {
+      code: `const c = "fixed inset-0";`,
+      filename: "/repo/src/components/dialog/dialog.tsx",
+    },
+  ],
+  invalid: [
+    {
+      code: `const c = "sticky top-0";`,
+      filename: "/repo/src/components/card/card.tsx",
+      errors: 1,
+    },
+    {
+      code: `const c = "p-2 md:fixed";`,
+      filename: "/repo/src/components/tabs/tabs.tsx",
+      errors: 1,
+    },
+    {
+      code: `const s = { position: "sticky" };`,
+      filename: "/repo/src/components/card/card.tsx",
+      errors: 1,
+    },
+    {
+      code: `const s = "position: fixed; top: 0";`,
+      filename: "/repo/src/components/card/card.tsx",
+      errors: 1,
+    },
+  ],
+});
+tester.run("no-vh", r("no-vh"), {
+  valid: [
+    `const c = "max-h-[40dvh] h-[100svh] min-h-dvh";`,
+    `const s = "calc(var(--x) * 1dvh)";`,
+  ],
+  invalid: [
+    { code: `const c = "h-[100vh]";`, errors: 1 },
+    { code: `const c = "h-screen";`, errors: 1 },
+    { code: `const c = "min-h-screen";`, errors: 1 },
+    { code: `const c = "max-h-[80lvh]";`, errors: 1 },
+    { code: `const s = "height: calc(100vh - 40px)";`, errors: 1 },
+  ],
+});

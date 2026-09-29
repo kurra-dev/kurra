@@ -13,6 +13,7 @@ const scaffolding = [
   "src/components/**/*.test.{ts,tsx}",
   "src/components/**/*.states.tsx",
   "src/components/**/*.fixtures.ts",
+  "src/components/**/*.demo.tsx",
 ];
 
 export default tseslint.config(
@@ -61,6 +62,8 @@ export default tseslint.config(
       "kurra/icon-registry": "error",
       "kurra/ecosystem-glyph-scope": "error",
       "kurra/verdict-glyph-scope": "error",
+      "kurra/sticky-allowlist": "error",
+      "kurra/no-vh": "error",
     },
   },
   {
@@ -70,6 +73,7 @@ export default tseslint.config(
       "kurra/space-scale": "off",
       "kurra/no-jsx-literal": "off",
       "kurra/no-transform-layout": "off",
+      "kurra/sticky-allowlist": "off",
     },
   },
   {

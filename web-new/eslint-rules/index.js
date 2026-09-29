@@ -452,6 +452,55 @@ const rules = {
     }),
   ),
 
+  "sticky-allowlist": rule(
+    "sticky and fixed positioning only inside the allowed components (STK-03).",
+    {
+      pos: "`{{value}}` positions an element outside the allowed components. Only sticky-regions (and the overlay surfaces: dialog, drawer, overlay-stack, live-region) may use sticky or fixed (STK-03, STK-04).",
+    },
+    (context) => {
+      if (
+        /\/components\/(sticky-regions|dialog|drawer|overlay-stack|live-region)\//.test(
+          fileOf(context),
+        )
+      )
+        return {};
+      return onStrings((text, node) => {
+        for (const t of tokensOf(text)) {
+          if (t.utility === "sticky" || t.utility === "fixed")
+            context.report({
+              node,
+              messageId: "pos",
+              data: { value: t.raw },
+            });
+        }
+        const decl = /position\s*:\s*(sticky|fixed)\b/.exec(text);
+        if (decl)
+          context.report({
+            node,
+            messageId: "pos",
+            data: { value: decl[0] },
+          });
+      });
+    },
+  ),
+
+  "no-vh": rule(
+    "Height sizes use dvh or svh, never vh, lvh or h-screen (STK-09, G-80).",
+    {
+      vh: "`{{value}}` uses vh or lvh. Use dvh or svh (STK-09, G-80).",
+    },
+    (context) =>
+      onStrings((text, node) => {
+        const unit = /\d(?:\.\d+)?l?vh(?![a-z])/i.exec(text);
+        if (unit)
+          context.report({ node, messageId: "vh", data: { value: unit[0] } });
+        for (const t of tokensOf(text)) {
+          if (/^(min-|max-)?h-(screen|lvh)$/.test(t.utility))
+            context.report({ node, messageId: "vh", data: { value: t.raw } });
+        }
+      }),
+  ),
+
   "icon-registry": rule(
     "lucide-react and simple-icons are imported only by the icon registry (ICN-11).",
     {
