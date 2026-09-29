@@ -13,6 +13,11 @@ export type StateDef = {
   label: string;
   render: () => ReactNode;
   /**
+   * `false` for a state with no specimen `.state` cell to diff against (no reference capture, no visual case).
+   * It stays in the gallery and is reachable from browser cases through `openState`.
+   */
+  visual?: false;
+  /**
    * Applied by Playwright to the element matching `[data-visual-target]` before the screenshot.
    * The specimen forces these with classes, so the reference is already in that state.
    */

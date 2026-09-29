@@ -135,12 +135,14 @@ function InDialog() {
 export const states = defineStates([
   {
     id: "demo",
+    visual: false,
     label: "Announce from a component",
     render: () => <Demo />,
     themes: ["light", "dark"],
   },
   {
     id: "in-dialog",
+    visual: false,
     label: "Announce while a modal dialog is open",
     render: () => (
       <div data-app-content="">

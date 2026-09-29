@@ -313,7 +313,7 @@ export type SuiteOptions = {
  */
 export function visualSuite(slug: string, only: SuiteOptions = {}) {
   const states: ManifestState[] = (readManifest()[slug] ?? []).filter(
-    (s) => !only?.states || only.states.includes(s.id),
+    (s) => s.visual && (!only?.states || only.states.includes(s.id)),
   );
   if (states.length === 0) {
     throw new Error(

@@ -4,6 +4,8 @@ import path from "node:path";
 export type ManifestState = {
   id: string;
   label: string;
+  /** false: no specimen cell, skipped by the reference capture and the visual suite. */
+  visual: boolean;
   themes: ("light" | "dark")[];
   widths: number[];
   density: "comfortable" | "compact";

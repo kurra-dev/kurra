@@ -72,7 +72,13 @@ function Compare() {
           last visual run.
         </span>
       </p>
-      {keys.map(({ t, w, key }) => {
+      {state?.visual === false ? (
+        <p>
+          This state has no specimen cell (visual: false), so there is nothing
+          to compare.
+        </p>
+      ) : null}
+      {(state?.visual === false ? [] : keys).map(({ t, w, key }) => {
         const base = `/__visual__`;
         const m = metrics[key];
         return (

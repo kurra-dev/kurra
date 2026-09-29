@@ -1,7 +1,11 @@
 import { createContext, useContext } from "react";
 
 export type Politeness = "polite" | "assertive";
-export type AnnounceOptions = { politeness?: Politeness };
+export type AnnounceOptions = {
+  readonly politeness?: Politeness;
+  /** Coalescing key (LVR-05), convention `<slug>:<topic>`: a newer message with the same key replaces a pending one. */
+  readonly key?: string;
+};
 export type Announce = (message: string, options?: AnnounceOptions) => void;
 
 /**

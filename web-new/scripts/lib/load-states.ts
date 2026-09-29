@@ -27,6 +27,7 @@ export async function buildManifest(only?: string[]): Promise<Manifest> {
           id: string;
           label: string;
           themes?: ("light" | "dark")[];
+          visual?: false;
           widths?: number[];
           density?: "comfortable" | "compact";
           pointer?: "fine" | "coarse";
@@ -47,6 +48,7 @@ export async function buildManifest(only?: string[]): Promise<Manifest> {
         return {
           id: s.id,
           label: s.label,
+          visual: s.visual !== false,
           themes: s.themes ?? ["light", "dark"],
           widths: s.widths ?? DEFAULT_WIDTHS,
           density: s.density ?? "comfortable",

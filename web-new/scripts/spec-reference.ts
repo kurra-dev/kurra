@@ -331,11 +331,13 @@ async function restoreTarget(page: Page) {
 const manifest = await buildManifest(slugs);
 const wanted = slugs.length ? slugs : Object.keys(manifest);
 const all: Job[] = wanted.flatMap((slug) =>
-  (manifest[slug] ?? []).flatMap((state) =>
-    state.themes.flatMap((theme) =>
-      state.widths.map((width) => ({ slug, state, theme, width })),
+  (manifest[slug] ?? [])
+    .filter((s) => s.visual)
+    .flatMap((state) =>
+      state.themes.flatMap((theme) =>
+        state.widths.map((width) => ({ slug, state, theme, width })),
+      ),
     ),
-  ),
 );
 
 buildSpecimen();

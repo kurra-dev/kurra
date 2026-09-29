@@ -40,13 +40,18 @@ export function IndexPage() {
                     href={harnessUrl({ c: slug, s: s.id, theme, w, lbl: true })}
                   >
                     {s.label}
-                  </a>{" "}
-                  <a
-                    href={`/compare.html?c=${slug}&s=${s.id}`}
-                    aria-label={`Compare ${s.label}`}
-                  >
-                    (compare)
                   </a>
+                  {s.visual === false ? null : (
+                    <>
+                      {" "}
+                      <a
+                        href={`/compare.html?c=${slug}&s=${s.id}`}
+                        aria-label={`Compare ${s.label}`}
+                      >
+                        (compare)
+                      </a>
+                    </>
+                  )}
                 </li>
               );
             })}
