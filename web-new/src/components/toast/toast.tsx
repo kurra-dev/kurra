@@ -1,6 +1,7 @@
 import * as RadixToast from "@radix-ui/react-toast";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -333,10 +334,12 @@ export function ToastProvider({
   messages,
 }: ToastProviderProps) {
   const container = useOverlayContainer();
+  // A second provider for a store an ancestor already renders shows no second region.
+  const nested = useContext(StoreContext) === store;
   return (
     <StoreContext.Provider value={store}>
       {children}
-      {container ? (
+      {container && !nested ? (
         <ToastRegionView
           store={store}
           container={container}

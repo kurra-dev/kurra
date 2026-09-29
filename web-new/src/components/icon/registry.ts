@@ -36,6 +36,7 @@ import {
   Package,
   Pencil,
   Plus,
+  RotateCw,
   Search,
   ShieldCheck,
   SquarePause,
@@ -82,6 +83,7 @@ export type UiIconName =
   | "octagon-stop"
   | "package"
   | "plus"
+  | "retry"
   | "search"
   | "sort"
   | "spinner"
@@ -159,6 +161,7 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
     meaning: "generic package, and the unknown-ecosystem fallback",
   },
   plus: { component: Plus, meaning: "add or increase" },
+  retry: { component: RotateCw, meaning: "retry a failed action" },
   search: { component: Search, meaning: "search" },
   sort: { component: ArrowUpDown, meaning: "sortable column" },
   spinner: {

@@ -215,6 +215,10 @@
   font-variant-numeric: tabular-nums;
 }
 /* medium-weight (500) siblings the components need; not in tokens.css (spec drew them as literals) */
+@utility text-small-tabular {
+  font: var(--t-small);
+  font-variant-numeric: tabular-nums;
+}
 @utility text-small-strong {
   font: 500 12px/16px var(--font-sans);
 }
@@ -498,6 +502,12 @@
 }
 @utility gap-count-glyph {
   gap: 3px;
+}
+@utility gap-tag {
+  gap: 2px;
+}
+@utility pad-tag-invalid {
+  padding-inline-start: 6px;
 }
 @utility gap-pill {
   gap: 5px;

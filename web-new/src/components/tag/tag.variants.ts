@@ -3,11 +3,11 @@ import { cva, type VariantProps } from "class-variance-authority";
 // Neutral only (TAG-01): no color or tone axis. Off-scale 2px gap and 6px invalid inset follow the specimen.
 export const tagVariants = cva(
   [
-    "inline-flex shrink-0 items-center [gap:2px] ps-2 h-[var(--target-min)] rounded-control whitespace-nowrap",
+    "inline-flex shrink-0 items-center gap-tag ps-2 h-[var(--target-min)] rounded-control whitespace-nowrap",
     "bg-bg-subtle text-fg-default",
     "pointer-coarse:h-[var(--target-touch)] pointer-coarse:ps-3",
     "focus-ring forced-colors:border forced-colors:border-[ButtonBorder]",
-    "data-[invalid]:border data-[invalid]:border-verdict-block data-[invalid]:bg-bg-surface data-[invalid]:[padding-inline-start:6px]",
+    "data-[invalid]:border data-[invalid]:border-verdict-block data-[invalid]:bg-bg-surface data-[invalid]:pad-tag-invalid",
     "data-[unavailable]:border data-[unavailable]:border-dashed data-[unavailable]:border-fg-disabled data-[unavailable]:bg-bg-disabled data-[unavailable]:text-fg-disabled",
     "data-[disabled]:border data-[disabled]:border-dashed data-[disabled]:border-fg-disabled data-[disabled]:bg-bg-disabled data-[disabled]:text-fg-disabled",
   ],

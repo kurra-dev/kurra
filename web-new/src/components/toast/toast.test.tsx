@@ -62,6 +62,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const renderNoToast = (
+  ui: Parameters<typeof renderWithProviders>[0],
+  options: Parameters<typeof renderWithProviders>[1] = {},
+) => renderWithProviders(ui, { ...options, toast: false });
+
 const typeOnly = (fn: () => unknown): void => void fn;
 const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 const noop = () => undefined;
@@ -70,7 +75,7 @@ function mount(
   store: ToastStore = createToastStore(),
   extra: ReactNode = null,
 ) {
-  const view = renderWithProviders(
+  const view = renderNoToast(
     <ToastProvider store={store}>
       <button type="button">Page action</button>
       {extra}
@@ -593,7 +598,7 @@ describe("provider, roles and keyboard", () => {
       onSelect: () => Promise.reject(new Error("no")),
     };
     const a = createToastStore();
-    renderWithProviders(
+    renderNoToast(
       <ToastProvider store={a} onActionError={onActionError}>
         x
       </ToastProvider>,
@@ -653,7 +658,7 @@ describe("provider, roles and keyboard", () => {
 
   it("V13 CC-36 [unit]: messages override the region and Dismiss names and the action failure copy", async () => {
     const store = createToastStore();
-    renderWithProviders(
+    renderNoToast(
       <ToastProvider
         store={store}
         messages={{
@@ -764,7 +769,7 @@ describe("provider, roles and keyboard", () => {
   it("V17 CC-45 [unit][axe]: no violations with success, action and error toasts in both themes", async () => {
     for (const theme of ["light", "dark"] as const) {
       const store = createToastStore();
-      const { unmount } = renderWithProviders(
+      const { unmount } = renderNoToast(
         <ToastProvider store={store}>x</ToastProvider>,
         { theme },
       );
@@ -864,7 +869,7 @@ describe("provider, roles and keyboard", () => {
     toast.clear();
     toast.success("Made early");
     advance(10_000);
-    renderWithProviders(<ToastProvider>x</ToastProvider>);
+    renderNoToast(<ToastProvider>x</ToastProvider>);
     expect(screen.getByText("Made early")).toBeInTheDocument();
     advance(5000 + 100);
     expect(screen.queryByText("Made early")).toBeNull();
@@ -880,7 +885,7 @@ describe("provider, roles and keyboard", () => {
       else fallback = api;
       return null;
     }
-    renderWithProviders(
+    renderNoToast(
       <ToastProvider store={store}>
         <Probe into="bound" />
       </ToastProvider>,
@@ -888,7 +893,7 @@ describe("provider, roles and keyboard", () => {
     act(() => void bound!.success("Copied"));
     expect(store.getSnapshot().visible).toHaveLength(1);
     cleanup();
-    renderWithProviders(
+    renderNoToast(
       <ToastProvider>
         <Probe into="fallback" />
       </ToastProvider>,

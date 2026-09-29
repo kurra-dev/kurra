@@ -57,6 +57,7 @@ export const TYPE_STYLES = new Set([
   "text-input",
   "text-input-lg",
   "text-body-tabular",
+  "text-small-tabular",
   "text-small-strong",
   "text-small-strong-tabular",
   "text-body-medium",

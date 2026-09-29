@@ -24,6 +24,8 @@ export const axe = configureAxe({
 export type RenderWithProvidersOptions = Omit<RenderOptions, "wrapper"> & {
   /** Skip the shared providers (TooltipProvider, LiveRegionProvider, OverlayStack) when a test needs none. */
   providers?: boolean;
+  /** Skip only the app-level ToastProvider (the toast tests mount their own with a private store). */
+  toast?: boolean;
   /** Written as `data-theme` / `data-density` on a wrapper element (CSS cascade only, CC-32). */
   theme?: "light" | "dark";
   density?: "comfortable" | "compact";
@@ -40,6 +42,7 @@ export function renderWithProviders(
   ui: ReactElement,
   {
     providers = true,
+    toast = true,
     theme,
     density,
     ...options
@@ -50,7 +53,7 @@ export function renderWithProviders(
     ...options,
     wrapper: ({ children }) => {
       const inner = providers ? (
-        <AppProviders>{children}</AppProviders>
+        <AppProviders toast={toast}>{children}</AppProviders>
       ) : (
         <>{children}</>
       );
