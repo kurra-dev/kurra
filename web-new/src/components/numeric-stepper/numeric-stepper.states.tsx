@@ -11,9 +11,6 @@ const HOVER =
   "[&_button]:bg-bg-subtle [&_[data-slot=text-input]]:border-fg-muted";
 const FOCUS =
   "[&_button]:outline-2 [&_button]:outline-solid [&_button]:outline-brand [&_button]:outline-offset-2 [&_[data-slot=text-input]]:outline-2 [&_[data-slot=text-input]]:outline-solid [&_[data-slot=text-input]]:outline-brand [&_[data-slot=text-input]]:outline-offset-1";
-// The specimen's `.x-select-stp .k-input` rule pins the input edge to --border-control, hiding the red
-// error edge and the disabled edge colour; scaffold only, the component keeps both (HANDOFFS, spec conflict).
-const SPECIMEN_EDGE = "[&_[data-slot=text-input]]:border-border-control!";
 const PRESSED = "[&_button]:bg-bg-inset";
 
 // Specimen copy ends its sentences with a period.
@@ -100,7 +97,6 @@ export const states = defineStates([
         {stepper({
           defaultValue: 500,
           invalid: true,
-          className: SPECIMEN_EDGE,
         })}
       </Cell>
     ),
@@ -109,9 +105,7 @@ export const states = defineStates([
     id: "disabled",
     label: "disabled",
     mask: ["svg.lucide"],
-    render: () => (
-      <Cell>{stepper({ disabled: true, className: SPECIMEN_EDGE })}</Cell>
-    ),
+    render: () => <Cell>{stepper({ disabled: true })}</Cell>,
   },
   // Behavior demos with no specimen cell.
   {
