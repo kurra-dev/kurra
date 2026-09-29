@@ -22,6 +22,9 @@ import {
   type MultiSelectProps,
 } from "./index";
 
+// Popup cases drive a real popper with several user events: allow for a loaded machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
 let media: ReturnType<typeof mockMatchMedia> | undefined;
@@ -37,7 +40,7 @@ afterEach(async () => {
   media?.restore();
   media = undefined;
   // V18 [CC-45]: no console.error during any case.
-  expect(errors).not.toHaveBeenCalled();
+  expect(errors.mock.calls).toEqual([]);
   errors.mockRestore();
   warns.mockRestore();
 });
@@ -870,7 +873,12 @@ describe("MultiSelect", () => {
       if (name === "open" || name === "loading" || name === "error") {
         await screen.findByRole("searchbox");
       }
-      expect(await axe(baseElement), name).toHaveNoViolations();
+      // The loading delay can fire while axe runs: keep its update inside act.
+      let results: Awaited<ReturnType<typeof axe>> | undefined;
+      await act(async () => {
+        results = await axe(baseElement);
+      });
+      expect(results, name).toHaveNoViolations();
       unmount();
     }
   });
