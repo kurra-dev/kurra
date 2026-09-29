@@ -7,6 +7,7 @@ import { Settled } from "./settled";
 
 // mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
 const MASK = ["svg.lucide"];
+const WIDTHS = [360, 840, 1280];
 
 // Scaffolding: the button belongs to `button`. It reproduces the specimen's k-btn box.
 const btn =
@@ -64,6 +65,7 @@ export const states = defineStates([
     id: "spinner-sizes",
     label: "spinner sizes 12, 16, 20",
     mask: MASK,
+    widths: WIDTHS,
     render: () => (
       <Wrap>
         <div className="flex items-center gap-6 text-brand">
@@ -79,6 +81,7 @@ export const states = defineStates([
     label:
       "button: idle, busy (label kept, width unchanged), busy secondary, focused",
     mask: MASK,
+    widths: WIDTHS,
     render: () => (
       <Wrap>
         <div className="flex flex-wrap items-start gap-4">
@@ -95,6 +98,7 @@ export const states = defineStates([
     id: "determinate",
     label: "determinate 0, 40, 100",
     mask: MASK,
+    widths: WIDTHS,
     render: () => (
       <Wrap>
         <div className={stack}>
@@ -130,6 +134,7 @@ export const states = defineStates([
     id: "indeterminate",
     label: "indeterminate (reduced motion: static half fill)",
     mask: MASK,
+    widths: WIDTHS,
     render: () => (
       <Wrap>
         <div className={one}>
@@ -146,6 +151,7 @@ export const states = defineStates([
     id: "refresh",
     label: "refresh: data stays, small spinner and timestamp",
     mask: MASK,
+    widths: WIDTHS,
     render: () => (
       <Wrap>
         <RefreshIndicator
@@ -159,6 +165,7 @@ export const states = defineStates([
   {
     id: "timing",
     label: "timing (G-62): nothing before 300 ms, then visible at least 500 ms",
+    widths: WIDTHS,
     // Scaffolding: the specimen's timeline strip is drawn, not a component.
     render: () => (
       <div className="box-border flex h-7 w-full overflow-hidden rounded-control border border-border-default bg-bg-surface [font:500_11px/28px_var(--font-mono)]">
@@ -168,7 +175,7 @@ export const states = defineStates([
         <span className="flex-[50] overflow-hidden whitespace-nowrap border-l border-border-strong bg-brand-tint px-2 text-fg-default">
           shown 500 ms minimum
         </span>
-        <span className="flex-[20] overflow-hidden whitespace-nowrap border-l border-dashed border-border-strong px-2 text-fg-muted">
+        <span className="flex-[20] overflow-hidden whitespace-nowrap [border-left:1px_dashed_var(--border-strong)] px-2 text-fg-muted">
           result
         </span>
       </div>
@@ -177,6 +184,7 @@ export const states = defineStates([
   {
     id: "skeleton-region",
     label: "skeleton for regions (see Skeleton)",
+    widths: WIDTHS,
     // Scaffolding: the card and bars belong to `skeleton`.
     render: () => (
       <div className="grid w-full min-w-0 gap-2 rounded-panel border border-border-default bg-bg-surface p-4">

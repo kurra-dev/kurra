@@ -32,5 +32,11 @@ export function Settled({
       if (original) Object.defineProperty(w, "__KURRA_READY__", original);
     };
   }, [ms]);
-  return children;
+  return (
+    <>
+      {/* Static frame: mask boxes are measured before Playwright cancels animations, and a rotated box overshoots. */}
+      <style>{`[data-slot="spinner"] > svg { animation: none !important; }`}</style>
+      {children}
+    </>
+  );
 }
