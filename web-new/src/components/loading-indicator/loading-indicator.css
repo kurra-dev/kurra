@@ -1,0 +1,26 @@
+/* LDG-10: keyframes define both from and to; the arc turns about its own center, centering is by grid. */
+@keyframes loading-indicator-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes loading-indicator-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(286%);
+  }
+}
+[data-slot="spinner"] > svg {
+  animation: loading-indicator-spin var(--dur-spin) linear infinite;
+}
+/* LDG-08: reduced motion slows the spinner, it does not stop it. */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="spinner"] > svg {
+    animation-duration: var(--dur-spin-reduced);
+  }
+}
