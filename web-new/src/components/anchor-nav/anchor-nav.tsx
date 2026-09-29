@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -15,6 +16,7 @@ import {
 
 import { Icon } from "@/components/icon";
 import {
+  findNamedContainer,
   useContainerWidth,
   useControllableState,
   useMergedRef,
@@ -25,6 +27,7 @@ import { cn } from "@/lib/utils";
 
 import { ANCHOR_WIDE_FROM, pickCurrentSection } from "./anchor-spy";
 import {
+  AnchorNavItem,
   AnchorNavLabel,
   AnchorNavLink,
   AnchorNavList,
@@ -101,7 +104,25 @@ export function AnchorNav({
   const { ref: widthRef, width } = useContainerWidth("vp");
   const merged = useMergedRef<HTMLElement>(own, widthRef, ref);
   const reduced = useReducedMotion();
-  const narrow = width !== null && width < ANCHOR_WIDE_FROM;
+  // Measured before first paint so the narrow form never flashes wide (no layout shift).
+  const [pre, setPre] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const vp = findNamedContainer(own.current, "vp");
+    if (!vp) return;
+    const cs = getComputedStyle(vp);
+    const inset = [
+      cs.paddingLeft,
+      cs.paddingRight,
+      cs.borderLeftWidth,
+      cs.borderRightWidth,
+    ]
+      .map((v) => parseFloat(v) || 0)
+      .reduce((a, b) => a + b, 0);
+    const w = vp.getBoundingClientRect().width - inset;
+    if (w > 0) setPre(w);
+  }, []);
+  const known = width ?? pre;
+  const narrow = known !== null && known < ANCHOR_WIDE_FROM;
   const loading = status === "loading";
 
   const visible = items.filter((i) => !i.hidden);
@@ -311,7 +332,7 @@ export function AnchorNav({
                 <AnchorNavSkeletonLink key={i} index={i} />
               ))
             : visible.map((item) => (
-                <li key={item.id}>
+                <AnchorNavItem key={item.id}>
                   <AnchorNavLink
                     href={`#${item.id}`}
                     label={item.label}
@@ -319,7 +340,7 @@ export function AnchorNav({
                     renderLink={renderLink}
                     onClick={activate(item.id)}
                   />
-                </li>
+                </AnchorNavItem>
               ))}
         </AnchorNavList>
       ) : null}

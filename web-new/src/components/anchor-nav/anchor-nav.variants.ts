@@ -27,7 +27,7 @@ const forced =
   "forced-colors:aria-[current=location]:border-l-[Highlight] forced-colors:aria-[current=location]:font-semibold";
 
 export const anchorLink = [
-  "flex h-menu-link w-full max-w-[20ch] items-center ms-[-1px] [margin-block-end:2px] px-3 pointer-coarse:[margin-block-end:8px]",
+  "flex h-menu-link w-full items-center truncate ms-[-1px] [margin-block-end:2px] px-3 pointer-coarse:[margin-block-end:8px]",
   "rounded-r-control border-l-2 border-l-transparent text-crumb text-fg-muted",
   "hover:bg-bg-subtle hover:text-fg-default hover:no-underline focus-visible:no-underline forced-colors:no-underline",
   "focus-visible:outline-offset-0",
@@ -37,7 +37,7 @@ export const anchorLink = [
 ].join(" ");
 
 export const anchorTriggerBox =
-  "flex h-control w-full items-center gap-2 px-3 text-body-medium text-fg-default focus-ring focus-visible:outline-offset-0 rounded-panel pointer-coarse:min-target-touch cursor-pointer";
+  "flex h-control w-full items-center gap-2 border-0 bg-transparent px-3 text-body-medium text-fg-default focus-ring focus-visible:outline-offset-0 rounded-panel pointer-coarse:min-target-touch cursor-pointer";
 
 export const anchorNarrow =
   "rounded-panel border border-border-default bg-bg-surface";

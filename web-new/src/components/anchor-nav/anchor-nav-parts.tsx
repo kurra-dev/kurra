@@ -2,6 +2,7 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { Link } from "@/components/link";
 import { Skeleton } from "@/components/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import { cn } from "@/lib/utils";
 
 import {
@@ -37,13 +38,12 @@ export function AnchorNavLink({
   ...rest
 }: AnchorNavLinkProps) {
   const [hot, setHot] = useState(false);
-  const props = {
+  const own = {
     "data-slot": "anchor-nav-link",
     ...(current ? { "aria-current": "location" as const } : {}),
     ...(current ? { "data-selected": "" } : {}),
     ...(hot ? { "data-highlighted": "" } : {}),
     ...rest,
-    className: cn(anchorLink, className),
     onPointerEnter: (e: React.PointerEvent<HTMLAnchorElement>) => {
       setHot(true);
       onPointerEnter?.(e);
@@ -53,11 +53,19 @@ export function AnchorNavLink({
       onPointerLeave?.(e);
     },
   };
-  if (renderLink) return renderLink({ ...props, children: label });
+  const classes = cn(anchorLink, className);
+  if (renderLink)
+    return renderLink({ ...own, className: classes, children: label });
+  // Link fixes its own data-slot, so it renders the child anchor (the child's props win).
   return (
-    <Link variant="muted" truncate {...props}>
-      {label}
-    </Link>
+    <Tooltip kind="truncated" route="detail">
+      <TooltipTrigger>
+        <Link variant="muted" asChild className={classes}>
+          <a {...own}>{label}</a>
+        </Link>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -88,6 +96,11 @@ export function AnchorNavList({
   );
 }
 
+/** The item caps the link at 20ch of regular weight, so a 600 current link keeps the same box (G-83). */
+export function AnchorNavItem({ children }: { children: ReactNode }) {
+  return <li className="max-w-[20ch] text-crumb">{children}</li>;
+}
+
 export function AnchorNavLabel({ children }: { children: ReactNode }) {
   return (
     <p data-slot="anchor-nav-label" className={cn("m-0", anchorLabel)}>
@@ -100,7 +113,7 @@ const SKELETON_WIDTHS = [60, 70, 50, 65, 55, 75, 45, 60];
 
 export function AnchorNavSkeletonLink({ index }: { index: number }) {
   return (
-    <li>
+    <AnchorNavItem>
       <div
         data-slot="anchor-nav-skeleton"
         className="[margin-block-end:2px] flex h-menu-link items-center border-l-2 border-l-transparent px-3 ms-[-1px] pointer-coarse:[margin-block-end:8px]"
@@ -111,6 +124,6 @@ export function AnchorNavSkeletonLink({ index }: { index: number }) {
           }}
         />
       </div>
-    </li>
+    </AnchorNavItem>
   );
 }

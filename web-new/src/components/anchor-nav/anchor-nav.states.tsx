@@ -2,7 +2,11 @@ import { useRef } from "react";
 
 import { defineStates } from "@/gallery/types";
 
-import { AnchorNavLink, AnchorNavList } from "./anchor-nav-parts";
+import {
+  AnchorNavItem,
+  AnchorNavLink,
+  AnchorNavList,
+} from "./anchor-nav-parts";
 import { AnchorNav, AnchorTarget, type AnchorItem } from "./index";
 
 // Scaffolding: the specimen cells draw one link in a static, 200px wide list without the label.
@@ -18,14 +22,14 @@ function Cell({
   return (
     <nav aria-label={name} className="w-anchor">
       <AnchorNavList>
-        <li>
+        <AnchorNavItem>
           <AnchorNavLink
             href="#c-anchor-nav"
             label={label}
             {...(current ? { current } : {})}
             data-visual-target
           />
-        </li>
+        </AnchorNavItem>
       </AnchorNavList>
     </nav>
   );
