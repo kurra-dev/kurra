@@ -146,6 +146,39 @@ function FailedLine() {
   );
 }
 
+function LiveDemo() {
+  const ref = useRef<HTMLSpanElement>(null);
+  return (
+    <div className="grid min-w-[560px] gap-4">
+      <div className={line} data-probe="inline-row">
+        <Val ref={ref} data-probe="value">
+          {SHORT}
+        </Val>
+        <CopyControl
+          noun="digest"
+          value={DIGEST}
+          valueRef={ref}
+          data-probe="inline"
+        />
+      </div>
+      <div className={cn(line, "gap-2")}>
+        <CopyControl
+          variant="labelled"
+          noun="command"
+          value={COMMAND}
+          data-probe="labelled"
+        />
+        <CopyControl
+          variant="standalone"
+          noun="hostname"
+          value="registry.npmjs.org"
+          data-probe="standalone"
+        />
+      </div>
+    </div>
+  );
+}
+
 function CodeHeader() {
   return (
     <div className="w-full min-w-0 overflow-hidden rounded-panel border border-border-default bg-bg-inset">
@@ -163,7 +196,10 @@ function CodeHeader() {
           />
         </span>
       </div>
-      <pre className="m-0 overflow-auto p-3 text-mono text-fg-default">
+      <pre
+        tabIndex={0}
+        className="m-0 overflow-auto p-3 text-mono text-fg-default"
+      >
         {"$ " + COMMAND}
       </pre>
     </div>
@@ -394,27 +430,6 @@ export const states = defineStates([
     id: "live-demo",
     label: "live demo",
     visual: false,
-    render: () => (
-      <div className="grid gap-4">
-        <div className={line} data-probe="inline-row">
-          <Val data-probe="value">{SHORT}</Val>
-          <CopyControl noun="digest" value={DIGEST} data-probe="inline" />
-        </div>
-        <div className={cn(line, "gap-2")}>
-          <CopyControl
-            variant="labelled"
-            noun="command"
-            value={COMMAND}
-            data-probe="labelled"
-          />
-          <CopyControl
-            variant="standalone"
-            noun="hostname"
-            value="registry.npmjs.org"
-            data-probe="standalone"
-          />
-        </div>
-      </div>
-    ),
+    render: () => <LiveDemo />,
   },
 ]);
