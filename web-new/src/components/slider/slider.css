@@ -1,0 +1,45 @@
+/* Radix positions the thumb wrapper and the range with inline left and right; the specimen geometry
+   (thumb centred on the true ratio, fill ending at it) needs these overrides. --sld-p is the 0..1 ratio. */
+[data-slot="slider-control"] > span:has(> [data-slot="slider-thumb"]) {
+  top: 0;
+  left: calc(var(--sld-p) * 100%) !important;
+  width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: none !important;
+}
+
+[data-slot="slider-range"] {
+  left: 0 !important;
+  right: calc((100% + 2px) * (1 - var(--sld-p)) - 1px) !important;
+}
+
+/* The ring surrounds the whole control row, not the thumb (specimen). */
+[data-slot="slider-control"]:has([data-slot="slider-thumb"]:focus-visible) {
+  outline: var(--focus-w) solid var(--brand);
+  outline-offset: var(--focus-offset);
+  border-radius: var(--radius-control);
+}
+
+@media (forced-colors: active) {
+  [data-slot="slider-track"] {
+    border-color: ButtonBorder;
+    background: Canvas;
+  }
+  [data-slot="slider-range"] {
+    background: Highlight;
+  }
+  [data-slot="slider-thumb"] {
+    border-color: ButtonBorder;
+    background: ButtonFace;
+  }
+  [data-slot="slider-control"]:has([data-slot="slider-thumb"]:focus-visible) {
+    outline-color: Highlight;
+  }
+  [data-slot="slider-control"][data-disabled] [data-slot="slider-track"],
+  [data-slot="slider-control"][data-disabled] [data-slot="slider-thumb"] {
+    border-color: GrayText;
+  }
+}
