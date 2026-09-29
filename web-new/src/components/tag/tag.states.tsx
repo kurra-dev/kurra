@@ -190,4 +190,90 @@ export const states = defineStates([
       </Settled>
     ),
   },
+  {
+    // Not in the specimen: browser cases (sizes, gaps, focus, forced colors, contrast, wrapping).
+    id: "live-tags",
+    label: "live tags",
+    visual: false,
+    render: () => (
+      <div className="grid w-[300px] gap-3" data-probe="host">
+        <div data-probe="surface" className="bg-bg-surface p-2">
+          <TagList aria-label="Pair" data-probe="pair">
+            <Tag data-probe="rest" label="10.20.0.0/16" mono onRemove={noop} />
+            <Tag
+              data-probe="second"
+              label="192.168.4.0/24"
+              mono
+              onRemove={noop}
+            />
+          </TagList>
+        </div>
+        <TagList aria-label="Invalid">
+          <Tag
+            data-probe="invalid"
+            label="10.20.0.0/16"
+            mono
+            invalid
+            onRemove={noop}
+          />
+        </TagList>
+        <TagList aria-label="Unavailable">
+          <Tag
+            data-probe="unavailable"
+            label="10.20.0.0/16"
+            mono
+            unavailable={{ reason: "Requires upstreams:write" }}
+            onRemove={noop}
+          />
+        </TagList>
+        <TagList aria-label="Stop">
+          <Tag
+            data-probe="stop"
+            label="10.20.0.0/16"
+            mono
+            focusStop="tag"
+            tabIndex={0}
+            onRemove={noop}
+          />
+        </TagList>
+        <TagList aria-label="Filter">
+          <Tag
+            data-probe="filter"
+            variant="filter"
+            label="Verdict: Quarantined"
+            onRemove={noop}
+          />
+        </TagList>
+        <TagList aria-label="Loading">
+          <Tag
+            data-probe="loading"
+            label="10.20.0.0/16"
+            loading
+            onRemove={noop}
+          />
+        </TagList>
+      </div>
+    ),
+  },
+  {
+    id: "live-long",
+    label: "live long value",
+    visual: false,
+    render: () => (
+      <div
+        data-probe="narrow"
+        className="w-[300px] rounded-control border border-border-strong p-2"
+      >
+        <TagList aria-label="Long">
+          <Tag data-probe="short" label="10.20.0.0/16" mono onRemove={noop} />
+          <Tag
+            data-probe="long"
+            label="registry.internal.example.com/team/platform-services"
+            mono
+            onRemove={noop}
+          />
+        </TagList>
+      </div>
+    ),
+  },
 ]);
