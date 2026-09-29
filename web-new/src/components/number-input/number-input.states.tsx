@@ -190,4 +190,70 @@ export const states = defineStates([
       </Cell>
     ),
   },
+  {
+    id: "rate-limit-demo",
+    label: "rate limit demo",
+    visual: false,
+    render: () => (
+      <Cell label="Rate limit">
+        <NumberInput
+          aria-label="Rate limit"
+          aria-describedby="x-text-n8h"
+          defaultValue={100000}
+          min={1}
+          max={100000}
+          valueChars={7}
+          unit="requests/min"
+        />
+        <span id="x-text-n8h" hidden>
+          1 to 100,000 requests per minute.
+        </span>
+      </Cell>
+    ),
+  },
+  {
+    id: "unavailable-demo",
+    label: "unavailable demo",
+    visual: false,
+    render: () => (
+      <Cell label="Token lifetime">
+        <NumberInput
+          aria-label="Token lifetime"
+          aria-describedby="x-text-n9h"
+          defaultValue={30}
+          min={1}
+          max={365}
+          unit="days"
+          stepper
+          stepperName="Token lifetime"
+          unavailable={{ reason: "Requires upstreams:write" }}
+        />
+        <span id="x-text-n9h" hidden>
+          1 to 365 days.
+        </span>
+      </Cell>
+    ),
+  },
+  {
+    id: "scroll-demo",
+    label: "scroll demo",
+    visual: false,
+    render: () => (
+      <div className="h-[3000px]">
+        <Cell label="Token lifetime">
+          <NumberInput
+            aria-label="Token lifetime"
+            aria-describedby="x-text-n10h"
+            defaultValue={90}
+            min={1}
+            max={365}
+            unit="days"
+          />
+          <span id="x-text-n10h" hidden>
+            1 to 365 days.
+          </span>
+        </Cell>
+      </div>
+    ),
+  },
 ]);
