@@ -338,7 +338,7 @@ describe("DescriptionList", () => {
       container.querySelector(
         '[data-slot="description-list-item"]',
       ) as HTMLElement;
-    expect(item().className).toContain("@max-[479px]/x-description-list");
+    expect(item().className).toContain("@max-[480px]/x-description-list");
     expect(item().className).toContain(
       "clamp(128px,var(--x-description-list-term-w),192px)",
     );

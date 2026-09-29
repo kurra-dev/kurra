@@ -12,7 +12,7 @@ export const descriptionListVariants = cva(base, {
     variant: {
       inline: "",
       stacked: "",
-      grid: "grid-cols-3 gap-x-4 gap-y-3 @max-[799px]/x-description-list:grid-cols-2 @max-[479px]/x-description-list:grid-cols-1",
+      grid: "grid-cols-3 gap-x-4 gap-y-3 @max-[800px]/x-description-list:grid-cols-2 @max-[480px]/x-description-list:grid-cols-1",
     },
   },
   defaultVariants: { variant: "inline" },
@@ -29,9 +29,9 @@ const inlineCols =
   "grid-cols-[clamp(128px,var(--x-description-list-term-w),192px)_minmax(0,1fr)] gap-x-4";
 const stackedRow = "grid-cols-1 gap-y-[calc(var(--space-1)/2)]";
 const stackedNarrow =
-  "@max-[479px]/x-description-list:not-in-data-[density=compact]:grid-cols-1 " +
-  "@max-[479px]/x-description-list:not-in-data-[density=compact]:gap-y-[calc(var(--space-1)/2)] " +
-  "@max-[479px]/x-description-list:not-in-data-[density=compact]:py-[calc(var(--space-1)*1.5)]";
+  "@max-[480px]/x-description-list:not-in-data-[density=compact]:grid-cols-1 " +
+  "@max-[480px]/x-description-list:not-in-data-[density=compact]:gap-y-[calc(var(--space-1)/2)] " +
+  "@max-[480px]/x-description-list:not-in-data-[density=compact]:py-[calc(var(--space-1)*1.5)]";
 
 export const itemVariants = cva(rowBase, {
   variants: {
