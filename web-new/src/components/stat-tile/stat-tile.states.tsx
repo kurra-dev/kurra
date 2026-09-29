@@ -103,6 +103,20 @@ export const states = defineStates([
     render: () => <StatTile label="Blocked" value={0} updatedAt={staleAt()} />,
   },
   {
+    // A lone ready tile with a delta: the browser cases compare its box with the other ready states.
+    id: "ready",
+    label: "ready, delta",
+    visual: false,
+    render: () => (
+      <StatTile
+        label="Requests"
+        value={1204311}
+        compact
+        delta={{ value: 4.2, unit: "percent", period: P }}
+      />
+    ),
+  },
+  {
     // Bare section in the specimen (no .state cell): compared by e2e/components/stat-tile.spec.ts.
     id: "strip",
     label: "strip, 4 tiles with sparklines",

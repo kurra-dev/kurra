@@ -16,7 +16,7 @@
 [data-slot="stat-strip-grid"] > [data-slot="stat-tile"]:first-child {
   border-top: 0;
 }
-@container x-stat-strip (min-width: 360px) {
+@container x-stat-strip (360px <= width < 720px) {
   [data-slot="stat-strip-grid"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -31,7 +31,7 @@
     border-top: 1px solid var(--border-default);
   }
 }
-@container x-stat-strip (min-width: 720px) {
+@container x-stat-strip (width >= 720px) {
   [data-slot="stat-strip-grid"] {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
