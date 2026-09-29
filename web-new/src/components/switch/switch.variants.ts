@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 export const switchVariants = cva("cursor-pointer text-body text-fg-default", {
   variants: {
     variant: {
-      row: "flex min-w-0 items-center justify-between gap-4 min-h-row border-t border-border-default py-2 first:border-t-0 data-[described]:min-h-row2",
+      row: "flex min-w-0 items-center justify-between gap-4 min-h-row border-t border-border-default py-1 first:border-t-0 data-[described]:min-h-row2",
       inline:
         "inline-flex min-w-0 flex-row-reverse items-center gap-2 min-h-target",
     },
