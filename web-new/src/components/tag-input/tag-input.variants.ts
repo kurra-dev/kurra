@@ -20,7 +20,8 @@ export const tagInputBox = [
   "data-[invalid]:border-verdict-block",
 ].join(" ");
 
-export const tagInputControl = "h-6 min-w-24 px-2 @max-cq-sm/vp:basis-full";
+export const tagInputControl =
+  "h-6 min-w-24 px-2 @max-cq-xs/x-tag-input:basis-full";
 
 // Chips wrap, never truncate (TGI-04); the specimen draws the edge and fill on the chip.
 export const tagInputChip = [
