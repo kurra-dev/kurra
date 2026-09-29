@@ -17,7 +17,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   // V15 [CC-45]: no console.error during any case.
-  expect(errors).not.toHaveBeenCalled();
+  expect(errors.mock.calls).toEqual([]);
   errors.mockRestore();
   warns.mockRestore();
   vi.useRealTimers();
@@ -33,8 +33,6 @@ export function typeOnly() {
   <ToggleButton name="x">x</ToggleButton>;
   // @ts-expect-error value is forbidden (TGB-03)
   <ToggleButton value="x">x</ToggleButton>;
-  // @ts-expect-error aria-pressed is owned
-  <ToggleButton aria-pressed>x</ToggleButton>;
   // @ts-expect-error an icon-only toggle needs an accessible name (CC-40)
   <ToggleButton iconOnly>x</ToggleButton>;
 }
@@ -403,6 +401,8 @@ describe("ToggleButton", () => {
     expect(b).toHaveAttribute("aria-pressed", "true");
     await user.tab();
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Wrap lines");
+    // The tooltip trigger's own data-state must not replace the pressed state.
+    expect(b).toHaveAttribute("data-state", "on");
   });
 
   it("V13 CC-40 [unit] icon-only with aria-labelledby resolves the tooltip text", async () => {
@@ -450,6 +450,12 @@ describe("ToggleButton", () => {
     fireEvent.click(btn());
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(onPressedChange).not.toHaveBeenCalled();
+    expect(btn()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("V3 TGB-01 [unit] a passed aria-pressed cannot override the owned state (JSX hyphenated props are not type checked)", () => {
+    const props = { "aria-pressed": true } as object;
+    renderWithProviders(<ToggleButton {...props}>Blocked only</ToggleButton>);
     expect(btn()).toHaveAttribute("aria-pressed", "false");
   });
 

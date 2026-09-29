@@ -20,7 +20,7 @@ const on =
 export const toggleButtonVariants = cva(`${base} ${off} ${on}`, {
   variants: {
     iconOnly: {
-      true: "w-control min-w-0 px-0",
+      true: "size-control min-w-0 px-0",
       false: "",
     },
   },

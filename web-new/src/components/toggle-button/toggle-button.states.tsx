@@ -29,7 +29,7 @@ function ToolbarRow() {
     <div className={`${panel} p-4`}>
       <div className="flex flex-wrap items-center gap-2">
         <input
-          className="h-control w-full max-w-[220px] rounded-control border border-border-control bg-bg-surface px-pad text-body text-fg-default"
+          className="h-control w-full max-w-[220px] rounded-control border border-border-control bg-bg-surface px-pad text-input text-fg-default placeholder:text-fg-subtle"
           placeholder="Search packages"
           aria-label="Search packages"
         />
@@ -51,8 +51,10 @@ function ToolbarRow() {
         </span>
         <span className="hidden @max-cq-md/vp:inline-flex">
           <Button leading={filter}>
-            Filters
-            <CountBadge count={2} />
+            <span className="inline-flex items-center gap-2">
+              Filters
+              <CountBadge count={2} />
+            </span>
           </Button>
         </span>
       </div>
@@ -200,6 +202,12 @@ export const states = defineStates([
     label: "live async",
     visual: false,
     render: () => <LiveAsync />,
+  },
+  {
+    id: "live-no-leading",
+    label: "live no leading",
+    visual: false,
+    render: () => <ToggleButton>Show inherited</ToggleButton>,
   },
   {
     id: "live-group",

@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { ButtonBase } from "@/components/button";
+import { ButtonBase, type ButtonBaseProps } from "@/components/button";
 import { Icon } from "@/components/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import {
@@ -59,6 +59,14 @@ export type ToggleButtonProps = ToggleButtonBaseProps &
       } & AccessibleName)
   );
 
+// A tooltip trigger above the Toggle root also writes `data-state` (closed or open) and wins the merge; this keeps the pressed state.
+function PressedBase({
+  state,
+  ...props
+}: ButtonBaseProps & { state: "on" | "off" }) {
+  return <ButtonBase {...props} {...{ "data-state": state }} />;
+}
+
 const isPromise = (value: unknown): value is Promise<unknown> =>
   typeof (value as { then?: unknown } | null)?.then === "function";
 
@@ -86,8 +94,13 @@ export function ToggleButton({
   className,
   onClick,
   ref,
-  ...rest
+  ...restProps
 }: ToggleButtonProps) {
+  // aria-pressed is owned by the Toggle root (TGB-01); drop a stray one.
+  const { "aria-pressed": _owned, ...rest } = restProps as typeof restProps & {
+    "aria-pressed"?: unknown;
+  };
+  void _owned;
   const own = useRef<HTMLButtonElement>(null);
   const merged = useMergedRef<HTMLButtonElement>(own, ref);
   const [pending, setPending] = useState(false);
@@ -168,8 +181,9 @@ export function ToggleButton({
 
   const button = (
     <Toggle.Root asChild pressed={pressed} onPressedChange={handleChange}>
-      <ButtonBase
+      <PressedBase
         {...rest}
+        state={pressed ? "on" : "off"}
         ref={merged}
         data-slot="toggle-button"
         loading={busy}
@@ -184,7 +198,7 @@ export function ToggleButton({
         ) : (
           <span data-slot="toggle-button-label">{children}</span>
         )}
-      </ButtonBase>
+      </PressedBase>
     </Toggle.Root>
   );
 
