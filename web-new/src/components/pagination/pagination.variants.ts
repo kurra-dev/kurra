@@ -23,6 +23,4 @@ export const paginationRangeClass =
 export const paginationButtonsClass =
   "inline-flex gap-2 @max-cq-sm/x-pagination:[grid-area:btns] @max-cq-sm/x-pagination:grid @max-cq-sm/x-pagination:grid-cols-2";
 
-// Sticky is not allow-listed for this component yet; see the handoff notes.
-// eslint-disable-next-line kurra/sticky-allowlist
 export const paginationStickyClass = "sticky bottom-0 z-sticky bg-bg-surface";

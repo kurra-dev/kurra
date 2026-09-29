@@ -43,6 +43,8 @@ export const twMerge = extendTailwindMerge({
             "count",
             "page-mono",
             "small-strong-mono",
+            "input-mono",
+            "body-strong-tabular",
           ],
         },
       ],
@@ -93,7 +95,7 @@ export const twMerge = extendTailwindMerge({
           ],
         },
       ],
-      w: [{ w: ["rail", "log-ts", "switch", "wizard-steps"] }],
+      w: [{ w: ["rail", "log-ts", "switch", "wizard-steps", "stepper"] }],
       size: [
         {
           size: [
@@ -161,6 +163,7 @@ export const twMerge = extendTailwindMerge({
         {
           z: [
             "base",
+            "raise",
             "sticky",
             "topbar",
             "sidebar",

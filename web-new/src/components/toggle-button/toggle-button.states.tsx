@@ -172,7 +172,7 @@ export const states = defineStates([
     render: () => (
       <Panel>
         <ToggleButton iconOnly aria-label="Wrap lines" defaultPressed>
-          <Icon name="menu" size={16} />
+          <Icon name="wrap" size={16} />
         </ToggleButton>
       </Panel>
     ),

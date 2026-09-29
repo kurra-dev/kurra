@@ -12,7 +12,7 @@ export const rowVariants = cva(
 
 // 136 / 120 / 160 wide, the two 8px gaps included; the unit sits outside.
 export const controlVariants = cva(
-  "flex w-[var(--stepper-w)] flex-none items-center gap-2",
+  "flex w-stepper flex-none items-center gap-2",
 );
 
 export const stepButtonVariants = cva("size-control min-w-0 flex-none px-0");
@@ -21,7 +21,7 @@ export const inputSlotVariants = cva("min-w-0 flex-1");
 
 export const inputBoxVariants = cva("min-w-0 max-w-none");
 
-export const inputVariants = cva("px-0 text-center font-mono!");
+export const inputVariants = cva("px-0 text-center text-input-mono");
 
 export const unitVariants = cva("text-body text-fg-muted");
 

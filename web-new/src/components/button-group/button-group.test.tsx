@@ -234,7 +234,7 @@ describe("ButtonGroup", () => {
     expect(cls).toContain(
       "[&>[data-slot=button]:is(:hover,:focus-visible)]:relative",
     );
-    expect(cls).toMatch(/:z-sticky/);
+    expect(cls).toMatch(/:z-raise/);
     expect(cls).not.toMatch(/(^|\s|:)-?z-(\d+|\[)/);
     expect(cls).toContain("isolate");
   });

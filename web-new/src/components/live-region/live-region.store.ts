@@ -83,6 +83,8 @@ export function createLiveRegionStore(): LiveRegionStore {
     assertive: makeRegion(),
   };
   let ready = false;
+  // Announcements made by a child's mount effect run before the provider's own effect starts the store.
+  let early: Array<Parameters<Announce>> = [];
   let nextId = 1;
   let log: LogEntry[] = [];
   const listeners = new Set<(entries: readonly LogEntry[]) => void>();
@@ -188,7 +190,7 @@ export function createLiveRegionStore(): LiveRegionStore {
       return;
     }
     if (!ready) {
-      reject(name, text, "dropped: provider not ready");
+      early.push([message, options]);
       return;
     }
     const r = regions[name];
@@ -239,6 +241,7 @@ export function createLiveRegionStore(): LiveRegionStore {
 
   const stop = () => {
     ready = false;
+    early = [];
     for (const r of Object.values(regions)) {
       for (const t of [r.emptyTimer, r.writeTimer, r.clearTimer, r.pumpTimer])
         if (t) clearTimeout(t);
@@ -259,6 +262,9 @@ export function createLiveRegionStore(): LiveRegionStore {
     },
     start: () => {
       ready = true;
+      const queued = early;
+      early = [];
+      for (const [message, options] of queued) announce(message, options);
     },
     stop,
     flushPolite: () => {

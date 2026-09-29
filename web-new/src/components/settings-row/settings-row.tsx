@@ -391,7 +391,7 @@ export function SettingsRow(props: SettingsRowProps) {
     const reset = (
       <Button
         variant="ghost"
-        leading={<Icon name="arrow-left" size={16} />}
+        leading={<Icon name="undo" size={16} />}
         unavailable={unavailable}
         className={resetButton}
         onClick={() => {
