@@ -411,6 +411,13 @@ export const states = defineStates([
   },
   {
     id: "loading",
+    knownSpecDefect: {
+      pixels: 2756,
+      pixelsByTheme: { light: 2558, dark: 2756 },
+      reason:
+        "The specimen skeleton bar (.x-tv-bar) animates a shimmer gradient (linear-gradient with --skeleton-shine, 1400ms), against SKL-04 (static fill, no shimmer, G-33) and contracts-k5, which says tree-view never ships its own shimmer. The real static Skeleton is rendered.",
+      specSelector: ".x-tv-bar",
+    },
     label: "loading (lazy branch)",
     widths: WIDTHS,
     mask: MASK,

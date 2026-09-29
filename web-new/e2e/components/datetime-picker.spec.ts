@@ -2,12 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { COARSE_CONTEXT_OPTIONS } from "../support/chromium";
-import {
-  expectMatchesSpec,
-  expectNoAxeViolations,
-  visualSuite,
-  type Theme,
-} from "../support/visual";
+import { visualSuite } from "../support/visual";
 
 const SLUG = "datetime-picker";
 const ROOT = '[data-slot="datetime-picker"]';
@@ -15,7 +10,7 @@ const TRIGGER = `${ROOT} button[aria-haspopup="dialog"]`;
 const DIALOG = '[role="dialog"]';
 const DAY = `${DIALOG} [role="grid"] button`;
 
-visualSuite(SLUG, { states: ["range-full"] });
+visualSuite(SLUG);
 
 const URL_FOR = (state: string, extra: Record<string, string> = {}) =>
   `/?${new URLSearchParams({ c: SLUG, s: state, w: "900", theme: "light", ...extra }).toString()}`;
@@ -602,51 +597,4 @@ test.describe("datetime-picker browser behavior", () => {
       await page.evaluate(() => (window as unknown as { __cls: number }).__cls),
     ).toBe(0);
   });
-});
-
-// Specimen-defect states: the same case as visualSuite with a written allowance per state (HANDOFFS, Spec feedback).
-// default, focus, error, disabled: the specimen's flex row shrinks the calendar button to 26px (the component keeps
-// size-control, 32px) and moves the input edge and the UTC suffix; error and disabled also lose their edges to its
-// `.x-select-dtf .k-input` rule and its enabled calendar button next to a disabled field.
-// range-tiny: the specimen clips the 176px label ("09-22 to 09-..."); the contract and the owner decision say it fits.
-// range-short at 1280: the cell is 406px, where the specimen's 14px full summary needs 410px and clips ("U..."); the
-// component drops to 13px between 400 and 409 so the whole text shows.
-// Each allowance is the largest measured difference plus about 5 to 10 percent (the svg mask boxes move by tens of pixels between runs); range-short at 360 and 840 keeps the default.
-const DEFECTS: {
-  id: string;
-  interaction?: "focus";
-  allow: Partial<Record<number, number>>;
-}[] = [
-  { id: "default", allow: { 360: 540, 840: 540, 1280: 540 } },
-  {
-    id: "focus",
-    interaction: "focus",
-    allow: { 360: 590, 840: 590, 1280: 590 },
-  },
-  { id: "error", allow: { 360: 1100, 840: 1100, 1280: 1100 } },
-  { id: "disabled", allow: { 360: 1260, 840: 1260, 1280: 1260 } },
-  { id: "range-tiny", allow: { 360: 920, 840: 920, 1280: 920 } },
-  { id: "range-short", allow: { 1280: 3250 } },
-];
-test.describe("datetime-picker specimen-defect states", () => {
-  for (const { id, interaction, allow } of DEFECTS) {
-    for (const theme of ["light", "dark"] as const) {
-      for (const width of [360, 840, 1280]) {
-        test(`${id} [${theme}, ${width}px]`, async ({ page }, testInfo) => {
-          await page.setViewportSize({ width: width + 64, height: 900 });
-          const pixels = allow[width];
-          await expectMatchesSpec(page, testInfo, {
-            slug: SLUG,
-            stateId: id,
-            theme: theme as Theme,
-            width,
-            interaction,
-            mask: ["svg.lucide"],
-            ...(pixels ? { tolerance: { pixels, ratio: 0.1 } } : {}),
-          });
-          await expectNoAxeViolations(page);
-        });
-      }
-    }
-  }
 });

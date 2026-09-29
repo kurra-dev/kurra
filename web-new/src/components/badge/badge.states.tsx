@@ -81,6 +81,13 @@ export const states = defineStates([
   {
     // Badge shows its skeleton only after 300 ms, so the capture draws the skeleton box directly.
     id: "loading",
+    knownSpecDefect: {
+      pixels: 247,
+      pixelsByTheme: { light: 181, dark: 247 },
+      reason:
+        "The specimen paints a shimmer gradient over every skeleton bar (.x-data1-sk::after, linear-gradient with --skeleton-shine at opacity .6), against SKL-04 (static fill, no shimmer, G-33) and the skeleton specimen. The real static Skeleton is rendered.",
+      specSelector: ".x-data1-sk::after",
+    },
     label: "loading",
     widths: WIDTHS,
     render: () => <Skeleton className="h-5 w-12 rounded-sm" />,

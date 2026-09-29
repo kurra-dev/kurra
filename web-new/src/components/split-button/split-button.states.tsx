@@ -142,14 +142,14 @@ export const states = defineStates([
   },
   {
     id: "open",
+    knownSpecDefect: {
+      pixels: 742,
+      reason:
+        "The specimen menu is its own drawing (radius-dialog, no accent bar on the highlighted item) and its open chevron is a 42px segment with a rounded left corner and a full border (the menu span is the last child, so .k-btn:last-child misses it), against the 32px square chevron of contract 5.2 and the dropdown-menu contract (rounded-panel, 2px brand bar).",
+      specSelector: ".x-actions-spb .k-btn:last-child",
+    },
     label: "open (secondary, rendered inside a bounded box)",
-    // Masked (see the handoff notes, Spec feedback): the specimen's menu is its own drawing (radius-dialog, no accent bar)
-    // and its open chevron is not the square segment (the menu span is the last child, so :last-child misses it).
-    mask: [
-      ...MASK,
-      "[data-mask-chevron]",
-      '[data-slot="dropdown-menu-content"]',
-    ],
+    mask: MASK,
     widths: WIDTHS,
     // The real menu is portaled and positioned over the box; aria-controls points outside the cell.
     axeDisable: ["aria-valid-attr-value"],
@@ -157,11 +157,6 @@ export const states = defineStates([
       <div className={menubox}>
         <div className="relative inline-block">
           <Approve open />
-          {/* Covers the specimen's wider open chevron (42px from the same left edge, versus our 32px square). */}
-          <span
-            data-mask-chevron
-            className="pointer-events-none absolute end-[-10px] top-0 h-full w-[42px]"
-          />
         </div>
       </div>
     ),

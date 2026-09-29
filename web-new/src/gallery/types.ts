@@ -13,6 +13,10 @@ export type Interaction = "hover" | "focus" | "focus-visible" | "active";
  */
 export type KnownSpecDefect = {
   pixels: number;
+  /** Tighter ceiling for a theme whose measured diff is much smaller than the other's. `pixels` stays the maximum. */
+  pixelsByTheme?: Partial<Record<Theme, number>>;
+  /** Tighter ceiling per stage width (a width where the specimen is right needs none: 0). Wins over `pixelsByTheme`. */
+  pixelsByWidth?: Record<number, number>;
   reason: string;
   /** The specimen selector at fault, when there is one. */
   specSelector?: string;

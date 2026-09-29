@@ -28,6 +28,7 @@ The spec must be checked out beside this repo: `KURRA_DS_DIR` (default
 | `npm run test -- src/components/<slug>`                                    | Vitest for your component (jsdom): behavior, ARIA, keyboard, axe                                                                                                                                                                                                                                   |
 | `npm run test:visual -- <slug>`                                            | Rebuilds the state manifest, captures missing or stale references from the specimen, runs `e2e/components/<slug>.spec.ts` (every state x theme x width, each with a pixel diff **and** an axe scan). `--update-reference` recaptures. Other flags go to Playwright (`-g "md \[light"`, `--headed`) |
 | `npm run spec:reference -- <slug>`                                         | Reference capture only. `--force` recapture, `--rebuild` rebuild the specimen page, `--check` list missing references and exit 1                                                                                                                                                                   |
+| `npm run visual:debt`                                                      | Writes the visual debt list: every `knownSpecDefect` state (ceiling, reason) and every mask that is not a glyph interior                                                                                                                                                                               |
 | `npm run lint`                                                             | ESLint (with the `kurra/*` rules) then `tsc`                                                                                                                                                                                                                                                       |
 | `npm run typecheck`                                                        | `tsc`                                                                                                                                                                                                                                                                                              |
 | `npm run build`                                                            | Builds the gallery (proves everything compiles and bundles)                                                                                                                                                                                                                                        |
@@ -227,7 +228,16 @@ screenshots the `.state` box (Chromium, device scale factor 1, no animations, no
 | `MAX_DIFF_RATIO`  | 0.0005 | 0.05 percent of the box (env `KURRA_VISUAL_MAX_RATIO`) |
 | `MAX_DIFF_PIXELS` | 25     | absolute cap (env `KURRA_VISUAL_MAX_PIXELS`)           |
 
-Both limits must hold. They are constants at the top of `visual.ts` so they can be tightened in one place. A
+Both limits must hold, unless the diff is at most `NOISE_FLOOR_PIXELS` (8, env `KURRA_VISUAL_NOISE_FLOOR`): 1 to 5 level
+anti-aliasing on rounded corners is noise, and a small cell makes the ratio cap only a few pixels. They are constants at the
+top of `visual.ts` so they can be tightened in one place.
+
+**`knownSpecDefect`** on a `StateDef` (`{ pixels, reason, specSelector? }`, optional `pixelsByTheme` and `pixelsByWidth`)
+means the state renders the real component honestly and the specimen is wrong (it contradicts the contract, a rule or
+another component). The case passes when the diff is at most the ceiling (a hard cap: set it from the measured diff plus at
+most 10 percent, never more), the reason is printed and written to the case json, and the state is listed by
+`npm run visual:debt`. The state cannot also mask anything but glyph interiors (`svg.lucide`): the manifest build and the
+harness throw. Do not hide a specimen difference with a mask; mark it. A
 per-call `tolerance` exists but a component spec must not loosen it without a written reason in the handoff notes.
 The pilots (`icon`, `kbd`) pass with **0** differing pixels outside masks in every state, so anything above a
 handful is a real difference, not noise.

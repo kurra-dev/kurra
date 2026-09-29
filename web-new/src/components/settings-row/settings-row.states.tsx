@@ -13,15 +13,8 @@ import {
   type SettingsRowInheritance,
 } from "./index";
 
-// mask: lucide glyph interiors (sanctioned), plus two specimen stand-ins that contradict their own
-// components (spec feedback in the handoff notes): the 36px hand-drawn switch (real Switch is 32px) and the
-// inherited input drawn as a plain disabled k-input (real TextInput unavailable is read-only with a lock).
-// Only those two boxes are masked; every other control is compared exactly.
-const MASK = [
-  "svg.lucide",
-  "[data-visual-control]",
-  '[data-slot="text-input"]:has(input[data-unavailable])',
-];
+// mask: lucide glyph interiors only. The specimen switch and inherited input are known spec defects (see states).
+const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 type Mode = "local" | "inherited" | "overridden";
@@ -44,10 +37,7 @@ function useMode(initial: Mode, inheritedValue: string) {
 // Scaffolding: the specimen switch is a 36 by 20 box; the real switch is drawn inside it.
 function SwitchBox({ children }: { children: ReactNode }) {
   return (
-    <span
-      data-visual-control
-      className="inline-flex h-5 w-9 flex-none items-center"
-    >
+    <span className="inline-flex h-5 w-9 flex-none items-center">
       {children}
     </span>
   );
@@ -296,6 +286,13 @@ export const states = defineStates([
   })),
   {
     id: "reflow",
+    knownSpecDefect: {
+      pixels: 1809,
+      pixelsByWidth: { 360: 894 },
+      reason:
+        "The specimen row draws a hand-drawn 36x20 switch (.x-set-sw, 14px thumb, dashed disabled look) where the real Switch is 32x20, and the inherited control as input.k-input[disabled] (dashed edge, --fg-disabled text, no lock) where the contract (SET-02, TXT-10) says a read-only unavailable TextInput with a lock, --bg-subtle and a solid --border-default edge.",
+      specSelector: ".x-set-sw, .x-set-c input.k-input[disabled]",
+    },
     label: "reflow: wide and narrow (click Override and Reset to inherited)",
     widths: WIDTHS,
     mask: MASK,
@@ -323,6 +320,13 @@ export const states = defineStates([
   },
   {
     id: "permission-limited",
+    knownSpecDefect: {
+      pixels: 187,
+      pixelsByWidth: { 360: 0 },
+      reason:
+        "The specimen row draws a hand-drawn 36x20 switch (.x-set-sw, 14px thumb, dashed disabled look) where the real Switch is 32x20, and the inherited control as input.k-input[disabled] (dashed edge, --fg-disabled text, no lock) where the contract (SET-02, TXT-10) says a read-only unavailable TextInput with a lock, --bg-subtle and a solid --border-default edge.",
+      specSelector: ".x-set-sw, .x-set-c input.k-input[disabled]",
+    },
     label: "permission-limited (Requires settings:write)",
     widths: WIDTHS,
     mask: MASK,

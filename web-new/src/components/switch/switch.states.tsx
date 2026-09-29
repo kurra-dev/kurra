@@ -108,6 +108,11 @@ export const states = defineStates([
   },
   {
     id: "pending",
+    knownSpecDefect: {
+      pixels: 17,
+      reason:
+        "The specimen pending thumb is a 14px ring with a 2px stroke; the Spinner and icon scale has only 12, 16 and 20, so the 12px ring leaves its outermost pixel row outside the glyph mask.",
+    },
     label: "pending",
     mask: MASK,
     render: () => <Settled>{sw({ loading: true })}</Settled>,
