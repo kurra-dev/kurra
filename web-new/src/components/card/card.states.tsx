@@ -32,7 +32,23 @@ const PICKER: [Ecosystem, string, string][] = [
   ["nuget", "NuGet", "V3 feed"],
 ];
 
-function Picker() {
+const ALL: Ecosystem[] = [
+  "npm",
+  "pypi",
+  "maven",
+  "go",
+  "cargo",
+  "nuget",
+  "oci",
+  "helm",
+  "terraform",
+  "apt",
+  "composer",
+  "rpm",
+  "rubygems",
+];
+
+function Picker({ all = false }: { all?: boolean }) {
   const [eco, setEco] = useState<string | null>("npm");
   return (
     <CardGroup
@@ -42,7 +58,10 @@ function Picker() {
       value={eco}
       onValueChange={setEco}
     >
-      {PICKER.map(([id, title, description]) => (
+      {(all
+        ? ALL.map((id): [Ecosystem, string, string] => [id, id, "Registry"])
+        : PICKER
+      ).map(([id, title, description]) => (
         <Card
           key={id}
           variant="choice"
@@ -64,6 +83,24 @@ export const states = defineStates([
     visual: false,
     widths: WIDTHS,
     render: () => <Picker />,
+  },
+  {
+    id: "picker-13",
+    label: "Ecosystem picker, all 13 ecosystems",
+    visual: false,
+    widths: WIDTHS,
+    render: () => <Picker all />,
+  },
+  {
+    id: "links",
+    label: "Link cards in a list group",
+    visual: false,
+    render: () => (
+      <CardGroup aria-label="Next steps">
+        <Card href="#one" title="Add an upstream" description="Registry" />
+        <Card href="#two" title="Create a token" description="Access" />
+      </CardGroup>
+    ),
   },
   {
     id: "rest",
