@@ -21,9 +21,10 @@ import {
  * A comparison passes when BOTH hold:
  *   differing pixels <= MAX_DIFF_PIXELS   and   differing pixels / total pixels <= MAX_DIFF_RATIO
  */
-// Strict by default: both sides render in the same Chromium with the same fonts, so a correct component
-// gives 0 differing pixels. 0.1 hid pale elements (a 238 vs 255 grey skeleton bar). Loosen only with the env var.
-export const PIXEL_THRESHOLD = Number(process.env.KURRA_VISUAL_THRESHOLD ?? 0);
+// Strict by default. 0.1 hid pale elements (a 238 vs 255 grey bar is about 17 levels). 0.02 flags a difference of
+// roughly 6 grey levels or more and ignores 1 to 5 levels of anti-aliasing noise on rounded corners (a threshold of
+// 0 flagged 30 to 40 such pixels on a correct skeleton). Set KURRA_VISUAL_THRESHOLD=0 for a fully strict run.
+export const PIXEL_THRESHOLD = Number(process.env.KURRA_VISUAL_THRESHOLD ?? 0.02);
 const INCLUDE_AA = process.env.KURRA_VISUAL_INCLUDE_AA !== "0"; // count anti-aliased pixels too
 export const MAX_DIFF_RATIO = Number(
   process.env.KURRA_VISUAL_MAX_RATIO ?? 0.0005,
