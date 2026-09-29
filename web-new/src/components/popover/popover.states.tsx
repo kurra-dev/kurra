@@ -162,7 +162,7 @@ export const states = defineStates([
         </Row>
         <Pop label="About this value">
           <PopoverBody>
-            <p className="m-0 mb-2 text-fg-muted">
+            <p className="m-0 text-fg-muted">
               Inherited from Organization. Tenant{" "}
               <span className="font-mono tabular-nums">platform-team</span> uses
               the Organization value until you override it.
