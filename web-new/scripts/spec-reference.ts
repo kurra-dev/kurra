@@ -301,17 +301,10 @@ async function alignTarget(
       HTMLElement | undefined;
     if (lbl) lbl.style.visibility = "hidden";
     const r = el.getBoundingClientRect();
-    // getBoundingClientRect reports a track of exactly 808px as 807.984 (LayoutUnit rounding). Feeding that
-    // back as an inline width shifts centered text by a quarter-pixel quantum, so snap near-integers.
-    // (No inner helper functions: tsx's keepNames would inject a __name call that the page lacks.)
-    const w =
-      Math.abs(r.width - Math.round(r.width)) < 0.02
-        ? Math.round(r.width)
-        : Number(r.width.toFixed(3));
-    const h =
-      Math.abs(r.height - Math.round(r.height)) < 0.02
-        ? Math.round(r.height)
-        : Number(r.height.toFixed(3));
+    // Record the true size (3 decimals; layout is in 1/64 px, the harness snaps to that). Snapping 807.984 to 808
+    // left a 29 px diff on icon's empty-state, where centered text sits on the fractional track.
+    const w = Number(r.width.toFixed(3));
+    const h = Number(r.height.toFixed(3));
     return { width: w, height: h, shiftX, shiftY };
   });
 }
