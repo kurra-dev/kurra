@@ -215,9 +215,19 @@ export const states = defineStates([
   {
     id: "with-chips-and-overflow",
     label: "with chips and overflow",
-    // No visual case: the specimen draws 4 chips that wrap the box to 98 to 164 px (against MSL-03 and G-83), so
-    // the sizes can never match a row that stays 32 px. P1 and P2 prove the chip counts and the stable height.
-    visual: false,
+    widths: WIDTHS,
+    mask: MASK,
+    knownSpecDefect: {
+      pixels: 20675,
+      pixelsByCase: {
+        light: { 360: 3393, 840: 14876, 1280: 20675 },
+        dark: { 360: 3392, 840: 14847, 1280: 20661 },
+      },
+      allowSizeMismatch: true,
+      specSelector: ".x-select-mt-trig",
+      reason:
+        "The specimen draws 4 chips wide and 2 narrow keyed on vp and wraps the box to 98 to 164 px, with +3 next to 4 chips; MSL-03 and G-83 say 3 chips (2 under 480) decided by the component's own container and a stable height.",
+    },
     render: () => (
       <Wrap>
         <MultiSelect

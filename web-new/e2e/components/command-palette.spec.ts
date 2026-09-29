@@ -10,8 +10,9 @@ import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 
 import { CONTEXT_OPTIONS, SCREENSHOT_OPTIONS } from "../support/chromium";
-import { VISUAL_DIR } from "../support/manifest";
+import { readManifest, VISUAL_DIR } from "../support/manifest";
 import {
+  knownCeiling,
   NOISE_FLOOR_PIXELS,
   PIXEL_THRESHOLD,
   openState,
@@ -381,35 +382,14 @@ async function measure(
   return measured;
 }
 
-// Ceilings are the measured differing pixels plus at most 10 percent (theme x width), glyph interiors masked.
-// What remains is the specimen's hand-drawn stand-ins, not the palette: see the handoff notes "Visual".
-//   open-empty, no-results, loading: `kbd` chips (specimen `.k-kbd` words and one chip for a chain against the real Kbd:
-//     arrow glyphs, "then" between chain keys, 4px padding, "Enter"), and in loading the "Actions" heading (CMD-05, Q1).
-//   typing: groups in contract order (Go to before Packages) against the specimen's Packages first, real EcosystemTile and
-//     VerdictPill against the specimen's plain "npm  Allowed" text, mono package names against sans.
-//   search-error: the real InlineAlert against the specimen's centered hand-drawn line (+2px height).
-type Ceilings = Record<Theme, Record<number, number>>;
-const CEILING: Record<Family, Ceilings> = {
-  "open-empty": {
-    light: { 360: 1885, 840: 4663, 1280: 4600 },
-    dark: { 360: 1097, 840: 2933, 1280: 2911 },
-  },
-  "typing-packages": {
-    light: { 360: 13790, 840: 16813, 1280: 16868 },
-    dark: { 360: 13676, 840: 15753, 1280: 15810 },
-  },
-  "loading-packages": {
-    light: { 360: 655, 840: 3446, 1280: 3441 },
-    dark: { 360: 618, 840: 2466, 1280: 2460 },
-  },
-  "no-results": {
-    light: { 360: 316, 840: 3106, 1280: 3100 },
-    dark: { 360: 291, 840: 2139, 1280: 2130 },
-  },
-  "search-error": {
-    light: { 360: 24777, 840: 31580, 1280: 32280 },
-    dark: { 360: 24908, 840: 30630, 1280: 31323 },
-  },
+// Ceilings (measured plus at most 10 percent, theme x width, glyph interiors masked) live on the states'
+// knownSpecDefect in command-palette.states.tsx, so `npm run visual:debt` lists them with their reasons.
+const ceilingOf = (family: Family, theme: Theme, width: number): number => {
+  const d = readManifest()[SLUG]?.find(
+    (st) => st.id === family,
+  )?.knownSpecDefect;
+  if (!d) throw new Error(`${SLUG}/${family} has no knownSpecDefect`);
+  return knownCeiling(d, theme, width);
 };
 // Regions that must match the specimen exactly (at most the noise floor): the component's own text, not the chips.
 const EXACT: Record<Family, string[]> = {
@@ -442,7 +422,7 @@ test.describe("command-palette visual (specimen stages)", () => {
           const page = await context.newPage();
           try {
             const m = await measure(page, family, theme, width);
-            const line = `${family} ${theme} ${width}: ${m.total} px differ (ceiling ${CEILING[family][theme][width]}), masked ${m.masked}, bands ${JSON.stringify(m.bands)}, size ${m.size.join("x")} vs ${m.reference.join("x")}`;
+            const line = `${family} ${theme} ${width}: ${m.total} px differ (ceiling ${ceilingOf(family, theme, width)}), masked ${m.masked}, bands ${JSON.stringify(m.bands)}, size ${m.size.join("x")} vs ${m.reference.join("x")}`;
             testInfo.annotations.push({ type: "visual", description: line });
             console.log(`VISUAL ${line}`);
             expect(m.size[0], "width").toBe(m.reference[0]);
@@ -450,7 +430,7 @@ test.describe("command-palette visual (specimen stages)", () => {
               HEIGHT_DELTA[family],
             );
             expect(m.total, line).toBeLessThanOrEqual(
-              CEILING[family][theme][width]!,
+              ceilingOf(family, theme, width),
             );
             for (const band of EXACT[family]) {
               expect(

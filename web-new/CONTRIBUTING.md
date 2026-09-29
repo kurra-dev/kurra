@@ -236,7 +236,11 @@ top of `visual.ts` so they can be tightened in one place.
 means the state renders the real component honestly and the specimen is wrong (it contradicts the contract, a rule or
 another component). The case passes when the diff is at most the ceiling (a hard cap: set it from the measured diff plus at
 most 10 percent, never more), the reason is printed and written to the case json, and the state is listed by
-`npm run visual:debt`. The state cannot also mask anything but glyph interiors (`svg.lucide`): the manifest build and the
+`npm run visual:debt`. `pixelsByCase` gives a ceiling per theme and width. `allowSizeMismatch: true` lets the two boxes have
+other sizes: both images are padded to the larger with a marker colour and the extra area counts as differing pixels, still
+under the ceiling (use it when the specimen wraps or stacks where the contract says it must not; never crop a state to fake
+equal sizes). A comparison in a component's own spec file (a specimen with no `.state` cells) reads its ceilings from the
+state's `knownSpecDefect` too (`knownCeiling`, `padToSize` in `e2e/support/visual.ts`). The state cannot also mask anything but glyph interiors (`svg.lucide`): the manifest build and the
 harness throw. Do not hide a specimen difference with a mask; mark it. A
 per-call `tolerance` exists but a component spec must not loosen it without a written reason in the handoff notes.
 The pilots (`icon`, `kbd`) pass with **0** differing pixels outside masks in every state, so anything above a

@@ -89,6 +89,32 @@ function readPng(file: string): PNG {
   return PNG.sync.read(fs.readFileSync(file));
 }
 
+/** Marker for the area a size-mismatched image is padded with (allowSizeMismatch): opaque, not a mask colour. */
+const PAD_MARKER: [number, number, number, number] = [0, 255, 0, 255];
+
+/** Pad an image to w x h with the marker colour (top-left aligned), so extra area in the other image counts as a diff. */
+export function padToSize(img: PNG, w: number, h: number): PNG {
+  if (img.width === w && img.height === h) return img;
+  const out = new PNG({ width: w, height: h });
+  for (let i = 0; i < out.data.length; i += 4) out.data.set(PAD_MARKER, i);
+  PNG.bitblt(img, out, 0, 0, img.width, img.height, 0, 0);
+  return out;
+}
+
+/** The pixel ceiling of a known spec defect for one theme and width. */
+export function knownCeiling(
+  known: KnownSpecDefect,
+  theme: Theme,
+  width: number,
+): number {
+  return (
+    known.pixelsByCase?.[theme]?.[width] ??
+    known.pixelsByWidth?.[width] ??
+    known.pixelsByTheme?.[theme] ??
+    known.pixels
+  );
+}
+
 function paintMasks(img: PNG, masks: Mask[]): number {
   const covered = new Set<number>();
   for (const m of masks) {
@@ -230,9 +256,16 @@ export async function expectMatchesSpec(
   fs.writeFileSync(out.actual, actualBuf);
   fs.copyFileSync(ref.png, out.reference);
 
-  const actual = PNG.sync.read(actualBuf);
-  const reference = readPng(ref.png);
-  if (actual.width !== reference.width || actual.height !== reference.height) {
+  let actual: PNG = PNG.sync.read(actualBuf);
+  let reference: PNG = readPng(ref.png);
+  const mismatch =
+    actual.width !== reference.width || actual.height !== reference.height;
+  if (mismatch && known?.allowSizeMismatch) {
+    const W = Math.max(actual.width, reference.width);
+    const H = Math.max(actual.height, reference.height);
+    actual = padToSize(actual, W, H);
+    reference = padToSize(reference, W, H);
+  } else if (mismatch) {
     const msg =
       `${slug}/${stateId} ${theme} ${width}: size mismatch, actual ${actual.width}x${actual.height} vs reference ` +
       `${reference.width}x${reference.height}. Compare: /compare.html?c=${slug}&s=${stateId}`;
@@ -259,7 +292,7 @@ export async function expectMatchesSpec(
   });
 
   paintMasks(actual, masks);
-  const maskedRef = readPng(ref.png);
+  const maskedRef = mismatch ? reference : readPng(ref.png);
   const maskedPixels = paintMasks(maskedRef, masks);
   const diff = new PNG({ width: w, height: h });
   const diffPixels = pixelmatch(maskedRef.data, actual.data, diff.data, w, h, {
@@ -271,11 +304,7 @@ export async function expectMatchesSpec(
   const maxPixels = opts.tolerance?.pixels ?? MAX_DIFF_PIXELS;
   const maxRatio = opts.tolerance?.ratio ?? MAX_DIFF_RATIO;
   const ratio = diffPixels / total;
-  const ceiling = known
-    ? (known.pixelsByWidth?.[width] ??
-      known.pixelsByTheme?.[theme] ??
-      known.pixels)
-    : 0;
+  const ceiling = known ? knownCeiling(known, theme, width) : 0;
   const passed =
     diffPixels <= NOISE_FLOOR_PIXELS ||
     (known

@@ -17,6 +17,13 @@ export type KnownSpecDefect = {
   pixelsByTheme?: Partial<Record<Theme, number>>;
   /** Tighter ceiling per stage width (a width where the specimen is right needs none: 0). Wins over `pixelsByTheme`. */
   pixelsByWidth?: Record<number, number>;
+  /** Ceiling per theme and width, for a comparison whose measurement varies on both axes. Wins over the other two. */
+  pixelsByCase?: Partial<Record<Theme, Record<number, number>>>;
+  /**
+   * The specimen box has another size than the real component. Both images are padded to the larger size with a marker
+   * colour before the diff, so the extra area counts as differing pixels and stays bounded by the ceiling.
+   */
+  allowSizeMismatch?: boolean;
   reason: string;
   /** The specimen selector at fault, when there is one. */
   specSelector?: string;
