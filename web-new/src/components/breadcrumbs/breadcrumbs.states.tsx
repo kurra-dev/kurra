@@ -117,7 +117,7 @@ export const states = defineStates([
         role="menu"
         aria-label="Hidden levels"
         className={cn(
-          "flex flex-col border border-border-default bg-bg-raised text-crumb shadow-menu",
+          "flex flex-col border border-border-default bg-bg-raised shadow-menu",
           menuClass,
         )}
       >
@@ -129,6 +129,49 @@ export const states = defineStates([
           Upstreams
         </a>
       </div>
+    ),
+  },
+  // No specimen cell (the responsive demo is not a .state): opened from browser cases at chosen widths.
+  {
+    id: "responsive",
+    label: "responsive",
+    visual: false,
+    render: () => <Breadcrumbs items={[registry, upstreams, npmjs]} />,
+  },
+  {
+    id: "long-parent",
+    label: "long parent",
+    visual: false,
+    render: () => (
+      <Breadcrumbs
+        items={[
+          registry,
+          {
+            id: "long",
+            label: "Internal mirror of the public npm registry",
+            href: "/registry/upstreams/long",
+          },
+          npmjs,
+        ]}
+      />
+    ),
+  },
+  {
+    id: "long-current",
+    label: "long current",
+    visual: false,
+    render: () => (
+      <Breadcrumbs
+        items={[
+          registry,
+          upstreams,
+          {
+            id: "digest",
+            label: "sha256:9f2c41d0a7b3e41a9f2c41d0a7b3e41a9f2c41d0a7b3e41a",
+            format: "version",
+          },
+        ]}
+      />
     ),
   },
 ]);
