@@ -252,7 +252,7 @@ function EntryBody({
         <span data-slot="secret-input-clear" className="contents">
           <IconButton
             aria-label={msg.clearLabel}
-            className={trailingButtonClass}
+            className={cn(trailingButtonClass, "ms-2")}
             onClick={() => {
               setValue("");
               onClear?.();
