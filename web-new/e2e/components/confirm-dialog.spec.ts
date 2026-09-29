@@ -157,7 +157,7 @@ test.describe("confirm-dialog browser behavior", () => {
     }
   });
 
-  test("P2 CFM-01 [visual]: busy keeps the box; matching only changes the status line (the specimen's matched cell is 4px shorter, see HANDOFFS)", async ({
+  test("P2 CFM-01 [visual]: busy keeps the box; matching leaves the box unchanged (0px delta, G-83)", async ({
     page,
   }) => {
     await openLive(page, { stateId: "live-busy" });
@@ -165,7 +165,7 @@ test.describe("confirm-dialog browser behavior", () => {
     await field(page).fill("npmjs");
     const matched = await panel(page).boundingBox();
     expect(matched!.width).toBe(unmatched!.width);
-    expect(unmatched!.height - matched!.height).toBe(4);
+    expect(matched!.height).toBe(unmatched!.height);
     const before = matched!;
     await confirm(page).click();
     await expect(panel(page)).toHaveAttribute("aria-busy", "true");

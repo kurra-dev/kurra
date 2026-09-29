@@ -272,10 +272,13 @@ describe("focus and keyboard", () => {
       await user.tab();
       seen.push(document.activeElement!);
     }
-    expect(seen).toContain(field());
-    expect(seen).toContain(confirmBtn());
-    expect(seen).toContain(screen.getByRole("button", { name: "Close" }));
-    expect(seen[4]).toBe(cancelBtn());
+    expect(seen).toEqual([
+      cancelBtn(),
+      confirmBtn(),
+      screen.getByRole("button", { name: "Close" }),
+      field(),
+      cancelBtn(),
+    ]);
     await user.keyboard("{Escape}");
     expect(onOpenChange).toHaveBeenCalledWith(false);
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
