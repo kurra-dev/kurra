@@ -1,0 +1,279 @@
+import { useState, type ReactNode } from "react";
+
+import { Switch } from "@/components/switch";
+import { TextInput } from "@/components/text-input";
+import { tooltipVariants } from "@/components/tooltip/tooltip.variants";
+import { defineStates } from "@/gallery/types";
+
+import {
+  SettingsRow,
+  SettingsRowControl,
+  SettingsRowDescription,
+  SettingsRowLabel,
+  type SettingsRowInheritance,
+} from "./index";
+
+// mask: lucide glyph interiors (sanctioned), plus the two controls the specimen draws as stand-ins
+// (a 36px hand-drawn switch and a plain k-input); production uses the real Switch and TextInput,
+// whose look is owned by their own components. Their boxes are still compared for position.
+const MASK = ["svg.lucide", "[data-visual-control]"];
+const WIDTHS = [360, 840, 1280];
+
+type Mode = "local" | "inherited" | "overridden";
+
+function useMode(initial: Mode, inheritedValue: string) {
+  const [mode, setMode] = useState<Mode>(initial);
+  const inheritance: SettingsRowInheritance =
+    mode === "local"
+      ? { state: "local" }
+      : mode === "inherited"
+        ? { state: "inherited", onOverride: () => setMode("overridden") }
+        : {
+            state: "overridden",
+            inheritedValueLabel: inheritedValue,
+            onReset: () => setMode("inherited"),
+          };
+  return inheritance;
+}
+
+// Scaffolding: the specimen switch is a 36 by 20 box; the real switch is drawn inside it.
+function SwitchBox({ children }: { children: ReactNode }) {
+  return (
+    <span
+      data-visual-control
+      className="inline-flex h-5 w-9 flex-none items-center"
+    >
+      {children}
+    </span>
+  );
+}
+
+function SwitchRow({
+  label,
+  description,
+  initial,
+  on,
+  unavailable,
+}: {
+  label: string;
+  description: string;
+  initial: Mode;
+  on: boolean;
+  unavailable?: { reason: string };
+}) {
+  const inheritance = useMode(initial, "On");
+  const [checked, setChecked] = useState(on);
+  return (
+    <SettingsRow
+      label={label}
+      apply="immediate"
+      inheritance={inheritance}
+      unavailable={unavailable}
+    >
+      <SettingsRowLabel />
+      <SettingsRowDescription>{description}</SettingsRowDescription>
+      <SettingsRowControl>
+        {({ readOnly, ...p }) => {
+          void readOnly;
+          return (
+            <SwitchBox>
+              <Switch
+                {...p}
+                variant="inline"
+                aria-label={label}
+                checked={checked}
+                onCheckedChange={setChecked}
+              />
+            </SwitchBox>
+          );
+        }}
+      </SettingsRowControl>
+    </SettingsRow>
+  );
+}
+
+const INPUT =
+  "w-auto min-w-0 max-w-none flex-[1_1_120px] @max-cq-md/vp:min-h-target-touch";
+
+function Frame({
+  label,
+  width,
+  children,
+}: {
+  label: string;
+  width: number;
+  children: ReactNode;
+}) {
+  return (
+    <div className="max-w-full min-w-0 overflow-x-auto">
+      <p className="m-0 mb-1 font-mono text-[11px]/4 font-medium text-fg-subtle">
+        {label}
+      </p>
+      <div
+        style={{ width }}
+        className="[container:vp/inline-size] flex-none rounded-panel border border-border-default bg-bg-surface"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Rows() {
+  return (
+    <>
+      <SwitchRow
+        label="Quarantine on critical advisory"
+        description="Holds versions with a critical advisory until reviewed. Applies to platform-team."
+        initial="inherited"
+        on
+      />
+      <TextRow />
+      <TimeoutRow />
+      <SwitchRow
+        label="Block unlicensed packages"
+        description="Blocks versions with no detectable SPDX license."
+        initial="local"
+        on={false}
+      />
+    </>
+  );
+}
+
+function TextRow() {
+  const inheritance = useMode("inherited", "30 days");
+  return (
+    <SettingsRow label="Package retention" inheritance={inheritance}>
+      <SettingsRowLabel />
+      <SettingsRowDescription>
+        Cached versions not requested for this long are removed from the cache.
+      </SettingsRowDescription>
+      <SettingsRowControl>
+        {({ readOnly, ...p }) => (
+          <TextInput
+            {...p}
+            readOnly={readOnly}
+            defaultValue="30 days"
+            data-visual-control
+            className={INPUT}
+          />
+        )}
+      </SettingsRowControl>
+    </SettingsRow>
+  );
+}
+
+function TimeoutRow() {
+  const inheritance = useMode("overridden", "30");
+  return (
+    <SettingsRow
+      label="Default upstream timeout"
+      inheritance={inheritance}
+      dirty
+    >
+      <SettingsRowLabel />
+      <SettingsRowDescription>
+        Applies to pull-through fetches for platform-team.
+      </SettingsRowDescription>
+      <SettingsRowControl>
+        {({ readOnly, ...p }) => (
+          <>
+            <TextInput
+              {...p}
+              readOnly={readOnly}
+              defaultValue="45"
+              aria-label="Timeout in seconds"
+              className={INPUT}
+            />
+            <span className="text-body text-fg-muted">seconds</span>
+          </>
+        )}
+      </SettingsRowControl>
+    </SettingsRow>
+  );
+}
+
+function ErrorRow() {
+  const inheritance = useMode("overridden", "1 GB");
+  return (
+    <SettingsRow
+      label="Maximum artifact size"
+      inheritance={inheritance}
+      error="Enter a size in MB or GB, for example 2 GB."
+    >
+      <SettingsRowLabel />
+      <SettingsRowDescription>
+        Larger artifacts are refused with a 413 response.
+      </SettingsRowDescription>
+      <SettingsRowControl>
+        {({ readOnly, ...p }) => (
+          <>
+            <TextInput
+              {...p}
+              readOnly={readOnly}
+              defaultValue="10 GB"
+              className={INPUT}
+            />
+            <span aria-hidden="true" />
+          </>
+        )}
+      </SettingsRowControl>
+    </SettingsRow>
+  );
+}
+
+export const states = defineStates([
+  {
+    id: "reflow",
+    label: "reflow: wide and narrow (click Override and Reset to inherited)",
+    widths: WIDTHS,
+    mask: MASK,
+    render: () => (
+      <div className="grid min-w-0 gap-4">
+        <Frame label="wide 800px: two columns" width={800}>
+          <Rows />
+        </Frame>
+        <Frame label="narrow 340px: stacked (under 720)" width={340}>
+          <Rows />
+        </Frame>
+      </div>
+    ),
+  },
+  {
+    id: "error",
+    label: "error",
+    widths: WIDTHS,
+    mask: MASK,
+    render: () => (
+      <Frame label="wide 800px" width={800}>
+        <ErrorRow />
+      </Frame>
+    ),
+  },
+  {
+    id: "permission-limited",
+    label: "permission-limited (Requires settings:write)",
+    widths: WIDTHS,
+    mask: MASK,
+    render: () => (
+      <Frame label="wide 800px" width={800}>
+        <SwitchRow
+          label="Allow new upstreams"
+          description="Lets tenant admins add upstreams."
+          initial="inherited"
+          on
+          unavailable={{ reason: "Requires settings:write" }}
+        />
+        {/* Scaffolding: the open tip is drawn statically under the row. */}
+        <div className="px-4 pb-4">
+          <span
+            role="tooltip"
+            className={`inline-block ${tooltipVariants()} rounded-sm`}
+          >
+            Requires settings:write
+          </span>
+        </div>
+      </Frame>
+    ),
+  },
+]);
