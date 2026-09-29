@@ -16,7 +16,7 @@ the source of truth for what each ecosystem's protocol/auth shape
 actually is — the scripts just automate the "does it still work"
 follow-through.
 
-Each of PyPI/Maven/NuGet/Cargo/Go modules/Terraform (modules) also has
+Each of PyPI/Maven/NuGet/Cargo/Go modules/Terraform (modules)/Composer/RPM/RubyGems also has
 a **"Publish flow"** section — a tenant using kurra as the *origin* for
 its own artifacts, not just a mirror. That's an enterprise-only
 capability (`entitlement.FeaturePrivateRegistry`), so it needs

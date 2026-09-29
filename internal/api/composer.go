@@ -34,9 +34,8 @@ const composerDistURLPurpose = "composer-dist"
 // it's rewritten to the registry's own host), a real Composer client's
 // auth.json is matched by host, not by path — since dist.url gets
 // rewritten to this same host, the client sends the same Basic
-// credentials for it automatically. Unverified against a real `composer
-// install` in this environment — see tests/composer/README.md's caveat,
-// same posture as apt.go's/maven.go's own.
+// credentials for it automatically. Verified against real Composer 2 (dist
+// download included) — see tests/composer/README.md.
 func withComposerAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
 	return withToken(tokens, resolver, basicPasswordToken)
 }
@@ -57,7 +56,7 @@ func withComposerAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.
 // identifies exactly what to fetch — see composerServeDist's doc; a
 // published upstream's own stored files are served under a different
 // path shape (ServePath's own "files/..." case), not through this token
-// mechanism. See the Composer ecosystem design.
+// mechanism. See docs/composer/README.md.
 //
 // @Summary		Composer repository protocol
 // @Description	path is "{upstream_slug}/{rest}": packages.json and
@@ -263,9 +262,8 @@ func rewriteComposerPackagesRoot(body []byte, c *gin.Context, slug string) ([]by
 // registry.EncodeOpaqueUpstreamURL's doc on why the URL travels signed
 // rather than in the clear. Walks the whole decoded document rather than
 // assuming a fixed {"packages": {name: [...]}} shape, since a p2
-// response may be Packagist's "minified" composer/2.0 variant;
-// unverified against a real `composer install` in this environment, see
-// tests/composer/README.md's caveat.
+// response may be Packagist's "minified" composer/2.0 variant.
+// Verified with a real `composer install` against Packagist's psr/log.
 func rewriteComposerP2DistURLs(body []byte, c *gin.Context, slug, tenantID string) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err != nil {

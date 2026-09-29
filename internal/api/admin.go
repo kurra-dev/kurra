@@ -1912,7 +1912,7 @@ func ComposerUpstreamQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 
 // createComposerUpstreamHandler creates a tenant-configured Composer
 // repository upstream — see internal/composerupstream and
-// the Composer ecosystem design.
+// docs/composer/README.md.
 //
 // @Summary		Create a composer upstream
 // @Description	Requires the `admin` role on `tenant_id`.
@@ -2163,7 +2163,7 @@ func RPMUpstreamQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 
 // createRPMUpstreamHandler creates a tenant-configured yum/dnf
 // repository upstream — see internal/rpmupstream and
-// the RPM ecosystem design.
+// docs/rpm/README.md.
 //
 // @Summary		Create an rpm upstream
 // @Description	Requires the `admin` role on `tenant_id`.

@@ -124,3 +124,24 @@ assert_status() {
     return 1
   fi
 }
+
+# kurra_container prints the name of the running kurra container
+# (dev-up's `kurra`, or dev-up-ee's `kurra-ee`).
+kurra_container() {
+  docker ps --format '{{.Names}}' | grep -E 'kurra(-ee)?-1$' | head -1
+}
+
+# real_client runs a real package-manager client image (composer, dnf,
+# bundler/gem, ...) inside the *kurra container's own network namespace*:
+# there, https://localhost:8080 is kurra itself, so the dev-up TLS cert
+# (SAN localhost) validates for real — the client is handed the cert as
+# its CA bundle, no verification skipped. Extra args are passed to
+# `docker run` (image first, then the command). Usage:
+#   real_client [-e VAR=val ...] image cmd...
+real_client() {
+  docker run --rm \
+    --network "container:$(kurra_container)" \
+    -v "$(repo_root)/deploy/dev-tls/cert.pem:/kurra-cert.pem:ro" \
+    -e SSL_CERT_FILE=/kurra-cert.pem \
+    "$@"
+}

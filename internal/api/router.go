@@ -206,7 +206,7 @@ type RPMPublishExtension interface {
 // AppendPublishedVersionLines instead composes the tenant's gems into the
 // already-proxied mirror body (dropping mirror lines for gem names the
 // tenant published) and returns the merged document. HandlePush/
-// HandleYank/HandleUnyank are `gem push`/`gem yank`/`gem yank --undo`
+// HandleYank/HandleUnyank are `gem yank` and its inverse (no current `gem` client calls unyank)
 // (yank params arrive form-encoded, possibly in a DELETE body).
 type RubyGemsPublishExtension interface {
 	AppendPublishedVersionLines(ctx context.Context, principal auth.Principal, body []byte) ([]byte, error)
@@ -328,7 +328,7 @@ type Deps struct {
 	// "no forced-addressing constraint requiring a dedicated hostname"
 	// reason. Unconditionally wired, same base-tier posture as
 	// AptUpstreams. See internal/composerupstream and
-	// the Composer ecosystem design.
+	// docs/composer/README.md.
 	ComposerUpstreams composerupstream.Store
 	// RPMUpstreams is a tenant's configured yum/dnf repository upstreams
 	// (EPEL, Fedora, CentOS/RHEL, a vendor repo, ...) — RPM's own
@@ -336,7 +336,7 @@ type Deps struct {
 	// for the same "no forced-addressing constraint requiring a
 	// dedicated hostname" reason. Unconditionally wired, same base-tier
 	// posture as AptUpstreams. See internal/rpmupstream and
-	// the RPM ecosystem design.
+	// docs/rpm/README.md.
 	RPMUpstreams rpmupstream.Store
 	Credentials  credential.Store
 	Usage        usage.Store
@@ -880,7 +880,7 @@ func NewRouter(deps Deps) http.Handler {
 	// shape as apt/composer above (a yum/dnf repository baseurl has no
 	// forced-addressing constraint either), dispatched the same way: one
 	// wildcard route, split internally by sub-path. Pull-through only for
-	// now — no PUT/DELETE; see the RPM ecosystem design's non-goals.
+	// now — no PUT/DELETE; see docs/rpm/README.md.
 	engine.GET("/rpm/*path", withRPMAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), rpmHandler(deps))
 
 	// Docker/OCI + Helm are NOT here — see oci.go's NewHostRouter doc

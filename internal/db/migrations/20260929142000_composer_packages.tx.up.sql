@@ -4,7 +4,7 @@ SET statement_timeout = 0;
 -- Kind=="published" composer_upstreams row (a tenant can have several
 -- Composer upstreams, only some of which are self-hosted rather than
 -- mirrors) — see enterprise/composerpackage and
--- the Composer ecosystem design.
+-- docs/composer/README.md.
 --
 -- Unlike upstream_credentials.upstream_id (polymorphic across
 -- oci_upstreams/apt_upstreams/composer_upstreams/rpm_upstreams, so it

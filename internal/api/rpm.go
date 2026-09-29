@@ -17,9 +17,8 @@ import (
 // withRPMAuth requires a token as the HTTP Basic password — the
 // baseurl=https://user:pass@host/... convention a real dnf/yum client
 // sends for a private repository (the same embedded-userinfo convention
-// apt's own sources.list uses). Unverified against a real `dnf update`
-// in this environment — see tests/rpm/README.md's caveat, same posture
-// as apt.go's/maven.go's own.
+// apt's own sources.list uses). Verified against real dnf5 (mirror and
+// published upstreams) — see tests/rpm/README.md.
 func withRPMAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
 	return withToken(tokens, resolver, basicPasswordToken)
 }
@@ -46,8 +45,7 @@ func rpmIsRepomd(path string) bool {
 // "policy makes an otherwise ambiguous separator unambiguous" trick, just
 // anchored from the opposite end. ok is false for anything that isn't a
 // plain .rpm with at least name-version-release (a v1 gap — see
-// the RPM ecosystem design's "documented, deliberate gaps": source
-// packages aren't given a parsed Name/Version in v1), in which case the
+// docs/rpm/README.md: source packages aren't given a parsed Name/Version in v1), in which case the
 // caller still proxies the file, just without one.
 func rpmParsePackageFilename(path string) (name, version string, ok bool) {
 	filename := path
@@ -94,7 +92,7 @@ func rpmParsePackageFilename(path string) (name, version string, ok bool) {
 // Kind=="published" (see rpmupstream.Upstream.Kind's doc) skips all of
 // that and dispatches unconditionally to Deps.RPMPublish.ServePath
 // instead — there's no mirror to proxy for that row at all. See
-// the RPM ecosystem design.
+// docs/rpm/README.md.
 //
 // @Summary		yum/dnf repository protocol
 // @Description	path is "{upstream_slug}/{rest}", where rest is an ordinary
@@ -176,7 +174,7 @@ func rpmHandler(deps Deps) gin.HandlerFunc {
 // signature, and every other repodata/ file against the checksums it
 // names): kurra passes these bytes through exactly as upstream sent them
 // and is not a party to that verification — see
-// the RPM ecosystem design.
+// docs/rpm/README.md.
 func rpmProxyMetadata(c *gin.Context, deps Deps, adapter registry.Adapter, art registry.Artifact) {
 	principal := PrincipalFrom(c)
 	if !checkReputationGate(c, deps, principal, art) {

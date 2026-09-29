@@ -6,7 +6,7 @@ SET statement_timeout = 0;
 -- every existing row) or a "published" one (kurra is the origin,
 -- serving packages a tenant uploaded via the admin API instead of
 -- proxying anything — see enterprise/composerpublish and
--- the Composer ecosystem design's Group C). One upstream row, one
+-- docs/composer/README.md. One upstream row, one
 -- admin resource, dispatched by this column — not a second parallel
 -- concept the way a fixed-upstream ecosystem's shadow-check publish
 -- extensions need.

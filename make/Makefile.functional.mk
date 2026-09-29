@@ -14,7 +14,7 @@
 # `make dev-up-ee` instead — see their own section's comment below.
 
 .PHONY: test-functional
-test-functional: test-functional-npm test-functional-pypi test-functional-nuget test-functional-gomod test-functional-cargo test-functional-maven test-functional-docker test-functional-helm test-functional-terraform test-functional-apt test-functional-conformance ## Run every scripted ecosystem functional test
+test-functional: test-functional-npm test-functional-pypi test-functional-nuget test-functional-gomod test-functional-cargo test-functional-maven test-functional-docker test-functional-helm test-functional-terraform test-functional-apt test-functional-composer test-functional-rpm test-functional-rubygems test-functional-conformance ## Run every scripted ecosystem functional test
 
 .PHONY: test-functional-npm
 test-functional-npm: ## npm install + cache-hit through kurra (tests/npm)
@@ -56,6 +56,18 @@ test-functional-terraform: ## terraform init provider-archive cache-hit through 
 test-functional-apt: ## apt (Debian repo format) cache-hit through kurra, plus upstream admin CRUD (tests/apt, curl — see script header)
 	./tests/scripts/functional-apt.sh
 
+.PHONY: test-functional-composer
+test-functional-composer: ## Composer p2 metadata + dist cache-hit through kurra, plus upstream admin CRUD (tests/composer, curl — see script header)
+	./tests/scripts/functional-composer.sh
+
+.PHONY: test-functional-rpm
+test-functional-rpm: ## yum/RPM repodata + package cache-hit through kurra, plus upstream admin CRUD (tests/rpm, curl — see script header)
+	./tests/scripts/functional-rpm.sh
+
+.PHONY: test-functional-rubygems
+test-functional-rubygems: ## RubyGems compact index + .gem cache-hit through kurra (tests/rubygems, curl — see script header)
+	./tests/scripts/functional-rubygems.sh
+
 # Cross-ecosystem conformance checks — not tied to one registry protocol,
 # so kept separate from the per-ecosystem targets above.
 
@@ -79,7 +91,7 @@ test-functional-conformance-cache: ## Cold miss doesn't move cache_hit_count, re
 # provider counterpart — modules only.
 
 .PHONY: test-functional-publish
-test-functional-publish: test-functional-maven-publish test-functional-nuget-publish test-functional-pypi-publish test-functional-cargo-publish test-functional-gomod-publish test-functional-terraform-publish ## Run every scripted ecosystem publish-flow test (needs make dev-up-ee)
+test-functional-publish: test-functional-maven-publish test-functional-nuget-publish test-functional-pypi-publish test-functional-cargo-publish test-functional-gomod-publish test-functional-terraform-publish test-functional-composer-publish test-functional-rpm-publish test-functional-rubygems-publish ## Run every scripted ecosystem publish-flow test (needs make dev-up-ee)
 
 .PHONY: test-functional-maven-publish
 test-functional-maven-publish: ## mvn deploy-shaped publish flow through kurra (tests/maven, curl — see script header)
@@ -104,3 +116,15 @@ test-functional-gomod-publish: ## Go module admin-API publish flow through kurra
 .PHONY: test-functional-terraform-publish
 test-functional-terraform-publish: ## Terraform module admin-API publish flow through kurra (tests/terraform, curl — see script header)
 	./tests/scripts/functional-terraform-publish.sh
+
+.PHONY: test-functional-composer-publish
+test-functional-composer-publish: ## Composer published-upstream admin-API publish flow through kurra (tests/composer, curl — see script header)
+	./tests/scripts/functional-composer-publish.sh
+
+.PHONY: test-functional-rpm-publish
+test-functional-rpm-publish: ## RPM published-upstream admin-API publish flow through kurra (tests/rpm, curl — see script header)
+	./tests/scripts/functional-rpm-publish.sh
+
+.PHONY: test-functional-rubygems-publish
+test-functional-rubygems-publish: ## gem push/yank-shaped publish flow through kurra (tests/rubygems, curl — see script header)
+	./tests/scripts/functional-rubygems-publish.sh

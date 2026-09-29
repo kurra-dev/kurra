@@ -8,7 +8,7 @@ SET statement_timeout = 0;
 -- tenant's (possibly several) configured upstreams are dispatched by a
 -- path segment under one shared kurra host. Slug uniqueness is scoped to
 -- the tenant, not global, for the same reason. See
--- the Composer ecosystem design.
+-- docs/composer/README.md.
 CREATE TABLE composer_upstreams (
     id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id     uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,

@@ -2,7 +2,7 @@ SET statement_timeout = 0;
 
 -- A tenant's own published RPM packages, scoped to one specific
 -- Kind=="published" rpm_upstreams row — see enterprise/rpmpackage and
--- the RPM ecosystem design.
+-- docs/rpm/README.md.
 --
 -- Unlike composer_packages/go_module_versions (grouped by package name,
 -- with a child table for versions — Composer's p2 protocol and GOPROXY

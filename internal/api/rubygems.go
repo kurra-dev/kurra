@@ -10,21 +10,24 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// withRubyGemsAuth requires a token as RubyGems' own raw, unprefixed
-// Authorization header — the API-key convention a real `gem`/`bundler`
-// client sends (https://guides.rubygems.org/rubygems-org-api/, "API
-// Authentication": "Authorization: <api key>", no scheme prefix), the
-// same shape Cargo uses (see cargoAuthToken's doc) and unlike npm/
-// NuGet's "Bearer <token>" or PyPI's Basic password. Unverified against
-// a real `gem`/`bundler` client in this environment — see
-// tests/rubygems/README.md's caveat, same posture as cargo.go's own.
+// withRubyGemsAuth requires a token, accepted two ways because the two
+// real clients disagree: `gem push`/`gem yank` send the API key as the
+// raw, unprefixed Authorization header (the same shape Cargo uses — see
+// cargoAuthToken's doc), while bundler sends credentials configured for a
+// source (`bundle config set <source> user:token`) as HTTP Basic, with the
+// token as the password. Verified against real bundler 2.x (Basic) —
+// see tests/rubygems/README.md.
 func withRubyGemsAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
 	return withToken(tokens, resolver, rubygemsAuthToken)
 }
 
-// rubygemsAuthToken extracts RubyGems' Authorization header verbatim,
-// with no scheme prefix to strip — see withRubyGemsAuth's doc.
+// rubygemsAuthToken extracts the token from HTTP Basic's password if the
+// Authorization header is a Basic one, else the header verbatim (no
+// scheme prefix to strip) — see withRubyGemsAuth's doc.
 func rubygemsAuthToken(r *http.Request) (string, bool) {
+	if _, password, ok := r.BasicAuth(); ok {
+		return password, true
+	}
 	token := r.Header.Get("Authorization")
 	return token, token != ""
 }

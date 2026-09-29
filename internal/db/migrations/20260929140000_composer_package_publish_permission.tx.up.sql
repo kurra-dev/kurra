@@ -3,7 +3,7 @@ SET statement_timeout = 0;
 -- Adds composer_packages:write, the RBAC gate for a tenant uploading its
 -- own published Composer package to kurra's admin API (enterprise-only
 -- — see the architecture doc's "Extending kurra" and
--- the Composer ecosystem design). Same "no public write protocol to
+-- docs/composer/README.md). Same "no public write protocol to
 -- mimic" reasoning as go_modules:write/terraform_modules:write — a
 -- private Composer repo is just a document Satis/private Packagist
 -- regenerates from stored packages, not something a client pushes to —

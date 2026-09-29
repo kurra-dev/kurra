@@ -1,7 +1,7 @@
 // Package composerupstream is a tenant's configured Composer repository
 // upstream — Packagist itself, a private Packagist instance, a
 // Satis-generated static repo, one row per real host a tenant wants
-// kurra to proxy. See the Composer ecosystem design.
+// kurra to proxy. See docs/composer/README.md.
 //
 // Deliberately a separate package from internal/upstream rather than a
 // generalization of it, for the identical reason internal/aptupstream
@@ -67,8 +67,7 @@ type Upstream struct {
 	// to it) or KindPublished (kurra is the origin: internal/api/composer.go
 	// dispatches every request for this upstream to
 	// Deps.ComposerPublish.ServePath instead of proxying anything — see
-	// that method's doc and the Composer ecosystem design's Group
-	// C). One upstream row, one admin resource, dispatched by this
+	// that method's doc and docs/composer/README.md). One upstream row, one admin resource, dispatched by this
 	// column — unlike a fixed-upstream ecosystem's publish extension,
 	// there's no separate shadow-check-then-fall-through-to-the-mirror
 	// logic for a KindPublished row, since there's no mirror for that

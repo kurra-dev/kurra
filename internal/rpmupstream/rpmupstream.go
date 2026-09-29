@@ -1,6 +1,6 @@
 // Package rpmupstream is a tenant's configured yum/dnf repository
 // upstream — EPEL, Fedora, CentOS/RHEL, a vendor repo, one row per real
-// host a tenant wants kurra to proxy. See the RPM ecosystem design.
+// host a tenant wants kurra to proxy. See docs/rpm/README.md.
 //
 // Deliberately a separate package from internal/upstream rather than a
 // generalization of it, for the identical reason internal/aptupstream
@@ -69,7 +69,7 @@ type Upstream struct {
 	// origin: internal/api/rpm.go dispatches every request for this
 	// upstream to Deps.RPMPublish.ServePath instead of proxying
 	// anything — see that method's doc and
-	// the RPM ecosystem design's Group C). Same one-row,
+	// docs/rpm/README.md). Same one-row,
 	// one-admin-resource shape as composerupstream.Upstream.Kind.
 	Kind      string    `json:"kind"`
 	CreatedAt time.Time `json:"created_at"`

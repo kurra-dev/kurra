@@ -14,6 +14,11 @@ nine originally-scoped ecosystems are working: npm, PyPI, NuGet, Go
 modules, Cargo, Maven, Docker/OCI, Helm, Terraform. A tenth, apt
 (Debian/Ubuntu/PPAs/vendor repos), has since been added: pull-through
 only, no self-hosted publish; see [`docs/apt/README.md`](docs/apt/README.md).
+Composer/PHP, RPM/yum and RubyGems have since followed, each with
+pull-through and (enterprise) self-hosted publish; see
+[`docs/composer/README.md`](docs/composer/README.md),
+[`docs/rpm/README.md`](docs/rpm/README.md) and
+[`docs/rubygems/README.md`](docs/rubygems/README.md).
 Several have real gaps (e.g. Terraform doesn't cache `git::`-sourced
 modules, Cargo's auth scheme is unverified against a real client) — don't
 assume any of them is production-ready as-is. Security scanning
