@@ -29,6 +29,7 @@ import {
   Lock,
   Menu,
   Minus,
+  OctagonAlert,
   Package,
   Pencil,
   Plus,
@@ -46,6 +47,7 @@ import {
 
 export type UiIconName =
   | "arrow-left"
+  | "attention"
   | "calendar"
   | "check"
   | "chevron-down"
@@ -57,6 +59,7 @@ export type UiIconName =
   | "copy"
   | "delete"
   | "edit"
+  | "error"
   | "external-link"
   | "eye"
   | "eye-off"
@@ -68,6 +71,7 @@ export type UiIconName =
   | "menu"
   | "minus"
   | "more"
+  | "octagon-stop"
   | "package"
   | "plus"
   | "search"
@@ -98,6 +102,10 @@ export type RegistryEntry = {
 
 export const REGISTRY: Record<IconName, RegistryEntry> = {
   "arrow-left": { component: ArrowLeft, meaning: "go back" },
+  attention: {
+    component: SquarePause,
+    meaning: "items need attention (count badge)",
+  },
   calendar: { component: Calendar, meaning: "a date" },
   check: { component: Check, meaning: "confirmed or selected" },
   "chevron-down": { component: ChevronDown, meaning: "expand, or open a menu" },
@@ -115,6 +123,7 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
   copy: { component: Copy, meaning: "copy to the clipboard" },
   delete: { component: Trash2, meaning: "delete" },
   edit: { component: Pencil, meaning: "edit" },
+  error: { component: OctagonAlert, meaning: "error marker beside text" },
   "external-link": { component: ExternalLink, meaning: "opens elsewhere" },
   eye: { component: Eye, meaning: "reveal a hidden value" },
   "eye-off": { component: EyeOff, meaning: "hide a revealed value" },
@@ -126,6 +135,11 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
   menu: { component: Menu, meaning: "open the navigation menu" },
   minus: { component: Minus, meaning: "decrease, or indeterminate" },
   more: { component: Ellipsis, meaning: "overflow actions" },
+  "octagon-stop": {
+    component: OctagonAlert,
+    meaning: "limit reached or job failed",
+    aliasOf: "error",
+  },
   package: {
     component: Package,
     meaning: "generic package, and the unknown-ecosystem fallback",

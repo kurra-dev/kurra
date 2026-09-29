@@ -23,7 +23,7 @@ const tint = (cls: string, children: ReactNode) => (
 );
 
 const pill =
-  "inline-flex h-5 items-center gap-[5px] rounded-pill pill-border pl-[6px] pr-2 whitespace-nowrap [font:500_12px/16px_var(--font-sans)]";
+  "inline-flex h-5 items-center gap-pill pad-pill-glyph rounded-pill pill-border whitespace-nowrap text-small-strong";
 const family =
   "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-panel border border-border-default bg-bg-surface px-3 py-2 text-small text-fg-muted";
 const familyName =

@@ -109,10 +109,9 @@ describe("InlineValidation", () => {
       <InlineValidation id="d">Default</InlineValidation>,
     );
     expect(msg(container)).toHaveAttribute("data-tone", "error");
-    expect(msg(container).querySelector("svg")).toHaveAttribute(
-      "data-glyph",
-      "octagon-alert",
-    );
+    expect(
+      msg(container).querySelector("svg")?.getAttribute("class"),
+    ).toContain("lucide-octagon-alert");
   });
 
   it("V3 VAL-03 [unit] an error paired with a control is wired by id", () => {

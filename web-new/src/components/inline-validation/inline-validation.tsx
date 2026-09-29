@@ -19,31 +19,6 @@ export type InlineValidationProps = Omit<
     | { tone: "neutral"; loading: true }
   );
 
-// The icon registry has no octagon yet (see the handoff notes): same geometry as lucide octagon-alert.
-function ErrorGlyph() {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-      data-slot="icon"
-      data-size={12}
-      data-glyph="octagon-alert"
-      className="lucide lucide-octagon-alert mt-[calc((1lh-12px)/2)] size-3 shrink-0 self-start"
-    >
-      <path d="M12 16h.01" />
-      <path d="M12 8v4" />
-      <path d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z" />
-    </svg>
-  );
-}
-
 function Glyph({
   tone,
   loading,
@@ -61,10 +36,11 @@ function Glyph({
       />
     );
   }
-  if (tone === "error") return <ErrorGlyph />;
   return (
     <Icon
-      name={tone === "warning" ? "warning" : "check"}
+      name={
+        tone === "error" ? "error" : tone === "warning" ? "warning" : "check"
+      }
       size={12}
       align="first-line"
     />

@@ -275,6 +275,7 @@ describe("registry", () => {
       seen.set(entry.component, name);
     }
     expect(names.filter((n) => REGISTRY[n].aliasOf)).toEqual([
+      "octagon-stop",
       "section-search",
     ]);
     for (const e of Object.values(VERDICT_REGISTRY))
@@ -293,7 +294,7 @@ describe("registry", () => {
     }
   });
 
-  it("names are exhaustive against IconName (compile-time via Record<IconName, ...>) and cover the 31 UI and 5 section icons", () => {
-    expect(names).toHaveLength(31 + 5);
+  it("names are exhaustive against IconName (compile-time via Record<IconName, ...>) and cover the 34 UI and 5 section icons", () => {
+    expect(names).toHaveLength(34 + 5);
   });
 });

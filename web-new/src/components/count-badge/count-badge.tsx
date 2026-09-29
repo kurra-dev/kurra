@@ -8,9 +8,7 @@ import {
 } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-// See the handoff notes: the contract asks for the square-pause glyph, which only VerdictIcon has.
-// eslint-disable-next-line kurra/verdict-glyph-scope
-import { VerdictIcon } from "@/components/icon";
+import { Icon } from "@/components/icon";
 import { Skeleton } from "@/components/skeleton";
 
 import {
@@ -148,7 +146,7 @@ export function CountBadge({
       )}
       style={style}
     >
-      {!dot && attention && <VerdictIcon verdict="quarantined" size={12} />}
+      {!dot && attention && <Icon name="attention" size={12} />}
       {!dot && (
         <span
           aria-hidden={overflow ? true : undefined}

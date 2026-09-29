@@ -41,7 +41,7 @@ export const fillVariants = cva("absolute rounded-pill", {
 });
 
 export const statusVariants = cva(
-  "flex min-h-4 items-center gap-2 [font:500_12px/16px_var(--font-sans)]",
+  "flex min-h-4 items-center gap-2 text-small-strong",
   {
     variants: {
       tone: {

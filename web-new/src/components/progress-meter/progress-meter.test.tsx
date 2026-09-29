@@ -267,7 +267,7 @@ describe("V6 PRG-04 glyph and status text", () => {
     const status = container.querySelector('[data-slot="progress-status"]')!;
     expect(status).toHaveTextContent("Limit reached");
     const glyph = status.querySelector("svg")!;
-    expect(glyph.dataset.slot).toBe("progress-glyph");
+    expect(glyph.getAttribute("class")).toContain("lucide-octagon-alert");
     expect(glyph).toHaveAttribute("aria-hidden", "true");
     expect(container.innerHTML).not.toMatch(
       /lucide-circle-check|lucide-square-pause|lucide-circle-slash|lucide-circle-dashed/,

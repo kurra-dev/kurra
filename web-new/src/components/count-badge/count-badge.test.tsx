@@ -236,7 +236,7 @@ describe("CountBadge", () => {
 
   it("CNT-01 tabular figures and the pill are on the class list; states axe clean", async () => {
     const { container } = render(<CountBadge count={84} />);
-    expect(badge(container).className).toContain("tabular-nums");
+    expect(badge(container).className).toContain("text-count");
     expect(badge(container).className).toContain("rounded-pill");
     expect(badge(container).className).toContain("h-count");
     expect(badge(container).className).toContain("min-w-count");

@@ -234,40 +234,9 @@ function Status({
     <div data-slot="progress-status" className={statusVariants({ tone })}>
       {glyph === "warn" && <Icon name="warning" size={12} />}
       {glyph === "check" && <Icon name="check" size={12} />}
-      {glyph === "stop" && <OctagonStop />}
+      {glyph === "stop" && <Icon name="octagon-stop" size={12} />}
       {children}
     </div>
-  );
-}
-
-// Warning octagon for "Limit reached" and "Failed": the contract's octagon-stop glyph, until the icon
-// registry has it (HANDOFFS). Never a verdict glyph (PRG-04, G-37).
-function OctagonStop() {
-  return (
-    <svg
-      data-slot="progress-glyph"
-      aria-hidden="true"
-      focusable="false"
-      viewBox="0 0 16 16"
-      width={12}
-      height={12}
-      className="shrink-0"
-    >
-      <path
-        d="M5.5 2h5L14 5.5v5L10.5 14h-5L2 10.5v-5z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.5}
-        strokeLinejoin="round"
-      />
-      <path
-        d="M8 5.5v3M8 10.5v.01"
-        stroke="currentColor"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        fill="none"
-      />
-    </svg>
   );
 }
 
