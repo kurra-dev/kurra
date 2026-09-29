@@ -85,6 +85,11 @@ function Panel({ children }: { children: ReactNode }) {
   );
 }
 
+// Scaffold: a full-width surface, as the content panel the header sits on.
+function Live({ children }: { children: ReactNode }) {
+  return <div className="w-full bg-bg-surface">{children}</div>;
+}
+
 // Scaffold: the specimen's fixed-width frame; it is its own `vp` container.
 function Frame({
   label,
@@ -164,6 +169,15 @@ function MonoHeader() {
         }
       />
     </div>
+  );
+}
+
+function PlainHeader({ status }: { status?: "loading" }) {
+  return (
+    <PageHeader routeKey="registry/upstreams" status={status}>
+      <PageHeaderTitle>Upstreams</PageHeaderTitle>
+      <PageHeaderActions primary={addCredential} overflow={overflow} />
+    </PageHeader>
   );
 }
 
@@ -335,6 +349,36 @@ export const states = defineStates([
           overflow={[{ id: "export", label: "Export list", onSelect: noop }]}
         />
       </PageHeader>
+    ),
+  },
+  {
+    id: "live-object",
+    label: "live: object page",
+    visual: false,
+    render: () => (
+      <Live>
+        <ObjectHeader trail={wideTrail} />
+      </Live>
+    ),
+  },
+  {
+    id: "live-plain-ready",
+    label: "live: plain ready",
+    visual: false,
+    render: () => (
+      <Live>
+        <PlainHeader />
+      </Live>
+    ),
+  },
+  {
+    id: "live-plain-loading",
+    label: "live: plain loading",
+    visual: false,
+    render: () => (
+      <Live>
+        <PlainHeader status="loading" />
+      </Live>
     ),
   },
   {

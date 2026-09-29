@@ -781,6 +781,25 @@ describe("PageHeader", () => {
     expect(actions).toHaveAttribute("data-y", "2");
   });
 
+  it("V29 PGH-05 [unit]: a dev warning fires when the document title lacks the page title, and stays quiet when it has it", () => {
+    document.title = "Tokens";
+    renderWithProviders(
+      <PageHeader routeKey="a">
+        <PageHeaderTitle>Tokens</PageHeaderTitle>
+      </PageHeader>,
+    );
+    expect(warned(/document title/)).toBe(false);
+    cleanup();
+    document.title = "Kurra";
+    renderWithProviders(
+      <PageHeader routeKey="a">
+        <PageHeaderTitle>Tokens</PageHeaderTitle>
+      </PageHeader>,
+    );
+    expect(warned(/document title/)).toBe(true);
+    document.title = "";
+  });
+
   it("V28 CC-45 [unit]: rendering outside PageHeader throws a clear error", () => {
     expect(() =>
       renderWithProviders(<PageHeaderTitle>x</PageHeaderTitle>),

@@ -7,7 +7,7 @@ export const rowClass =
 export const idClass =
   "flex min-w-0 flex-[1_1_320px] gap-3 @max-cq-md/vp:w-full @max-cq-md/vp:flex-auto";
 export const leadingClass = "flex shrink-0 items-start";
-export const textClass = cva("grid min-w-0", {
+export const textClass = cva("grid min-w-0 flex-1", {
   variants: { loading: { true: "gap-2", false: "gap-1" } },
   defaultVariants: { loading: false },
 });
@@ -26,7 +26,8 @@ export const titleVariants = cva(
     defaultVariants: { mono: false },
   },
 );
-export const titleSkeletonClass = "block h-8 w-[min(100%,220px)]";
+export const titleSkeletonClass = "block h-8 w-full";
+export const titleLoadingClass = "w-[min(100%,220px)]";
 export const descriptionSkeletonClass = "h-4 w-[min(100%,420px)]";
 
 export const descriptionClass = "m-0 max-w-[68ch] text-body text-fg-muted";
@@ -37,7 +38,7 @@ export const alertClass =
 export const tabsClass = "min-w-0";
 
 export const condensedClass =
-  "-mb-12 box-border flex h-12 items-center justify-between gap-3 rounded-t-panel px-6 forced-colors:data-stuck:border-b-[CanvasText] @max-cq-sm/vp:px-4";
+  "-mb-12 box-border flex h-12 items-center justify-between gap-3 rounded-t-panel pl-[max(var(--space-6),env(safe-area-inset-left))] pr-[max(var(--space-6),env(safe-area-inset-right))] forced-colors:data-stuck:border-b-[CanvasText] @max-cq-sm/vp:pl-[max(var(--space-4),env(safe-area-inset-left))] @max-cq-sm/vp:pr-[max(var(--space-4),env(safe-area-inset-right))]";
 export const condensedTitleClass =
   "min-w-0 truncate text-section text-fg-default";
 

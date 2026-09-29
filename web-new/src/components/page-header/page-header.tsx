@@ -60,6 +60,7 @@ import {
   tabsClass,
   textClass,
   titleLineClass,
+  titleLoadingClass,
   titleSkeletonClass,
   titleVariants,
 } from "./page-header.variants";
@@ -116,6 +117,12 @@ export function PageHeaderTitle({
         "A page has exactly one h1, the page header title (PGH-01).",
       );
     }
+    if (typeof children === "string" && !document.title.includes(children)) {
+      warnOnce(
+        `page-header-document-title:${children}`,
+        "The document title should carry the page title; the consumer sets it (PGH-05).",
+      );
+    }
   });
 
   const props = {
@@ -129,7 +136,7 @@ export function PageHeaderTitle({
 
   if (status === "loading") {
     return (
-      <h1 {...props}>
+      <h1 {...props} className={cn(props.className, titleLoadingClass)}>
         <Skeleton className={titleSkeletonClass} />
         <span className="sr-only">{children}</span>
       </h1>
