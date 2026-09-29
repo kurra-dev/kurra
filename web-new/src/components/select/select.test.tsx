@@ -407,6 +407,9 @@ describe("Select", () => {
     });
     expect(screen.getByRole("option", { name: "Read only" })).toHaveFocus();
     // Within the buffer, "sa" matches nothing and focus stays; after 900 ms "a" starts afresh.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(900);
+    });
     await user.keyboard("s");
     await user.keyboard("a");
     expect(
@@ -416,7 +419,8 @@ describe("Select", () => {
       await vi.advanceTimersByTimeAsync(900);
     });
     await user.keyboard("a");
-    expect(screen.getByRole("option", { name: "Auditor" })).toHaveFocus();
+    // Single-character search cycles from the active option: Admin follows Security manager.
+    expect(screen.getByRole("option", { name: "Admin" })).toHaveFocus();
   });
 
   it("V11 [SEL-05] onValueChange is the only side effect", async () => {
