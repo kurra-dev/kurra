@@ -15,7 +15,7 @@ export const chipVariants = cva(
         chip: `gap-1 ${CHIP_PAD} border border-border-default bg-bg-surface text-fg-muted`,
         inherited: `gap-1 ${CHIP_PAD} border border-border-default bg-bg-surface text-fg-muted`,
         scoped:
-          "relative overflow-hidden border border-border-default bg-bg-surface",
+          "relative items-stretch overflow-hidden border border-border-default bg-bg-surface",
       },
       mono: { true: "text-mono-small", false: "text-small" },
     },
