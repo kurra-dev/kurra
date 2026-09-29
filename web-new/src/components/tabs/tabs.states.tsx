@@ -23,6 +23,9 @@ const WIDTHS = [840, 1280];
 // component's root is a full-width container, so these cells opt out of both.
 const fit = { width: "fit-content", containerType: "normal" } as const;
 
+// A grid cell shrinks to its content, so a "full width" demo takes the stage container width.
+const fill = { width: "100cqw" } as const;
+
 const one = (item: TabItem): readonly TabItem[] => [item];
 const href = "#";
 
@@ -123,7 +126,7 @@ export const states = defineStates([
     label: "Registry, full width",
     visual: false,
     render: () => (
-      <div className="w-full">
+      <div style={fill}>
         <Tabs aria-label="Registry" items={registry} current="upstreams" />
       </div>
     ),
@@ -133,7 +136,7 @@ export const states = defineStates([
     label: "Organization at the stage width",
     visual: false,
     render: () => (
-      <div className="w-full">
+      <div style={fill}>
         <Tabs
           aria-label="Organization"
           items={organization}

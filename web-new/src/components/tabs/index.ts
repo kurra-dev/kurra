@@ -1,11 +1,5 @@
-export {
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  TabsContent,
-  TabsLink,
-  partitionTabs,
-} from "./tabs";
+export { Tabs, TabsList, TabsTrigger, TabsContent, TabsLink } from "./tabs";
+export { partitionTabs } from "./tabs.model";
 export type {
   TabItem,
   TabsVariant,

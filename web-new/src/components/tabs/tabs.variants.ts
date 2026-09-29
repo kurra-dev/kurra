@@ -15,7 +15,7 @@ export type TabsVariants = VariantProps<typeof tabsVariants>;
 // underline, weight and ARIA together (G-12). Unavailable ends the chain (G-17).
 export const tabClass = [
   "relative -mb-px inline-flex h-full shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap",
-  "rounded-t-control border-b-2 border-transparent px-3 text-body-medium text-fg-muted no-underline",
+  "rounded-t-control border-b-2 border-transparent bg-transparent px-3 text-body-medium text-fg-muted no-underline",
   "transition-colors duration-fast pointer-coarse:min-target-touch focus-ring-inset",
   "hover:bg-bg-subtle hover:text-fg-default active:bg-bg-inset active:text-fg-muted",
   "aria-[current=page]:border-brand aria-[current=page]:bg-transparent aria-[current=page]:text-body-strong aria-[current=page]:text-fg-default",

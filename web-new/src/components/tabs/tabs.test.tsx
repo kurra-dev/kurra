@@ -16,6 +16,7 @@ import {
   tabsMessages,
   tabsVariants,
   type TabItem,
+  type TabsPageProps,
   type TabsProps,
 } from "./index";
 import { hiddenCountFor } from "./tabs.model";
@@ -51,7 +52,9 @@ const org: TabItem[] = [
   { id: "usage", label: "Usage & entitlements", href: "/org/usage" },
 ];
 
-const page = (over: Partial<Extract<TabsProps, { items: unknown }>> = {}) => (
+const page = (
+  over: Partial<Omit<TabsPageProps, "aria-label" | "aria-labelledby">> = {},
+) => (
   <Tabs
     aria-label="Registry"
     current="upstreams"
@@ -165,19 +168,18 @@ describe("Tabs", () => {
       "aria-selected",
       "true",
     );
-    typeOnly(() => (
-      <>
-        {/* @ts-expect-error controlled-only: no defaultValue */}
-        <Tabs
-          variant="panel"
-          value="a"
-          onValueChange={() => {}}
-          defaultValue="a"
-        />
-        {/* @ts-expect-error value is required */}
-        <Tabs variant="panel" onValueChange={() => {}} />
-      </>
-    ));
+    typeOnly(() => {
+      const withDefault: TabsProps = {
+        variant: "panel",
+        value: "a",
+        onValueChange: () => {},
+        // @ts-expect-error controlled-only: no defaultValue
+        defaultValue: "a",
+      };
+      // @ts-expect-error value is required
+      const noValue: TabsProps = { variant: "panel", onValueChange: () => {} };
+      return [withDefault, noValue];
+    });
     void user;
   });
 
@@ -213,6 +215,29 @@ describe("Tabs", () => {
     );
     expect(warned(/at most 7/)).toBe(true);
     expect(screen.getAllByRole("link")).toHaveLength(8);
+  });
+
+  it("V4 TAB-04 [unit]: a label over 3 words or 24 characters warns; the console labels do not", () => {
+    const first = renderWithProviders(
+      <Tabs
+        aria-label="Console"
+        current="a"
+        items={[
+          item("a", { label: "Security advisories" }),
+          item("b", { label: "Usage & entitlements" }),
+        ]}
+      />,
+    );
+    expect(warned(/over 3 words/)).toBe(false);
+    first.unmount();
+    renderWithProviders(
+      <Tabs
+        aria-label="Long"
+        current="a"
+        items={[item("a", { label: "Registry upstream credentials list" })]}
+      />,
+    );
+    expect(warned(/over 3 words/)).toBe(true);
   });
 
   it("V5 TAB-04 TAB-05 [unit]: partitionTabs keeps order, swaps the active tab in, clamps", () => {
@@ -446,7 +471,9 @@ describe("Tabs", () => {
   });
 
   it("V10 TAB-02 [keyboard]: every link is a tab stop, in order, and Enter activates", async () => {
-    const onClick = vi.fn((e: Event) => e.preventDefault());
+    const onClick = vi.fn((e: { preventDefault: () => void }) =>
+      e.preventDefault(),
+    );
     const { user } = renderWithProviders(
       <Tabs
         aria-label="Registry"

@@ -26,7 +26,12 @@ import {
 } from "../dropdown-menu";
 import { Icon } from "../icon";
 import { Skeleton } from "../skeleton";
-import { UnavailableTooltip } from "../tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  UnavailableTooltip,
+} from "../tooltip";
 import { tabsMessages, type TabsMessages } from "./tabs.messages";
 import { hiddenCountFor, MAX_TABS, partitionTabs } from "./tabs.model";
 import type {
@@ -41,8 +46,6 @@ import type {
   TabsTriggerProps,
 } from "./tabs.types";
 import { tabClass, tabsVariants } from "./tabs.variants";
-
-export { partitionTabs } from "./tabs.model";
 
 /** TAB-10: a bar inside a tab panel. */
 const InsideContentCtx = createContext(false);
@@ -330,6 +333,12 @@ function TabsPage({
   }, [shown.length]);
   useEffect(() => {
     for (const item of shown) {
+      if (item.label.length > 24 || item.label.split(/\s+/).length > 3) {
+        warnOnce(
+          `tabs:label:${item.id}`,
+          `Tab label "${item.label}" is over 3 words or 24 characters (TAB-04).`,
+        );
+      }
       if (item.attention && item.id !== "governance") {
         warnOnce(
           "tabs:attention",
@@ -339,10 +348,29 @@ function TabsPage({
     }
   });
 
+  // The thresholds decide first; if the bar still does not fit (long labels), move one more
+  // tab at a time so it never scrolls or truncates (TAB-06). `extra` is per width and item set.
+  const inner = useRef<HTMLDivElement>(null);
+  const fitKey = `${width}|${shown.map((item) => item.id).join(",")}`;
+  const [fit, setFit] = useState({ key: fitKey, extra: 0 });
+  const extra = fit.key === fitKey ? fit.extra : 0;
+  const base = hiddenCountFor(width, shown.length);
+  const hiddenCount = Math.min(base + extra, Math.max(shown.length - 2, 0));
+  useLayoutEffect(() => {
+    const el = inner.current;
+    if (
+      el &&
+      el.scrollWidth > el.clientWidth + 0.5 &&
+      base + extra < shown.length - 2
+    ) {
+      setFit({ key: fitKey, extra: extra + 1 });
+    }
+  });
+
   const { visible, overflow } = partitionTabs(
     shown.map((item) => item.id),
     current,
-    hiddenCountFor(width, shown.length),
+    hiddenCount,
   );
   const byId = new Map(shown.map((item) => [item.id, item]));
   const pick = (id: string) => byId.get(id)!;
@@ -358,7 +386,11 @@ function TabsPage({
       className={cn("@container/x-tabs w-full", className)}
       style={style}
     >
-      <div data-slot="tabs-inner" className={tabsVariants({ variant: "page" })}>
+      <div
+        ref={inner}
+        data-slot="tabs-inner"
+        className={tabsVariants({ variant: "page" })}
+      >
         {visible.map((id) => {
           const item = pick(id);
           return (
@@ -476,10 +508,16 @@ export function TabsTrigger({
   className,
   children,
   onClick,
+  onFocus,
+  onBlur,
   ref,
   ...rest
 }: TabsTriggerProps) {
   const panel = usePanel("TabsTrigger");
+  // Arrow keys move focus programmatically, which the tooltip's Tab gate ignores: the reason
+  // opens on keyboard focus here, as well as on hover.
+  const [tipHover, setTipHover] = useState(false);
+  const [tipFocus, setTipFocus] = useState(false);
   const u = useUnavailable(unavailable);
   const blocked = u.blocked;
   useTabWarnings(value, attention);
@@ -514,6 +552,15 @@ export function TabsTrigger({
         onClick?.(event);
         u.block(event);
       }}
+      onFocus={(event) => {
+        onFocus?.(event);
+        if (u.reason)
+          setTipFocus(event.currentTarget.matches(":focus-visible"));
+      }}
+      onBlur={(event) => {
+        onBlur?.(event);
+        setTipFocus(false);
+      }}
     >
       {asChild ? (
         children
@@ -524,7 +571,22 @@ export function TabsTrigger({
       )}
     </RadixTabs.Trigger>
   );
-  return withTooltip(u.reason, el);
+  return u.reason ? (
+    <Tooltip
+      kind="explanation"
+      describedBy="always"
+      open={tipHover || tipFocus}
+      onOpenChange={(open) => {
+        setTipHover(open);
+        if (!open) setTipFocus(false);
+      }}
+    >
+      <TooltipTrigger>{el}</TooltipTrigger>
+      <TooltipContent side="bottom">{u.reason}</TooltipContent>
+    </Tooltip>
+  ) : (
+    el
+  );
 }
 
 export function TabsContent({
