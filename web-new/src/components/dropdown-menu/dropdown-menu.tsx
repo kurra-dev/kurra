@@ -456,7 +456,7 @@ function PopperContent({
         if (
           active &&
           active !== document.body &&
-          !active.closest('[data-slot="dropdown-menu-content"]')
+          !lastContent.current?.contains(active)
         ) {
           return;
         }
@@ -484,7 +484,11 @@ function PopperContent({
   }, [ctx.guardRef, onEscapeKeyDown]);
 
   const own = useRef<HTMLDivElement | null>(null);
-  const merged = useMergedRef<HTMLDivElement>(ref, surface.ref, own);
+  const lastContent = useRef<HTMLDivElement | null>(null);
+  const keepLast = useCallback((node: HTMLDivElement | null) => {
+    if (node) lastContent.current = node;
+  }, []);
+  const merged = useMergedRef<HTMLDivElement>(ref, surface.ref, own, keepLast);
   const wantsFocus = useRef(false);
   const focusNow = () => {
     wantsFocus.current = false;
