@@ -300,6 +300,11 @@ async function alignTarget(
     const lbl = [...el.children].find((c) => c.classList.contains("lbl")) as
       HTMLElement | undefined;
     if (lbl) lbl.style.visibility = "hidden";
+    // Neighbouring cells can bleed a shadow or overlay into the captured box; hide them (visibility keeps layout).
+    document.querySelectorAll<HTMLElement>(".state").forEach((n) => {
+      if (n !== el && !el.contains(n)) n.style.visibility = "hidden";
+    });
+    el.style.visibility = "visible";
     const r = el.getBoundingClientRect();
     // Record the true size (3 decimals; layout is in 1/64 px, the harness snaps to that). Snapping 807.984 to 808
     // left a 29 px diff on icon's empty-state, where centered text sits on the fractional track.
@@ -317,6 +322,9 @@ async function restoreTarget(page: Page) {
       ([...el.children].find((c) => c.classList.contains("lbl")) as
         HTMLElement | undefined);
     if (lbl) lbl.style.visibility = "";
+    document.querySelectorAll<HTMLElement>(".state").forEach((n) => {
+      n.style.visibility = "";
+    });
   });
 }
 
