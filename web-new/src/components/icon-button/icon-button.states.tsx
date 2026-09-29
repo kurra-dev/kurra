@@ -1,4 +1,6 @@
-import { TooltipProvider } from "@/components/tooltip";
+import { useEffect, useState, type ReactNode } from "react";
+
+import { TooltipProvider, suppressTooltipFocus } from "@/components/tooltip";
 import { Icon } from "@/components/icon";
 import { defineStates } from "@/gallery/types";
 
@@ -21,6 +23,42 @@ const tip =
 const row =
   "flex justify-between gap-3 rounded-control border border-border-default bg-bg-surface px-3 py-2 text-body";
 const group = "flex gap-2";
+
+// Scaffolding: the specimen draws no tooltip on focus, so the focus-open is held off for the capture.
+function NoFocusTip({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    suppressTooltipFocus(600_000);
+  }, []);
+  return children;
+}
+
+function LiveBusy() {
+  const [loading, setLoading] = useState(false);
+  return (
+    <div className="grid gap-4">
+      <button
+        type="button"
+        data-probe="toggle"
+        onClick={() => setLoading((v) => !v)}
+      >
+        Toggle busy
+      </button>
+      <div className="flex gap-2">
+        <IconButton data-probe="ghost" aria-label="Refresh" loading={loading}>
+          <Icon name="spinner" />
+        </IconButton>
+        <IconButton
+          data-probe="secondary"
+          variant="secondary"
+          aria-label="Refresh secondary"
+          loading={loading}
+        >
+          <Icon name="copy" />
+        </IconButton>
+      </div>
+    </div>
+  );
+}
 
 export const states = defineStates([
   {
@@ -59,11 +97,11 @@ export const states = defineStates([
     mask: MASK,
     widths: WIDTHS,
     render: () => (
-      <TooltipProvider delayDuration={3_600_000}>
+      <NoFocusTip>
         <IconButton aria-label="Edit token name" data-visual-target>
           <Icon name="edit" />
         </IconButton>
-      </TooltipProvider>
+      </NoFocusTip>
     ),
   },
   {
@@ -155,7 +193,7 @@ export const states = defineStates([
     widths: WIDTHS,
     render: () => (
       <div className={`${row} w-full`}>
-        <span className="text-mono">npmjs</span>
+        <span className="font-mono tabular-nums">npmjs</span>
         <span className={`${group} hidden @cq-md/vp:flex`}>
           <IconButton aria-label="Copy upstream URL">
             <Icon name="copy" />
@@ -202,7 +240,7 @@ export const states = defineStates([
     // Scaffold for ICB-04: a row that reveals its actions on hover; the component itself never hides.
     render: () => (
       <div className={`group ${row} w-full`}>
-        <span className="text-mono">npmjs</span>
+        <span className="font-mono tabular-nums">npmjs</span>
         <span
           data-probe="actions"
           className={`${group} pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100`}
@@ -211,6 +249,51 @@ export const states = defineStates([
             <Icon name="edit" />
           </IconButton>
         </span>
+      </div>
+    ),
+  },
+  {
+    id: "live-busy",
+    label: "live busy",
+    visual: false,
+    render: () => <LiveBusy />,
+  },
+  {
+    id: "live-pairs",
+    label: "live pairs",
+    visual: false,
+    render: () => (
+      <div className={panel}>
+        <div className={group}>
+          <IconButton data-probe="ghost" aria-label="Copy digest">
+            <Icon name="copy" />
+          </IconButton>
+          <IconButton
+            data-probe="secondary"
+            variant="secondary"
+            aria-label="More actions for npmjs"
+          >
+            <Icon name="more" />
+          </IconButton>
+          <IconButton
+            data-probe="danger"
+            variant="danger"
+            aria-haspopup="dialog"
+            aria-label="Delete npmjs"
+          >
+            <Icon name="delete" />
+          </IconButton>
+          <IconButton
+            data-probe="unavailable"
+            aria-label="Delete upstream"
+            unavailable={{ reason: "Requires upstreams:write" }}
+          >
+            <Icon name="delete" />
+          </IconButton>
+          <IconButton data-probe="disabled" aria-label="Edit" disabled>
+            <Icon name="edit" />
+          </IconButton>
+        </div>
       </div>
     ),
   },

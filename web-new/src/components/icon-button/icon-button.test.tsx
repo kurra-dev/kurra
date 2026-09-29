@@ -392,12 +392,15 @@ describe("IconButton", () => {
   });
 
   it("V13 ICB-02 ICB-06: the glyph size is the Icon size union (12, 16, 18, 20); text children warn", () => {
+    /* eslint-disable kurra/icon-size */
     typeOnly(() => (
       <>
+        {/* the lint rule kurra/icon-size also rejects it (V13 [lint]) */}
         {/* @ts-expect-error 14 is not in the size set */}
         <Icon name="copy" size={14} />
       </>
     ));
+    /* eslint-enable kurra/icon-size */
     renderWithProviders(
       <IconButton aria-label="Close">
         <Icon name="close" size={12} />
