@@ -5,7 +5,8 @@ import { defineStates } from "@/gallery/types";
 import { LensSwitcher } from "./index";
 import type { LensId, LensOption } from "./lens-switcher.types";
 
-const WIDTHS = [360, 840, 1280];
+// No 360: a state cell at 360 is a 328px `vp`, where the switcher is icon-only by design (LNS-07).
+const WIDTHS = [840, 1280];
 // Glyph interiors differ from the specimen's stand-in sprite by design (CONTRIBUTING, masking).
 const GLYPH_MASK = ["svg.lucide"];
 
