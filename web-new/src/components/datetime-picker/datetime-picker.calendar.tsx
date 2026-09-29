@@ -109,20 +109,21 @@ function DayButton({ day: _day, modifiers, ...button }: DayButtonProps) {
 }
 
 const classNames = {
-  [UI.Root]: "w-full",
-  [UI.Months]: "relative flex w-full gap-4",
-  [UI.Month]: "grid w-full min-w-0 content-start gap-1",
-  [UI.MonthGrid]: "w-full border-collapse",
+  [UI.Root]: "w-max",
+  [UI.Months]: "relative flex gap-4",
+  [UI.Month]: "grid content-start gap-1",
+  [UI.MonthGrid]: "border-collapse",
   [UI.Weekday]: "p-0 text-center leading-6 text-small text-fg-muted",
-  [UI.Day]: "group/day size-control p-0 text-center [&.is-mid]:bg-brand-tint",
+  [UI.Day]:
+    "group/day size-control p-0 text-center [&.is-mid:not(.is-out)]:bg-brand-tint",
   [UI.DayButton]:
     "focus-ring-inset relative grid size-full cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-mono text-fg-default hover:bg-bg-subtle " +
     "group-[.is-out]/day:not-aria-disabled:text-fg-subtle " +
-    "group-[.is-sel:not(.is-mid)]/day:bg-brand group-[.is-sel:not(.is-mid)]/day:text-on-brand group-[.is-sel:not(.is-mid)]/day:hover:bg-brand " +
-    "group-[.is-mid]/day:rounded-none group-[.is-mid]/day:hover:bg-brand-tint " +
+    "group-[.is-sel:not(.is-mid):not(.is-out)]/day:bg-brand group-[.is-sel:not(.is-mid):not(.is-out)]/day:text-on-brand group-[.is-sel:not(.is-mid):not(.is-out)]/day:hover:bg-brand " +
+    "group-[.is-mid:not(.is-out)]/day:rounded-none group-[.is-mid:not(.is-out)]/day:hover:bg-brand-tint " +
     "aria-current:inset-ring-1 aria-current:inset-ring-brand " +
     "aria-disabled:cursor-not-allowed aria-disabled:text-fg-disabled aria-disabled:line-through aria-disabled:hover:bg-transparent " +
-    "forced-colors:group-[.is-sel:not(.is-mid)]/day:bg-[Highlight] forced-colors:group-[.is-sel:not(.is-mid)]/day:text-[HighlightText] forced-colors:group-[.is-sel:not(.is-mid)]/day:border forced-colors:group-[.is-sel:not(.is-mid)]/day:border-solid forced-colors:group-[.is-sel:not(.is-mid)]/day:border-[Highlight]",
+    "forced-colors:group-[.is-sel:not(.is-mid):not(.is-out)]/day:bg-[Highlight] forced-colors:group-[.is-sel:not(.is-mid):not(.is-out)]/day:text-[HighlightText] forced-colors:group-[.is-sel:not(.is-mid):not(.is-out)]/day:border forced-colors:group-[.is-sel:not(.is-mid):not(.is-out)]/day:border-solid forced-colors:group-[.is-sel:not(.is-mid):not(.is-out)]/day:border-[Highlight]",
 };
 
 export type CalendarProps = {

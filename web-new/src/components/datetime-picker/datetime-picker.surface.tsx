@@ -63,7 +63,7 @@ export type SurfaceModel = {
 
 const DAY_BUTTON = '[data-slot="datetime-picker-grid"] button[tabindex="0"]';
 
-function Presets({ model }: { model: SurfaceModel }) {
+function Presets({ model, two }: { model: SurfaceModel; two: boolean }) {
   if (model.presets.length === 0) return null;
   return (
     <div
@@ -71,7 +71,7 @@ function Presets({ model }: { model: SurfaceModel }) {
       aria-label={model.messages.dialogLabel}
       data-slot="datetime-picker-presets"
       style={{ rowGap: 2 }}
-      className={presetsVariants()}
+      className={presetsVariants({ two })}
     >
       {model.presets.map((id) => (
         <Button
@@ -174,7 +174,7 @@ function SurfaceBody({
       </AnchoredOverlayHeader>
       <AnchoredOverlayBody className="grid gap-3">
         <div className={bodyVariants({ two, sheet })}>
-          <Presets model={model} />
+          <Presets model={model} two={two} />
           <Calendar
             mode={model.mode}
             messages={model.messages}

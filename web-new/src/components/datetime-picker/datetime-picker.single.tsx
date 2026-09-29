@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import {
   AnchoredOverlay,
-  AnchoredOverlayAnchor,
   AnchoredOverlayTrigger,
 } from "@/components/anchored-overlay";
 import { useFieldContext } from "@/components/field";
@@ -359,12 +358,18 @@ export function SinglePicker(props: Props) {
       style={style}
       className={cn(dateTimePickerVariants({ variant: "single" }), className)}
     >
-      <AnchoredOverlay owner="datetime" open={open} onOpenChange={setOpen}>
-        <AnchoredOverlayAnchor
-          data-slot="datetime-picker-inner"
-          className={innerVariants({ variant: "single" })}
+      <div
+        data-slot="datetime-picker-inner"
+        className={innerVariants({ variant: "single" })}
+      >
+        {control}
+        {/* The field stays outside the overlay: the sheet and popper branches are different trees and would remount it. */}
+        <AnchoredOverlay
+          owner="datetime"
+          align="end"
+          open={open}
+          onOpenChange={setOpen}
         >
-          {control}
           <AnchoredOverlayTrigger
             asChild
             onClick={() => {
@@ -382,16 +387,16 @@ export function SinglePicker(props: Props) {
               <Icon name="calendar" size={16} />
             </IconButton>
           </AnchoredOverlayTrigger>
-          <span
-            id={suffixId}
-            data-slot="datetime-picker-suffix"
-            className="self-center text-mono-small text-fg-subtle"
-          >
-            {UTC}
-          </span>
-        </AnchoredOverlayAnchor>
-        <PickerSurface model={model} />
-      </AnchoredOverlay>
+          <PickerSurface model={model} />
+        </AnchoredOverlay>
+        <span
+          id={suffixId}
+          data-slot="datetime-picker-suffix"
+          className="self-center text-mono-small text-fg-subtle"
+        >
+          {UTC}
+        </span>
+      </div>
       {hint ? (
         <p
           id={hintId}
