@@ -1,6 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import type { KnownSpecDefect } from "../../src/gallery/types";
+
+/** A mask that only blanks glyph interiors (the specimen sprite stand-in), the one sanctioned use. */
+export const isGlyphMask = (selector: string) => /svg\.lucide$/.test(selector);
+
 export type ManifestState = {
   id: string;
   label: string;
@@ -13,6 +18,7 @@ export type ManifestState = {
   interaction: "hover" | "focus" | "focus-visible" | "active" | null;
   mask: string[];
   axeDisable: string[];
+  knownSpecDefect: KnownSpecDefect | null;
 };
 
 export type Manifest = Record<string, ManifestState[]>;

@@ -5,6 +5,19 @@ export type Density = "comfortable" | "compact";
 export type Pointer = "fine" | "coarse";
 export type Interaction = "hover" | "focus" | "focus-visible" | "active";
 
+/**
+ * The state renders the REAL component honestly and the specimen is wrong (it contradicts the contract, a rule or
+ * another component). The visual case passes when the diff is at most `pixels` (a hard ceiling, set from the measured
+ * diff), the reason is printed and written into the case json, and `visual:debt` lists it. Set the ceiling from a
+ * measurement, never above it. A state with this marker cannot also mask anything but glyph interiors (`svg.lucide`).
+ */
+export type KnownSpecDefect = {
+  pixels: number;
+  reason: string;
+  /** The specimen selector at fault, when there is one. */
+  specSelector?: string;
+};
+
 /** One renderable state of a component: the unit of the gallery and of every visual test. */
 export type StateDef = {
   /** Stable, kebab-case; used in reference file names and URLs. */
@@ -41,6 +54,8 @@ export type StateDef = {
    * deliberately disabled control (G-17 exempts it) drawn as a plain element.
    */
   axeDisable?: string[];
+  /** See `KnownSpecDefect`. Pixels only: no masks beyond glyph interiors. */
+  knownSpecDefect?: KnownSpecDefect;
 };
 
 export type StatesModule = { states: StateDef[] };
