@@ -280,10 +280,10 @@ test.describe("field browser behavior", () => {
     });
     const page = await ctx.newPage();
     await open(page, "wrap-error", 390);
-    const input = page.locator("input");
+    const input = page.locator('[data-slot="text-input"]');
     const box = (await input.boundingBox())!;
     expect(box.height).toBe(44);
-    await input.focus();
+    await page.locator("input").focus();
     const msg = page.locator('[data-slot="field-error"]');
     await msg.scrollIntoViewIfNeeded();
     const m = (await msg.boundingBox())!;
@@ -350,9 +350,8 @@ test.describe("field browser behavior", () => {
       page.getByRole("group", { name: "Access scope" }),
     ).toBeVisible();
     await open(page, "check-row");
-    const box = (sel: string) => page.locator(sel).boundingBox();
-    const c = (await box("input"))!;
-    const l = (await box('[data-slot="field-label"]'))!;
+    const c = (await page.getByRole("checkbox").boundingBox())!;
+    const l = (await page.locator('[data-slot="field-label"]').boundingBox())!;
     expect(l.x).toBeGreaterThan(c.x + c.width);
   });
 });

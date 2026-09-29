@@ -1,6 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
+import { Checkbox } from "@/components/checkbox";
 import { Icon } from "@/components/icon";
+import { Radio, RadioGroup } from "@/components/radio";
+import { TextInput } from "@/components/text-input";
 import { defineStates } from "@/gallery/types";
 
 import {
@@ -15,54 +18,47 @@ import {
 // mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
 const MASK = ["svg.lucide"];
 
-// Scaffolding: the panel is the surface, and the input stands in for text-input (built elsewhere).
+// Scaffolding: the panel is the surface; the control is the real TextInput reading the Field (CC-26).
 const panel =
   "box-border w-full min-w-0 rounded-panel border border-border-default bg-bg-surface p-4";
-const inputCls =
-  "box-border min-h-control w-full rounded-control border border-border-strong bg-bg-surface px-pad text-input text-fg-default placeholder:text-fg-subtle hover:border-fg-muted focus:border-brand focus:outline-(length:--focus-w) focus:outline-brand focus:outline-offset-1 aria-[invalid=true]:border-verdict-block disabled:cursor-not-allowed disabled:border-dashed disabled:border-border-disabled disabled:bg-bg-disabled disabled:text-fg-disabled";
 
-// Stand-in control: reads the field context like the real controls do (CC-26).
 function StandInInput({
   placeholder,
   defaultValue,
   visualTarget,
-  suffix,
 }: {
   placeholder?: string;
   defaultValue?: string;
   visualTarget?: boolean;
-  suffix?: ReactNode;
 }) {
-  const ctx = useFieldContext();
-  const input = (
-    <input
-      id={ctx?.controlId}
-      className={suffix ? `${inputCls} pr-8` : inputCls}
+  return (
+    <TextInput
       placeholder={placeholder}
       defaultValue={defaultValue}
-      disabled={ctx?.disabled}
-      readOnly={ctx?.readOnly}
-      aria-invalid={ctx?.invalid ? true : undefined}
-      aria-required={ctx?.required ? true : undefined}
-      aria-describedby={ctx?.describedBy}
-      aria-busy={ctx?.validating ? true : undefined}
       data-visual-target={visualTarget ? "" : undefined}
     />
   );
-  if (!suffix) return input;
+}
+
+// The specimen draws the validating spinner absolutely inside a 32px box; the real text-input suffix slot makes
+// the box 34px (see text-input HANDOFFS), so this one state stays a native stand-in.
+function SpecimenSpinnerInput() {
+  const ctx = useFieldContext();
   return (
     <span className="relative block">
-      {input}
-      {suffix}
+      <input
+        id={ctx?.controlId}
+        defaultValue="https://registry.npmjs.org"
+        aria-busy={ctx?.validating ? true : undefined}
+        aria-describedby={ctx?.describedBy}
+        className="box-border min-h-control w-full rounded-control border border-border-strong bg-bg-surface px-pad pr-8 text-input text-fg-default"
+      />
+      <span className="absolute inset-y-0 right-3 my-auto flex h-4 items-center text-fg-muted">
+        <Icon name="spinner" size={16} />
+      </span>
     </span>
   );
 }
-
-const spinner = (
-  <span className="absolute inset-y-0 right-3 my-auto flex h-4 items-center text-fg-muted">
-    <Icon name="spinner" size={16} />
-  </span>
-);
 
 const nameError = "Names can't contain spaces. Try ci-token.";
 
@@ -154,10 +150,7 @@ const specimenStates = defineStates([
           validatingMessage="Checking connection to registry.npmjs.org"
         >
           <FieldLabel>Upstream URL</FieldLabel>
-          <StandInInput
-            defaultValue="https://registry.npmjs.org"
-            suffix={spinner}
-          />
+          <SpecimenSpinnerInput />
           <FieldDescription>Registry base URL.</FieldDescription>
         </Field>
       </div>
@@ -239,17 +232,7 @@ function DemoControl({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const ctx = useFieldContext();
-  return (
-    <input
-      id={ctx?.controlId}
-      className={inputCls}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      aria-invalid={ctx?.invalid ? true : undefined}
-      aria-describedby={ctx?.describedBy}
-    />
-  );
+  return <TextInput value={value} onValueChange={onChange} trim={false} />;
 }
 
 const help140 =
@@ -305,12 +288,10 @@ const browserStates = defineStates([
           <FieldScope>
             <span>Inherited from Organization</span>
           </FieldScope>
-          <label>
-            <input type="radio" name="scope" /> Read
-          </label>
-          <label>
-            <input type="radio" name="scope" /> Write
-          </label>
+          <RadioGroup aria-label="Access scope">
+            <Radio value="read">Read</Radio>
+            <Radio value="write">Write</Radio>
+          </RadioGroup>
           <FieldDescription>Pick one.</FieldDescription>
         </Field>
       </div>
@@ -323,8 +304,8 @@ const browserStates = defineStates([
     render: () => (
       <div className={panel}>
         <Field variant="check-row">
-          <input type="checkbox" id="cr" />
-          <FieldLabel htmlFor="cr">Require review</FieldLabel>
+          <Checkbox aria-label="Require review" />
+          <FieldLabel>Require review</FieldLabel>
           <FieldDescription>Two approvals before merge.</FieldDescription>
         </Field>
       </div>

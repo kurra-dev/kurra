@@ -261,7 +261,9 @@ describe("field integration: RadioGroup", () => {
 });
 
 describe("field integration: Slider", () => {
-  const slider = (props: Partial<React.ComponentProps<typeof Slider>> = {}) => (
+  const slider = (
+    props: { "aria-describedby"?: string; disabled?: boolean } = {},
+  ) => (
     <Slider
       aria-label="Text size"
       min={12}
