@@ -110,7 +110,7 @@ function TabCount({ count, attention }: Pick<TabItem, "count" | "attention">) {
     <CountBadge
       variant="attention"
       count={count}
-      className="gap-1! pad-chip! bg-bg-subtle"
+      className="gap-1 pad-chip bg-bg-subtle"
     />
   ) : (
     <CountBadge count={count} />

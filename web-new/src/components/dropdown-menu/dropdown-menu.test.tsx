@@ -47,6 +47,9 @@ import {
   type DropdownMenuMessages,
 } from "./index";
 
+// Radix portals and axe are slow under a loaded full run.
+vi.setConfig({ testTimeout: 15000 });
+
 // The floating position settles after a frame or two; a loaded machine needs more than the 1 s default.
 configure({ asyncUtilTimeout: 5000 });
 

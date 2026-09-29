@@ -459,7 +459,7 @@ const rules = {
     },
     (context) => {
       if (
-        /\/components\/(sticky-regions|dialog|drawer|overlay-stack|live-region)\//.test(
+        /\/components\/(sticky-regions|dialog|drawer|overlay-stack|live-region|anchor-nav)\//.test(
           fileOf(context),
         )
       )

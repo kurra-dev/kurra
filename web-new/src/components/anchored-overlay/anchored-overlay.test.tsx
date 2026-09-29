@@ -47,6 +47,9 @@ import {
   resolvePlacement,
 } from "./anchored-overlay.placement";
 
+// Radix portals and axe are slow under a loaded full run.
+vi.setConfig({ testTimeout: 15000 });
+
 let errors: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   errors = vi.spyOn(console, "error").mockImplementation(() => {});

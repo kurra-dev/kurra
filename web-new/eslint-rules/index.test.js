@@ -217,6 +217,10 @@ tester.run("sticky-allowlist", r("sticky-allowlist"), {
       code: `const c = "fixed inset-0";`,
       filename: "/repo/src/components/dialog/dialog.tsx",
     },
+    {
+      code: `const c = "sticky top-2";`,
+      filename: "/repo/src/components/anchor-nav/anchor-nav.tsx",
+    },
   ],
   invalid: [
     {

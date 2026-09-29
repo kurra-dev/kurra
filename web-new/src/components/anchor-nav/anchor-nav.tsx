@@ -293,7 +293,6 @@ export function AnchorNav({
       data-form={narrow ? "narrow" : "wide"}
       className={cn(
         anchorRoot,
-        // eslint-disable-next-line kurra/sticky-allowlist -- ANC-04 needs the sticky rail; see the handoff notes
         narrow ? anchorNarrow : `sticky ${anchorRailWide}`,
         className,
       )}
