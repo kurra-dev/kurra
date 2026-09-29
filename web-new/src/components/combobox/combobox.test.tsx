@@ -1066,6 +1066,7 @@ describe("Combobox sheet presentation", () => {
     await user.click(within(dialog).getByRole("option"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(input()).toHaveValue("Helm");
+    await waitFor(() => expect(input()).toHaveFocus());
   });
 
   it("R-01 [CMB-09] the sheet opens from the keyboard on the field", async () => {

@@ -23,12 +23,14 @@ export const ECOSYSTEM_IDS = Object.keys(ECOSYSTEM_NAMES) as Ecosystem[];
 export function EcosystemScene({
   defaultValue = null,
   name,
+  width,
 }: {
   defaultValue?: string | null;
   name?: string;
+  width?: number;
 }) {
   return (
-    <div className="grid w-full max-w-[320px] gap-1">
+    <div className="grid w-full gap-1" style={width ? { width } : undefined}>
       <span className={label}>Ecosystem</span>
       <Combobox
         fieldName="Ecosystem"
@@ -102,7 +104,7 @@ export function RemoteScene({
     }, latency);
   };
   return (
-    <div className="grid w-full max-w-[320px] gap-1">
+    <div className="grid w-full gap-1">
       <span className={label}>{NAMES.tenant}</span>
       <Combobox
         variant="remote"

@@ -40,11 +40,11 @@ export const panelClass =
   "w-full min-w-60 max-w-popover @max-cq-sm/vp:min-w-0 @max-cq-sm/vp:max-w-none rounded-panel border border-border-default bg-bg-raised p-1 text-body text-fg-default shadow-menu forced-colors:border-[CanvasText]";
 
 export const itemClass = [
-  "relative flex min-h-control min-w-0 cursor-pointer select-none items-center gap-2 rounded-control px-3 outline-none",
+  "relative flex min-h-control min-w-0 cursor-pointer select-none items-center gap-2 rounded-control px-3",
   "data-[highlighted]:bg-bg-subtle data-[highlighted]:before:absolute data-[highlighted]:before:inset-y-[calc(var(--space-1)+2px)] data-[highlighted]:before:start-0 data-[highlighted]:before:w-[2px] data-[highlighted]:before:rounded-pill data-[highlighted]:before:bg-brand data-[highlighted]:before:content-['']",
   "data-[selected]:text-body-strong",
   "aria-disabled:cursor-not-allowed aria-disabled:text-fg-disabled",
-  "forced-colors:data-[highlighted]:outline forced-colors:data-[highlighted]:outline-2 forced-colors:data-[highlighted]:-outline-offset-2",
+  "forced-colors:data-[highlighted]:outline-solid forced-colors:data-[highlighted]:outline-2 forced-colors:data-[highlighted]:-outline-offset-2",
 ].join(" ");
 
 export const itemTextClass = "min-w-0 flex-1 truncate";

@@ -99,6 +99,7 @@ tag(ComboboxStatus, "status");
 function Rows({ children }: { children: ReactNode }) {
   const ctx = useCombobox("ComboboxContent");
   const { messages } = ctx;
+  const sheet = useAnchoredOverlay().presentation === "sheet";
   const errored = ctx.status === "error" && ctx.error;
   const emptyRow = ctx.status === "ready" && ctx.shownCount === 0;
   const footer = !errored && ctx.matchCount > ctx.shownCount;
@@ -129,7 +130,11 @@ function Rows({ children }: { children: ReactNode }) {
         label={ctx.fieldName}
         aria-busy={ctx.loadingShown ? true : undefined}
         data-slot="combobox-list"
-        className={listClass}
+        className={cn(
+          listClass,
+          // Under 480 the list shows 6 rows (contract 11).
+          sheet && "max-h-[calc(var(--control-h)*6)]",
+        )}
         onMouseDown={(event) => event.preventDefault()}
       >
         {errored ? null : (
@@ -210,7 +215,7 @@ export function ComboboxContent({
       role="presentation"
       {...props}
       ref={ref}
-      className={cn(contentClass, className)}
+      className={cn(!sheet && contentClass, className)}
       onOpenAutoFocus={(event) => {
         onOpenAutoFocus?.(event);
         event.preventDefault();

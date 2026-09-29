@@ -314,6 +314,12 @@ export const states = defineStates([
     render: () => <EcosystemScene />,
   },
   {
+    id: "live-wide",
+    label: "live in a 480px container",
+    visual: false,
+    render: () => <EcosystemScene width={480} />,
+  },
+  {
     id: "live-remote",
     label: "live remote tenant search",
     visual: false,
