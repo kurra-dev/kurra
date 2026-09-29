@@ -492,6 +492,36 @@ describe("unavailable, read-only and loading", () => {
     expect(box(container).value).toBe("");
   });
 
+  it("V8 FCC-08 [unit] the spinner shows after 300 ms, stays 500 ms, is decorative and motion-safe", () => {
+    vi.useFakeTimers();
+    try {
+      const spinner = (c: HTMLElement) =>
+        c.querySelector('[data-slot="textarea-spinner"]');
+      const { container, rerender } = renderWithProviders(
+        <Textarea aria-label="R" loading />,
+      );
+      expect(spinner(container)).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+      const el = spinner(container) as HTMLElement;
+      expect(el).toHaveAttribute("aria-hidden", "true");
+      expect(el.querySelector("svg")).toHaveClass("motion-reduce:animate-none");
+      expect(box(container)).not.toBeDisabled();
+      rerender(<Textarea aria-label="R" />);
+      act(() => {
+        vi.advanceTimersByTime(499);
+      });
+      expect(spinner(container)).not.toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(spinner(container)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("V8 CC-42 [unit] loading sets aria-busy after 300 ms and keeps it 500 ms", () => {
     vi.useFakeTimers();
     try {
@@ -519,6 +549,27 @@ describe("unavailable, read-only and loading", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("TXA-08", () => {
+  it("V7 TXA-08 [unit] nothing is prefilled by default; the consumer's example shows as a placeholder", () => {
+    const { container, rerender } = renderWithProviders(
+      <Textarea aria-label="Reason" />,
+    );
+    expect(box(container).value).toBe("");
+    expect(box(container)).not.toHaveAttribute("placeholder");
+    rerender(
+      <Textarea
+        aria-label="Reason"
+        placeholder="Approved for internal build tooling"
+      />,
+    );
+    expect(box(container).value).toBe("");
+    expect(box(container)).toHaveAttribute(
+      "placeholder",
+      "Approved for internal build tooling",
+    );
   });
 });
 

@@ -92,6 +92,39 @@ test.describe("textarea rows (TXA-02)", () => {
   });
 });
 
+test.describe("textarea loading and example (FCC-08, TXA-08)", () => {
+  test("P3 TXA-08 the default state shows the consumer's example placeholder and no prefill", async ({
+    page,
+  }) => {
+    await openState(page, { slug: "textarea", stateId: "default" });
+    await expect(control(page)).toHaveValue("");
+    await expect(control(page)).toHaveAttribute(
+      "placeholder",
+      "Approved for internal build tooling",
+    );
+  });
+
+  test("loading: the spinner appears after 300 ms without moving anything, and stops spinning under reduced motion", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openState(page, { slug: "textarea", stateId: "playground-loading" });
+    const rect = () =>
+      page.evaluate(() => {
+        const r = document
+          .querySelector('[data-slot="textarea"]')!
+          .getBoundingClientRect();
+        return [r.width, r.height];
+      });
+    const before = await rect();
+    const spinner = page.locator('[data-slot="textarea-spinner"]');
+    await expect(spinner).toBeVisible();
+    expect(await rect()).toEqual(before);
+    await expect(spinner.locator("svg")).toHaveCSS("animation-name", "none");
+    await expect(control(page)).toHaveAttribute("aria-busy", "true");
+  });
+});
+
 test.describe("textarea container widths (TXA §11)", () => {
   for (const cw of [479, 480, 719, 720]) {
     test(`P4 container ${cw}: full width up to 640, never narrower than the container`, async ({

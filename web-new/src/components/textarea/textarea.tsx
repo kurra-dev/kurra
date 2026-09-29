@@ -338,6 +338,7 @@ export function TextareaInternal({
   validate,
   invalid,
   countOverride,
+  loading,
   ...props
 }: TextareaProps & { countOverride?: number }): ReactNode {
   const messages = { ...textareaMessages, ...messagesProp };
@@ -349,6 +350,7 @@ export function TextareaInternal({
     onChange: onValueChange,
     name: "Textarea value",
   });
+  const showSpinner = useDelayedFlag(loading === true);
   const count = countOverride ?? codePoints(value);
   const hasLimit = limit !== undefined;
   const over = hasLimit && count > limit;
@@ -367,7 +369,7 @@ export function TextareaInternal({
   return (
     <div
       data-slot="textarea"
-      className={cn("grid w-full min-w-0 max-w-form gap-1", className)}
+      className={cn("relative grid w-full min-w-0 max-w-form gap-1", className)}
       style={style}
     >
       <TextareaControl
@@ -375,10 +377,24 @@ export function TextareaInternal({
         value={value}
         onValueChange={setValue}
         validate={composed}
+        loading={loading}
         invalid={invalid ?? (over ? true : undefined)}
         describedByExtra={shown ? counterId : undefined}
         className={inputClassName}
       />
+      {showSpinner ? (
+        <span
+          aria-hidden
+          data-slot="textarea-spinner"
+          className="pointer-events-none absolute top-2 right-3 text-fg-muted"
+        >
+          <Icon
+            name="spinner"
+            size={16}
+            className="animate-spin duration-spin motion-reduce:animate-none"
+          />
+        </span>
+      ) : null}
       {hasLimit ? (
         shown ? (
           <TextareaCounter

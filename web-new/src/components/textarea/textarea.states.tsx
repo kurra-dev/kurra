@@ -188,6 +188,12 @@ export const states = defineStates([
     render: () => <Textarea aria-label="Reason" />,
   },
   {
+    id: "playground-loading",
+    label: "playground, loading",
+    visual: false,
+    render: () => <Textarea aria-label="Reason" loading />,
+  },
+  {
     id: "playground-unavailable",
     label: "playground, unavailable",
     visual: false,
