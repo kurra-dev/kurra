@@ -1,0 +1,63 @@
+/* Rail, tiers and live flash. Container rules key on the root's x-timeline container. */
+[data-slot="timeline-event"] {
+  position: relative;
+}
+[data-slot="timeline-event"]::before {
+  content: "";
+  position: absolute;
+  left: 11.5px;
+  top: 24px;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-default);
+}
+[data-slot="timeline-event"][data-last]::before {
+  display: none;
+}
+[data-slot="timeline-body"] {
+  min-width: 0;
+  margin: -4px -8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+}
+[data-slot="timeline-text"] {
+  max-width: 72ch;
+}
+[data-slot="timeline-line"] {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+@container x-timeline (width < 720px) {
+  [data-slot="timeline-line"] {
+    display: block;
+  }
+  [data-slot="timeline-time"] {
+    display: block;
+    margin-top: 2px;
+  }
+}
+@media (pointer: coarse) {
+  [data-slot="timeline-disclosure"] {
+    min-height: var(--target-touch);
+  }
+}
+@media (forced-colors: active) {
+  [data-slot="timeline-event"]::before {
+    background: CanvasText;
+  }
+}
+
+/* Live flash (G-11 amendment): --flash-bg for --dur-flash; --dur-flash is 0 under reduced motion. */
+@keyframes timeline-flash {
+  from {
+    background-color: var(--flash-bg);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+[data-slot="timeline-event"][data-flash] > [data-slot="timeline-body"] {
+  animation: timeline-flash var(--dur-flash) ease-out;
+}
