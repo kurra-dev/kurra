@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/dropdown-menu";
 import { Icon } from "@/components/icon";
+import { IconButton } from "@/components/icon-button";
 import { StickyRegion, isShortViewport } from "@/components/sticky-regions";
 import {
   useAnnounce,
@@ -312,12 +313,9 @@ function BulkBarBody({
           <span data-slot="bulk-bar-overflow" className="contents">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
-                  aria-label={text.moreLabel}
-                  className="size-control min-w-0 px-0"
-                >
+                <IconButton variant="secondary" aria-label={text.moreLabel}>
                   <Icon name="more" size={16} />
-                </Button>
+                </IconButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" side={bottom ? "top" : "bottom"}>
                 {menu.map((action) => (

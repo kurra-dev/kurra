@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 
-import { Button, buttonVariants } from "@/components/button";
+import { Button } from "@/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,12 +9,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/dropdown-menu";
 import { Icon } from "@/components/icon";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-  suppressTooltipFocus,
-} from "@/components/tooltip";
+import { IconButton } from "@/components/icon-button";
+import { suppressTooltipFocus } from "@/components/tooltip";
 import { useContainerWidth, useMergedRef } from "@/hooks";
 import { cn } from "@/lib/utils";
 
@@ -116,25 +112,16 @@ function MoreMenu({
   const firstDanger = items.findIndex((item) => item.danger);
   return (
     <DropdownMenu>
-      <Tooltip kind="name">
-        <TooltipTrigger>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              data-slot="page-header-more"
-              aria-label={name}
-              disabled={disabled}
-              className={cn(
-                buttonVariants({ variant: "secondary" }),
-                "size-control min-w-0 px-0",
-              )}
-            >
-              <Icon name="more" size={16} />
-            </button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{name}</TooltipContent>
-      </Tooltip>
+      <DropdownMenuTrigger asChild>
+        <IconButton
+          variant="secondary"
+          data-slot="page-header-more"
+          aria-label={name}
+          disabled={disabled}
+        >
+          <Icon name="more" size={16} />
+        </IconButton>
+      </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
         onCloseAutoFocus={() => {
