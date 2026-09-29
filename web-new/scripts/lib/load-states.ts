@@ -40,6 +40,8 @@ export async function buildManifest(only?: string[]): Promise<Manifest> {
           axeDisable?: string[];
           knownSpecDefect?: {
             pixels: number;
+            pixelsByTheme?: { light?: number; dark?: number };
+            pixelsByWidth?: Record<number, number>;
             reason: string;
             specSelector?: string;
           };

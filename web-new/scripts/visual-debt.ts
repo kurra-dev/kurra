@@ -18,7 +18,13 @@ for (const [component, states] of Object.entries(manifest)) {
       defects.push([
         component,
         s.id,
-        String(d.pixels),
+        d.pixelsByWidth
+          ? `${d.pixels} (${Object.entries(d.pixelsByWidth)
+              .map(([w, n]) => `${w}: ${n}`)
+              .join(", ")})`
+          : d.pixelsByTheme
+            ? `light ${d.pixelsByTheme.light ?? d.pixels}, dark ${d.pixelsByTheme.dark ?? d.pixels}`
+            : String(d.pixels),
         d.specSelector ? `\`${d.specSelector}\`` : "",
         d.reason,
       ]);

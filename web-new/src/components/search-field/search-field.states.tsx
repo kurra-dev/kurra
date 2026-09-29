@@ -62,6 +62,12 @@ const btn =
 export const states = defineStates([
   {
     id: "section-default",
+    knownSpecDefect: {
+      pixels: 68,
+      reason:
+        "The specimen draws the / hint with a raw .k-kbd (5px padding, no min-width: 18.6 x 18) where the kbd component and its own specimen give 18 x 18; 0.6 px of width.",
+      specSelector: ".x-text-sbox .k-kbd",
+    },
     label: "section field, default",
     mask: MASK,
     widths: WIDE,
@@ -94,6 +100,12 @@ export const states = defineStates([
   },
   {
     id: "hover",
+    knownSpecDefect: {
+      pixels: 68,
+      reason:
+        "The specimen draws the / hint with a raw .k-kbd (5px padding, no min-width: 18.6 x 18) where the kbd component and its own specimen give 18 x 18; 0.6 px of width.",
+      specSelector: ".x-text-sbox .k-kbd",
+    },
     label: "hover",
     mask: MASK,
     widths: WIDE,
@@ -129,6 +141,12 @@ export const states = defineStates([
   },
   {
     id: "top-bar-trigger",
+    knownSpecDefect: {
+      pixels: 68,
+      reason:
+        "The specimen draws the / hint with a raw .k-kbd (5px padding, no min-width: 18.6 x 18) where the kbd component and its own specimen give 18 x 18; 0.6 px of width.",
+      specSelector: ".x-text-sbox .k-kbd",
+    },
     label: "top-bar trigger",
     mask: MASK,
     widths: WIDTHS,
@@ -140,6 +158,12 @@ export const states = defineStates([
   },
   {
     id: "trigger-focus-visible",
+    knownSpecDefect: {
+      pixels: 68,
+      reason:
+        "The specimen draws the / hint with a raw .k-kbd (5px padding, no min-width: 18.6 x 18) where the kbd component and its own specimen give 18 x 18; 0.6 px of width.",
+      specSelector: ".x-text-sbox .k-kbd",
+    },
     label: "trigger, focus-visible",
     mask: MASK,
     widths: WIDTHS,
@@ -152,6 +176,12 @@ export const states = defineStates([
   },
   {
     id: "filter-bar",
+    knownSpecDefect: {
+      pixels: 68,
+      reason:
+        "The specimen draws the / hint with a raw .k-kbd (5px padding, no min-width: 18.6 x 18) where the kbd component and its own specimen give 18 x 18; 0.6 px of width.",
+      specSelector: ".x-text-sbox .k-kbd",
+    },
     label: "filter bar (reflows at 720 and 480)",
     mask: MASK,
     widths: WIDE,

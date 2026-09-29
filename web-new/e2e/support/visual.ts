@@ -271,10 +271,15 @@ export async function expectMatchesSpec(
   const maxPixels = opts.tolerance?.pixels ?? MAX_DIFF_PIXELS;
   const maxRatio = opts.tolerance?.ratio ?? MAX_DIFF_RATIO;
   const ratio = diffPixels / total;
+  const ceiling = known
+    ? (known.pixelsByWidth?.[width] ??
+      known.pixelsByTheme?.[theme] ??
+      known.pixels)
+    : 0;
   const passed =
     diffPixels <= NOISE_FLOOR_PIXELS ||
     (known
-      ? diffPixels <= known.pixels
+      ? diffPixels <= ceiling
       : diffPixels <= maxPixels && ratio <= maxRatio);
   const metrics: Metrics = {
     passed,
@@ -307,7 +312,7 @@ export async function expectMatchesSpec(
   });
 
   if (known) {
-    const line = `known spec defect ${slug}/${stateId} ${theme} ${width}: ${diffPixels} px (ceiling ${known.pixels}): ${known.reason}`;
+    const line = `known spec defect ${slug}/${stateId} ${theme} ${width}: ${diffPixels} px (ceiling ${ceiling}): ${known.reason}`;
     console.log(line);
     testInfo.annotations.push({ type: "known-spec-defect", description: line });
   }
@@ -316,7 +321,7 @@ export async function expectMatchesSpec(
     passed,
     `${slug}/${stateId} ${theme} ${width}: ${diffPixels} differing px of ${total} (${(ratio * 100).toFixed(4)} percent); ` +
       (known
-        ? `known spec defect ceiling ${known.pixels} px (${known.reason}). `
+        ? `known spec defect ceiling ${ceiling} px (${known.reason}). `
         : `allowed <= ${maxPixels} px and <= ${(maxRatio * 100).toFixed(4)} percent (noise floor ${NOISE_FLOOR_PIXELS} px). `) +
       `Masked ${maskedPixels} px, raw diff without masks ${raw} px.\n` +
       `LOOK at it: /compare.html?c=${slug}&s=${stateId}&theme=${theme}&w=${width}  or  ${out.diff}`,

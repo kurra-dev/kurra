@@ -175,6 +175,12 @@ export const states = defineStates([
   },
   {
     id: "permission-locked",
+    knownSpecDefect: {
+      pixels: 490,
+      reason:
+        "The specimen disabled pencil (.x-text-ib[aria-disabled]) has a dashed border and no fill; the shared icon-button disabled look has a --bg-disabled fill. All of the difference is the 30x30 pencil.",
+      specSelector: '.x-text-ib[aria-disabled="true"]',
+    },
     label: "permission-locked",
     mask: MASK,
     widths: WIDTHS,

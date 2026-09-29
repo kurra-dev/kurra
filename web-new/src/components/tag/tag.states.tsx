@@ -179,6 +179,13 @@ export const states = defineStates([
   },
   {
     id: "loading",
+    knownSpecDefect: {
+      pixels: 490,
+      pixelsByTheme: { light: 363, dark: 490 },
+      reason:
+        "The specimen paints a shimmer gradient over every skeleton bar (.x-data1-sk::after), against SKL-04 (static fill, no shimmer, G-33) and the skeleton specimen. The real static Skeleton is rendered.",
+      specSelector: ".x-data1-sk::after",
+    },
     label: "loading",
     mask: MASK,
     widths: WIDTHS,
