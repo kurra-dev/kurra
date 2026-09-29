@@ -157,9 +157,9 @@ function CodeBody({
       aria-label={messages.regionLabel(label)}
       data-slot="code-block-body"
       data-highlighted={aligned ? "" : undefined}
-      className={cn(bodyClass, wrap ? wrapClass : noWrapClass)}
+      className={bodyClass}
     >
-      <pre className={preClass}>
+      <pre className={cn(preClass, wrap ? wrapClass : noWrapClass)}>
         <code className={codeClass}>
           {lines.map((text, i) => (
             <Line
