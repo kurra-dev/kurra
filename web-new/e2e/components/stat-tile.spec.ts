@@ -531,6 +531,9 @@ test.describe("stat-tile browser behavior", () => {
           from: getComputedStyle(document.documentElement)
             .getPropertyValue("--flash-bg")
             .trim(),
+          tint: getComputedStyle(document.documentElement)
+            .getPropertyValue("--brand-tint")
+            .trim(),
         };
       });
       await ctx.close();
