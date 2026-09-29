@@ -1,0 +1,119 @@
+/* Strip layout (STT-04): columns and dividers key on the strip container. */
+[data-slot="stat-strip-grid"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
+}
+[data-slot="stat-strip-grid"] > [data-slot="stat-tile"] {
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--border-default);
+}
+[data-slot="stat-strip-grid"] > [data-slot="stat-tile"]:first-child {
+  border-top: 0;
+}
+@container x-stat-strip (360px <= width < 720px) {
+  [data-slot="stat-strip-grid"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-slot="stat-strip-grid"] > [data-slot="stat-tile"] {
+    border-top: 0;
+    border-left: 1px solid var(--border-default);
+  }
+  [data-slot="stat-strip-grid"] > [data-slot="stat-tile"]:nth-child(odd) {
+    border-left: 0;
+  }
+  [data-slot="stat-strip-grid"] > [data-slot="stat-tile"]:nth-child(n + 3) {
+    border-top: 1px solid var(--border-default);
+  }
+}
+@container x-stat-strip (width >= 720px) {
+  [data-slot="stat-strip-grid"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  [data-slot="stat-strip-grid"] > [data-slot="stat-tile"] {
+    border-top: 0;
+    border-left: 1px solid var(--border-default);
+  }
+  [data-slot="stat-strip-grid"] > [data-slot="stat-tile"]:first-child {
+    border-left: 0;
+  }
+}
+
+/* Reserved rows by variant (STT-07): label, value, then delta, then sparkline. */
+[data-slot="stat-tile"] {
+  --x-stat-rows: calc(var(--space-4) + var(--space-1) + var(--space-8));
+}
+[data-slot="stat-tile"][data-variant="delta"] {
+  --x-stat-rows: calc(
+    var(--space-4) + var(--space-1) + var(--space-8) + var(--space-1) +
+      var(--space-4)
+  );
+}
+[data-slot="stat-tile"][data-variant="sparkline"] {
+  --x-stat-rows: calc(
+    var(--space-4) + var(--space-1) + var(--space-8) + var(--space-1) +
+      var(--space-4) + var(--space-1) + var(--space-1) + var(--space-6)
+  );
+}
+[data-density="compact"] [data-slot="stat-tile"][data-variant="sparkline"] {
+  --x-stat-rows: calc(
+    var(--space-4) + var(--space-1) + var(--space-8) + var(--space-1) +
+      var(--space-4)
+  );
+}
+
+/* Linked tile (STT-08). */
+a[data-slot="stat-tile"]:hover {
+  background: var(--bg-subtle);
+}
+a[data-slot="stat-tile"]:hover [data-slot="stat-tile-label"] {
+  text-decoration: underline;
+}
+a[data-slot="stat-tile"]:focus-visible {
+  outline: var(--focus-w) solid var(--brand);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+@media (pointer: coarse) {
+  a[data-slot="stat-tile"] {
+    min-height: var(--target-touch);
+  }
+}
+
+/* Live flash (G-11 amendment): brand tint for --dur-flash, none under reduced motion (--dur-flash is 0). */
+@keyframes stat-tile-flash-a {
+  from {
+    background-color: var(--flash-bg);
+  }
+  to {
+    background-color: var(--bg-surface);
+  }
+}
+@keyframes stat-tile-flash-b {
+  from {
+    background-color: var(--flash-bg);
+  }
+  to {
+    background-color: var(--bg-surface);
+  }
+}
+[data-slot="stat-tile"][data-flash="a"] {
+  animation: stat-tile-flash-a var(--dur-flash) ease-out;
+}
+[data-slot="stat-tile"][data-flash="b"] {
+  animation: stat-tile-flash-b var(--dur-flash) ease-out;
+}
+
+/* Figures are mono and tabular; the shorthand comes first so the family and numeric variant stick. */
+[data-slot="stat-tile-value"] {
+  font: var(--t-page);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+[data-slot="stat-tile-delta-value"] {
+  font: 500 12px/16px var(--font-mono);
+}
