@@ -103,6 +103,14 @@ export const states = defineStates([
     render: () => <StatTile label="Blocked" value={0} updatedAt={staleAt()} />,
   },
   {
+    id: "stale-fixed",
+    label: "stale, fixed time",
+    visual: false,
+    render: () => (
+      <StatTile label="Blocked" value={0} updatedAt="2026-09-29T10:10:02Z" />
+    ),
+  },
+  {
     // A lone ready tile with a delta: the browser cases compare its box with the other ready states.
     id: "ready",
     label: "ready, delta",

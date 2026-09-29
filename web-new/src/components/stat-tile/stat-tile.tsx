@@ -148,6 +148,20 @@ function useFlash(value: number | null, live: boolean) {
   return flash;
 }
 
+const TICK_MS = 60_000;
+
+/** Current time, refreshed once a minute while `active` (the relative age has minute granularity). */
+function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), TICK_MS);
+    return () => clearInterval(t);
+  }, [active]);
+  return now;
+}
+
 function Retry({ label, onClick }: { label: string; onClick?: () => void }) {
   return (
     <button
@@ -192,6 +206,7 @@ export function StatTile(props: StatTileProps) {
   const shown = useDelayedFlag(status === "loading");
   const busy = status === "loading" || shown;
   const flash = useFlash(value, live);
+  const now = useNow(Boolean(updatedAt));
 
   useEffect(() => {
     if (!sparkline || !sparkRef.current) return;
@@ -273,9 +288,18 @@ export function StatTile(props: StatTileProps) {
 
   const empty = value === null;
   const text = empty ? EMPTY_VALUE : formatStat(value, format, compact);
+  const showExact = compact && !empty && format === "count";
+  const exactText = showExact ? m.exactValue(exactStat(value)) : null;
   const valueNode = (
     <span id={valueId} data-slot="stat-tile-value" className="text-fg-default">
-      {text}
+      {exactText ? (
+        <>
+          <span aria-hidden="true">{text}</span>
+          <span className="sr-only">{exactText}</span>
+        </>
+      ) : (
+        text
+      )}
       {unit && !empty ? (
         <small className="ml-1 text-body text-fg-muted">{unit}</small>
       ) : null}
@@ -322,15 +346,19 @@ export function StatTile(props: StatTileProps) {
 
   let updatedNode: ReactNode = null;
   if (updatedAt) {
-    const age = relativeAge(updatedAt, Date.now());
+    const age = relativeAge(updatedAt, now);
     if (age) {
       const rel = age === "now" ? m.justNow : m.ago(age.n, age.unit);
       updatedNode = (
         <Tooltip>
           <TooltipTrigger>
-            <span data-slot="stat-tile-updated" className="text-fg-subtle">
+            <time
+              data-slot="stat-tile-updated"
+              dateTime={updatedAt}
+              className="text-fg-subtle"
+            >
               {m.updated(rel)}
-            </span>
+            </time>
           </TooltipTrigger>
           <TooltipContent>{formatUtcTimestamp(updatedAt)}</TooltipContent>
         </Tooltip>
@@ -352,10 +380,10 @@ export function StatTile(props: StatTileProps) {
         ) : null}
         {label}
       </span>
-      {compact && !empty && format === "count" ? (
+      {exactText ? (
         <Tooltip>
           <TooltipTrigger>{valueNode}</TooltipTrigger>
-          <TooltipContent>{m.exactValue(exactStat(value))}</TooltipContent>
+          <TooltipContent>{exactText}</TooltipContent>
         </Tooltip>
       ) : (
         valueNode

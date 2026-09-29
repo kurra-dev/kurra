@@ -763,4 +763,16 @@ test.describe("stat-tile browser behavior", () => {
         .isVisible(),
     ).toBe(false);
   });
+
+  // G-43: the relative age re-ticks (browser clock).
+  test("G-43 [viewport]: the relative age of updatedAt re-ticks after a minute", async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date("2026-09-29T10:14:07Z") });
+    await openState(page, { slug: SLUG, stateId: "stale-fixed", width: 840 });
+    const u = page.locator('[data-slot="stat-tile-updated"]');
+    await expect(u).toHaveText("Updated 4m ago");
+    await page.clock.runFor(60_000);
+    await expect(u).toHaveText("Updated 5m ago");
+  });
 });

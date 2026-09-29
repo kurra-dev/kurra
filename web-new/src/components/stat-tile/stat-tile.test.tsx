@@ -301,6 +301,41 @@ describe("V8 part 6 [unit] stale", () => {
   });
 });
 
+describe("G-22 G-43 no hover-only information", () => {
+  it("the exact value is in the text (visually hidden) and the tile name; updated is a time element", () => {
+    const { container } = renderWithProviders(
+      <StatTile
+        label="Requests"
+        value={1204311}
+        compact
+        updatedAt="2026-09-29T10:10:02Z"
+      />,
+    );
+    expect(
+      slot(container, "stat-tile-value")!.querySelector(".sr-only"),
+    ).toHaveTextContent("1,204,311");
+    expect(container.querySelector("time")).toHaveAttribute(
+      "datetime",
+      "2026-09-29T10:10:02Z",
+    );
+  });
+  it("updatedAt re-ticks every minute with fake timers and announces nothing", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-09-29T10:14:07Z"));
+    const { container } = renderWithProviders(
+      <StatTile label="B" value={0} updatedAt="2026-09-29T10:10:02Z" />,
+    );
+    expect(container).toHaveTextContent("Updated 4m ago");
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(container).toHaveTextContent("Updated 5m ago");
+    act(() => void vi.advanceTimersByTime(60 * 60_000));
+    expect(container).toHaveTextContent("Updated 1h ago");
+    expect(
+      document.querySelector("[data-slot=live-region-polite]"),
+    ).toBeEmptyDOMElement();
+  });
+});
+
 describe("V9 STT-07 [unit] loading and error", () => {
   it("V9 STT-07 loading shows the skeleton after 300ms and holds it 500ms; the box is reserved throughout", () => {
     vi.useFakeTimers();
