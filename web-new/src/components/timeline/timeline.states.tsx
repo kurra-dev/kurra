@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { defineStates } from "@/gallery/types";
 
@@ -77,13 +77,50 @@ function SpecimenFrames({ children }: { children: ReactNode }) {
   }, []);
   return (
     <div ref={host} className="w-full min-w-0">
-      <style>{`[data-slot="timeline-list"] > li:nth-child(2) > [data-slot="timeline-body"]{background:var(--flash-bg)}`}</style>
+      <style>{`[data-slot="timeline-list"] > li:nth-child(2) > [data-slot="timeline-body"]{background:var(--flash-bg);margin:-4px -8px;padding:4px 8px}`}</style>
       {children}
     </div>
   );
 }
 
 const ARIA = "Verdict changes for lodash-es";
+
+// A full page of 25 events for the browser cases (widths, focus, touch, forced colors).
+export const pageOf25: TimelineEvent[] = Array.from({ length: 25 }, (_, i) => {
+  const time = new Date(NOW - i * 47 * 60_000).toISOString();
+  const verdict = (["allowed", "quarantined", "blocked"] as const)[i % 3]!;
+  return i % 2 === 0
+    ? {
+        id: `e${i}`,
+        time,
+        actor: { kind: "person", name: "Ana Ruiz" },
+        verb: verdict === "blocked" ? "blocked" : "approved",
+        object: `lodash-es 4.17.${i}`,
+        verdict,
+        ...(i % 4 === 0 ? { details: "Held by a Policies rule" } : {}),
+      }
+    : {
+        id: `e${i}`,
+        time,
+        actor: { kind: "workload-identity", name: "ci-deploy" },
+        verb: "pulled",
+        object: `left-pad 1.3.${i}`,
+        icon: "key",
+      };
+});
+
+// Adds the newest event after mount, so the live flash can be observed.
+function LiveDemo() {
+  const [list, setList] = useState<TimelineEvent[]>(specimenEvents.slice(1));
+  return (
+    <div className="w-full">
+      <button type="button" onClick={() => setList(specimenEvents)}>
+        Add event
+      </button>
+      <Timeline aria-label={ARIA} events={list} now={NOW} live />
+    </div>
+  );
+}
 
 export const states = defineStates([
   {
@@ -124,6 +161,40 @@ export const states = defineStates([
     render: () => (
       <Timeline aria-label={ARIA} events={[]} status="loading" now={NOW} />
     ),
+  },
+  {
+    id: "page-of-25",
+    label: "a page of 25 events",
+    visual: false,
+    render: () => (
+      <Timeline
+        aria-label={ARIA}
+        events={pageOf25}
+        now={NOW}
+        hasMore
+        onLoadMore={() => {}}
+      />
+    ),
+  },
+  {
+    id: "load-more-pending",
+    label: "load more, pending",
+    visual: false,
+    render: () => (
+      <Timeline
+        aria-label={ARIA}
+        events={specimenEvents}
+        now={NOW}
+        hasMore
+        onLoadMore={() => new Promise<void>(() => {})}
+      />
+    ),
+  },
+  {
+    id: "live-demo",
+    label: "live insert",
+    visual: false,
+    render: () => <LiveDemo />,
   },
   {
     id: "empty",

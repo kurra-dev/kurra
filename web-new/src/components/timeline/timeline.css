@@ -16,8 +16,6 @@
 }
 [data-slot="timeline-body"] {
   min-width: 0;
-  margin: -4px -8px;
-  padding: 4px 8px;
   border-radius: var(--radius-control);
 }
 [data-slot="timeline-text"] {
@@ -58,6 +56,9 @@
     background-color: transparent;
   }
 }
+/* The tint bleeds 8px past the row without moving it, only while it flashes (no rest overflow, G-78). */
 [data-slot="timeline-event"][data-flash] > [data-slot="timeline-body"] {
+  margin: -4px -8px;
+  padding: 4px 8px;
   animation: timeline-flash var(--dur-flash) ease-out;
 }
