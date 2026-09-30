@@ -1,0 +1,6 @@
+/* The app's stylesheet root. The Vite root is src/app, so Tailwind only scans this folder by default; the
+   design-system components live beside it and must be scanned too, or their utilities are never generated. */
+@import "../styles.css";
+@source "../components";
+@source "../hooks";
+@source "../lib";
