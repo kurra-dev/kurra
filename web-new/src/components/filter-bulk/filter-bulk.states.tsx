@@ -63,6 +63,41 @@ export const states = defineStates([
     ),
   },
   {
+    id: "sixty-rows",
+    label: "sixty rows on one page, 3 selected",
+    visual: false,
+    render: () => (
+      <Scene
+        many={60}
+        defaultSelection={{
+          mode: "ids",
+          ids: ["pkg-1@1.0.0", "pkg-2@1.0.1", "pkg-3@1.0.2"],
+        }}
+      />
+    ),
+  },
+  {
+    id: "scroller",
+    label: "in a scroller: sixty rows, 3 selected, sticky bar",
+    visual: false,
+    render: () => (
+      <Scene
+        many={60}
+        scroller
+        defaultSelection={{
+          mode: "ids",
+          ids: ["pkg-1@1.0.0", "pkg-2@1.0.1", "pkg-3@1.0.2"],
+        }}
+      />
+    ),
+  },
+  {
+    id: "flow",
+    label: "flow: filtered Registry Packages page, nothing selected",
+    visual: false,
+    render: () => <Scene delayMs={150} />,
+  },
+  {
     id: "loading",
     label: "loading: the table region is loading",
     visual: false,

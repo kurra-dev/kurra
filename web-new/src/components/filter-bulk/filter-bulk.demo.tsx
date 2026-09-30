@@ -17,7 +17,13 @@ import {
   SelectTrigger,
 } from "@/components/select";
 import { StickyScope } from "@/components/sticky-regions";
-import { Table, type TableColumn } from "@/components/table";
+import {
+  Table,
+  TableSelectToggle,
+  TableSortMenu,
+  type TableColumn,
+} from "@/components/table";
+import { useContainerWidth } from "@/hooks";
 import {
   ToolbarFilter,
   ToolbarSearch,
@@ -38,6 +44,7 @@ import type {
   BulkSelection,
   FilterBulkAction,
   FilterBulkProps,
+  FilterBulkTableProps,
 } from "./index";
 
 export type Version = {
@@ -72,6 +79,16 @@ export const VERSIONS: readonly Version[] = NAMES.map(
     updated,
   }),
 );
+
+export const makeVersions = (count: number): readonly Version[] =>
+  Array.from({ length: count }, (_, i) => ({
+    id: `pkg-${i + 1}@1.0.${i}`,
+    name: `pkg-${i + 1}`,
+    version: `1.0.${i}`,
+    verdict: "quarantined" as const,
+    upstream: "npmjs",
+    updated: `${i + 1}h ago`,
+  }));
 
 export const TOTAL = 1284;
 export const PAGE_SIZE = 5;
@@ -244,6 +261,48 @@ function ChoiceSelect({
   );
 }
 
+/** The caller's Table: under 720 the select column hides until the Select toggle turns selecting on. */
+function VersionsTable({
+  t,
+  rows,
+  footer,
+}: {
+  t: FilterBulkTableProps;
+  rows: readonly Version[];
+  footer: ReactNode;
+}) {
+  const { ref, width } = useContainerWidth("x-table");
+  const narrow = width !== null && width < 720;
+  return (
+    <div ref={ref} className="min-w-0">
+      <Table<Version>
+        {...t}
+        {...(t.status === "error"
+          ? {
+              status: "error" as const,
+              error: { message: "Couldn't load versions" },
+            }
+          : { status: t.status })}
+        variant="ledger"
+        caption="Package versions"
+        columns={columns}
+        rows={rows}
+        getRowLabel={(r) => `${r.name} ${r.version}`}
+        toolbar={
+          narrow ? (
+            <>
+              <span className="flex-1" />
+              <TableSortMenu />
+              <TableSelectToggle />
+            </>
+          ) : undefined
+        }
+        footer={footer}
+      />
+    </div>
+  );
+}
+
 const pause = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -261,6 +320,8 @@ export type SceneProps = {
   /** Hold the scene at this width inside a sticky scope of fixed height (the harness stage clips). */
   scroller?: boolean;
   filtered?: boolean;
+  /** Rows on the one page (default: the 10 named versions, 5 per page). */
+  many?: number;
 };
 
 /** The recipe wired to local state, as a URL-bound Registry Packages page would wire it. */
@@ -276,7 +337,10 @@ export function Scene({
   initialVerdict = "quarantined",
   scroller,
   filtered = true,
+  many,
 }: SceneProps) {
+  const all = useMemo(() => (many ? makeVersions(many) : VERSIONS), [many]);
+  const size = many ?? PAGE_SIZE;
   const [verdicts, setVerdicts] = useState<Record<string, Verdict>>({});
   const [query, setQuery] = useState("");
   const [ecosystem, setEcosystem] = useState(filtered ? "npm" : "all");
@@ -289,11 +353,11 @@ export function Scene({
 
   const rows = useMemo(
     () =>
-      VERSIONS.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((v) => ({
+      all.slice(page * size, (page + 1) * size).map((v) => ({
         ...v,
         verdict: verdicts[v.id] ?? initialVerdict,
       })),
-    [page, verdicts, initialVerdict],
+    [all, size, page, verdicts, initialVerdict],
   );
   const resetKey = JSON.stringify([query, ecosystem, verdict, upstream, sort]);
 
@@ -347,6 +411,21 @@ export function Scene({
     };
   };
 
+  const footer = (
+    <Pagination
+      aria-label="Package versions pages"
+      cursor={page === 0 ? null : `p${page}`}
+      onCursorChange={(c) => setPage(c === null ? 0 : Number(c.slice(1)))}
+      previous={
+        page === 0 ? null : { cursor: page === 1 ? null : `p${page - 1}` }
+      }
+      next={page + 1 < all.length / size ? { cursor: `p${page + 1}` } : null}
+      pageSize={25}
+      range={{ from: page * size + 1, to: (page + 1) * size }}
+      total={total}
+      resultsTarget="filter-bulk-results"
+    />
+  );
   const body: ReactNode = (
     <FilterBulk
       pageIds={rows.map((r) => r.id)}
@@ -478,48 +557,7 @@ export function Scene({
       />
       <FilterBulkBar />
       <FilterBulkTable>
-        {(t) => (
-          <Table<Version>
-            {...t}
-            {...(t.status === "error"
-              ? {
-                  status: "error" as const,
-                  error: { message: "Couldn't load versions" },
-                }
-              : { status: t.status })}
-            variant="ledger"
-            caption="Package versions"
-            columns={columns}
-            rows={rows}
-            getRowLabel={(r) => `${r.name} ${r.version}`}
-            footer={
-              <Pagination
-                aria-label="Package versions pages"
-                cursor={page === 0 ? null : `p${page}`}
-                onCursorChange={(c) =>
-                  setPage(c === null ? 0 : Number(c.slice(1)))
-                }
-                previous={
-                  page === 0
-                    ? null
-                    : { cursor: page === 1 ? null : `p${page - 1}` }
-                }
-                next={
-                  page + 1 < VERSIONS.length / PAGE_SIZE
-                    ? { cursor: `p${page + 1}` }
-                    : null
-                }
-                pageSize={25}
-                range={{
-                  from: page * PAGE_SIZE + 1,
-                  to: (page + 1) * PAGE_SIZE,
-                }}
-                total={total}
-                resultsTarget="filter-bulk-results"
-              />
-            }
-          />
-        )}
+        {(t) => <VersionsTable t={t} rows={rows} footer={footer} />}
       </FilterBulkTable>
     </FilterBulk>
   );
