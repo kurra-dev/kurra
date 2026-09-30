@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 
+import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
 import { ConfirmDialog, ConfirmName } from "@/components/confirm-dialog";
@@ -22,11 +23,11 @@ import {
   useMyTokens,
   useRevokeMyToken,
 } from "../../lib/queries/account";
-import { formatLocalTimestamp } from "../../lib/time";
 import { Timestamp } from "../../lib/timestamp";
 import type { MyToken } from "../../lib/types-account";
 import { accountMessages as t } from "./account.messages";
 import { BOUNDED } from "./bounded";
+import { expiryState } from "./expiry";
 import { Section } from "./section";
 
 const TOKEN_PREFIX = "cg_";
@@ -93,13 +94,19 @@ export function TokensSection({ zone }: { zone: string }) {
       id: "expires",
       header: t.colExpires,
       priority: 3,
-      width: 200,
-      cell: (r) =>
-        r.expires_at ? (
-          <Timestamp iso={r.expires_at} timeZone={zone} />
-        ) : (
-          t.never
-        ),
+      width: 240,
+      cell: (r) => {
+        if (!r.expires_at) return t.never;
+        const state = expiryState(r.expires_at, Date.now());
+        return (
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <Timestamp iso={r.expires_at} timeZone={zone} />
+            {state ? (
+              <Badge>{state === "expired" ? t.expired : t.expiresSoon}</Badge>
+            ) : null}
+          </span>
+        );
+      },
     },
     {
       id: "actions",
@@ -148,10 +155,11 @@ export function TokensSection({ zone }: { zone: string }) {
             meta={{
               name: token.name,
               scope: t.revealScope,
-              expiry: t.revealExpiry(
-                token.expires_at
-                  ? formatLocalTimestamp(token.expires_at, zone)
-                  : undefined,
+              // The server sets the expiry (now plus the effective token lifetime) and returns it.
+              expiry: token.expires_at ? (
+                <Timestamp iso={token.expires_at} timeZone={zone} />
+              ) : (
+                t.never
               ),
             }}
             metaLabels={{
@@ -196,12 +204,12 @@ export function TokensSection({ zone }: { zone: string }) {
         getRowLabel={(r) => r.name}
         {...(status === "error"
           ? {
-            status,
-            error: {
-              message: t.tokensError,
-              onRetry: () => void tokens.refetch(),
-            },
-          }
+              status,
+              error: {
+                message: t.tokensError,
+                onRetry: () => void tokens.refetch(),
+              },
+            }
           : { status })}
         scroll="self"
         className={BOUNDED}

@@ -139,3 +139,17 @@ One dialog, two steps. Step 1: title "Create personal token", one required Name 
 token with Copy and Reveal on the field row, a labelled summary (Name, Permissions "Same as your account", Expires), the
 acknowledgement checkbox, and Done as the only primary action, unavailable with a reason until the box is ticked. Escape, the close
 button and the scrim are refused until then (secret-reveal OSR-06), with the checkbox focused and a warning. One toast, from the dialog.
+
+## Token lifetime (what the API supports)
+
+Checked in Go, read only. `POST /me/tokens` accepts only `name` (`createMyTokenRequest`, `internal/api/me_self_service.go`). The server
+sets the expiry itself: `issueUserToken` (`internal/api/token_lifetime.go`) uses now plus the effective `token_max_lifetime_days`
+(the tenant's value, capped by the organization's, `tenancy.EffectiveSettings` and `ceilingMergeDays` in `internal/tenancy/tenancy.go`);
+unset means no expiry. That setting is readable only with `settings:read` (tenant) or `org_settings:read` (organization), which
+members do not have, and `/me` returns no lifetime. The create response and `GET /me/tokens` do return `expires_at`.
+
+Built: the real expiry in the reveal summary (a time in the chosen zone, exact UTC on hover) and in the table's Expires column
+("Never", or the time with an Expired or Expires soon word, within 7 days). Ready, not mounted: `token-lifetime.ts` and `token-lifetime-field.tsx`
+(`TokenLifetimeField` number field, `validateLifetime`, `lifetimeServerError`, tested). To mount it the API needs (a) a `days`
+(or `expires_in_days`) field on `POST /me/tokens`, rejected with 422 field `days` above the ceiling, and (b) the default and the
+ceiling readable by a member, for example `token_max_lifetime_days` (effective) and `token_lifetime_ceiling_days` in `GET /me`.

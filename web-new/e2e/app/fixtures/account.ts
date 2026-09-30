@@ -141,6 +141,7 @@ export async function mockAccount(
           role: "viewer",
           created_at: "2026-09-30T00:00:00Z",
           plaintext: "cg_0123456789abcdef0123456789abcdef",
+          expires_at: "2026-12-01T00:00:00Z",
         };
         list.push({ ...created, plaintext: undefined });
         return route.fulfill({ status: 201, json: created });

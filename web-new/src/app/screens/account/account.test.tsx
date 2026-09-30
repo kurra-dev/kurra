@@ -102,6 +102,7 @@ function stubApi(world: World = {}) {
       const created = token("new", {
         name: body.name,
         plaintext: "cg_0123456789abcdef0123456789abcdef",
+        expires_at: "2026-12-01T00:00:00Z",
       });
       tokens.push({ ...created, plaintext: undefined });
       return json(created, 201);
@@ -809,5 +810,66 @@ describe("Account: create token is one dialog with one message", () => {
     );
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("Account: token expiry", () => {
+  it("shows the server's real expiry in the reveal summary, with UTC on hover, not a generic chip", async () => {
+    const { user } = await (async () => {
+      stubApi();
+      const r = renderAccount();
+      await screen.findByText(t.tokensEmptyTitle);
+      await r.user.click(
+        screen.getAllByRole("button", { name: t.createToken })[0]!,
+      );
+      const d = await screen.findByRole("dialog", { name: t.createTitle });
+      await r.user.type(
+        within(d).getByRole("textbox", { name: /name/i }),
+        "tata",
+      );
+      await r.user.click(
+        within(d).getByRole("button", { name: t.createSubmit }),
+      );
+      await screen.findByRole("group", { name: t.revealTitle });
+      return r;
+    })();
+    void user;
+    const dialog = screen.getByRole("dialog");
+    const time = dialog.querySelector("dl time")!;
+    expect(time.getAttribute("datetime")).toBe("2026-12-01T00:00:00Z");
+    expect(dialog.textContent).not.toContain("Does not expire");
+  });
+
+  it("marks expired and soon-to-expire tokens with a word beside the time, and Never for none", async () => {
+    stubApi({
+      tokens: [
+        token("a", { expires_at: "2020-01-01T00:00:00Z" }),
+        token("b", {
+          expires_at: new Date(Date.now() + 2 * 24 * 3_600_000).toISOString(),
+        }),
+        token("c", {
+          expires_at: new Date(Date.now() + 200 * 24 * 3_600_000).toISOString(),
+        }),
+        token("d"),
+      ],
+    });
+    renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.tokensTableLabel,
+    });
+    await within(table).findByText("token-a");
+    const rowOf = (n: string) =>
+      within(table)
+        .getByText(n)
+        .closest("[data-slot=table-row]") as HTMLElement;
+    expect(within(rowOf("token-a")).getByText(t.expired)).toBeInTheDocument();
+    expect(
+      within(rowOf("token-b")).getByText(t.expiresSoon),
+    ).toBeInTheDocument();
+    expect(within(rowOf("token-c")).queryByText(t.expired)).toBeNull();
+    expect(within(rowOf("token-c")).queryByText(t.expiresSoon)).toBeNull();
+    expect(
+      within(rowOf("token-d")).getAllByText(t.never).length,
+    ).toBeGreaterThan(0);
   });
 });
