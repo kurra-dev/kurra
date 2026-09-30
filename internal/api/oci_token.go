@@ -11,7 +11,7 @@ import (
 // response shape — the token doesn't actually expire on kurra's
 // side (see OCITokenHandler's doc); this just bounds how long a real
 // client caches it before re-requesting.
-const ociTokenExpiresIn = 3600
+const ociTokenExpiresIn = 300
 
 // OCITokenHandler serves the distribution-spec token endpoint
 // (dispatched from ociMirrorHandler's OCIKindToken case — see its doc
