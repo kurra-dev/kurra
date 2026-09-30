@@ -1,0 +1,574 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { toast } from "@/components/toast";
+import { axe, renderWithProviders } from "@/test/render";
+
+import { AuthProvider } from "../../lib/auth";
+import type { Me } from "../../lib/types";
+import type {
+  MyActivityEvent,
+  MySession,
+  MyToken,
+} from "../../lib/types-account";
+import { Account } from "./account";
+import { accountMessages as t } from "./account.messages";
+
+const me: Me = {
+  user_id: "u1",
+  role: "viewer",
+  // A viewer: the page needs no permission at all.
+  permissions: ["artifacts:read"],
+  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  organization: { id: "o1", name: "Acme" },
+  login: "ada",
+  name: "Ada Lovelace",
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+const empty = (status = 204) => new Response(null, { status });
+const errorBody = (status: number, message: string) =>
+  json({ error: { code: "internal", message } }, status);
+
+const token = (id: string, extra: Partial<MyToken> = {}): MyToken => ({
+  id,
+  tenant_id: "t1",
+  tenant_name: "platform-team",
+  name: `token-${id}`,
+  role: "viewer",
+  created_at: "2026-09-01T10:00:00Z",
+  ...extra,
+});
+
+const CHROME =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+const FIREFOX =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0";
+
+const session = (id: string, extra: Partial<MySession> = {}): MySession => ({
+  id,
+  user_agent: FIREFOX,
+  ip: "203.0.113.7",
+  created_at: "2026-09-20T10:00:00Z",
+  last_seen_at: "2026-09-29T10:00:00Z",
+  is_current: false,
+  ...extra,
+});
+
+const event = (i: number): MyActivityEvent => ({
+  action: i % 2 ? "token.create" : "upstream.create",
+  artifact: `resource-${i}`,
+  tenant_name: "platform-team",
+  created_at: new Date(Date.UTC(2026, 8, 29, 10, 0, 60 - i)).toISOString(),
+});
+
+interface World {
+  tokens?: MyToken[];
+  sessions?: MySession[];
+  events?: MyActivityEvent[];
+  tokensStatus?: number;
+  tokensFailures?: number;
+  sessionsStatus?: number;
+  createStatus?: number;
+  revokeStatus?: number;
+  revokeOthersStatus?: number;
+}
+
+function stubApi(world: World = {}) {
+  const tokens = [...(world.tokens ?? [])];
+  let sessions = [...(world.sessions ?? [])];
+  let tokenFailures = world.tokensFailures ?? 0;
+  const events = world.events ?? [];
+  const fn = vi.fn(async (input: string, init?: RequestInit) => {
+    const url = new URL(input, "http://x");
+    const p = url.pathname;
+    const method = init?.method ?? "GET";
+    if (p === "/api/v1/me/tokens" && method === "GET") {
+      if (tokenFailures > 0) {
+        tokenFailures -= 1;
+        return errorBody(500, "boom");
+      }
+      if (world.tokensStatus) return errorBody(world.tokensStatus, "boom");
+      return json({ data: tokens });
+    }
+    if (p === "/api/v1/me/tokens" && method === "POST") {
+      if (world.createStatus) return errorBody(world.createStatus, "no room");
+      const body = JSON.parse(String(init?.body));
+      const created = token("new", {
+        name: body.name,
+        plaintext: "cg_0123456789abcdef0123456789abcdef",
+      });
+      tokens.push({ ...created, plaintext: undefined });
+      return json(created, 201);
+    }
+    let m = p.match(/^\/api\/v1\/me\/tokens\/([^/]+)$/);
+    if (m && method === "DELETE") {
+      if (world.revokeStatus) return errorBody(world.revokeStatus, "locked");
+      tokens.splice(
+        tokens.findIndex((x) => x.id === m![1]),
+        1,
+      );
+      return empty();
+    }
+    if (p === "/api/v1/me/sessions" && method === "GET") {
+      if (world.sessionsStatus)
+        return json(
+          { error: { code: "not_found", message: "no" } },
+          world.sessionsStatus,
+        );
+      return json({ data: sessions });
+    }
+    if (p === "/api/v1/me/sessions" && method === "DELETE") {
+      if (world.revokeOthersStatus)
+        return errorBody(world.revokeOthersStatus, "down");
+      sessions = sessions.filter((s) => s.is_current);
+      return empty();
+    }
+    m = p.match(/^\/api\/v1\/me\/sessions\/([^/]+)$/);
+    if (m && method === "DELETE") {
+      sessions = sessions.filter((s) => s.id !== m![1]);
+      return empty();
+    }
+    if (p === "/api/v1/me/activity") {
+      const action = url.searchParams.get("action");
+      const cursor = Number(url.searchParams.get("cursor") ?? 0);
+      const all = events.filter((e) => !action || e.action === action);
+      const page = all.slice(cursor, cursor + 25);
+      return json({
+        data: page,
+        meta: {
+          has_more: cursor + 25 < all.length,
+          ...(cursor + 25 < all.length
+            ? { next_cursor: String(cursor + 25) }
+            : {}),
+          available_actions: ["token.create", "upstream.create"],
+        },
+      });
+    }
+    return json({}, 404);
+  });
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+const calls = (fn: ReturnType<typeof stubApi>, method: string, path: string) =>
+  fn.mock.calls.filter(
+    ([url, init]) =>
+      new URL(String(url), "http://x").pathname === path &&
+      ((init as RequestInit | undefined)?.method ?? "GET") === method,
+  );
+
+function renderAccount() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderWithProviders(
+    <QueryClientProvider client={client}>
+      <AuthProvider me={me}>
+        <Account />
+      </AuthProvider>
+    </QueryClientProvider>,
+    { toast: true },
+  );
+}
+
+const section = (name: string) => screen.getByRole("region", { name });
+
+// Node's own experimental localStorage global shadows jsdom's, so the tests bring a plain in-memory one.
+function memoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return {
+    get length() {
+      return data.size;
+    },
+    clear: () => data.clear(),
+    getItem: (k) => data.get(k) ?? null,
+    key: (i) => [...data.keys()][i] ?? null,
+    removeItem: (k) => void data.delete(k),
+    setItem: (k, v) => void data.set(k, String(v)),
+  };
+}
+
+beforeEach(() => {
+  vi.stubGlobal("localStorage", memoryStorage());
+  toast.clear();
+  document.documentElement.removeAttribute("data-theme");
+});
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  // Only what this file replaced: the setup file's stubs (ResizeObserver, matchMedia) stay.
+  vi.stubGlobal("fetch", realFetch);
+});
+
+describe("Account: identity and sections", () => {
+  it("shows who you are and a section list with a link to every section", async () => {
+    stubApi();
+    renderAccount();
+    expect(
+      screen.getByRole("heading", { level: 1, name: t.pageTitle }),
+    ).toBeInTheDocument();
+    const profile = screen.getByRole("region", { name: t.profileLabel });
+    expect(within(profile).getAllByText("Ada Lovelace").length).toBeGreaterThan(
+      0,
+    );
+    expect(within(profile).getAllByText("ada").length).toBeGreaterThan(0);
+    expect(within(profile).getByText("viewer")).toBeInTheDocument();
+    expect(within(profile).getByText("Acme")).toBeInTheDocument();
+    expect(within(profile).getByText("platform-team")).toBeInTheDocument();
+    expect(
+      within(profile).getByRole("button", { name: t.copyUserId }),
+    ).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: /on this page/i });
+    for (const label of [
+      t.sectionProfile,
+      t.sectionAppearance,
+      t.sectionTokens,
+      t.sectionSessions,
+      t.sectionActivity,
+    ]) {
+      expect(within(nav).getByRole("link", { name: label })).toHaveAttribute(
+        "href",
+        expect.stringMatching(/^#/),
+      );
+    }
+  });
+
+  it("has no axe violations once everything has loaded", async () => {
+    stubApi({
+      tokens: [token("1")],
+      sessions: [session("s1", { is_current: true, user_agent: CHROME })],
+      events: [event(0)],
+    });
+    const { container } = renderAccount();
+    await screen.findByText("token-1");
+    await screen.findByText("Chrome on macOS");
+    await screen.findByText("Upstream create");
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("Account: appearance", () => {
+  it("changes the theme at once, keeps it in this browser, and can return to the system", async () => {
+    stubApi();
+    const { user } = renderAccount();
+    const group = screen.getByRole("radiogroup", { name: t.themeControlLabel });
+    await user.click(within(group).getByRole("radio", { name: t.themeDark }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(localStorage.getItem("kurra-theme")).toBe("dark");
+    await user.click(within(group).getByRole("radio", { name: t.themeLight }));
+    expect(localStorage.getItem("kurra-theme")).toBe("light");
+    await user.click(within(group).getByRole("radio", { name: t.themeSystem }));
+    expect(localStorage.getItem("kurra-theme")).toBeNull();
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+  });
+
+  it("changes the time zone, remembers it, and redraws times in it", async () => {
+    stubApi({ tokens: [token("1")] });
+    const { user } = renderAccount();
+    const time = await screen
+      .findByText("token-1")
+      .then(() => document.querySelector("time")!);
+    await user.click(screen.getByRole("combobox", { name: t.zoneLabel }));
+    await user.click(
+      await screen.findByRole("option", { name: t.zoneUtcLabel }),
+    );
+    expect(localStorage.getItem("kurra:time-zone")).toBe("utc");
+    await waitFor(() =>
+      expect(time.textContent).toMatch(/2026-09-01 10:00:00 UTC/),
+    );
+  });
+});
+
+describe("Account: personal tokens", () => {
+  it("lists tokens across tenants with their times, or an empty state that offers to create one", async () => {
+    stubApi({
+      tokens: [
+        token("1", { last_used_at: "2026-09-10T09:00:00Z", role: "admin" }),
+        token("2", { tenant_name: "data-eng" }),
+      ],
+    });
+    renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.tokensTableLabel,
+    });
+    expect(await within(table).findByText("token-1")).toBeInTheDocument();
+    expect(within(table).getByText("data-eng")).toBeInTheDocument();
+    expect(within(table).getAllByText(t.never).length).toBeGreaterThan(0);
+  });
+
+  it("shows the empty state", async () => {
+    stubApi();
+    renderAccount();
+    expect(await screen.findByText(t.tokensEmptyTitle)).toBeInTheDocument();
+  });
+
+  it("refuses an empty name, then creates a token and shows its secret once", async () => {
+    const fetchMock = stubApi();
+    const { user } = renderAccount();
+    await screen.findByText(t.tokensEmptyTitle);
+    await user.click(
+      screen.getAllByRole("button", { name: t.createToken })[0]!,
+    );
+    const dialog = await screen.findByRole("dialog", { name: t.createTitle });
+    await user.click(
+      within(dialog).getByRole("button", { name: t.createSubmit }),
+    );
+    expect(
+      await within(dialog).findAllByText(t.createNameRequired),
+    ).not.toHaveLength(0);
+    expect(calls(fetchMock, "POST", "/api/v1/me/tokens")).toHaveLength(0);
+
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /name/i }),
+      " my laptop ",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: t.createSubmit }),
+    );
+    const secretDialog = await screen.findByRole("group", {
+      name: t.revealTitle,
+    });
+    const post = calls(fetchMock, "POST", "/api/v1/me/tokens")[0];
+    expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({
+      name: "my laptop",
+    });
+    expect(within(secretDialog).getByText("my laptop")).toBeInTheDocument();
+    // The secret is not in the DOM while masked, and the list refreshed behind the dialog.
+    expect(secretDialog.textContent).not.toContain("0123456789abcdef");
+    await waitFor(() =>
+      expect(
+        calls(fetchMock, "GET", "/api/v1/me/tokens").length,
+      ).toBeGreaterThan(1),
+    );
+  });
+
+  it("keeps the dialog open with the server's reason when creating fails", async () => {
+    stubApi({ createStatus: 500 });
+    const { user } = renderAccount();
+    await screen.findByText(t.tokensEmptyTitle);
+    await user.click(
+      screen.getAllByRole("button", { name: t.createToken })[0]!,
+    );
+    const dialog = await screen.findByRole("dialog", { name: t.createTitle });
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /name/i }),
+      "ci",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: t.createSubmit }),
+    );
+    expect(await within(dialog).findByText(/no room/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: t.createTitle }),
+    ).toBeInTheDocument();
+  });
+
+  it("revokes after a confirmation, and reports it", async () => {
+    const fetchMock = stubApi({ tokens: [token("1"), token("2")] });
+    const { user } = renderAccount();
+    await screen.findByText("token-1");
+    await user.click(
+      screen.getByRole("button", { name: t.revokeName("token-1") }),
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: t.revokeTokenTitle("token-1"),
+    });
+    expect(calls(fetchMock, "DELETE", "/api/v1/me/tokens/1")).toHaveLength(0);
+    await user.click(
+      within(dialog).getByRole("button", { name: t.revokeName("token-1") }),
+    );
+    await waitFor(() =>
+      expect(calls(fetchMock, "DELETE", "/api/v1/me/tokens/1")).toHaveLength(1),
+    );
+    expect(
+      await screen.findByText(t.tokenRevoked("token-1")),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("token-1")).toBeNull());
+    expect(screen.getByText("token-2")).toBeInTheDocument();
+  });
+
+  it("asks for the name when the token was used in the last day", async () => {
+    stubApi({
+      tokens: [token("1", { last_used_at: new Date().toISOString() })],
+    });
+    const { user } = renderAccount();
+    await screen.findByText("token-1");
+    await user.click(
+      screen.getByRole("button", { name: t.revokeName("token-1") }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    const confirm = within(dialog).getByRole("button", {
+      name: t.revokeName("token-1"),
+    });
+    expect(confirm).toHaveAttribute("aria-disabled", "true");
+    await user.type(within(dialog).getByRole("textbox"), "token-1");
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: t.revokeName("token-1") }),
+      ).not.toHaveAttribute("aria-disabled", "true"),
+    );
+  });
+
+  it("keeps the confirmation open and says why when revoking fails", async () => {
+    stubApi({ tokens: [token("1")], revokeStatus: 500 });
+    const { user } = renderAccount();
+    await screen.findByText("token-1");
+    await user.click(
+      screen.getByRole("button", { name: t.revokeName("token-1") }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: t.revokeName("token-1") }),
+    );
+    expect(
+      await within(dialog).findByText(/Could not revoke token-1/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+  });
+
+  it("shows an error with Try again when the list cannot load", async () => {
+    const fetchMock = stubApi({ tokensStatus: 500 });
+    const { user } = renderAccount();
+    expect(await screen.findByText(t.tokensError)).toBeInTheDocument();
+    const before = calls(fetchMock, "GET", "/api/v1/me/tokens").length;
+    await user.click(screen.getAllByRole("button", { name: /retry/i })[0]!);
+    await waitFor(() =>
+      expect(
+        calls(fetchMock, "GET", "/api/v1/me/tokens").length,
+      ).toBeGreaterThan(before),
+    );
+  });
+});
+
+describe("Account: sessions", () => {
+  const two = [
+    session("s1", { is_current: true, user_agent: CHROME }),
+    session("s2"),
+  ];
+
+  it("marks this session, and offers no sign out for it", async () => {
+    stubApi({ sessions: two });
+    renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.sessionsTableLabel,
+    });
+    expect(await within(table).findByText(t.thisSession)).toBeInTheDocument();
+    expect(within(table).getByText("Firefox on Windows")).toBeInTheDocument();
+    expect(within(table).getByText(t.activeNow)).toBeInTheDocument();
+    expect(
+      within(table).getAllByRole("button", { name: /^Sign out /i }),
+    ).toHaveLength(1);
+  });
+
+  it("signs out one other session at once, with a toast", async () => {
+    const fetchMock = stubApi({ sessions: two });
+    const { user } = renderAccount();
+    await screen.findByText("Firefox on Windows");
+    await user.click(
+      screen.getByRole("button", { name: t.signOutName("Firefox on Windows") }),
+    );
+    await waitFor(() =>
+      expect(calls(fetchMock, "DELETE", "/api/v1/me/sessions/s2")).toHaveLength(
+        1,
+      ),
+    );
+    expect(
+      await screen.findByText(t.sessionSignedOut("Firefox on Windows")),
+    ).toBeInTheDocument();
+  });
+
+  it("signs out every other session after a confirmation", async () => {
+    const fetchMock = stubApi({ sessions: two });
+    const { user } = renderAccount();
+    await screen.findByText("Firefox on Windows");
+    await user.click(screen.getByRole("button", { name: t.signOutOthers }));
+    const dialog = await screen.findByRole("alertdialog", {
+      name: t.signOutOthersTitle,
+    });
+    expect(calls(fetchMock, "DELETE", "/api/v1/me/sessions")).toHaveLength(0);
+    await user.click(
+      within(dialog).getByRole("button", { name: t.signOutOthersConfirm }),
+    );
+    await waitFor(() =>
+      expect(calls(fetchMock, "DELETE", "/api/v1/me/sessions")).toHaveLength(1),
+    );
+    expect(await screen.findByText(t.othersSignedOut)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: t.signOutOthers }),
+      ).toBeNull(),
+    );
+  });
+
+  it("offers no bulk sign out when this is the only session", async () => {
+    stubApi({ sessions: [session("s1", { is_current: true })] });
+    renderAccount();
+    await screen.findByText(t.thisSession);
+    expect(screen.queryByRole("button", { name: t.signOutOthers })).toBeNull();
+  });
+
+  it("says sessions are not available when the server keeps none (404)", async () => {
+    stubApi({ sessionsStatus: 404 });
+    renderAccount();
+    expect(
+      await screen.findByText(t.sessionsUnavailableTitle),
+    ).toBeInTheDocument();
+    expect(section(t.sectionSessions)).toBeInTheDocument();
+  });
+
+  it("shows an error when sessions cannot load", async () => {
+    stubApi({ sessionsStatus: 500 });
+    renderAccount();
+    expect(await screen.findByText(t.sessionsError)).toBeInTheDocument();
+  });
+});
+
+describe("Account: recent activity", () => {
+  it("lists events newest first, filters by action, and loads more", async () => {
+    const events = Array.from({ length: 30 }, (_, i) => event(i));
+    const fetchMock = stubApi({ events });
+    const { user } = renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.activityTableLabel,
+    });
+    await waitFor(() =>
+      expect(
+        within(table).getAllByText("Upstream create").length,
+      ).toBeGreaterThan(0),
+    );
+    await user.click(screen.getByRole("button", { name: t.loadMore }));
+    await waitFor(() =>
+      expect(
+        calls(fetchMock, "GET", "/api/v1/me/activity").some(([u]) =>
+          String(u).includes("cursor=25"),
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: t.loadMore })).toBeNull(),
+    );
+
+    await user.click(screen.getByRole("button", { name: /^Action:/ }));
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "Token create" }),
+    );
+    await waitFor(() =>
+      expect(
+        calls(fetchMock, "GET", "/api/v1/me/activity").some(([u]) =>
+          String(u).includes("action=token.create"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("shows the empty state", async () => {
+    stubApi();
+    renderAccount();
+    expect(await screen.findByText(t.activityEmptyTitle)).toBeInTheDocument();
+  });
+});

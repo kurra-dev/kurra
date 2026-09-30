@@ -1,0 +1,80 @@
+import { useLayoutEffect } from "react";
+
+import { resolveZone } from "@/components/datetime-picker";
+import { AnchorNav } from "@/components/anchor-nav";
+import {
+  PageHeader,
+  PageHeaderDescription,
+  PageHeaderTitle,
+} from "@/components/page-header";
+
+import { useTimeZonePreference } from "../../lib/use-time-zone";
+import { accountMessages as t } from "./account.messages";
+import { Appearance } from "./appearance";
+import { MyActivitySection } from "./my-activity";
+import { Profile } from "./profile";
+import { Section } from "./section";
+import { SessionsSection } from "./sessions";
+import { TokensSection } from "./tokens";
+
+const SECTIONS = [
+  { id: "profile", label: t.sectionProfile },
+  { id: "appearance", label: t.sectionAppearance },
+  { id: "tokens", label: t.sectionTokens },
+  { id: "sessions", label: t.sectionSessions },
+  { id: "activity", label: t.sectionActivity },
+] as const;
+
+/**
+ * The signed-in person's own account: profile, appearance, personal tokens, browser sessions and recent activity.
+ * One long page with a right-hand section list (anchor-nav) rather than tabs: the sections are short, none is a
+ * form, and every one is reachable by its heading. Nothing here needs a permission: every route it calls is
+ * self service. See ./README.md.
+ */
+export function Account() {
+  const [zone, setZone] = useTimeZonePreference();
+  const iana = resolveZone(zone);
+
+  // Before the header's own effect checks the title (PGH-05).
+  useLayoutEffect(() => {
+    const previous = document.title;
+    document.title = t.documentTitle;
+    return () => {
+      document.title = previous;
+    };
+  }, []);
+
+  return (
+    <div data-slot="account" className="flex min-w-0 flex-col gap-4">
+      <PageHeader variant="list" routeKey={t.routeKey}>
+        <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
+        <PageHeaderDescription>{t.description}</PageHeaderDescription>
+      </PageHeader>
+
+      <div className="grid min-w-0 items-start gap-6 @cq-lg/vp:grid-cols-[minmax(0,1fr)_var(--anchor-w)] @cq-lg/vp:gap-8">
+        <div className="@cq-lg/vp:order-2">
+          <AnchorNav
+            items={[
+              SECTIONS[0],
+              SECTIONS[1],
+              SECTIONS[2],
+              SECTIONS[3],
+              SECTIONS[4],
+            ]}
+          />
+        </div>
+        <div className="grid min-w-0 gap-2 @cq-lg/vp:order-1">
+          <Section id="profile" title={t.sectionProfile}>
+            <Profile />
+          </Section>
+          <Section id="appearance" title={t.sectionAppearance}>
+            <Appearance zone={zone} onZoneChange={setZone} />
+          </Section>
+          <TokensSection zone={iana} />
+          <SessionsSection zone={iana} />
+          <MyActivitySection zone={iana} />
+        </div>
+      </div>
+    </div>
+  );
+}
