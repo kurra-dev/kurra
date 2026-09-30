@@ -116,6 +116,7 @@ export function GovernanceQueue({
               <EcosystemTile variant="glyph" {...ecosystemProps(i.ecosystem)} />
             }
             glyphLabel={ecosystemName(i)}
+            aria-current={g.item?.id === i.id ? "true" : undefined}
             secondary={
               <span className="inline-flex min-w-0 items-center gap-2">
                 <VerdictPill
