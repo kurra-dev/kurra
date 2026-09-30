@@ -166,12 +166,7 @@ export function GovernanceDetail({
   ) : null;
 
   const title = inDrawer ? (
-    <DrawerTitle
-      ref={g.headingRef}
-      id={headingId}
-      tabIndex={-1}
-      className={headingClass}
-    >
+    <DrawerTitle ref={g.headingRef} tabIndex={-1} className={headingClass}>
       {heading}
     </DrawerTitle>
   ) : (
@@ -255,7 +250,7 @@ export function GovernanceDetail({
           <section
             data-slot="governance-detail"
             role="region"
-            aria-labelledby={headingId}
+            aria-label={`${item.name} ${item.version}`}
             {...rest}
             ref={ref}
             className={cn("grid min-w-0 gap-4", className)}
