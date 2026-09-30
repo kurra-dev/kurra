@@ -7,6 +7,7 @@ import { axe, renderWithProviders } from "@/test/render";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
+import { packageBrowserMessages } from "./package-browser.messages";
 import { PackageBrowser, type PackageBrowserProps } from "./package-browser";
 
 // The browser tests cover the browser; the real pane (own queries) has its own tests. A stand-in that prints
@@ -353,6 +354,18 @@ describe("results", () => {
 });
 
 describe("selected", () => {
+  it("hides the ecosystem pills in the split view", async () => {
+    stubApi();
+    renderBrowser({
+      query: "l",
+      selected: { ecosystem: "npm", name: "lodash" },
+    });
+    await screen.findByTestId("detail-name");
+    expect(
+      screen.queryByRole("list", { name: packageBrowserMessages.filtersLabel }),
+    ).toBeNull();
+  });
+
   it("renders the detail pane with the selected coordinates and marks the row", async () => {
     stubApi();
     renderBrowser({
@@ -382,10 +395,7 @@ describe("selected", () => {
     renderBrowser({ selected: { ecosystem: "npm", name: "lodash" } });
     expect(await screen.findByTestId("detail-name")).toBeInTheDocument();
     expect(screen.getByRole("searchbox")).toHaveValue("ecosystem:npm");
-    expect(screen.getByRole("button", { name: "npm" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.queryByRole("button", { name: "npm" })).toBeNull();
     await waitFor(() =>
       expect(fn.mock.calls.some(([u]) => u.includes("ecosystem=npm"))).toBe(
         true,
