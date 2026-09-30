@@ -11,7 +11,7 @@ export const shellMessages: ShellMessages = {
   drawerTitle: "Menu",
   closeMenuLabel: "Close menu",
   collapseMenuLabel: "Collapse menu",
-  collapseHint: "collapse [",
+  collapseHint: "collapse",
   expandMenuLabel: "Expand menu",
   docsLabel: "Docs",
   helpLabel: "Help",

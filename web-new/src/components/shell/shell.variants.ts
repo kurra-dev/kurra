@@ -82,7 +82,7 @@ export const footerClass =
   "flex shrink-0 items-center justify-between px-2 pt-2 text-small text-fg-subtle";
 export const footerControlClass =
   "cursor-pointer border-0 bg-transparent p-0 text-left text-small text-fg-subtle no-underline hover:text-fg-default focus-visible:[outline:var(--focus-w)_solid_var(--brand)] focus-visible:[outline-offset:var(--focus-offset)]";
-export const collapseControlClass = "hidden @cq-xl/x-shell:inline";
+export const collapseControlClass = "hidden h-4 items-center gap-1 @cq-xl/x-shell:inline-flex";
 
 export const contentClass =
   "flex min-w-0 flex-1 flex-col pb-4 pl-2 pr-4 @min-[768px]/x-shell:pr-6 @cq-xl/x-shell:pr-8 @max-[768px]/x-shell:pl-4";
