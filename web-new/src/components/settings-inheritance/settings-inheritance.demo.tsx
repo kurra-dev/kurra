@@ -304,7 +304,7 @@ export function Demo({
   );
   const groups = useMemo(() => buildGroups(states, layout), [states, layout]);
   return (
-    <StickyScope>
+    <StickyScope className="w-full min-w-0">
       <SettingsInheritance
         level={
           organization

@@ -58,6 +58,7 @@ import {
 } from "./settings-inheritance.define";
 import {
   chipFit,
+  column,
   comparisonWrap,
   cellRemove,
   cellAdd,
@@ -218,7 +219,7 @@ export function SettingsInheritanceGroup({
     <Panel
       variant="flush"
       data-slot="settings-inheritance-group"
-      className="min-w-0"
+      className={column}
     >
       <PanelHeader>
         <PanelTitle level={2}>{group.title}</PanelTitle>
@@ -602,7 +603,7 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
           blocker={navigationBlocker}
           proceeded={proceeded}
         />
-        <FormLayoutHeader>
+        <FormLayoutHeader className={column}>
           <div className={headerCluster}>
             <FormLayoutTitle level={1}>{title}</FormLayoutTitle>
             <Chip mono data-slot="settings-inheritance-scope">
@@ -625,12 +626,16 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
           <Comparison groups={groups} caption={comparisonCaption} m={m} />
         ) : null}
         {saveError !== null && dirty ? (
-          <InlineAlert tone="error" data-slot="settings-inheritance-error">
+          <InlineAlert
+            tone="error"
+            data-slot="settings-inheritance-error"
+            className={column}
+          >
             {saveError}
           </InlineAlert>
         ) : null}
         {dirty ? (
-          <FormLayoutFooter sticky>
+          <FormLayoutFooter sticky className={column}>
             <FormLayoutStatus>
               <Icon name="edit" size={16} />
               {m.unsavedChanges}
