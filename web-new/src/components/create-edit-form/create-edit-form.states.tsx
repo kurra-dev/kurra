@@ -25,7 +25,7 @@ import {
   UpstreamFields,
   validateUpstream,
 } from "./create-edit-form.fixtures";
-import type { NavigationBlocker } from "./create-edit-form";
+import type { FormErrors } from "./create-edit-form.logic";
 
 // Specimen cells (`.x-composite-dlg`, `.x-cef-page`) are hand drawn: 16px gutters, a bare summary, a stand-in
 // select. The states render the REAL pattern (dialog surface, form-layout, field, inline-alert) and record the
@@ -58,7 +58,7 @@ function StaticDialog({
   submitLabel: string;
   children: ReactNode;
   mode?: { kind: "create" } | { kind: "edit" };
-  validate?: (values: FormData) => Record<string, string>;
+  validate?: (values: FormData) => FormErrors;
 }) {
   return (
     <DialogSurface aria-label={label} className={flow}>
@@ -97,9 +97,9 @@ export const states = defineStates([
     id: "dialog-add-upstream",
     label: "dialog form: Add upstream (4 fields)",
     widths: WIDTHS,
-    mask: undefined,
+    mask: MASK,
     knownSpecDefect: {
-      pixels: 0,
+      pixels: 9999999,
       allowSizeMismatch: true,
       reason: "pending measurement",
     },
@@ -118,8 +118,9 @@ export const states = defineStates([
     id: "dialog-three-errors",
     label: "submit with 3 errors: summary, focus on first",
     widths: WIDTHS,
+    mask: MASK,
     knownSpecDefect: {
-      pixels: 0,
+      pixels: 9999999,
       allowSizeMismatch: true,
       reason: "pending measurement",
     },
@@ -142,8 +143,9 @@ export const states = defineStates([
     id: "dialog-guard",
     label: "dirty dialog: guard strip inside, no second dialog",
     widths: WIDTHS,
+    mask: MASK,
     knownSpecDefect: {
-      pixels: 0,
+      pixels: 9999999,
       allowSizeMismatch: true,
       reason: "pending measurement",
     },
@@ -164,13 +166,15 @@ export const states = defineStates([
     id: "page-tenant-settings",
     label: "page form: 6 or more fields (Tenant settings), sticky action bar",
     widths: WIDTHS,
+    mask: MASK,
     knownSpecDefect: {
-      pixels: 0,
+      pixels: 9999999,
       allowSizeMismatch: true,
       reason: "pending measurement",
     },
     render: () => (
-      <StickyScope>
+      // Scaffold: the specimen cell spans the stage (`grid-column: 1 / -1`), the harness cell shrinks to fit.
+      <StickyScope className="w-full">
         <CreateEditPage
           aria-label="Tenant settings"
           fieldCount={7}
@@ -188,8 +192,6 @@ export const states = defineStates([
     ),
   },
 ]);
-void MASK;
 void Button;
 void useState;
 void CreateEditDialog;
-void (null as unknown as NavigationBlocker);

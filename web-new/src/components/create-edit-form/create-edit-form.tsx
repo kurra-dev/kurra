@@ -264,6 +264,7 @@ export function CreateEditCore({
   } | null>(null);
   const alertRef = useRef<HTMLDivElement | null>(null);
   const armAfter = useRef(new Set<string>());
+  const arming = useRef(false);
 
   const container = chooseCreateEditContainer(fieldCount);
   useEffect(() => {
@@ -401,9 +402,11 @@ export function CreateEditCore({
       if (!entry || !hasError(errors[name])) continue;
       const control = entry.el.current?.querySelector<HTMLElement>(FOCUSABLE);
       if (control && control !== document.activeElement) {
+        arming.current = true;
         control.dispatchEvent(
           new FocusEvent("focusout", { bubbles: true, relatedTarget: null }),
         );
+        arming.current = false;
       }
     }
     armAfter.current.clear();
@@ -431,6 +434,7 @@ export function CreateEditCore({
   };
   const handleBlur = (event: FocusEvent<HTMLFormElement>) => {
     onBlur?.(event);
+    if (arming.current) return;
     const name = fieldNameOf(event.target);
     if (!name || !validate || !touched.current.has(name)) return;
     const form = formRef.current;
@@ -744,11 +748,15 @@ export function CreateEditDialog({
   const descId = useId();
 
   const close = useCallback(() => setOpen(false), [setOpen]);
+  // A refused close leaves the controlled hook below with a stale "false" that swallows the next identical
+  // request; a re-render refreshes it (see HANDOFFS, "Spec feedback": use-controllable-state).
+  const [, refresh] = useState(0);
   const requestOpenChange = (next: boolean) => {
     if (next) {
       setOpen(true);
       return;
     }
+    refresh((n) => n + 1);
     for (const blocks of blockers.current) if (blocks()) return;
     if (bridge.current) bridge.current.requestClose();
     else close();
@@ -831,6 +839,7 @@ export function CreateEditPage({
 }: CreateEditPageProps) {
   const bridge = useRef<Bridge | null>(null);
   const scopeId = useId();
+  const [, refresh] = useState(0);
   const onResult = async (result: OkResult) => {
     toast({ tone: "success", message: result.message });
     await onSuccess({ message: result.message });
@@ -842,7 +851,9 @@ export function CreateEditPage({
       <Drawer
         open
         onOpenChange={(next) => {
-          if (!next) bridge.current?.requestClose();
+          if (next) return;
+          refresh((n) => n + 1);
+          bridge.current?.requestClose();
         }}
       >
         <DrawerContent
