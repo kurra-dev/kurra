@@ -9,30 +9,19 @@ import {
 } from "react";
 
 import { Button, type ButtonProps } from "@/components/button";
-import { Chip } from "@/components/chip-scoped-label";
 import {
   ConfirmDialog,
   ConfirmDialogTrigger,
 } from "@/components/confirm-dialog";
-import { Icon } from "@/components/icon";
-import { InlineAlert } from "@/components/inline-alert";
-import { Link } from "@/components/link";
 import { useToast } from "@/components/toast";
 import { useControllableState, useMergedRef } from "@/hooks";
-import { cn } from "@/lib/utils";
 
-import { requiresTypedName } from "./destructive-confirm.logic";
 import { destructiveConfirmMessages } from "./destructive-confirm.messages";
 import type {
   DestructiveConfirmProps,
   DestructiveConfirmTriggerProps,
 } from "./destructive-confirm.types";
-import {
-  effectGlyphClass,
-  effectLineClass,
-  effectListClass,
-  sizeClass,
-} from "./destructive-confirm.variants";
+import { destructiveDialogProps } from "./destructive-confirm.props";
 
 type TriggerContext = {
   unavailable?: { reason: ReactNode };
@@ -42,84 +31,6 @@ const TriggerCtx = createContext<TriggerContext | null>(null);
 
 // Thrown by the wrapped `onConfirm` after the failure is already shown, so `confirm-dialog` keeps the dialog open.
 const SHOWN = Symbol("destructive-confirm:failure-shown");
-
-/** Pure. The `confirm-dialog` props this pattern derives from its own props (mode, copy, effect lines). */
-export function destructiveDialogProps(
-  props: Pick<
-    DestructiveConfirmProps,
-    | "verb"
-    | "objectType"
-    | "objectName"
-    | "scope"
-    | "description"
-    | "effects"
-    | "safeAlternative"
-    | "impact"
-    | "forceTyped"
-    | "confirmPhrase"
-    | "messages"
-  >,
-  extra: { error?: ReactNode; onSafeAlternative?: () => void } = {},
-) {
-  const m = { ...destructiveConfirmMessages, ...props.messages };
-  const typed = props.forceTyped === true || requiresTypedName(props.impact);
-  const phrase = props.confirmPhrase ?? props.objectName;
-  const alternative = props.safeAlternative;
-  return {
-    "data-variant": typed ? "typed" : "click",
-    title: m.title(props.verb, props.objectType, props.objectName),
-    scope:
-      typeof props.scope === "string" ? (
-        <Chip>{props.scope}</Chip>
-      ) : (
-        props.scope
-      ),
-    effect: (
-      <>
-        {props.description}
-        {alternative ? (
-          <>
-            {" "}
-            <Link
-              href="#"
-              onClick={(event) => {
-                event.preventDefault();
-                extra.onSafeAlternative?.();
-              }}
-            >
-              {alternative.label}
-            </Link>
-          </>
-        ) : null}
-      </>
-    ),
-    consequences: props.effects.map((effect) => (
-      <span key={effect.id} className={effectLineClass}>
-        <span aria-hidden="true" className={effectGlyphClass}>
-          <Icon name="warning" size={16} />
-        </span>
-        <span className="min-w-0">{effect.text}</span>
-      </span>
-    )),
-    confirmLabel: m.confirmLabel(props.verb, props.objectType),
-    target: { kind: "single" as const, name: phrase },
-    // Neutral impact: the mode is decided here (DCF-03), `typed` only ever tightens it.
-    impact: { tenantCount: 1, cachedItemCount: 0, credentialLastUsedAt: null },
-    typed: typed ? ("always" as const) : ("auto" as const),
-    error: extra.error ? (
-      <InlineAlert tone="error" insertion="after-action">
-        {extra.error}
-      </InlineAlert>
-    ) : undefined,
-    messages: {
-      cancelLabel: m.cancelLabel,
-      typedLabel: m.typedLabel,
-      mismatchHelper: m.typedHint,
-      matchStatus: m.nameMatches,
-    },
-    className: cn(effectListClass, sizeClass[typed ? "typed" : "click"]),
-  };
-}
 
 /** The destructive path: trigger, effects, optional typed name, result toast and Activity link. */
 export function DestructiveConfirm({
@@ -162,9 +73,14 @@ export function DestructiveConfirm({
   const triggerRef = useRef<HTMLElement | null>(null);
   const content = useRef<HTMLDivElement | null>(null);
 
+  // A refused change must re-render: `useControllableState` keeps the refused value until the next render,
+  // which would swallow the close that follows.
+  const [, refuse] = useState(0);
   const change = (next: boolean) => {
-    if (busy.current && !next) return;
-    if (unavailable && next) return;
+    if ((busy.current && !next) || (unavailable && next)) {
+      refuse((n) => n + 1);
+      return;
+    }
     if (!next) setError(null);
     setOpen(next);
   };
