@@ -174,6 +174,8 @@ export const packageDetailMessages = {
   govEscalate: "Escalate to denylist",
   govClear: "Clear override",
   govAutomatedNote: "Automated decision. No manual override to clear.",
+  govScopeAll:
+    "This ecosystem records no version, so the decision applies to every version of this package.",
   govDenylisted: "Artifact denylisted",
   govIsolated: "Artifact isolated",
   govEscalated: "Artifact escalated to denylist",
