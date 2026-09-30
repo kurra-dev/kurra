@@ -1,6 +1,9 @@
 import type { MouseEvent } from "react";
 
+import { Icon } from "@/components/icon";
 import type { ShellLinkRenderProps } from "@/components/shell";
+import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 
 import { isAppHref, useNavigateToHref } from "./navigate";
 
@@ -13,13 +16,15 @@ export function AppLink({
   onClick,
   locked,
   ...rest
-}: ShellLinkRenderProps & { locked?: boolean }) {
+}: ShellLinkRenderProps & { locked?: { label: string; reason: string } }) {
   const navigate = useNavigateToHref();
-  return (
+  const anchor = (
     <a
       {...rest}
+      className={cn("no-underline", rest.className)}
       href={href}
       data-locked={locked ? "true" : undefined}
+      aria-label={locked ? `${locked.label}, locked` : rest["aria-label"]}
       onClick={(event) => {
         onClick?.(event);
         if (event.defaultPrevented || !plainClick(event)) return;
@@ -28,6 +33,24 @@ export function AppLink({
         event.preventDefault();
         navigate(href);
       }}
-    />
+    >
+      {locked ? (
+        // A licence-locked destination stays reachable (its page shows the locked state, G-52): lock glyph
+        // before the label, as the tab does, and the reason in a tooltip.
+        <span className="inline-flex items-center gap-1.5">
+          <Icon name="lock" size={12} />
+          <span>{locked.label}</span>
+        </span>
+      ) : (
+        rest.children
+      )}
+    </a>
+  );
+  if (!locked) return anchor;
+  return (
+    <Tooltip kind="explanation">
+      <TooltipTrigger>{anchor}</TooltipTrigger>
+      <TooltipContent side="right">{locked.reason}</TooltipContent>
+    </Tooltip>
   );
 }
