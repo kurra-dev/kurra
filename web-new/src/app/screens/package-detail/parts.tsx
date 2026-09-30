@@ -21,6 +21,17 @@ export function Time({ iso }: { iso?: string }) {
   return <RelativeTime iso={iso} />;
 }
 
+/** A calendar date in UTC (key created and expiry: relative time would misread a future date). */
+export function DateOnly({ iso }: { iso: string }) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return <span>{EMPTY_VALUE}</span>;
+  return (
+    <time dateTime={iso}>
+      {d.toLocaleDateString(undefined, { dateStyle: "medium", timeZone: "UTC" })}
+    </time>
+  );
+}
+
 /**
  * A titled section of the detail: a Panel with an h3 (the pane's own header is the h2, so sections sit one level
  * down). `status` covers loading and error with retry; `locked` shows the Enterprise notice.

@@ -15,7 +15,7 @@ import type {
 import type { FileDetailsQuery } from "./files-tables";
 import { isSafeHttpUrl, lastPathSegment } from "./format";
 import { packageDetailMessages as t } from "./package-detail.messages";
-import { HashItem, Section, Time, Unavailable } from "./parts";
+import { DateOnly, HashItem, Section, Time, Unavailable } from "./parts";
 
 /**
  * artifact.vulnerabilities: advisories (npm's own system; cargo, go, maven and nuget through the OSV engine once
@@ -91,10 +91,10 @@ function SigningKeyDetails({ signingKey: k }: { signingKey: SigningKey }) {
       </DescriptionListItem>
       <HashItem term="Fingerprint" value={k.fingerprint} noun="key fingerprint" />
       <DescriptionListItem term={t.sigKeyCreated}>
-        <Time iso={k.created_at} />
+        <DateOnly iso={k.created_at} />
       </DescriptionListItem>
       <DescriptionListItem term={t.sigKeyExpires}>
-        {k.expires_at ? <Time iso={k.expires_at} /> : t.sigNever}
+        {k.expires_at ? <DateOnly iso={k.expires_at} /> : t.sigNever}
       </DescriptionListItem>
     </DescriptionList>
   );

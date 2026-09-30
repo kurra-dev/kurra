@@ -8,6 +8,24 @@ import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
 import { PackageBrowser, type PackageBrowserProps } from "./package-browser";
 
+// The browser tests cover the browser; the real pane (own queries) has its own tests. A stand-in that prints
+// the coordinates keeps these assertions on the seam's props.
+vi.mock("../package-detail", () => ({
+  PackageDetailPane: (p: {
+    ecosystem: string;
+    name: string;
+    version?: string;
+    path?: string;
+  }) => (
+    <dl>
+      <dd data-testid="detail-ecosystem">{p.ecosystem}</dd>
+      <dd data-testid="detail-name">{p.name}</dd>
+      <dd data-testid="detail-version">{p.version ?? "none"}</dd>
+      <dd data-testid="detail-path">{p.path ?? "none"}</dd>
+    </dl>
+  ),
+}));
+
 const me: Me = {
   user_id: "u1",
   role: "admin",
