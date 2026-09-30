@@ -9,3 +9,8 @@ export const cellRemove =
   "block rounded-control bg-diff-remove-bg px-2 py-1 text-fg-default";
 export const cellAdd =
   "block rounded-control bg-diff-add-bg px-2 py-1 text-fg-default";
+// Room for the label and a wrapped chip, so a row keeps its height inherited or overridden (G-83).
+export const reservedChip = "[&_[data-slot=settings-row-heading]]:min-h-12";
+// The action bar stacks under container 480 (SIH-09); the form footer's own tier is 360.
+export const actionBar =
+  "@max-cq-sm/vp:flex-col @max-cq-sm/vp:*:w-full @max-cq-sm/vp:[&>[data-slot=form-layout-status]]:mr-0";
