@@ -3,8 +3,66 @@ import { describe, expect, it } from "vitest";
 
 import { axe, renderWithProviders } from "@/test/render";
 
-import { browserTimeZone, formatLocalTimestamp, formatUtcLabel } from "./time";
+import {
+  browserTimeZone,
+  formatInstant,
+  formatLocalTimestamp,
+  formatUtcLabel,
+} from "./time";
 import { Timestamp } from "./timestamp";
+
+describe("formatInstant", () => {
+  const iso = "2026-09-29T12:34:56Z";
+  const nz = { timeZone: "Pacific/Auckland" };
+
+  it("draws the presets", () => {
+    expect(formatInstant(iso, nz)).toBe("2026-09-30 01:34:56 GMT+13");
+    expect(formatInstant(iso, { ...nz, format: "datetime-short" })).toBe(
+      "2026-09-30 01:34 GMT+13",
+    );
+    expect(formatInstant(iso, { ...nz, format: "date" })).toBe("2026-09-30");
+    expect(formatInstant(iso, { ...nz, format: "date-long" })).toBe(
+      "30 Sep 2026",
+    );
+    expect(formatInstant(iso, { ...nz, format: "time" })).toBe(
+      "01:34:56 GMT+13",
+    );
+    expect(formatInstant(iso, { ...nz, format: "time-short" })).toBe(
+      "01:34 GMT+13",
+    );
+  });
+
+  it("draws a custom pattern, in the zone's own calendar day", () => {
+    expect(formatInstant(iso, { ...nz, format: "yyyy-MM-dd" })).toBe(
+      "2026-09-30",
+    );
+    expect(formatInstant(iso, { ...nz, format: "HH:mm:ss" })).toBe("01:34:56");
+    expect(formatInstant(iso, { ...nz, format: "hh:mm a" })).toBe("01:34 AM");
+    expect(
+      formatInstant("2026-09-29T00:05:00Z", {
+        timeZone: "UTC",
+        format: "hh:mm a",
+      }),
+    ).toBe("12:05 AM");
+    expect(
+      formatInstant("2026-09-29T15:05:00Z", {
+        timeZone: "UTC",
+        format: "hh:mm a",
+      }),
+    ).toBe("03:05 PM");
+    expect(formatInstant(iso, { ...nz, format: "dd/MM/yy" })).toBe("30/09/26");
+  });
+
+  it("copies literal text in brackets and leaves other characters alone", () => {
+    expect(
+      formatInstant(iso, { timeZone: "UTC", format: "[at] HH:mm, dd MMM" }),
+    ).toBe("at 12:34, 29 Sep");
+  });
+
+  it("gives the en dash for an unparseable instant", () => {
+    expect(formatInstant("nope", { format: "date" })).toBe("\u2013");
+  });
+});
 
 describe("formatLocalTimestamp", () => {
   it("draws the instant on the zone's wall clock with the zone's short name", () => {
@@ -76,5 +134,19 @@ describe("Timestamp", () => {
       <Timestamp iso="2026-09-29T12:00:07Z" />,
     );
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("Timestamp format", () => {
+  it("draws the requested shape and still describes the full UTC instant", async () => {
+    renderWithProviders(
+      <Timestamp
+        iso="2026-09-29T12:34:56Z"
+        timeZone="Pacific/Auckland"
+        format="date"
+      />,
+    );
+    const el = await screen.findByText("2026-09-30");
+    expect(el).toHaveAttribute("datetime", "2026-09-29T12:34:56Z");
   });
 });
