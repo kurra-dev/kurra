@@ -75,6 +75,7 @@ export function ResultsList({
       empty={
         <EmptyState
           variant="no-results"
+          level={2}
           size="sm"
           title={t.emptyTitle}
           description={t.emptyDescription}
@@ -90,10 +91,13 @@ export function ResultsList({
           id={rowId(p)}
           leading={<EcosystemGlyphTile ecosystem={p.ecosystem} />}
           glyphLabel={ecosystemLabel(p.ecosystem)}
-          secondary={[
-            <span key="versions">{t.versionCount(p.version_count)}</span>,
-            <RelativeTime key="time" iso={p.last_accessed_at} />,
-          ]}
+          // One node, not an array: a facts array collapses to a "+1" button inside the option in narrow lists.
+          secondary={
+            <>
+              {t.versionCount(p.version_count)} {t.separator}{" "}
+              <RelativeTime iso={p.last_accessed_at} />
+            </>
+          }
           onSelect={() => onSelect(p)}
         >
           {p.name}

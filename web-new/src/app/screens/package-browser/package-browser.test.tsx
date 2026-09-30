@@ -1,0 +1,313 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { axe, renderWithProviders } from "@/test/render";
+
+import { AuthProvider } from "../../lib/auth";
+import type { Me } from "../../lib/types";
+import { PackageBrowser, type PackageBrowserProps } from "./package-browser";
+
+const me: Me = {
+  user_id: "u1",
+  role: "admin",
+  permissions: [
+    "credentials:read",
+    "tokens:read",
+    "bucket:read",
+    "upstreams:write",
+    "tokens:write",
+  ],
+  tenant: { id: "t1", name: "Acme", slug: "acme", max_upstreams: 5 },
+  organization: { id: "o1", name: "Org" },
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+const row = (name: string, ecosystem = "npm") => ({
+  ecosystem,
+  name,
+  version_count: 3,
+  last_accessed_at: new Date().toISOString(),
+  download_count: 1,
+});
+
+interface World {
+  packages?: ReturnType<typeof row>[];
+  credentials?: unknown[];
+  tokens?: unknown[];
+  bucket404?: boolean;
+  fail?: boolean;
+}
+
+function stubApi(world: World = {}) {
+  const {
+    packages = [row("lodash"), row("requests", "pypi")],
+    credentials = [],
+    tokens = [],
+  } = world;
+  const fn = vi.fn(async (input: string) => {
+    const url = new URL(input, "http://x");
+    if (url.pathname.endsWith("/artifacts")) {
+      if (world.fail)
+        return json({ error: { code: "internal", message: "boom" } }, 500);
+      const limit = Number(url.searchParams.get("limit")) || 50;
+      return json({
+        data: packages.slice(0, limit),
+        meta: { has_more: false },
+      });
+    }
+    if (url.pathname.endsWith("/credentials"))
+      return json({ data: credentials });
+    if (url.pathname.endsWith("/tokens")) return json({ data: tokens });
+    if (url.pathname.endsWith("/bucket")) {
+      return world.bucket404
+        ? json({ error: { code: "not_found", message: "none" } }, 404)
+        : json({ bucket: "b" });
+    }
+    return json({}, 404);
+  });
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+function renderBrowser(props: PackageBrowserProps = {}) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderWithProviders(
+    <QueryClientProvider client={client}>
+      <AuthProvider me={me}>
+        <PackageBrowser {...props} />
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("unselected", () => {
+  it("shows the prompt and the ecosystem toggles for a tenant with cached packages", async () => {
+    stubApi();
+    renderBrowser();
+    expect(
+      await screen.findByText(/Search for a package above/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "npm" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("does not search until something is typed or picked", async () => {
+    const fn = stubApi();
+    renderBrowser();
+    await screen.findByText(/Search for a package above/);
+    const searches = fn.mock.calls.filter(([u]) =>
+      new URL(u, "http://x").searchParams.has("name"),
+    );
+    expect(searches).toHaveLength(0);
+  });
+
+  it("shows the cold-start checklist for an empty tenant, with the bucket warning", async () => {
+    stubApi({ packages: [], bucket404: true });
+    renderBrowser();
+    expect(await screen.findByText("Get started")).toBeInTheDocument();
+    expect(screen.getByText("0 of 3 done")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No object storage connected"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "npm" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("counts real credentials and tokens as progress", async () => {
+    stubApi({
+      packages: [],
+      credentials: [{ id: "c" }],
+      tokens: [{ id: "k" }],
+    });
+    renderBrowser();
+    expect(await screen.findByText("2 of 3 done")).toBeInTheDocument();
+  });
+
+  it("marks add-upstream unavailable when the user cannot write upstreams", async () => {
+    stubApi({ packages: [] });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    renderWithProviders(
+      <QueryClientProvider client={client}>
+        <AuthProvider me={{ ...me, permissions: [] }}>
+          <PackageBrowser />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    expect(
+      (await screen.findAllByText("Requires upstreams:write")).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("has no axe violations", async () => {
+    stubApi();
+    const { container } = renderBrowser();
+    await screen.findByText(/Search for a package above/);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("results", () => {
+  it("lists rows with name, ecosystem, version count and relative time", async () => {
+    stubApi();
+    renderBrowser({ query: "l" });
+    const option = await screen.findByRole("option", { name: /lodash/ });
+    expect(within(option).getByText(/3 versions/)).toBeInTheDocument();
+    expect(within(option).getByText("just now")).toBeInTheDocument();
+    expect(screen.getByText('2 results for "l"')).toBeInTheDocument();
+  });
+
+  it("sends a qualifier query as discrete params", async () => {
+    const fn = stubApi();
+    renderBrowser({ query: "ecosystem:pypi requests" });
+    await screen.findByRole("option", { name: /lodash/ });
+    const url = new URL(
+      fn.mock.calls.find(([u]) => u.includes("ecosystem="))![0],
+      "http://x",
+    );
+    expect(url.searchParams.get("ecosystem")).toBe("pypi");
+    expect(url.searchParams.get("name")).toBe("requests");
+  });
+
+  it("starts a search from a toggle alone", async () => {
+    const fn = stubApi();
+    const { user } = renderBrowser();
+    await user.click(await screen.findByRole("button", { name: "PyPI" }));
+    await screen.findByRole("option", { name: /lodash/ });
+    expect(screen.getByRole("button", { name: "PyPI" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(
+      fn.mock.calls.some(
+        ([u]) =>
+          new URL(u, "http://x").searchParams.get("ecosystem") === "pypi",
+      ),
+    ).toBe(true);
+  });
+
+  it("shows the empty state with a way back", async () => {
+    stubApi({ packages: [] });
+    const onQueryChange = vi.fn();
+    const { user } = renderBrowser({ query: "nothing", onQueryChange });
+    expect(await screen.findByText("No matching packages")).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Clear search and filters" }),
+    );
+    expect(onQueryChange).toHaveBeenCalledWith(undefined);
+  });
+
+  it("shows the error with Retry", async () => {
+    stubApi({ fail: true });
+    renderBrowser({ query: "x" });
+    expect(
+      await screen.findByText(/Could not load packages\. boom/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("calls onSelect on click and on Enter, not on arrow keys", async () => {
+    stubApi();
+    const onSelect = vi.fn();
+    const { user } = renderBrowser({ query: "l", onSelect });
+    const first = await screen.findByRole("option", { name: /lodash/ });
+    first.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(onSelect).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenCalledWith(
+      expect.objectContaining({ ecosystem: "pypi", name: "requests" }),
+    );
+    await user.click(first);
+    expect(onSelect).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: "lodash" }),
+    );
+  });
+
+  it("commits the search field on Enter", async () => {
+    stubApi();
+    const onQueryChange = vi.fn();
+    const { user } = renderBrowser({ onQueryChange });
+    await user.type(
+      await screen.findByRole("searchbox", { name: "Search packages" }),
+      "left pad{Enter}",
+    );
+    expect(onQueryChange).toHaveBeenCalledWith("left pad");
+  });
+
+  it("has no axe violations", async () => {
+    stubApi();
+    const { container } = renderBrowser({ query: "l" });
+    await screen.findByRole("option", { name: /lodash/ });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("selected", () => {
+  it("renders the detail pane with the selected coordinates and marks the row", async () => {
+    stubApi();
+    renderBrowser({
+      query: "l",
+      selected: {
+        ecosystem: "npm",
+        name: "lodash",
+        version: "4.17.21",
+        path: "p",
+      },
+    });
+    expect(await screen.findByTestId("detail-name")).toHaveTextContent(
+      "lodash",
+    );
+    expect(screen.getByTestId("detail-version")).toHaveTextContent("4.17.21");
+    expect(screen.getByTestId("detail-path")).toHaveTextContent("p");
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: /lodash/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+  });
+
+  it("opens the split view from a deep link with no query, seeding the ecosystem toggle", async () => {
+    const fn = stubApi();
+    renderBrowser({ selected: { ecosystem: "npm", name: "lodash" } });
+    expect(await screen.findByTestId("detail-name")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "npm" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await waitFor(() =>
+      expect(fn.mock.calls.some(([u]) => u.includes("ecosystem=npm"))).toBe(
+        true,
+      ),
+    );
+  });
+
+  it("offers Back to results, which clears the selection", async () => {
+    stubApi();
+    const onClearSelection = vi.fn();
+    const { user } = renderBrowser({
+      selected: { ecosystem: "npm", name: "lodash" },
+      onClearSelection,
+    });
+    await user.click(
+      await screen.findByRole("button", { name: "Back to results" }),
+    );
+    expect(onClearSelection).toHaveBeenCalled();
+  });
+});

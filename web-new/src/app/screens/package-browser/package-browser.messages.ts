@@ -25,6 +25,7 @@ export const packageBrowserMessages = {
   allLoaded: (count: number) =>
     `All ${plural(count, "package", "packages")} shown`,
   versionCount: (count: number) => plural(count, "version", "versions"),
+  separator: "\u00b7",
   backToResults: "Back to results",
   detailLabel: "Package detail",
 } as const;
