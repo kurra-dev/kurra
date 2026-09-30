@@ -1,0 +1,409 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+import { bigSet, mockApi } from "./fixtures/packages";
+
+const BASE = "/dashboard-new/packages";
+
+async function theme(page: Page, value: "light" | "dark") {
+  await page.addInitScript((v) => {
+    localStorage.setItem("kurra-theme", v);
+  }, value);
+}
+
+async function expectNoAxeViolations(page: Page) {
+  // The shell owns the main landmark; this page renders inside it.
+  const results = await new AxeBuilder({ page })
+    .disableRules(["landmark-one-main", "region"])
+    .analyze();
+  expect(
+    results.violations.map(
+      (v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`,
+    ),
+  ).toEqual([]);
+}
+
+const option = (page: Page, name: RegExp | string) =>
+  page.getByRole("option", { name });
+
+test.describe("cold start (empty tenant)", () => {
+  test("shows the checklist with real progress and the bucket warning", async ({
+    page,
+  }) => {
+    await mockApi(page, {
+      packages: [],
+      credentials: [],
+      tokens: [],
+      bucket: "missing",
+    });
+    await page.goto(BASE);
+    await expect(page.getByText("Get started")).toBeVisible();
+    await expect(
+      page.locator("[data-slot=first-run-progress]", {
+        hasText: "0 of 3 done",
+      }),
+    ).toBeVisible();
+    await expect(page.getByText("No object storage connected")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Add upstream" }),
+    ).toBeVisible();
+    // Facet toggles are noise while setup is required.
+    await expect(
+      page.getByRole("button", { name: "npm", exact: true }),
+    ).toHaveCount(0);
+  });
+
+  test("progress follows credentials and tokens", async ({ page }) => {
+    await mockApi(page, {
+      packages: [],
+      credentials: [{ id: "c", ecosystem: "npm" }],
+      tokens: [{ id: "k", name: "ci" }],
+    });
+    await page.goto(BASE);
+    await expect(
+      page.locator("[data-slot=first-run-progress]", {
+        hasText: "2 of 3 done",
+      }),
+    ).toBeVisible();
+  });
+
+  test("a tenant with cached packages gets the prompt and the ecosystem toggles", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(BASE);
+    await expect(page.getByText(/Search for a package above/)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "npm", exact: true }),
+    ).toBeVisible();
+  });
+
+  for (const mode of ["light", "dark"] as const) {
+    test(`axe, ${mode}`, async ({ page }) => {
+      await theme(page, mode);
+      await mockApi(page, {
+        packages: [],
+        credentials: [],
+        tokens: [],
+        bucket: "missing",
+      });
+      await page.goto(BASE);
+      await expect(page.getByText("Get started")).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+  }
+});
+
+test.describe("results", () => {
+  test("a q in the URL searches and lists rows with their facts", async ({
+    page,
+  }) => {
+    const rec = await mockApi(page);
+    await page.goto(`${BASE}?q=lodash`);
+    await expect(option(page, /lodash/)).toBeVisible();
+    await expect(page.getByText('1 result for "lodash"')).toBeVisible();
+    await expect(option(page, /lodash/)).toContainText("12 versions");
+    await expect(option(page, /lodash/)).toContainText("5 minutes ago");
+    expect(rec.artifacts.at(-1)?.get("name")).toBe("lodash");
+  });
+
+  test("typing in the search field and pressing Enter writes q to the URL", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(BASE);
+    await page
+      .getByRole("searchbox", { name: "Search packages" })
+      .fill("requests");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/q=requests/);
+    await expect(option(page, /requests/)).toBeVisible();
+  });
+
+  test("qualifiers in the query are sent as discrete params", async ({
+    page,
+  }) => {
+    const rec = await mockApi(page);
+    await page.goto(
+      `${BASE}?q=${encodeURIComponent("ecosystem:pypi requests")}`,
+    );
+    await expect(option(page, /requests/)).toBeVisible();
+    const last = rec.artifacts.at(-1)!;
+    expect(last.get("ecosystem")).toBe("pypi");
+    expect(last.get("name")).toBe("requests");
+  });
+
+  test("an ecosystem toggle filters without any query text", async ({
+    page,
+  }) => {
+    const rec = await mockApi(page);
+    await page.goto(BASE);
+    await page.getByRole("button", { name: "PyPI" }).click();
+    await expect(page.getByRole("button", { name: "PyPI" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(option(page, /requests/)).toBeVisible();
+    await expect(option(page, /lodash/)).toHaveCount(0);
+    expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("pypi");
+    // A second toggle ORs.
+    await page.getByRole("button", { name: "npm", exact: true }).click();
+    await expect(option(page, /lodash/)).toBeVisible();
+    expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("npm,pypi");
+  });
+
+  test("no matches shows the empty state and clearing recovers", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(`${BASE}?q=zzzz-none`);
+    await expect(page.getByText("No matching packages")).toBeVisible();
+    await page
+      .getByRole("button", { name: "Clear search and filters" })
+      .click();
+    await expect(page).not.toHaveURL(/q=/);
+    await expect(page.getByText(/Search for a package above/)).toBeVisible();
+  });
+
+  test("a failed search shows the error and Retry recovers", async ({
+    page,
+  }) => {
+    await mockApi(page, { artifactFailures: 4 });
+    await page.goto(`${BASE}?q=lodash`);
+    await expect(
+      page.getByText(/Could not load packages\. database unavailable/),
+    ).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(option(page, /lodash/)).toBeVisible();
+  });
+
+  test("Load more pages by cursor until everything is shown", async ({
+    page,
+  }) => {
+    const rec = await mockApi(page, { packages: bigSet });
+    await page.goto(`${BASE}?q=pkg`);
+    await expect(page.getByRole("option")).toHaveCount(25);
+    await page.getByRole("button", { name: "Load more" }).click();
+    await expect(page.getByRole("option")).toHaveCount(50);
+    await page.getByRole("button", { name: "Load more" }).click();
+    await expect(page.getByRole("option")).toHaveCount(60);
+    await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
+      0,
+    );
+    await expect(page.getByText("All 60 packages shown")).toBeVisible();
+    expect(rec.artifacts.map((q) => q.get("cursor"))).toEqual([
+      null,
+      "25",
+      "50",
+    ]);
+  });
+});
+
+test.describe("selection", () => {
+  test("picking a package updates the URL, fills the detail slot, and Back returns to the results", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(`${BASE}?q=l`);
+    await option(page, /lodash/).click();
+    await expect(page).toHaveURL(/ecosystem=npm/);
+    await expect(page).toHaveURL(/name=lodash/);
+    await expect(page).toHaveURL(/q=l/);
+    await expect(page.locator("[data-slot=package-detail] h2").first()).toHaveText("lodash");
+    await expect(option(page, /lodash/)).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    await page.goBack();
+    await expect(page).not.toHaveURL(/name=/);
+    await expect(page).toHaveURL(/q=l/);
+    await expect(option(page, /lodash/)).toBeVisible();
+    await expect(page.locator("[data-slot=package-detail] h2").first()).toHaveCount(0);
+  });
+
+  test("a deep link with a version opens the split view with the coordinates", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(
+      `${BASE}?ecosystem=maven&name=${encodeURIComponent("org.apache.commons:commons-lang3")}&version=3.14.0&path=a.jar`,
+    );
+    await expect(page.locator("[data-slot=package-detail] h2").first()).toHaveText(
+      "org.apache.commons:commons-lang3",
+    );
+    // The pane keeps the URL's coordinates as the selection (the real pane's own spec covers its content).
+    await expect(page).toHaveURL(/version=3\.14\.0/);
+    await expect(page).toHaveURL(/path=a\.jar/);
+    await expect(page.getByRole("button", { name: "Maven" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("picking another package drops the previous version and path", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(`${BASE}?ecosystem=npm&name=lodash&version=4.17.21&path=x`);
+    await option(page, /@types\/node/).click();
+    await expect(page).toHaveURL(/name=%40types%2Fnode|name=@types%2Fnode/);
+    await expect(page).not.toHaveURL(/version=/);
+  });
+
+  test("keyboard: Tab reaches the list, arrows move focus, Enter selects", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(`${BASE}?q=l`);
+    await expect(option(page, /lodash/)).toBeVisible();
+    const first = page.getByRole("option").first();
+    await first.focus();
+    await page.keyboard.press("ArrowDown");
+    const second = page.getByRole("option").nth(1);
+    await expect(second).toBeFocused();
+    // Arrow keys do not push history entries.
+    await expect(page).not.toHaveURL(/name=/);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/name=/);
+    await expect(page.locator("[data-slot=package-detail] h2").first()).toBeVisible();
+  });
+
+  test("Tab order: search field, toggles, then the list", async ({ page }) => {
+    await mockApi(page);
+    await page.goto(`${BASE}?q=l`);
+    await expect(option(page, /lodash/)).toBeVisible();
+    await page.getByRole("searchbox", { name: "Search packages" }).focus();
+    await page.keyboard.press("Tab");
+    // The clear control comes first when there is text, then the toggles.
+    const seen: string[] = [];
+    for (let i = 0; i < 16; i++) {
+      await page.keyboard.press("Tab");
+      seen.push(
+        await page.evaluate(
+          () =>
+            document.activeElement?.getAttribute("role") ??
+            document.activeElement?.tagName ??
+            "",
+        ),
+      );
+      if (seen.at(-1) === "option") break;
+    }
+    expect(seen).toContain("option");
+  });
+});
+
+test.describe("narrow viewport", () => {
+  test.use({ viewport: { width: 640, height: 900 } });
+
+  test("results stack; a selection replaces the list until Back to results", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(`${BASE}?q=l`);
+    await expect(option(page, /lodash/)).toBeVisible();
+    await option(page, /lodash/).click();
+    await expect(page.locator("[data-slot=package-detail] h2").first()).toBeVisible();
+    await expect(page.getByRole("option")).toHaveCount(0);
+    await page.getByRole("button", { name: "Back to results" }).click();
+    await expect(option(page, /lodash/)).toBeVisible();
+    await expect(page).not.toHaveURL(/name=/);
+  });
+});
+
+test.describe("wide viewport", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("list and detail sit side by side", async ({ page }) => {
+    await mockApi(page);
+    await page.goto(`${BASE}?ecosystem=npm&name=lodash`);
+    const list = page.getByRole("option").first();
+    await expect(list).toBeVisible();
+    const detail = page.locator("[data-slot=package-detail] h2").first();
+    const a = await list.boundingBox();
+    const b = await detail.boundingBox();
+    expect(b!.x).toBeGreaterThan(a!.x + a!.width);
+    await expect(
+      page.getByRole("button", { name: "Back to results" }),
+    ).toBeHidden();
+  });
+});
+
+for (const mode of ["light", "dark"] as const) {
+  test.describe(`axe, ${mode}`, () => {
+    test("unselected with toggles", async ({ page }) => {
+      await theme(page, mode);
+      await mockApi(page);
+      await page.goto(BASE);
+      await expect(page.getByText(/Search for a package above/)).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+    test("results", async ({ page }) => {
+      await theme(page, mode);
+      await mockApi(page);
+      await page.goto(`${BASE}?q=l`);
+      await expect(option(page, /lodash/)).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+    test("empty results", async ({ page }) => {
+      await theme(page, mode);
+      await mockApi(page);
+      await page.goto(`${BASE}?q=zzzz-none`);
+      await expect(page.getByText("No matching packages")).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+    test("selected", async ({ page }) => {
+      await theme(page, mode);
+      await mockApi(page);
+      await page.goto(`${BASE}?q=l&ecosystem=npm&name=lodash`);
+      await expect(page.locator("[data-slot=package-detail] h2").first()).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+  });
+}
+
+// Real screenshots for review: KURRA_SHOTS=<dir> npm run e2e:app -- packages -g shots
+test.describe("shots", () => {
+  test.skip(!process.env.KURRA_SHOTS, "set KURRA_SHOTS to a directory");
+  for (const mode of ["light", "dark"] as const) {
+    for (const [label, width] of [
+      ["wide", 1440],
+      ["narrow", 480],
+    ] as const) {
+      test(`${mode} ${label}`, async ({ page }) => {
+        await theme(page, mode);
+        await page.setViewportSize({ width, height: 900 });
+        await mockApi(page);
+        const dir = process.env.KURRA_SHOTS!;
+        const shoot = (name: string) =>
+          page.screenshot({ path: `${dir}/${name}-${mode}-${label}.png` });
+        await page.goto(BASE);
+        await expect(
+          page.getByText(/Search for a package above/),
+        ).toBeVisible();
+        await shoot("unselected");
+        await page.goto(`${BASE}?q=l`);
+        await expect(option(page, /lodash/)).toBeVisible();
+        await shoot("results");
+        await page.goto(`${BASE}?q=l&ecosystem=npm&name=lodash`);
+        await expect(page.locator("[data-slot=package-detail] h2").first()).toBeVisible();
+        await shoot("selected");
+      });
+      test(`${mode} ${label} cold start`, async ({ page }) => {
+        await theme(page, mode);
+        await page.setViewportSize({ width, height: 1000 });
+        await mockApi(page, {
+          packages: [],
+          credentials: [],
+          tokens: [],
+          bucket: "missing",
+        });
+        await page.goto(BASE);
+        await expect(page.getByText("Get started")).toBeVisible();
+        await page.screenshot({
+          path: `${process.env.KURRA_SHOTS}/cold-start-${mode}-${label}.png`,
+        });
+      });
+    }
+  }
+});

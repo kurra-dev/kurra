@@ -1,0 +1,245 @@
+// Everything the application shell reads: scope switcher, entitlements and menu counts. Endpoints and
+// shapes match web/src/lib/api.ts.
+import { useQueries, useQuery } from "@tanstack/react-query";
+
+import { request, unwrap } from "../api";
+import type { ShellSectionId } from "@/components/shell";
+import type { Me } from "../types";
+import type {
+  Entitlements,
+  GovernanceOverride,
+  IdRow,
+  ListMeta,
+  Organization,
+  ShellCounts,
+  Tenant,
+  TenantSession,
+} from "../types-shell";
+
+const PAGE_LIMIT = 200; // pagination.MaxLimit
+
+const pageQuery = (cursor?: string) =>
+  `?limit=${PAGE_LIMIT}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+
+const tenantPath = (tenantId: string, tail: string) =>
+  `/api/v1/tenants/${tenantId}/${tail}`;
+
+export const shellApi = {
+  organizations: () =>
+    request<{ data: Organization[] }>("GET", "/api/v1/organizations").then(
+      unwrap,
+    ),
+  myTenants: (orgId: string) =>
+    request<{ data: Tenant[] }>(
+      "GET",
+      `/api/v1/organizations/${orgId}/tenants/mine`,
+    ).then(unwrap),
+  orgTenants: (orgId: string) =>
+    request<{ data: Tenant[] }>(
+      "GET",
+      `/api/v1/organizations/${orgId}/tenants`,
+    ).then(unwrap),
+  entitlements: (orgId: string) =>
+    request<Entitlements>("GET", `/api/v1/organizations/${orgId}/entitlements`),
+  upstreams: (tenantId: string) =>
+    request<{ data: IdRow[] }>("GET", tenantPath(tenantId, "upstreams")).then(
+      unwrap,
+    ),
+  aptUpstreams: (tenantId: string) =>
+    request<{ data: IdRow[] }>(
+      "GET",
+      tenantPath(tenantId, "apt-upstreams"),
+    ).then(unwrap),
+  credentials: (tenantId: string) =>
+    request<{ data: IdRow[] }>("GET", tenantPath(tenantId, "credentials")).then(
+      unwrap,
+    ),
+  // One cursor page (contributing/api.md section 9); the server clamps limit to 200.
+  users: (tenantId: string, cursor?: string) =>
+    request<{ data: IdRow[]; meta: ListMeta }>(
+      "GET",
+      tenantPath(tenantId, `users${pageQuery(cursor)}`),
+    ),
+  tokens: (tenantId: string, cursor?: string) =>
+    request<{ data: IdRow[]; meta: ListMeta }>(
+      "GET",
+      tenantPath(tenantId, `tokens${pageQuery(cursor)}`),
+    ),
+  // Onboarding token for "+ Create Organization" (web/ OrgSwitcher).
+  createOrganizationToken: () =>
+    request<{ onboarding_token: string }>(
+      "POST",
+      "/api/v1/me/organizations/onboarding-token",
+    ),
+  governance: (tenantId: string) =>
+    request<{ data: GovernanceOverride[] }>(
+      "GET",
+      tenantPath(tenantId, "artifacts/governance"),
+    ).then(unwrap),
+  // Re-scopes the session cookie to another tenant; the caller then reloads.
+  switchTenant: (tenantId: string) =>
+    request<TenantSession>("POST", tenantPath(tenantId, "sessions")),
+  me: () => request<Me>("GET", "/api/v1/me"),
+};
+
+export const shellKeys = {
+  organizations: ["organizations"] as const,
+  myTenants: (orgId: string) => ["my-tenants", orgId] as const,
+  entitlements: (orgId: string) => ["entitlements", orgId] as const,
+  counts: (tenantId: string, name: string) =>
+    ["shell-count", tenantId, name] as const,
+};
+
+const MINUTE = 60 * 1000;
+// Counts are decoration: fetched once per load, kept for five minutes (web/'s long-lived queries), never on focus.
+const COUNT_STALE = 5 * MINUTE;
+
+/** Every organization the caller belongs to. */
+export function useMyOrganizations() {
+  return useQuery({
+    queryKey: shellKeys.organizations,
+    queryFn: shellApi.organizations,
+    staleTime: 5 * MINUTE,
+  });
+}
+
+/** Tenants of `orgId` the caller can switch into. */
+export function useMyTenantsInOrg(orgId: string) {
+  return useQuery({
+    queryKey: shellKeys.myTenants(orgId),
+    queryFn: () => shellApi.myTenants(orgId),
+    staleTime: 5 * MINUTE,
+  });
+}
+
+export function useEntitlements(orgId: string) {
+  return useQuery({
+    queryKey: shellKeys.entitlements(orgId),
+    queryFn: () => shellApi.entitlements(orgId),
+    staleTime: 5 * MINUTE,
+  });
+}
+
+/** Whether the caller can read a count source: the permission, and (Governance) the entitlement. */
+export interface CountAccess {
+  permissions: readonly string[];
+  entitlements?: Entitlements;
+}
+
+/** What the menu shows right now: only visible counts are fetched. */
+export interface CountVisibility {
+  /** Sections whose sub-links (and their counts) are on screen: expanded and the full menu or open drawer showing. */
+  sections: readonly ShellSectionId[];
+  /** The Governance attention count also shows on a collapsed heading and the rail dot, so it needs a visible menu of any form. */
+  attention: boolean;
+}
+
+const can = (a: CountAccess, permission: string) =>
+  a.permissions.includes(permission);
+
+/** One cursor page as a count: exact only when the first page is the whole list, else unknown (null). */
+export async function firstPageCount(
+  page: () => Promise<{ data: readonly unknown[]; meta: ListMeta }>,
+): Promise<number | null> {
+  const res = await page();
+  return res.meta.has_more ? null : res.data.length;
+}
+
+const base = { staleTime: COUNT_STALE, refetchOnWindowFocus: false } as const;
+
+/**
+ * The count queries the menu needs now. Lists that pages already load (upstreams, credentials, governance,
+ * organization tenants) reuse web/'s query keys and fetchers, so a page load and a count share one request;
+ * Members and Tokens read one page of 200 and stay unknown when there is more, never following cursors.
+ * A source is fetched only when its section is visible and the caller may read it (no 403 noise).
+ */
+export function shellCountQueries(
+  scope: { tenantId: string; orgId: string },
+  access: CountAccess,
+  visible: CountVisibility,
+) {
+  const { tenantId, orgId } = scope;
+  const shown = (section: ShellSectionId) => visible.sections.includes(section);
+  const governanceOn =
+    visible.attention &&
+    can(access, "governance:read") &&
+    access.entitlements?.artifact_governance === true;
+  return {
+    upstreams: {
+      ...base,
+      queryKey: ["upstreams", tenantId] as const,
+      queryFn: () => shellApi.upstreams(tenantId),
+      enabled: shown("registry") && can(access, "upstreams:read"),
+    },
+    aptUpstreams: {
+      ...base,
+      queryKey: ["apt-upstreams", tenantId] as const,
+      queryFn: () => shellApi.aptUpstreams(tenantId),
+      enabled: shown("registry") && can(access, "upstreams:read"),
+    },
+    credentials: {
+      ...base,
+      queryKey: ["credentials", tenantId] as const,
+      queryFn: () => shellApi.credentials(tenantId),
+      enabled: shown("registry") && can(access, "credentials:read"),
+    },
+    members: {
+      ...base,
+      queryKey: shellKeys.counts(tenantId, "members"),
+      queryFn: () => firstPageCount(() => shellApi.users(tenantId)),
+      enabled: shown("access") && can(access, "users:read"),
+    },
+    tokens: {
+      ...base,
+      queryKey: shellKeys.counts(tenantId, "tokens"),
+      queryFn: () => firstPageCount(() => shellApi.tokens(tenantId)),
+      enabled: shown("access") && can(access, "tokens:read"),
+    },
+    governance: {
+      ...base,
+      queryKey: ["governance-overrides", tenantId] as const,
+      queryFn: () => shellApi.governance(tenantId),
+      enabled: governanceOn,
+    },
+    tenants: {
+      ...base,
+      queryKey: ["org-tenants", orgId] as const,
+      queryFn: () => shellApi.orgTenants(orgId),
+      enabled: shown("organization") && can(access, "org_tenants:read"),
+    },
+  };
+}
+
+/** Counts for the menu; a source that is not loaded, failed or is unknown stays undefined (no count shown). */
+export function useShellCounts(
+  scope: { tenantId: string; orgId: string },
+  access: CountAccess,
+  visible: CountVisibility,
+): ShellCounts {
+  const q = shellCountQueries(scope, access, visible);
+  const [upstreams, apt, credentials, members, tokens, governance, tenants] =
+    useQueries({
+      queries: [
+        q.upstreams,
+        q.aptUpstreams,
+        q.credentials,
+        q.members,
+        q.tokens,
+        q.governance,
+        q.tenants,
+      ],
+    });
+  const known = (n: number | null | undefined) => n ?? undefined;
+  return {
+    upstreams:
+      upstreams.data && apt.data
+        ? upstreams.data.length + apt.data.length
+        : undefined,
+    credentials: credentials.data?.length,
+    members: known(members.data),
+    tokens: known(tokens.data),
+    governance: governance.data?.filter((o) => o.decision === "quarantine")
+      .length,
+    tenants: tenants.data?.length,
+  };
+}

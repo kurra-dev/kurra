@@ -1,0 +1,259 @@
+// Pure selection, parsing and formatting helpers for the package detail pane. Ported from
+// web/src/screens/package-detail/format.ts (same names and behavior); UI helpers (badge variants, row props) dropped.
+import type {
+  ArtifactSummary,
+  OCIManifestEntry,
+} from "../../lib/types-package-detail";
+
+// docker/helm rows are digest-addressed manifests/blobs.
+export const OCI_ECOSYSTEMS = new Set(["docker", "helm"]);
+
+// Ecosystems that cache several files per version under a real Version: terraform archives, maven jar/sources/
+// javadoc/pom, the go info/mod/zip triple. PyPI belongs here in spirit but needs client-side grouping first.
+export const MULTI_FILE_ECOSYSTEMS = new Set(["terraform", "maven", "go"]);
+
+export const HELM_CONFIG_MEDIA_TYPE = "application/vnd.cncf.helm.config.v1+json";
+
+// A manifest row's Path is always "manifests/<digest>"; also the synthetic path built for a tag selection (a tag
+// pull is never cached, so it has no row to read a real path from).
+export const manifestPathPrefix = "manifests/";
+
+export function manifestDigestOf(path: string | undefined): string {
+  return path?.startsWith(manifestPathPrefix)
+    ? path.slice(manifestPathPrefix.length)
+    : "";
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = n / 1024;
+  let i = 0;
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024;
+    i++;
+  }
+  return `${value.toFixed(1)} ${units[i]}`;
+}
+
+// A version+path pair is the identity of one cached row: Terraform's Path is the whole upstream URL, so several
+// rows can share a version. "\x1f" (unit separator) matches internal/catalog/postgres's own cursor encoding.
+export function selectionKey(version: string, path: string): string {
+  return version + "\x1f" + path;
+}
+
+export function parseSelectionKey(key: string): {
+  version: string;
+  path: string;
+} {
+  const [version, path = ""] = key.split("\x1f");
+  return { version: version ?? "", path };
+}
+
+// npm/PyPI/docker/helm never set Version, so a row's identity falls back to its path.
+export function groupKey(v: { version: string; path: string }): string {
+  return v.version || v.path;
+}
+
+// One entry per groupKey, keeping each group's first (most recently cached) row.
+export function distinctVersions(list: ArtifactSummary[]): ArtifactSummary[] {
+  const seen = new Set<string>();
+  const out: ArtifactSummary[] = [];
+  for (const v of list) {
+    const key = groupKey(v);
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(v);
+    }
+  }
+  return out;
+}
+
+export function rowsForVersion(
+  list: ArtifactSummary[],
+  version: string,
+): ArtifactSummary[] {
+  return list.filter((v) => groupKey(v) === version);
+}
+
+export function lastPathSegment(path: string): string {
+  const segments = path.split("/").filter(Boolean);
+  return segments[segments.length - 1] || path;
+}
+
+export function platformLabel(v: ArtifactSummary): string {
+  if (v.platform) return v.platform;
+  return lastPathSegment(v.path) || "(unspecified)";
+}
+
+export function versionLabel(v: ArtifactSummary): string {
+  return v.version || platformLabel(v);
+}
+
+export function mavenClassifier(
+  path: string,
+): "sources" | "javadoc" | "pom" | "none" {
+  const filename = lastPathSegment(path);
+  if (filename.endsWith(".pom")) return "pom";
+  if (filename.endsWith("-sources.jar")) return "sources";
+  if (filename.endsWith("-javadoc.jar")) return "javadoc";
+  return "none";
+}
+
+// The module proxy protocol's fixed three rows; Path is literally "info"/"mod"/"zip".
+export function goFileRole(path: string): string {
+  switch (path) {
+    case "info":
+      return "Version metadata (JSON)";
+    case "mod":
+      return "go.mod contents";
+    case "zip":
+      return "Module source archive";
+    default:
+      return path;
+  }
+}
+
+export function helmChartContentLabel(role: OCIManifestEntry["role"]): string {
+  switch (role) {
+    case "layer":
+      return "Chart archive";
+    case "config":
+      return "Chart config";
+    default:
+      return role;
+  }
+}
+
+// PyPI never sets a row's Version, so the version (and a wheel's tags) is reconstructed from the filename. The
+// name/version boundary uses a PEP 503-loose name pattern rather than normalizing the whole filename, which would
+// collapse the version's dots.
+export function parsePyPIFilename(
+  pkgName: string,
+  filename: string,
+): { version: string; type: "sdist" | "wheel" | "other"; tag: string } {
+  let type: "sdist" | "wheel" | "other" = "other";
+  let stem = filename;
+  if (filename.endsWith(".whl")) {
+    type = "wheel";
+    stem = filename.slice(0, -".whl".length);
+  } else if (filename.endsWith(".tar.gz")) {
+    type = "sdist";
+    stem = filename.slice(0, -".tar.gz".length);
+  } else if (filename.endsWith(".zip")) {
+    type = "sdist";
+    stem = filename.slice(0, -".zip".length);
+  } else {
+    return { version: "", type, tag: "" };
+  }
+
+  const escapedName = pkgName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const namePattern = escapedName.replace(/[-_.]+/g, "[-_.]+");
+  const match = stem.match(new RegExp(`^${namePattern}[-_.]+(.+)$`, "i"));
+  if (!match) return { version: "", type, tag: "" };
+
+  const parts = (match[1] ?? "").split("-");
+  const version = parts[0] ?? "";
+  const tag = type === "wheel" ? parts.slice(1).join("-") : "";
+  return { version, type, tag };
+}
+
+// Terraform's Path is the full upstream URL: the scheme is dead weight for a person scanning it. Display only.
+export function displayPath(path: string): string {
+  return path.replace(/^https?:\/\//, "");
+}
+
+// An npm tarball is "<name>-<version>.tgz" (a scoped name drops "@scope/"), so the semver is recoverable.
+export function npmVersionFromFilename(
+  pkgName: string,
+  filename: string,
+): string {
+  const stem = filename.endsWith(".tgz")
+    ? filename.slice(0, -".tgz".length)
+    : filename;
+  const shortName = pkgName.includes("/")
+    ? pkgName.slice(pkgName.lastIndexOf("/") + 1)
+    : pkgName;
+  const prefix = `${shortName}-`;
+  return stem.startsWith(prefix) ? stem.slice(prefix.length) : "";
+}
+
+// The one-line client command that pulls this version through kurra; undefined where no single command exists
+// (terraform is a provider block, maven and helm resolve through repository config).
+export function installCommand(
+  ecosystem: string,
+  name: string,
+  version: string,
+): string | undefined {
+  switch (ecosystem) {
+    case "npm":
+      return version ? `npm install ${name}@${version}` : `npm install ${name}`;
+    case "pypi":
+      return version ? `pip install ${name}==${version}` : `pip install ${name}`;
+    case "cargo":
+      return version ? `cargo add ${name}@${version}` : `cargo add ${name}`;
+    case "nuget":
+      return version
+        ? `dotnet add package ${name} --version ${version}`
+        : `dotnet add package ${name}`;
+    case "go":
+      return version ? `go get ${name}@${version}` : `go get ${name}`;
+    case "docker":
+      return version ? `docker pull ${name}:${version}` : `docker pull ${name}`;
+    default:
+      return undefined;
+  }
+}
+
+// An advisory url comes straight off a third-party feed: only http(s) may become a link (a "javascript:" URI
+// survives rel="noreferrer"). Security audit 2026-09-22, finding 11.
+export function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export function isRowSelected(
+  row: { version: string; path: string },
+  selected: { version: string; path: string } | undefined,
+): boolean {
+  return (
+    Boolean(selected) &&
+    selected!.version === row.version &&
+    selected!.path === row.path
+  );
+}
+
+// "v" prefix for display, unless the version already has one (Go modules do).
+export function displayVersion(version: string): string {
+  return version.startsWith("v") ? version : `v${version}`;
+}
+
+// A layer's "created by" text, keyed by layer position: the history's non-empty-layer entries line up 1:1, in
+// order, with the manifest's layer entries (empty_layer entries such as ENV/CMD/LABEL have no layer).
+export function layerHistoryByPosition(
+  history: { empty_layer: boolean; created_by: string }[],
+): Map<number, string> {
+  const out = new Map<number, string>();
+  history
+    .filter((h) => !h.empty_layer)
+    .forEach((h, i) => out.set(i, h.created_by));
+  return out;
+}
+
+// The image's real compressed size: config blob plus every layer blob. Zero for a multi-arch index, where no single
+// size exists.
+export function imageSize(entries: OCIManifestEntry[]): number {
+  return entries
+    .filter((e) => e.role === "config" || e.role === "layer")
+    .reduce((sum, e) => sum + e.size_bytes, 0);
+}
+
+export function isHelmChartManifest(entries: OCIManifestEntry[]): boolean {
+  return entries.some(
+    (e) => e.role === "config" && e.media_type === HELM_CONFIG_MEDIA_TYPE,
+  );
+}
