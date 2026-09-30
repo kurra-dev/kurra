@@ -32,7 +32,7 @@ export const SERIES_LOOKS: readonly SeriesLook[] = [
     label: "fill-fg-muted",
     dash: "6 4",
     cap: "butt",
-    bar: "fill-bg-inset stroke-border-strong",
+    bar: "fill-bg-inset stroke-border-strong-subtle",
   },
   {
     pattern: "dotted",

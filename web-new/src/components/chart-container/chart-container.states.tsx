@@ -30,7 +30,7 @@ const lineSeries = [
   { id: "req", label: "Requests", values: requests },
   { id: "hit", label: "Cache hits", values: cacheHits },
 ];
-const lineProps = {
+const plainProps = {
   variant: "area" as const,
   level: 4 as const,
   title: "Requests and cache hits, last 7 days",
@@ -39,8 +39,8 @@ const lineProps = {
   categories: days,
   series: lineSeries,
   formatTick: thousands,
-  defaultTableOpen: false,
 };
+const lineProps = { ...plainProps, defaultTableOpen: false };
 
 // Scaffolding: the specimen forces a focus ring on the second legend item; here it is real keyboard focus.
 function FocusLegend({ children }: { children: ReactNode }) {
@@ -252,7 +252,7 @@ const extraStates = defineStates([
     ...NO_VISUAL,
     render: () => (
       <div data-test-host style={{ width: 720 }}>
-        <ChartContainer {...lineProps} level={3} />
+        <ChartContainer {...plainProps} level={3} />
       </div>
     ),
   },
@@ -261,7 +261,7 @@ const extraStates = defineStates([
     label: "three series",
     ...NO_VISUAL,
     render: () => (
-      <ChartContainer {...lineProps} series={threeSeries} variant="line" />
+      <ChartContainer {...plainProps} series={threeSeries} variant="line" />
     ),
   },
   {
@@ -270,7 +270,7 @@ const extraStates = defineStates([
     ...NO_VISUAL,
     render: () => (
       <ChartContainer
-        {...lineProps}
+        {...plainProps}
         variant="bars"
         series={[
           lineSeries[0]!,
@@ -285,7 +285,7 @@ const extraStates = defineStates([
     ...NO_VISUAL,
     render: () => (
       <ChartContainer
-        {...lineProps}
+        {...plainProps}
         variant="bars"
         orientation="horizontal"
         title="Versions by ecosystem"
@@ -316,7 +316,7 @@ const extraStates = defineStates([
     label: "series hidden",
     ...NO_VISUAL,
     render: () => (
-      <ChartContainer {...lineProps} defaultHiddenSeries={["hit"]} />
+      <ChartContainer {...plainProps} defaultHiddenSeries={["hit"]} />
     ),
   },
   {
@@ -325,7 +325,7 @@ const extraStates = defineStates([
     ...NO_VISUAL,
     render: () => (
       <ChartContainer
-        {...lineProps}
+        {...plainProps}
         categories={days.map((d, i) =>
           i === days.length - 1 ? { ...d, partial: true } : d,
         )}
@@ -338,7 +338,7 @@ const extraStates = defineStates([
     ...NO_VISUAL,
     render: () => (
       <ChartContainer
-        {...lineProps}
+        {...plainProps}
         status="error"
         error={{ message: "Could not load usage.", onRetry: () => {} }}
       />
@@ -348,7 +348,7 @@ const extraStates = defineStates([
     id: "table-open",
     label: "table open",
     ...NO_VISUAL,
-    render: () => <ChartContainer {...lineProps} defaultTableOpen />,
+    render: () => <ChartContainer {...plainProps} defaultTableOpen />,
   },
   {
     id: "stat-tiles",
