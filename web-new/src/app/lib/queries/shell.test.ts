@@ -1,33 +1,109 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { countPages } from "./shell";
+import { firstPageCount, shellCountQueries } from "./shell";
 
-const page = (n: number, next?: string) => ({
+const page = (n: number, more = false) => ({
   data: Array.from({ length: n }, (_, i) => ({ id: String(i) })),
-  meta: next ? { has_more: true, next_cursor: next } : { has_more: false },
+  meta: more ? { has_more: true, next_cursor: "c" } : { has_more: false },
 });
 
-describe("countPages", () => {
-  it("is the row count when the list fits on one page", async () => {
-    expect(await countPages(async () => page(3))).toBe(3);
-    expect(await countPages(async () => page(0))).toBe(0);
+describe("firstPageCount", () => {
+  it("is the row count when the first page is the whole list", async () => {
+    expect(await firstPageCount(async () => page(3))).toBe(3);
+    expect(await firstPageCount(async () => page(0))).toBe(0);
   });
 
-  it("follows next_cursor and sums every page (the multi-page case)", async () => {
-    const fetchPage = vi
-      .fn()
-      .mockResolvedValueOnce(page(200, "c1"))
-      .mockResolvedValueOnce(page(200, "c2"))
-      .mockResolvedValueOnce(page(7));
-    expect(await countPages(fetchPage)).toBe(407);
-    expect(fetchPage.mock.calls.map((c) => c[0])).toEqual([
-      undefined,
-      "c1",
-      "c2",
-    ]);
+  it("is unknown (null) when there is more, and never follows the cursor", async () => {
+    let calls = 0;
+    const n = await firstPageCount(async () => {
+      calls++;
+      return page(200, true);
+    });
+    expect(n).toBeNull();
+    expect(calls).toBe(1);
+  });
+});
+
+const scope = { tenantId: "t1", orgId: "o1" };
+const all = {
+  permissions: [
+    "upstreams:read",
+    "credentials:read",
+    "users:read",
+    "tokens:read",
+    "governance:read",
+    "org_tenants:read",
+  ],
+  entitlements: { artifact_governance: true } as never,
+};
+const enabledOf = (q: ReturnType<typeof shellCountQueries>): string[] =>
+  Object.entries(q)
+    .filter(([, o]) => o.enabled)
+    .map(([k]) => k);
+
+describe("shellCountQueries", () => {
+  it("shares web/'s query keys for lists the pages already load", () => {
+    const q = shellCountQueries(scope, all, {
+      sections: ["registry", "compliance", "organization"],
+      attention: true,
+    });
+    expect(q.upstreams.queryKey).toEqual(["upstreams", "t1"]);
+    expect(q.aptUpstreams.queryKey).toEqual(["apt-upstreams", "t1"]);
+    expect(q.credentials.queryKey).toEqual(["credentials", "t1"]);
+    expect(q.governance.queryKey).toEqual(["governance-overrides", "t1"]);
+    expect(q.tenants.queryKey).toEqual(["org-tenants", "o1"]);
   });
 
-  it("is unknown (null) for an implausibly long list, never a wrong number", async () => {
-    expect(await countPages(async () => page(200, "more"))).toBeNull();
+  it("caches for five minutes and never refetches on focus", () => {
+    const q = shellCountQueries(scope, all, {
+      sections: ["registry", "access", "organization"],
+      attention: true,
+    });
+    for (const o of Object.values(q)) {
+      expect(o.staleTime).toBe(5 * 60 * 1000);
+      expect(o.refetchOnWindowFocus).toBe(false);
+    }
+  });
+
+  it("fetches only counts of visible sections", () => {
+    expect(
+      enabledOf(
+        shellCountQueries(scope, all, {
+          sections: ["access"],
+          attention: true,
+        }),
+      ),
+    ).toEqual(["members", "tokens", "governance"]);
+    expect(
+      enabledOf(
+        shellCountQueries(scope, all, {
+          sections: ["registry"],
+          attention: false,
+        }),
+      ),
+    ).toEqual(["upstreams", "aptUpstreams", "credentials"]);
+  });
+
+  it("fetches nothing while the menu is not showing (closed drawer)", () => {
+    expect(
+      enabledOf(
+        shellCountQueries(scope, all, { sections: [], attention: false }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("skips sources the caller may not read and governance without the entitlement", () => {
+    expect(
+      enabledOf(
+        shellCountQueries(
+          scope,
+          { permissions: ["governance:read"] },
+          {
+            sections: ["registry", "access", "organization"],
+            attention: true,
+          },
+        ),
+      ),
+    ).toEqual([]);
   });
 });

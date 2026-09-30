@@ -1,10 +1,20 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useLocation } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { KeyboardShortcutSheet } from "@/components/keyboard-shortcut-sheet";
 import {
+  readStoredMenuState,
+  SECTION_ORDER,
   Shell,
+  type ShellSectionId,
   type ShellAccountData,
   type ShellRenderLink,
   type ShellScopeChange,
@@ -61,6 +71,61 @@ function Logo() {
   );
 }
 
+const PERSIST_KEY = "app";
+const FULL_MENU = "(min-width: 1280px)";
+const DRAWER = "(max-width: 767.98px)";
+
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() =>
+    typeof window.matchMedia === "function"
+      ? window.matchMedia(query).matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const list = window.matchMedia(query);
+    const on = () => setMatches(list.matches);
+    on();
+    list.addEventListener("change", on);
+    return () => list.removeEventListener("change", on);
+  }, [query]);
+  return matches;
+}
+
+/**
+ * Tracks what the menu shows so only visible counts are requested: a count is on screen only in the full
+ * menu (not collapsed to the rail) or an open drawer, and only under an expanded section.
+ */
+function useMenuVisibility() {
+  const [expanded, setExpanded] = useState<readonly ShellSectionId[]>(
+    () => readStoredMenuState(PERSIST_KEY).expanded ?? SECTION_ORDER,
+  );
+  const [collapsed, setCollapsed] = useState<boolean>(
+    () => readStoredMenuState(PERSIST_KEY).collapsed ?? false,
+  );
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const full = useMediaQuery(FULL_MENU);
+  const drawer = useMediaQuery(DRAWER);
+  const countsShown = drawer ? drawerOpen : full && !collapsed;
+  const visibility = useMemo(
+    () => ({
+      sections: countsShown ? expanded : [],
+      // The rail dot and a collapsed heading show it; only a closed drawer hides everything.
+      attention: drawer ? drawerOpen : true,
+    }),
+    [countsShown, expanded, drawer, drawerOpen],
+  );
+  return {
+    visibility,
+    expanded,
+    setExpanded,
+    collapsed,
+    setCollapsed,
+    drawerOpen,
+    setDrawerOpen,
+  };
+}
+
 /** The application frame for every authenticated screen: the design-system shell wired to the real API. */
 export function AppLayout({ children }: { children: ReactNode }) {
   const { me } = useAuth();
@@ -79,9 +144,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
     () => ({ permissions: me.permissions, entitlements: entitlements.data }),
     [me.permissions, entitlements.data],
   );
+  const menu = useMenuVisibility();
   const counts = useShellCounts(
     { tenantId: me.tenant.id, orgId: me.organization.id },
     access,
+    menu.visibility,
   );
   const sections = useMemo(
     () => buildSections(access, counts),
@@ -219,7 +286,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
         scope={scope}
         account={account}
         current={current}
-        persistKey="app"
+        persistKey={PERSIST_KEY}
+        open={menu.drawerOpen}
+        onOpenChange={menu.setDrawerOpen}
+        expanded={menu.expanded}
+        onExpandedChange={menu.setExpanded}
+        collapsed={menu.collapsed}
+        onCollapsedChange={menu.setCollapsed}
         renderLink={renderLink}
         onNavigate={navigate}
         onOpenCommandPalette={() => setPaletteOpen(true)}
