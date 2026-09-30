@@ -12,7 +12,6 @@ import { RelativeTime } from "./relative-time";
 export interface ResultsListProps {
   results: readonly PackageSummary[];
   status: "loading" | "error" | "ready";
-  errorMessage?: string;
   onRetry?: () => void;
   selectedId?: string;
   onSelect: (pkg: PackageSummary) => void;
@@ -29,7 +28,6 @@ export interface ResultsListProps {
 export function ResultsList({
   results,
   status,
-  errorMessage,
   onRetry,
   selectedId,
   onSelect,
@@ -42,7 +40,7 @@ export function ResultsList({
     status === "error"
       ? ({
           status: "error",
-          error: { message: t.errorMessage(errorMessage ?? ""), onRetry },
+          error: { message: t.errorMessage, onRetry },
         } as const)
       : ({ status } as const);
 
@@ -69,6 +67,7 @@ export function ResultsList({
     <List
       aria-label={t.resultsLabel}
       {...status_}
+      density="compact"
       selectionMode="single"
       selected={selectedId ? [selectedId] : []}
       footer={footer}
