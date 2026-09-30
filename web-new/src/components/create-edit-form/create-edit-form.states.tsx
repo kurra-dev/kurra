@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
@@ -15,16 +15,19 @@ import {
   CreateEditDialog,
   CreateEditPage,
   type CreateEditResult,
+  type NavigationBlocker,
 } from "./create-edit-form";
 import {
+  BlurOnMount,
   GuardOnDirty,
   SubmitOnMount,
+  NotesField,
   TenantPanels,
   TokenFields,
   TypeOnMount,
   UpstreamFields,
   validateUpstream,
-} from "./create-edit-form.fixtures";
+} from "./create-edit-form.demo";
 import type { FormErrors } from "./create-edit-form.logic";
 
 // Specimen cells (`.x-composite-dlg`, `.x-cef-page`) are hand drawn: 16px gutters, a bare summary, a stand-in
@@ -51,6 +54,7 @@ function StaticDialog({
   children,
   mode,
   validate,
+  onSubmit = ok,
 }: {
   title: string;
   label: string;
@@ -59,6 +63,7 @@ function StaticDialog({
   children: ReactNode;
   mode?: { kind: "create" } | { kind: "edit" };
   validate?: (values: FormData) => FormErrors;
+  onSubmit?: () => CreateEditResult | Promise<CreateEditResult>;
 }) {
   return (
     <DialogSurface aria-label={label} className={flow}>
@@ -72,7 +77,7 @@ function StaticDialog({
         scope="Tenant platform-team"
         submitLabel={submitLabel}
         validate={validate}
-        onSubmit={ok}
+        onSubmit={onSubmit}
         onCancel={noop}
         onResult={noop}
       >
@@ -92,7 +97,156 @@ const addUpstream = (
   />
 );
 
-export const states = defineStates([
+const never = () => new Promise<CreateEditResult>(() => undefined);
+const conflict = (): CreateEditResult => ({
+  ok: false,
+  error: {
+    message:
+      "An upstream named npmjs already exists in platform-team. Choose another name.",
+    fields: { name: "Name is taken. Try npmjs-2." },
+  },
+});
+
+// Static drawings for the browser cases (G-83 boxes, P3 baselines): the same recipe, driven into one state.
+function StaticState({
+  submit,
+  onSubmit,
+  invalid,
+  children,
+}: {
+  submit?: boolean;
+  onSubmit?: () => CreateEditResult | Promise<CreateEditResult>;
+  invalid?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <StaticDialog
+      title="Add upstream"
+      label="Add upstream"
+      fieldCount={4}
+      submitLabel="Add upstream"
+      validate={invalid || submit ? validateUpstream : undefined}
+      onSubmit={onSubmit}
+    >
+      {submit ? (
+        <UpstreamFields
+          values={{ name: "npm public", url: "registry.npmjs.org" }}
+        />
+      ) : (
+        addUpstream
+      )}
+      {children}
+      {submit ? <SubmitOnMount /> : null}
+    </StaticDialog>
+  );
+}
+
+// Live: the real dialog through the overlay stack, opened from its trigger (P11 to P13).
+function LiveAddUpstream({ five }: { five?: boolean }) {
+  const [calls, setCalls] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  return (
+    <div className="grid gap-2">
+      <output data-status>{`open ${open} dirty ${dirty} submits ${calls}`}</output>
+      <CreateEditDialog
+        open={open}
+        onOpenChange={setOpen}
+        onDirtyChange={setDirty}
+        fieldCount={five ? 5 : 4}
+        title="Add upstream"
+        scope="Tenant platform-team"
+        submitLabel="Add upstream"
+        trigger={<Button variant="primary">Add upstream</Button>}
+        validate={validateUpstream}
+        onSubmit={(values) => {
+          setCalls((n) => n + 1);
+          // First save hits a name conflict (409), the second succeeds.
+          return calls === 0
+            ? conflict()
+            : {
+                ok: true,
+                message: `Added upstream ${String(values.get("name"))}`,
+              };
+        }}
+      >
+        <UpstreamFields />
+        {five ? <NotesField /> : null}
+      </CreateEditDialog>
+    </div>
+  );
+}
+
+function LiveDirtyToken() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="grid gap-2">
+      <output data-status>{`open ${open}`}</output>
+      <CreateEditDialog
+        open={open}
+        onOpenChange={setOpen}
+        fieldCount={3}
+        title="Create token"
+        scope="Tenant platform-team"
+        submitLabel="Create token"
+        trigger={<Button variant="primary">Create token</Button>}
+        onSubmit={() => ({ ok: true, message: "Created token ci-platform" })}
+      >
+        <TokenFields />
+      </CreateEditDialog>
+    </div>
+  );
+}
+
+// A router adapter stand-in: "Go back" asks the blocker; proceeding records the leave.
+function LiveTenantPage() {
+  const [left, setLeft] = useState("no");
+  const [cancelled, setCancelled] = useState(0);
+  const blocked = useRef<((proceed: () => void, stay: () => void) => void) | null>(null);
+  const should = useRef<() => boolean>(() => false);
+  const heading = useRef<HTMLHeadingElement | null>(null);
+  const blocker: NavigationBlocker = {
+    subscribe: (shouldBlock, onBlocked) => {
+      should.current = shouldBlock;
+      blocked.current = onBlocked;
+      return () => {
+        blocked.current = null;
+      };
+    },
+  };
+  const back = () => {
+    if (should.current() && blocked.current)
+      blocked.current(() => setLeft("yes"), () => setLeft("stayed"));
+    else setLeft("yes");
+  };
+  return (
+    <StickyScope className="w-full">
+      <div className="grid gap-4">
+        <h1 ref={heading} tabIndex={-1} className="m-0 text-page">
+          Tenant platform-team
+        </h1>
+        <output data-status>{`left ${left} cancelled ${cancelled}`}</output>
+        <Button onClick={back}>Go back</Button>
+        <CreateEditPage
+          aria-label="Tenant settings"
+          fieldCount={7}
+          scope="Tenant platform-team"
+          submitLabel="Save changes"
+          mode={{ kind: "edit" }}
+          navigationBlocker={blocker}
+          onSubmit={() => ({ ok: true, message: "Saved tenant platform-team" })}
+          onCancel={() => setCancelled((n) => n + 1)}
+          onSuccess={() => undefined}
+          focusAfterSuccess={() => heading.current}
+        >
+          <TenantPanels />
+        </CreateEditPage>
+      </div>
+    </StickyScope>
+  );
+}
+
+const visualStates = defineStates([
   {
     id: "dialog-add-upstream",
     label: "dialog form: Add upstream (4 fields)",
@@ -192,6 +346,87 @@ export const states = defineStates([
     ),
   },
 ]);
-void Button;
-void useState;
-void CreateEditDialog;
+
+// The specimen has four cells; these have none, so they are `visual: false` (browser cases in
+// e2e/components/create-edit-form.spec.ts).
+const extraStates = defineStates([
+  {
+    id: "static-pristine",
+    label: "static: pristine",
+    visual: false,
+    render: () => <StaticState />,
+  },
+  {
+    id: "static-dirty",
+    label: "static: dirty",
+    visual: false,
+    render: () => (
+      <StaticState>
+        <TypeOnMount name="name" value="npmjs" />
+      </StaticState>
+    ),
+  },
+  {
+    id: "static-field-error",
+    label: "static: field error",
+    visual: false,
+    render: () => (
+      <StaticState invalid>
+        <TypeOnMount name="name" value="npm public" />
+        <BlurOnMount name="name" />
+      </StaticState>
+    ),
+  },
+  {
+    id: "static-summary",
+    label: "static: summary",
+    visual: false,
+    render: () => <StaticState submit />,
+  },
+  {
+    id: "static-submitting",
+    label: "static: submitting",
+    visual: false,
+    render: () => (
+      <StaticState onSubmit={never}>
+        <TypeOnMount name="name" value="npmjs" />
+      </StaticState>
+    ),
+  },
+  {
+    id: "static-server-error",
+    label: "static: server error",
+    visual: false,
+    render: () => (
+      <StaticState onSubmit={conflict}>
+        <TypeOnMount name="name" value="npmjs" />
+      </StaticState>
+    ),
+  },
+  {
+    id: "live-add-upstream",
+    label: "live: Add upstream from its trigger",
+    visual: false,
+    render: () => <LiveAddUpstream />,
+  },
+  {
+    id: "live-five-fields",
+    label: "live: Add upstream with 5 fields",
+    visual: false,
+    render: () => <LiveAddUpstream five />,
+  },
+  {
+    id: "live-dirty-token",
+    label: "live: Create token, dirty guard",
+    visual: false,
+    render: () => <LiveDirtyToken />,
+  },
+  {
+    id: "live-tenant-page",
+    label: "live: Tenant settings page with a router adapter",
+    visual: false,
+    render: () => <LiveTenantPage />,
+  },
+]);
+
+export const states = defineStates([...visualStates, ...extraStates]);

@@ -274,3 +274,25 @@ export function GuardOnDirty() {
   }, [dirty, requestCancel]);
   return null;
 }
+
+/** Focuses a named control and then leaves it, so its blur validation has run (a touched field with an error). */
+export function BlurOnMount({ name }: { name: string }) {
+  const marker = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    const form = marker.current?.closest("form");
+    const input = form?.elements.namedItem(name);
+    if (!(input instanceof HTMLInputElement)) return;
+    input.focus();
+    input.blur();
+  }, [name]);
+  return <span ref={marker} hidden />;
+}
+
+export function NotesField() {
+  return (
+    <CreateEditField name="notes" optional>
+      <FieldLabel>Notes</FieldLabel>
+      <TextInput name="notes" />
+    </CreateEditField>
+  );
+}
