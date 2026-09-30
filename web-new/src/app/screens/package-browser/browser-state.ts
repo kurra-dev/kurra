@@ -41,7 +41,7 @@ export function buildFilter(
   const parsed = parsePackageQuery(query);
   return {
     ...parsed,
-    ecosystem: pills.size > 0 ? [...pills].join(",") : parsed.ecosystem,
+    ecosystem: pills.size > 0 ? [...pills].sort().join(",") : parsed.ecosystem,
   };
 }
 

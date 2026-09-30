@@ -52,7 +52,7 @@ export function UnselectedPane({
     return (
       <div
         data-slot="package-browser-prompt"
-        className="flex flex-col items-center gap-4"
+        className="mx-auto flex w-full max-w-form flex-col items-center gap-4"
       >
         <p className="text-center text-body text-fg-muted">
           {packageBrowserMessages.prompt} {packageBrowserMessages.tenantHint}
@@ -87,7 +87,7 @@ export function UnselectedPane({
   return (
     <div
       data-slot="package-browser-cold-start"
-      className="mx-auto flex w-full max-w-content flex-col gap-4"
+      className="mx-auto flex w-full max-w-[var(--x-first-run-panel-w,760px)] flex-col gap-4"
     >
       {noBucket && (
         <InlineAlert

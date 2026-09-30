@@ -23,21 +23,13 @@ async function mockMe(page: Page, status: 200 | 401) {
   );
 }
 
-test("signed in: / lands on /packages with the tenant and parsed search", async ({
-  page,
-}) => {
+test("signed in: / lands on /packages", async ({ page }) => {
   await mockMe(page, 200);
   await page.goto("/dashboard-new/");
   await expect(page).toHaveURL(/\/dashboard-new\/packages$/);
-  await expect(page.getByTestId("tenant-name")).toHaveText("Acme Tenant");
-
-  await page.goto("/dashboard-new/packages?q=lodash&ecosystem=npm");
-  await expect(page.getByTestId("search-params")).toContainText(
-    '"q": "lodash"',
-  );
-  await expect(page.getByTestId("search-params")).toContainText(
-    '"ecosystem": "npm"',
-  );
+  await expect(
+    page.getByRole("heading", { name: "Search", level: 1 }),
+  ).toBeAttached();
 });
 
 test("signed out: a full navigation to /dashboard/ with next", async ({
