@@ -39,7 +39,9 @@ export function sourcePackageUrl(
       return `https://central.sonatype.com/artifact/${encodeURIComponent(group)}/${encodeURIComponent(artifact)}`;
     }
     case "cargo":
-      return `https://crates.io/crates/${encodeURIComponent(name)}`;
+      return version
+        ? `https://crates.io/crates/${encodeURIComponent(name)}/${encodeURIComponent(version)}`
+        : `https://crates.io/crates/${encodeURIComponent(name)}`;
     case "nuget":
       return `https://www.nuget.org/packages/${encodeURIComponent(name)}`;
     case "go":
