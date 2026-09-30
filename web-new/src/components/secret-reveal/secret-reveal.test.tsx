@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { createRef, useState } from "react";
 import {
   act,
@@ -437,7 +438,9 @@ describe("secret-reveal", () => {
   it("V12 OSR-05 [visual][unit]: seven snippets give six tabs plus More; arrows, Home and End move; More swaps a tab in", async () => {
     expect(MAX_VISIBLE_SNIPPET_TABS).toBe(6);
     const { user } = renderWithProviders(step({ snippets: seven }));
-    const tabs = screen.getAllByRole("tab");
+    const tabs = screen
+      .getAllByRole("tab")
+      .filter((t) => t.textContent !== "More");
     expect(tabs.map((t) => t.textContent)).toEqual([
       "npm",
       "PyPI",
@@ -446,7 +449,7 @@ describe("secret-reveal", () => {
       "OCI (Docker)",
       "Terraform",
     ]);
-    expect(screen.getByRole("button", { name: /More/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /More/ })).toBeInTheDocument();
     act(() => tabs[0]!.focus());
     await user.keyboard("{ArrowRight}");
     expect(tabs[1]).toHaveFocus();
@@ -455,7 +458,7 @@ describe("secret-reveal", () => {
     expect(tabs[5]).toHaveFocus();
     await user.keyboard("{Home}");
     expect(tabs[0]).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: /More/ }));
+    await user.click(screen.getByRole("tab", { name: /More/ }));
     await user.click(await screen.findByRole("menuitem", { name: "NuGet" }));
     const after = screen.getAllByRole("tab").map((t) => t.textContent);
     expect(after).toContain("NuGet");
@@ -468,7 +471,7 @@ describe("secret-reveal", () => {
 
   it("V12 OSR-05 [unit]: six snippets have no More; the Tab order runs Copy, Reveal, tabs, snippet Copy, checkbox, Done", async () => {
     const { user } = renderWithProviders(step());
-    expect(screen.queryByRole("button", { name: /More/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /More/ })).toBeNull();
     const order: HTMLElement[] = [];
     act(() => (document.body.querySelector("button") as HTMLElement).focus());
     for (let i = 0; i < 24; i++) {
@@ -737,6 +740,24 @@ describe("secret-reveal", () => {
     await user.click(copy());
     await user.click(checkbox());
     await user.click(done());
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("P10 OSR-02 [lint]: the component source never sends the secret to a toast, console, title, history, storage or analytics sink", () => {
+    const dir = `${process.cwd()}/src/components/secret-reveal/`;
+    const sources = readdirSync(dir)
+      .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.(test|states)\./.test(f))
+      .map((f) => readFileSync(dir + f, "utf8"));
+    for (const src of sources) {
+      expect(src).not.toMatch(/toast\(|toast\./);
+      expect(src).not.toMatch(
+        /document\.title|history\.|localStorage|sessionStorage|sendBeacon|analytics/,
+      );
+      const consoles = src.match(/console\.\w+/g) ?? [];
+      // The one intended line: the omitted-snippet error, which carries no value.
+      expect(consoles.every((c) => c === "console.error")).toBe(true);
+      expect(consoles.length).toBeLessThanOrEqual(1);
+    }
     expect(errors).not.toHaveBeenCalled();
   });
 });

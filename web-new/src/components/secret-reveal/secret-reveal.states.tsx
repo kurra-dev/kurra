@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
 import { DialogSurface } from "@/components/dialog";
+import { toast } from "@/components/toast";
 import { defineStates } from "@/gallery/types";
 
 import { SecretRevealDialog, SecretRevealStep } from "./index";
@@ -121,7 +122,10 @@ function Live({ kind }: { kind: "token" | "signing-key" }) {
             tenant={tenant}
             meta={meta}
             snippets={seven}
-            onDone={() => setDone((n) => n + 1)}
+            onDone={() => {
+              setDone((n) => n + 1);
+              toast.success("Created token ci-platform");
+            }}
             onCleared={() => setSecret(null)}
           />
         ) : (
@@ -134,7 +138,10 @@ function Live({ kind }: { kind: "token" | "signing-key" }) {
             tenant={tenant}
             meta={meta}
             onDownload={noop}
-            onDone={() => setDone((n) => n + 1)}
+            onDone={() => {
+              setDone((n) => n + 1);
+              toast.success("Created token ci-platform");
+            }}
             onCleared={() => setSecret(null)}
           />
         )
