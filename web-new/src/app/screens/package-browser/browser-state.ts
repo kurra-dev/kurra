@@ -1,6 +1,3 @@
-import { parsePackageQuery } from "../../lib/search-query";
-import type { PackageSearchParams } from "../../lib/types-packages";
-
 export interface PackageBrowserSelection {
   ecosystem?: string;
   name?: string;
@@ -15,34 +12,18 @@ export function hasSelection(selected?: PackageBrowserSelection): boolean {
   return Boolean(selected?.ecosystem && selected?.name);
 }
 
-// Typing a query and clicking an ecosystem pill are both "a search"; a deep link to a package is not,
-// but still opens the split view.
-export function hasSearched(
-  query: string,
-  pills: ReadonlySet<string>,
-): boolean {
-  return Boolean(query.trim()) || pills.size > 0;
+// Typing a query and clicking an ecosystem pill are both "a search" (a pill writes `ecosystem:` into the
+// text); a deep link to a package is not, but still opens the split view.
+export function hasSearched(query: string): boolean {
+  return Boolean(query.trim());
 }
 
 export function browserMode(
   query: string,
-  pills: ReadonlySet<string>,
   selected?: PackageBrowserSelection,
 ): BrowserMode {
   if (hasSelection(selected)) return "selected";
-  return hasSearched(query, pills) ? "results" : "unselected";
-}
-
-/** Active pills win over a typed `ecosystem:` qualifier; every other qualifier is kept. */
-export function buildFilter(
-  query: string,
-  pills: ReadonlySet<string>,
-): PackageSearchParams {
-  const parsed = parsePackageQuery(query);
-  return {
-    ...parsed,
-    ecosystem: pills.size > 0 ? [...pills].sort().join(",") : parsed.ecosystem,
-  };
+  return hasSearched(query) ? "results" : "unselected";
 }
 
 export const rowId = (p: { ecosystem: string; name: string }) =>

@@ -5,7 +5,9 @@ import {
   applyQualifierValue,
   parsePackageQuery,
   segmentQueryForDisplay,
+  selectedEcosystems,
   suggestQualifiers,
+  toggleEcosystemQualifier,
 } from "./search-query";
 
 describe("parsePackageQuery", () => {
@@ -365,5 +367,70 @@ describe("applyQualifierValue", () => {
     expect(applyQualifierValue("name:react ecosystem:np", "npm")).toBe(
       "name:react ecosystem:npm ",
     );
+  });
+});
+
+describe("selectedEcosystems", () => {
+  it("reads positive ecosystem and type qualifiers, comma lists included", () => {
+    expect(selectedEcosystems("left pad ecosystem:npm type:PyPI")).toEqual([
+      "npm",
+      "pypi",
+    ]);
+    expect(selectedEcosystems("ecosystem:npm,go")).toEqual(["npm", "go"]);
+  });
+  it("ignores exclusions and other qualifiers", () => {
+    expect(selectedEcosystems("-ecosystem:docker name:npm")).toEqual([]);
+  });
+});
+
+describe("toggleEcosystemQualifier", () => {
+  it("adds a qualifier to empty text", () => {
+    expect(toggleEcosystemQualifier("", "npm")).toBe("ecosystem:npm");
+    expect(toggleEcosystemQualifier("   ", "npm")).toBe("ecosystem:npm");
+  });
+  it("appends after free text and other qualifiers, preserving them exactly", () => {
+    expect(toggleEcosystemQualifier("left  pad size:<6mb", "go")).toBe(
+      "left  pad size:<6mb ecosystem:go",
+    );
+    expect(toggleEcosystemQualifier('path:"a b" ', "go")).toBe(
+      'path:"a b" ecosystem:go',
+    );
+  });
+  it("ORs a second ecosystem by appending, as the parser does for repeats", () => {
+    const q = toggleEcosystemQualifier("ecosystem:npm", "pypi");
+    expect(q).toBe("ecosystem:npm ecosystem:pypi");
+    expect(parsePackageQuery(q).ecosystem).toBe("npm,pypi");
+  });
+  it("removes an active ecosystem and keeps everything else", () => {
+    expect(toggleEcosystemQualifier("ecosystem:npm", "npm")).toBe("");
+    expect(
+      toggleEcosystemQualifier("react ecosystem:npm size:>1kb", "npm"),
+    ).toBe("react size:>1kb");
+    expect(toggleEcosystemQualifier("react ecosystem:npm", "npm")).toBe(
+      "react",
+    );
+    expect(
+      toggleEcosystemQualifier("ecosystem:npm ecosystem:pypi", "npm"),
+    ).toBe("ecosystem:pypi");
+  });
+  it("removes the type: alias and trims comma lists", () => {
+    expect(toggleEcosystemQualifier("type:npm x", "npm")).toBe("x");
+    expect(toggleEcosystemQualifier("ecosystem:npm,go,pypi", "go")).toBe(
+      "ecosystem:npm,pypi",
+    );
+  });
+  it("does not treat -ecosystem: as selected, and leaves it alone", () => {
+    expect(toggleEcosystemQualifier("-ecosystem:npm", "npm")).toBe(
+      "-ecosystem:npm ecosystem:npm",
+    );
+    expect(
+      toggleEcosystemQualifier("-ecosystem:docker ecosystem:npm", "npm"),
+    ).toBe("-ecosystem:docker");
+  });
+  it("toggling twice restores the original", () => {
+    const q = "react size:>1kb";
+    expect(
+      toggleEcosystemQualifier(toggleEcosystemQualifier(q, "npm"), "npm"),
+    ).toBe(q);
   });
 });
