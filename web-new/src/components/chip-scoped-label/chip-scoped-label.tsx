@@ -16,6 +16,7 @@ import { Icon } from "@/components/icon";
 import { Skeleton } from "@/components/skeleton";
 
 import { chipMessages, type ChipMessages } from "./chip-scoped-label.messages";
+import { ChipOverflowPopover } from "./chip-scoped-label.overflow";
 import {
   HIDE_BY_INDEX,
   HIDE_FROM_4,
@@ -171,9 +172,8 @@ export function Chip(props: ChipProps) {
 }
 
 /**
- * Integration slot for the popover component (not merged yet). Receives the "+N" trigger and
- * the full chip list and returns the trigger wired to a popover (`aria-expanded`, `aria-controls`,
- * `data-state`) with a `display: contents` wrapper so hidden tiers add no gap. Without it the trigger renders as a plain button.
+ * Replaces the default overflow (the real `popover`). Receives the "+N" trigger and the full chip list and
+ * returns the trigger wired to whatever lists them, with a `display: contents` wrapper so hidden tiers add no gap.
  */
 export type ChipOverflowSlot = (args: {
   trigger: ReactElement<ComponentProps<"button">>;
@@ -237,9 +237,15 @@ export function ChipGroup({
         );
         return (
           <Fragment key={limit}>
-            {renderOverflow
-              ? renderOverflow({ trigger, content: chips, count })
-              : trigger}
+            {renderOverflow ? (
+              renderOverflow({ trigger, content: chips, count })
+            ) : (
+              <ChipOverflowPopover
+                trigger={trigger}
+                content={chips}
+                label={m.overflowPopoverLabel}
+              />
+            )}
           </Fragment>
         );
       })}

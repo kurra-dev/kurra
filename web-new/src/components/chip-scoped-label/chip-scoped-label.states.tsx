@@ -4,7 +4,6 @@ import { Skeleton } from "@/components/skeleton";
 import { defineStates } from "@/gallery/types";
 
 import { Chip, ChipGroup } from "./index";
-import { standInOverflow } from "./chip-scoped-label.standin";
 
 // The specimen's Override host is a ghost button owned by `button`, and its dialog frame is owned
 // by `dialog`. Re-drawn with utilities as scaffolding.
@@ -105,7 +104,7 @@ export const states = defineStates([
     label: "overflow: 3 visible plus +N button",
     density: "compact",
     render: () => (
-      <ChipGroup overflowLabel={moreScopes} renderOverflow={standInOverflow}>
+      <ChipGroup overflowLabel={moreScopes}>
         {scopes.map((s) => (
           <Chip key={s} mono>
             {s}
@@ -171,7 +170,7 @@ export const states = defineStates([
     visual: false,
     render: () => (
       <div className="@container/vp w-full">
-        <ChipGroup overflowLabel={moreScopes} renderOverflow={standInOverflow}>
+        <ChipGroup overflowLabel={moreScopes}>
           {scopes.map((s) => (
             <Chip key={s} mono>
               {s}
@@ -188,10 +187,7 @@ export const states = defineStates([
     render: () => (
       <div className="@container/vp w-full">
         <div className="@container/x-table w-full">
-          <ChipGroup
-            overflowLabel={moreScopes}
-            renderOverflow={standInOverflow}
-          >
+          <ChipGroup overflowLabel={moreScopes}>
             {scopes.map((s) => (
               <Chip key={s} mono>
                 {s}

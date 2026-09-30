@@ -7,7 +7,6 @@ import { resetWarnOnce } from "@/hooks/dev";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { Chip, ChipGroup, chipMessages, chipVariants } from "./index";
-import { standInOverflow } from "./chip-scoped-label.standin";
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -269,9 +268,7 @@ describe("ChipGroup", () => {
   });
 
   it("V7 CHP-02 the popover lists all chips and closes on Escape with focus restored", async () => {
-    const { container, user } = renderWithProviders(
-      group(5, { renderOverflow: standInOverflow }),
-    );
+    const { container, user } = renderWithProviders(group(5));
     const trigger = container.querySelector(
       '[data-limit="4"]',
     ) as HTMLButtonElement;
@@ -298,7 +295,7 @@ describe("ChipGroup", () => {
   });
 
   it("V7 the group is a labelled group only when it has a name; overflowLabel is overridable", () => {
-    const { container } = renderWithProviders(
+    const { container, unmount } = renderWithProviders(
       group(5, {
         "aria-label": "Scopes",
         overflowLabel: (n: number) => `Zeige ${n}`,
@@ -311,14 +308,17 @@ describe("ChipGroup", () => {
       "aria-label",
       "Zeige 1",
     );
+    unmount(); // one LiveRegionProvider at a time (LVR-01)
     expect(
-      render(group(2)).container.firstElementChild?.hasAttribute("role"),
+      renderWithProviders(group(2)).container.firstElementChild?.hasAttribute(
+        "role",
+      ),
     ).toBe(false);
   });
 
   it("V3 axe clean with overflow", async () => {
     const { container } = renderWithProviders(
-      group(5, { "aria-label": "Scopes", renderOverflow: standInOverflow }),
+      group(5, { "aria-label": "Scopes" }),
     );
     expect(await axe(container)).toHaveNoViolations();
   });
