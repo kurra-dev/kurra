@@ -69,6 +69,19 @@ describe("Tag", () => {
     expect(l.className.split(" ").pop()).toBe("mine");
   });
 
+  it("V2 [unit]: lead draws the start of the label in its own span and leaves the name and text whole", () => {
+    renderWithProviders(one({ label: "ecosystem:npm", lead: "ecosystem:" }));
+    expect(tagEl().querySelector('[data-slot="tag-lead"]')).toHaveTextContent(
+      "ecosystem:",
+    );
+    expect(tagEl().querySelector('[data-slot="tag-label"]')).toHaveTextContent(
+      "ecosystem:npm",
+    );
+    expect(
+      screen.getByRole("button", { name: "Remove ecosystem:npm" }),
+    ).toBeInTheDocument();
+  });
+
   it("V2 CC-20: data-variant mirrors the variant, default input", () => {
     const { rerender } = renderWithProviders(one());
     expect(tagEl()).toHaveAttribute("data-variant", "input");

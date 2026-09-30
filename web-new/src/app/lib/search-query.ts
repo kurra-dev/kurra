@@ -445,6 +445,80 @@ export function parsePackageQuery(query: string): PackageSearchParams {
   return draft;
 }
 
+// ---- Recognized qualifiers ---------------------------------------------
+//
+// The search box's own view of the grammar above (a `QueryQualifier[]` for the query-input component): which
+// keys are filters, which allow "-key:", and which values are worth marking wrong. It mirrors parsePackageQuery
+// exactly, so a chip never appears over something the request does not treat as a filter.
+
+interface PackageQualifier {
+  key: string;
+  label: string;
+  negatable?: boolean;
+  isValid?: (value: string) => boolean;
+}
+
+const boundsParse =
+  (parse: (raw: string) => unknown) =>
+  (value: string): boolean => {
+    const { min, max } = splitComparator(value);
+    return [min, max].every(
+      (b) =>
+        b === undefined || (parse(b) !== undefined && !Number.isNaN(parse(b))),
+    );
+  };
+const validSize = boundsParse(parseSizeBytes);
+const validCount = boundsParse((v) =>
+  /^\d+$/.test(v) ? Number(v) : undefined,
+);
+const validDate = boundsParse(parseDateISO);
+const validEcosystems = (value: string) =>
+  value
+    .split(",")
+    .filter(Boolean)
+    .every((v) =>
+      (PACKAGE_SEARCH_ECOSYSTEMS as readonly string[]).includes(
+        v.toLowerCase(),
+      ),
+    );
+
+export const PACKAGE_QUALIFIERS: readonly PackageQualifier[] = [
+  {
+    key: "ecosystem",
+    label: "Ecosystem",
+    negatable: true,
+    isValid: validEcosystems,
+  },
+  {
+    key: "type",
+    label: "Ecosystem",
+    negatable: true,
+    isValid: validEcosystems,
+  },
+  { key: "name", label: "Name", negatable: true },
+  { key: "version", label: "Version", negatable: true },
+  { key: "platform", label: "Platform", negatable: true },
+  { key: "path", label: "Path", negatable: true },
+  { key: "upstream", label: "Upstream", negatable: true },
+  { key: "sha256", label: "SHA-256" },
+  { key: "sha1", label: "SHA-1" },
+  { key: "sha", label: "SHA" },
+  { key: "size", label: "Size", isValid: validSize },
+  { key: "downloads", label: "Downloads", isValid: validCount },
+  { key: "cached", label: "Cached", isValid: validDate },
+  { key: "accessed", label: "Accessed", isValid: validDate },
+  { key: "cached-after", label: "Cached after", isValid: validDate },
+  { key: "cached-before", label: "Cached before", isValid: validDate },
+  { key: "accessed-after", label: "Accessed after", isValid: validDate },
+  { key: "accessed-before", label: "Accessed before", isValid: validDate },
+  {
+    key: "stale",
+    label: "Stale",
+    isValid: (v) =>
+      parseDurationMs(v.replace(/^(>=|<=|>|<)/, "")) !== undefined,
+  },
+];
+
 // ---- Qualifier suggestions ---------------------------------------------
 //
 // suggestQualifiers/applyQualifierKey/applyQualifierValue back the search
