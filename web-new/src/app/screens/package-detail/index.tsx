@@ -17,7 +17,6 @@ import { APIError } from "../../lib/api";
 import { useDownloadArtifact } from "../../lib/queries/package-detail";
 import { genericBody, multiFileBody, ociBody, type Body } from "./branches";
 import {
-  displayVersion,
   distinctVersions,
   groupKey,
   installCommand,
@@ -26,6 +25,7 @@ import {
   npmVersionFromFilename,
   parseSelectionKey,
   platformLabel,
+  rowVersion,
   rowsForVersion,
   selectionKey,
   versionLabel,
@@ -187,9 +187,12 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
         ecosystem === "terraform"
           ? inGroup.filter((r) => r.platform).length
           : inGroup.length;
-      const label = versionLabel(v);
+      const label = rowVersion(ecosystem, name, v) || versionLabel(v);
       const noun = ecosystem === "terraform" ? t.terraformPlatforms : t.files;
-      return { key, label: count > 1 ? t.filesCount(label, count, noun) : label };
+      return {
+        key,
+        label: count > 1 ? t.filesCount(label, count, noun) : label,
+      };
     });
     const platformItems: PickerItem[] = m.platformRows.map((v) => ({
       key: selectionKey(v.version, v.path),
@@ -215,7 +218,9 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
             <Picker
               label={t.platformLabel}
               items={platformItems}
-              value={selected ? selectionKey(selected.version, selected.path) : ""}
+              value={
+                selected ? selectionKey(selected.version, selected.path) : ""
+              }
               placeholder={t.selectPlatform}
               onSelect={(key) => {
                 const next = parseSelectionKey(key);
@@ -235,9 +240,13 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
       versionText={
         m.currentTag
           ? m.currentTag.tag
-          : a?.version
-            ? displayVersion(a.version)
-            : undefined
+          : m.isPyPI
+            ? m.selectedPyPIVersion !== "(unknown)"
+              ? m.selectedPyPIVersion || undefined
+              : undefined
+            : a?.version ||
+              (selected ? rowVersion(ecosystem, name, selected) : "") ||
+              undefined
       }
       decision={a?.governance.decision}
       reasons={a?.governance.reasons}
@@ -325,6 +334,8 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
       reasonRef.current?.focus();
     },
     governanceUnavailable,
+    governanceNoun:
+      (selected.version ?? "") === "" ? t.scopePackage : t.scopeVersion,
   };
 
   const body: Body = m.isMultiFile

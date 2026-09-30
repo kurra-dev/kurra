@@ -36,6 +36,20 @@ test.describe("ecosystem branches", () => {
     );
   });
 
+  test("npm: the version is the semver, the filename is the path", async ({ page }) => {
+    await open(page, "ecosystem=npm&name=lodash");
+    await expect(pane(page).locator("[data-slot=package-detail-header]")).toContainText("4.17.21");
+    await expect(pane(page).getByRole("combobox", { name: "Version" })).toHaveValue("4.17.21");
+    await expect(pane(page).getByText("lodash-4.17.21.tgz").first()).toBeVisible();
+  });
+
+  test("nothing to verify: one muted signature row in Trust, no card", async ({ page }) => {
+    await open(page, "ecosystem=npm&name=lodash");
+    await expect(pane(page).getByRole("heading", { name: "Signature verification", level: 3 })).toHaveCount(0);
+    await expect(pane(page).locator("#signature-panel")).toContainText("Signature verification");
+    await expect(pane(page).getByText("Not yet available.")).toHaveCount(0);
+  });
+
   test("pypi: reconstructed release group, grouping warning, files table", async ({ page }) => {
     await open(page, "ecosystem=pypi&name=requests");
     await expect(pane(page).getByText("Versions are reconstructed from filenames")).toBeVisible();
@@ -100,7 +114,7 @@ test.describe("version switching", () => {
     await expect(page).toHaveURL(/path=lodash%2F-%2Flodash-4\.17\.21\.tgz/);
     const before = await page.evaluate(() => history.length);
     await pane(page).getByRole("combobox", { name: "Version" }).click();
-    await page.getByRole("option", { name: "lodash-4.17.20.tgz" }).click();
+    await page.getByRole("option", { name: "4.17.20" }).click();
     await expect(page).toHaveURL(/lodash-4\.17\.20\.tgz/);
     expect(await page.evaluate(() => history.length)).toBe(before);
   });
@@ -118,11 +132,11 @@ test.describe("version switching", () => {
 });
 
 test.describe("governance", () => {
-  test("isolate sends the reason, then shows a quarantined verdict", async ({ page }) => {
+  test("quarantine sends the reason, then shows a quarantined verdict", async ({ page }) => {
     const rec = await open(page, "ecosystem=cargo&name=serde");
     await pane(page).getByLabel("Reason").fill("looks malicious");
-    await pane(page).getByRole("button", { name: "Isolate", exact: true }).click();
-    await expect(toast(page, "Artifact isolated")).toBeVisible();
+    await pane(page).getByRole("button", { name: "Quarantine version", exact: true }).click();
+    await expect(toast(page, "Artifact quarantined")).toBeVisible();
     expect(rec.posts.at(-1)?.body).toMatchObject({
       ecosystem: "cargo",
       name: "serde",
@@ -131,17 +145,17 @@ test.describe("governance", () => {
       reason: "looks malicious",
     });
     await expect(pane(page).getByText("Quarantined").first()).toBeVisible();
-    await expect(pane(page).getByRole("button", { name: "Escalate to denylist" })).toBeVisible();
+    await expect(pane(page).getByRole("button", { name: "Escalate to block" })).toBeVisible();
   });
 
-  test("denylist asks for confirmation first", async ({ page }) => {
+  test("block asks for confirmation first", async ({ page }) => {
     const rec = await open(page, "ecosystem=cargo&name=serde");
-    await pane(page).getByRole("button", { name: "Denylist", exact: true }).click();
+    await pane(page).getByRole("button", { name: "Block version", exact: true }).click();
     const dialog = confirm(page);
     await expect(dialog).toBeVisible();
     expect(rec.posts).toHaveLength(0);
-    await dialog.getByRole("button", { name: "Denylist" }).click();
-    await expect(toast(page, "Artifact denylisted")).toBeVisible();
+    await dialog.getByRole("button", { name: "Block version" }).click();
+    await expect(toast(page, "Artifact blocked")).toBeVisible();
     expect(rec.posts.at(-1)?.body).toMatchObject({ decision: "block" });
     await expect(pane(page).getByText("Blocked").first()).toBeVisible();
   });
@@ -158,6 +172,14 @@ test.describe("governance", () => {
     await expect(pane(page).getByText("Allowed").first()).toBeVisible();
   });
 
+  test("no override chip until something is overridden", async ({ page }) => {
+    await open(page, "ecosystem=cargo&name=serde");
+    await expect(pane(page).getByText("Manual override")).toHaveCount(0);
+    await pane(page).getByLabel("Reason").fill("bad");
+    await pane(page).getByRole("button", { name: "Quarantine version", exact: true }).click();
+    await expect(pane(page).getByText("Manual override")).toBeVisible();
+  });
+
   test("an automated decision has no override to clear", async ({ page }) => {
     await open(page, "ecosystem=cargo&name=serde", {
       governance: { serde: { decision: "block", source: "automated", reasons: ["advisory"] } },
@@ -170,7 +192,7 @@ test.describe("governance", () => {
     const rec = await open(page, "ecosystem=cargo&name=serde", {
       permissions: ["artifacts:read", "governance:read"],
     });
-    const isolate = pane(page).getByRole("button", { name: "Isolate", exact: true });
+    const isolate = pane(page).getByRole("button", { name: "Quarantine version", exact: true });
     await expect(isolate).toHaveAttribute("aria-disabled", "true");
     await isolate.click({ force: true });
     expect(rec.posts).toHaveLength(0);
@@ -179,13 +201,13 @@ test.describe("governance", () => {
   test("without the entitlement the governance row is locked", async ({ page }) => {
     await open(page, "ecosystem=cargo&name=serde", { entitlements: { artifact_governance: false } });
     await expect(pane(page).getByText(/is an Enterprise feature/).first()).toBeVisible();
-    await expect(pane(page).getByRole("button", { name: "Isolate", exact: true })).toHaveCount(0);
+    await expect(pane(page).getByRole("button", { name: "Quarantine version", exact: true })).toHaveCount(0);
   });
 
-  test("the Actions menu Isolate focuses the reason field", async ({ page }) => {
+  test("the Actions menu Quarantine focuses the reason field", async ({ page }) => {
     await open(page, "ecosystem=cargo&name=serde");
     await pane(page).getByRole("button", { name: "Actions" }).click();
-    await page.getByRole("menuitem", { name: "Isolate…" }).click();
+    await page.getByRole("menuitem", { name: "Quarantine version…" }).click();
     await expect(pane(page).getByLabel("Reason")).toBeFocused();
   });
 });

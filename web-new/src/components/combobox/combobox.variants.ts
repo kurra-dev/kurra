@@ -26,7 +26,7 @@ export const endsClass =
 export const endsInteractiveClass = "pointer-events-auto";
 
 export const clearClass =
-  "pointer-events-auto grid size-6 shrink-0 cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-fg-muted hover:bg-bg-subtle hover:text-fg-default focus-ring";
+  "pointer-events-auto grid size-6 min-target pointer-coarse:min-target-touch shrink-0 cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-fg-muted hover:bg-bg-subtle hover:text-fg-default focus-ring";
 
 export const chevronClass =
   "inline-grid transition-[rotate] duration-fast motion-reduce:transition-none in-data-[state=open]:rotate-180";

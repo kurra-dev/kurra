@@ -12,7 +12,8 @@ export const OCI_ECOSYSTEMS = new Set(["docker", "helm"]);
 // javadoc/pom, the go info/mod/zip triple. PyPI belongs here in spirit but needs client-side grouping first.
 export const MULTI_FILE_ECOSYSTEMS = new Set(["terraform", "maven", "go"]);
 
-export const HELM_CONFIG_MEDIA_TYPE = "application/vnd.cncf.helm.config.v1+json";
+export const HELM_CONFIG_MEDIA_TYPE =
+  "application/vnd.cncf.helm.config.v1+json";
 
 // A manifest row's Path is always "manifests/<digest>"; also the synthetic path built for a tag selection (a tag
 // pull is never cached, so it has no row to read a real path from).
@@ -178,6 +179,20 @@ export function npmVersionFromFilename(
   return stem.startsWith(prefix) ? stem.slice(prefix.length) : "";
 }
 
+// The real version of a cached row. Prefers the API's own `version`; npm and PyPI rows carry none, so it is parsed
+// from the filename. Empty when unknowable (never the filename: that belongs in the Path row).
+export function rowVersion(
+  ecosystem: string,
+  pkgName: string,
+  row: { version: string; path: string },
+): string {
+  if (row.version) return row.version;
+  const file = lastPathSegment(row.path);
+  if (ecosystem === "npm") return npmVersionFromFilename(pkgName, file);
+  if (ecosystem === "pypi") return parsePyPIFilename(pkgName, file).version;
+  return "";
+}
+
 // The one-line client command that pulls this version through kurra; undefined where no single command exists
 // (terraform is a provider block, maven and helm resolve through repository config).
 export function installCommand(
@@ -189,7 +204,9 @@ export function installCommand(
     case "npm":
       return version ? `npm install ${name}@${version}` : `npm install ${name}`;
     case "pypi":
-      return version ? `pip install ${name}==${version}` : `pip install ${name}`;
+      return version
+        ? `pip install ${name}==${version}`
+        : `pip install ${name}`;
     case "cargo":
       return version ? `cargo add ${name}@${version}` : `cargo add ${name}`;
     case "nuget":
