@@ -40,6 +40,7 @@ export function PackageHeader({
   name,
   ecosystem,
   upstream,
+  version,
   decision,
   reasons,
   actions,
@@ -47,11 +48,12 @@ export function PackageHeader({
   name: string;
   ecosystem: string;
   upstream?: ArtifactUpstream;
+  version?: string;
   decision?: Decision;
   reasons?: readonly string[];
   actions: HeaderActions | null;
 }) {
-  const sourceUrl = sourcePackageUrl(ecosystem, name, upstream);
+  const sourceUrl = sourcePackageUrl(ecosystem, name, upstream, version);
   return (
     <header
       data-slot="package-detail-header"
@@ -86,6 +88,7 @@ export function PackageHeader({
                   ecosystem={ecosystem}
                   name={name}
                   upstream={upstream}
+                  version={version}
                 />
               </>
             ) : null}

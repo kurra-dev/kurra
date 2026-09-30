@@ -25,6 +25,7 @@ export function sourcePackageUrl(
   ecosystem: string,
   name: string,
   upstream: ArtifactUpstream | undefined,
+  version?: string,
 ): string | undefined {
   if (!upstream?.well_known || !name) return undefined;
   switch (ecosystem) {
@@ -46,9 +47,11 @@ export function sourcePackageUrl(
     case "rubygems":
       return `https://rubygems.org/gems/${encodeURIComponent(name)}`;
     case "terraform": {
-      const parts = name.split("/");
+      // Stored as "providers/<namespace>/<type>"; accept the bare "<namespace>/<type>" too.
+      const parts = name.replace(/^providers\//, "").split("/");
       if (parts.length !== 2 || !parts[0] || !parts[1]) return undefined;
-      return `https://registry.terraform.io/providers/${path(name)}`;
+      const base = `https://registry.terraform.io/providers/${path(parts.join("/"))}`;
+      return version ? `${base}/${encodeURIComponent(version)}` : base;
     }
     case "docker": {
       if (upstream.host !== DOCKER_HUB_HOST) return undefined;
