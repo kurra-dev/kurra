@@ -1,6 +1,8 @@
 // Fixtures that mirror the real /api/v1 response shapes (web/src/lib/types.ts, internal/api handlers).
 import type { Page, Route } from "@playwright/test";
 
+import { smallSet, type Pkg } from "./packages";
+
 const now = "2026-09-30T00:00:00Z";
 
 export const adminPermissions = [
@@ -103,6 +105,8 @@ const override = (name: string, decision: "quarantine" | "block") => ({
 export interface ApiFixture {
   me?: unknown;
   entitlements?: unknown;
+  /** Cached packages the Search page lists (default: the Search page fixtures'\ small set). */
+  packages?: Pkg[];
   /** Called for POST .../sessions; the tenant id is the argument. */
   onSwitch?: (tenantId: string) => void;
 }
@@ -146,6 +150,28 @@ export async function mockApi(page: Page, fixture: ApiFixture = {}) {
           tenant: { ...me.tenant, id: m[1] },
         };
         return json({ tenant_id: id, expires_at: now });
+      }
+      if (/\/tenants\/[^/]+\/artifacts$/.test(p)) {
+        const packages = fixture.packages ?? smallSet;
+        const ecosystems = url.searchParams.get("ecosystem")?.split(",");
+        const name = url.searchParams.get("name")?.toLowerCase();
+        const limit = Number(url.searchParams.get("limit")) || 25;
+        const start = Number(url.searchParams.get("cursor") ?? 0);
+        const matches = packages.filter(
+          (x) =>
+            (!ecosystems || ecosystems.includes(x.ecosystem)) &&
+            (!name || x.name.toLowerCase().includes(name)),
+        );
+        return json({
+          data: matches.slice(start, start + limit),
+          meta:
+            start + limit < matches.length
+              ? { has_more: true, next_cursor: String(start + limit) }
+              : { has_more: false },
+        });
+      }
+      if (/\/tenants\/[^/]+\/bucket$/.test(p)) {
+        return json({ tenant_id: "t1", bucket: "kurra-cache" });
       }
       if (/\/tenants\/[^/]+\/upstreams$/.test(p))
         return json({ data: rows(3) });

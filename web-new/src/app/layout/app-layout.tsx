@@ -33,6 +33,7 @@ import {
   searchHref,
   type NavAccess,
 } from "./nav";
+import { routeSearchKey } from "./search-focus";
 import { AppCommandPalette } from "./palette";
 import { buildScope, landingAfterSwitch, pickTenantForOrg } from "./scope";
 import { useTheme } from "./theme";
@@ -87,18 +88,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
     [access, counts],
   );
   const current = currentNavId(pathname);
-  // `/` (and `g s`) on a page with no search field of its own: Search when elsewhere; on Search already,
-  // the top-bar Search control takes focus (it is the field-style trigger of the palette).
   const navigate = useCallback(
-    (href: string) => {
-      if (href === searchHref && current === "search") {
-        document
-          .querySelector<HTMLElement>('[data-shell-part="search-trigger"]')
-          ?.focus();
-        return;
-      }
-      navigateToHref(href);
-    },
+    (href: string) => routeSearchKey(href, current, navigateToHref),
     [current, navigateToHref],
   );
 
