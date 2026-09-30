@@ -66,10 +66,9 @@ const topBarReason =
   "The top bar draws real components where the specimen draws its own: the account button is the real AvatarButton (44px target around a 32px avatar with a 1px ring) against a 28px circle in a 32px button, and the Search trigger is the real SearchTrigger (400 weight label, own padding). The right cluster is offset by the wider button. The menu Search chip is the real kbd (4px against 5px padding), and the page rows are consumer scaffold with sub-pixel text width.";
 
 const SLASH = { form: "key", key: { char: "/" } } as const;
-// The menu Search link hints `focus-search` (the inventory id); the top-bar SearchTrigger hints `search.focus`.
+// The menu Search link and the top-bar SearchTrigger hint the inventory id `focus-search`.
 const registry: KbdRegistrySource = {
-  resolve: (id) =>
-    id === "focus-search" || id === "search.focus" ? SLASH : null,
+  resolve: (id) => (id === "focus-search" ? SLASH : null),
   subscribe: () => () => {},
 };
 

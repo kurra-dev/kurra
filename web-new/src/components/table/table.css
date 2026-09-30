@@ -157,7 +157,7 @@
   overflow-x: visible;
   min-width: 0;
 }
-[data-slot="table-scroll"][data-overflowing] {
+[data-slot="table-scroll"][data-x-table-scrolls] {
   overflow-x: scroll;
 }
 [data-slot="table-scroll"][data-scroll="self"] {
@@ -175,25 +175,29 @@
   display: flex;
   flex-direction: column;
 }
-/* sticky first column and the clipped-side fade, only while overflowing */
-[data-slot="table-scroll"][data-overflowing] [data-first] {
+/* Sticky first column and the clipped-side fade, only while scrolling. Keyed on the private
+   `data-x-table-scrolls`, not on `data-overflowing` (the contract attribute, kept for consumers): a
+   descendant rule on that name here left a co-mounted toolbar's search-field at height 0 in Chromium. */
+[data-slot="table-scroll"][data-x-table-scrolls] [data-first] {
   position: sticky;
   inset-inline-start: 0;
   z-index: var(--z-raise);
   background-color: inherit;
   border-inline-end: 1px solid var(--border-default);
 }
-[data-slot="table-scroll"][data-overflowing] [data-slot="table-row"],
-[data-slot="table-scroll"][data-overflowing] [data-slot="table-header-row"] {
+[data-slot="table-scroll"][data-x-table-scrolls] [data-slot="table-row"],
+[data-slot="table-scroll"][data-x-table-scrolls]
+  [data-slot="table-header-row"] {
   background-color: var(--bg-surface);
 }
-[data-slot="table-scroll"][data-overflowing] [data-slot="table-header-row"] {
+[data-slot="table-scroll"][data-x-table-scrolls]
+  [data-slot="table-header-row"] {
   background-color: var(--bg-subtle);
 }
-[data-slot="table-scroll"][data-overflowing] [data-slot="table-row"]:hover {
+[data-slot="table-scroll"][data-x-table-scrolls] [data-slot="table-row"]:hover {
   background-color: var(--bg-row-hover);
 }
-[data-slot="table-scroll"][data-overflowing]
+[data-slot="table-scroll"][data-x-table-scrolls]
   [data-slot="table-row"][data-selected] {
   background-color: var(--brand-row);
 }

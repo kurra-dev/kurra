@@ -15,7 +15,7 @@ const WIDE = [840, 1280];
 
 const SLASH = { form: "key", key: { char: "/" } } as const;
 const registry: KbdRegistrySource = {
-  resolve: (id) => (id === "search.focus" ? SLASH : null),
+  resolve: (id) => (id === "focus-search" ? SLASH : null),
   subscribe: () => () => {},
 };
 

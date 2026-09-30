@@ -592,6 +592,7 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
         guard="inline"
         dirty={dirty}
         data-variant={level.kind}
+        data-draft-form=""
         onSubmit={save}
         onCancel={() => {
           proceeded.current = true;

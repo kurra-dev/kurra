@@ -73,12 +73,8 @@ export function DestructiveConfirm({
   const triggerRef = useRef<HTMLElement | null>(null);
   const content = useRef<HTMLDivElement | null>(null);
 
-  // A refused change must re-render: `useControllableState` keeps the refused value until the next render,
-  // which would swallow the close that follows.
-  const [, refuse] = useState(0);
   const change = (next: boolean) => {
     if ((busy.current && !next) || (unavailable && next)) {
-      refuse((n) => n + 1);
       return;
     }
     if (!next) setError(null);

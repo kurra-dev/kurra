@@ -173,8 +173,12 @@ export function Switch(props: SwitchProps) {
     const root = rowRef.current;
     if (!root) return;
     const form = root.closest("form");
+    // A form marked `data-draft-form` only edits a draft that Save applies (settings-inheritance, SIH-03): not the
+    // "applies on submit" mistake this warns about.
     if (
-      form?.querySelector(
+      form &&
+      !form.hasAttribute("data-draft-form") &&
+      form.querySelector(
         'button[type="submit"], input[type="submit"], button:not([type])',
       )
     ) {

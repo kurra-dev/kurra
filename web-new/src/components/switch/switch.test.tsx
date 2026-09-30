@@ -356,6 +356,16 @@ describe("Switch", () => {
     expect(warns).not.toHaveBeenCalled();
   });
 
+  it("V10 SWT-01 [unit] a form marked data-draft-form (edits a draft that Save applies) does not warn", () => {
+    raw(
+      <form data-draft-form="">
+        <Switch>Scan new versions</Switch>
+        <button type="submit">Save</button>
+      </form>,
+    );
+    expect(warns).not.toHaveBeenCalled();
+  });
+
   it("V11 SWT-02 [unit] not enforceable by the component: there is no confirmation API", () => {
     // Consumer rule. The props list has nothing that confirms or blocks a change.
     raw(<Switch>Scan new versions</Switch>);

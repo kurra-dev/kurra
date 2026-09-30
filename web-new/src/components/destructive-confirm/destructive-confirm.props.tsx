@@ -12,6 +12,7 @@ import type { DestructiveConfirmProps } from "./destructive-confirm.types";
 import {
   effectGlyphClass,
   effectLineClass,
+  confirmOnTopClass,
   effectListClass,
   sizeClass,
 } from "./destructive-confirm.variants";
@@ -90,6 +91,10 @@ export function destructiveDialogProps(
       mismatchHelper: m.typedHint,
       matchStatus: m.nameMatches,
     },
-    className: cn(effectListClass, sizeClass[typed ? "typed" : "click"]),
+    className: cn(
+      effectListClass,
+      confirmOnTopClass,
+      sizeClass[typed ? "typed" : "click"],
+    ),
   };
 }

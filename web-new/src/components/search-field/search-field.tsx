@@ -44,7 +44,7 @@ import {
 } from "./search-field.variants";
 
 /** Registry id of the `/` binding (KBD-03). */
-const SHORTCUT_ID = "search.focus";
+const SHORTCUT_ID = "focus-search";
 const DEBOUNCE_MS = 250;
 
 export type SearchFieldProps = Omit<

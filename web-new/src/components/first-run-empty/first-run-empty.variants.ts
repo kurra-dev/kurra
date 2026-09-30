@@ -62,7 +62,5 @@ export const codeClass = "min-w-0 [&_[data-slot=code-block-body]]:max-h-40";
 export const skeletonRowClass =
   "grid min-h-[72px] grid-cols-[24px_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 border-t border-border-default p-4 first:border-t-0 @max-cq-sm/vp:grid-cols-[24px_minmax(0,1fr)]";
 export const skeletonBodyClass = "grid gap-2";
-// The panel tab is a bare button and the harness has no preflight: drop the UA border on three sides.
-export const tabClass = "border-x-0 border-t-0";
 export const moreClass =
   "h-9 min-w-0 gap-2 pointer-coarse:min-target-touch rounded-t-control rounded-b-none border-0 px-3 text-fg-muted";

@@ -161,13 +161,21 @@ function checkContent(node: HTMLElement, scoped: boolean) {
     (primaries.length === 1 &&
       footer &&
       footer.querySelector("[data-variant]") &&
-      footer.lastElementChild !== primaries[0])
+      !lastFooterControl(footer)?.contains(primaries[0] ?? null))
   ) {
     warnOnce(
       "dialog-primary",
       "A Dialog footer has Cancel then one primary action, last (DLG-03, G-71).",
     );
   }
+}
+
+/** The last visible child of the footer: an unavailable button sits in a tooltip host followed by an sr-only description. */
+function lastFooterControl(footer: Element): Element | null {
+  const kids = Array.from(footer.children).filter(
+    (el) => el.getAttribute("data-slot") !== "tooltip-description",
+  );
+  return kids[kids.length - 1] ?? null;
 }
 
 export function DialogContent({

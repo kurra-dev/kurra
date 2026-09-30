@@ -1,4 +1,3 @@
-/* eslint-disable kurra/no-fixed-position -- the shell owns the sticky top bar and menu (the handoff notes, shared needs) */
 // Whole literals so Tailwind sees them. Modes are container thresholds on `x-shell` (SHL-01, CC-62): under 768 a
 // drawer, 768 to 1279 the rail, 1280 and up the full menu or (root `data-state="closed"`) the rail.
 

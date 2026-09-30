@@ -108,7 +108,11 @@ test.describe("destructive-confirm browser behavior", () => {
     expect(sheet.w).toBe(479);
     expect(sheet.x).toBe(0);
     expect(sheet.bottom).toBe(800);
-    expect(sheet.footerDirection).toBe("column");
+    expect(sheet.footerDirection).toBe("column-reverse");
+    // Contract 11: the confirm is on top, Cancel below it.
+    expect((await confirm(page).boundingBox())!.y).toBeLessThan(
+      (await cancel(page).boundingBox())!.y,
+    );
     const order = await panel(page)
       .locator('[data-slot="dialog-footer"] button')
       .allTextContents();

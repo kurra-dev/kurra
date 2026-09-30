@@ -25,8 +25,8 @@ export const states = defineStates([
     widths: WIDTHS,
     mask: MASK,
     knownSpecDefect: defect({
-      light: { 360: 166616, 840: 181235, 1280: 267120 },
-      dark: { 360: 164590, 840: 181436, 1280: 267314 },
+      light: { 360: 187797, 840: 181235, 1280: 267120 },
+      dark: { 360: 185171, 840: 181436, 1280: 267314 },
     }),
     render: () => (
       <Scene
@@ -41,8 +41,8 @@ export const states = defineStates([
     widths: WIDTHS,
     mask: MASK,
     knownSpecDefect: defect({
-      light: { 360: 173958, 840: 245850, 1280: 380109 },
-      dark: { 360: 174039, 840: 245825, 1280: 380089 },
+      light: { 360: 186071, 840: 245850, 1280: 380109 },
+      dark: { 360: 186136, 840: 245825, 1280: 380089 },
     }),
     render: () => <Scene filtered={false} />,
   },
