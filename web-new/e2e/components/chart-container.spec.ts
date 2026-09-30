@@ -511,3 +511,50 @@ test("stat tiles render the real Sparkline at 24px", async ({ page }) => {
   await expect(sparks).toHaveCount(2);
   expect((await sparks.first().boundingBox())!.height).toBe(24);
 });
+
+// G-12, D-10: verdict encoding is never colour alone: glyph plus text, both themes and forced colors.
+for (const mode of ["light", "dark", "forced"] as const) {
+  test(`G-12 [visual] verdict glyphs are visible beside text (${mode})`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      reducedMotion: "reduce",
+      ...(mode === "forced" ? { forcedColors: "active" as const } : {}),
+    });
+    const page = await context.newPage();
+    for (const stateId of ["verdict-stacked-bars", "stacked-vertical"]) {
+      await page.goto(
+        `/?${new URLSearchParams({ c: SLUG, s: stateId, theme: mode === "dark" ? "dark" : "light", w: "1280", density: "comfortable", pointer: "fine", cw: "1248" })}`,
+      );
+      await page.waitForFunction(() => window.__KURRA_READY__ === true);
+      const key = await page
+        .locator('[data-slot="chart-key"] > span')
+        .evaluateAll((els) =>
+          els.map((el) => {
+            const g = el
+              .querySelector('svg[data-slot="icon"]')!
+              .getBoundingClientRect();
+            return { text: el.textContent, w: g.width, h: g.height };
+          }),
+        );
+      expect(key.map((k) => k.text)).toEqual([
+        "Allowed, solid",
+        "Quarantined, outlined tint",
+        "Blocked, solid at the end",
+      ]);
+      for (const k of key) {
+        expect(k.w).toBe(12);
+        expect(k.h).toBe(12);
+      }
+      const glyphs = page.locator(
+        '[data-part="verdict-glyph"] svg[data-slot="icon"]',
+      );
+      expect(await glyphs.count()).toBeGreaterThanOrEqual(3);
+      for (const g of await glyphs.all()) {
+        await expect(g).toBeVisible();
+        expect((await g.boundingBox())!.width).toBeGreaterThanOrEqual(11);
+      }
+    }
+    await context.close();
+  });
+}

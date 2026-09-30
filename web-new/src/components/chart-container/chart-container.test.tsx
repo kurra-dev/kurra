@@ -369,6 +369,64 @@ describe("V5 CHT-03 verdict colors", () => {
   });
 });
 
+describe("V5b CHT-03 verdict glyph plus text (G-12, D-10)", () => {
+  const stackedProps = {
+    ...base,
+    variant: "stacked-bars" as const,
+    categories: ecosystems,
+    series: verdicts,
+  };
+  it("V5b G-12 [unit] horizontal: every key item has a glyph and text; each bar row carries the Blocked glyph and a label naming all three verdicts", () => {
+    const { container } = renderWithProviders(
+      <ChartContainer {...stackedProps} orientation="horizontal" />,
+    );
+    const items = [
+      ...container.querySelectorAll('[data-slot="chart-key"] > span'),
+    ];
+    expect(items).toHaveLength(3);
+    for (const [i, word] of ["Allowed", "Quarantined", "Blocked"].entries()) {
+      expect(items[i]!.querySelector('svg[data-slot="icon"]')).not.toBeNull();
+      expect(items[i]).toHaveTextContent(word);
+    }
+    const rows = container.querySelectorAll("tbody tr");
+    for (const row of rows) {
+      expect(
+        row.querySelector('[data-part="verdict-glyph"] svg[data-slot="icon"]'),
+      ).not.toBeNull();
+      const label = row
+        .querySelector("svg[role=img]")!
+        .getAttribute("aria-label")!;
+      for (const w of ["Allowed", "Quarantined", "Blocked"])
+        expect(label).toContain(w);
+    }
+  });
+  it("V5b G-12 [unit] vertical: the Blocked segment of each category has a glyph and the key carries all three", () => {
+    const { container } = renderWithProviders(
+      <ChartContainer {...stackedProps} />,
+    );
+    expect(
+      container.querySelectorAll('[data-part="verdict-glyph"]'),
+    ).toHaveLength(3);
+    expect(
+      container.querySelectorAll(
+        '[data-slot="chart-key"] svg[data-slot="icon"]',
+      ),
+    ).toHaveLength(3);
+  });
+  it("V5b G-12 [unit] no glyph for a category with no blocked versions", () => {
+    const { container } = renderWithProviders(
+      <ChartContainer
+        {...stackedProps}
+        orientation="horizontal"
+        series={verdicts.map((s) =>
+          s.verdict === "blocked" ? { ...s, values: [0, 0, 0] } : s,
+        )}
+      />,
+    );
+    expect(container.querySelector('[data-part="verdict-glyph"]')).toBeNull();
+  });
+});
+
 describe("V6 CHT-04 gridlines", () => {
   it.each([
     [7, 4],
