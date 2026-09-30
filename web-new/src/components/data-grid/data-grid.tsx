@@ -436,7 +436,7 @@ export function DataGrid<TRow extends { id: string }>(
       if (measured[c.id] !== next[c.id]) changed = true;
     }
     if (changed) setMeasured(next);
-  });
+  }, [dataCols, sizing, width, measured, selectable]);
   const widthOf = (c: AnyColumn) =>
     sizing[c.id] ?? measured[c.id] ?? c.width ?? minOf(c);
 
@@ -828,7 +828,7 @@ export function DataGrid<TRow extends { id: string }>(
       ?.querySelector<HTMLElement>('[data-slot="data-grid-header-row"]')
       ?.getBoundingClientRect().height;
     if (h && h !== headH) setHeadH(h);
-  });
+  }, [virtual, headH, density, rows.length]);
   const rowEstimate = coarse ? 52 : compact ? 36 : 44;
 
   const ctx = useMemo<DataGridInternal>(

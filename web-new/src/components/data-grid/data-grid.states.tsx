@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 import { popoverContentVariants } from "../popover";
 import {
   ACTIVITY,
+  PERMISSIONS,
+  manyActivity,
   FIELDS,
   activityColumns,
   fieldColumns,
@@ -13,6 +15,7 @@ import {
   useMatrix,
 } from "./data-grid.demo";
 import { DataGridColumnList } from "./data-grid-chooser";
+import type { GridColumn } from "./data-grid.types";
 import { DEFECTS } from "./data-grid.defects";
 import { DataGrid } from "./index";
 
@@ -139,6 +142,103 @@ function Editing() {
   );
 }
 
+// Browser cases (e2e/components/data-grid.spec.ts): no specimen cell, opened with openState.
+const many = manyActivity(8);
+const label = (r: { action: string }) => r.action;
+
+function Thresholds() {
+  const few = activityColumns.slice(0, 3);
+  const columns = [
+    ...activityColumns,
+    {
+      id: "actor",
+      header: "Actor",
+      priority: 2 as const,
+      getValue: (r: { id: string }) => r.id,
+    },
+  ];
+  return (
+    <div className="grid gap-4">
+      {[719, 720, 959, 960].map((w) => (
+        <div key={w} data-width={w} style={{ width: w }}>
+          <DataGrid
+            aria-label={`Activity at ${w}`}
+            columns={columns}
+            rows={many}
+            getRowLabel={label}
+          />
+        </div>
+      ))}
+      <div data-width="few" style={{ width: 959 }}>
+        <DataGrid
+          aria-label="Few columns at 959"
+          columns={few}
+          rows={many}
+          getRowLabel={label}
+        />
+      </div>
+      <div data-width="matrix" style={{ width: 719 }}>
+        <NarrowMatrix />
+      </div>
+    </div>
+  );
+}
+
+function NarrowMatrix() {
+  const { rows, isChecked, onCheckedChange } = useMatrix([
+    ...PERMISSIONS,
+    { id: "p6", name: "audit:read", grants: [] },
+  ]);
+  return (
+    <DataGrid
+      variant="matrix"
+      control="switch"
+      aria-label="Roles by permissions"
+      columns={permissionColumns}
+      rows={rows}
+      getRowLabel={(r) => r.name}
+      isChecked={isChecked}
+      onCheckedChange={onCheckedChange}
+      renderNarrow={({ rows: list }) => (
+        <div data-slot="narrow-panels" className="grid gap-2">
+          {list.map((r) => (
+            <section
+              key={r.id}
+              aria-label={r.name}
+              className="rounded-panel border border-border-default p-3"
+            >
+              {r.name}
+            </section>
+          ))}
+        </div>
+      )}
+    />
+  );
+}
+
+const twelve: GridColumn<(typeof many)[number]>[] = Array.from(
+  { length: 12 },
+  (_, i) => ({
+    id: `c${i}`,
+    header: `Column ${i + 1}`,
+    priority: i < 2 ? 1 : i < 8 ? 2 : 3,
+    defaultVisible: i < 8,
+    getValue: (r) => r.time,
+  }),
+);
+
+const frozen: GridColumn<(typeof many)[number]>[] = Array.from(
+  { length: 8 },
+  (_, i) => ({
+    id: `f${i}`,
+    header: `Field ${i + 1}`,
+    priority: 1,
+    width: 220,
+    mono: i === 0,
+    getValue: (r) => `${r.id}-${i}`,
+  }),
+);
+
 // The specimen draws its grids in ~400px cells, where GRD-07 requires the table form. The `-wide` states render the
 // same content at a container of 720 or more; e2e/components/data-grid.spec.ts recaptures the specimen in one column
 // to compare them (visual: false, so the standard suite skips them).
@@ -211,5 +311,61 @@ export const states = defineStates([
     widths: WIDTHS,
     knownSpecDefect: DEFECTS["editing-cell-wide"],
     render: () => <Editing />,
+  },
+  {
+    id: "live-thresholds",
+    label: "container thresholds",
+    visual: false,
+    widths: [1280],
+    render: () => <Thresholds />,
+  },
+  {
+    id: "live-wide-columns",
+    label: "twelve columns",
+    visual: false,
+    widths: [1280],
+    render: () => (
+      <DataGrid
+        aria-label="Twelve columns"
+        columns={twelve}
+        rows={many}
+        getRowLabel={label}
+      />
+    ),
+  },
+  {
+    id: "live-frozen",
+    label: "frozen first column",
+    visual: false,
+    widths: [840, 1280],
+    render: () => (
+      <DataGrid
+        aria-label="Frozen"
+        columns={frozen}
+        rows={many}
+        getRowLabel={(r) => r.id}
+        selectionMode="multiple"
+      />
+    ),
+  },
+  {
+    id: "live-plain",
+    label: "plain selection grid",
+    visual: false,
+    widths: [840],
+    render: () => (
+      <DataGrid
+        aria-label="Activity"
+        columns={activityColumns}
+        rows={many}
+        getRowLabel={label}
+        selectionMode="multiple"
+        defaultSelected={["row-1"]}
+        range={{
+          anchor: { rowId: "row-2", columnId: "time" },
+          focus: { rowId: "row-3", columnId: "action" },
+        }}
+      />
+    ),
   },
 ]);
