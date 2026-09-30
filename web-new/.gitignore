@@ -15,3 +15,4 @@ dist-ssr
 dist-app/*
 !dist-app/index.html
 src/app/routeTree.gen.ts
+live-check/
