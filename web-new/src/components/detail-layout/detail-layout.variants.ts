@@ -23,4 +23,6 @@ export const detailLayoutPanelTitleRowClass = "px-3 pt-3 pb-1";
 export const detailLayoutPanelBodyClass =
   "px-3 pb-2 [&_[data-slot=description-list]]:rounded-none [&_[data-slot=description-list]]:border-0 [&_[data-slot=description-list]]:bg-transparent [&_[data-slot=description-list]]:p-0";
 
-export const detailLayoutSkeletonRowClass = "flex min-h-row items-center";
+// G-63: under 480 the ready rows stack label over value (50px); the skeleton rows keep that height.
+export const detailLayoutSkeletonListClass =
+  "[&>[data-slot=description-list-item]]:@max-[480px]/x-description-list:min-h-[50px]";
