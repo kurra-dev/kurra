@@ -293,13 +293,13 @@ describe("V4 CHT-02 series by position", () => {
     ).toThrow(/at most 3 series/);
     errors.mockClear();
   });
-  it("V4 CHT-02 [unit] bar series 2 fills bg-inset with a 1px border-strong outline", () => {
+  it("V4 CHT-02 [unit] bar series 2 fills bg-inset with a 1px border-strong-subtle outline", () => {
     const { container } = renderWithProviders(
       <ChartContainer {...base} variant="bars" />,
     );
     const bar = container.querySelector('rect[data-series="hit"]')!;
     expect(bar.getAttribute("class")).toContain("fill-bg-inset");
-    expect(bar.getAttribute("class")).toContain("stroke-border-strong");
+    expect(bar.getAttribute("class")).toContain("stroke-border-strong-subtle");
     expect(bar).toHaveAttribute("stroke-width", "1");
   });
 });
@@ -836,8 +836,12 @@ describe("V13 CHT-02 no raw color", () => {
     expect(files.length).toBeGreaterThan(5);
     for (const f of files) {
       const text = readFileSync(join(dir, f), "utf8");
-      expect(text, f).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(/);
-      expect(text, f).not.toMatch(/\b(?:fill|stroke|bg|text)-(?:red|green|blue|gray|slate|teal|purple)-\d/);
+      expect(text, f).not.toMatch(
+        /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(/,
+      );
+      expect(text, f).not.toMatch(
+        /\b(?:fill|stroke|bg|text)-(?:red|green|blue|gray|slate|teal|purple)-\d/,
+      );
     }
   });
 });

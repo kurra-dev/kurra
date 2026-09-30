@@ -446,7 +446,6 @@ export function ChartContainer(props: ChartContainerProps) {
             pressed={tableOpen}
             onPressedChange={setTableOpen}
             aria-controls={tableId}
-            data-slot="chart-table-toggle"
           >
             {messages.viewAsTable}
           </ToggleButton>
