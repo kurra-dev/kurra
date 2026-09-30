@@ -68,8 +68,9 @@ export function usePackages(
 export const anyPackagesKey = (tenantID: string) =>
   ["packages-any", tenantID] as const;
 
-export function useHasCachedArtifacts(tenantID: string) {
+export function useHasCachedArtifacts(tenantID: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: anyPackagesKey(tenantID),
     queryFn: () => searchApi.artifacts(tenantID, { limit: 1 }),
     select: (page) => page.data.length > 0,

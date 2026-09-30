@@ -7,7 +7,7 @@ import { EcosystemGlyphTile } from "./ecosystems";
 import { packageBrowserMessages } from "./package-browser.messages";
 
 /**
- * The ecosystem facets: a UI over the same `ecosystem:` qualifier the query text parses, not a second filter.
+ * The ecosystem facets: a view over the `ecosystem:` qualifiers in the query text (`active` is derived from it, a click rewrites it).
  * Each toggle sits in its own list item: twelve toggles are more than the four TGB-06 allows in one group, and
  * this row is a filter set, not a toolbar; see README "Deviations".
  */
@@ -23,7 +23,10 @@ export function EcosystemFilters({
   return (
     <ul
       aria-label={packageBrowserMessages.filtersLabel}
-      className={cn("m-0 flex list-none flex-wrap gap-2 p-0", className)}
+      className={cn(
+        "m-0 flex list-none flex-wrap justify-center gap-2 p-0",
+        className,
+      )}
     >
       {PACKAGE_SEARCH_ECOSYSTEMS.map((ecosystem) => (
         <li key={ecosystem}>
