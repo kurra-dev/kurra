@@ -83,6 +83,11 @@ export function DialogScene({ fieldCount = 2 }: { fieldCount?: number }) {
   const [rows, setRows] = useState(["ci-publish"]);
   const lastName = useRef("");
   const toast = useToast();
+  // The secret is cleared whenever the dialog closes (FMD-07).
+  const change = (next: boolean) => {
+    setOpen(next);
+    if (!next) setCreated(null);
+  };
   const extra = Array.from(
     { length: Math.max(0, fieldCount - 2) },
     (_, i) => i,
@@ -101,13 +106,7 @@ export function DialogScene({ fieldCount = 2 }: { fieldCount?: number }) {
           </li>
         ))}
       </ul>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setCreated(null);
-        }}
-      >
+      <Dialog open={open} onOpenChange={change}>
         <DialogTrigger asChild>
           <Button variant="primary">Create token</Button>
         </DialogTrigger>
@@ -147,7 +146,7 @@ export function DialogScene({ fieldCount = 2 }: { fieldCount?: number }) {
                 </SecretCopyScope>
               </DialogBody>
               <DialogFooter>
-                <Button variant="primary" onClick={() => setOpen(false)}>
+                <Button variant="primary" onClick={() => change(false)}>
                   Done
                 </Button>
               </DialogFooter>
@@ -185,7 +184,7 @@ export function DialogScene({ fieldCount = 2 }: { fieldCount?: number }) {
                       <TextInput name={`setting-${i}`} />
                     </Field>
                   ))}
-                  {cancelPrimary("Create token", () => setOpen(false))}
+                  {cancelPrimary("Create token", () => change(false))}
                 </FormLayout>
               </DialogBody>
             </>
@@ -275,7 +274,9 @@ export const wizardSteps: readonly [
 
 const stepFromHash = () => {
   const id = window.location.hash.slice(1);
-  return wizardSteps.some((s) => s.id === id) ? id : wizardSteps[0].id;
+  return wizardSteps.some((s) => s.id === id) || id === "summary"
+    ? id
+    : wizardSteps[0].id;
 };
 
 /** Wizard on a page: the step lives in the URL hash so a reload restores it (FMD-04). */
