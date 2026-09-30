@@ -714,6 +714,16 @@ describe("shell", () => {
     expect(root()).toHaveAttribute("data-state", "open");
   });
 
+  it("V17b [unit] the footer collapse control shows the key as a kbd chip, named Collapse menu, never raw bracket text", () => {
+    const { menu } = renderShell({ width: 1400 });
+    const btn = within(menu()).getByRole("button", { name: "Collapse menu" });
+    expect(btn).toHaveAttribute("aria-keyshortcuts", "[");
+    expect(btn).not.toHaveTextContent("collapse [");
+    const chip = btn.querySelector('kbd[data-slot="kbd-key"]');
+    expect(chip).toHaveTextContent("[");
+    expect(btn).toHaveTextContent("collapse");
+  });
+
   it("V18 SHL-18 [unit] the shell never opens the palette from a key and does not consume Ctrl or Cmd K", async () => {
     const onOpenCommandPalette = vi.fn();
     const { user } = renderShell({ props: { onOpenCommandPalette } });

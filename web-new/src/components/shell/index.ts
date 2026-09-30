@@ -1,6 +1,11 @@
 export { Shell } from "./shell";
 export { useShell } from "./shell.context";
-export { resolveScopeLanding, SHELL_SHORTCUTS } from "./shell.model";
+export {
+  readStoredMenuState,
+  resolveScopeLanding,
+  SECTION_ORDER,
+  SHELL_SHORTCUTS,
+} from "./shell.model";
 export { shellMessages } from "./shell.messages";
 export type {
   ShellAccountData,

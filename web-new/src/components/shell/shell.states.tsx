@@ -62,13 +62,25 @@ const kbdDefect = {
   specSelector: ".x-shell-search .k-kbd",
 } as const;
 
+// The specimen draws the footer as plain text "collapse [" (SHL contract); the real one renders the key as a kbd chip
+// with an accessible name (bracket text is not a key chip). Only the chip's border and fill differ, about 620 px.
+const collapseChipDefect = {
+  pixels: 690,
+  pixelsByTheme: { dark: 670 },
+  reason:
+    "Specimen footer draws `collapse [` as plain text; the real shell renders the [ shortcut as a kbd chip (about 620 px of border and fill).",
+  specSelector: '[data-slot="shell-menu-footer"] button',
+} as const;
+
 const topBarReason =
   "The top bar draws real components where the specimen draws its own: the account button is the real AvatarButton (44px target around a 32px avatar with a 1px ring) against a 28px circle in a 32px button, and the Search trigger is the real SearchTrigger (400 weight label, own padding). The right cluster is offset by the wider button. The menu Search chip is the real kbd (4px against 5px padding), and the page rows are consumer scaffold with sub-pixel text width.";
 
+const BRACKET = { form: "key", key: { char: "[" } } as const;
 const SLASH = { form: "key", key: { char: "/" } } as const;
 // The menu Search link and the top-bar SearchTrigger hint the inventory id `focus-search`.
 const registry: KbdRegistrySource = {
-  resolve: (id) => (id === "focus-search" ? SLASH : null),
+  resolve: (id) =>
+    id === "focus-search" ? SLASH : id === "toggle-menu" ? BRACKET : null,
   subscribe: () => () => {},
 };
 
@@ -615,7 +627,7 @@ export const states = defineStates([
   },
   {
     id: "permission-gating",
-    knownSpecDefect: kbdDefect,
+    knownSpecDefect: collapseChipDefect,
     label: "permission gating: no governance:read",
     widths: WIDTHS,
     mask: MASK,
@@ -662,8 +674,8 @@ export const states = defineStates([
   {
     id: "frame-wide",
     knownSpecDefect: {
-      pixels: 3110,
-      pixelsByCase: { light: { 1360: 3110 }, dark: { 1360: 3040 } },
+      pixels: 3450,
+      pixelsByCase: { light: { 1360: 3450 }, dark: { 1360: 3370 } },
       reason: topBarReason,
       specSelector: ".x-shell-top .x-shell-icobtn, .x-shell-topsearch",
     },

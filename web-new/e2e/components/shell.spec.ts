@@ -369,8 +369,9 @@ test.describe("shell visual (specimen frame)", () => {
           expect(m.size, "size").toEqual(m.reference);
           expect(m.total, line).toBeLessThanOrEqual(ceiling);
           for (const band of EXACT[f.id] ?? []) {
-            // The menu Search chip is the real kbd (see the state's known spec defect): at most 72 px.
-            const allowed = band === "menu" ? 72 : NOISE_FLOOR_PIXELS;
+            // The menu Search chip is the real kbd (see the state's known spec defect): at most 72 px,
+            // plus the footer collapse key chip (about 620 px, see collapseChipDefect).
+            const allowed = band === "menu" ? 700 : NOISE_FLOOR_PIXELS;
             expect(
               m.bands[band] ?? 0,
               `${f.id} ${theme}: ${band} must match the specimen (${line})`,
