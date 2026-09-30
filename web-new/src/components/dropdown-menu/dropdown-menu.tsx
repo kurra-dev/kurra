@@ -542,6 +542,8 @@ function PopperContent({
           className,
         )}
         style={{
+          // Radix writes data-align, which table.css matches globally (text-align: end); a class cannot beat that unlayered rule.
+          textAlign: "start",
           ...surface.style,
           ...(surface.hidden ? { visibility: "hidden" } : null),
           ...style,

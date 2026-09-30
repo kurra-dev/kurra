@@ -17,8 +17,14 @@ export const dropdownMenuItemVariants = cva(
         danger:
           "text-verdict-block data-[highlighted]:bg-verdict-block-bg data-[highlighted]:before:bg-verdict-block",
       },
+      // Quiet hover and focus: the fill only, no brand bar; keyboard focus keeps the inset ring.
+      highlight: {
+        default: "",
+        subtle:
+          "data-[highlighted]:before:opacity-0 data-[highlighted]:bg-bg-subtle data-[keyboard]:focus-ring-inset **:data-[slot=dropdown-menu-item-icon]:text-fg-muted",
+      },
     },
-    defaultVariants: { variant: "default" },
+    defaultVariants: { variant: "default", highlight: "default" },
   },
 );
 

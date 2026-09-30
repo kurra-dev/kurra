@@ -18,6 +18,7 @@ import {
   CircleSlash,
   Clock,
   Copy,
+  CreditCard,
   Ellipsis,
   ExternalLink,
   Eye,
@@ -30,16 +31,20 @@ import {
   ListTree,
   LoaderCircle,
   Lock,
+  LogOut,
   Menu,
   Minus,
+  Moon,
   OctagonAlert,
   Package,
   Pencil,
   Plus,
   RotateCw,
   Search,
+  Settings,
   ShieldCheck,
   SquarePause,
+  Sun,
   Table,
   Terminal,
   Trash2,
@@ -55,6 +60,7 @@ import {
 export type UiIconName =
   | "arrow-left"
   | "attention"
+  | "billing"
   | "calendar"
   | "check"
   | "chevron-down"
@@ -79,14 +85,18 @@ export type UiIconName =
   | "lock"
   | "menu"
   | "minus"
+  | "moon"
   | "more"
   | "octagon-stop"
   | "package"
   | "plus"
   | "retry"
   | "search"
+  | "settings"
+  | "sign-out"
   | "sort"
   | "spinner"
+  | "sun"
   | "table"
   | "terminal"
   | "tree"
@@ -178,6 +188,11 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
     meaning: "warning or failure marker beside text",
   },
   wrap: { component: WrapText, meaning: "wrap long lines" },
+  billing: { component: CreditCard, meaning: "billing and plans" },
+  moon: { component: Moon, meaning: "switch to dark mode" },
+  settings: { component: Settings, meaning: "settings" },
+  "sign-out": { component: LogOut, meaning: "sign out" },
+  sun: { component: Sun, meaning: "switch to light mode" },
   "section-search": {
     component: Search,
     meaning: "the Search section",
