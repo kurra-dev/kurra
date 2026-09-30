@@ -40,7 +40,9 @@ afterEach(() => {
   vi.useRealTimers();
   cleanup();
   toast.clear();
-  expect(errors).not.toHaveBeenCalled(); // V15
+  expect(
+    errors.mock.calls.map((c: unknown[]) => String(c[0]).slice(0, 300)),
+  ).toEqual([]); // V15
   errors.mockRestore();
   warns.mockRestore();
 });
@@ -171,12 +173,12 @@ describe("FilterBulk", () => {
     before(ecosystem, verdict);
     before(verdict, sort);
     // The type allows four filter nodes; a fifth is an error.
-    () =>
+    void (() =>
       FilterBulkToolbar({
         search: null,
         // @ts-expect-error a fifth inline filter is not allowed (FBA-01)
         filters: [null, null, null, null, null],
-      });
+      }));
   });
 
   it("V4 FBA-02 [unit] the header checkbox selects the rows on the page only; N in the link is the total", async () => {
@@ -476,9 +478,8 @@ describe("FilterBulk", () => {
       },
       applied({ changed: 2 }),
     ];
-    const perform = vi.fn(
-      async (_a: FilterBulkAction, _s: BulkSelection) =>
-        results.shift() as BulkResult,
+    const perform = vi.fn<FilterBulkProps["perform"]>(
+      async () => results.shift() as BulkResult,
     );
     const { container } = renderWithProviders(
       <Host defaultSelection={three} perform={perform} />,
@@ -486,6 +487,10 @@ describe("FilterBulk", () => {
     );
     fireEvent.click(button("Approve"));
     await screen.findByText("Couldn't update 2 versions");
+    // Radix Toast announces from a timer; let it settle inside act.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
     const alert = document.querySelector<HTMLElement>(
       '[data-slot="inline-alert"]',
     ) as HTMLElement;
