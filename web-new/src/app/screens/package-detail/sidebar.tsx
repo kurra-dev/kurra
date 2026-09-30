@@ -183,13 +183,15 @@ export function VersionSummary({
     <DetailLayoutSidebar aria-label={SIDEBAR_NAME}>
       <DetailLayoutPanel title={t.summaryPanel}>
         <DescriptionList>
-          <DescriptionListItem
-            term={termFor}
-            mono={ecosystem !== "terraform"}
-            truncate={ecosystem !== "terraform" ? "middle" : undefined}
-          >
-            {ecosystem === "terraform" ? name.split("/")[0] : name}
-          </DescriptionListItem>
+          {ecosystem === "terraform" ? (
+            <DescriptionListItem term={termFor}>
+              {name.split("/")[0]}
+            </DescriptionListItem>
+          ) : (
+            <DescriptionListItem term={termFor} mono truncate="middle">
+              {name}
+            </DescriptionListItem>
+          )}
           <DescriptionListItem term={t.filesCached}>
             {ecosystem === "go"
               ? t.filesCachedOf(rows.length, 3)

@@ -1,0 +1,148 @@
+// The per-ecosystem shapes of the detail body, as the old screen branched: generic (npm, nuget, cargo, PyPI and the
+// rest), multi-file (terraform, maven, go) and OCI (docker, helm). Each returns its main-column sections and its
+// sidebar; the trust panel is appended by the pane for every shape.
+import type { ReactNode } from "react";
+
+import type { ArtifactDetail } from "../../lib/types-package-detail";
+import { FilesTable, type FileDetailsQuery } from "./files-tables";
+import { packageDetailMessages as t } from "./package-detail.messages";
+import { Section } from "./parts";
+import { ArtifactFacts, ManifestFacts, VersionSummary } from "./sidebar";
+import type { PackageDetailModel } from "./use-package-detail";
+import {
+  ChartMetadataSection,
+  LayersSection,
+  SbomSection,
+} from "./oci-sections";
+import { SignatureSection, VulnerabilitiesSection } from "./vulnerabilities";
+
+export interface Body {
+  main: ReactNode;
+  sidebar: ReactNode;
+}
+
+const pending: FileDetailsQuery = { isLoading: true };
+
+export function genericBody(m: PackageDetailModel, a?: ArtifactDetail): Body {
+  return {
+    sidebar: <ArtifactFacts artifact={a} />,
+    main: (
+      <>
+        {m.isPyPI ? (
+          <Section title={t.filesPanel} count={m.pypiGroupRows.length} flush>
+            <FilesTable
+              kind="pypi"
+              caption={t.filesTableName(t.filesPanel)}
+              rows={m.pypiGroupRows}
+              pypiRows={m.pypiGroupRows}
+              details={m.multiFileDetails}
+              selected={m.selected}
+              onSelect={m.applySelection}
+            />
+          </Section>
+        ) : null}
+        {a ? (
+          <>
+            <VulnerabilitiesSection vulnerabilities={a.vulnerabilities} />
+            <SignatureSection artifact={a} ecosystem={m.ecosystem} />
+          </>
+        ) : null}
+      </>
+    ),
+  };
+}
+
+export function multiFileBody(
+  m: PackageDetailModel,
+  a: ArtifactDetail | undefined,
+  onDownloadRow: (version: string, path: string) => void,
+): Body {
+  const isTerraform = m.ecosystem === "terraform";
+  const indexed = m.platformRows.map((row, i) => ({
+    row,
+    detail: m.multiFileDetails[i] ?? pending,
+  }));
+  // A cached SHASUMS or signature file shares the version group with the archives but carries no platform: it feeds
+  // the signature card, not the platforms table or its count.
+  const platforms = isTerraform ? indexed.filter((x) => x.row.platform) : indexed;
+  const verification = isTerraform ? indexed.filter((x) => !x.row.platform) : [];
+  return {
+    sidebar: (
+      <VersionSummary
+        ecosystem={m.ecosystem}
+        name={m.name}
+        rows={m.platformRows}
+      />
+    ),
+    main: (
+      <>
+        <Section
+          title={isTerraform ? t.platformsPanel : t.filesPanel}
+          count={platforms.length}
+          flush
+        >
+          <FilesTable
+            kind={isTerraform ? "terraform" : m.ecosystem === "go" ? "go" : "maven"}
+            caption={t.filesTableName(isTerraform ? t.platformsPanel : t.filesPanel)}
+            rows={platforms.map((x) => x.row)}
+            details={platforms.map((x) => x.detail)}
+            selected={m.selected}
+            onSelect={m.applySelection}
+          />
+        </Section>
+        {a ? (
+          <>
+            <VulnerabilitiesSection vulnerabilities={a.vulnerabilities} />
+            {isTerraform ? (
+              <SignatureSection
+                artifact={a}
+                ecosystem="terraform"
+                verificationRows={verification}
+                onDownloadRow={onDownloadRow}
+              />
+            ) : null}
+          </>
+        ) : null}
+      </>
+    ),
+  };
+}
+
+export function ociBody(m: PackageDetailModel, a?: ArtifactDetail): Body {
+  if (!m.manifestDigest) {
+    // A blob row selected directly, with no manifest or tag above it: the generic metadata shape.
+    return {
+      sidebar: <ArtifactFacts artifact={a} />,
+      main: a ? (
+        <>
+          <VulnerabilitiesSection vulnerabilities={a.vulnerabilities} />
+          <SignatureSection artifact={a} ecosystem={m.ecosystem} />
+        </>
+      ) : null,
+    };
+  }
+  return {
+    sidebar: (
+      <ManifestFacts
+        digest={m.manifestDigest}
+        sizeBytes={m.imageSizeBytes}
+        artifact={a}
+        tag={m.currentTag}
+      />
+    ),
+    main: (
+      <>
+        {!a ? <p className="text-small text-fg-muted">{t.tagPulledNote}</p> : null}
+        <LayersSection m={m} />
+        {m.isHelmChart ? <ChartMetadataSection m={m} /> : null}
+        <SbomSection m={m} />
+        {a ? (
+          <>
+            <VulnerabilitiesSection vulnerabilities={a.vulnerabilities} />
+            <SignatureSection artifact={a} ecosystem={m.ecosystem} />
+          </>
+        ) : null}
+      </>
+    ),
+  };
+}

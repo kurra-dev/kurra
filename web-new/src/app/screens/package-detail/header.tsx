@@ -6,36 +6,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/dropdown-menu";
-import { EcosystemTile, ECOSYSTEM_NAMES } from "@/components/ecosystem-tile";
+import { EcosystemTile } from "@/components/ecosystem-tile";
 import { Icon } from "@/components/icon";
 import { suppressTooltipFocus } from "@/components/tooltip";
 import { toast } from "@/components/toast";
-import { VerdictPill, type Verdict } from "@/components/verdict-pill";
 
-import { SERVER_TO_TILE } from "../package-browser/ecosystem-map";
 import type { Decision } from "../../lib/types-package-detail";
+import { ecosystemName, tileProps } from "./ecosystem";
 import { packageDetailMessages as t } from "./package-detail.messages";
-
-const VERDICT: Record<Decision, Verdict> = {
-  allow: "allowed",
-  quarantine: "quarantined",
-  block: "blocked",
-};
-
-/** The design-system tile for a server ecosystem id; an unknown one is named as sent. */
-export function tileProps(ecosystem: string) {
-  // npm-published is npm's own self-published rows.
-  const id = ecosystem === "npm-published" ? "npm" : ecosystem;
-  const tile = SERVER_TO_TILE[id];
-  return tile
-    ? ({ ecosystem: tile } as const)
-    : ({ ecosystem: "unknown", name: ecosystem } as const);
-}
-
-export function ecosystemName(ecosystem: string): string {
-  const tile = SERVER_TO_TILE[ecosystem === "npm-published" ? "npm" : ecosystem];
-  return tile ? ECOSYSTEM_NAMES[tile] : ecosystem;
-}
+import { DecisionPill } from "./trust";
 
 export interface HeaderActions {
   onDownload: () => void;
@@ -64,12 +43,6 @@ export function PackageHeader({
   reasons?: readonly string[];
   actions: HeaderActions | null;
 }) {
-  const reason =
-    decision && decision !== "allow"
-      ? reasons && reasons.length > 0
-        ? reasons.join("; ")
-        : t.verdictReasonFallback[decision]
-      : undefined;
   return (
     <header
       data-slot="package-detail-header"
@@ -91,11 +64,7 @@ export function PackageHeader({
             ) : null}
           </p>
           {decision ? (
-            <VerdictPill
-              variant="header"
-              verdict={VERDICT[decision]}
-              reason={reason}
-            />
+            <DecisionPill variant="header" decision={decision} reasons={reasons} />
           ) : null}
         </div>
       </div>

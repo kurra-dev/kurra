@@ -206,6 +206,8 @@ export function usePackageDetail(input: PackageDetailInput) {
   );
 
   return {
+    ecosystem,
+    name,
     tenantID,
     me,
     versions,
