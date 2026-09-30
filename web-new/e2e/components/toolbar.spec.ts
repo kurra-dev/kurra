@@ -164,15 +164,10 @@ test.describe("toolbar specimen frames", () => {
         const ours = await ctx.newPage();
         await ours.setViewportSize({ width: STAGE + 64, height: 1400 });
         await ours.goto(
-          `/?${new URLSearchParams({ c: SLUG, s: "reflow", theme, w: String(STAGE), density: "comfortable", pointer: "fine", cw: String(STAGE - 32) })}`,
+          `/?${new URLSearchParams({ c: SLUG, s: "frames", theme, w: String(STAGE), density: "comfortable", pointer: "fine", cw: String(STAGE - 32) })}`,
         );
         await ours.waitForFunction(() => window.__KURRA_READY__ === true);
         await ours.evaluate(() => document.fonts.ready);
-        if (process.env.DIAG)
-          await ours.addStyleTag({
-            content:
-              '[data-slot="toolbar-view"]{width:62px;overflow:hidden;flex:none}',
-          });
         const target = ours.locator('[data-fixture="frame"]').nth(index);
         // Glyph interiors only (the specimen sprite is a stand-in for lucide): the sanctioned `svg.lucide` mask.
         const masks = await target.evaluate((root) => {
@@ -222,7 +217,7 @@ test.describe("toolbar specimen frames", () => {
         });
         fs.writeFileSync(out.diff, PNG.sync.write(diff));
         const known = readManifest()[SLUG]?.find(
-          (s) => s.id === "reflow",
+          (s) => s.id === "frames",
         )?.knownSpecDefect;
         const ceiling = known ? knownCeiling(known, theme, frame) : 0;
         fs.writeFileSync(
