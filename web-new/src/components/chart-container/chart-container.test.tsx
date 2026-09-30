@@ -448,7 +448,7 @@ describe("V8 CHT-06, CHT-07 keyboard and legend", () => {
       <ChartContainer {...base} />,
     );
     const p = plot(container);
-    p.focus();
+    act(() => p.focus());
     expect(p).toHaveFocus();
     // Focus from a program call shows the readout at the latest point.
     await user.keyboard("{ArrowLeft}");
@@ -473,8 +473,9 @@ describe("V8 CHT-06, CHT-07 keyboard and legend", () => {
       <AnnounceContext.Provider value={announce}>
         <ChartContainer {...base} />
       </AnnounceContext.Provider>,
+      { providers: false },
     );
-    plot(container).focus();
+    act(() => plot(container).focus());
     await user.keyboard("{Home}{ArrowRight}");
     expect(announce).toHaveBeenCalledTimes(2);
     expect(announce).toHaveBeenLastCalledWith(
@@ -821,5 +822,22 @@ describe("Bars and partial", () => {
     const { user, container } = renderWithProviders(<Wrapper />);
     await user.click(screen.getByRole("button", { name: "Show Requests" }));
     expect(container.querySelector('g[data-series="req"]')).toBeNull();
+  });
+});
+
+describe("V13 CHT-02 no raw color", () => {
+  it("V13 CHT-02 [lint] the component sources use tokens only: no hex, rgb, hsl or palette class", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const dir = __dirname;
+    const files = readdirSync(dir).filter(
+      (f) => /\.(tsx?|css)$/.test(f) && !/\.(test|states|data)\./.test(f),
+    );
+    expect(files.length).toBeGreaterThan(5);
+    for (const f of files) {
+      const text = readFileSync(join(dir, f), "utf8");
+      expect(text, f).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(/);
+      expect(text, f).not.toMatch(/\b(?:fill|stroke|bg|text)-(?:red|green|blue|gray|slate|teal|purple)-\d/);
+    }
   });
 });
