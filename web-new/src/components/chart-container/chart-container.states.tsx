@@ -146,6 +146,17 @@ const specimenStates = defineStates([
     label: "verdict stacked bars, direct value labels, shared scale",
     widths: WIDTHS,
     mask: MASK,
+    knownSpecDefect: {
+      pixels: 19300,
+      pixelsByCase: {
+        light: { 360: 19300, 840: 3570, 1280: 3570 },
+        dark: { 360: 19000, 840: 3480, 1280: 3480 },
+      },
+      reason:
+        "The specimen key and bars carry no glyph; verdict encoding never relies on colour alone (G-12, D-10), so the real key shows the verdict glyph beside each swatch and the bar rows a Blocked glyph after the bar.",
+      specSelector: ".x-chart-container-stk-k, .x-chart-container-stack",
+      allowSizeMismatch: true,
+    },
     render: () => (
       <Panel>
         <ChartContainer

@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 
+// eslint-disable-next-line kurra/verdict-glyph-scope -- verdict encoding never relies on colour alone (G-12)
+import { VerdictIcon } from "@/components/icon";
+
 import { Marker, Tick } from "./chart-container.marks";
 
 import {
@@ -317,6 +320,29 @@ export function buildPlot(p: PlotInput): PlotModel {
           strokeDasharray={dashed ? "3 2" : undefined}
         />,
       );
+      if (
+        stacked &&
+        (s as ChartVerdictSeries).verdict === "blocked" &&
+        len > 0
+      ) {
+        const gx = horizontal ? lo + len + 2 : along + thick / 2 - 6;
+        const gy = horizontal ? along + thick / 2 - 6 : Math.max(0, lo - 14);
+        rects.push(
+          <g
+            key={`${c.id}:${s.id}:glyph`}
+            data-part="verdict-glyph"
+            data-verdict="blocked"
+            className="text-verdict-block"
+          >
+            <VerdictIcon
+              verdict="blocked"
+              size={12}
+              x={round1(gx)}
+              y={round1(gy)}
+            />
+          </g>,
+        );
+      }
     });
   });
 

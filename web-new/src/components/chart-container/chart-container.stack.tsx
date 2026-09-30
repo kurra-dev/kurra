@@ -1,3 +1,5 @@
+// eslint-disable-next-line kurra/verdict-glyph-scope -- verdict encoding never relies on colour alone (G-12)
+import { VerdictIcon } from "@/components/icon";
 import { VERDICT_LOOKS, VERDICT_ORDER } from "./chart-container.series";
 import type { ChartMessages } from "./chart-container.messages";
 import type {
@@ -78,25 +80,45 @@ export function StackRows({
               />
             );
           });
+          const glyphAt = series.some(
+            (s) => s.verdict === "blocked" && (s.values[ci] ?? 0) > 0,
+          )
+            ? x + 4
+            : null;
           return (
             <tr key={c.id}>
               <th scope="row">{c.label}</th>
               <td>
-                <svg
-                  viewBox={`0 0 ${BAR_W} ${BAR_H}`}
-                  width={BAR_W}
-                  height={BAR_H}
-                  role="img"
-                  aria-label={messages.pointReadout({
-                    category: c.label,
-                    values: series.map((s) => ({
-                      label: s.label,
-                      value: formatValue(s.values[ci] ?? 0),
-                    })),
-                  })}
+                <div
+                  data-slot="chart-bar"
+                  className="relative w-fit max-w-full"
                 >
-                  {bars}
-                </svg>
+                  <svg
+                    viewBox={`0 0 ${BAR_W} ${BAR_H}`}
+                    width={BAR_W}
+                    height={BAR_H}
+                    role="img"
+                    aria-label={messages.pointReadout({
+                      category: c.label,
+                      values: series.map((s) => ({
+                        label: s.label,
+                        value: formatValue(s.values[ci] ?? 0),
+                      })),
+                    })}
+                  >
+                    {bars}
+                  </svg>
+                  {glyphAt !== null && (
+                    <span
+                      data-part="verdict-glyph"
+                      data-verdict="blocked"
+                      className="absolute top-1 text-verdict-block"
+                      style={{ left: `${(glyphAt / BAR_W) * 100}%` }}
+                    >
+                      <VerdictIcon verdict="blocked" size={12} />
+                    </span>
+                  )}
+                </div>
               </td>
               {series.map((s) => (
                 <td key={s.id}>{formatValue(s.values[ci] ?? 0)}</td>
@@ -136,6 +158,7 @@ export function StackKey({
         const q = verdict === "quarantined";
         return (
           <span key={s.id} className="inline-flex items-center gap-1">
+            <VerdictIcon verdict={verdict} size={12} />
             <svg viewBox="0 0 16 12" width={16} height={12} aria-hidden="true">
               <rect
                 x={q ? 1 : 0}
