@@ -10,6 +10,15 @@ RUN --mount=type=cache,target=/root/.npm npm ci
 COPY web/ ./
 RUN npm run build
 
+# Same for the new console (web-new/embed.go), always served.
+# Needs web-new's `build:app` npm script (writes web-new/dist-app).
+FROM node:20 AS webnewbuild
+WORKDIR /src/web-new
+COPY web-new/package.json web-new/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci
+COPY web-new/ ./
+RUN npm run build:app
+
 FROM golang:1.26-alpine AS build
 RUN apk add --no-cache gcc musl-dev
 WORKDIR /src
@@ -24,6 +33,8 @@ COPY enterprise ./enterprise
 COPY docs/openapi ./docs/openapi
 COPY web/embed.go ./web/embed.go
 COPY --from=webbuild /src/web/dist ./web/dist
+COPY web-new/embed.go ./web-new/embed.go
+COPY --from=webnewbuild /src/web-new/dist-app ./web-new/dist-app
 # Both empty by default — this is what makes the plain, no-args `docker
 # build`/`docker compose build kurra` path (deploy/docker-compose.dev.yml's
 # "kurra" service, and any real production build) an ordinary OSS build,
