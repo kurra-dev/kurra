@@ -544,25 +544,29 @@ test.describe("query chips in the search field", () => {
     await expect(box).toBeFocused();
   });
 
-  test("arrow keys walk between the field and the chips", async ({ page }) => {
+  test("arrowing onto a chip opens its word for editing; a typo is fixed in place and the chip returns", async ({
+    page,
+  }) => {
     await mockApi(page);
     await page.goto(
-      `${BASE}?q=${encodeURIComponent("ecosystem:npm size:>1mb")}`,
+      `${BASE}?q=${encodeURIComponent("package:really-long-name ecosystem:npm")}`,
     );
-    await page.getByRole("searchbox", { name: "Search packages" }).click();
+    const box = page.getByRole("searchbox", { name: "Search packages" });
+    await box.click();
     await page.keyboard.press("ArrowLeft");
-    await expect(
-      field(page).getByRole("button", { name: "Remove size:>1mb" }),
-    ).toBeFocused();
-    await page.keyboard.press("ArrowLeft");
-    await expect(
-      field(page).getByRole("button", { name: "Remove ecosystem:npm" }),
-    ).toBeFocused();
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await expect(
-      page.getByRole("searchbox", { name: "Search packages" }),
-    ).toBeFocused();
+    await expect(chips(page)).toHaveText(["package:really-long-name"]);
+    await expect(box).toHaveValue("ecosystem:npm");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("x");
+    await expect(box).toHaveValue("ecosystem:npx");
+    await page.keyboard.press("Enter");
+    await expect(chips(page)).toHaveText([
+      "package:really-long-name",
+      "ecosystem:npx",
+    ]);
+    await expect(page.locator('input[name="q"]')).toHaveValue(
+      "package:really-long-name ecosystem:npx",
+    );
   });
 
   for (const mode of ["light", "dark"] as const) {
