@@ -28,8 +28,12 @@ function queryString(params: object): string {
 export const accountApi = {
   tokens: () =>
     request<{ data: MyToken[] }>("GET", "/api/v1/me/tokens").then(unwrap),
-  createToken: (name: string) =>
-    request<MyToken>("POST", "/api/v1/me/tokens", { name }),
+  // `expires_in_days` is sent only when the person has a value; an older server ignores it.
+  createToken: ({ name, days }: { name: string; days?: number | undefined }) =>
+    request<MyToken>("POST", "/api/v1/me/tokens", {
+      name,
+      ...(days === undefined ? {} : { expires_in_days: days }),
+    }),
   revokeToken: (id: string) =>
     request<void>("DELETE", `/api/v1/me/tokens/${id}`),
   sessions: () =>

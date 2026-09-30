@@ -89,6 +89,10 @@ export interface AccountOptions {
   sessionsStatus?: number;
   tokensStatus?: number;
   createStatus?: number;
+  /** The `token_lifetime` GET /me reports; absent means no expiry configured (or an older server). */
+  tokenLifetime?: { default_days: number; max_days: number };
+  /** Answer a create that carries expires_in_days with a 422 on that field (a ceiling the client did not know). */
+  rejectDays?: string;
 }
 
 export interface Recorded {
@@ -112,7 +116,14 @@ export async function mockAccount(
     revokedOthers: 0,
     activity: [],
   };
-  await mockShell(page, { me: viewerMe });
+  await mockShell(page, {
+    me: {
+      ...viewerMe,
+      ...(options.tokenLifetime
+        ? { token_lifetime: options.tokenLifetime }
+        : {}),
+    },
+  });
   await page.route(
     (url) => url.pathname.startsWith("/api/v1/me/"),
     (route) => {
@@ -131,8 +142,25 @@ export async function mockAccount(
       }
       if (p === "/api/v1/me/tokens" && method === "POST") {
         if (options.createStatus) return fail(options.createStatus, "no room");
-        const body = route.request().postDataJSON() as { name: string };
+        const body = route.request().postDataJSON() as {
+          name: string;
+          expires_in_days?: number;
+        };
         recorded.created.push(body);
+        if (options.rejectDays && body.expires_in_days !== undefined) {
+          return route.fulfill({
+            status: 422,
+            json: {
+              error: {
+                code: "validation_error",
+                message: "expires_in_days exceeds the maximum token lifetime",
+                details: [
+                  { field: "expires_in_days", message: options.rejectDays },
+                ],
+              },
+            },
+          });
+        }
         const created = {
           id: "k9",
           tenant_id: "t1",
@@ -141,7 +169,14 @@ export async function mockAccount(
           role: "viewer",
           created_at: "2026-09-30T00:00:00Z",
           plaintext: "cg_0123456789abcdef0123456789abcdef",
-          expires_at: "2026-12-01T00:00:00Z",
+          expires_at:
+            body.expires_in_days === undefined
+              ? "2026-12-01T00:00:00Z"
+              : new Date(
+                  Date.UTC(2026, 8, 30) + body.expires_in_days * 86_400_000,
+                )
+                  .toISOString()
+                  .replace(".000Z", "Z"),
         };
         list.push({ ...created, plaintext: undefined });
         return route.fulfill({ status: 201, json: created });

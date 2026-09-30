@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { mockAccount, tokens as baseTokens } from "./fixtures/account";
 import { mockOldApp } from "./fixtures/shell";
@@ -191,6 +191,74 @@ test.describe("personal tokens", () => {
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toBeHidden();
     await expect(tokensTable(page)).toContainText("release bot");
+  });
+
+  test.describe("token lifetime", () => {
+    const lifetime = { default_days: 30, max_days: 90 };
+    const open = async (page: Page) => {
+      await page.goto(BASE);
+      await page.getByRole("button", { name: "Create token" }).first().click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("textbox", { name: /Name/ }).fill("ci");
+      return dialog;
+    };
+    const days = (dialog: Locator) =>
+      dialog.getByRole("textbox", { name: /Expires in/ });
+
+    test("shows the default, sends it, and the reveal shows the resulting expiry", async ({
+      page,
+    }) => {
+      const rec = await mockAccount(page, { tokenLifetime: lifetime });
+      const dialog = await open(page);
+      await expect(days(dialog)).toHaveValue("30");
+      await expect(dialog).toContainText(
+        "Your organization allows up to 90 days. Default 30.",
+      );
+      await dialog.getByRole("button", { name: "Create token" }).click();
+      await expect(
+        dialog.getByRole("group", { name: "Token created" }),
+      ).toBeVisible();
+      expect(rec.created).toEqual([{ name: "ci", expires_in_days: 30 }]);
+      await expect(dialog.locator("dl time")).toHaveAttribute(
+        "datetime",
+        "2026-10-30T00:00:00Z",
+      );
+    });
+
+    test("cannot exceed the ceiling: refused in the client", async ({
+      page,
+    }) => {
+      const rec = await mockAccount(page, { tokenLifetime: lifetime });
+      const dialog = await open(page);
+      await days(dialog).fill("91");
+      await dialog.getByRole("button", { name: "Create token" }).click();
+      await expect(dialog).toContainText("Enter at most 90 days.");
+      expect(rec.created).toHaveLength(0);
+    });
+
+    test("a server rejection lands on the field", async ({ page }) => {
+      await mockAccount(page, {
+        tokenLifetime: lifetime,
+        rejectDays: "must be at most 20 days",
+      });
+      const dialog = await open(page);
+      await dialog.getByRole("button", { name: "Create token" }).click();
+      await expect(dialog).toContainText("must be at most 20 days");
+      await expect(dialog).toBeVisible();
+    });
+
+    test("with no lifetime configured the field is optional", async ({
+      page,
+    }) => {
+      const rec = await mockAccount(page);
+      const dialog = await open(page);
+      await expect(days(dialog)).toHaveValue("");
+      await dialog.getByRole("button", { name: "Create token" }).click();
+      await expect(
+        dialog.getByRole("group", { name: "Token created" }),
+      ).toBeVisible();
+      expect(rec.created).toEqual([{ name: "ci" }]);
+    });
   });
 
   test("a failed create keeps the dialog and says why", async ({ page }) => {
