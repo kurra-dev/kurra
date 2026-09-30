@@ -279,11 +279,6 @@ type Config struct {
 	// see the frontend plan §9.
 	WebUIEnabled bool
 
-	// WebNewUIEnabled gates the new console (web-new/dist-app, embedded via
-	// web-new/embed.go) at /dashboard-new/*. Independent of WebUIEnabled;
-	// it reuses /dashboard/'s sign-in and session cookie. Off by default.
-	WebNewUIEnabled bool
-
 	// TelemetryEnabled gates internal/telemetry.Reporter's background
 	// check-in — general product-usage reporting and (on an enterprise
 	// build with a license loaded) revocation checking, both riding the
@@ -415,8 +410,7 @@ func Load() Config {
 		SessionIdleTimeout: getEnvDuration("KURRA_SESSION_IDLE_TIMEOUT", 24*time.Hour),
 		SessionMaxLifetime: getEnvDuration("KURRA_SESSION_MAX_LIFETIME", 30*24*time.Hour),
 
-		WebUIEnabled:    getEnvBool("KURRA_WEB_UI_ENABLED"),
-		WebNewUIEnabled: getEnvBool("KURRA_WEB_NEW_UI_ENABLED"),
+		WebUIEnabled: getEnvBool("KURRA_WEB_UI_ENABLED"),
 
 		// TelemetryEnabled is the one config flag in this struct that
 		// defaults to true rather than false — see

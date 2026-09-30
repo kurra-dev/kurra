@@ -48,26 +48,16 @@ func TestSPARoutes(t *testing.T) {
 	}
 }
 
-func TestSPARoutes_Disabled(t *testing.T) {
+func TestSPARoutes_OldConsoleOff(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	onlyOld := gin.New()
-	registerSPARoutes(onlyOld, spaFS("old"))
-	registerSPARoutesAt(onlyOld, "/dashboard-new", nil)
-	if w := spaGet(onlyOld, "/dashboard-new/"); w.Code != http.StatusNotFound {
-		t.Errorf("/dashboard-new/ with new console off = %d, want 404", w.Code)
-	}
-	if w := spaGet(onlyOld, "/dashboard/"); w.Code != http.StatusOK {
-		t.Errorf("/dashboard/ = %d, want 200", w.Code)
-	}
-
-	onlyNew := gin.New()
-	registerSPARoutes(onlyNew, nil)
-	registerSPARoutesAt(onlyNew, "/dashboard-new", spaFS("new"))
-	if w := spaGet(onlyNew, "/dashboard/"); w.Code != http.StatusNotFound {
+	e := gin.New()
+	registerSPARoutes(e, nil)
+	registerSPARoutesAt(e, "/dashboard-new", spaFS("new"))
+	if w := spaGet(e, "/dashboard/"); w.Code != http.StatusNotFound {
 		t.Errorf("/dashboard/ with console off = %d, want 404", w.Code)
 	}
-	if w := spaGet(onlyNew, "/dashboard-new/"); w.Code != http.StatusOK {
+	if w := spaGet(e, "/dashboard-new/"); w.Code != http.StatusOK {
 		t.Errorf("/dashboard-new/ = %d, want 200", w.Code)
 	}
 }
