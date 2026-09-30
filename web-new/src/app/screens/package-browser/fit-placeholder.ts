@@ -49,6 +49,7 @@ export function useFittingPlaceholder(
     const list = key.split("\u0000");
     const update = () => setValue(pickPlaceholder(input, list));
     update();
+    if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(update);
     ro.observe(input);
     void document.fonts?.ready.then(update);
