@@ -84,12 +84,18 @@ function SigningKeyDetails({ signingKey: k }: { signingKey: SigningKey }) {
         <DescriptionListItem term={t.sigKeyName}>{k.name}</DescriptionListItem>
       ) : null}
       {k.email ? (
-        <DescriptionListItem term={t.sigKeyEmail}>{k.email}</DescriptionListItem>
+        <DescriptionListItem term={t.sigKeyEmail}>
+          {k.email}
+        </DescriptionListItem>
       ) : null}
       <DescriptionListItem term={t.sigKeyId} mono>
         {k.key_id}
       </DescriptionListItem>
-      <HashItem term="Fingerprint" value={k.fingerprint} noun="key fingerprint" />
+      <HashItem
+        term="Fingerprint"
+        value={k.fingerprint}
+        noun="key fingerprint"
+      />
       <DescriptionListItem term={t.sigKeyCreated}>
         <DateOnly iso={k.created_at} />
       </DescriptionListItem>
@@ -117,22 +123,25 @@ export function SignatureSection({
   onDownloadRow?: (version: string, path: string) => void;
 }) {
   const att = a.attestations;
+  const real =
+    ecosystem === "terraform" && att.kind === "terraform_gpg_signature";
+  // Nothing to verify: the Trust card carries a single muted row instead of a card of its own.
+  if (!real && !(verificationRows && verificationRows.length > 0)) return null;
   return (
     <Section title={t.sigPanel}>
-      {ecosystem === "terraform" && att.kind === "terraform_gpg_signature" ? (
+      {real && att.kind === "terraform_gpg_signature" ? (
         <div className="flex flex-col gap-3">
           <p className="m-0 flex flex-wrap items-center gap-2 text-body text-fg-muted">
             <Badge>{t.verified}</Badge>
             <span>
-              {att.reason} {t.sigVerifiedAt}{" "}
-              <Time iso={att.verified_at} />.
+              {att.reason} {t.sigVerifiedAt} <Time iso={att.verified_at} />.
             </span>
           </p>
-          {att.signing_key ? <SigningKeyDetails signingKey={att.signing_key} /> : null}
+          {att.signing_key ? (
+            <SigningKeyDetails signingKey={att.signing_key} />
+          ) : null}
         </div>
-      ) : (
-        <Unavailable>{att.reason}</Unavailable>
-      )}
+      ) : null}
       {verificationRows && verificationRows.length > 0 ? (
         <ul
           aria-label={t.sigFiles}
@@ -148,7 +157,9 @@ export function SignatureSection({
                   {lastPathSegment(row.path)}
                 </div>
                 <div className="text-mono-small break-all">
-                  {detail.isLoading ? t.loadingCell : (detail.data?.checksums.sha256 ?? "–")}
+                  {detail.isLoading
+                    ? t.loadingCell
+                    : (detail.data?.checksums.sha256 ?? "–")}
                 </div>
               </div>
               <Button onClick={() => onDownloadRow?.(row.version, row.path)}>
