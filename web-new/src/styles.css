@@ -18,6 +18,11 @@
 /* Enter and exit animation utilities (already used by the console); defines no colliding theme keys. */
 @import "tw-animate-css";
 
+/* The app's Vite root is src/app, so automatic source detection misses the library: name it. */
+@source "./components";
+@source "./hooks";
+@source "./lib";
+
 /* Coordinator additions; tokens.css stays byte-identical to the spec's. */
 :root {
   --z-raise: 1; /* a segment or ring lifted over siblings inside its own stacking context */

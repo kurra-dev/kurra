@@ -1,0 +1,108 @@
+import { Button } from "@/components/button";
+import { EmptyState } from "@/components/empty-state";
+import { List, ListItem } from "@/components/list";
+
+import type { PackageSummary } from "../../lib/types-packages";
+import { rowId } from "./browser-state";
+import { ecosystemLabel } from "./ecosystem-map";
+import { EcosystemGlyphTile } from "./ecosystems";
+import { packageBrowserMessages as t } from "./package-browser.messages";
+import { RelativeTime } from "./relative-time";
+
+export interface ResultsListProps {
+  results: readonly PackageSummary[];
+  status: "loading" | "error" | "ready";
+  errorMessage?: string;
+  onRetry?: () => void;
+  selectedId?: string;
+  onSelect: (pkg: PackageSummary) => void;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  onLoadMore: () => void;
+  onClear?: () => void;
+}
+
+/**
+ * The results as a single-select list. Enter or a click opens a package; the arrow keys only move focus, so
+ * browsing does not push a history entry per row. "Load more" pages by cursor, as web/ does.
+ */
+export function ResultsList({
+  results,
+  status,
+  errorMessage,
+  onRetry,
+  selectedId,
+  onSelect,
+  hasNextPage,
+  isFetchingNextPage,
+  onLoadMore,
+  onClear,
+}: ResultsListProps) {
+  const status_ =
+    status === "error"
+      ? ({
+          status: "error",
+          error: { message: t.errorMessage(errorMessage ?? ""), onRetry },
+        } as const)
+      : ({ status } as const);
+
+  const footer =
+    results.length === 0 || status !== "ready" ? undefined : hasNextPage ? (
+      <div
+        data-slot="package-browser-more"
+        className="flex justify-center pt-4"
+      >
+        <Button onClick={onLoadMore} loading={isFetchingNextPage}>
+          {isFetchingNextPage ? t.loadingMore : t.loadMore}
+        </Button>
+      </div>
+    ) : (
+      <p
+        data-slot="package-browser-end"
+        className="pt-4 text-center text-small text-fg-muted"
+      >
+        {t.allLoaded(results.length)}
+      </p>
+    );
+
+  return (
+    <List
+      aria-label={t.resultsLabel}
+      {...status_}
+      selectionMode="single"
+      selected={selectedId ? [selectedId] : []}
+      footer={footer}
+      empty={
+        <EmptyState
+          variant="no-results"
+          level={2}
+          size="sm"
+          title={t.emptyTitle}
+          description={t.emptyDescription}
+          action={
+            onClear ? { label: t.clearSearch, onSelect: onClear } : undefined
+          }
+        />
+      }
+    >
+      {results.map((p) => (
+        <ListItem
+          key={rowId(p)}
+          id={rowId(p)}
+          leading={<EcosystemGlyphTile ecosystem={p.ecosystem} />}
+          glyphLabel={ecosystemLabel(p.ecosystem)}
+          // One node, not an array: a facts array collapses to a "+1" button inside the option in narrow lists.
+          secondary={
+            <>
+              {t.versionCount(p.version_count)} {t.separator}{" "}
+              <RelativeTime iso={p.last_accessed_at} />
+            </>
+          }
+          onSelect={() => onSelect(p)}
+        >
+          {p.name}
+        </ListItem>
+      ))}
+    </List>
+  );
+}
