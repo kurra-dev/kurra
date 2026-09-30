@@ -279,13 +279,14 @@ async function measure(page: Page, f: Family, theme: Theme): Promise<Measured> {
       bands.push(
         { name: "panel-edge", x: r.x, y: r.y, w: r.w, h: t },
         { name: "panel-edge", x: r.x, y: r.y + r.h - t, w: r.w, h: t },
-        { name: "panel-edge", x: r.x, y: r.y + t, w: t, h: r.h - 2 * t },
+        // The sides below the scaffold page (its tabs and rows run to the edge at narrow widths).
+        { name: "panel-edge", x: r.x, y: r.y + 300, w: t, h: r.h - 300 - t },
         {
           name: "panel-edge",
           x: r.x + r.w - t,
-          y: r.y + t,
+          y: r.y + 300,
           w: t,
-          h: r.h - 2 * t,
+          h: r.h - 300 - t,
         },
       );
     }
