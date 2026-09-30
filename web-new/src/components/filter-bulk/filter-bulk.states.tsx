@@ -1,0 +1,71 @@
+import { defineStates } from "@/gallery/types";
+
+import { VERSIONS, PAGE_SIZE, Scene } from "./filter-bulk.demo";
+
+// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (the idle spinner is not masked).
+const MASK = [":not(.invisible) > svg.lucide"];
+const WIDTHS = [360, 840, 1280];
+const page = VERSIONS.slice(0, PAGE_SIZE).map((v) => v.id);
+
+const DEFECT = {
+  pixels: 1,
+  allowSizeMismatch: true,
+  reason:
+    "The specimen hand-draws every part: native selects and inputs for the filter row, a bar without the Table's header, div rows and a bare checkbox column. The honest state renders the real toolbar, bulk-bar, table and pagination, which differ in size and position (see the handoff notes).",
+  specSelector: ".x-fba",
+};
+
+export const states = defineStates([
+  {
+    id: "interactive",
+    label: "interactive: try the checkboxes and actions (3 selected on load)",
+    widths: WIDTHS,
+    mask: MASK,
+    knownSpecDefect: DEFECT,
+    render: () => (
+      <Scene
+        defaultSelection={{ mode: "ids", ids: page.slice(0, 3) }}
+        delayMs={400}
+      />
+    ),
+  },
+  {
+    id: "no-selection",
+    label: "no selection: filter bar only",
+    widths: WIDTHS,
+    mask: MASK,
+    knownSpecDefect: DEFECT,
+    render: () => <Scene filtered={false} />,
+  },
+  {
+    id: "page-selected",
+    label: "page selected: the header checkbox selects the 5 rows on this page",
+    visual: false,
+    render: () => <Scene defaultSelection={{ mode: "ids", ids: page }} />,
+  },
+  {
+    id: "all-matching",
+    label: "all matching: All 1,284 matching versions selected",
+    visual: false,
+    render: () => (
+      <Scene defaultSelection={{ mode: "all-matching", total: 1284 }} />
+    ),
+  },
+  {
+    id: "no-permission",
+    label: "no permission: actions are aria-disabled with the reason",
+    visual: false,
+    render: () => (
+      <Scene
+        defaultSelection={{ mode: "ids", ids: page.slice(0, 3) }}
+        unavailable={{ reason: "Requires governance:write" }}
+      />
+    ),
+  },
+  {
+    id: "loading",
+    label: "loading: the table region is loading",
+    visual: false,
+    render: () => <Scene status="loading" />,
+  },
+]);
