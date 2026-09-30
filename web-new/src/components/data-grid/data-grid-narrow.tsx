@@ -11,6 +11,8 @@ import {
   DrawerTitle,
 } from "@/components/drawer";
 import { Field, FieldLabel } from "@/components/field";
+import { Icon } from "@/components/icon";
+import { IconButton } from "@/components/icon-button";
 import { Table, type TableColumn, type TableProps } from "@/components/table";
 import { TextInput } from "@/components/text-input";
 
@@ -98,6 +100,22 @@ export function NarrowForm(props: NarrowFormProps) {
     (c) => c.getValue && (c.sensitivity ?? "none") === "none",
   );
   const tableColumns = toTableColumns(columns, renderContent);
+  if (editor)
+    tableColumns.push({
+      id: "data-grid-edit",
+      header: m.actionsHeader,
+      kind: "actions",
+      priority: 1,
+      cell: (row: AnyRow) => (
+        <IconButton
+          variant="ghost"
+          aria-label={m.editRowLabel(getRowLabel(row))}
+          onClick={() => setEditing(row.id)}
+        >
+          <Icon name="edit" size={16} />
+        </IconButton>
+      ),
+    } as TableColumn<AnyRow>);
   const nameProps = ariaLabelledBy
     ? { "aria-labelledby": ariaLabelledBy }
     : { "aria-label": ariaLabel ?? "" };

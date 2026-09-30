@@ -3,6 +3,7 @@ import {
   lazy,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -32,7 +33,7 @@ import {
 } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { DataGridColumnChooser } from "./data-grid-chooser";
+import { ChooserPopover } from "./data-grid-chooser";
 import { DataGridCtx, type DataGridInternal } from "./data-grid-context";
 import {
   FULL_PX,
@@ -257,6 +258,7 @@ export function DataGrid<TRow extends { id: string }>(
     [messagesProp],
   );
   const announce = useAnnounce();
+  const uid = useId();
   const coarse = useCoarsePointer();
   const compact = density === "compact";
   const selectable = selectionMode === "multiple";
@@ -367,7 +369,9 @@ export function DataGrid<TRow extends { id: string }>(
   );
   const hiddenColumnCount = ordered.length - userVisible.length;
   const resizeOn =
-    !coarse && !narrow && !(mid && dataCols.length + offset < MIN_RESIZE_COLUMNS);
+    !coarse &&
+    !narrow &&
+    !(mid && dataCols.length + offset < MIN_RESIZE_COLUMNS);
   const reorderOn = !coarse;
   const colCount = dataCols.length + offset;
   const rowCount = rows.length + 1;
@@ -660,7 +664,13 @@ export function DataGrid<TRow extends { id: string }>(
           }
         } else if (onCell) {
           event.preventDefault();
-          startEdit(r, c);
+          if (menuOpen && variant !== "editable")
+            bodyRef.current?.parentElement?.ownerDocument
+              .querySelector<HTMLElement>(
+                '[data-slot="data-grid-range-menu"] :is(button, a[href], input, [tabindex]:not([tabindex="-1"]))',
+              )
+              ?.focus();
+          else startEdit(r, c);
         }
         return;
       case "Escape":
@@ -858,6 +868,7 @@ export function DataGrid<TRow extends { id: string }>(
     "data-variant": variant,
     "data-density": density,
     "data-loading": flag(busy),
+    "data-selecting": flag(selectedCount > 0),
     className: cn(dataGridVariants({ variant, density }), className),
     style,
   };
@@ -868,7 +879,7 @@ export function DataGrid<TRow extends { id: string }>(
     toolbarNode !== null || autoChooser ? (
       <div data-slot="data-grid-toolbar" className={toolbarClasses}>
         {toolbarNode}
-        {autoChooser ? <DataGridColumnChooser /> : null}
+        {autoChooser ? <ChooserPopover /> : null}
       </div>
     ) : null;
   const footerSlot =
@@ -972,6 +983,7 @@ export function DataGrid<TRow extends { id: string }>(
               c.kind === "numeric" ? "end" : center ? "center" : undefined
             }
             aria-colindex={ordered.indexOf(c) + 1 + offset}
+            aria-labelledby={`${uid}-h-${c.id}`}
             aria-sort={
               sorted
                 ? sorted.direction === "asc"
@@ -1004,7 +1016,7 @@ export function DataGrid<TRow extends { id: string }>(
                 className={sortButtonClasses}
                 onClick={() => activateSort(c.id)}
               >
-                {c.header}
+                <span id={`${uid}-h-${c.id}`}>{c.header}</span>
                 <span aria-hidden="true" className={sortArrowClasses}>
                   <Icon
                     name={
@@ -1017,7 +1029,9 @@ export function DataGrid<TRow extends { id: string }>(
                 </span>
               </button>
             ) : (
-              <span data-slot="data-grid-text">{c.header}</span>
+              <span data-slot="data-grid-text" id={`${uid}-h-${c.id}`}>
+                {c.header}
+              </span>
             )}
             {canResize ? (
               <ResizeHandle
@@ -1092,6 +1106,18 @@ export function DataGrid<TRow extends { id: string }>(
           const editable = isEditable(c, i);
           const isEditing = editing?.r === r && editing.c === cIdx;
           const cellKey = `${row.id}\u0000${c.id}`;
+          const anchor =
+            menuOpen &&
+            range?.focus.rowId === row.id &&
+            range.focus.columnId === c.id ? (
+              <PopoverTrigger asChild>
+                <span
+                  aria-hidden="true"
+                  data-slot="data-grid-range-anchor"
+                  className="pointer-events-none absolute inset-0"
+                />
+              </PopoverTrigger>
+            ) : null;
           const readOnly = variant === "matrix" ? first : !editable;
           const common = {
             "data-r": r,
@@ -1121,6 +1147,7 @@ export function DataGrid<TRow extends { id: string }>(
                 data-frozen=""
                 data-frozen-last=""
               >
+                {anchor}
                 {renderContent(row, c)}
               </div>
             );
@@ -1133,6 +1160,7 @@ export function DataGrid<TRow extends { id: string }>(
               data-slot="data-grid-cell"
               data-editing={flag(isEditing)}
             >
+              {anchor}
               {matrixControl ? (
                 renderMatrixControl(row, c, isActive ? 0 : -1)
               ) : isEditing ? (
@@ -1185,125 +1213,129 @@ export function DataGrid<TRow extends { id: string }>(
       : "0px",
   } as CSSProperties;
 
+  const menuOpen = rangeMenu !== undefined && range !== null && box !== null;
+  const gridBody = (
+    <div
+      ref={setBody}
+      role="grid"
+      data-slot="data-grid-body"
+      data-virtual={flag(virtual)}
+      data-scrolled={flag(scrolled)}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      aria-rowcount={ariaRowCount}
+      aria-colcount={ordered.length + offset}
+      aria-multiselectable={selectable ? true : undefined}
+      aria-busy={busy ? true : undefined}
+      style={bodyStyle}
+      onKeyDown={onKeyDown}
+      onFocus={onFocus}
+      onScroll={(e) => setScrolled(e.currentTarget.scrollLeft > 0)}
+    >
+      {headerRow}
+      {status === "error" && error
+        ? region(
+            "data-grid-error",
+            <div className="p-3">
+              <InlineAlert
+                tone="error"
+                action={
+                  error.onRetry
+                    ? { label: m.retryLabel, onClick: error.onRetry }
+                    : undefined
+                }
+              >
+                {error.message}
+              </InlineAlert>
+            </div>,
+          )
+        : null}
+      {loading && noRows && showSkeleton
+        ? Array.from({ length: SKELETON_ROWS }, (_, i) => (
+            <div
+              key={i}
+              role="row"
+              aria-hidden="true"
+              data-slot="data-grid-row"
+              data-skeleton=""
+            >
+              {selectable ? <div data-slot="data-grid-select-cell" /> : null}
+              {dataCols.map((c) => (
+                <div key={c.id} data-slot="data-grid-cell">
+                  <Skeleton className="w-[70%]" />
+                </div>
+              ))}
+            </div>
+          ))
+        : null}
+      {!loading && noRows && status !== "error"
+        ? region(
+            "data-grid-empty",
+            <EmptyState
+              variant="all-clear"
+              icon="cube"
+              title={m.emptyLabel}
+              description={m.emptyDescription}
+              className="min-h-0 rounded-none border-0"
+            />,
+          )
+        : null}
+      {noRows ? null : virtual ? (
+        <Suspense fallback={null}>
+          <VirtualRows
+            count={rows.length}
+            scrollEl={bodyEl}
+            estimate={rowEstimate}
+            overscan={
+              virtualize
+                ? (virtualize.overscan ?? DEFAULT_OVERSCAN)
+                : DEFAULT_OVERSCAN
+            }
+            margin={headH}
+            handleRef={virtualHandle}
+            renderAt={(index, measure) => renderRow(index, measure)}
+          />
+        </Suspense>
+      ) : (
+        rows.map((_, i) => renderRow(i))
+      )}
+    </div>
+  );
+
   return (
     <DataGridCtx value={ctx}>
       <div {...rootProps}>
         {toolbarSlot}
-        <div
-          ref={setBody}
-          role="grid"
-          data-slot="data-grid-body"
-          data-virtual={flag(virtual)}
-          data-scrolled={flag(scrolled)}
-          aria-label={ariaLabel}
-          aria-labelledby={ariaLabelledBy}
-          aria-rowcount={ariaRowCount}
-          aria-colcount={ordered.length + offset}
-          aria-multiselectable={selectable ? true : undefined}
-          aria-busy={busy ? true : undefined}
-          style={bodyStyle}
-          onKeyDown={onKeyDown}
-          onFocus={onFocus}
-          onScroll={(e) => setScrolled(e.currentTarget.scrollLeft > 0)}
-        >
-          {headerRow}
-          {status === "error" && error
-            ? region(
-                "data-grid-error",
-                <div className="p-3">
-                  <InlineAlert
-                    tone="error"
-                    action={
-                      error.onRetry
-                        ? { label: m.retryLabel, onClick: error.onRetry }
-                        : undefined
-                    }
-                  >
-                    {error.message}
-                  </InlineAlert>
-                </div>,
-              )
-            : null}
-          {loading && noRows && showSkeleton
-            ? Array.from({ length: SKELETON_ROWS }, (_, i) => (
-                <div
-                  key={i}
-                  role="row"
-                  aria-hidden="true"
-                  data-slot="data-grid-row"
-                  data-skeleton=""
-                >
-                  {selectable ? (
-                    <div data-slot="data-grid-select-cell" />
-                  ) : null}
-                  {dataCols.map((c) => (
-                    <div key={c.id} data-slot="data-grid-cell">
-                      <Skeleton className="w-[70%]" />
-                    </div>
-                  ))}
-                </div>
-              ))
-            : null}
-          {!loading && noRows && status !== "error"
-            ? region(
-                "data-grid-empty",
-                <EmptyState
-                  variant="all-clear"
-                  icon="cube"
-                  title={m.emptyLabel}
-                  description={m.emptyDescription}
-                  className="min-h-0 rounded-none border-0"
-                />,
-              )
-            : null}
-          {noRows ? null : virtual ? (
-            <Suspense fallback={null}>
-              <VirtualRows
-                count={rows.length}
-                scrollEl={bodyEl}
-                estimate={rowEstimate}
-                overscan={
-                  virtualize
-                    ? (virtualize.overscan ?? DEFAULT_OVERSCAN)
-                    : DEFAULT_OVERSCAN
-                }
-                margin={headH}
-                handleRef={virtualHandle}
-                renderAt={(index, measure) => renderRow(index, measure)}
-              />
-            </Suspense>
-          ) : (
-            rows.map((_, i) => renderRow(i))
-          )}
-        </div>
+        {rangeMenu ? (
+          <Popover open={menuOpen}>
+            {gridBody}
+            {menuOpen && range ? (
+              <PopoverContent
+                aria-label={m.rangeMenuLabel}
+                onOpenAutoFocus={(e) => e.preventDefault()}
+                onCloseAutoFocus={(e) => e.preventDefault()}
+                onFocusOutside={(e) => e.preventDefault()}
+                onInteractOutside={(e) => e.preventDefault()}
+                onEscapeKeyDown={(e) => {
+                  e.preventDefault();
+                  setRange(null);
+                  focusCell(ar, ac);
+                }}
+              >
+                <div data-slot="data-grid-range-menu">{rangeMenu(range)}</div>
+              </PopoverContent>
+            ) : null}
+          </Popover>
+        ) : (
+          gridBody
+        )}
         {strip ? (
           <div data-slot="data-grid-status" className={statusClasses}>
             {strip}
           </div>
         ) : null}
-        {rangeMenu && range ? (
-          <RangeMenu range={range} render={rangeMenu} />
-        ) : null}
         {footerSlot}
       </div>
     </DataGridCtx>
-  );
-}
-
-// The range menu: the consumer's content in a popover at the range (open question 6).
-function RangeMenu({
-  range,
-  render,
-}: {
-  range: GridRange;
-  render: (range: GridRange) => ReactNode;
-}) {
-  return (
-    <Popover open>
-      <PopoverTrigger asChild>
-        <span aria-hidden="true" data-slot="data-grid-range-anchor" />
-      </PopoverTrigger>
-      <PopoverContent aria-label="Range">{render(range)}</PopoverContent>
-    </Popover>
   );
 }
