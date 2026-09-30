@@ -415,15 +415,25 @@ export function FilterBulkToolbar({
   const ctx = useFilterBulkInternal("FilterBulkToolbar");
   const m = ctx.messages;
   const hidden = ctx.count > 0 && !ctx.docked;
+  const own = useRef<HTMLDivElement>(null);
+  const merged = useMergedRef<HTMLDivElement>(own, ref);
+  // The bar replaces the control row only; the applied chips stay (and stay operable, FBA-04).
+  useEffect(() => {
+    const row = own.current?.querySelector<HTMLElement>(
+      '[data-slot="toolbar-row"]',
+    );
+    if (!row) return;
+    row.toggleAttribute("inert", hidden);
+    if (hidden) row.setAttribute("aria-hidden", "true");
+    else row.removeAttribute("aria-hidden");
+  }, [hidden]);
   return (
     <div
-      ref={ref}
+      ref={merged}
       data-slot="filter-bulk-toolbar"
-      aria-hidden={hidden ? true : undefined}
-      inert={hidden}
+      data-replaced={hidden ? "" : undefined}
       className={cn(
-        "col-start-1 row-start-1 min-w-0",
-        hidden && "invisible",
+        "col-start-1 row-start-1 min-w-0 data-[replaced]:[&_[data-slot=toolbar-row]]:invisible",
         className,
       )}
     >
@@ -545,6 +555,7 @@ export function FilterBulkTable({
       {failed ? (
         <InlineAlert
           tone="error"
+          insertion="after-action"
           title={m.failedAlert(failed.count, itemNoun)}
           action={{ label: m.retryLabel, onClick: ctx.retry }}
         >
