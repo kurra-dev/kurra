@@ -298,6 +298,15 @@ exempt), `kurra/no-literal-shortcut` (a chord typed as literal keys in JSX), `ku
 40 characters, no colon, sentence case), `kurra/no-secret-textarea` (TXA-06), and `kurra/verdict-glyph-scope` allows
 verdict-pill, stat-tile, count-badge, tree-view, timeline and command-palette.
 
+Also enforced, from the composition contracts: `kurra/no-fixed-position` (the STK-03 allowlist, now also `bulk-bar`,
+`form-layout`, `toast` and `floating-actions`; `kurra/sticky-allowlist` is its old name and resolves to the same rule),
+`kurra/no-100vh` (alias of `no-vh`), `kurra/primary-in-header`, `kurra/no-nested-copy`, `kurra/no-secret-copy`,
+`kurra/solid-danger-confirm-only`, `kurra/no-split-in-footer`, `kurra/one-split-per-view` (inside one JSX tree; across
+files the dev warning counts), `kurra/no-nested-table`, `kurra/icon-meaning` (copy, delete or revoke, edit or rename
+against literal `aria-label`s), `kurra/danger-last`, `kurra/no-hover-only`, `kurra/no-verdict-token-in-control`
+(toggle-button, segmented-control, lens-switcher) and `kurra/one-verdict-pill-per-row`. All work on JSX and class strings
+in one file; a rule cannot see a parent in another file. Fixtures are in `eslint-rules/index.test.js`.
+
 Lint rules **not** implemented (listed so nobody assumes they run): `kurra/classname-allowlist` (runs on consumer code, no
 allowlist is specified per component), `kurra/verdict-token-owner` (components legitimately use `--verdict-block` as the error
 colour, so the rule text "for verdicts" needs a definition of a verdict use first), `stylelint declaration-strict-value` for

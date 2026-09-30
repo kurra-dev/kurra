@@ -27,6 +27,7 @@ export const sortButtonClasses = [
 ].join(" ");
 
 export const sortArrowClasses =
+  // eslint-disable-next-line kurra/no-hover-only -- a hint on the column header button, which is always visible and focusable
   "inline-flex size-3 shrink-0 items-center justify-center opacity-0 group-hover/sort:opacity-100 group-focus-visible/sort:opacity-100 group-data-[sorted]/sort:opacity-100";
 
 export const rowClasses = [
