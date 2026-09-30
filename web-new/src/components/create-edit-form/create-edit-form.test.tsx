@@ -1,5 +1,11 @@
 import { createRef, type ReactNode } from "react";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Button } from "@/components/button";
@@ -60,7 +66,9 @@ function TextFields({ count = 3 }: { count?: number }) {
   );
 }
 
-const okResult = (message: ReactNode = "Added upstream npmjs"): CreateEditResult => ({
+const okResult = (
+  message: ReactNode = "Added upstream npmjs",
+): CreateEditResult => ({
   ok: true,
   message,
 });
@@ -84,9 +92,12 @@ const renderDialog = (
   extra: Partial<CreateEditDialogProps> = {},
   toastOn = false,
 ) =>
-  renderWithProviders(<CreateEditDialog defaultOpen {...dialogProps(extra)} />, {
-    toast: toastOn,
-  });
+  renderWithProviders(
+    <CreateEditDialog defaultOpen {...dialogProps(extra)} />,
+    {
+      toast: toastOn,
+    },
+  );
 
 function pageProps(
   extra: Partial<CreateEditPageProps> = {},
@@ -104,7 +115,10 @@ function pageProps(
   };
 }
 
-const renderPage = (extra: Partial<CreateEditPageProps> = {}, toastOn = false) =>
+const renderPage = (
+  extra: Partial<CreateEditPageProps> = {},
+  toastOn = false,
+) =>
   renderWithProviders(
     <StickyScope>
       <CreateEditPage {...pageProps(extra)} />
@@ -185,7 +199,11 @@ describe("anatomy and props", () => {
     expect(calls.u).toEqual([true, false]);
     c.rerender(
       <CreateEditDialog
-        {...dialogProps({ trigger, open: true, onOpenChange: (o) => calls.c.push(o) })}
+        {...dialogProps({
+          trigger,
+          open: true,
+          onOpenChange: (o) => calls.c.push(o),
+        })}
       />,
     );
     await screen.findByRole("dialog");
@@ -230,7 +248,9 @@ describe("validation and submit", () => {
     expect(validate).not.toHaveBeenCalled();
     await user.tab();
     expect(validate).toHaveBeenCalledWith(expect.any(FormData), "blur");
-    expect(await screen.findByText("Enter a URL that starts with https://.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Enter a URL that starts with https://."),
+    ).toBeInTheDocument();
     expect(input("Upstream URL")).toHaveAttribute("aria-invalid", "true");
     // Still enabled with an error on screen.
     expect(primary()).not.toHaveAttribute("aria-disabled");
@@ -266,7 +286,9 @@ describe("validation and submit", () => {
     expect(save()).toHaveAttribute("aria-disabled", "true");
     expect(save()).not.toBeDisabled();
     focus(save());
-    expect(save()).toHaveAccessibleDescription(createEditMessages.noChangesReason);
+    expect(save()).toHaveAccessibleDescription(
+      createEditMessages.noChangesReason,
+    );
     await user.click(save());
     expect(onSubmit).not.toHaveBeenCalled();
     await user.type(input("Name"), "-2");
@@ -293,15 +315,13 @@ describe("validation and submit", () => {
   });
 
   it("V7 CEF-05 [unit]: a server failure is an Inline alert with focus, every value kept, and no Toast", async () => {
-    const onSubmit = vi.fn(
-      (): CreateEditResult => ({
-        ok: false,
-        error: {
-          message: "A upstream named npmjs already exists. Choose another name.",
-          fields: { name: "Name is taken. Try npmjs-2." },
-        },
-      }),
-    );
+    const onSubmit = vi.fn((): CreateEditResult => ({
+      ok: false,
+      error: {
+        message: "A upstream named npmjs already exists. Choose another name.",
+        fields: { name: "Name is taken. Try npmjs-2." },
+      },
+    }));
     const { user } = renderDialog({ onSubmit, validate: undefined }, true);
     await screen.findByRole("dialog");
     await user.type(input("Name"), "npmjs");
@@ -340,7 +360,9 @@ describe("validation and submit", () => {
     await screen.findByRole("dialog");
     await user.click(primary());
     await screen.findByText("3 fields need attention");
-    const summary = document.querySelector<HTMLElement>('[data-slot="form-layout-error-summary"]')!;
+    const summary = document.querySelector<HTMLElement>(
+      '[data-slot="form-layout-error-summary"]',
+    )!;
     expect(summary).toHaveAttribute("role", "alert");
     expect(summary).toHaveTextContent("3 fields need attention");
     const links = within(summary).getAllByRole("link");
@@ -361,7 +383,9 @@ describe("validation and submit", () => {
     await user.click(primary());
     // Name is fine: url and credential fail.
     await waitFor(() => expect(input("Upstream URL")).toHaveFocus());
-    expect(document.querySelector('[data-slot="form-layout-error-summary"]')).toBeNull();
+    expect(
+      document.querySelector('[data-slot="form-layout-error-summary"]'),
+    ).toBeNull();
     expect(screen.getByText("Choose a credential.")).toBeInTheDocument();
     expect(input("Upstream URL")).toHaveAttribute("aria-invalid", "true");
   });
@@ -384,7 +408,9 @@ describe("validation and submit", () => {
     await screen.findByRole("dialog");
     await user.click(primary());
     await waitFor(() => expect(input("Name")).toHaveFocus());
-    expect(await screen.findByText("3 fields need attention")).toBeInTheDocument();
+    expect(
+      await screen.findByText("3 fields need attention"),
+    ).toBeInTheDocument();
   });
 
   it("V7 G-66 [unit]: an async blur check shows its error once it resolves", async () => {
@@ -397,7 +423,9 @@ describe("validation and submit", () => {
     await screen.findByRole("dialog");
     await user.type(input("Name"), "taken");
     await user.tab();
-    expect(await screen.findByText("Name is taken. Try npmjs-2.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Name is taken. Try npmjs-2."),
+    ).toBeInTheDocument();
   });
 
   it("V15 G-62 [unit]: the primary is busy while onSubmit runs, fields are read only, Cancel stays enabled", async () => {
@@ -405,7 +433,10 @@ describe("validation and submit", () => {
     const pending = new Promise<CreateEditResult>((resolve) => {
       settle = resolve;
     });
-    const { user } = renderDialog({ onSubmit: () => pending, validate: undefined });
+    const { user } = renderDialog({
+      onSubmit: () => pending,
+      validate: undefined,
+    });
     await screen.findByRole("dialog");
     await user.type(input("Name"), "npmjs");
     await user.click(primary());
@@ -430,14 +461,21 @@ describe("validation and submit", () => {
         settle = r;
       });
       const { user } = renderWithProviders(
-        <CreateEditDialog {...dialogProps({ onSubmit: () => pending, validate: undefined })} defaultOpen />,
+        <CreateEditDialog
+          {...dialogProps({ onSubmit: () => pending, validate: undefined })}
+          defaultOpen
+        />,
         { toast: false },
       );
       await screen.findByRole("dialog");
       await user.click(primary());
-      await waitFor(() => expect(primary()).toHaveAttribute("aria-busy", "true"));
+      await waitFor(() =>
+        expect(primary()).toHaveAttribute("aria-busy", "true"),
+      );
       const hidden = () =>
-        primary().querySelector('[data-slot="spinner"]')!.classList.contains("invisible");
+        primary()
+          .querySelector('[data-slot="spinner"]')!
+          .classList.contains("invisible");
       expect(hidden()).toBe(true);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(320);
@@ -455,7 +493,8 @@ describe("guard", () => {
     await screen.findByRole("dialog");
     await user.type(input("Name"), "npm");
   };
-  const strip = () => document.querySelectorAll('[role="group"][data-slot="create-edit-guard"]');
+  const strip = () =>
+    document.querySelectorAll('[role="group"][data-slot="create-edit-guard"]');
 
   it("V9 CEF-06 [keyboard][unit]: Escape, the close control and Cancel each show the guard once when dirty", async () => {
     const onOpenChange = vi.fn();
@@ -478,7 +517,9 @@ describe("guard", () => {
   it("V9 CEF-06 [unit]: a scrim press shows the guard once", async () => {
     const { user } = renderDialog();
     await makeDirty(user);
-    const scrim = document.querySelector<HTMLElement>('[data-slot="overlay-stack-scrim"]')!;
+    const scrim = document.querySelector<HTMLElement>(
+      '[data-slot="overlay-stack-scrim"]',
+    )!;
     await user.click(scrim);
     expect(strip()).toHaveLength(1);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -490,8 +531,10 @@ describe("guard", () => {
       const { user, unmount } = renderDialog({ onOpenChange });
       await screen.findByRole("dialog");
       if (close === "escape") await user.keyboard("{Escape}");
-      if (close === "close") await user.click(screen.getByRole("button", { name: "Close" }));
-      if (close === "cancel") await user.click(screen.getByRole("button", { name: "Cancel" }));
+      if (close === "close")
+        await user.click(screen.getByRole("button", { name: "Close" }));
+      if (close === "cancel")
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
       expect(strip()).toHaveLength(0);
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -560,7 +603,9 @@ describe("guard", () => {
     expect(group).toHaveAttribute("aria-labelledby");
     expect(within(group).getByText("Discard changes?")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Keep editing" })).toHaveFocus();
-    expect(document.querySelector('[data-slot="dialog-body"]')).toHaveAttribute("inert");
+    expect(document.querySelector('[data-slot="dialog-body"]')).toHaveAttribute(
+      "inert",
+    );
     expect(input("Name")).toHaveValue("npm");
     // Escape again never opens another dialog.
     await user.keyboard("{Escape}");
@@ -574,16 +619,26 @@ describe("guard", () => {
     const { user } = renderPage({ onCancel });
     expect(dialogs()).toHaveLength(0);
     await user.type(input("Name"), "npm");
-    expect(screen.getByText(createEditMessages.unsavedChanges)).toBeInTheDocument();
+    expect(
+      screen.getByText(createEditMessages.unsavedChanges),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    const dialog = await screen.findByRole("dialog", { name: "Discard changes?" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Discard changes?",
+    });
     expect(dialogs()).toHaveLength(1);
-    expect(within(dialog).getByRole("button", { name: "Keep editing" })).toHaveFocus();
-    await user.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    expect(
+      within(dialog).getByRole("button", { name: "Keep editing" }),
+    ).toHaveFocus();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Keep editing" }),
+    );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(onCancel).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    await user.click(await screen.findByRole("button", { name: "Discard changes" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Discard changes" }),
+    );
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
@@ -614,8 +669,12 @@ describe("scope, primary and success", () => {
     renderDialog({ description: "Registry, Upstreams." });
     const dialog = await screen.findByRole("dialog");
     const scope = dialog.querySelector('[data-slot="dialog-scope"]')!;
-    expect(within(scope as HTMLElement).getByText("Tenant platform-team")).toBeInTheDocument();
-    expect(dialog).toHaveAccessibleDescription(/Tenant platform-team.*Registry, Upstreams\./);
+    expect(
+      within(scope as HTMLElement).getByText("Tenant platform-team"),
+    ).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleDescription(
+      /Tenant platform-team.*Registry, Upstreams\./,
+    );
     expect(await axe(document.body)).toHaveNoViolations();
   });
 
@@ -630,7 +689,10 @@ describe("scope, primary and success", () => {
     await screen.findByRole("dialog");
     const footer = document.querySelector('[data-slot="dialog-footer"]')!;
     const buttons = within(footer as HTMLElement).getAllByRole("button");
-    expect(buttons.map((b) => b.textContent)).toEqual(["Cancel", "Add upstream"]);
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      "Cancel",
+      "Add upstream",
+    ]);
     expect(footer.querySelectorAll('[data-variant="primary"]')).toHaveLength(1);
     expect(buttons[1]).toHaveAttribute("type", "submit");
     expect(buttons[0]).toHaveAttribute("type", "button");
@@ -656,11 +718,17 @@ describe("scope, primary and success", () => {
     await user.type(input("Name"), "npmjs");
     await user.click(primary());
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(await screen.findByText("Added upstream npmjs to platform-team")).toBeInTheDocument();
-    expect(onSuccess).toHaveBeenCalledWith({ message: "Added upstream npmjs to platform-team" });
+    expect(
+      await screen.findByText("Added upstream npmjs to platform-team"),
+    ).toBeInTheDocument();
+    expect(onSuccess).toHaveBeenCalledWith({
+      message: "Added upstream npmjs to platform-team",
+    });
     await waitFor(() => expect(opener).toHaveFocus());
     // One message, one announcer: the toast is the only live text, no extra polite region text.
-    expect(document.querySelectorAll('[data-slot="toast-item"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-slot="toast-item"]')).toHaveLength(
+      1,
+    );
   });
 
   it("V12 CEF-09 [keyboard][unit]: on a page, onSuccess runs and then focusAfterSuccess() gets focus", async () => {
@@ -684,7 +752,9 @@ describe("scope, primary and success", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(heading).toHaveFocus());
     expect(order).toEqual(["success", "focus"]);
-    expect(await screen.findByText("Saved tenant platform-team")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Saved tenant platform-team"),
+    ).toBeInTheDocument();
     heading.remove();
   });
 
@@ -798,13 +868,18 @@ describe("scope, primary and success", () => {
           <Textarea
             name="notes"
             onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) submit(event);
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey))
+                submit(event);
             }}
           />
         </CreateEditField>
       );
     }
-    const { user } = renderDialog({ onSubmit, validate: undefined, children: <Notes /> });
+    const { user } = renderDialog({
+      onSubmit,
+      validate: undefined,
+      children: <Notes />,
+    });
     await screen.findByRole("dialog");
     await user.type(screen.getByRole("textbox", { name: /Notes/ }), "hello");
     await user.keyboard("{Control>}{Enter}{/Control}");
@@ -826,21 +901,27 @@ describe("container choice, messages, drawer", () => {
     const dialog = renderDialog({ fieldCount: 8 });
     await screen.findByRole("dialog");
     await waitFor(() =>
-      expect(warns).toHaveBeenCalledWith(expect.stringContaining("6 or more fields")),
+      expect(warns).toHaveBeenCalledWith(
+        expect.stringContaining("6 or more fields"),
+      ),
     );
     dialog.unmount();
     resetWarnOnce();
     warns.mockClear();
     renderPage({ fieldCount: 2 });
     await waitFor(() =>
-      expect(warns).toHaveBeenCalledWith(expect.stringContaining("1 to 5 fields")),
+      expect(warns).toHaveBeenCalledWith(
+        expect.stringContaining("1 to 5 fields"),
+      ),
     );
   });
 
   it("V14 [unit]: a matching container does not warn", async () => {
     renderDialog({ fieldCount: 4 });
     await screen.findByRole("dialog");
-    expect(warns).not.toHaveBeenCalledWith(expect.stringContaining("fields belong"));
+    expect(warns).not.toHaveBeenCalledWith(
+      expect.stringContaining("fields belong"),
+    );
   });
 
   it("V16 CC-36 [unit]: messages override the guard, summary, cancel and no-changes copy", async () => {
@@ -859,21 +940,33 @@ describe("container choice, messages, drawer", () => {
     await user.type(input("Name"), "n");
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     expect(screen.getByText("Abandonner ?")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Continuer" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Continuer" }),
+    ).toBeInTheDocument();
   });
 
   it("V16 CC-36 [unit]: the plural aware summary title", () => {
-    expect(createEditMessages.errorSummaryTitle(1)).toBe("1 field needs attention");
-    expect(createEditMessages.errorSummaryTitle(4)).toBe("4 fields need attention");
+    expect(createEditMessages.errorSummaryTitle(1)).toBe(
+      "1 field needs attention",
+    );
+    expect(createEditMessages.errorSummaryTitle(4)).toBe(
+      "4 fields need attention",
+    );
   });
 
   it("CEF-06 [unit]: a drawer container guards with the inline strip, not a dialog", async () => {
     const onCancel = vi.fn();
-    const { user } = renderPage({ container: "drawer", title: "Edit tenant", onCancel });
+    const { user } = renderPage({
+      container: "drawer",
+      title: "Edit tenant",
+      onCancel,
+    });
     await screen.findByRole("dialog");
     await user.type(input("Name"), "npm");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(document.querySelectorAll('[data-slot="create-edit-guard"]')).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-slot="create-edit-guard"]'),
+    ).toHaveLength(1);
     expect(dialogs()).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
@@ -889,7 +982,12 @@ describe("container choice, messages, drawer", () => {
 describe("axe states", () => {
   it("V17 [axe]: default, invalid, summary, server error and guard have no violations", async () => {
     const { user } = renderDialog({
-      onSubmit: () => ({ ok: false, error: { message: "Could not reach registry.npmjs.org. Check the URL." } }),
+      onSubmit: () => ({
+        ok: false,
+        error: {
+          message: "Could not reach registry.npmjs.org. Check the URL.",
+        },
+      }),
     });
     await screen.findByRole("dialog");
     expect(await axe(document.body)).toHaveNoViolations();
