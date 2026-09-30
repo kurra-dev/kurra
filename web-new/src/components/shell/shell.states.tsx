@@ -14,7 +14,6 @@ import {
   ShortcutRegistryProvider,
   defaultShortcuts,
 } from "@/components/keyboard-shortcut-sheet";
-import { VerdictPill } from "@/components/verdict-pill";
 import { defineStates } from "@/gallery/types";
 
 import { ShellInternalContext, type ShellInternal } from "./shell.context";
@@ -44,6 +43,18 @@ import { drawerPanelClass, drawerWidth } from "./shell.variants";
 // Glyph interiors: the specimen draws its own sprite, so lucide glyphs are masked (sanctioned).
 const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
+
+// The specimen key cap (`.k-kbd`) is 5px padded; `kbd` is 4px (kbd contract, open question 7). Only the chip differs.
+const kbdDefect = {
+  pixels: 68,
+  pixelsByTheme: { dark: 66 },
+  reason:
+    "Specimen .k-kbd pads 5px, the real kbd 4px (KBD open question 7): the / chip is a fraction of a pixel narrower.",
+  specSelector: ".x-shell-search .k-kbd",
+} as const;
+
+const topBarReason =
+  "The top bar draws real components where the specimen draws its own: the account button is the real AvatarButton (44px target around a 32px avatar with a 1px ring) against a 28px circle in a 32px button, and the Search trigger is the real SearchTrigger (400 weight label, own padding). The right cluster is offset by the wider button. The menu Search chip is the real kbd (4px against 5px padding), and the page rows are consumer scaffold with sub-pixel text width.";
 
 const SLASH = { form: "key", key: { char: "/" } } as const;
 // The menu Search link hints `focus-search` (the inventory id); the top-bar SearchTrigger hints `search.focus`.
@@ -263,8 +274,11 @@ function SpecimenPage() {
       <div className="text-crumb text-fg-muted">Compliance / Governance</div>
       <h4 className="mt-1 mb-3 text-page text-fg-default">Governance</h4>
       <div className="mb-3 flex gap-2 border-b border-border-default">
-        <span className="-mb-px inline-flex h-10 items-center gap-2 border-b-2 border-brand px-3 text-body-medium whitespace-nowrap text-fg-default [font-weight:600]">
+        <span className="-mb-px inline-flex h-10 items-center gap-2 border-b-2 border-brand px-3 text-body-strong whitespace-nowrap text-fg-default">
           Governance
+          <span className="inline-flex h-[18px] items-center gap-1 rounded-pill bg-bg-subtle px-[6px] text-verdict-quarantine [font:500_12px/18px_var(--font-sans)] tabular-nums">
+            <Icon name="attention" size={16} />5
+          </span>
         </span>
         <span className="-mb-px inline-flex h-10 items-center gap-2 border-b-2 border-transparent px-3 text-body-medium whitespace-nowrap text-fg-muted">
           Security advisories
@@ -275,11 +289,13 @@ function SpecimenPage() {
       </div>
       {rows.map((name) => (
         <div key={name} className={pageRow}>
-          <span className="min-w-0 flex-1 truncate text-mono">{name}</span>
-          <VerdictPill
-            verdict="quarantined"
-            reason={<span className="sr-only">quarantine-on-advisory</span>}
-          />
+          <span className="min-w-0 flex-1 truncate text-input-mono tabular-nums">
+            {name}
+          </span>
+          <span className="inline-flex h-5 items-center gap-[5px] rounded-pill bg-verdict-quarantine-bg pr-2 pl-[6px] whitespace-nowrap text-verdict-quarantine [font:500_12px/16px_var(--font-sans)]">
+            <Icon name="attention" size={12} />
+            Quarantined
+          </span>
         </div>
       ))}
       <p className="mt-3 text-small text-fg-muted">
@@ -467,6 +483,7 @@ export const states = defineStates([
   },
   {
     id: "search-rest",
+    knownSpecDefect: kbdDefect,
     label: "Search trigger rest",
     widths: WIDTHS,
     mask: MASK,
@@ -474,6 +491,7 @@ export const states = defineStates([
   },
   {
     id: "search-hover",
+    knownSpecDefect: kbdDefect,
     label: "Search trigger hover",
     widths: WIDTHS,
     mask: MASK,
@@ -482,6 +500,7 @@ export const states = defineStates([
   },
   {
     id: "search-current",
+    knownSpecDefect: kbdDefect,
     label: "Search trigger current",
     widths: WIDTHS,
     mask: MASK,
@@ -504,6 +523,7 @@ export const states = defineStates([
   },
   {
     id: "permission-gating",
+    knownSpecDefect: kbdDefect,
     label: "permission gating: no governance:read",
     widths: WIDTHS,
     mask: MASK,
@@ -534,6 +554,12 @@ export const states = defineStates([
   // The specimen frame has no `.state` cell; the comparisons are in e2e/components/shell.spec.ts.
   {
     id: "frame-wide",
+    knownSpecDefect: {
+      pixels: 3110,
+      pixelsByCase: { light: { 1360: 3110 }, dark: { 1360: 3040 } },
+      reason: topBarReason,
+      specSelector: ".x-shell-top .x-shell-icobtn, .x-shell-topsearch",
+    },
     label: "frame, full menu",
     visual: false,
     widths: [1360],
@@ -541,6 +567,12 @@ export const states = defineStates([
   },
   {
     id: "frame-mid",
+    knownSpecDefect: {
+      pixels: 3020,
+      pixelsByCase: { light: { 840: 3020 }, dark: { 840: 2960 } },
+      reason: topBarReason,
+      specSelector: ".x-shell-top .x-shell-icobtn, .x-shell-topsearch",
+    },
     label: "frame, rail",
     visual: false,
     widths: [840],
@@ -548,6 +580,14 @@ export const states = defineStates([
   },
   {
     id: "frame-mid-flyout",
+    knownSpecDefect: {
+      pixels: 21000,
+      pixelsByCase: { light: { 840: 21000 }, dark: { 840: 3550 } },
+      reason:
+        topBarReason +
+        " The flyout uses the menu shadow (ANO-16, contract 6), the specimen the dialog shadow.",
+      specSelector: ".x-shell-top .x-shell-icobtn, .x-shell-topsearch",
+    },
     label: "frame, rail with flyout",
     visual: false,
     widths: [840],
@@ -555,6 +595,12 @@ export const states = defineStates([
   },
   {
     id: "frame-narrow",
+    knownSpecDefect: {
+      pixels: 1645,
+      pixelsByCase: { light: { 360: 1645 }, dark: { 360: 1600 } },
+      reason: topBarReason,
+      specSelector: ".x-shell-top .x-shell-icobtn, .x-shell-topsearch",
+    },
     label: "frame, phone",
     visual: false,
     widths: [360],
@@ -562,6 +608,14 @@ export const states = defineStates([
   },
   {
     id: "frame-narrow-drawer",
+    knownSpecDefect: {
+      pixels: 1190,
+      pixelsByCase: { light: { 360: 1190 }, dark: { 360: 790 } },
+      reason:
+        topBarReason +
+        " The drawer has no collapse control (the menu collapses at 1280 and up only), the specimen draws one.",
+      specSelector: ".x-shell-top .x-shell-icobtn, .x-shell-topsearch",
+    },
     label: "frame, phone with drawer",
     visual: false,
     widths: [360],
