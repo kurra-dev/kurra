@@ -6,6 +6,7 @@ import { DropdownMenuItem } from "@/components/dropdown-menu";
 import { Icon } from "@/components/icon";
 import { KbdProvider, type KbdRegistrySource } from "@/components/kbd";
 import { SegmentedControl } from "@/components/segmented-control";
+import { StickyScope } from "@/components/sticky-regions";
 import { AnnounceContext } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockMatchMedia } from "@/test/match-media";
@@ -49,7 +50,6 @@ afterEach(() => {
   expect(errors).not.toHaveBeenCalled();
   errors.mockRestore();
   warns.mockRestore();
-  ro.restore();
   vi.useRealTimers();
 });
 
@@ -544,6 +544,28 @@ describe("Toolbar", () => {
     expect(
       document.getElementById(button.getAttribute("aria-controls")!),
     ).not.toBeNull();
+  });
+
+  it("V10 TLB-02 [unit] the Filters button mirrors the drawer in data-state", async () => {
+    const { user } = renderWithProviders(<Page />);
+    setWidth(719);
+    expect(filtersButton()).toHaveAttribute("data-state", "closed");
+    await user.click(filtersButton()!);
+    await screen.findByRole("dialog");
+    expect(
+      document.querySelector('[data-slot="toolbar-filters-button"] button'),
+    ).toHaveAttribute("data-state", "open");
+  });
+
+  it("STK-02 [unit] sticky registers the toolbar as a sticky region inside a scope", () => {
+    renderWithProviders(
+      <StickyScope>
+        <Page sticky />
+      </StickyScope>,
+    );
+    expect(root()).toHaveAttribute("data-slot", "toolbar");
+    expect(root().className).toContain("sticky");
+    expect(root()).toHaveAttribute("role", "group");
   });
 
   it("V10 TLB-04 [unit] Clear all in the drawer calls onClearAll and closes", async () => {

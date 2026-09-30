@@ -90,16 +90,19 @@ export function FiltersDrawer({
             disabled={disabled}
             aria-controls={contentId}
             aria-expanded={open}
+            data-state={open ? "open" : "closed"}
             leading={<Icon name="filter" size={16} />}
           >
-            {messages.filtersLabel}
-            {count > 0 ? (
-              <CountBadge count={count} className="ms-2" />
-            ) : (
-              <span aria-hidden className="invisible ms-2 inline-flex">
-                <CountBadge count={0} />
-              </span>
-            )}
+            <span className="inline-flex items-center gap-2">
+              {messages.filtersLabel}
+              {count > 0 ? (
+                <CountBadge count={count} />
+              ) : (
+                <span aria-hidden className="invisible inline-flex">
+                  <CountBadge count={0} />
+                </span>
+              )}
+            </span>
           </Button>
         </DrawerTrigger>
       </span>
