@@ -24,12 +24,12 @@ export function chosenLabel(
 /** The action filter: the actions present in the current scope (the API's `available_actions`), readable, searchable by code. */
 export function actionOptions(
   available: readonly string[],
-  selected: string | undefined,
+  selected: readonly string[],
 ): FilterOption[] {
-  const codes =
-    selected && !available.includes(selected)
-      ? [selected, ...available]
-      : available;
+  const codes = [
+    ...selected.filter((c) => !available.includes(c)),
+    ...available,
+  ];
   return codes.map((code) => ({
     value: code,
     label: formatAuditAction(code),
@@ -43,12 +43,13 @@ export function actionOptions(
  */
 export function userOptions(
   members: readonly OrgMember[],
-  tenant: string | undefined,
+  tenants: readonly string[],
 ): FilterOption[] {
   return members.flatMap((m) => {
-    const account = tenant
-      ? m.tenants.find((x) => x.tenant_id === tenant)
-      : m.tenants[0];
+    const account =
+      tenants.length > 0
+        ? m.tenants.find((x) => tenants.includes(x.tenant_id))
+        : m.tenants[0];
     return account
       ? [{ value: account.user_id, label: m.email, keywords: account.user_id }]
       : [];

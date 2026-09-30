@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { APIError, request, unwrap } from "../api";
 import type {
   ActivityFilters,
+  ActivityScope,
   ExportFormat,
   OrgActivityPage,
   OrgMember,
@@ -55,9 +56,69 @@ export const activityApi = {
     `/api/v1/organizations/${orgID}/activity/export${queryString({ ...wire(filters), format })}`,
 };
 
+/** The API takes one value per filter, so a multi-value scope is the product of its lists (one request each). */
+export function streamsOf(scope: ActivityScope): ActivityFilters[] {
+  const one = (l: string[]) => (l.length > 0 ? l : [undefined]);
+  return one(scope.tenant).flatMap((tenant) =>
+    one(scope.actor).flatMap((actor) =>
+      one(scope.action).map((action) => ({
+        tenant,
+        actor,
+        action,
+        from: scope.from,
+        to: scope.to,
+      })),
+    ),
+  );
+}
+
+/** Beyond this many requests a multi-value view is refused rather than fanned out. */
+export const MAX_STREAMS = 24;
+
+/** More than one value in a filter: the API cannot do it, so the page is merged from one request per stream. */
+export interface MergedActivityPage extends OrgActivityPage {
+  merged?: { streams: number; truncated: boolean };
+}
+
+async function fetchScope(
+  orgID: string,
+  scope: ActivityScope,
+  cursor: string | undefined,
+  limit: number,
+): Promise<MergedActivityPage> {
+  const streams = streamsOf(scope);
+  if (streams.length === 1)
+    return activityApi.activity(orgID, streams[0]!, { cursor, limit });
+  if (streams.length > MAX_STREAMS)
+    throw new APIError(400, "too_many_filters", "Too many filter combinations");
+  const pages = await Promise.all(
+    streams.map((f) => activityApi.activity(orgID, f, { limit })),
+  );
+  const all = pages
+    .flatMap((p) => p.data)
+    .sort((a, b) =>
+      a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0,
+    );
+  const anyMore = pages.some((p) => p.meta.has_more);
+  return {
+    data: all.slice(0, limit),
+    meta: {
+      // No cursor: a server cursor belongs to one stream, so the merged view cannot page.
+      has_more: false,
+      available_actions: [
+        ...new Set(pages.flatMap((p) => p.meta.available_actions)),
+      ].sort(),
+    },
+    merged: {
+      streams: streams.length,
+      truncated: anyMore || all.length > limit,
+    },
+  };
+}
+
 export const activityKey = (
   orgID: string,
-  filters: ActivityFilters,
+  filters: ActivityScope,
   cursor: string | undefined,
   limit: number,
 ) => ["org-activity", orgID, filters, cursor ?? null, limit] as const;
@@ -68,14 +129,14 @@ export const activityKey = (
  */
 export function useOrgActivity(
   orgID: string,
-  filters: ActivityFilters,
+  filters: ActivityScope,
   cursor: string | undefined,
   limit: number,
   enabled = true,
 ) {
   return useQuery({
     queryKey: activityKey(orgID, filters, cursor, limit),
-    queryFn: () => activityApi.activity(orgID, filters, { cursor, limit }),
+    queryFn: () => fetchScope(orgID, filters, cursor, limit),
     placeholderData: keepPreviousData,
     enabled,
     retry: retryActivity,

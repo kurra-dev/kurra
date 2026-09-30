@@ -2,7 +2,6 @@ import {
   DescriptionList,
   DescriptionListItem,
 } from "@/components/description-list";
-import { formatUtcLabel } from "../../lib/time";
 import { Timestamp } from "../../lib/timestamp";
 import { activityMessages as t } from "./activity.messages";
 import { actorLabel, tenantLabel, type ActivityRow } from "./rows";
@@ -29,17 +28,17 @@ export function RowDetail({ row }: { row: ActivityRow }) {
       <DescriptionListItem term={t.detailTime}>
         <Timestamp iso={event.created_at} />
       </DescriptionListItem>
-      <DescriptionListItem term={t.detailTimeUtc} mono>
-        {formatUtcLabel(event.created_at)}
-      </DescriptionListItem>
-      <DescriptionListItem
-        term={t.detailAction}
-        mono
-        copy={{ value: event.action, label: t.copyActionCode }}
-      >
+      <DescriptionListItem term={t.detailAction} mono>
         {event.action}
       </DescriptionListItem>
-      <DescriptionListItem term={t.detailActor}>
+      <DescriptionListItem
+        term={t.detailActor}
+        copy={
+          actorLabel(row)
+            ? { value: actorLabel(row)!, label: t.copyActor }
+            : undefined
+        }
+      >
         {actorLabel(row) ?? t.systemActor}
       </DescriptionListItem>
       {event.actor ? (

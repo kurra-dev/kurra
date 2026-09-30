@@ -4,13 +4,17 @@ import { describe, expect, it } from "vitest";
 import {
   appliedFilterCount,
   isDefaultPeriod,
+  joinList,
   periodBounds,
   periodOf,
   resolveFilters,
   setSignature,
+  splitList,
   usePageTrail,
   validateActivitySearch,
 } from "./activity-state";
+
+import { streamsOf } from "../../lib/queries/activity";
 
 describe("validateActivitySearch", () => {
   it("keeps known params, using the shared table names for the cursor and page size", () => {
@@ -72,9 +76,9 @@ describe("period", () => {
       shownTo: "2026-09-29T12:00:00.000Z",
     });
     expect(resolveFilters({ period: "1h", tenant: "t" }, anchor)).toEqual({
-      tenant: "t",
-      actor: undefined,
-      action: undefined,
+      tenant: ["t"],
+      actor: [],
+      action: [],
       from: "2026-09-29T11:00:00.000Z",
       to: undefined,
     });
@@ -143,5 +147,34 @@ describe("usePageTrail", () => {
     rerender({ after: undefined, s: setSignature({ tenant: "t" }, 25) });
     expect(result.current.previous).toBeNull();
     expect(result.current.firstRow).toBe(1);
+  });
+});
+
+describe("value lists and streams", () => {
+  it("splits and joins comma lists, dropping empties and repeats", () => {
+    expect(splitList(undefined)).toEqual([]);
+    expect(splitList("a")).toEqual(["a"]);
+    expect(splitList("a,b,,a")).toEqual(["a", "b"]);
+    expect(joinList([])).toBeUndefined();
+    expect(joinList(["a", "b"])).toBe("a,b");
+  });
+
+  it("a scope is the product of its lists, one API request each", () => {
+    const scope = {
+      tenant: ["t1", "t2"],
+      actor: [],
+      action: ["x", "y"],
+      from: "f",
+    };
+    const streams = streamsOf(scope);
+    expect(streams).toHaveLength(4);
+    expect(streams[0]).toEqual({
+      tenant: "t1",
+      actor: undefined,
+      action: "x",
+      from: "f",
+      to: undefined,
+    });
+    expect(streamsOf({ tenant: [], actor: [], action: [] })).toHaveLength(1);
   });
 });

@@ -1,96 +1,17 @@
 import { useMemo, useRef } from "react";
 
-import { Button } from "@/components/button";
+import { CountBadge } from "@/components/count-badge";
+import { MultiSelect } from "@/components/multi-select";
 import {
   DateTimePicker,
   timeZoneChoices,
   type DateTimePresetId,
   type DateTimeRange,
 } from "@/components/datetime-picker";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSearch,
-  DropdownMenuTrigger,
-} from "@/components/dropdown-menu";
-import type { FilterValue } from "@/components/toolbar";
-import { cn } from "@/lib/utils";
 
 import { activityMessages as t } from "./activity.messages";
 import type { PeriodPreset, PeriodState } from "./activity-state";
-import { chosenLabel, SEARCH_FROM, type FilterOption } from "./filter-options";
-
-const ALL = "__all__";
-
-/**
- * A single-choice filter as a button with a menu (the toolbar's inline control; a form-width button in the
- * Filters drawer). The first item clears it. Search appears once the list is long, as every menu does.
- */
-export function FilterMenu({
-  label,
-  allLabel,
-  searchLabel,
-  options,
-  value,
-  onValueChange,
-  block = false,
-}: {
-  label: string;
-  allLabel: string;
-  searchLabel: string;
-  options: readonly FilterOption[];
-  value: FilterValue;
-  onValueChange: (value: FilterValue) => void;
-  block?: boolean;
-}) {
-  const current = typeof value === "string" ? value : null;
-  const shown = chosenLabel(options, current, allLabel);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          trailing="chevron"
-          className={cn(
-            "min-w-0 max-w-full",
-            block && "w-full justify-between",
-          )}
-        >
-          <span className="min-w-0 truncate">{t.chip(label, shown)}</span>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        {options.length >= SEARCH_FROM ? (
-          <DropdownMenuSearch aria-label={searchLabel} />
-        ) : null}
-        <DropdownMenuRadioGroup
-          value={current ?? ALL}
-          onValueChange={(next) =>
-            onValueChange(next === null || next === ALL ? null : next)
-          }
-        >
-          <DropdownMenuRadioItem value={ALL} textValue={allLabel}>
-            {allLabel}
-          </DropdownMenuRadioItem>
-          {options.map((o) => (
-            <DropdownMenuRadioItem
-              key={o.value}
-              value={o.value}
-              textValue={o.keywords ? `${o.label} ${o.keywords}` : o.label}
-            >
-              {o.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        {options.length === 0 ? (
-          <DropdownMenuItem disabled>{t.noOptions}</DropdownMenuItem>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
+import type { FilterOption } from "./filter-options";
 
 const toPreset = (id: string): PeriodPreset | null => {
   const m = /^last-(1h|24h|7d|30d)$/.exec(id);
@@ -170,5 +91,41 @@ export function PeriodFilter({
       onTimeZoneChange={onZoneChange}
       timeZones={choices}
     />
+  );
+}
+
+/**
+ * A multi-value filter: the shared toolbar-filter multi-select (it applies when its popup closes, MSL-06) with a
+ * count of the selected values, as the Search page's Ecosystem filter.
+ */
+export function FilterMulti({
+  label,
+  options,
+  value,
+  onValueChange,
+}: {
+  label: string;
+  options: readonly FilterOption[];
+  value: readonly string[];
+  onValueChange: (value: readonly string[]) => void;
+}) {
+  return (
+    <div
+      data-slot="activity-filter"
+      className="flex min-w-0 items-center gap-2"
+    >
+      <span className="text-small text-fg-muted" aria-hidden="true">
+        {label}
+      </span>
+      <CountBadge count={value.length} hideZero aria-hidden="true" />
+      <MultiSelect
+        variant="filter"
+        aria-label={label}
+        placeholder={t.anyValue}
+        options={options.map((o) => ({ value: o.value, label: o.label }))}
+        value={[...value]}
+        onValueChange={onValueChange}
+      />
+    </div>
   );
 }

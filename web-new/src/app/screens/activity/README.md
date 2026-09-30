@@ -65,12 +65,33 @@ on one page (PGN single-page rule).
 
 ## Filters
 
-- **Tenant**: every tenant of the organization (not only the caller's). Choosing one drops organization-level events (server rule).
+Tenant, User and Action are multi-selects (the shared `multi-select`, as the Search page's Ecosystem filter: applies when the popup closes,
+MSL-06) with a count badge. In the URL a filter is a comma list (`tenant=t1,t2`); a single value is the old link and still works. Each selected
+value is its own chip (`Tenant: data-eng`) that removes just that value; Clear all clears every filter.
+
+- **Tenant**: every tenant of the organization (not only the caller's). Choosing some drops organization-level events (server rule).
 - **User**: one option per person. An event's `actor` is a tenant-scoped user id, so the option is the person's first
-  account; with a Tenant chosen it is their account in that tenant. Changing the tenant carries the chosen user to the new
-  tenant's account, or clears it when they have none. A person with accounts in several tenants therefore filters one
-  account at a time (an API limit: `actor` takes one id).
-- **Action**: `available_actions`, readable, searchable by the raw code (search appears from 13 options, MNU-02).
+  account; with tenants chosen it is their account in the first chosen tenant that has one. Changing the tenants carries chosen users to such an
+  account, or drops them. A person with accounts in several tenants is one account per filter value (an API limit).
+- **Action**: `available_actions`, readable, searchable by the raw code.
+
+### API limit: one value per filter
+
+`GET /organizations/{org}/activity` and `/activity/export` read a single `tenant_id`, `actor` and `action` (`parseAuditListQuery` and
+`resolveOrgActivityScope` use `c.Query`). So a multi-value selection is not sent as a list. What the page does, and its limits:
+
+- **Fetch:** one request per combination (the product of the selected lists, at most 24; more is refused as an error), in parallel, each with the
+  page size; the results are merged newest first (`created_at`) and cut to one page.
+- **No paging in a merged view.** A server cursor belongs to one stream and cannot resume from the middle of a merged page, so the merged view has
+  no Next and no cursor, and an info notice says it shows the newest N events across the streams and that older events need one value per filter.
+  Ties in `created_at` have no defined order (no id to break them).
+- **Export:** the endpoint takes one value per filter, so "Events matching the current filters" is unavailable (with the reason) while any filter has
+  more than one value; "All events" still works. Splitting into several files was rejected: the files would not be one ordered evidence file.
+
+Backend change needed to remove all three limits: accept repeated params (`tenant_id=a&tenant_id=b`, `actor=`, `action=`) with IN semantics on
+`audit.Filter` (`ListForOrgTenants` already takes a tenant list), order by `created_at DESC, id DESC` with a keyset cursor that includes the id,
+and the same parsing in `enterprise/auditexport` (`parseExportQuery`).
+
 - **Period**: the range picker. The default is the last 24 hours and the control says so ("Last 24 hours"); it is not an applied
   filter (no chip, no URL param, not counted). Presets write `period`; a custom range writes `from` and `to`, always UTC instants,
   so the URL means the same in every zone. Choosing Last 24 hours again, the Period chip's remove button and Clear all all return to the default.
@@ -109,8 +130,7 @@ not in `/me`).
 
 ## States
 
-Row detail: the expanded row spans the whole row (a `description-list` grid, three columns at wide widths, fewer below) with the local time and the
-UTC time, the raw action code, the ids (copyable), and the resource and detail as full-width blocks with a height limit and their own keyboard-reachable
+Row detail: the expanded row spans the whole row (a `description-list` grid, three columns at wide widths, fewer below) with the local time (the UTC time is its hover), the raw action code, the actor (copyable) and the ids (copyable), and the resource and detail as full-width blocks with a height limit and their own keyboard-reachable
 scroll. The e2e measures it (right edge at the row's content edge, under 320px tall for a typical event). This needed a fix in `table.css`: the
 detail `td` stayed a table cell inside a block row, shrank to its content and collapsed a full-width child to 0 wide (see the handoff notes).
 
