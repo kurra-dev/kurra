@@ -106,6 +106,7 @@ export function TokensSection({ zone }: { zone: string }) {
       header: t.colActions,
       kind: "actions",
       priority: 1,
+      width: 96,
       cell: (r) => (
         <Button
           variant="ghost"

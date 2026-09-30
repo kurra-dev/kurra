@@ -89,6 +89,7 @@ export function SessionsSection({ zone }: { zone: string }) {
       header: t.colActions,
       kind: "actions",
       priority: 1,
+      width: 96,
       cell: (r) =>
         // The server refuses to end the session making the request (403); signing out is the account menu's job.
         r.is_current ? null : (

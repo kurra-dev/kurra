@@ -215,7 +215,11 @@ export function useAnchoredSurface(
           below: vh - rect.bottom - t.offset,
           above: rect.top - t.offset,
           natural,
-          flipMin: t.flipMin,
+          // A datetime surface is tall content that must not scroll: it goes to the side where it fits whole.
+          flipMin:
+            owner === "datetime" && natural !== null
+              ? natural + t.margin
+              : t.flipMin,
         },
         t,
         beside ? "bottom" : preferredSide,
@@ -360,7 +364,8 @@ export function useAnchoredSurface(
 
   return {
     side: measured.side,
-    sideOffset: tokens.offset,
+    // The datetime surface sits a little further from its trigger (breathing room).
+    sideOffset: owner === "datetime" ? tokens.offset * 2 : tokens.offset,
     align,
     collisionPadding: tokens.margin,
     avoidCollisions: true,

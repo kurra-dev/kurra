@@ -90,8 +90,9 @@ export const contentClass =
 export const contentInnerClass =
   "mx-auto flex min-h-0 w-full max-w-content flex-1 flex-col";
 
+// --x-panel-pad is the panel's own padding, so a sticky bar inside can bleed to the panel edges.
 export const panelClass =
-  "@container/vp min-w-0 flex-1 rounded-panel border border-border-default bg-bg-surface p-4 text-body text-fg-default outline-none";
+  "@container/vp [--x-panel-pad:var(--space-4)] min-w-0 flex-1 rounded-panel border border-border-default bg-bg-surface p-4 text-body text-fg-default outline-none";
 
 export const flyoutClass = "w-flyout p-2 text-body text-fg-default";
 export const flyoutHeadingClass =

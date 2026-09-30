@@ -658,9 +658,7 @@ describe("Account: every table is bounded", () => {
     const table = await screen.findByRole("table", {
       name: t.sessionsTableLabel,
     });
-    await waitFor(() =>
-      expect(table).not.toHaveAttribute("aria-busy", "true"),
-    );
+    await waitFor(() => expect(table).not.toHaveAttribute("aria-busy", "true"));
     expect(table.querySelectorAll("[data-slot=table-row]").length).toBeLessThan(
       100,
     );

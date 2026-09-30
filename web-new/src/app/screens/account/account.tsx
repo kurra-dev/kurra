@@ -45,7 +45,7 @@ export function Account() {
   }, []);
 
   return (
-    <div data-slot="account" className="flex min-w-0 flex-col gap-4">
+    <div data-slot="account" className="flex min-w-0 flex-col gap-4 pb-24">
       <PageHeader variant="list" routeKey={t.routeKey}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>{t.description}</PageHeaderDescription>
@@ -54,6 +54,8 @@ export function Account() {
       <div className="grid min-w-0 items-start gap-6 @cq-lg/vp:grid-cols-[minmax(0,1fr)_var(--anchor-w)] @cq-lg/vp:gap-8">
         <div className="self-stretch @cq-lg/vp:order-2">
           <AnchorNav
+            // Below whatever is stuck above it (the top bar, and the condensed page header once it shows), with a gap.
+            className="top-[calc(var(--x-sticky-stack-h,var(--topbar-h,0px))+var(--space-4))] max-h-[calc(100dvh-var(--x-sticky-stack-h,var(--topbar-h,0px))-var(--space-8))]"
             items={[
               SECTIONS[0],
               SECTIONS[1],

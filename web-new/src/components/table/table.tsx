@@ -866,6 +866,10 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     </Suspense>
   );
 
+  const actionsWidth = columns.find(
+    (c) => c.kind === "actions" && c.width !== undefined,
+  )?.width;
+
   const stickyOn = scroll === "self" || !overflowing;
   const headerSticky = stickyOn && !(bulkOn && wide);
   const ScrollHost = scroll === "self" ? StickyScope : "div";
@@ -1093,6 +1097,10 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
               "--x-table-cols-wide": templates.wideTracks,
               "--x-table-cols-mid": templates.midTracks,
               "--x-table-has-glyph": hasStatus ? 1 : 0,
+              // An actions column that carries text buttons declares its width; the icon default stays 40 or 44.
+              ...(actionsWidth
+                ? { "--x-table-act-w": `${actionsWidth}px` }
+                : {}),
             } as CSSProperties
           }
         >
