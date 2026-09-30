@@ -997,14 +997,10 @@ func main() {
 		slog.Info("web console enabled", "path", "/dashboard/")
 	}
 
-	var webNewUI fs.FS
-	if cfg.WebNewUIEnabled {
-		sub, err := fs.Sub(webnew.Dist, "dist-app")
-		if err != nil {
-			log.Fatalf("mount new web console assets: %v", err)
-		}
-		webNewUI = sub
-		slog.Info("new web console enabled", "path", "/dashboard-new/")
+	// The new console is always served (no flag); it shares /dashboard/'s session.
+	webNewUI, err := fs.Sub(webnew.Dist, "dist-app")
+	if err != nil {
+		log.Fatalf("mount new web console assets: %v", err)
 	}
 
 	deps := api.Deps{

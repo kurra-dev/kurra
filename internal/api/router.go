@@ -696,7 +696,7 @@ type Deps struct {
 	WebUI fs.FS
 
 	// WebNewUI is the same for the new console (web-new/embed.go), served at
-	// /dashboard-new/* when KURRA_WEB_NEW_UI_ENABLED is set. Independent of WebUI.
+	// /dashboard-new/* whenever non-nil (cmd/kurra always sets it). Independent of WebUI.
 	WebNewUI fs.FS
 
 	// ExtendRoutes, if non-nil, lets a build register additional routes

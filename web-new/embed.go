@@ -1,6 +1,6 @@
 // Package webnew embeds the built new frontend (web-new/dist-app, produced
 // by `make frontend-new-build`) into the kurra binary. internal/api/spa.go
-// serves this at /dashboard-new/*, gated behind KURRA_WEB_NEW_UI_ENABLED.
+// serves this at /dashboard-new/*, always on (no flag).
 //
 // The embed directive below can't reach outside the directory containing
 // this file, which is why this tiny shim package exists next to
