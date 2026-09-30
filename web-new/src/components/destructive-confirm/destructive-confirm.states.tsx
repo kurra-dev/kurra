@@ -10,8 +10,9 @@ import { defineStates } from "@/gallery/types";
 import {
   DestructiveConfirm,
   DestructiveConfirmTrigger,
-  destructiveDialogProps,
 } from "./destructive-confirm";
+import { destructiveDialogProps } from "./destructive-confirm.props";
+import { Scene } from "./destructive-confirm.demo";
 import type { DestructiveConfirmProps } from "./destructive-confirm.types";
 
 // The specimen draws every dialog in flow, without a scrim, from its own `.x-composite-*` classes. Each state
@@ -276,5 +277,49 @@ export const states = defineStates([
         </dl>
       </>
     ),
+  },
+  // Browser cases: the real pattern through the overlay stack. The specimen has no cell for them.
+  {
+    id: "live-typed",
+    label: "live typed-name flow from the trigger (browser cases)",
+    visual: false,
+    render: () => <Scene />,
+  },
+  {
+    id: "live-row",
+    label:
+      "live typed-name flow from a row action, trigger gone after delete (browser cases)",
+    visual: false,
+    render: () => <Scene where="row" />,
+  },
+  {
+    id: "live-failure",
+    label: "live failure then retry (browser cases)",
+    visual: false,
+    render: () => <Scene behavior="fail-once" />,
+  },
+  {
+    id: "live-reject",
+    label: "live rejection of onConfirm (browser cases)",
+    visual: false,
+    render: () => <Scene behavior="reject" />,
+  },
+  {
+    id: "live-slow",
+    label: "live submitting, delete never settles until told (browser cases)",
+    visual: false,
+    render: () => <Scene behavior="slow" />,
+  },
+  {
+    id: "live-one-click",
+    label: "live one-click flow (browser cases)",
+    visual: false,
+    render: () => <Scene mode="click" />,
+  },
+  {
+    id: "live-unavailable",
+    label: "live trigger without permission (browser cases)",
+    visual: false,
+    render: () => <Scene unavailable />,
   },
 ]);
