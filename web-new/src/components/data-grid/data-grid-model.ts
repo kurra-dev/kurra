@@ -53,8 +53,7 @@ export function sameVisibility(
 
 export function minWidthOf(c: AnyColumn, compact: boolean, coarse: boolean) {
   return (
-    c.minWidth ??
-    (compact && !coarse ? MIN_COL_COMPACT : MIN_COL_COMFORTABLE)
+    c.minWidth ?? (compact && !coarse ? MIN_COL_COMPACT : MIN_COL_COMFORTABLE)
   );
 }
 

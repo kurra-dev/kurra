@@ -111,7 +111,8 @@
 [data-slot="data-grid-head"][data-frozen] {
   inset-inline-start: var(--x-data-grid-frozen-left, 0px);
 }
-[data-slot="data-grid"][data-variant="matrix"] [data-slot="data-grid-row-header"] {
+[data-slot="data-grid"][data-variant="matrix"]
+  [data-slot="data-grid-row-header"] {
   border-inline-end: 1px solid var(--border-default);
 }
 [data-slot="data-grid-body"][data-scrolled] [data-frozen]:last-of-type::after,
@@ -132,11 +133,11 @@
   box-shadow: inset 0 0 0 1px var(--brand);
 }
 :is(
-    [data-slot="data-grid-cell"],
-    [data-slot="data-grid-row-header"],
-    [data-slot="data-grid-head"],
-    [data-slot="data-grid-select-cell"]
-  ):is(:focus-visible, :has([data-grid-control]:focus-visible)) {
+  [data-slot="data-grid-cell"],
+  [data-slot="data-grid-row-header"],
+  [data-slot="data-grid-head"],
+  [data-slot="data-grid-select-cell"]
+):is(:focus-visible, :has([data-grid-control]:focus-visible)) {
   outline: var(--focus-w) solid var(--brand);
   outline-offset: calc(-1 * var(--focus-w));
 }
@@ -166,7 +167,10 @@
   width: 1px;
   background: var(--border-strong-subtle, var(--border-strong));
 }
-[data-slot="data-grid-resize-handle"]:is([data-dragging], :focus-visible)::before {
+[data-slot="data-grid-resize-handle"]:is(
+    [data-dragging],
+    :focus-visible
+  )::before {
   width: 2px;
   background: var(--brand);
 }

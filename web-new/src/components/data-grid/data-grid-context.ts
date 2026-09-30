@@ -19,7 +19,8 @@ export const DataGridCtx = createContext<DataGridInternal | null>(null);
 
 export function useDataGrid(): DataGridContext {
   const ctx = use(DataGridCtx);
-  if (!ctx) throw new Error("useDataGrid() must be called inside a <DataGrid>.");
+  if (!ctx)
+    throw new Error("useDataGrid() must be called inside a <DataGrid>.");
   return ctx;
 }
 

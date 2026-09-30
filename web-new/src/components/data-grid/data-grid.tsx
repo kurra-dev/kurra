@@ -243,8 +243,7 @@ export function DataGrid<TRow extends { id: string }>(
   } = props as unknown as DataGridLooseProps<TRow>;
 
   const isChecked = isCheckedProp as unknown as
-    | ((row: AnyRow, column: AnyColumn) => boolean)
-    | undefined;
+    ((row: AnyRow, column: AnyColumn) => boolean) | undefined;
   const onCheckedChange = onCheckedChangeProp;
   const unavailable = unavailableProp as unknown as
     | ((row: AnyRow, column: AnyColumn) => { reason: ReactNode } | undefined)
@@ -344,7 +343,10 @@ export function DataGrid<TRow extends { id: string }>(
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver((entries) => {
       const entry = entries[entries.length - 1];
-      const w = entry?.contentBoxSize?.[0]?.inlineSize ?? entry?.contentRect?.width ?? 0;
+      const w =
+        entry?.contentBoxSize?.[0]?.inlineSize ??
+        entry?.contentRect?.width ??
+        0;
       setWidth(w > 0 ? w : null);
     });
     ro.observe(el);
@@ -365,45 +367,24 @@ export function DataGrid<TRow extends { id: string }>(
   );
   const hiddenColumnCount = ordered.length - userVisible.length;
   const resizeOn =
-    !coarse && !narrow && !(mid && dataCols.length < MIN_RESIZE_COLUMNS);
+    !coarse && !narrow && !(mid && dataCols.length + offset < MIN_RESIZE_COLUMNS);
   const reorderOn = !coarse;
   const colCount = dataCols.length + offset;
   const rowCount = rows.length + 1;
 
-  const defaultSizes = defaultColumnSizing ?? NO_SIZES;
+  // Reset compares with the column defaults (defaultVisible, columns order, column width), not with the initial state.
   const differsFromDefault =
-    !sameVisibility(
-      columns,
-      visibility,
-      defaultColumnVisibility ?? defaultVis,
-    ) ||
-    orderProp !== undefined
-      ? !sameVisibility(
-          columns,
-          visibility,
-          defaultColumnVisibility ?? defaultVis,
-        ) || order.join("\u0000") !== (defaultColumnOrder ?? NONE).join("\u0000")
-      : order.join("\u0000") !== (defaultColumnOrder ?? NONE).join("\u0000") ||
-        JSON.stringify(sizing) !== JSON.stringify(defaultSizes) ||
-        !sameVisibility(
-          columns,
-          visibility,
-          defaultColumnVisibility ?? defaultVis,
-        );
+    !sameVisibility(columns, visibility, defaultVis) ||
+    order.join("\u0000") !== NONE.join("\u0000") ||
+    Object.entries(sizing).some(
+      ([id, w]) => columns.find((c) => c.id === id)?.width !== w,
+    );
 
   const resetColumns = useCallback(() => {
-    setVisibility(defaultColumnVisibility ?? defaultVis);
-    setOrder(defaultColumnOrder ?? NONE);
-    setSizing(defaultSizes);
-  }, [
-    setVisibility,
-    setOrder,
-    setSizing,
-    defaultColumnVisibility,
-    defaultVis,
-    defaultColumnOrder,
-    defaultSizes,
-  ]);
+    setVisibility(defaultVis);
+    setOrder(NONE);
+    setSizing(NO_SIZES);
+  }, [setVisibility, setOrder, setSizing, defaultVis]);
 
   // The grid adds its own chooser above 8 available columns unless the consumer placed one.
   const [placed, setPlaced] = useState(0);
@@ -419,9 +400,7 @@ export function DataGrid<TRow extends { id: string }>(
     [compact, coarse],
   );
   const tracks = useMemo(() => {
-    const cells = dataCols.map((c) =>
-      trackOf(c, sizing[c.id], minOf(c)),
-    );
+    const cells = dataCols.map((c) => trackOf(c, sizing[c.id], minOf(c)));
     const mins = dataCols.reduce(
       (sum, c) => sum + trackMin(c, sizing[c.id], minOf(c)),
       0,
@@ -436,9 +415,8 @@ export function DataGrid<TRow extends { id: string }>(
     bodyRef.current = node;
     setBodyEl(node);
   }, []);
-  const [measured, setMeasured] = useState<Readonly<Record<string, number>>>(
-    NO_SIZES,
-  );
+  const [measured, setMeasured] =
+    useState<Readonly<Record<string, number>>>(NO_SIZES);
   const [scrolled, setScrolled] = useState(false);
   useLayoutEffect(() => {
     const el = bodyRef.current;
@@ -497,7 +475,10 @@ export function DataGrid<TRow extends { id: string }>(
   }, [strip, announce]);
 
   // Roving focus.
-  const [active, setActive] = useState<Pos>({ r: rows.length > 0 ? 1 : 0, c: 0 });
+  const [active, setActive] = useState<Pos>({
+    r: rows.length > 0 ? 1 : 0,
+    c: 0,
+  });
   const ar = clamp(active.r, 0, Math.max(0, rowCount - 1));
   const ac = clamp(active.c, 0, Math.max(0, colCount - 1));
   const wantFocus = useRef(0);
@@ -545,7 +526,9 @@ export function DataGrid<TRow extends { id: string }>(
 
   const pageStep = () => {
     const body = bodyRef.current;
-    const first = body?.querySelector<HTMLElement>('[data-slot="data-grid-row"]');
+    const first = body?.querySelector<HTMLElement>(
+      '[data-slot="data-grid-row"]',
+    );
     const h = first?.getBoundingClientRect().height ?? 0;
     const view = body?.clientHeight ?? 0;
     return h > 0 && view > 0
@@ -568,7 +551,12 @@ export function DataGrid<TRow extends { id: string }>(
     const r1 = rowIndexById.get(range.focus.rowId);
     const c0 = colIndexById.get(range.anchor.columnId);
     const c1 = colIndexById.get(range.focus.columnId);
-    if (r0 === undefined || r1 === undefined || c0 === undefined || c1 === undefined)
+    if (
+      r0 === undefined ||
+      r1 === undefined ||
+      c0 === undefined ||
+      c1 === undefined
+    )
       return null;
     return {
       r0: Math.min(r0, r1),
@@ -597,7 +585,8 @@ export function DataGrid<TRow extends { id: string }>(
       (col as { onRequestEdit?: (row: AnyRow) => void }).onRequestEdit?.(row);
       return;
     }
-    if (variant === "editable" && isEditable(col, c - offset)) setEditing({ r, c });
+    if (variant === "editable" && isEditable(col, c - offset))
+      setEditing({ r, c });
   };
   const isEditable = (col: AnyColumn, dataIndex: number) =>
     variant === "editable" &&
@@ -618,7 +607,10 @@ export function DataGrid<TRow extends { id: string }>(
       event.preventDefault();
       if (event.shiftKey && r > 0 && nr > 0 && nc >= offset && c >= offset) {
         const from = range?.anchor ?? refAt(r, c);
-        const to = refAt(clamp(nr, 1, rowCount - 1), clamp(nc, offset, colCount - 1));
+        const to = refAt(
+          clamp(nr, 1, rowCount - 1),
+          clamp(nc, offset, colCount - 1),
+        );
         if (from && to) setRange({ anchor: from, focus: to });
       } else if (range) {
         setRange(null);
@@ -695,9 +687,10 @@ export function DataGrid<TRow extends { id: string }>(
         ? { key: id, direction: sort.direction === "asc" ? "desc" : "asc" }
         : { key: id, direction: "asc" },
     );
-  const [dragging, setDragging] = useState<{ id: string; width: number } | null>(
-    null,
-  );
+  const [dragging, setDragging] = useState<{
+    id: string;
+    width: number;
+  } | null>(null);
   const resize = (id: string, next: number) => {
     setSizing({ ...sizing, [id]: next });
     setDragging((d) => (d && d.id === id ? { id, width: next } : d));
@@ -745,7 +738,11 @@ export function DataGrid<TRow extends { id: string }>(
     return swallow ? (done as Promise<void>) : undefined;
   };
 
-  const renderMatrixControl = (row: AnyRow, col: AnyColumn, tabIndex: 0 | -1) => {
+  const renderMatrixControl = (
+    row: AnyRow,
+    col: AnyColumn,
+    tabIndex: 0 | -1,
+  ) => {
     const label = m.matrixCellLabel(getRowLabel(row), col.header);
     const cell = { rowId: row.id, columnId: col.id };
     const un = unavailable?.(row, col);
@@ -769,6 +766,7 @@ export function DataGrid<TRow extends { id: string }>(
         checked={checked}
         tabIndex={tabIndex}
         data-grid-control=""
+        className="size-5 border-border-control"
         onCheckedChange={(on) => void commitChecked(cell, on, false)}
         {...(un ? { unavailable: un } : {})}
       />
@@ -835,7 +833,8 @@ export function DataGrid<TRow extends { id: string }>(
       setColumnVisibility: setVisibility,
       setColumnOrder: setOrder,
       registerChooser,
-      announce: (message) => announce(message, { key: "data-grid:column-order" }),
+      announce: (message) =>
+        announce(message, { key: "data-grid:column-order" }),
     }),
     [
       visibility,
@@ -943,7 +942,9 @@ export function DataGrid<TRow extends { id: string }>(
             target="page"
             reveal="always"
             messages={{ selectAllLabel: m.selectAllLabel }}
-            checked={allSelected ? true : selectedCount > 0 ? "indeterminate" : false}
+            checked={
+              allSelected ? true : selectedCount > 0 ? "indeterminate" : false
+            }
             onCheckedChange={toggleAll}
             tabIndex={ar === 0 && ac === 0 ? 0 : -1}
             data-grid-control=""
@@ -967,7 +968,9 @@ export function DataGrid<TRow extends { id: string }>(
             data-frozen={flag(i === 0)}
             data-frozen-last={flag(i === 0)}
             data-sorted={flag(sorted !== null)}
-            data-align={c.kind === "numeric" ? "end" : center ? "center" : undefined}
+            data-align={
+              c.kind === "numeric" ? "end" : center ? "center" : undefined
+            }
             aria-colindex={ordered.indexOf(c) + 1 + offset}
             aria-sort={
               sorted
@@ -1004,7 +1007,11 @@ export function DataGrid<TRow extends { id: string }>(
                 {c.header}
                 <span aria-hidden="true" className={sortArrowClasses}>
                   <Icon
-                    name={sorted?.direction === "asc" ? "chevron-up" : "chevron-down"}
+                    name={
+                      sorted?.direction === "asc"
+                        ? "chevron-up"
+                        : "chevron-down"
+                    }
                     size={12}
                   />
                 </span>
@@ -1034,7 +1041,10 @@ export function DataGrid<TRow extends { id: string }>(
     </div>
   );
 
-  const renderRow = (rowIdx: number, measure?: (el: Element | null) => void) => {
+  const renderRow = (
+    rowIdx: number,
+    measure?: (el: Element | null) => void,
+  ) => {
     const row = rows[rowIdx];
     if (!row) return null;
     const r = rowIdx + 1;
@@ -1092,7 +1102,11 @@ export function DataGrid<TRow extends { id: string }>(
             "data-readonly": flag(readOnly),
             "data-selected": flag(inRange(rowIdx, i)),
             "data-align":
-              c.kind === "numeric" ? "end" : variant === "matrix" && !first ? "center" : undefined,
+              c.kind === "numeric"
+                ? "end"
+                : variant === "matrix" && !first
+                  ? "center"
+                  : undefined,
             "data-mono": flag(c.mono === true),
             "data-loading": flag(pending.has(cellKey)),
             tabIndex: matrixControl ? -1 : isActive ? 0 : -1,
@@ -1162,12 +1176,13 @@ export function DataGrid<TRow extends { id: string }>(
     </div>
   );
 
-  const ariaRowCount =
-    totalRowCount === null ? -1 : totalRowCount + 1;
+  const ariaRowCount = totalRowCount === null ? -1 : totalRowCount + 1;
   const bodyStyle = {
     "--x-data-grid-cols": `${selectable ? "var(--x-data-grid-sel-w) " : ""}${tracks.template}`,
     "--x-data-grid-min": `calc(${selectable ? "var(--x-data-grid-sel-w)" : "0px"} + ${tracks.min}px)`,
-    "--x-data-grid-frozen-left": selectable ? "var(--x-data-grid-sel-w)" : "0px",
+    "--x-data-grid-frozen-left": selectable
+      ? "var(--x-data-grid-sel-w)"
+      : "0px",
   } as CSSProperties;
 
   return (
@@ -1218,7 +1233,9 @@ export function DataGrid<TRow extends { id: string }>(
                   data-slot="data-grid-row"
                   data-skeleton=""
                 >
-                  {selectable ? <div data-slot="data-grid-select-cell" /> : null}
+                  {selectable ? (
+                    <div data-slot="data-grid-select-cell" />
+                  ) : null}
                   {dataCols.map((c) => (
                     <div key={c.id} data-slot="data-grid-cell">
                       <Skeleton className="w-[70%]" />
@@ -1245,7 +1262,11 @@ export function DataGrid<TRow extends { id: string }>(
                 count={rows.length}
                 scrollEl={bodyEl}
                 estimate={rowEstimate}
-                overscan={virtualize ? (virtualize.overscan ?? DEFAULT_OVERSCAN) : DEFAULT_OVERSCAN}
+                overscan={
+                  virtualize
+                    ? (virtualize.overscan ?? DEFAULT_OVERSCAN)
+                    : DEFAULT_OVERSCAN
+                }
                 margin={headH}
                 handleRef={virtualHandle}
                 renderAt={(index, measure) => renderRow(index, measure)}
