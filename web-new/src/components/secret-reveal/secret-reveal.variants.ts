@@ -16,11 +16,13 @@ export const iconOnlyClass =
   "@max-cq-sm/vp:min-w-0 @max-cq-sm/vp:size-control @max-cq-sm/vp:px-0 @max-cq-sm/vp:[&>[data-slot=button-label]]:hidden";
 export const helpClass = "m-0 text-small text-fg-muted";
 export const metaClass = "flex min-w-0 flex-wrap items-center gap-2";
-export const snippetsClass = "grid min-w-0 gap-3";
+export const snippetsClass = "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3";
+export const snippetPaneClass =
+  "mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2";
 export const snippetNoteClass = "m-0 text-small text-fg-muted";
 export const codeClass = "[&_[data-slot=code-block-body]]:max-h-40";
 export const reasonClass =
-  "me-auto flex items-center gap-[6px] text-small text-fg-muted @max-cq-sm/vp:me-0";
+  "me-auto flex items-center gap-pill-header text-small text-fg-muted @max-cq-sm/vp:me-0";
 // No preflight: a button keeps its UA border on three sides, and the active tab colours all four.
 export const tabResetClass = "border-x-0 border-t-0 border-solid";
 // The strip scrolls inside itself under 480 (contract 11).

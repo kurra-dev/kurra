@@ -65,6 +65,7 @@ import {
   reasonClass,
   rowClass,
   snippetNoteClass,
+  snippetPaneClass,
   snippetsClass,
   stepClass,
   tabStripClass,
@@ -128,6 +129,8 @@ function Snippets({ snippets, msg }: SnippetsProps) {
                 <Button
                   variant="ghost"
                   trailing="chevron"
+                  role="tab"
+                  aria-selected={false}
                   className="self-center"
                 >
                   {msg.moreLabel}
@@ -147,7 +150,7 @@ function Snippets({ snippets, msg }: SnippetsProps) {
           <TabsContent
             key={s.ecosystem}
             value={s.ecosystem}
-            className="mt-3 grid gap-2"
+            className={snippetPaneClass}
           >
             <p className={snippetNoteClass}>{msg.snippetNote}</p>
             <CodeBlock
@@ -376,7 +379,14 @@ export function SecretRevealStep(props: SecretRevealStepProps) {
                       className={iconOnlyClass}
                       onClick={() => setRevealed((on) => !on)}
                     >
-                      {revealed ? msg.hideLabel : msg.revealLabel}
+                      <span className="inline-grid *:col-start-1 *:row-start-1">
+                        <span className={cn(revealed && "invisible")}>
+                          {msg.revealLabel}
+                        </span>
+                        <span className={cn(!revealed && "invisible")}>
+                          {msg.hideLabel}
+                        </span>
+                      </span>
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>{toggleName}</TooltipContent>
