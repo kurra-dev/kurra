@@ -123,6 +123,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     implemented: false,
     permission: "governance:read",
     entitlement: "artifact_governance",
+    count: "governance",
     keywords: ["quarantine", "blocked", "isolated", "review"],
   },
   {
