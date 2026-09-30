@@ -37,7 +37,9 @@ export function niceAxis(max: number, maxLines: number) {
     }
   }
   const n = Math.min(maxLines, Math.ceil(max / step - 1e-9));
-  const ticks = Array.from({ length: n + 1 }, (_, i) => Number((i * step).toPrecision(12)));
+  const ticks = Array.from({ length: n + 1 }, (_, i) =>
+    Number((i * step).toPrecision(12)),
+  );
   return { step, top: ticks[ticks.length - 1] ?? step, ticks };
 }
 
@@ -59,10 +61,17 @@ export function valueAxis(
 }
 
 /** Category labels to draw: every label when they fit, else a stride, and at most 4 when narrow. */
-export function labelIndexes(labels: readonly string[], width: number, narrow: boolean) {
+export function labelIndexes(
+  labels: readonly string[],
+  width: number,
+  narrow: boolean,
+) {
   const n = labels.length;
   const longest = Math.max(1, ...labels.map((l) => l.length));
-  const fit = Math.max(1, Math.floor(width / (longest * LABEL_CHAR + LABEL_GAP)));
+  const fit = Math.max(
+    1,
+    Math.floor(width / (longest * LABEL_CHAR + LABEL_GAP)),
+  );
   const cap = narrow ? Math.min(fit, 4) : fit;
   const stride = Math.max(1, Math.ceil(n / cap));
   return Array.from({ length: n }, (_, i) => i).filter((i) => i % stride === 0);
@@ -94,7 +103,10 @@ export function frameFor(width: number, density: Density, left = LEFT): Frame {
 /** Left margin for horizontal bars: the longest category label, at most 40 percent of the plot. */
 export function labelMargin(labels: readonly string[], width: number) {
   const longest = Math.max(1, ...labels.map((l) => l.length));
-  return Math.min(Math.round(longest * LABEL_CHAR) + 16, Math.round(width * 0.4));
+  return Math.min(
+    Math.round(longest * LABEL_CHAR) + 16,
+    Math.round(width * 0.4),
+  );
 }
 
 export function linePath(points: readonly ([number, number] | null)[]) {
@@ -133,7 +145,9 @@ export function bandScale(count: number, range: readonly [number, number]) {
     .paddingOuter(0.15);
 }
 
-export const linear = (domain: readonly [number, number], range: readonly [number, number]) =>
-  scaleLinear().domain([domain[0], domain[1]]).range([range[0], range[1]]);
+export const linear = (
+  domain: readonly [number, number],
+  range: readonly [number, number],
+) => scaleLinear().domain([domain[0], domain[1]]).range([range[0], range[1]]);
 
 export { round1 };

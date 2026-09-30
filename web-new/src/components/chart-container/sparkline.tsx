@@ -46,12 +46,14 @@ export function Sparkline({
   const min = Math.min(...values);
   const span = Math.max(...values) - min;
   const step = values.length > 1 ? (W - 2 * PAD_X) / (values.length - 1) : 0;
-  const points = values.map(
-    (v, i): [number, number] => [
-      round1(PAD_X + i * step),
-      round1(span === 0 ? (TOP + BOTTOM) / 2 : BOTTOM - ((v - min) / span) * (BOTTOM - TOP)),
-    ],
-  );
+  const points = values.map((v, i): [number, number] => [
+    round1(PAD_X + i * step),
+    round1(
+      span === 0
+        ? (TOP + BOTTOM) / 2
+        : BOTTOM - ((v - min) / span) * (BOTTOM - TOP),
+    ),
+  ]);
   const last = points[points.length - 1];
 
   return (
@@ -74,7 +76,9 @@ export function Sparkline({
         strokeLinejoin="round"
         strokeLinecap="round"
       />
-      {last && <circle cx={last[0]} cy={last[1]} r={1.5} className="fill-brand" />}
+      {last && (
+        <circle cx={last[0]} cy={last[1]} r={1.5} className="fill-brand" />
+      )}
     </svg>
   );
 }

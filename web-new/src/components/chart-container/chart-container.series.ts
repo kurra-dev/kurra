@@ -52,10 +52,7 @@ export const MAX_SERIES = SERIES_LOOKS.length;
 export type VerdictKind = "allowed" | "quarantined" | "blocked";
 
 // Verdict encoding (CHT-03, open question 7): allowed solid, quarantined outlined tint, blocked solid.
-export const VERDICT_LOOKS: Record<
-  VerdictKind,
-  { bar: string }
-> = {
+export const VERDICT_LOOKS: Record<VerdictKind, { bar: string }> = {
   allowed: { bar: "fill-verdict-allow" },
   quarantined: {
     bar: "fill-verdict-quarantine-bg stroke-verdict-quarantine stroke-[1.5px]",

@@ -69,12 +69,17 @@ function Marker({
     strokeWidth: 2,
     "data-marker": kind,
   };
-  if (kind === "circle")
-    return <circle cx={cx} cy={cy} r={r} {...common} />;
+  if (kind === "circle") return <circle cx={cx} cy={cy} r={r} {...common} />;
   if (kind === "square") {
     const s = r * 2 - 1;
     return (
-      <rect x={round1(cx - s / 2)} y={round1(cy - s / 2)} width={s} height={s} {...common} />
+      <rect
+        x={round1(cx - s / 2)}
+        y={round1(cy - s / 2)}
+        width={s}
+        height={s}
+        {...common}
+      />
     );
   }
   const h = r + 0.5;
@@ -98,7 +103,12 @@ function Tick({
   children: ReactNode;
 }) {
   return (
-    <text x={x} y={y} textAnchor={anchor} className="fill-fg-muted text-mono-small">
+    <text
+      x={x}
+      y={y}
+      textAnchor={anchor}
+      className="fill-fg-muted text-mono-small"
+    >
       {children}
     </text>
   );
@@ -116,7 +126,10 @@ export function buildPlot(p: PlotInput): PlotModel {
   const maxLines = p.narrow ? 3 : 4;
 
   const stackedTotals = categories.map((_, ci) =>
-    visible.reduce((sum, { s }) => sum + (num(s.values[ci]) ? s.values[ci]! : 0), 0),
+    visible.reduce(
+      (sum, { s }) => sum + (num(s.values[ci]) ? s.values[ci]! : 0),
+      0,
+    ),
   );
   const allValues =
     p.variant === "stacked-bars"
@@ -151,7 +164,8 @@ export function buildPlot(p: PlotInput): PlotModel {
       return { s, i, look, pts, solid, tail };
     });
     const lastPts = paths.map((q) => {
-      for (let k = q.pts.length - 1; k >= 0; k--) if (q.pts[k]) return q.pts[k]!;
+      for (let k = q.pts.length - 1; k >= 0; k--)
+        if (q.pts[k]) return q.pts[k]!;
       return null;
     });
     // Direct labels at the line ends: the topmost series above its point, the others below.
@@ -182,7 +196,12 @@ export function buildPlot(p: PlotInput): PlotModel {
           strokeWidth={1}
         />
         {ticks.map((t) => (
-          <Tick key={`t${t}`} x={frame.left - 8} y={round1(y(t)) + 4} anchor="end">
+          <Tick
+            key={`t${t}`}
+            x={frame.left - 8}
+            y={round1(y(t)) + 4}
+            anchor="end"
+          >
             {p.formatTick(t)}
           </Tick>
         ))}
@@ -315,8 +334,11 @@ export function buildPlot(p: PlotInput): PlotModel {
     ? [frame.left, frame.right]
     : [frame.base, frame.top];
   const value = linear(domain, valueRange);
-  const inner = bandScale(Math.max(visible.length, 1), [0, band.bandwidth()]).paddingInner(0.1).paddingOuter(0);
-  const centerOf = (i: number) => (band(i) ?? catRange[0]) + band.bandwidth() / 2;
+  const inner = bandScale(Math.max(visible.length, 1), [0, band.bandwidth()])
+    .paddingInner(0.1)
+    .paddingOuter(0);
+  const centerOf = (i: number) =>
+    (band(i) ?? catRange[0]) + band.bandwidth() / 2;
 
   const rects: ReactNode[] = [];
   categories.forEach((c, ci) => {
@@ -344,7 +366,9 @@ export function buildPlot(p: PlotInput): PlotModel {
           key={`${c.id}:${s.id}`}
           data-part="bar"
           data-series={s.id}
-          {...(stacked ? { "data-verdict": (s as ChartVerdictSeries).verdict } : {})}
+          {...(stacked
+            ? { "data-verdict": (s as ChartVerdictSeries).verdict }
+            : {})}
           x={round1(horizontal ? lo : along + off)}
           y={round1(horizontal ? along + off : lo)}
           width={round1(horizontal ? len : thick)}
@@ -361,30 +385,34 @@ export function buildPlot(p: PlotInput): PlotModel {
   const svg = (
     <>
       {horizontal
-        ? ticks.slice(1).map((t, k) => (
-            <line
-              key={`g${t}`}
-              x1={grid[k + 1]}
-              x2={grid[k + 1]}
-              y1={frame.top}
-              y2={frame.base}
-              data-part="gridline"
-              className="stroke-border-default"
-              strokeWidth={1}
-            />
-          ))
-        : ticks.slice(1).map((t, k) => (
-            <line
-              key={`g${t}`}
-              x1={frame.left}
-              x2={frame.right}
-              y1={grid[k + 1]}
-              y2={grid[k + 1]}
-              data-part="gridline"
-              className="stroke-border-default"
-              strokeWidth={1}
-            />
-          ))}
+        ? ticks
+            .slice(1)
+            .map((t, k) => (
+              <line
+                key={`g${t}`}
+                x1={grid[k + 1]}
+                x2={grid[k + 1]}
+                y1={frame.top}
+                y2={frame.base}
+                data-part="gridline"
+                className="stroke-border-default"
+                strokeWidth={1}
+              />
+            ))
+        : ticks
+            .slice(1)
+            .map((t, k) => (
+              <line
+                key={`g${t}`}
+                x1={frame.left}
+                x2={frame.right}
+                y1={grid[k + 1]}
+                y2={grid[k + 1]}
+                data-part="gridline"
+                className="stroke-border-default"
+                strokeWidth={1}
+              />
+            ))}
       <line
         x1={frame.left}
         x2={horizontal ? frame.left : frame.right}
@@ -396,12 +424,22 @@ export function buildPlot(p: PlotInput): PlotModel {
       />
       {horizontal
         ? ticks.map((t, k) => (
-            <Tick key={`t${t}`} x={grid[k]!} y={frame.base + 18} anchor="middle">
+            <Tick
+              key={`t${t}`}
+              x={grid[k]!}
+              y={frame.base + 18}
+              anchor="middle"
+            >
               {p.formatTick(t)}
             </Tick>
           ))
         : ticks.map((t, k) => (
-            <Tick key={`t${t}`} x={frame.left - 8} y={grid[k]! + 4} anchor="end">
+            <Tick
+              key={`t${t}`}
+              x={frame.left - 8}
+              y={grid[k]! + 4}
+              anchor="end"
+            >
               {p.formatTick(t)}
             </Tick>
           ))}
@@ -409,11 +447,21 @@ export function buildPlot(p: PlotInput): PlotModel {
         (c, i) =>
           labelSet.has(i) &&
           (horizontal ? (
-            <Tick key={c.id} x={frame.left - 8} y={round1(centerOf(i)) + 4} anchor="end">
+            <Tick
+              key={c.id}
+              x={frame.left - 8}
+              y={round1(centerOf(i)) + 4}
+              anchor="end"
+            >
               {c.label}
             </Tick>
           ) : (
-            <Tick key={c.id} x={round1(centerOf(i))} y={frame.base + 18} anchor="middle">
+            <Tick
+              key={c.id}
+              x={round1(centerOf(i))}
+              y={frame.base + 18}
+              anchor="middle"
+            >
               {c.label}
             </Tick>
           )),
@@ -424,7 +472,9 @@ export function buildPlot(p: PlotInput): PlotModel {
           x={round1(horizontal ? frame.left : (band(cursor) ?? 0) - 2)}
           y={round1(horizontal ? (band(cursor) ?? 0) - 2 : frame.top)}
           width={round1(horizontal ? frame.inner : band.bandwidth() + 4)}
-          height={round1(horizontal ? band.bandwidth() + 4 : frame.base - frame.top)}
+          height={round1(
+            horizontal ? band.bandwidth() + 4 : frame.base - frame.top,
+          )}
           className="fill-none stroke-fg-subtle"
           strokeWidth={1}
           strokeDasharray="2 2"
@@ -438,7 +488,8 @@ export function buildPlot(p: PlotInput): PlotModel {
     indexAt: (px) => {
       let best = 0;
       for (let i = 1; i < n; i++)
-        if (Math.abs(centerOf(i) - px) < Math.abs(centerOf(best) - px)) best = i;
+        if (Math.abs(centerOf(i) - px) < Math.abs(centerOf(best) - px))
+          best = i;
       return best;
     },
     anchor: (i) =>

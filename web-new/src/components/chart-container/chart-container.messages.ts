@@ -23,7 +23,10 @@ export type ChartMessages = {
   seriesToggleLabel: (label: string) => string;
   retryLabel: string;
   categoryHeader: string;
-  verdictKey: (label: string, verdict: "allowed" | "quarantined" | "blocked") => string;
+  verdictKey: (
+    label: string,
+    verdict: "allowed" | "quarantined" | "blocked",
+  ) => string;
   noValue: string;
   barHeader: string;
 };
