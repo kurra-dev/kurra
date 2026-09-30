@@ -6,6 +6,8 @@ import (
 	"sort"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // meTenant is a condensed view of the caller's tenant — just enough to
@@ -44,7 +46,21 @@ type meResponse struct {
 	Login     string `json:"login,omitempty"`
 	Name      string `json:"name,omitempty"`
 	AvatarURL string `json:"avatar_url,omitempty"`
+
+	// The effective personal-token lifetime for the caller's current
+	// tenant (tenant setting capped by the organization's). Omitted when
+	// no expiry is configured, so tokens never expire and any
+	// expires_in_days is accepted.
+	TokenLifetime *meTokenLifetime `json:"token_lifetime,omitempty"`
 } //@name Me
+
+// meTokenLifetime: default_days is what POST /me/tokens applies when
+// expires_in_days is omitted; max_days is the most it accepts. Both are
+// the same effective value today, kept separate so they can diverge.
+type meTokenLifetime struct {
+	DefaultDays float64 `json:"default_days"`
+	MaxDays     float64 `json:"max_days"`
+} //@name MeTokenLifetime
 
 // meHandler serves GET /api/v1/me: the caller's own identity — no
 // RequireAdminRole, since every authenticated principal (any role) needs
@@ -100,6 +116,13 @@ func meHandler(deps Deps) gin.HandlerFunc {
 		}
 		sort.Strings(permissions)
 
+		var lifetime *meTokenLifetime
+		if settings, err := tenancy.EffectiveSettings(ctx, deps.Tenancy, deps.Org, principal.TenantID); err != nil {
+			slog.WarnContext(ctx, "resolving token lifetime failed", "tenant_id", principal.TenantID, "error", err)
+		} else if days, ok := tenancy.TokenMaxLifetimeDays(settings); ok {
+			lifetime = &meTokenLifetime{DefaultDays: days, MaxDays: days}
+		}
+
 		c.JSON(http.StatusOK, meResponse{
 			UserID:      principal.UserID,
 			Role:        string(principal.Role),
@@ -112,6 +135,8 @@ func meHandler(deps Deps) gin.HandlerFunc {
 			Login:     profile.Login,
 			Name:      profile.Name,
 			AvatarURL: profile.AvatarURL,
+
+			TokenLifetime: lifetime,
 		})
 	}
 }
