@@ -85,8 +85,9 @@ export const accountMessages = {
 
   // Revoke token.
   revokeTokenTitle: (name: string) => `Revoke token ${name}`,
-  revokeTokenEffect: (name: string) =>
-    `Anything still using ${name} stops working on its next request. This cannot be undone.`,
+  revokeTokenEffectBefore: "Anything still using ",
+  revokeTokenEffectAfter:
+    " stops working on its next request. This cannot be undone.",
   revokeTokenClientImpact: "Clients using it fail until given a new token.",
   tokenRevoked: (name: string) => `Revoked token ${name}`,
   tokenRevokeFailed: (name: string, reason: string) =>
@@ -108,8 +109,11 @@ export const accountMessages = {
   signOutOthers: "Sign out other sessions",
   signOutOthersTitle: "Sign out all other sessions",
   signOutOthersName: "all other sessions",
-  signOutOthersEffect:
-    "Every browser except this one is signed out now. Each has to sign in again.",
+  signOutOthersEffectBefore: "This signs out ",
+  signOutOthersEffectAfter:
+    " now. Every browser except this one has to sign in again.",
+  otherSessionsCount: (n: number) =>
+    `${n.toLocaleString()} other ${n === 1 ? "session" : "sessions"}`,
   signOutOthersScope: "Your account",
   signOutOthersConfirm: "Sign out other sessions",
   sessionSignedOut: (device: string) => `Signed out ${device}`,
@@ -134,16 +138,29 @@ export const accountMessages = {
   actionFilterLabel: "Action",
   actionFilterValue: (value: string) => `Action: ${value}`,
   actionAll: "All actions",
-  colWhen: "When",
+  colWhen: "Time",
   colAction: "Action",
   colResource: "Resource",
   colDetails: "Details",
   colActivityTenant: "Tenant",
   loadMore: "Load more",
   activityEmptyTitle: "No activity recorded yet",
+  activityEmptyForPeriodTitle: "No activity in this period",
+  activityEmptyForPeriodDescription:
+    "Nothing was recorded against you in the selected period.",
+  activityEmptyForPeriodAction: "Show the last 30 days",
+  filterPeriod: "Period",
+  periodChip: (label: string) => `Period: ${label}`,
+  rowDetailTime: "Time",
+  rowDetailAction: "Action",
+  rowDetailRaw: "Raw value",
+  rowDetailTenant: "Tenant",
+  rowDetailResource: "Resource",
+  rowDetailDetails: "Details",
+  copyResource: "Copy resource",
   activityEmptyDescription:
     "Things you do in kurra, such as creating a token, show up here.",
-  activityNoMatchTitle: "No activity for this action",
+  activityNoMatchTitle: "No activity matches these filters",
   activityError: "Could not load your activity.",
   activityCount: (n: number, more: boolean) =>
     `${plural(n, "event", "events")} shown${more ? ", more available" : ""}`,

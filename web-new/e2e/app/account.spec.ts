@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { mockAccount } from "./fixtures/account";
+import { mockAccount, tokens as baseTokens } from "./fixtures/account";
 import { mockOldApp } from "./fixtures/shell";
 
 const BASE = "/dashboard-new/account";
@@ -187,7 +187,11 @@ test.describe("personal tokens", () => {
     await expect(dialog).toBeVisible();
     expect(rec.revokedTokens).toEqual([]);
     await dialog.getByRole("button", { name: "Revoke ci runner" }).click();
-    await expect(page.getByText("Revoked token ci runner")).toBeVisible();
+    await expect(
+      page.locator("[data-slot=toast-message]", {
+        hasText: "Revoked token ci runner",
+      }),
+    ).toBeVisible();
     expect(rec.revokedTokens).toEqual(["k2"]);
     await expect(tokensTable(page)).not.toContainText("ci runner");
   });
@@ -224,7 +228,11 @@ test.describe("sessions", () => {
     await table
       .getByRole("button", { name: "Sign out Firefox on Windows" })
       .click();
-    await expect(page.getByText("Signed out Firefox on Windows")).toBeVisible();
+    await expect(
+      page.locator("[data-slot=toast-message]", {
+        hasText: "Signed out Firefox on Windows",
+      }),
+    ).toBeVisible();
     expect(rec.revokedSessions).toEqual(["s2"]);
   });
 
@@ -319,5 +327,156 @@ test.describe("accessibility", () => {
       page.getByRole("dialog", { name: "Create personal token" }),
     ).toBeVisible();
     await expectNoAxeViolations(page);
+  });
+});
+
+const manyTokens = Array.from({ length: 300 }, (_, i) => ({
+  ...baseTokens[0]!,
+  id: `m${i}`,
+  name: `token-${i}`,
+}));
+
+const box = async (loc: import("@playwright/test").Locator) => {
+  const b = await loc.boundingBox();
+  if (!b) throw new Error("not visible");
+  return b;
+};
+
+test.describe("layout", () => {
+  test("the section list stays in view while the page scrolls", async ({
+    page,
+  }) => {
+    await mockAccount(page, { tokens: manyTokens });
+    await page.goto(BASE);
+    const rail = page.getByRole("navigation", { name: "On this page" });
+    await expect(rail).toBeVisible();
+    const before = await box(rail);
+    await page.mouse.move(500, 600);
+    await page.mouse.wheel(0, 900);
+    await page.waitForTimeout(300);
+    const after = await box(rail);
+    // Still at the top of the content area, under the top bar, not carried away with the sections.
+    expect(after.y).toBeGreaterThan(0);
+    expect(after.y).toBeLessThan(before.y + 120);
+    await expect(
+      rail.getByRole("link", { name: "Personal tokens" }),
+    ).toBeInViewport();
+  });
+
+  test("a section's description comes first and its action sits at the right of it, on one row", async ({
+    page,
+  }) => {
+    await mockAccount(page);
+    await page.goto(BASE);
+    const header = page
+      .locator("[data-slot=account-section]")
+      .filter({ has: page.locator("#tokens") })
+      .locator("[data-slot=account-section-header]");
+    const text = await box(
+      header.locator("[data-slot=account-section-description]"),
+    );
+    const action = await box(
+      header.getByRole("button", { name: "Create token" }),
+    );
+    expect(action.x).toBeGreaterThanOrEqual(text.x + text.width - 1);
+    expect(Math.abs(action.y - text.y)).toBeLessThan(60);
+  });
+
+  test("a table header stays at the top of its own region while the table and the page scroll, and no row draws above it", async ({
+    page,
+  }) => {
+    await mockAccount(page, { tokens: manyTokens });
+    await page.goto(BASE);
+    const table = tokensTable(page);
+    await expect(table).toContainText("token-0");
+    const scroller = page
+      .locator("[data-slot=table-scroll][data-scroll=self]")
+      .first();
+    const header = table.locator("thead");
+    const check = async () => {
+      const s = await box(scroller);
+      const h = await box(header);
+      expect(Math.abs(h.y - s.y)).toBeLessThanOrEqual(1);
+      const covered = await header.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          r.x + r.width / 2,
+          r.y + r.height / 2,
+        );
+        return !!hit && el.contains(hit);
+      });
+      expect(covered).toBe(true);
+    };
+    await check();
+    await scroller.evaluate((el) => {
+      el.scrollTop = 900;
+    });
+    await page.waitForTimeout(200);
+    await check();
+    // Rows are virtualized: far fewer than 300 exist, and the first one drawn starts at or below the header.
+    const rows = table.locator("[data-slot=table-row]");
+    expect(await rows.count()).toBeLessThan(100);
+    // Rows above the header are clipped by the region; the ones just below it are drawn right under it, with no gap.
+    const h = await box(header);
+    const tops = await rows.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().y),
+    );
+    const below = tops.filter((y) => y >= h.y + h.height - 1);
+    expect(below.length).toBeGreaterThan(0);
+    expect(Math.min(...below) - (h.y + h.height)).toBeLessThan(50);
+    // Then the page itself scrolls: the header is still at the top of the (moved) region.
+    await page.mouse.move(500, 700);
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(300);
+    await check();
+  });
+
+  test("every table is a bounded region: 300 tokens do not make a 300 row page", async ({
+    page,
+  }) => {
+    await mockAccount(page, { tokens: manyTokens });
+    await page.goto(BASE);
+    await expect(tokensTable(page)).toContainText("token-0");
+    const scroller = page
+      .locator("[data-slot=table-scroll][data-scroll=self]")
+      .first();
+    const b = await box(scroller);
+    expect(b.height).toBeLessThanOrEqual(28 * 16 + 4);
+    expect(
+      await page.locator("[data-slot=table-scroll][data-scroll=self]").count(),
+    ).toBe(3);
+  });
+});
+
+test.describe("recent activity period and detail", () => {
+  test("defaults to the last 24 hours and sends from", async ({ page }) => {
+    const rec = await mockAccount(page);
+    await page.goto(BASE);
+    await expect(page.getByRole("button", { name: /^Period/ })).toContainText(
+      "Last 24 hours",
+    );
+    await expect
+      .poll(() => rec.activity.some((q) => q.has("from") && !q.has("to")))
+      .toBe(true);
+  });
+
+  test("a row expands to its detail; the action code has no copy button", async ({
+    page,
+  }) => {
+    await mockAccount(page);
+    await page.goto(BASE);
+    const table = page.getByRole("table", { name: "Your recent activity" });
+    const row = table.locator("[data-slot=table-row]").first();
+    await row.getByRole("button", { name: /^Show details for/ }).click();
+    const detail = page.locator("[data-slot=table-row-detail]").first();
+    await expect(detail).toContainText("Action");
+    await expect(detail).toContainText(/(token|upstream)\.create/);
+    await expect(
+      detail.getByRole("button", { name: /Copy action/ }),
+    ).toHaveCount(0);
+    await expect(
+      detail.getByRole("button", { name: "Copy resource" }),
+    ).toBeVisible();
+    await expect(detail.locator("time")).toHaveCount(1);
   });
 });

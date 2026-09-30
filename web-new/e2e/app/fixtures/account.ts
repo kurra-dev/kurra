@@ -72,11 +72,14 @@ export const sessions: Session[] = [
 ];
 
 const ACTIONS = ["token.create", "upstream.create"];
+// Ten minutes ago and back, so the default "last 24 hours" window holds them (the feed honours from and to).
+const START = Math.floor((Date.now() - 10 * 60_000) / 60_000) * 60_000;
 export const events = Array.from({ length: 30 }, (_, i) => ({
   action: ACTIONS[i % 2] as string,
   artifact: `resource-${i}`,
+  detail: `event ${i}`,
   tenant_name: "platform-team",
-  created_at: new Date(Date.UTC(2026, 8, 29, 10, 0, 59 - i)).toISOString(),
+  created_at: new Date(START - i * 90_000).toISOString(),
 }));
 
 export interface AccountOptions {
@@ -171,7 +174,14 @@ export async function mockAccount(
         recorded.activity.push(url.searchParams);
         const action = url.searchParams.get("action");
         const cursor = Number(url.searchParams.get("cursor") ?? 0);
-        const all = events.filter((e) => !action || e.action === action);
+        const from = url.searchParams.get("from");
+        const to = url.searchParams.get("to");
+        const all = events.filter(
+          (e) =>
+            (!action || e.action === action) &&
+            (!from || e.created_at >= from) &&
+            (!to || e.created_at <= to),
+        );
         const more = cursor + 25 < all.length;
         return route.fulfill({
           json: {

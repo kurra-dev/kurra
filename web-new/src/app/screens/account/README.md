@@ -29,9 +29,10 @@ section description), the secret shown exactly once.
 New: Appearance (theme and time zone already existed in this app as an account-menu toggle and a per-page control on
 Activity; they gain a home and "System"), date filter dropped (see Dropped), the section list.
 
-Dropped: the Activity **date range** filter. web/ had two date inputs; Organization > Activity has the range picker. It can be
-reused here (`from`/`to` are supported by `/me/activity`) if it is wanted; left out to keep this page's activity a glance, not a
-second audit screen. Nothing else from web/ is missing.
+Recent activity has the date range again: the shared period picker of Organization > Activity (presets Last hour, 24 hours, 7
+and 30 days, plus a custom range, with the time zone control, all reused from `screens/activity/filters.tsx`). The default is the
+same, **Last 24 hours**, for consistency; an empty default window offers "Show the last 30 days". Filters are page state, not URL.
+Nothing from web/ is missing.
 
 Not built because the API cannot do it: editing name, username or avatar (identity comes from the sign-in provider and there is
 no update endpoint), changing email, notification preferences, per-token role or expiry choice (`POST /me/tokens` takes only
@@ -102,3 +103,31 @@ There is no per-person preference in the API, so both are `localStorage` (`kurra
 Tests: `account.test.tsx` (mocked API: load, theme, zone, create with validation and secret, create failure, revoke, typed
 revoke, revoke failure, list error and retry, sessions, sign out, 404, activity filter and load more, axe),
 `user-agent.test.ts`, `layout/theme.test.tsx`; `e2e/app/account.spec.ts` with `e2e/app/fixtures/account.ts` (mocked API).
+
+## Bounded tables (how each list paginates, and why)
+
+Before: `GET /me/tokens` and `GET /me/sessions` return every row in one response (the API has no cursor), and both tables drew
+every row in the page (`virtualize={false}`), so 500 tokens made a 500 row page. Recent activity fetched 25 per request with
+Load more, but the rows accumulated in one unbounded table, so many Load mores also grew the page.
+
+Now every table is a bounded region: `scroll="self"` (R-30) with a `max-h-[28rem]` (`bounded.ts`), so the table scrolls inside
+itself with a sticky header, and `virtualize` is left at `"auto"` (R-29): above 200 rows only the visible rows are in the DOM.
+Tokens and sessions are small in practice and unpaginated by the API, so a bounded region beats client paging (nothing to
+page through, search-by-eye keeps working). Recent activity keeps 25 per request with Load more (the feed is cursor based with
+no total) in the same bounded region, the button in the table footer outside the scroller. Tested with 600 rows each.
+
+## Sticky table header (the detach bug)
+
+Cause: three tables in one page scope. In `scroll="page"` a table registers its header as a `column-header` sticky region in the
+ambient `StickyScope`, and the store stacks every region of the same kind (`sticky-store.ts`, `offset += height`), so header 2
+stuck at header 1's height and header 3 at both, instead of at the top. A header therefore stopped short of the top and rows
+scrolled through the gap above it. Organization > Activity has one table, so it never showed. Fix here: each table is its own
+`scroll="self"` region with its own `StickyScope`, so its header is at the top of its own region. The e2e measures it (header top
+equals region top before and after the region and the page scroll; the header is the element hit at its own centre). The shared
+store is unchanged; see HANDOFFS for the follow-up it needs.
+
+## Row detail
+
+A row expands (toggle with `aria-expanded`, full width region) to the same grid as Organization > Activity (`my-row-detail.tsx`
+reuses its `Raw` box): time once (exact UTC on hover), raw action code (no copy), tenant, resource (with Copy), details. No actor
+because `/me/activity` has none.

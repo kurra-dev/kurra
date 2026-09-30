@@ -108,7 +108,9 @@ test.describe("signed-in render", () => {
     ).toBeVisible();
     // Tokens spans two server pages: the total is not known from the first page, so no count is shown
     // (the cursor is never followed for a menu badge).
-    await expect(nav.getByRole("link", { name: "Tokens", exact: true })).toBeVisible();
+    await expect(
+      nav.getByRole("link", { name: "Tokens", exact: true }),
+    ).toBeVisible();
   });
 
   test("a full page load has no client console errors", async ({ page }) => {
@@ -352,22 +354,23 @@ test.describe("account", () => {
     expect(logout!["x-kurra-session"]).toBe("1");
   });
 
-  test("Billing links to the old console; Create organization mints an onboarding token then goes to the old onboarding page", async ({
+  test("the account menu holds Profile settings, the theme item and Sign out, and no Billing or Create organization", async ({
     page,
   }) => {
     await open(page);
     await page.getByRole("button", { name: "Account menu" }).click();
     await expect(
-      page.getByRole("menuitem", { name: "Billing" }),
-    ).toHaveAttribute("href", "/dashboard/billing");
-    const request = page.waitForRequest(
-      (r) =>
-        r.method() === "POST" &&
-        r.url().endsWith("/api/v1/me/organizations/onboarding-token"),
+      page.getByRole("menuitem", { name: "Profile settings" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: "Sign out" }),
+    ).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Billing" })).toHaveCount(
+      0,
     );
-    await page.getByRole("menuitem", { name: "Create organization" }).click();
-    expect((await request).headers()["x-kurra-session"]).toBe("1");
-    await page.waitForURL("**/dashboard/onboarding?token=tok%201");
+    await expect(
+      page.getByRole("menuitem", { name: "Create organization" }),
+    ).toHaveCount(0);
   });
 
   test("profile settings opens this app's Account page; the theme item flips and persists", async ({

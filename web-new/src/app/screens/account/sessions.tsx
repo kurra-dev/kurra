@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ConfirmDialog, ConfirmName } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { InlineAlert } from "@/components/inline-alert";
 import { Table, type TableColumn } from "@/components/table";
@@ -18,6 +18,7 @@ import {
 import { Timestamp } from "../../lib/timestamp";
 import type { MySession } from "../../lib/types-account";
 import { accountMessages as t } from "./account.messages";
+import { BOUNDED } from "./bounded";
 import { Section } from "./section";
 import { describeUserAgent } from "./user-agent";
 
@@ -120,19 +121,17 @@ export function SessionsSection({ zone }: { zone: string }) {
       id="sessions"
       title={t.sectionSessions}
       description={t.sessionsDescription}
-      actions={
+      action={
         hasOthers
-          ? [
-              {
-                id: "sign-out-others",
-                label: t.signOutOthers,
-                onSelect: () => {
-                  setConfirmError(null);
-                  setConfirming(true);
-                },
+          ? {
+              id: "sign-out-others",
+              label: t.signOutOthers,
+              onSelect: () => {
+                setConfirmError(null);
+                setConfirming(true);
               },
-            ]
-          : []
+            }
+          : undefined
       }
     >
       {unavailable ? (
@@ -159,7 +158,8 @@ export function SessionsSection({ zone }: { zone: string }) {
                 },
               }
             : { status })}
-          virtualize={false}
+          scroll="self"
+          className={BOUNDED}
           empty={{
             variant: "no-data",
             title: t.sessionsEmptyTitle,
@@ -176,7 +176,15 @@ export function SessionsSection({ zone }: { zone: string }) {
           }}
           title={t.signOutOthersTitle}
           scope={<Chip>{t.signOutOthersScope}</Chip>}
-          effect={t.signOutOthersEffect}
+          effect={
+            <>
+              {t.signOutOthersEffectBefore}
+              <ConfirmName className="font-semibold">
+                {t.otherSessionsCount(rows.filter((s) => !s.is_current).length)}
+              </ConfirmName>
+              {t.signOutOthersEffectAfter}
+            </>
+          }
           confirmLabel={t.signOutOthersConfirm}
           target={{ kind: "single", name: t.signOutOthersName }}
           impact={{
