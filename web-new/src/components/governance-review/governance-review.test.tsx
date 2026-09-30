@@ -72,6 +72,14 @@ function scene(
 
 const detailRegion = () =>
   document.querySelector<HTMLElement>('[data-slot="governance-detail"]');
+// axe runs while component timers (delayed spinners, tooltips) may fire: keep them inside act.
+const expectNoViolations = async (el: Element) => {
+  let results: Awaited<ReturnType<typeof axe>> | undefined;
+  await act(async () => {
+    results = await axe(el);
+  });
+  expect(results).toHaveNoViolations();
+};
 const inlineAlert = () =>
   document.querySelector<HTMLElement>('[data-slot="inline-alert"]');
 const toastRegion = () =>
@@ -232,7 +240,7 @@ describe("governance-review", () => {
     expect(onDecide).not.toHaveBeenCalled();
     await user.keyboard("{Control>}{Enter}{/Control}");
     expect(onDecide).not.toHaveBeenCalled();
-    expect(await axe(container)).toHaveNoViolations();
+    await expectNoViolations(container);
   });
 
   it("V8 GVR-04 [keyboard] J, K and the arrows move the queue; Tab reaches evidence, diff, reason, Approve, Block", async () => {
@@ -398,11 +406,7 @@ describe("governance-review", () => {
     ).toHaveFocus();
     expect(reason()).toHaveValue("");
     expect(announce).not.toHaveBeenCalled();
-    let results: Awaited<ReturnType<typeof axe>> | undefined;
-    await act(async () => {
-      results = await axe(container);
-    });
-    expect(results).toHaveNoViolations();
+    await expectNoViolations(container);
   });
 
   it("V11 GVR-07 [unit] a block toasts with its own text", async () => {
@@ -651,10 +655,10 @@ describe("governance-review", () => {
         await focusIn(row);
         await userEvent.setup().keyboard("{Enter}");
         await screen.findByRole("dialog");
-        expect(await axe(document.body)).toHaveNoViolations();
+        await expectNoViolations(document.body);
         return;
       }
-      expect(await axe(container)).toHaveNoViolations();
+      await expectNoViolations(container);
     },
   );
 
@@ -664,13 +668,13 @@ describe("governance-review", () => {
     await inputText(user);
     await user.click(approve());
     await waitFor(() => expect(approve()).toHaveAttribute("aria-busy", "true"));
-    expect(await axe(pending.container)).toHaveNoViolations();
+    await expectNoViolations(pending.container);
     pending.unmount();
     const conflict = scene({ mode: "conflict" });
     await inputText(user);
     await user.click(approve());
     await waitFor(() => expect(inlineAlert()).not.toBeNull());
-    expect(await axe(conflict.container)).toHaveNoViolations();
+    await expectNoViolations(conflict.container);
   });
 
   it("GVR-08 [unit] the page variant shows the queue, opens the detail on a row, and the back link returns", async () => {
