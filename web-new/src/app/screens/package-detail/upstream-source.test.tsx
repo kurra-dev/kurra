@@ -48,6 +48,11 @@ describe("sourcePackageUrl", () => {
       "hashicorp/random",
       "https://registry.terraform.io/providers/hashicorp/random",
     ],
+    [
+      "terraform",
+      "providers/hashicorp/random",
+      "https://registry.terraform.io/providers/hashicorp/random",
+    ],
   ])("%s %s", (eco, name, url) => {
     expect(sourcePackageUrl(eco, name, wk("x"))).toBe(url);
   });

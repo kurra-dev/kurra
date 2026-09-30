@@ -28,6 +28,7 @@ const sourceOf = (m: PackageDetailModel) => ({
   name: m.name,
   upstream: m.upstream,
   tenantId: m.tenantID,
+  version: m.selected?.version || undefined,
 });
 
 export interface RowDownload {

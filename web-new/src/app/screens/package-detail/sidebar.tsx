@@ -22,6 +22,7 @@ export interface UpstreamProps {
   name: string;
   upstream?: ArtifactUpstream;
   tenantId: string;
+  version?: string;
 }
 
 const SIDEBAR_NAME = "Package details";

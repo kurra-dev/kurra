@@ -14,12 +14,14 @@ export function SourceLink({
   ecosystem,
   name,
   upstream,
+  version,
 }: {
   ecosystem: string;
   name: string;
   upstream?: ArtifactUpstream;
+  version?: string;
 }) {
-  const href = sourcePackageUrl(ecosystem, name, upstream);
+  const href = sourcePackageUrl(ecosystem, name, upstream, version);
   if (!href || !upstream) return null;
   return (
     <Link
@@ -43,12 +45,14 @@ export function UpstreamFact({
   name,
   upstream,
   tenantId,
+  version,
   ready = true,
 }: {
   ecosystem: string;
   name: string;
   upstream?: ArtifactUpstream;
   tenantId: string;
+  version?: string;
   ready?: boolean;
 }) {
   if (!ready) return <DescriptionListItem term={t.upstream} />;
@@ -62,7 +66,7 @@ export function UpstreamFact({
     );
   }
   const label = upstreamLabel(upstream);
-  const source = sourcePackageUrl(ecosystem, name, upstream);
+  const source = sourcePackageUrl(ecosystem, name, upstream, version);
   const config = upstreamConfigUrl(upstream, tenantId);
   return (
     <DescriptionListItem term={t.upstream}>

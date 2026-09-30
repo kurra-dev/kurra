@@ -240,6 +240,7 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
       name={a?.name ?? name}
       ecosystem={m.displayEcosystem}
       upstream={m.upstream}
+      version={selected?.version || undefined}
       decision={a?.governance.decision}
       reasons={a?.governance.reasons}
       actions={actions}
