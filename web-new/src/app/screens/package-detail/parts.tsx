@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import { CopyControl } from "@/components/copy-control";
 import { DescriptionListItem } from "@/components/description-list";
+import { Icon } from "@/components/icon";
+import { IconButton } from "@/components/icon-button";
 import {
   Panel,
   PanelActions,
@@ -199,5 +201,26 @@ export function HashCell({ value, noun }: { value: string; noun: string }) {
       <span className="text-mono-small">{truncateMiddle(value, 19)}</span>
       <CopyControl value={value} noun={noun} />
     </span>
+  );
+}
+
+/** One file's own download: an icon button named for the file, the presigned-URL flow of the pane's Download. */
+export function RowDownloadButton({
+  file,
+  loading,
+  onClick,
+}: {
+  file: string;
+  loading?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <IconButton
+      aria-label={t.downloadFile(file)}
+      loading={loading}
+      onClick={onClick}
+    >
+      <Icon name="upload" size={16} className="rotate-180" />
+    </IconButton>
   );
 }

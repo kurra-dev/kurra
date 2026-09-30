@@ -67,17 +67,11 @@ function LongPicker({
 }
 
 /**
- * One picker over `items`. A single item is plain text; otherwise a filterable Combobox (remote variant, since the
- * list can hold thousands of versions and Select is for 5 to 12 options).
+ * One picker over `items`: a filterable Combobox (remote variant, since the list can hold thousands of versions and
+ * Select is for 5 to 12 options). A lone item is still a combobox with one option, so the control is always there and
+ * is the one place the version is shown.
  */
-export function Picker({
-  label,
-  items,
-  value,
-  placeholder,
-  onSelect,
-  disabled = false,
-}: {
+export function Picker(props: {
   label: string;
   items: readonly PickerItem[];
   value: string;
@@ -85,23 +79,7 @@ export function Picker({
   onSelect: (key: string) => void;
   disabled?: boolean;
 }) {
-  if (items.length === 1 && items[0]) {
-    return (
-      <span data-slot="picker-single" className="text-mono text-fg-default">
-        {items[0].label}
-      </span>
-    );
-  }
-  return (
-    <LongPicker
-      label={label}
-      items={items}
-      value={value}
-      placeholder={placeholder}
-      onSelect={onSelect}
-      disabled={disabled}
-    />
-  );
+  return <LongPicker {...props} disabled={props.disabled ?? false} />;
 }
 
 /** A labelled picker with the "Load more versions" step of the cursor-paginated list. */
@@ -115,7 +93,6 @@ export function VersionRow({
   hasMore,
   loadingMore,
   onLoadMore,
-  headerVersion,
   children,
 }: {
   label: string;
@@ -127,40 +104,28 @@ export function VersionRow({
   hasMore?: boolean;
   loadingMore?: boolean;
   onLoadMore?: () => void;
-  /** The version the pane header already shows: a lone item that is just that version is not repeated here. */
-  headerVersion?: string;
   /** Extra controls after the picker (the Platform select). */
   children?: React.ReactNode;
 }) {
   const id = useId();
-  const repeats =
-    items.length === 1 &&
-    !!headerVersion &&
-    !!items[0]?.label.startsWith(headerVersion);
-  if (repeats && !hasMore && !children) return null;
   return (
     <div
       data-slot="version-controls"
       role="group"
-      aria-labelledby={repeats ? undefined : id}
-      aria-label={repeats ? label : undefined}
+      aria-labelledby={id}
       className="flex flex-wrap items-center gap-3"
     >
-      {repeats ? null : (
-        <>
-          <span id={id} className="text-small text-fg-muted">
-            {label}
-          </span>
-          <Picker
-            label={label}
-            items={items}
-            value={value}
-            placeholder={placeholder}
-            onSelect={onSelect}
-            disabled={disabled}
-          />
-        </>
-      )}
+      <span id={id} className="text-small text-fg-muted">
+        {label}
+      </span>
+      <Picker
+        label={label}
+        items={items}
+        value={value}
+        placeholder={placeholder}
+        onSelect={onSelect}
+        disabled={disabled}
+      />
       {hasMore ? (
         <Button loading={loadingMore} onClick={onLoadMore}>
           {loadingMore ? t.loadingMoreVersions : t.loadMoreVersions}

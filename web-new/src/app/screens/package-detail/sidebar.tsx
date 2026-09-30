@@ -14,6 +14,15 @@ import type {
 import { displayPath, formatBytes } from "./format";
 import { packageDetailMessages as t } from "./package-detail.messages";
 import { FactItem, HashItem, Section, Time } from "./parts";
+import type { ArtifactUpstream } from "../../lib/types-package-detail";
+import { UpstreamFact } from "./upstream-links";
+
+export interface UpstreamProps {
+  ecosystem: string;
+  name: string;
+  upstream?: ArtifactUpstream;
+  tenantId: string;
+}
 
 const SIDEBAR_NAME = "Package details";
 
@@ -21,9 +30,11 @@ const SIDEBAR_NAME = "Package details";
 export function ArtifactFacts({
   artifact: a,
   ready = true,
+  source,
 }: {
   artifact?: ArtifactDetail;
   ready?: boolean;
+  source: UpstreamProps;
 }) {
   const status = ready ? "ready" : "loading";
   return (
@@ -39,6 +50,7 @@ export function ArtifactFacts({
           <DescriptionListItem term={t.pulls}>
             {a?.download_count.toLocaleString()}
           </DescriptionListItem>
+          <UpstreamFact {...source} ready={ready && !!a} />
         </DescriptionList>
       </Section>
       <Section facts title={t.sizePanel} status={status}>
@@ -87,11 +99,13 @@ export function ManifestFacts({
   sizeBytes,
   artifact: a,
   tag,
+  source,
 }: {
   digest: string;
   sizeBytes: number;
   artifact?: ArtifactDetail;
   tag?: OCIImageTag;
+  source: UpstreamProps;
 }) {
   return (
     <DetailLayoutSidebar aria-label={SIDEBAR_NAME}>
@@ -117,6 +131,7 @@ export function ManifestFacts({
               <FactItem term={t.mediaType} value={tag?.media_type} tail={16} />
             </>
           )}
+          <UpstreamFact {...source} />
         </DescriptionList>
       </Section>
       <Section facts title={t.sizePanel}>
@@ -153,10 +168,12 @@ export function VersionSummary({
   ecosystem,
   name,
   rows,
+  source,
 }: {
   ecosystem: string;
   name: string;
   rows: ArtifactSummary[];
+  source: UpstreamProps;
 }) {
   const latest = useMemo(
     () => rows.reduce((l, r) => (r.cached_at > l ? r.cached_at : l), ""),
@@ -191,6 +208,7 @@ export function VersionSummary({
           <DescriptionListItem term={t.totalDownloads}>
             {total.toLocaleString()}
           </DescriptionListItem>
+          <UpstreamFact {...source} />
         </DescriptionList>
       </Section>
     </DetailLayoutSidebar>

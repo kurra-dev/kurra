@@ -1,5 +1,4 @@
 import { Badge } from "@/components/badge";
-import { Button } from "@/components/button";
 import {
   DescriptionList,
   DescriptionListItem,
@@ -15,7 +14,14 @@ import type {
 import type { FileDetailsQuery } from "./files-tables";
 import { isSafeHttpUrl, lastPathSegment } from "./format";
 import { packageDetailMessages as t } from "./package-detail.messages";
-import { DateOnly, HashItem, Section, Time, Unavailable } from "./parts";
+import {
+  DateOnly,
+  HashItem,
+  RowDownloadButton,
+  Section,
+  Time,
+  Unavailable,
+} from "./parts";
 
 /**
  * artifact.vulnerabilities: advisories (npm's own system; cargo, go, maven and nuget through the OSV engine once
@@ -162,9 +168,10 @@ export function SignatureSection({
                     : (detail.data?.checksums.sha256 ?? "–")}
                 </div>
               </div>
-              <Button onClick={() => onDownloadRow?.(row.version, row.path)}>
-                {t.download}
-              </Button>
+              <RowDownloadButton
+                file={lastPathSegment(row.path)}
+                onClick={() => onDownloadRow?.(row.version, row.path)}
+              />
             </li>
           ))}
         </ul>

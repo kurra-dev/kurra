@@ -158,7 +158,27 @@ const signingKey = {
   expires_at: "2031-04-01T00:00:00Z",
 };
 
+interface Upstream {
+  id?: string;
+  name: string;
+  host: string;
+  well_known: boolean;
+}
+
+// What the server reports for an ecosystem with one built-in public registry (internal/api/artifact_upstream.go).
+const FIXED: Record<string, Upstream> = {
+  npm: { name: "npm Registry", host: "registry.npmjs.org", well_known: true },
+  pypi: { name: "PyPI", host: "pypi.org", well_known: true },
+  maven: { name: "Maven Central", host: "repo1.maven.org", well_known: true },
+  cargo: { name: "crates.io", host: "crates.io", well_known: true },
+  go: { name: "Go module proxy", host: "proxy.golang.org", well_known: true },
+  terraform: { name: "Terraform Registry", host: "registry.terraform.io", well_known: true },
+  docker: { id: "up-hub", name: "Docker Hub", host: "registry-1.docker.io", well_known: true },
+};
+
 export type World = {
+  /** Upstream by package name: an object to override, null to report none. Default is the built-in registry. */
+  upstreams?: Record<string, Upstream | null>;
   /** Resolved permission set of the signed-in principal. */
   permissions?: string[];
   entitlements?: Record<string, boolean>;
@@ -197,6 +217,10 @@ export const adminPermissions = [
 ];
 
 export async function mockDetailApi(page: Page, world: World = {}): Promise<Recorded> {
+  const withUpstream = <T extends { ecosystem: string; name: string }>(r: T) => {
+    const u = world.upstreams && r.name in world.upstreams ? world.upstreams[r.name] : FIXED[r.ecosystem];
+    return u ? { ...r, upstream: u } : r;
+  };
   const data = world.rows ?? rows;
   const overrides = new Map<string, { decision: string; reason: string }>();
   const cleared = new Set<string>();
@@ -226,7 +250,7 @@ export async function mockDetailApi(page: Page, world: World = {}): Promise<Reco
         const start = Number(q.get("cursor") ?? 0);
         const more = start + limit < list.length;
         return json({
-          data: list.slice(start, start + limit),
+          data: list.slice(start, start + limit).map(withUpstream),
           meta: more ? { has_more: true, next_cursor: String(start + limit) } : { has_more: false },
         });
       }
@@ -249,7 +273,7 @@ export async function mockDetailApi(page: Page, world: World = {}): Promise<Reco
             : { decision: "allow", source: "allow" };
         const isSlsa = eco === "npm-published";
         return json({
-          ...found,
+          ...withUpstream(found),
           checksums: { sha256: sha(found.path.length % 2 ? "a" : "9"), sha1: "da39a3ee5e6b4b0d3255bfef95601890afd80709", sri: "sha512-" + "Zm9v".repeat(20) },
           vulnerabilities: vulnerabilitiesFor(eco, name),
           attestations:
