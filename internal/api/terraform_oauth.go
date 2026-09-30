@@ -364,7 +364,7 @@ func terraformTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		issued, err := deps.Tokens.CreateToken(c.Request.Context(), code.TenantID, "terraform login", tenancy.Role(code.Role), code.UserID)
+		issued, err := issueUserToken(c.Request.Context(), deps, code.TenantID, "terraform login", tenancy.Role(code.Role), code.UserID)
 		if err != nil {
 			slog.ErrorContext(c.Request.Context(), "terraform oauth: mint token failed", "err", err)
 			writeTerraformOAuthError(c, http.StatusInternalServerError, "server_error", "failed to issue token")
