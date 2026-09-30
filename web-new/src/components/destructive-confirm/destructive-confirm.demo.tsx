@@ -123,7 +123,7 @@ export function Scene({
   };
 
   return (
-    <div className="grid max-w-[520px] gap-3 rounded-panel border border-border-default bg-bg-raised p-4">
+    <div className="grid w-[min(520px,100%)] gap-3 rounded-panel border border-border-default bg-bg-raised p-4">
       <h2
         ref={heading}
         tabIndex={-1}
@@ -157,7 +157,10 @@ export function Scene({
           <DestructiveConfirm {...shared} open={open} onOpenChange={setOpen} />
         </>
       )}
-      <pre aria-label="Audit draft" className="m-0 font-mono text-mono-small">
+      <pre
+        aria-label="Audit draft"
+        className="m-0 font-mono text-mono-small break-all whitespace-pre-wrap"
+      >
         {last ? JSON.stringify(last) : "none"}
       </pre>
       <p aria-label="Delete calls" className="m-0 text-small">
