@@ -9,3 +9,9 @@ dist-ssr
 # Visual-diff artifacts (see CONTRIBUTING.md): reference PNGs captured from the
 # spec by `npm run spec:reference`, and per-run actual/diff output.
 /.visual/
+
+# The app (/dashboard-new/): dist-app/index.html is a tracked placeholder so a Go //go:embed compiles
+# on a fresh clone; `npm run build:app` overwrites it locally. routeTree.gen.ts is generated.
+dist-app/*
+!dist-app/index.html
+src/app/routeTree.gen.ts

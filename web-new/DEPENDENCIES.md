@@ -113,3 +113,9 @@ None at install. `npm ls --all` reports no invalid, missing or unmet peers. What
    `stylelint`, `stylelint-declaration-strict-value`, `prettier-plugin-tailwindcss`. The kurra ESLint plugin
    (`eslint-rules/`) covers the class-string rules without them; CSS-file linting (`stylelint`) is deferred
    (CONTRIBUTING lists what is skipped). Adding them later is a coordinator change to `package.json`.
+
+## App layer additions
+
+`@tanstack/react-router` (^1.90.0), `@tanstack/react-query` (^5.60.0) and dev `@tanstack/router-plugin` (^1.90.0): the same
+ranges as `web/package.json`, needed by `src/app`. Nothing else was added. `scripts/gen-routes.mjs` imports
+`@tanstack/router-generator`, a transitive dependency of the router plugin, to generate `routeTree.gen.ts` for typecheck and lint.

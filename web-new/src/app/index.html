@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>kurra</title>
+    <!-- Applies the saved theme before first paint. Same key as /dashboard/ (localStorage
+         "kurra-theme"), so the choice is shared between the two apps. -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("kurra-theme");
+          if (t === "light" || t === "dark") {
+            document.documentElement.setAttribute("data-theme", t);
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/main.tsx"></script>
+  </body>
+</html>

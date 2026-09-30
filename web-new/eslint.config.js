@@ -20,6 +20,8 @@ export default tseslint.config(
   {
     ignores: [
       "dist",
+      "dist-app",
+      "src/app/routeTree.gen.ts",
       ".visual",
       "test-results",
       "playwright-report",
@@ -83,6 +85,28 @@ export default tseslint.config(
     },
   },
   {
+    // The library never depends on the application layer.
+    files: [
+      "src/components/**/*.{ts,tsx}",
+      "src/hooks/**/*.{ts,tsx}",
+      "src/lib/**/*.{ts,tsx}",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@/app", "@/app/*", "**/app/**"],
+              message:
+                "The design-system library must not import from src/app.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Scaffolding keeps the token, breakpoint and container rules but may use off-scale spacing and literal text.
     files: scaffolding,
     rules: {
@@ -128,6 +152,7 @@ export default tseslint.config(
       ...scaffolding,
       "src/gallery/**/*.{ts,tsx}",
       "src/test/**/*.{ts,tsx}",
+      "src/app/lib/**/*.{ts,tsx}",
     ],
     rules: { "react-refresh/only-export-components": "off" },
   },
