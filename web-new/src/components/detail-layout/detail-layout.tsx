@@ -26,6 +26,7 @@ import {
   detailLayoutPanelTitleClass,
   detailLayoutPanelTitleRowClass,
   detailLayoutSidebarClass,
+  detailLayoutSkeletonListClass,
 } from "./detail-layout.variants";
 
 export const PACKAGE_DETAIL_PANEL_ORDER = [
@@ -213,7 +214,10 @@ export function DetailLayoutPanel({
       </div>
       <div ref={body} className={detailLayoutPanelBodyClass}>
         {loading ? (
-          <DescriptionList status="loading">
+          <DescriptionList
+            status="loading"
+            className={detailLayoutSkeletonListClass}
+          >
             {Array.from({ length: skeletonRows }, (_, i) => (
               <DescriptionListItem key={i} term="" />
             ))}

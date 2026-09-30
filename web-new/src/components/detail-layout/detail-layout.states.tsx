@@ -266,7 +266,7 @@ export const states = defineStates([
     id: "loading",
     label: "loading (skeleton panels)",
     visual: false,
-    render: () => <PackageDetail loading rows={2} />,
+    render: () => <PackageDetail loading />,
   },
   {
     id: "six-panels-eight-rows",
