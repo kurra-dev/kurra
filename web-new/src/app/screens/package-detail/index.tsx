@@ -1,6 +1,6 @@
 // The package detail pane of the Search page: the right-hand side once a package is selected. Contract:
 // screens/package-browser/README.md ("The detail seam"). It replicates web/'s screens/package-detail.
-import { useRef, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   DetailLayout,
@@ -32,6 +32,8 @@ import {
 } from "./format";
 import { PackageHeader, type HeaderActions } from "./header";
 import { packageDetailMessages as t } from "./package-detail.messages";
+import { GovernanceDialogs } from "./governance-actions";
+import { governanceEntries, type GovernanceAction } from "./governance-entries";
 import { TrustSection } from "./trust";
 import { usePackageDetail } from "./use-package-detail";
 import type { PickerItem } from "./picker-items";
@@ -75,7 +77,7 @@ function Shell({ children }: { children: ReactNode }) {
 export function PackageDetailPane(props: PackageDetailPaneProps) {
   const m = usePackageDetail(props);
   const download = useDownloadArtifact(m.tenantID);
-  const reasonRef = useRef<HTMLInputElement>(null);
+  const [govAction, setGovAction] = useState<GovernanceAction | null>(null);
   const { ecosystem, name, selected } = m;
   const a = m.artifact.data;
 
@@ -140,6 +142,16 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
     );
   }
 
+  const headerVersion: string | undefined = m.currentTag
+    ? m.currentTag.tag
+    : m.isPyPI
+      ? m.selectedPyPIVersion !== "(unknown)"
+        ? m.selectedPyPIVersion || undefined
+        : undefined
+      : a?.version ||
+        (selected ? rowVersion(ecosystem, name, selected) : "") ||
+        undefined;
+
   // ---- Version pickers: the old screen's three shapes (PyPI groups, image tags, cached versions) ----
   const loadMore = {
     hasMore: m.versions.hasNextPage,
@@ -162,6 +174,7 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           if (first) m.applySelection(first.version, first.path);
         }}
         {...loadMore}
+        headerVersion={headerVersion}
       />
     );
   } else if (m.usingTags) {
@@ -176,6 +189,7 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           if (found)
             m.applySelection("", manifestPathPrefix + found.manifest_digest);
         }}
+        headerVersion={headerVersion}
       />
     );
   } else {
@@ -209,6 +223,7 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           if (first) m.applySelection(first.version, first.path);
         }}
         {...loadMore}
+        headerVersion={headerVersion}
       >
         {/* Some ecosystems cache several rows per version, one per platform. Hidden for the common single-row case,
             and for terraform, maven and go, whose tables already show every row. */}
@@ -237,17 +252,7 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
     <PackageHeader
       name={a?.name ?? name}
       ecosystem={m.displayEcosystem}
-      versionText={
-        m.currentTag
-          ? m.currentTag.tag
-          : m.isPyPI
-            ? m.selectedPyPIVersion !== "(unknown)"
-              ? m.selectedPyPIVersion || undefined
-              : undefined
-            : a?.version ||
-              (selected ? rowVersion(ecosystem, name, selected) : "") ||
-              undefined
-      }
+      versionText={headerVersion}
       decision={a?.governance.decision}
       reasons={a?.governance.reasons}
       actions={actions}
@@ -326,16 +331,14 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
     downloadDisabled: !a,
     downloadTitle: !a ? t.downloadTagOnly : undefined,
     installCommand: installCommand(ecosystem, name, installVersion),
-    // Neither acts instantly (a reason is wanted): both bring the Governance row into view and focus its reason.
-    onGovernance: () => {
-      document
-        .getElementById("governance-panel")
-        ?.scrollIntoView({ block: "start" });
-      reasonRef.current?.focus();
-    },
+    governance: a
+      ? governanceEntries(
+          a.governance,
+          (selected.version ?? "") === "" ? t.scopePackage : t.scopeVersion,
+        )
+      : [],
+    onGovernance: setGovAction,
     governanceUnavailable,
-    governanceNoun:
-      (selected.version ?? "") === "" ? t.scopePackage : t.scopeVersion,
   };
 
   const body: Body = m.isMultiFile
@@ -362,13 +365,19 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
         <DetailLayoutBody>
           <DetailLayoutMain className="flex flex-col gap-4">
             {body.main}
-            {a ? (
-              <TrustSection m={m} artifact={a} reasonRef={reasonRef} />
-            ) : null}
+            {a ? <TrustSection m={m} artifact={a} /> : null}
           </DetailLayoutMain>
           {body.sidebar}
         </DetailLayoutBody>
       </DetailLayout>
+      {a ? (
+        <GovernanceDialogs
+          m={m}
+          a={a}
+          action={govAction}
+          onClose={() => setGovAction(null)}
+        />
+      ) : null}
     </Shell>
   );
 }

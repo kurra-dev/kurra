@@ -173,16 +173,21 @@ export const packageDetailMessages = {
   govKindAutomated: "Automated",
   govDescription:
     "Block or quarantine this artifact to stop it being served further.",
-  govReasonLabel: "Reason for blocking or quarantining",
+  govReasonLabel: "Reason",
   govReasonPlaceholder: "For example, malware reported upstream",
   govReasonHelp: "Saved with the decision in the audit log.",
   govBlockAction: (noun: string) => `Block ${noun}`,
   govQuarantineAction: (noun: string) => `Quarantine ${noun}`,
   govBlockTitle: (noun: string) => `Block ${noun}?`,
+  govQuarantineTitle: (noun: string) => `Quarantine ${noun}?`,
+  govQuarantineEffect: (name: string, version: string) =>
+    `${name}${version ? ` ${version}` : ""} will be held back from clients until you release it.`,
+  govCancel: "Cancel",
+  govReasonRecorded: "Recorded reason",
   govBlockEffect: (name: string, version: string) =>
     `${name}${version ? ` ${version}` : ""} will no longer be served to any client.`,
-  govEscalate: "Escalate to block",
-  govClear: "Clear override",
+  govEscalate: "Escalate to block…",
+  govClear: "Clear override…",
   govAutomatedNote: "Automated decision. No manual override to clear.",
   govScopeAll:
     "This ecosystem records no version, so the decision applies to every version of this package.",

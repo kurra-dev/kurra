@@ -10,6 +10,7 @@ import {
   PanelHeader,
   PanelTitle,
 } from "@/components/panel";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import { EMPTY_VALUE, truncateMiddle } from "@/hooks";
 
 import { RelativeTime } from "../package-browser/relative-time";
@@ -35,8 +36,11 @@ export function DateOnly({ iso }: { iso: string }) {
   );
 }
 
+// The panel already frames the list, so it drops its own box. Side by side with the main column the sidebar is only
+// about 30% of the pane: label over value there, so the value gets the whole width instead of what is left of a
+// 128 to 192px term column.
 const factsClass =
-  "[&_[data-slot=description-list]]:rounded-none [&_[data-slot=description-list]]:border-0 [&_[data-slot=description-list]]:bg-transparent [&_[data-slot=description-list]]:p-0";
+  "[&_[data-slot=description-list]]:rounded-none [&_[data-slot=description-list]]:border-0 [&_[data-slot=description-list]]:bg-transparent [&_[data-slot=description-list]]:p-0 @cq-lg/vp:[&_[data-slot=description-list-item]]:grid-cols-1 @cq-lg/vp:[&_[data-slot=description-list-item]]:gap-y-[calc(var(--space-1)/2)] @cq-lg/vp:[&_[data-slot=description-list-item]]:py-[calc(var(--space-1)*1.5)]";
 
 /**
  * A titled section of the detail: a Panel with an h3 (the pane's own header is the h2, so sections sit one level
@@ -105,7 +109,77 @@ export function Unavailable({ children }: { children: ReactNode }) {
   );
 }
 
-/** A checksum row of a description list: mono, middle-truncated, with its own copy control. */
+/**
+ * A value that is cut in the middle only when the row has no room left: the head takes all the space there is and
+ * ends in an ellipsis, the tail (the end of a hash, a file name) always stays. The whole value stays in the DOM (text
+ * selection, screen readers) and in a tooltip when cut.
+ */
+export function FitText({
+  value,
+  tail = 8,
+  route,
+}: {
+  value: string;
+  tail?: number;
+  route: "copy" | "detail";
+}) {
+  const at = Math.max(0, value.length - tail);
+  const head = value.slice(0, at);
+  const end = value.slice(at);
+  if (!head) return <span>{value}</span>;
+  return (
+    <span
+      data-slot="fit-text"
+      className="flex min-w-0 max-w-full items-baseline"
+    >
+      <Tooltip kind="truncated" route={route}>
+        <TooltipTrigger asChild>
+          <span
+            tabIndex={0}
+            className="focus-ring min-w-0 truncate rounded-control"
+          >
+            {head}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{value}</TooltipContent>
+      </Tooltip>
+      <span className="shrink-0">{end}</span>
+    </span>
+  );
+}
+
+/** A mono fact that uses the row's full width, middle-cut only when it must be, with an optional copy control. */
+export function FactItem({
+  term,
+  value,
+  noun,
+  tail,
+  copyValue,
+}: {
+  term: string;
+  value?: string;
+  noun?: string;
+  tail?: number;
+  /** What Copy puts on the clipboard when it is not the displayed text. */
+  copyValue?: string;
+}) {
+  if (!value) return <DescriptionListItem term={term} />;
+  const copy = noun
+    ? { value: copyValue ?? value, label: `Copy ${noun.toLowerCase()}` }
+    : undefined;
+  return (
+    <DescriptionListItem
+      term={term}
+      mono
+      copy={copy}
+      className="[&>dd]:flex-nowrap [&>dd>[data-slot=copy-control]]:shrink-0"
+    >
+      <FitText value={value} tail={tail} route={copy ? "copy" : "detail"} />
+    </DescriptionListItem>
+  );
+}
+
+/** A checksum row of a description list: mono, cut in the middle only when out of room, with its own copy control. */
 export function HashItem({
   term,
   value,
@@ -115,17 +189,7 @@ export function HashItem({
   value?: string;
   noun: string;
 }) {
-  if (!value) return <DescriptionListItem term={term} />;
-  return (
-    <DescriptionListItem
-      term={term}
-      mono
-      truncate="middle"
-      copy={{ value, label: `Copy ${noun}` }}
-    >
-      {value}
-    </DescriptionListItem>
-  );
+  return <FactItem term={term} value={value} noun={noun} tail={8} />;
 }
 
 /** A hash inside a table cell: shortened, with a copy control that copies the whole value. */

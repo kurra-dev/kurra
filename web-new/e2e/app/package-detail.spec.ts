@@ -10,91 +10,162 @@ async function open(page: Page, qs: string, world: World = {}) {
   const rec = await mockDetailApi(page, world);
   await page.goto(`${BASE}?${qs}`);
   await expect(page.locator("[data-slot=package-detail]")).toBeVisible();
-  await expect(page.locator("[data-slot=skeleton-region][aria-busy=true]")).toHaveCount(0);
+  await expect(
+    page.locator("[data-slot=skeleton-region][aria-busy=true]"),
+  ).toHaveCount(0);
   return rec;
 }
 
 const toast = (page: Page, text: string) =>
   page.locator("[data-slot=toast-message]", { hasText: text });
-const confirm = (page: Page) => page.locator("[role=alertdialog], [role=dialog]");
+const confirm = (page: Page) =>
+  page.locator("[role=alertdialog], [role=dialog]");
 const pane = (page: Page) => page.locator("[data-slot=package-detail]");
 const heading = (page: Page, name: string | RegExp) =>
   pane(page).getByRole("heading", { name });
 
 test.describe("ecosystem branches", () => {
-  test("npm: metadata, vulnerabilities, trust with advisory row", async ({ page }) => {
+  test("npm: metadata, vulnerabilities, trust with advisory row", async ({
+    page,
+  }) => {
     await open(page, "ecosystem=npm&name=lodash");
     await expect(heading(page, "lodash").first()).toBeVisible();
-    await expect(pane(page).getByText("Command injection in lodash")).toBeVisible();
+    await expect(
+      pane(page).getByText("Command injection in lodash"),
+    ).toBeVisible();
     await expect(heading(page, "Advisory quarantine")).toBeVisible();
-    await expect(pane(page).getByText("Signature verification").first()).toBeVisible();
-    await expect(pane(page).getByRole("button", { name: /Copy sha-256/i })).toBeVisible();
+    await expect(
+      pane(page).getByText("Signature verification").first(),
+    ).toBeVisible();
+    await expect(
+      pane(page).getByRole("button", { name: /Copy sha-256/i }),
+    ).toBeVisible();
     // The detail links out only to http(s) advisories.
-    await expect(pane(page).getByRole("link", { name: /Details: Command injection/ })).toHaveAttribute(
-      "href",
-      /^https:\/\/github\.com\/advisories\//,
+    await expect(
+      pane(page).getByRole("link", { name: /Details: Command injection/ }),
+    ).toHaveAttribute("href", /^https:\/\/github\.com\/advisories\//);
+  });
+
+  test("npm: the version is the semver, the filename is the path", async ({
+    page,
+  }) => {
+    await open(page, "ecosystem=npm&name=lodash");
+    await expect(
+      pane(page).locator("[data-slot=package-detail-header]"),
+    ).toContainText("4.17.21");
+    await expect(
+      pane(page).getByRole("combobox", { name: "Version" }),
+    ).toHaveValue("4.17.21");
+    await expect(
+      pane(page).getByText("lodash-4.17.21.tgz").first(),
+    ).toBeVisible();
+  });
+
+  test("nothing to verify: one muted signature row in Trust, no card", async ({
+    page,
+  }) => {
+    await open(page, "ecosystem=npm&name=lodash");
+    await expect(
+      pane(page).getByRole("heading", {
+        name: "Signature verification",
+        level: 3,
+      }),
+    ).toHaveCount(0);
+    await expect(pane(page).locator("#signature-panel")).toContainText(
+      "Signature verification",
     );
-  });
-
-  test("npm: the version is the semver, the filename is the path", async ({ page }) => {
-    await open(page, "ecosystem=npm&name=lodash");
-    await expect(pane(page).locator("[data-slot=package-detail-header]")).toContainText("4.17.21");
-    await expect(pane(page).getByRole("combobox", { name: "Version" })).toHaveValue("4.17.21");
-    await expect(pane(page).getByText("lodash-4.17.21.tgz").first()).toBeVisible();
-  });
-
-  test("nothing to verify: one muted signature row in Trust, no card", async ({ page }) => {
-    await open(page, "ecosystem=npm&name=lodash");
-    await expect(pane(page).getByRole("heading", { name: "Signature verification", level: 3 })).toHaveCount(0);
-    await expect(pane(page).locator("#signature-panel")).toContainText("Signature verification");
     await expect(pane(page).getByText("Not yet available.")).toHaveCount(0);
   });
 
-  test("pypi: reconstructed release group, grouping warning, files table", async ({ page }) => {
+  test("pypi: reconstructed release group, grouping warning, files table", async ({
+    page,
+  }) => {
     await open(page, "ecosystem=pypi&name=requests");
-    await expect(pane(page).getByText("Versions are reconstructed from filenames")).toBeVisible();
+    await expect(
+      pane(page).getByText("Versions are reconstructed from filenames"),
+    ).toBeVisible();
     await expect(heading(page, "Files")).toBeVisible();
-    await expect(pane(page).getByRole("row", { name: /requests-2.32.3.tar.gz/ })).toBeVisible();
-    await expect(pane(page).getByRole("row", { name: /requests-2.31.0/ })).toHaveCount(0);
+    await expect(
+      pane(page).getByRole("row", { name: /requests-2.32.3.tar.gz/ }),
+    ).toBeVisible();
+    await expect(
+      pane(page).getByRole("row", { name: /requests-2.31.0/ }),
+    ).toHaveCount(0);
   });
 
   test("cargo: clean advisories", async ({ page }) => {
     await open(page, "ecosystem=cargo&name=serde");
-    await expect(pane(page).getByText("No known advisories as of")).toBeVisible();
+    await expect(
+      pane(page).getByText("No known advisories as of"),
+    ).toBeVisible();
   });
 
-  test("terraform: platforms table, signing key, verification files", async ({ page }) => {
+  test("terraform: platforms table, signing key, verification files", async ({
+    page,
+  }) => {
     await open(page, "ecosystem=terraform&name=hashicorp/random");
     await expect(heading(page, "Platforms")).toBeVisible();
-    await expect(pane(page).getByRole("row", { name: /linux_amd64/ })).toBeVisible();
-    await expect(pane(page).getByRole("row", { name: /darwin_arm64/ })).toBeVisible();
+    await expect(
+      pane(page).getByRole("row", { name: /linux_amd64/ }),
+    ).toBeVisible();
+    await expect(
+      pane(page).getByRole("row", { name: /darwin_arm64/ }),
+    ).toBeVisible();
     await expect(pane(page).getByText("HashiCorp Security")).toBeVisible();
-    await expect(pane(page).getByText("terraform-provider-random_3.6.0_SHA256SUMS", { exact: true })).toBeVisible();
-    await expect(pane(page).getByRole("button", { name: "Download" })).toHaveCount(2);
+    await expect(
+      pane(page).getByText("terraform-provider-random_3.6.0_SHA256SUMS", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      pane(page).getByRole("button", { name: "Download" }),
+    ).toHaveCount(2);
   });
 
   test("maven and go show their file tables", async ({ page }) => {
     await open(page, "ecosystem=maven&name=com.google.code.gson:gson");
-    await expect(pane(page).getByRole("row", { name: /gson-2.10.1-sources.jar/ })).toBeVisible();
+    await expect(
+      pane(page).getByRole("row", { name: /gson-2.10.1-sources.jar/ }),
+    ).toBeVisible();
     await expect(pane(page).getByText("sources").first()).toBeVisible();
     await page.goto(`${BASE}?ecosystem=go&name=github.com/google/uuid`);
     await expect(pane(page).getByText("go.mod contents")).toBeVisible();
     await expect(pane(page).getByText("3 of 3")).toBeVisible();
   });
 
-  test("docker tag: layers, created by, SBOM, no download for a tag-only image", async ({ page }) => {
-    await open(page, "ecosystem=docker&name=library/nginx&path=manifests/sha256:" + "c".repeat(64));
+  test("docker tag: layers, created by, SBOM, no download for a tag-only image", async ({
+    page,
+  }) => {
+    await open(
+      page,
+      "ecosystem=docker&name=library/nginx&path=manifests/sha256:" +
+        "c".repeat(64),
+    );
     await expect(heading(page, "Layers")).toBeVisible();
-    await expect(pane(page).getByRole("row", { name: /layer/ }).first()).toBeVisible();
-    await expect(pane(page).getByText("apt-get install", { exact: false })).toBeVisible({ timeout: 2000 }).catch(() => undefined);
-    await expect(pane(page).getByText(/pulled by tag and relayed/)).toBeVisible();
+    await expect(
+      pane(page).getByRole("row", { name: /layer/ }).first(),
+    ).toBeVisible();
+    await expect(pane(page).getByText("apt-get install", { exact: false }))
+      .toBeVisible({ timeout: 2000 })
+      .catch(() => undefined);
+    await expect(
+      pane(page).getByText(/pulled by tag and relayed/),
+    ).toBeVisible();
     await pane(page).getByRole("button", { name: "Actions" }).click();
-    await expect(page.getByRole("menuitem", { name: /Download/ })).toHaveAttribute("aria-disabled", "true");
+    await expect(
+      page.getByRole("menuitem", { name: /Download/ }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
 
   test("multi-arch index expands a child manifest", async ({ page }) => {
-    await open(page, "ecosystem=docker&name=library/nginx&path=manifests/" + SHA_A);
-    await pane(page).getByRole("button", { name: /linux\/amd64/ }).first().click();
+    await open(
+      page,
+      "ecosystem=docker&name=library/nginx&path=manifests/" + SHA_A,
+    );
+    await pane(page)
+      .getByRole("button", { name: /linux\/amd64/ })
+      .first()
+      .click();
     await expect(pane(page).getByText("config").first()).toBeVisible();
   });
 
@@ -103,13 +174,19 @@ test.describe("ecosystem branches", () => {
     await expect(heading(page, "Chart contents")).toBeVisible();
     await expect(pane(page).getByText("Chart archive")).toBeVisible();
     await expect(heading(page, "Chart metadata")).toBeVisible();
-    await expect(pane(page).getByText("Redis is an in-memory database.")).toBeVisible();
-    await expect(pane(page).getByText(/cached like a container image/)).toBeVisible();
+    await expect(
+      pane(page).getByText("Redis is an in-memory database."),
+    ).toBeVisible();
+    await expect(
+      pane(page).getByText(/cached like a container image/),
+    ).toBeVisible();
   });
 });
 
 test.describe("version switching", () => {
-  test("picking another version replaces the URL and reloads the row", async ({ page }) => {
+  test("picking another version replaces the URL and reloads the row", async ({
+    page,
+  }) => {
     await open(page, "ecosystem=npm&name=lodash");
     await expect(page).toHaveURL(/path=lodash%2F-%2Flodash-4\.17\.21\.tgz/);
     const before = await page.evaluate(() => history.length);
@@ -131,12 +208,38 @@ test.describe("version switching", () => {
   });
 });
 
+const menu = async (page: Page) => {
+  await pane(page).getByRole("button", { name: "Actions" }).click();
+};
+const trust = (page: Page) => pane(page).locator("#trust-panel");
+
 test.describe("governance", () => {
-  test("quarantine sends the reason, then shows a quarantined verdict", async ({ page }) => {
+  test("Trust has no governance controls while the package is allowed", async ({
+    page,
+  }) => {
+    await open(page, "ecosystem=cargo&name=serde");
+    await expect(trust(page)).toBeVisible();
+    await expect(pane(page).getByLabel("Reason")).toHaveCount(0);
+    await expect(trust(page).getByRole("button")).toHaveCount(0);
+    await expect(pane(page).locator("#governance-panel")).toHaveCount(0);
+  });
+
+  test("Quarantine from the menu opens a dialog, sends the reason, then shows the reason in Trust", async ({
+    page,
+  }) => {
     const rec = await open(page, "ecosystem=cargo&name=serde");
-    await pane(page).getByLabel("Reason").fill("looks malicious");
-    await pane(page).getByRole("button", { name: "Quarantine version", exact: true }).click();
+    await menu(page);
+    await page.getByRole("menuitem", { name: "Quarantine version…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Quarantine version?" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel("Reason")).toBeFocused();
+    expect(rec.posts).toHaveLength(0);
+    await dialog.getByLabel("Reason").fill("looks malicious");
+    await dialog
+      .getByRole("button", { name: "Quarantine version", exact: true })
+      .click();
     await expect(toast(page, "Artifact quarantined")).toBeVisible();
+    await expect(dialog).toHaveCount(0);
     expect(rec.posts.at(-1)?.body).toMatchObject({
       ecosystem: "cargo",
       name: "serde",
@@ -145,78 +248,255 @@ test.describe("governance", () => {
       reason: "looks malicious",
     });
     await expect(pane(page).getByText("Quarantined").first()).toBeVisible();
-    await expect(pane(page).getByRole("button", { name: "Escalate to block" })).toBeVisible();
+    await expect(trust(page).locator("#governance-panel")).toContainText(
+      "looks malicious",
+    );
+    await expect(trust(page).getByRole("button")).toHaveCount(0);
+    await menu(page);
+    await expect(
+      page.getByRole("menuitem", { name: "Escalate to block…" }),
+    ).toBeVisible();
   });
 
-  test("block asks for confirmation first", async ({ page }) => {
+  test("Block from the menu is a danger dialog with an optional reason", async ({
+    page,
+  }) => {
     const rec = await open(page, "ecosystem=cargo&name=serde");
-    await pane(page).getByRole("button", { name: "Block version", exact: true }).click();
-    const dialog = confirm(page);
+    await menu(page);
+    await page.getByRole("menuitem", { name: "Block version…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Block version?" });
     await expect(dialog).toBeVisible();
     expect(rec.posts).toHaveLength(0);
-    await dialog.getByRole("button", { name: "Block version" }).click();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    expect(rec.posts).toHaveLength(0);
+    await menu(page);
+    await page.getByRole("menuitem", { name: "Block version…" }).click();
+    await dialog
+      .getByRole("button", { name: "Block version", exact: true })
+      .click();
     await expect(toast(page, "Artifact blocked")).toBeVisible();
-    expect(rec.posts.at(-1)?.body).toMatchObject({ decision: "block" });
+    expect(rec.posts.at(-1)?.body).toMatchObject({
+      decision: "block",
+      reason: "",
+    });
     await expect(pane(page).getByText("Blocked").first()).toBeVisible();
   });
 
-  test("clear override is confirmed and restores Allowed", async ({ page }) => {
+  test("clear override is in the menu, confirmed, and restores Allowed", async ({
+    page,
+  }) => {
     const rec = await open(page, "ecosystem=cargo&name=serde", {
-      governance: { serde: { decision: "quarantine", source: "manual", reasons: ["typosquat"] } },
+      governance: {
+        serde: {
+          decision: "quarantine",
+          source: "manual",
+          reasons: ["typosquat"],
+        },
+      },
     });
     await expect(pane(page).getByText("Quarantined").first()).toBeVisible();
-    await pane(page).getByRole("button", { name: "Clear override" }).click();
+    await expect(trust(page).locator("#governance-panel")).toContainText(
+      "typosquat",
+    );
+    await menu(page);
+    await page.getByRole("menuitem", { name: "Clear override…" }).click();
     await confirm(page).getByRole("button", { name: "Clear override" }).click();
     await expect(toast(page, "Governance override cleared")).toBeVisible();
     expect(rec.deletes).toHaveLength(1);
     await expect(pane(page).getByText("Allowed").first()).toBeVisible();
+    await expect(pane(page).locator("#governance-panel")).toHaveCount(0);
   });
 
   test("no override chip until something is overridden", async ({ page }) => {
     await open(page, "ecosystem=cargo&name=serde");
     await expect(pane(page).getByText("Manual override")).toHaveCount(0);
-    await pane(page).getByLabel("Reason").fill("bad");
-    await pane(page).getByRole("button", { name: "Quarantine version", exact: true }).click();
+    await menu(page);
+    await page.getByRole("menuitem", { name: "Quarantine version…" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Quarantine version", exact: true })
+      .click();
     await expect(pane(page).getByText("Manual override")).toBeVisible();
   });
 
-  test("an automated decision has no override to clear", async ({ page }) => {
+  test("an automated decision shows its reason and offers nothing to clear", async ({
+    page,
+  }) => {
     await open(page, "ecosystem=cargo&name=serde", {
-      governance: { serde: { decision: "block", source: "automated", reasons: ["advisory"] } },
+      governance: {
+        serde: {
+          decision: "block",
+          source: "automated",
+          reasons: ["advisory"],
+        },
+      },
     });
-    await expect(pane(page).getByText("Automated decision. No manual override to clear.")).toBeVisible();
-    await expect(pane(page).getByRole("button", { name: "Clear override" })).toHaveCount(0);
+    await expect(trust(page).locator("#governance-panel")).toContainText(
+      "advisory",
+    );
+    await menu(page);
+    await expect(
+      page.getByRole("menuitem", { name: /Clear override/ }),
+    ).toHaveCount(0);
   });
 
-  test("without governance:write the actions are unavailable, not hidden", async ({ page }) => {
+  test("without governance:write the entries are unavailable, not hidden", async ({
+    page,
+  }) => {
     const rec = await open(page, "ecosystem=cargo&name=serde", {
       permissions: ["artifacts:read", "governance:read"],
     });
-    const isolate = pane(page).getByRole("button", { name: "Quarantine version", exact: true });
-    await expect(isolate).toHaveAttribute("aria-disabled", "true");
-    await isolate.click({ force: true });
+    await menu(page);
+    const item = page.getByRole("menuitem", { name: "Quarantine version…" });
+    await expect(item).toHaveAttribute("aria-disabled", "true");
+    await item.click({ force: true });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(rec.posts).toHaveLength(0);
   });
 
-  test("without the entitlement the governance row is locked", async ({ page }) => {
-    await open(page, "ecosystem=cargo&name=serde", { entitlements: { artifact_governance: false } });
-    await expect(pane(page).getByText(/is an Enterprise feature/).first()).toBeVisible();
-    await expect(pane(page).getByRole("button", { name: "Quarantine version", exact: true })).toHaveCount(0);
+  test("without the entitlement the entries are unavailable", async ({
+    page,
+  }) => {
+    await open(page, "ecosystem=cargo&name=serde", {
+      entitlements: { artifact_governance: false },
+    });
+    await menu(page);
+    await expect(
+      page.getByRole("menuitem", { name: "Block version…" }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
+});
 
-  test("the Actions menu Quarantine focuses the reason field", async ({ page }) => {
+test.describe("header", () => {
+  for (const [label, qs, version] of [
+    ["npm", "ecosystem=npm&name=lodash", "4.17.21"],
+    ["pypi", "ecosystem=pypi&name=requests", "2.32.3"],
+    ["cargo", "ecosystem=cargo&name=serde", "1.0.210"],
+    ["maven", "ecosystem=maven&name=com.google.code.gson:gson", "2.10.1"],
+    ["go", "ecosystem=go&name=github.com/google/uuid", "v1.6.0"],
+    [
+      "docker",
+      "ecosystem=docker&name=library/nginx&path=manifests/sha256:" +
+        "c".repeat(64),
+      "1.27",
+    ],
+  ] as const) {
+    test(`${label}: the version is shown once in the header`, async ({
+      page,
+    }) => {
+      await open(page, qs);
+      const header = pane(page).locator("[data-slot=detail-layout-header]");
+      await expect(header.locator("[data-slot=header-version]")).toHaveCount(1);
+      const text = (await header.innerText()).split(version).length - 1;
+      expect(text).toBe(1);
+    });
+  }
+
+  test("the ecosystem tile spans the title and subtitle lines", async ({
+    page,
+  }) => {
     await open(page, "ecosystem=cargo&name=serde");
-    await pane(page).getByRole("button", { name: "Actions" }).click();
-    await page.getByRole("menuitem", { name: "Quarantine version…" }).click();
-    await expect(pane(page).getByLabel("Reason")).toBeFocused();
+    const boxes = await page.evaluate(() => {
+      const h = document.querySelector("[data-slot=package-detail-header]")!;
+      const r = (e: Element) => e.getBoundingClientRect();
+      const mark = r(h.querySelector("[data-slot=ecosystem-tile-mark]")!);
+      const title = r(h.querySelector("h2")!);
+      const sub = r(h.querySelector("p")!);
+      return {
+        mark: [mark.top, mark.bottom, mark.width],
+        title: title.top,
+        sub: sub.bottom,
+      };
+    });
+    expect(boxes.mark[2]).toBeGreaterThanOrEqual(32);
+    expect(Math.abs(boxes.mark[0]! - boxes.title)).toBeLessThanOrEqual(4);
+    expect(Math.abs(boxes.mark[1]! - boxes.sub)).toBeLessThanOrEqual(4);
   });
+});
+
+test.describe("sidebar values use the width", () => {
+  for (const width of [1920, 1440, 1024, 390]) {
+    test(`at ${width}px values reach the panel edge and are cut only when out of room`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, "ecosystem=npm&name=lodash");
+      await expect(
+        page
+          .locator("[data-slot=detail-layout-sidebar] [data-slot=fit-text]")
+          .first(),
+      ).toBeVisible();
+      const rows = await page.evaluate(() => {
+        const out: {
+          term: string;
+          gap: number;
+          cut: boolean;
+          fits: boolean;
+          ddRight: number;
+          bodyRight: number;
+          ddLeft: number;
+          bodyLeft: number;
+        }[] = [];
+        for (const item of document.querySelectorAll(
+          "[data-slot=detail-layout-sidebar] [data-slot=description-list-item]",
+        )) {
+          const dd = item.querySelector("dd")!;
+          const fit = dd.querySelector("[data-slot=fit-text]");
+          if (!fit) continue;
+          const head = fit.firstElementChild as HTMLElement;
+          const copy = dd.querySelector("[data-slot=copy-control]");
+          const edge = (copy ?? fit).getBoundingClientRect().right;
+          const body = item.closest("[data-slot=panel-body]")!;
+          const cs = getComputedStyle(body);
+          const br = body.getBoundingClientRect();
+          const d = dd.getBoundingClientRect();
+          out.push({
+            term: item.querySelector("dt")!.textContent ?? "",
+            gap: d.right - edge,
+            cut: head.scrollWidth > head.clientWidth,
+            fits: fit.getBoundingClientRect().width > 0,
+            ddRight: d.right,
+            bodyRight: br.right - parseFloat(cs.paddingRight),
+            ddLeft: d.left,
+            bodyLeft: br.left + parseFloat(cs.paddingLeft),
+          });
+        }
+        return out;
+      });
+      expect(rows.length).toBeGreaterThanOrEqual(3);
+      for (const r of rows) {
+        // The value column runs to the panel's content edge.
+        expect(Math.abs(r.ddRight - r.bodyRight), r.term).toBeLessThanOrEqual(
+          2,
+        );
+        // Cut only when out of room: a cut value fills the row to within 16px of the edge.
+        if (r.cut) expect(r.gap, `${r.term} cut early`).toBeLessThanOrEqual(16);
+      }
+      // A 40 character SHA-1 and the path fit wherever the value column is 380px or more.
+      for (const r of rows) {
+        if (["SHA-1", "Path"].includes(r.term) && r.ddRight - r.ddLeft >= 380) {
+          expect(r.cut, `${r.term} truncated with room to spare`).toBe(false);
+        }
+      }
+      // Side by side the label sits over the value, so the value starts at the panel's content edge.
+      if (width >= 1920) {
+        for (const r of rows)
+          expect(Math.abs(r.ddLeft - r.bodyLeft), r.term).toBeLessThanOrEqual(
+            2,
+          );
+      }
+    });
+  }
 });
 
 test.describe("actions and states", () => {
   test("download opens the presigned URL", async ({ page, context }) => {
     const rec = await open(page, "ecosystem=cargo&name=serde");
     await pane(page).getByRole("button", { name: "Actions" }).click();
-    await context.route("https://storage.example.test/**", (r) => r.fulfill({ body: "ok" }));
+    await context.route("https://storage.example.test/**", (r) =>
+      r.fulfill({ body: "ok" }),
+    );
     const popup = context.waitForEvent("page");
     await page.getByRole("menuitem", { name: "Download" }).click();
     await (await popup).waitForURL(/storage\.example\.test/);
@@ -225,28 +505,44 @@ test.describe("actions and states", () => {
 
   test("not cached: an empty state, no fabricated data", async ({ page }) => {
     await open(page, "ecosystem=npm&name=ghost");
-    await expect(pane(page).getByText("This package isn't in the cache")).toBeVisible();
+    await expect(
+      pane(page).getByText("This package isn't in the cache"),
+    ).toBeVisible();
   });
 
-  test("a failing versions call shows an error with Retry", async ({ page }) => {
+  test("a failing versions call shows an error with Retry", async ({
+    page,
+  }) => {
     await open(page, "ecosystem=npm&name=lodash", { versionsFail: true });
-    await expect(pane(page).getByText("Couldn't load this package.")).toBeVisible();
-    await expect(pane(page).getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(
+      pane(page).getByText("Couldn't load this package."),
+    ).toBeVisible();
+    await expect(
+      pane(page).getByRole("button", { name: "Retry" }),
+    ).toBeVisible();
   });
 
-  test("a failing lookup shows an error, not 'not cached'", async ({ page }) => {
+  test("a failing lookup shows an error, not 'not cached'", async ({
+    page,
+  }) => {
     await open(page, "ecosystem=npm&name=lodash", { lookupFail: true });
-    await expect(pane(page).getByText("Couldn't load this package.")).toBeVisible();
+    await expect(
+      pane(page).getByText("Couldn't load this package."),
+    ).toBeVisible();
   });
 
   test("loading shows a skeleton region", async ({ page }) => {
     await mockDetailApi(page, { versionsDelayMs: 1500 });
     await page.goto(`${BASE}?ecosystem=npm&name=lodash`);
     await expect(pane(page).locator("[aria-busy=true]").first()).toBeVisible();
-    await expect(pane(page).getByText("Command injection in lodash")).toBeVisible();
+    await expect(
+      pane(page).getByText("Command injection in lodash"),
+    ).toBeVisible();
   });
 
-  test("keyboard: the Actions menu opens and closes with the keyboard", async ({ page }) => {
+  test("keyboard: the Actions menu opens and closes with the keyboard", async ({
+    page,
+  }) => {
     await open(page, "ecosystem=cargo&name=serde");
     const actions = pane(page).getByRole("button", { name: "Actions" });
     await actions.focus();
@@ -263,7 +559,9 @@ test.describe("layout and accessibility", () => {
     await page.setViewportSize({ width: 360, height: 800 });
     await open(page, "ecosystem=terraform&name=hashicorp/random");
     const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
   });
@@ -272,11 +570,18 @@ test.describe("layout and accessibility", () => {
     for (const [label, qs] of [
       ["npm", "ecosystem=npm&name=lodash"],
       ["terraform", "ecosystem=terraform&name=hashicorp/random"],
-      ["docker", "ecosystem=docker&name=library/nginx&path=manifests/sha256:" + "c".repeat(64)],
+      [
+        "docker",
+        "ecosystem=docker&name=library/nginx&path=manifests/sha256:" +
+          "c".repeat(64),
+      ],
       ["helm", "ecosystem=helm&name=bitnami/redis"],
     ] as const) {
       test(`axe, ${label}, ${theme}`, async ({ page }) => {
-        await page.addInitScript((v) => localStorage.setItem("kurra-theme", v), theme);
+        await page.addInitScript(
+          (v) => localStorage.setItem("kurra-theme", v),
+          theme,
+        );
         await open(page, qs);
         await expect(page.locator("[data-slot=detail-layout]")).toBeVisible();
         const results = await new AxeBuilder({ page })
@@ -284,7 +589,9 @@ test.describe("layout and accessibility", () => {
           .disableRules(["landmark-one-main", "region"])
           .analyze();
         expect(
-          results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`),
+          results.violations.map(
+            (v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`,
+          ),
         ).toEqual([]);
       });
     }
