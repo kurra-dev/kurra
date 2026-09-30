@@ -106,13 +106,13 @@ function ChildEntries({
   history: Map<number, string>;
 }) {
   if (loading) {
-    return <p className="text-small text-fg-muted">{t.childLoading(platform)}</p>;
+    return <p className="m-0 text-small text-fg-muted">{t.childLoading(platform)}</p>;
   }
   if (entries.length === 0) {
-    return <p className="text-small text-fg-muted">{t.childNotRecorded}</p>;
+    return <p className="m-0 text-small text-fg-muted">{t.childNotRecorded}</p>;
   }
   return (
-    <ul className="flex flex-col divide-y divide-border-default">
+    <ul className="m-0 list-none p-0 flex flex-col divide-y divide-border-default">
       {entries.map((e) => (
         <li
           key={rowId(e)}
@@ -295,7 +295,7 @@ export function SbomSection({ m }: { m: PackageDetailModel }) {
       <Unavailable>{t.sbomNotCompleted}</Unavailable>
     );
   } else if (d?.status === "pending") {
-    body = <p className="text-body text-fg-muted">{t.sbomGenerating}</p>;
+    body = <p className="m-0 text-body text-fg-muted">{t.sbomGenerating}</p>;
   } else {
     body = <Unavailable>{t.sbomNotTriggered}</Unavailable>;
   }

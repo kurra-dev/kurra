@@ -63,7 +63,9 @@ export function Section({
         {actions ? <PanelActions>{actions}</PanelActions> : null}
       </PanelHeader>
       <PanelBody>
-        {description ? <PanelDescription>{description}</PanelDescription> : null}
+        {description ? (
+          <PanelDescription className="mb-3">{description}</PanelDescription>
+        ) : null}
         {children}
       </PanelBody>
     </Panel>
@@ -74,7 +76,7 @@ export function Section({
  * them does not trip the three-alerts-per-view rule. */
 export function Unavailable({ children }: { children: ReactNode }) {
   return (
-    <p data-slot="unavailable" className="text-body text-fg-muted">
+    <p data-slot="unavailable" className="m-0 text-body text-fg-muted">
       <strong className="text-body-strong text-fg-default">
         {t.notAvailable}
       </strong>{" "}

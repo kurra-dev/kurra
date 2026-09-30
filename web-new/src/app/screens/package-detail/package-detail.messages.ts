@@ -171,6 +171,9 @@ export const packageDetailMessages = {
   govReasonHelp: "Recorded with the decision in the audit log.",
   govDenylistAction: "Denylist",
   govIsolateAction: "Isolate",
+  govDenylistTitle: "Denylist this artifact",
+  govDenylistEffect: (name: string, version: string) =>
+    `${name}${version ? ` ${version}` : ""} will no longer be served to any client.`,
   govEscalate: "Escalate to denylist",
   govClear: "Clear override",
   govAutomatedNote: "Automated decision. No manual override to clear.",

@@ -1,8 +1,6 @@
 export const MIN_SEARCH = 2;
 export type PickerItem = { key: string; label: string };
 
-// Select holds 12 or fewer options; a long version list needs a filter, which is the Combobox.
-export const SELECT_MAX = 12;
 const COMBOBOX_SHOWN = 50;
 
 /** The items to render for a filter text: matches first 50, and the selected item always present. */

@@ -8,10 +8,9 @@ import {
   ComboboxInput,
   ComboboxItem,
 } from "@/components/combobox";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/select";
 
 import { packageDetailMessages as t } from "./package-detail.messages";
-import { MIN_SEARCH, SELECT_MAX, visibleItems, type PickerItem } from "./picker-items";
+import { MIN_SEARCH, visibleItems, type PickerItem } from "./picker-items";
 
 function LongPicker({
   label,
@@ -67,7 +66,10 @@ function LongPicker({
   );
 }
 
-/** One picker over `items`: a Select up to 12 items, a filterable Combobox beyond. */
+/**
+ * One picker over `items`. A single item is plain text; otherwise a filterable Combobox (remote variant, since the
+ * list can hold thousands of versions and Select is for 5 to 12 options).
+ */
 export function Picker({
   label,
   items,
@@ -83,39 +85,22 @@ export function Picker({
   onSelect: (key: string) => void;
   disabled?: boolean;
 }) {
-  if (items.length > SELECT_MAX) {
+  if (items.length === 1 && items[0]) {
     return (
-      <LongPicker
-        label={label}
-        items={items}
-        value={value}
-        placeholder={placeholder}
-        onSelect={onSelect}
-        disabled={disabled}
-      />
+      <span data-slot="picker-single" className="text-mono text-fg-default">
+        {items[0].label}
+      </span>
     );
   }
   return (
-    <Select
-      value={value || null}
-      onValueChange={(next) => {
-        if (next) onSelect(next);
-      }}
+    <LongPicker
+      label={label}
+      items={items}
+      value={value}
+      placeholder={placeholder}
+      onSelect={onSelect}
       disabled={disabled}
-    >
-      <SelectTrigger
-        aria-label={label}
-        placeholder={placeholder}
-        className="w-[240px] max-w-full"
-      />
-      <SelectContent>
-        {items.map((item) => (
-          <SelectItem key={item.key} value={item.key}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    />
   );
 }
 

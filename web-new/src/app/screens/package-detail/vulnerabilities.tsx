@@ -38,7 +38,7 @@ export function VulnerabilitiesSection({
   if (advisories.length === 0) {
     return (
       <Section title={t.vulnPanel}>
-        <p className="flex flex-wrap items-center gap-2 text-body text-fg-muted">
+        <p className="m-0 flex flex-wrap items-center gap-2 text-body text-fg-muted">
           <Badge>{t.vulnClean}</Badge>
           <span>
             {t.vulnCheckedAsOf} <Time iso={v.checked_at} />.
@@ -49,7 +49,7 @@ export function VulnerabilitiesSection({
   }
   return (
     <Section title={t.vulnPanel} count={advisories.length}>
-      <ul className="flex flex-col divide-y divide-border-default">
+      <ul className="m-0 list-none p-0 flex flex-col divide-y divide-border-default">
         {advisories.map((a) => (
           <li
             key={a.id}
@@ -70,7 +70,7 @@ export function VulnerabilitiesSection({
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-small text-fg-muted">
+      <p className="m-0 mt-3 text-small text-fg-muted">
         {t.vulnLastUpdated} <Time iso={v.checked_at} />.
       </p>
     </Section>
@@ -121,7 +121,7 @@ export function SignatureSection({
     <Section title={t.sigPanel}>
       {ecosystem === "terraform" && att.kind === "terraform_gpg_signature" ? (
         <div className="flex flex-col gap-3">
-          <p className="flex flex-wrap items-center gap-2 text-body text-fg-muted">
+          <p className="m-0 flex flex-wrap items-center gap-2 text-body text-fg-muted">
             <Badge>{t.verified}</Badge>
             <span>
               {att.reason} {t.sigVerifiedAt}{" "}
@@ -136,7 +136,7 @@ export function SignatureSection({
       {verificationRows && verificationRows.length > 0 ? (
         <ul
           aria-label={t.sigFiles}
-          className="mt-3 flex flex-col divide-y divide-border-default"
+          className="m-0 list-none p-0 mt-3 flex flex-col divide-y divide-border-default"
         >
           {verificationRows.map(({ row, detail }) => (
             <li
