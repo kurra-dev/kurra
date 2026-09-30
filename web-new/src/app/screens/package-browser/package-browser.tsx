@@ -150,7 +150,11 @@ export function PackageBrowser({
 
   const list = (
     <>
-      <div className="flex flex-col gap-3 p-4">{pillRow}</div>
+      {mode === "selected" ? (
+        <div className="pt-4" />
+      ) : (
+        <div className="flex flex-col gap-3 p-4">{pillRow}</div>
+      )}
       <p
         data-slot="package-browser-count"
         className="px-4 pb-2 text-small text-fg-muted"
