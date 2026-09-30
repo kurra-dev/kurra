@@ -83,6 +83,7 @@ export function useCredentials(tenantID: string, enabled = true) {
   return useQuery({
     queryKey: credentialsKey(tenantID),
     queryFn: () => searchApi.credentials(tenantID),
+    staleTime: 5 * 60 * 1000, // shared with the menu count (same key)
     enabled,
   });
 }

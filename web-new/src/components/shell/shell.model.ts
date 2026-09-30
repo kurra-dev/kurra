@@ -156,3 +156,14 @@ export const parseExpanded = (raw: unknown): ShellSectionId[] | undefined =>
     : undefined;
 export const parseCollapsed = (raw: unknown): boolean | undefined =>
   typeof raw === "boolean" ? raw : undefined;
+
+/** The remembered menu state for a `persistKey`, for a consumer that needs to know what the shell will show. */
+export function readStoredMenuState(persistKey: string): {
+  expanded?: readonly ShellSectionId[];
+  collapsed?: boolean;
+} {
+  return {
+    expanded: readStored(persistKey, "expanded", parseExpanded),
+    collapsed: readStored(persistKey, "collapsed", parseCollapsed),
+  };
+}

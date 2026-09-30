@@ -106,10 +106,9 @@ test.describe("signed-in render", () => {
     await expect(
       nav.getByRole("link", { name: "Governance, 2 need review" }),
     ).toBeVisible();
-    // Tokens spans two server pages (200 + 7): every page is followed, as web/'s Tokens screen does.
-    await expect(nav.getByRole("link", { name: /^Tokens/ })).toContainText(
-      "207",
-    );
+    // Tokens spans two server pages: the total is not known from the first page, so no count is shown
+    // (the cursor is never followed for a menu badge).
+    await expect(nav.getByRole("link", { name: "Tokens", exact: true })).toBeVisible();
   });
 
   test("a full page load has no client console errors", async ({ page }) => {
