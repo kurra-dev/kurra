@@ -14,9 +14,31 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   action; Quarantine is the dialog's primary. A decided package's menu offers "Escalate to block…" (quarantine) and
   "Clear override…" (manual) instead, each behind a confirm dialog. Entries stay visible but unavailable, with the
   reason, without `governance:write` or the entitlement. Which entries exist is `governance-entries.ts`.
-- **Header** shows the version once, in the subtitle after the ecosystem. The Version row below it drops a lone item
-  that only repeats it (`VersionRow` `headerVersion`); it stays for two or more versions. The ecosystem tile is the
-  `lg` (32px) tile stretched to the height of the title and subtitle lines and 40px wide from a 480px pane (32 below).
+- **Header** never prints the version: the Version drop-down (`VersionRow`) is the one place it is shown, and it is
+  always rendered, as a combobox with a single option when only one version exists (tags for images). The subtitle is
+  the ecosystem name, then, for a package on a well-known registry, a "View on <registry>" link. The ecosystem tile is
+  the `lg` (32px) tile stretched to the height of the title and subtitle lines and 40px wide from a 480px pane (32 below).
+- **Actions menu glyphs** are one per entry (`governance-entries.ts`): Quarantine `attention` (pause, the quarantine
+  verdict's own shape), Block `octagon-stop`, Escalate to block `warning`, Clear override `undo` ("reset to the
+  inherited value"). Verdict glyphs stay reserved to verdict components (ICN-07).
+- **Upstream provenance.** The API returns `upstream {id?, name, host, well_known}` on the artifact summary and detail.
+  `well_known` is decided server-side (`internal/api/artifact_upstream.go`): an ecosystem with one built-in registry
+  (npm, PyPI, Maven Central, crates.io, NuGet, Go proxy, RubyGems, Terraform) reports that registry unless the tenant
+  overrides it (only npm can, via the `npm_upstream_url` setting); a tenant upstream row (docker, helm, apt, composer,
+  rpm) is well-known only when its host is a public registry the server recognises (Docker Hub, GHCR, Quay,
+  Packagist), otherwise it is a custom upstream shown by its configured name. No `upstream` field means unknown.
+  `upstream-source.ts` holds the tested per-ecosystem package-page URL builder (`sourcePackageUrl`; no link for
+  unknown ecosystems, custom upstreams or a missing upstream) and the configuration link (`upstreamConfigUrl`).
+  The header link and the Cached (Summary for multi-file, Cached for the rest) section's "Upstream" row open the
+  registry page in a new tab (`rel=noopener`, external-link icon). The row always states the source: registry name and
+  host, the custom upstream's name and host, or "Not recorded". A custom upstream links to the OLD dashboard's page by a
+  plain anchor (`/dashboard/registry/upstreams`, which has no per-upstream route; a custom npm upstream, a tenant
+  setting, links to `/dashboard/organization/tenants/<id>`). Repoint `UPSTREAMS_CONFIG_URL` / `tenantSettingsUrl` at the
+  new pages once ported.
+- **Per-file downloads.** Every row of the Platforms/Files tables (and the Terraform SHASUMS/signature list) has its own
+  icon button "Download <filename>" (`RowDownloadButton`, the table's `actions` column). It mints a presigned URL for
+  that row's version and path (`artifacts/download`) and opens it in a new tab, so nothing is buffered in memory; the
+  button shows busy while its own request runs. The Actions menu's Download still acts on the selected row.
 - **Sidebar facts** use the full width of the column: side by side with the main column (pane 960px and up) each row
   is label over value, otherwise the usual inline row. Long values (hashes, paths, digests) go through `FitText`:
   the head takes all the room there is and is cut in the middle only when it runs out, the tail always stays, and the
@@ -32,9 +54,5 @@ The right-hand side of the Packages page once a package is selected. The seam wi
 
 ## Backend needed
 
-- **Upstream registry of a cached artifact.** Neither `ArtifactSummary` nor `ArtifactDetail` (`internal/api/artifacts.go`)
-  carries the upstream it came from, so the header cannot show a provenance line. Needed: an `upstream` (name, and ideally
-  host) field on `artifactSummary`/`artifactDetail`, populated from the row's `UpstreamID`. The list filter already
-  accepts `upstream:`.
 - **Vulnerability `checked_at`** is the cache entry's check time for npm but `time.Now()` for OSV ecosystems, so the
   label says "Advisories last checked". A stable evaluation time for OSV would make it meaningful there.

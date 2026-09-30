@@ -23,9 +23,26 @@ export interface Body {
 
 const pending: FileDetailsQuery = { isLoading: true };
 
-export function genericBody(m: PackageDetailModel, a?: ArtifactDetail): Body {
+const sourceOf = (m: PackageDetailModel) => ({
+  ecosystem: m.ecosystem,
+  name: m.name,
+  upstream: m.upstream,
+  tenantId: m.tenantID,
+});
+
+export interface RowDownload {
+  onDownload: (version: string, path: string) => void;
+  /** The `selectionKey` of the row whose download is in flight. */
+  pendingId?: string;
+}
+
+export function genericBody(
+  m: PackageDetailModel,
+  a: ArtifactDetail | undefined,
+  dl: RowDownload,
+): Body {
   return {
-    sidebar: <ArtifactFacts artifact={a} />,
+    sidebar: <ArtifactFacts artifact={a} source={sourceOf(m)} />,
     main: (
       <>
         {m.isPyPI ? (
@@ -38,6 +55,7 @@ export function genericBody(m: PackageDetailModel, a?: ArtifactDetail): Body {
               details={m.multiFileDetails}
               selected={m.selected}
               onSelect={m.applySelection}
+              download={dl}
             />
           </Section>
         ) : null}
@@ -55,7 +73,7 @@ export function genericBody(m: PackageDetailModel, a?: ArtifactDetail): Body {
 export function multiFileBody(
   m: PackageDetailModel,
   a: ArtifactDetail | undefined,
-  onDownloadRow: (version: string, path: string) => void,
+  dl: RowDownload,
 ): Body {
   const isTerraform = m.ecosystem === "terraform";
   const indexed = m.platformRows.map((row, i) => ({
@@ -64,14 +82,19 @@ export function multiFileBody(
   }));
   // A cached SHASUMS or signature file shares the version group with the archives but carries no platform: it feeds
   // the signature card, not the platforms table or its count.
-  const platforms = isTerraform ? indexed.filter((x) => x.row.platform) : indexed;
-  const verification = isTerraform ? indexed.filter((x) => !x.row.platform) : [];
+  const platforms = isTerraform
+    ? indexed.filter((x) => x.row.platform)
+    : indexed;
+  const verification = isTerraform
+    ? indexed.filter((x) => !x.row.platform)
+    : [];
   return {
     sidebar: (
       <VersionSummary
         ecosystem={m.ecosystem}
         name={m.name}
         rows={m.platformRows}
+        source={sourceOf(m)}
       />
     ),
     main: (
@@ -82,12 +105,17 @@ export function multiFileBody(
           flush
         >
           <FilesTable
-            kind={isTerraform ? "terraform" : m.ecosystem === "go" ? "go" : "maven"}
-            caption={t.filesTableName(isTerraform ? t.platformsPanel : t.filesPanel)}
+            kind={
+              isTerraform ? "terraform" : m.ecosystem === "go" ? "go" : "maven"
+            }
+            caption={t.filesTableName(
+              isTerraform ? t.platformsPanel : t.filesPanel,
+            )}
             rows={platforms.map((x) => x.row)}
             details={platforms.map((x) => x.detail)}
             selected={m.selected}
             onSelect={m.applySelection}
+            download={dl}
           />
         </Section>
         {a ? (
@@ -98,7 +126,7 @@ export function multiFileBody(
                 artifact={a}
                 ecosystem="terraform"
                 verificationRows={verification}
-                onDownloadRow={onDownloadRow}
+                onDownloadRow={dl.onDownload}
               />
             ) : null}
           </>
@@ -112,7 +140,7 @@ export function ociBody(m: PackageDetailModel, a?: ArtifactDetail): Body {
   if (!m.manifestDigest) {
     // A blob row selected directly, with no manifest or tag above it: the generic metadata shape.
     return {
-      sidebar: <ArtifactFacts artifact={a} />,
+      sidebar: <ArtifactFacts artifact={a} source={sourceOf(m)} />,
       main: a ? (
         <>
           <VulnerabilitiesSection vulnerabilities={a.vulnerabilities} />
@@ -128,11 +156,14 @@ export function ociBody(m: PackageDetailModel, a?: ArtifactDetail): Body {
         sizeBytes={m.imageSizeBytes}
         artifact={a}
         tag={m.currentTag}
+        source={sourceOf(m)}
       />
     ),
     main: (
       <>
-        {!a ? <p className="m-0 text-small text-fg-muted">{t.tagPulledNote}</p> : null}
+        {!a ? (
+          <p className="m-0 text-small text-fg-muted">{t.tagPulledNote}</p>
+        ) : null}
         <LayersSection m={m} />
         {m.isHelmChart ? <ChartMetadataSection m={m} /> : null}
         <SbomSection m={m} />

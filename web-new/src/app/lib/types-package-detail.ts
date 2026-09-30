@@ -2,6 +2,18 @@
 
 // One exploded per-version row (GET .../artifacts/versions). platform is set only by an ecosystem whose protocol
 // hands kurra a real OS/arch (Terraform provider archives).
+/**
+ * Where a cached artifact came from. `well_known` is decided by the server: a public registry recognised by host
+ * (name is the registry's own name); otherwise a tenant-configured upstream (name is what the tenant called it, `id`
+ * is its upstream row when it has one). Absent when the server does not know the source.
+ */
+export interface ArtifactUpstream {
+  id?: string;
+  name: string;
+  host: string;
+  well_known: boolean;
+}
+
 export interface ArtifactSummary {
   ecosystem: string;
   name: string;
@@ -12,6 +24,7 @@ export interface ArtifactSummary {
   cached_at: string;
   last_accessed_at: string;
   download_count: number;
+  upstream?: ArtifactUpstream;
 }
 
 export interface ListMeta {
@@ -101,8 +114,7 @@ export interface VulnerabilityChecked {
 }
 
 export type VulnerabilityStatus =
-  | VulnerabilityNotAvailable
-  | VulnerabilityChecked;
+  VulnerabilityNotAvailable | VulnerabilityChecked;
 
 export interface ReputationNotAvailable {
   status: "not_available" | "error";
@@ -132,10 +144,7 @@ export type ArtifactDownload =
   | { status: "not_available"; reason: string };
 
 export type SBOMDocumentStatus =
-  | "pending"
-  | "ready"
-  | "failed"
-  | "not_available";
+  "pending" | "ready" | "failed" | "not_available";
 
 export interface SBOMStatus {
   status: SBOMDocumentStatus;

@@ -142,16 +142,6 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
     );
   }
 
-  const headerVersion: string | undefined = m.currentTag
-    ? m.currentTag.tag
-    : m.isPyPI
-      ? m.selectedPyPIVersion !== "(unknown)"
-        ? m.selectedPyPIVersion || undefined
-        : undefined
-      : a?.version ||
-        (selected ? rowVersion(ecosystem, name, selected) : "") ||
-        undefined;
-
   // ---- Version pickers: the old screen's three shapes (PyPI groups, image tags, cached versions) ----
   const loadMore = {
     hasMore: m.versions.hasNextPage,
@@ -174,7 +164,6 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           if (first) m.applySelection(first.version, first.path);
         }}
         {...loadMore}
-        headerVersion={headerVersion}
       />
     );
   } else if (m.usingTags) {
@@ -189,7 +178,6 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           if (found)
             m.applySelection("", manifestPathPrefix + found.manifest_digest);
         }}
-        headerVersion={headerVersion}
       />
     );
   } else {
@@ -223,7 +211,6 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           if (first) m.applySelection(first.version, first.path);
         }}
         {...loadMore}
-        headerVersion={headerVersion}
       >
         {/* Some ecosystems cache several rows per version, one per platform. Hidden for the common single-row case,
             and for terraform, maven and go, whose tables already show every row. */}
@@ -252,7 +239,7 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
     <PackageHeader
       name={a?.name ?? name}
       ecosystem={m.displayEcosystem}
-      versionText={headerVersion}
+      upstream={m.upstream}
       decision={a?.governance.decision}
       reasons={a?.governance.reasons}
       actions={actions}
@@ -341,11 +328,20 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
     governanceUnavailable,
   };
 
+  const rowDownload = {
+    onDownload: downloadRow,
+    pendingId: download.isPending
+      ? selectionKey(
+          download.variables?.version ?? "",
+          download.variables?.path ?? "",
+        )
+      : undefined,
+  };
   const body: Body = m.isMultiFile
-    ? multiFileBody(m, a, downloadRow)
+    ? multiFileBody(m, a, rowDownload)
     : m.isOCI
       ? ociBody(m, a)
-      : genericBody(m, a);
+      : genericBody(m, a, rowDownload);
 
   return (
     <Shell>
