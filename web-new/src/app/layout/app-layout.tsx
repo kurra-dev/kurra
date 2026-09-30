@@ -1,13 +1,209 @@
-import type { ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocation } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 
-// Placeholder frame for every authenticated screen. The shell (design-system `shell`) replaces this.
-export function AppLayout({ children }: { children: ReactNode }) {
+import { KeyboardShortcutSheet } from "@/components/keyboard-shortcut-sheet";
+import {
+  Shell,
+  type ShellAccountData,
+  type ShellRenderLink,
+  type ShellScopeChange,
+} from "@/components/shell";
+import { useToast } from "@/components/toast";
+
+import { signOut, useAuth } from "../lib/auth";
+import {
+  shellApi,
+  shellKeys,
+  useEntitlements,
+  useMyOrganizations,
+  useMyTenantsInOrg,
+  useShellCounts,
+} from "../lib/queries/shell";
+import { AppLink } from "./links";
+import { useNavigateToHref } from "./navigate";
+import {
+  NAV_ITEMS,
+  OLD_APP_BASE,
+  buildSections,
+  currentNavId,
+  hrefFor,
+  isLocked,
+  searchHref,
+  type NavAccess,
+} from "./nav";
+import { AppCommandPalette } from "./palette";
+import { buildScope, landingAfterSwitch, pickTenantForOrg } from "./scope";
+import { useTheme } from "./theme";
+
+const DOCS_HREF = "/docs";
+const TENANTS_HREF = hrefFor(
+  NAV_ITEMS.find((i) => i.id === "organization.tenants") ?? {
+    path: "/organization/tenants",
+    implemented: false,
+  },
+);
+const PROFILE_HREF = `${OLD_APP_BASE}/account/general`;
+
+// The kurra mark: the specimen's brand square with a mono "k". Links home (Search).
+function Logo() {
   return (
-    <div
-      data-slot="app-layout"
-      className="min-h-full bg-bg-canvas text-fg-default"
+    <AppLink
+      href={searchHref}
+      aria-label="kurra home"
+      className="grid size-7 flex-none place-items-center rounded-control bg-brand text-on-brand no-underline [font:600_14px/1_var(--font-mono)]"
     >
-      {children}
-    </div>
+      k
+    </AppLink>
+  );
+}
+
+/** The application frame for every authenticated screen: the design-system shell wired to the real API. */
+export function AppLayout({ children }: { children: ReactNode }) {
+  const { me } = useAuth();
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const navigate = useNavigateToHref();
+  const pathname = useLocation({ select: (l) => l.pathname });
+  const { theme, toggleTheme } = useTheme();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  const organizations = useMyOrganizations();
+  const tenants = useMyTenantsInOrg(me.organization.id);
+  const entitlements = useEntitlements(me.organization.id);
+
+  const access = useMemo<NavAccess>(
+    () => ({ permissions: me.permissions, entitlements: entitlements.data }),
+    [me.permissions, entitlements.data],
+  );
+  const counts = useShellCounts(
+    { tenantId: me.tenant.id, orgId: me.organization.id },
+    access,
+  );
+  const sections = useMemo(
+    () => buildSections(access, counts),
+    [access, counts],
+  );
+  const current = currentNavId(pathname);
+
+  const scope = useMemo(
+    () =>
+      buildScope(
+        me,
+        organizations.data,
+        tenants.data,
+        me.permissions.includes("org_tenants:read") ? TENANTS_HREF : undefined,
+      ),
+    [me, organizations.data, tenants.data],
+  );
+
+  // Locked entitlement items keep their link (the page shows its own locked view, as in web/) and are marked.
+  const locked = useMemo(
+    () =>
+      new Set(
+        NAV_ITEMS.filter((i) => isLocked(i, access)).map((i) => hrefFor(i)),
+      ),
+    [access],
+  );
+  const renderLink = useCallback<ShellRenderLink>(
+    (props) => <AppLink {...props} locked={locked.has(props.href)} />,
+    [locked],
+  );
+
+  const switching = useRef(false);
+  const onScopeChange = useCallback(
+    async ({ organizationId, tenantId }: ShellScopeChange) => {
+      if (switching.current) return;
+      if (organizationId === me.organization.id && tenantId === me.tenant.id) {
+        return;
+      }
+      switching.current = true;
+      try {
+        let target = tenantId;
+        if (organizationId !== me.organization.id) {
+          const mine = await queryClient.fetchQuery({
+            queryKey: shellKeys.myTenants(organizationId),
+            queryFn: () => shellApi.myTenants(organizationId),
+          });
+          const next = pickTenantForOrg(mine, me.tenant.slug);
+          if (!next) {
+            toast.error("You have no tenant in that organization.");
+            switching.current = false;
+            return;
+          }
+          target = next.id;
+        }
+        await shellApi.switchTenant(target);
+        // Every cached query is tenant scoped: leave with a full navigation (as web/ does), to the same
+        // page when the new scope still has it, else the section's first sub-link (SHL-16).
+        const fresh = await shellApi.me();
+        window.location.assign(
+          landingAfterSwitch({
+            permissions: fresh.permissions,
+            currentId: current,
+            currentUrl: window.location.href,
+            searchUrl: searchHref,
+          }),
+        );
+      } catch (error) {
+        switching.current = false;
+        toast.error(
+          error instanceof Error && error.message
+            ? error.message
+            : "Could not switch tenant.",
+        );
+      }
+    },
+    [me, current, queryClient, toast],
+  );
+
+  const account = useMemo<ShellAccountData>(
+    () => ({
+      name: me.name || me.login || me.tenant.name,
+      imageSrc: me.avatar_url,
+      items: [
+        { id: "profile", label: "Profile settings", href: PROFILE_HREF },
+        {
+          id: "theme",
+          label:
+            theme === "dark" ? "Switch to light mode" : "Switch to dark mode",
+          onSelect: toggleTheme,
+        },
+        {
+          id: "sign-out",
+          label: "Sign out",
+          onSelect: () => void signOut(queryClient),
+        },
+      ],
+    }),
+    [me, theme, toggleTheme, queryClient],
+  );
+
+  return (
+    <>
+      <Shell
+        sections={sections}
+        searchHref={searchHref}
+        docsHref={DOCS_HREF}
+        logo={<Logo />}
+        scope={scope}
+        account={account}
+        current={current}
+        persistKey="app"
+        renderLink={renderLink}
+        onNavigate={navigate}
+        onOpenCommandPalette={() => setPaletteOpen(true)}
+        onScopeChange={onScopeChange}
+      >
+        {children}
+      </Shell>
+      <AppCommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        access={access}
+        tenantName={me.tenant.name}
+      />
+      <KeyboardShortcutSheet />
+    </>
   );
 }
