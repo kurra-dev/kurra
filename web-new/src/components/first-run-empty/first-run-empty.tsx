@@ -73,6 +73,8 @@ import {
   stepClass,
   stepsClass,
   tabBarClass,
+  tabClass,
+  moreClass,
   tabListClass,
   titleVariants,
 } from "./first-run-empty.variants";
@@ -315,7 +317,7 @@ export function FirstRunEmpty({
               className={tabListClass}
             >
               {shownIds.map((id) => (
-                <TabsTrigger key={id} value={id}>
+                <TabsTrigger key={id} value={id} className={tabClass}>
                   {byId.get(id)?.label}
                 </TabsTrigger>
               ))}
@@ -323,7 +325,11 @@ export function FirstRunEmpty({
             {overflowIds.length > 0 ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" trailing="chevron">
+                  <Button
+                    variant="ghost"
+                    trailing="chevron"
+                    className={moreClass}
+                  >
                     {text.moreLabel}
                   </Button>
                 </DropdownMenuTrigger>
@@ -395,7 +401,8 @@ export function FirstRunEmpty({
             <div className="p-4">
               <InlineAlert
                 tone="error"
-                insertion="dynamic"
+                insertion="after-action"
+                className="animate-none!"
                 action={
                   error.onRetry
                     ? {
