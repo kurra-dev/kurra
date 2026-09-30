@@ -102,7 +102,7 @@ describe("governance-review", () => {
     );
     expect(ref.current).toHaveAttribute("data-slot", "governance-review");
     expect(ref.current).toHaveClass("extra");
-    expect(ref.current).toHaveStyle({ color: "rgb(255, 0, 0)" });
+    expect(ref.current?.style.color).toBe("red");
     expect(ref.current).toHaveAttribute("data-variant", "drawer");
   });
 
