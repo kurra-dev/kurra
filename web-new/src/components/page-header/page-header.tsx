@@ -253,6 +253,12 @@ type BarProps = Omit<ComponentProps<"div">, "title"> & {
   label: string;
 };
 
+// In a page panel the bar spans the panel edge to edge (it bleeds over the panel padding, keeps the title where the
+// header's is, and has no rounded corners that would let content show through). Its layer is the sticky layer; a table
+// keeps its own sticky header inside its own stacking context (see the account page's `isolate`).
+const stuckBarClass =
+  "-mx-[var(--x-panel-pad,0px)] rounded-none pl-[calc(var(--x-panel-pad,0px)+max(var(--space-6),env(safe-area-inset-left)))] pr-[calc(var(--x-panel-pad,0px)+max(var(--space-6),env(safe-area-inset-right)))] @max-cq-sm/vp:pl-[calc(var(--x-panel-pad,0px)+max(var(--space-4),env(safe-area-inset-left)))] @max-cq-sm/vp:pr-[calc(var(--x-panel-pad,0px)+max(var(--space-4),env(safe-area-inset-right)))]";
+
 /** The 48px condensed bar; the sticky wiring lives in `Condensed`. */
 export function CondensedBar({
   title,
@@ -299,6 +305,7 @@ function Condensed({
       title={title}
       primary={primary}
       label={label}
+      className={stuckBarClass}
     />
   );
 }

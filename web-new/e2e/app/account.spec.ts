@@ -480,3 +480,173 @@ test.describe("recent activity period and detail", () => {
     await expect(detail.locator("time")).toHaveCount(1);
   });
 });
+
+// The document scrolls (not a table), whatever is under the pointer.
+async function scrollPage(page: Page, dy: number) {
+  // Content first: a short page would clamp the scroll.
+  await expect(tokensTable(page)).toContainText(/token-|my laptop/);
+  await expect(sessionsTable(page)).toContainText("Chrome on macOS");
+  await page.evaluate((y) => window.scrollBy(0, y), dy);
+  await page.waitForTimeout(400);
+}
+
+test.describe("sticky page header", () => {
+  const bar = (page: Page) => page.locator("[data-slot=page-header-condensed]");
+
+  test("the section list sits below the sticky page header, with a gap", async ({
+    page,
+  }) => {
+    await mockAccount(page, { tokens: manyTokens });
+    await page.goto(BASE);
+    await scrollPage(page, 900);
+    await expect(bar(page)).toBeVisible();
+    const b = await box(bar(page));
+    const label = await box(
+      page
+        .getByRole("navigation", { name: "On this page" })
+        .locator("[data-slot=anchor-nav-label]")
+        .or(
+          page
+            .getByRole("navigation", { name: "On this page" })
+            .locator("> *")
+            .first(),
+        ),
+    );
+    expect(label.y).toBeGreaterThanOrEqual(b.y + b.height);
+  });
+
+  for (const mode of ["light", "dark"] as const) {
+    test(`the bar spans the panel edge to edge and shows nothing through at the sides (${mode})`, async ({
+      page,
+    }) => {
+      await theme(page, mode);
+      await mockAccount(page, { tokens: manyTokens });
+      await page.goto(BASE);
+      await scrollPage(page, 900);
+      const b = await box(bar(page));
+      const panel = await box(page.locator("[data-slot=shell-panel]"));
+      // Inside the panel's 1px border on both sides.
+      expect(b.x).toBeLessThanOrEqual(panel.x + 1.5);
+      expect(b.x + b.width).toBeGreaterThanOrEqual(panel.x + panel.width - 1.5);
+      // The corners and edges hit the bar, not content behind it.
+      for (const [dx, dy] of [
+        [2, 2],
+        [b.width - 3, 2],
+        [2, b.height - 3],
+        [b.width - 3, b.height - 3],
+      ] as const) {
+        const hit = await page.evaluate(
+          ([x, y]) =>
+            !!document
+              .elementFromPoint(x, y)
+              ?.closest("[data-slot=page-header-condensed]"),
+          [b.x + dx, b.y + dy] as const,
+        );
+        expect(hit).toBe(true);
+      }
+      const bg = await bar(page).evaluate(
+        (el) => getComputedStyle(el).backgroundColor,
+      );
+      expect(bg).not.toMatch(/rgba\(.*, 0\)|transparent/);
+    });
+  }
+
+  test("the bar stays above a table's sticky header where they overlap", async ({
+    page,
+  }) => {
+    await mockAccount(page, { tokens: manyTokens });
+    await page.goto(BASE);
+    for (const dy of [700, 200, 200, 200]) {
+      await scrollPage(page, dy);
+      const b = await box(bar(page));
+      const hit = await page.evaluate(
+        ([x, y]) =>
+          !!document
+            .elementFromPoint(x, y)
+            ?.closest("[data-slot=page-header-condensed]"),
+        [b.x + b.width / 2, b.y + b.height - 4] as const,
+      );
+      expect(hit).toBe(true);
+    }
+  });
+});
+
+test.describe("period picker popup", () => {
+  for (const vp of [
+    { width: 1440, height: 800 },
+    { width: 1280, height: 720 },
+  ]) {
+    test(`opens whole, without an internal scrollbar, inside the viewport (${vp.width}x${vp.height})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(vp);
+      await mockAccount(page);
+      await page.goto(BASE);
+      const trigger = page.getByRole("button", { name: /^Period/ });
+      await trigger.scrollIntoViewIfNeeded();
+      await scrollPage(page, 5000);
+      await trigger.click();
+      const popup = page.locator("[data-slot=datetime-picker-popover]");
+      await expect(popup).toBeVisible();
+      await page.waitForTimeout(400);
+      const scrolls = await popup.evaluate((el) => {
+        const bad: string[] = [];
+        for (const n of [
+          el,
+          ...Array.from(el.querySelectorAll<HTMLElement>("*")),
+        ]) {
+          const oy = getComputedStyle(n).overflowY;
+          if (
+            (oy === "auto" || oy === "scroll") &&
+            n.scrollHeight > n.clientHeight + 1
+          ) {
+            bad.push(
+              `${n.getAttribute("data-slot") ?? n.tagName} ${n.scrollHeight}>${n.clientHeight}`,
+            );
+          }
+        }
+        return bad;
+      });
+      expect(scrolls).toEqual([]);
+      const b = await box(popup);
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.y + b.height).toBeLessThanOrEqual(vp.height);
+    });
+  }
+});
+
+test.describe("sessions table spacing", () => {
+  for (const width of [1440, 1024, 390]) {
+    test(`the Sign out button does not touch the last-active text (${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockAccount(page);
+      await page.goto(BASE);
+      const table = sessionsTable(page);
+      const row = table.locator("[data-slot=table-row]", {
+        hasText: "Firefox on Windows",
+      });
+      await expect(row).toBeVisible();
+      const button = await box(row.getByRole("button", { name: /^Sign out / }));
+      const cells = row.locator(
+        "[data-slot=table-cell], [data-slot=table-row] > td:not([data-slot=table-actions-cell])",
+      );
+      const count = await cells.count();
+      let seen = 0;
+      for (let i = 0; i < count; i++) {
+        // A lower-priority column may be hidden at this width.
+        if (!(await cells.nth(i).isVisible())) continue;
+        seen += 1;
+        const t = await box(cells.nth(i));
+        const apart =
+          t.x + t.width + 8 <= button.x ||
+          button.x + button.width + 8 <= t.x ||
+          t.y + t.height + 8 <= button.y ||
+          button.y + button.height + 8 <= t.y;
+        expect(apart).toBe(true);
+      }
+      expect(seen).toBeGreaterThan(0);
+    });
+  }
+});
