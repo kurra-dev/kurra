@@ -2,8 +2,14 @@ import { useState, type ReactNode, type Ref } from "react";
 
 import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
-import { ConfirmDialog, ConfirmDialogTrigger } from "@/components/confirm-dialog";
-import { DescriptionList, DescriptionListItem } from "@/components/description-list";
+import {
+  ConfirmDialog,
+  ConfirmDialogTrigger,
+} from "@/components/confirm-dialog";
+import {
+  DescriptionList,
+  DescriptionListItem,
+} from "@/components/description-list";
 import { Field, FieldDescription, FieldLabel } from "@/components/field";
 import { Icon } from "@/components/icon";
 import { Link } from "@/components/link";
@@ -19,6 +25,7 @@ import {
 import type {
   ArtifactDetail,
   Decision,
+  GovernanceStatus,
 } from "../../lib/types-package-detail";
 import { packageDetailMessages as t } from "./package-detail.messages";
 import { Section, Time } from "./parts";
@@ -33,7 +40,8 @@ export function DecisionPill({
   reasons?: readonly string[];
   variant?: "standard" | "header";
 }) {
-  if (decision === "allow") return <VerdictPill variant={variant} verdict="allowed" />;
+  if (decision === "allow")
+    return <VerdictPill variant={variant} verdict="allowed" />;
   const reason =
     reasons && reasons.length > 0
       ? reasons.join("; ")
@@ -45,6 +53,15 @@ export function DecisionPill({
       reason={reason}
     />
   );
+}
+
+/** The chip on the Governance row: only a stored override or an automated decision earns one, never the default. */
+export function governanceKind(
+  source: GovernanceStatus["source"],
+): string | undefined {
+  if (source === "manual") return t.govKindManual;
+  if (source === "automated") return t.govKindAutomated;
+  return undefined;
 }
 
 /** One signal of the trust ledger. Locked rows say which Enterprise feature is missing, never hide it. */
@@ -60,7 +77,8 @@ function LedgerRow({
 }: {
   id?: string;
   name: string;
-  kind: string;
+  /** A short chip, only when it says something the row does not (who decided, how). */
+  kind?: string;
   description: ReactNode;
   verdict?: ReactNode;
   /** The Enterprise feature this row needs, when the org lacks it. */
@@ -69,13 +87,10 @@ function LedgerRow({
   children?: ReactNode;
 }) {
   return (
-    <li
-      id={id}
-      className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0"
-    >
+    <li id={id} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h4 className="m-0 text-body-strong text-fg-default">{name}</h4>
-        <Badge>{kind}</Badge>
+        {kind ? <Badge>{kind}</Badge> : null}
         {!loading && !locked && verdict ? (
           <span className="ms-auto">{verdict}</span>
         ) : null}
@@ -140,7 +155,11 @@ function ConfirmAction({
       scope={scope}
       confirmLabel={confirmLabel}
       target={{ kind: "single", name }}
-      impact={{ tenantCount: 1, cachedItemCount: 0, credentialLastUsedAt: null }}
+      impact={{
+        tenantCount: 1,
+        cachedItemCount: 0,
+        credentialLastUsedAt: null,
+      }}
       error={error}
       onConfirm={async () => {
         setError(null);
@@ -182,26 +201,33 @@ function GovernanceRow({
     ? undefined
     : { reason: t.needGovernanceWrite };
   const scope = version === "" ? t.govScopeAll : t.govClearScope;
+  const noun = version === "" ? t.scopePackage : t.scopeVersion;
 
-  const isolate = () =>
+  const quarantine = () =>
     setOverride.mutate(
       { ecosystem, name, version, decision: "quarantine", reason },
       {
         onSuccess: () => {
-          toast.success(t.govIsolated);
+          toast.success(t.govQuarantined);
           setReason("");
         },
         onError: (err) => toast.error(t.govFailed((err as Error).message)),
       },
     );
 
-  const denylist = async () => {
-    await setOverride.mutateAsync({ ecosystem, name, version, decision: "block", reason });
-    toast.success(t.govDenylisted);
+  const block = async () => {
+    await setOverride.mutateAsync({
+      ecosystem,
+      name,
+      version,
+      decision: "block",
+      reason,
+    });
+    toast.success(t.govBlocked);
     setReason("");
   };
 
-  // A quarantine becomes a permanent denylist, carrying the original reasons forward.
+  // A quarantine becomes a block, carrying the original reasons forward.
   const escalate = async () => {
     await setOverride.mutateAsync({
       ecosystem,
@@ -223,9 +249,13 @@ function GovernanceRow({
     <LedgerRow
       id="governance-panel"
       name={t.govName}
-      kind={t.govKind}
+      kind={governanceKind(g.source)}
       description={t.govDescription}
-      verdict={<DecisionPill decision={g.decision} reasons={g.reasons} />}
+      verdict={
+        g.decision === "allow" ? undefined : (
+          <DecisionPill decision={g.decision} reasons={g.reasons} />
+        )
+      }
       locked={unlocked ? undefined : t.lockedUpsell.governance}
       loading={m.entitlements.isLoading}
     >
@@ -246,24 +276,24 @@ function GovernanceRow({
           </Field>
           <div className="flex flex-wrap items-center gap-2">
             <ConfirmAction
-              label={t.govDenylistAction}
+              label={t.govBlockAction(noun)}
               variant="danger"
               unavailable={unavailable}
               disabled={busy}
-              title={t.govDenylistTitle}
-              effect={t.govDenylistEffect(a.name, version)}
+              title={t.govBlockTitle(noun)}
+              effect={t.govBlockEffect(a.name, version)}
               scope={scope}
-              confirmLabel={t.govDenylistAction}
+              confirmLabel={t.govBlockAction(noun)}
               name={a.name}
-              run={denylist}
+              run={block}
               failure={t.govFailed}
             />
             <Button
               loading={busy}
               unavailable={unavailable}
-              onClick={isolate}
+              onClick={quarantine}
             >
-              {t.govIsolateAction}
+              {t.govQuarantineAction(noun)}
             </Button>
           </div>
         </div>
@@ -275,10 +305,10 @@ function GovernanceRow({
               variant="danger"
               unavailable={unavailable}
               disabled={busy}
-              title={t.govEscalate}
-              effect={t.govDenylistEffect(a.name, version)}
+              title={t.govBlockTitle(noun)}
+              effect={t.govBlockEffect(a.name, version)}
               scope={scope}
-              confirmLabel={t.govDenylistAction}
+              confirmLabel={t.govBlockAction(noun)}
               name={a.name}
               run={escalate}
               failure={t.govEscalateFailed}
@@ -297,7 +327,9 @@ function GovernanceRow({
               failure={t.govClearFailed}
             />
           ) : (
-            <span className="text-small text-fg-muted">{t.govAutomatedNote}</span>
+            <span className="text-small text-fg-muted">
+              {t.govAutomatedNote}
+            </span>
           )}
         </div>
       )}
@@ -315,14 +347,24 @@ function ReputationRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
       name={t.repName}
       kind={t.repKind}
       description={
-        evaluated ? t.repEvaluated : rep.status === "error" ? t.repError : rep.reason
+        evaluated
+          ? rep.decision === "allow"
+            ? t.repClear
+            : t.repEvaluated
+          : rep.status === "error"
+            ? t.repError
+            : rep.reason
       }
       verdict={
-        evaluated ? (
+        evaluated && rep.decision !== a.governance.decision ? (
           <DecisionPill decision={rep.decision} reasons={rep.reasons} />
         ) : undefined
       }
-      locked={m.entitlements.data?.typosquat_detection ? undefined : t.lockedUpsell.reputation}
+      locked={
+        m.entitlements.data?.typosquat_detection
+          ? undefined
+          : t.lockedUpsell.reputation
+      }
       loading={m.entitlements.isLoading}
     />
   );
@@ -335,9 +377,23 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
       id="advisory-quarantine-panel"
       name={t.aqName}
       kind={t.aqKind}
-      description={t.aqDescription}
-      verdict={<DecisionPill decision={a.governance.decision} reasons={a.governance.reasons} />}
-      locked={m.entitlements.data?.advisory_quarantine ? undefined : t.lockedUpsell.advisory}
+      description={
+        m.advisoryVerdict?.decision === "allow" ? t.aqClear : t.aqDescription
+      }
+      verdict={
+        m.advisoryVerdict &&
+        m.advisoryVerdict.decision !== a.governance.decision ? (
+          <DecisionPill
+            decision={m.advisoryVerdict.decision}
+            reasons={m.advisoryVerdict.reasons}
+          />
+        ) : undefined
+      }
+      locked={
+        m.entitlements.data?.advisory_quarantine
+          ? undefined
+          : t.lockedUpsell.advisory
+      }
       loading={m.entitlements.isLoading}
     >
       {a.governance.source === "manual" ? (
@@ -400,24 +456,37 @@ function ProvenanceRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
           <Badge>{t.sbomFailed}</Badge>
         ) : undefined
       }
-      locked={m.entitlements.data?.slsa_provenance ? undefined : t.lockedUpsell.provenance}
+      locked={
+        m.entitlements.data?.slsa_provenance
+          ? undefined
+          : t.lockedUpsell.provenance
+      }
       loading={m.entitlements.isLoading}
     >
       {verified && slsa?.slsa ? (
         <DescriptionList>
-          <DescriptionListItem term={t.provBuilder}>{slsa.slsa.builder_id}</DescriptionListItem>
+          <DescriptionListItem term={t.provBuilder}>
+            {slsa.slsa.builder_id}
+          </DescriptionListItem>
           {slsa.slsa.source_ref ? (
-            <DescriptionListItem term={t.provRef} mono>{slsa.slsa.source_ref}</DescriptionListItem>
+            <DescriptionListItem term={t.provRef} mono>
+              {slsa.slsa.source_ref}
+            </DescriptionListItem>
           ) : null}
           {slsa.slsa.workflow_ref ? (
-            <DescriptionListItem term={t.provWorkflow} mono>{slsa.slsa.workflow_ref}</DescriptionListItem>
+            <DescriptionListItem term={t.provWorkflow} mono>
+              {slsa.slsa.workflow_ref}
+            </DescriptionListItem>
           ) : null}
-          <DescriptionListItem term={t.provTrustRoot}>{slsa.slsa.trust_root}</DescriptionListItem>
+          <DescriptionListItem term={t.provTrustRoot}>
+            {slsa.slsa.trust_root}
+          </DescriptionListItem>
         </DescriptionList>
       ) : null}
       {slsa?.verified_at ? (
         <p className="m-0 text-small text-fg-muted">
-          {verified ? t.provVerified : t.provChecked} <Time iso={slsa.verified_at} />.
+          {verified ? t.provVerified : t.provChecked}{" "}
+          <Time iso={slsa.verified_at} />.
         </p>
       ) : null}
     </LedgerRow>
@@ -437,18 +506,24 @@ export function TrustSection({
   artifact: ArtifactDetail;
   reasonRef?: Ref<HTMLInputElement>;
 }) {
-  const rows = 1 + (a.reputation ? 1 : 0) + (m.isNpm ? 1 : 0) + (m.isNpmPublished ? 1 : 0);
+  const att = a.attestations;
+  // A real signature check gets its own card (SignatureSection); otherwise one muted line here.
+  const noSignature =
+    att.kind === "not_available" && m.ecosystem !== "terraform";
   return (
-    <Section
-      title={t.trustPanel}
-      id="trust-panel"
-      description={t.trustSignals(rows)}
-    >
+    <Section title={t.trustPanel} id="trust-panel">
       <ul className="m-0 list-none p-0 flex flex-col divide-y divide-border-default">
         <GovernanceRow m={m} a={a} reasonRef={reasonRef} />
         {a.reputation ? <ReputationRow m={m} a={a} /> : null}
         {m.isNpm ? <AdvisoryRow m={m} a={a} /> : null}
         {m.isNpmPublished ? <ProvenanceRow m={m} a={a} /> : null}
+        {noSignature ? (
+          <LedgerRow
+            id="signature-panel"
+            name={t.sigName}
+            description={att.reason}
+          />
+        ) : null}
       </ul>
     </Section>
   );

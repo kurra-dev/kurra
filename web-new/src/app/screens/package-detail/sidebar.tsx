@@ -4,7 +4,7 @@ import {
   DescriptionList,
   DescriptionListItem,
 } from "@/components/description-list";
-import { DetailLayoutPanel, DetailLayoutSidebar } from "@/components/detail-layout";
+import { DetailLayoutSidebar } from "@/components/detail-layout";
 
 import type {
   ArtifactDetail,
@@ -13,7 +13,7 @@ import type {
 } from "../../lib/types-package-detail";
 import { displayPath, formatBytes } from "./format";
 import { packageDetailMessages as t } from "./package-detail.messages";
-import { HashItem, Time } from "./parts";
+import { HashItem, Section, Time } from "./parts";
 
 const SIDEBAR_NAME = "Package details";
 
@@ -28,12 +28,7 @@ export function ArtifactFacts({
   const status = ready ? "ready" : "loading";
   return (
     <DetailLayoutSidebar aria-label={SIDEBAR_NAME}>
-      <DetailLayoutPanel
-        title={t.cachedPanel}
-        kind="cached-since"
-        status={status}
-        skeletonRows={3}
-      >
+      <Section facts title={t.cachedPanel} status={status}>
         <DescriptionList>
           <DescriptionListItem term={t.cachedAt}>
             <Time iso={a?.cached_at} />
@@ -45,13 +40,8 @@ export function ArtifactFacts({
             {a?.download_count.toLocaleString()}
           </DescriptionListItem>
         </DescriptionList>
-      </DetailLayoutPanel>
-      <DetailLayoutPanel
-        title={t.sizePanel}
-        kind="size"
-        status={status}
-        skeletonRows={3}
-      >
+      </Section>
+      <Section facts title={t.sizePanel} status={status}>
         <DescriptionList>
           <DescriptionListItem
             term={t.path}
@@ -74,18 +64,18 @@ export function ArtifactFacts({
             </DescriptionListItem>
           ) : null}
         </DescriptionList>
-      </DetailLayoutPanel>
-      <DetailLayoutPanel
-        title={t.checksumsPanel}
-        status={status}
-        skeletonRows={3}
-      >
+      </Section>
+      <Section facts title={t.checksumsPanel} status={status}>
         <DescriptionList>
-          <HashItem term={t.sha256} value={a?.checksums.sha256} noun={t.sha256} />
+          <HashItem
+            term={t.sha256}
+            value={a?.checksums.sha256}
+            noun={t.sha256}
+          />
           <HashItem term={t.sha1} value={a?.checksums.sha1} noun={t.sha1} />
           <HashItem term={t.sri} value={a?.checksums.sri} noun={t.sri} />
         </DescriptionList>
-      </DetailLayoutPanel>
+      </Section>
     </DetailLayoutSidebar>
   );
 }
@@ -104,7 +94,7 @@ export function ManifestFacts({
 }) {
   return (
     <DetailLayoutSidebar aria-label={SIDEBAR_NAME}>
-      <DetailLayoutPanel title={t.cachedPanel} kind="cached-since">
+      <Section facts title={t.cachedPanel}>
         <DescriptionList>
           {a ? (
             <>
@@ -129,14 +119,17 @@ export function ManifestFacts({
             </>
           )}
         </DescriptionList>
-      </DetailLayoutPanel>
-      <DetailLayoutPanel title={t.sizePanel} kind="size">
+      </Section>
+      <Section facts title={t.sizePanel}>
         <DescriptionList>
           <DescriptionListItem
             term={t.manifestDigest}
             mono
             truncate="middle"
-            copy={{ value: digest, label: `Copy ${t.manifestDigest.toLowerCase()}` }}
+            copy={{
+              value: digest,
+              label: `Copy ${t.manifestDigest.toLowerCase()}`,
+            }}
           >
             {digest}
           </DescriptionListItem>
@@ -146,13 +139,17 @@ export function ManifestFacts({
             </DescriptionListItem>
           ) : null}
         </DescriptionList>
-      </DetailLayoutPanel>
+      </Section>
       {a ? (
-        <DetailLayoutPanel title={t.checksumsPanel}>
+        <Section facts title={t.checksumsPanel}>
           <DescriptionList>
-            <HashItem term={t.sha256} value={a.checksums.sha256} noun={t.sha256} />
+            <HashItem
+              term={t.sha256}
+              value={a.checksums.sha256}
+              noun={t.sha256}
+            />
           </DescriptionList>
-        </DetailLayoutPanel>
+        </Section>
       ) : null}
     </DetailLayoutSidebar>
   );
@@ -181,7 +178,7 @@ export function VersionSummary({
         : t.groupArtifact;
   return (
     <DetailLayoutSidebar aria-label={SIDEBAR_NAME}>
-      <DetailLayoutPanel title={t.summaryPanel}>
+      <Section facts title={t.summaryPanel}>
         <DescriptionList>
           {ecosystem === "terraform" ? (
             <DescriptionListItem term={termFor}>
@@ -204,7 +201,7 @@ export function VersionSummary({
             {total.toLocaleString()}
           </DescriptionListItem>
         </DescriptionList>
-      </DetailLayoutPanel>
+      </Section>
     </DetailLayoutSidebar>
   );
 }

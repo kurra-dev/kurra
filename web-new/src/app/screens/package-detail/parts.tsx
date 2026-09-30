@@ -27,10 +27,16 @@ export function DateOnly({ iso }: { iso: string }) {
   if (Number.isNaN(d.getTime())) return <span>{EMPTY_VALUE}</span>;
   return (
     <time dateTime={iso}>
-      {d.toLocaleDateString(undefined, { dateStyle: "medium", timeZone: "UTC" })}
+      {d.toLocaleDateString(undefined, {
+        dateStyle: "medium",
+        timeZone: "UTC",
+      })}
     </time>
   );
 }
+
+const factsClass =
+  "[&_[data-slot=description-list]]:rounded-none [&_[data-slot=description-list]]:border-0 [&_[data-slot=description-list]]:bg-transparent [&_[data-slot=description-list]]:p-0";
 
 /**
  * A titled section of the detail: a Panel with an h3 (the pane's own header is the h2, so sections sit one level
@@ -46,6 +52,7 @@ export function Section({
   error,
   locked,
   flush,
+  facts,
   children,
 }: {
   title: string;
@@ -57,6 +64,8 @@ export function Section({
   error?: { message: ReactNode; onRetry?: () => void };
   locked?: { feature: ReactNode; action: ReactNode };
   flush?: boolean;
+  /** Facts as a description list: the panel already frames it, so the list drops its own box. */
+  facts?: boolean;
   children?: ReactNode;
 }) {
   const state = error
@@ -77,7 +86,7 @@ export function Section({
         {description ? (
           <PanelDescription className="mb-3">{description}</PanelDescription>
         ) : null}
-        {children}
+        {facts ? <div className={factsClass}>{children}</div> : children}
       </PanelBody>
     </Panel>
   );

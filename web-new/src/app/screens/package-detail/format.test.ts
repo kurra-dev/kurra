@@ -18,6 +18,7 @@ import {
   npmVersionFromFilename,
   parsePyPIFilename,
   parseSelectionKey,
+  rowVersion,
   platformLabel,
   rowsForVersion,
   selectionKey,
@@ -187,5 +188,24 @@ describe("display", () => {
     );
     expect(installCommand("terraform", "a/b", "1")).toBeUndefined();
     expect(installCommand("maven", "a:b", "1")).toBeUndefined();
+  });
+});
+
+describe("rowVersion", () => {
+  it("prefers the API version (maven, go)", () => {
+    expect(rowVersion("go", "golang.org/x/text", { version: "v0.3.7", path: "zip" })).toBe("v0.3.7");
+    expect(rowVersion("maven", "org.a:b", { version: "1.2.3", path: "b-1.2.3.jar" })).toBe("1.2.3");
+  });
+  it("parses npm tarballs, scoped and plain", () => {
+    expect(rowVersion("npm", "lodash", { version: "", path: "lodash/-/lodash-4.17.21.tgz" })).toBe("4.17.21");
+    expect(rowVersion("npm", "@types/node", { version: "", path: "@types/node/-/node-20.1.0.tgz" })).toBe("20.1.0");
+  });
+  it("parses pypi wheels and sdists", () => {
+    expect(rowVersion("pypi", "requests", { version: "", path: "requests-2.31.0-py3-none-any.whl" })).toBe("2.31.0");
+    expect(rowVersion("pypi", "my_pkg", { version: "", path: "my-pkg-1.0.tar.gz" })).toBe("1.0");
+  });
+  it("is empty rather than a filename when unknowable (docker, unparseable)", () => {
+    expect(rowVersion("docker", "nginx", { version: "", path: "manifests/sha256:abc" })).toBe("");
+    expect(rowVersion("npm", "lodash", { version: "", path: "weird.tgz" })).toBe("");
   });
 });

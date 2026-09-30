@@ -24,8 +24,10 @@ export interface HeaderActions {
   downloadTitle?: string;
   installCommand?: string;
   onGovernance: () => void;
-  /** Why Isolate/Denylist are unavailable to this person, if they are. */
+  /** Why Quarantine/Block are unavailable to this person, if they are. */
   governanceUnavailable?: string;
+  /** What a governance decision covers: one version, or the whole package when the row records no version. */
+  governanceNoun: string;
 }
 
 export function PackageHeader({
@@ -51,9 +53,18 @@ export function PackageHeader({
       <div className="flex min-w-0 items-start gap-3">
         <EcosystemTile {...tileProps(ecosystem)} variant="glyph" />
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="m-0 min-w-0 break-words text-page-mono text-fg-default">
-            {name}
-          </h2>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className="m-0 min-w-0 break-words text-page-mono text-fg-default">
+              {name}
+            </h2>
+            {decision ? (
+              <DecisionPill
+                variant="header"
+                decision={decision}
+                reasons={reasons}
+              />
+            ) : null}
+          </div>
           <p className="m-0 text-small text-fg-muted">
             {ecosystemName(ecosystem)}
             {versionText ? (
@@ -63,12 +74,13 @@ export function PackageHeader({
               </>
             ) : null}
           </p>
-          {decision ? (
-            <DecisionPill variant="header" decision={decision} reasons={reasons} />
-          ) : null}
         </div>
       </div>
-      {actions ? <ActionsMenu {...actions} /> : null}
+      {actions ? (
+        <div className="shrink-0">
+          <ActionsMenu {...actions} />
+        </div>
+      ) : null}
     </header>
   );
 }
@@ -81,6 +93,7 @@ function ActionsMenu({
   installCommand,
   onGovernance,
   governanceUnavailable,
+  governanceNoun,
 }: HeaderActions) {
   const copy = (text: string) => {
     void navigator.clipboard?.writeText(text);
@@ -129,7 +142,7 @@ function ActionsMenu({
           unavailable={unavailable}
           onSelect={onGovernance}
         >
-          {t.isolate}
+          {t.quarantineMenu(governanceNoun)}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -138,7 +151,7 @@ function ActionsMenu({
           unavailable={unavailable}
           onSelect={onGovernance}
         >
-          {t.denylist}
+          {t.blockMenu(governanceNoun)}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
