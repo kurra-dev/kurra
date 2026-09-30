@@ -212,7 +212,7 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 			createdBy = user.ID
 		}
 
-		token, err := deps.Tokens.CreateToken(ctx, tenantID, req.Name, role, createdBy)
+		token, err := issueUserToken(ctx, deps, tenantID, req.Name, role, createdBy)
 		if err != nil {
 			WriteInternalError(c, err, "create token")
 			return
@@ -984,6 +984,9 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 		if !validateUpstreamOverrideSettings(c, orgID, req.Settings) {
 			return
 		}
+		if !validateTokenLifetimeSetting(c, deps, "", req.Settings) {
+			return
+		}
 		ctx := c.Request.Context()
 		if err := deps.Org.SetSettings(ctx, orgID, req.Settings); err != nil {
 			WriteInternalError(c, err, "set organization settings")
@@ -1223,6 +1226,9 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if !validateSeverityFloors(c, deps, tenantID, req.Settings) {
+			return
+		}
+		if !validateTokenLifetimeSetting(c, deps, tenantID, req.Settings) {
 			return
 		}
 		ctx := c.Request.Context()

@@ -112,6 +112,7 @@ function MyTokensCard() {
               <TableHead>Role</TableHead>
               <TableHead>Created</TableHead>
               <TableHead>Last used</TableHead>
+              <TableHead>Expires</TableHead>
               <TableHead>
                 <span className="sr-only">Actions</span>
               </TableHead>
@@ -133,6 +134,13 @@ function MyTokensCard() {
                 <TableCell className="text-text-muted">
                   {tok.last_used_at ? (
                     <LocalDateTime iso={tok.last_used_at} />
+                  ) : (
+                    "Never"
+                  )}
+                </TableCell>
+                <TableCell className="text-text-muted">
+                  {tok.expires_at ? (
+                    <LocalDateTime iso={tok.expires_at} />
                   ) : (
                     "Never"
                   )}
