@@ -16,7 +16,7 @@ export function moveFocus(
   )
     return;
   const items = Array.from(root.querySelectorAll<HTMLElement>(selector)).filter(
-    (el) => !el.hidden && el.getClientRects().length > 0,
+    (el) => !el.closest("[hidden]"),
   );
   if (items.length === 0) return;
   const at = items.indexOf(document.activeElement as HTMLElement);

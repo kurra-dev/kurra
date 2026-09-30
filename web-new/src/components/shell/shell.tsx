@@ -205,10 +205,15 @@ export function Shell({
     [drawerControlled, onOpenChange],
   );
   useEffect(() => {
-    if (mode !== "drawer" && !drawerControlled && drawerInner) {
+    if (
+      width !== null &&
+      mode !== "drawer" &&
+      !drawerControlled &&
+      drawerInner
+    ) {
       setDrawerInner(false);
     }
-  }, [mode, drawerControlled, drawerInner]);
+  }, [width, mode, drawerControlled, drawerInner]);
 
   // SHL-05: the section holding the current page is open on load and whenever `current` moves into another section.
   const located = useMemo(
@@ -416,7 +421,7 @@ export function Shell({
     event.preventDefault();
     const main = document.getElementById(mainId);
     main?.focus();
-    main?.scrollIntoView({ block: "start" });
+    main?.scrollIntoView?.({ block: "start" });
   };
 
   return (
