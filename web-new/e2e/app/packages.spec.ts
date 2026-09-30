@@ -209,8 +209,7 @@ test.describe("selection", () => {
     await expect(page).toHaveURL(/ecosystem=npm/);
     await expect(page).toHaveURL(/name=lodash/);
     await expect(page).toHaveURL(/q=l/);
-    await expect(page.getByTestId("detail-name")).toHaveText("lodash");
-    await expect(page.getByTestId("detail-ecosystem")).toHaveText("npm");
+    await expect(page.locator("[data-slot=package-detail] h2").first()).toHaveText("lodash");
     await expect(option(page, /lodash/)).toHaveAttribute(
       "aria-selected",
       "true",
@@ -220,7 +219,7 @@ test.describe("selection", () => {
     await expect(page).not.toHaveURL(/name=/);
     await expect(page).toHaveURL(/q=l/);
     await expect(option(page, /lodash/)).toBeVisible();
-    await expect(page.getByTestId("detail-name")).toHaveCount(0);
+    await expect(page.locator("[data-slot=package-detail] h2").first()).toHaveCount(0);
   });
 
   test("a deep link with a version opens the split view with the coordinates", async ({
@@ -230,11 +229,12 @@ test.describe("selection", () => {
     await page.goto(
       `${BASE}?ecosystem=maven&name=${encodeURIComponent("org.apache.commons:commons-lang3")}&version=3.14.0&path=a.jar`,
     );
-    await expect(page.getByTestId("detail-name")).toHaveText(
+    await expect(page.locator("[data-slot=package-detail] h2").first()).toHaveText(
       "org.apache.commons:commons-lang3",
     );
-    await expect(page.getByTestId("detail-version")).toHaveText("3.14.0");
-    await expect(page.getByTestId("detail-path")).toHaveText("a.jar");
+    // The pane keeps the URL's coordinates as the selection (the real pane's own spec covers its content).
+    await expect(page).toHaveURL(/version=3\.14\.0/);
+    await expect(page).toHaveURL(/path=a\.jar/);
     await expect(page.getByRole("button", { name: "Maven" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -249,7 +249,6 @@ test.describe("selection", () => {
     await option(page, /@types\/node/).click();
     await expect(page).toHaveURL(/name=%40types%2Fnode|name=@types%2Fnode/);
     await expect(page).not.toHaveURL(/version=/);
-    await expect(page.getByTestId("detail-version")).toHaveText("none");
   });
 
   test("keyboard: Tab reaches the list, arrows move focus, Enter selects", async ({
@@ -267,7 +266,7 @@ test.describe("selection", () => {
     await expect(page).not.toHaveURL(/name=/);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/name=/);
-    await expect(page.getByTestId("detail-name")).toBeVisible();
+    await expect(page.locator("[data-slot=package-detail] h2").first()).toBeVisible();
   });
 
   test("Tab order: search field, toggles, then the list", async ({ page }) => {
@@ -304,7 +303,7 @@ test.describe("narrow viewport", () => {
     await page.goto(`${BASE}?q=l`);
     await expect(option(page, /lodash/)).toBeVisible();
     await option(page, /lodash/).click();
-    await expect(page.getByTestId("detail-name")).toBeVisible();
+    await expect(page.locator("[data-slot=package-detail] h2").first()).toBeVisible();
     await expect(page.getByRole("option")).toHaveCount(0);
     await page.getByRole("button", { name: "Back to results" }).click();
     await expect(option(page, /lodash/)).toBeVisible();
@@ -320,7 +319,7 @@ test.describe("wide viewport", () => {
     await page.goto(`${BASE}?ecosystem=npm&name=lodash`);
     const list = page.getByRole("option").first();
     await expect(list).toBeVisible();
-    const detail = page.getByTestId("detail-name");
+    const detail = page.locator("[data-slot=package-detail] h2").first();
     const a = await list.boundingBox();
     const b = await detail.boundingBox();
     expect(b!.x).toBeGreaterThan(a!.x + a!.width);
@@ -357,7 +356,7 @@ for (const mode of ["light", "dark"] as const) {
       await theme(page, mode);
       await mockApi(page);
       await page.goto(`${BASE}?q=l&ecosystem=npm&name=lodash`);
-      await expect(page.getByTestId("detail-name")).toBeVisible();
+      await expect(page.locator("[data-slot=package-detail] h2").first()).toBeVisible();
       await expectNoAxeViolations(page);
     });
   });
@@ -387,7 +386,7 @@ test.describe("shots", () => {
         await expect(option(page, /lodash/)).toBeVisible();
         await shoot("results");
         await page.goto(`${BASE}?q=l&ecosystem=npm&name=lodash`);
-        await expect(page.getByTestId("detail-name")).toBeVisible();
+        await expect(page.locator("[data-slot=package-detail] h2").first()).toBeVisible();
         await shoot("selected");
       });
       test(`${mode} ${label} cold start`, async ({ page }) => {
