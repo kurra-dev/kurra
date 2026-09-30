@@ -127,12 +127,6 @@ export async function mockApi(page: Page, fixture: ApiFixture = {}) {
         route.fulfill({ status, json: body });
 
       if (p === "/api/v1/me") return json(current);
-      if (
-        p === "/api/v1/me/organizations/onboarding-token" &&
-        method === "POST"
-      ) {
-        return json({ onboarding_token: "tok 1" });
-      }
       if (p === "/api/v1/organizations") return json(organizations);
       let m = p.match(/^\/api\/v1\/organizations\/([^/]+)\/tenants\/mine$/);
       if (m) return json(tenantsByOrg[m[1] ?? ""] ?? { data: [] });

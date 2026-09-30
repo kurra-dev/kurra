@@ -52,7 +52,7 @@ export function Account() {
       </PageHeader>
 
       <div className="grid min-w-0 items-start gap-6 @cq-lg/vp:grid-cols-[minmax(0,1fr)_var(--anchor-w)] @cq-lg/vp:gap-8">
-        <div className="@cq-lg/vp:order-2">
+        <div className="self-stretch @cq-lg/vp:order-2">
           <AnchorNav
             items={[
               SECTIONS[0],
@@ -72,7 +72,11 @@ export function Account() {
           </Section>
           <TokensSection zone={iana} />
           <SessionsSection zone={iana} />
-          <MyActivitySection zone={iana} />
+          <MyActivitySection
+            zone={iana}
+            zonePreference={zone}
+            onZoneChange={setZone}
+          />
         </div>
       </div>
     </div>

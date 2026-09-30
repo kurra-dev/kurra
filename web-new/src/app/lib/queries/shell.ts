@@ -65,12 +65,6 @@ export const shellApi = {
       "GET",
       tenantPath(tenantId, `tokens${pageQuery(cursor)}`),
     ),
-  // Onboarding token for "+ Create Organization" (web/ OrgSwitcher).
-  createOrganizationToken: () =>
-    request<{ onboarding_token: string }>(
-      "POST",
-      "/api/v1/me/organizations/onboarding-token",
-    ),
   governance: (tenantId: string) =>
     request<{ data: GovernanceOverride[] }>(
       "GET",

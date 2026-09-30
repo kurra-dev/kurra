@@ -35,7 +35,6 @@ import { AppLink } from "./links";
 import { useNavigateToHref } from "./navigate";
 import {
   NAV_ITEMS,
-  OLD_APP_BASE,
   buildSections,
   currentNavId,
   hrefFor,
@@ -56,7 +55,6 @@ const TENANTS_HREF = hrefFor(
     implemented: false,
   },
 );
-const BILLING_HREF = `${OLD_APP_BASE}/billing`;
 // This app's own Account page (a router link); the old console keeps /account/general.
 const PROFILE_HREF = `${APP_BASE}/account`;
 
@@ -248,32 +246,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
           href: PROFILE_HREF,
         },
         {
-          id: "billing",
-          label: "Billing",
-          icon: "billing",
-          href: BILLING_HREF,
-        },
-        {
-          id: "create-organization",
-          label: "Create organization",
-          icon: "plus",
-          onSelect: () => {
-            // As web/'s switcher: mint an onboarding token, then the old app's onboarding page.
-            shellApi.createOrganizationToken().then(
-              ({ onboarding_token }) =>
-                window.location.assign(
-                  `${OLD_APP_BASE}/onboarding?token=${encodeURIComponent(onboarding_token)}`,
-                ),
-              (error: unknown) =>
-                toast.error(
-                  error instanceof Error && error.message
-                    ? error.message
-                    : "Could not start creating an organization.",
-                ),
-            );
-          },
-        },
-        {
           id: "theme",
           label:
             theme === "dark" ? "Switch to light mode" : "Switch to dark mode",
@@ -289,7 +261,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         },
       ],
     }),
-    [me, theme, toggleTheme, queryClient, toast],
+    [me, theme, toggleTheme, queryClient],
   );
 
   return (

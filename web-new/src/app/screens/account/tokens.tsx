@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ConfirmDialog, ConfirmName } from "@/components/confirm-dialog";
 import {
   CreateEditDialog,
   CreateEditField,
@@ -26,6 +26,7 @@ import { formatLocalTimestamp } from "../../lib/time";
 import { Timestamp } from "../../lib/timestamp";
 import type { MyToken } from "../../lib/types-account";
 import { accountMessages as t } from "./account.messages";
+import { BOUNDED } from "./bounded";
 import { Section } from "./section";
 
 const TOKEN_PREFIX = "cg_";
@@ -166,14 +167,12 @@ export function TokensSection({ zone }: { zone: string }) {
       id="tokens"
       title={t.sectionTokens}
       description={t.tokensDescription(me.organization.name)}
-      actions={[
-        {
-          id: "create-token",
-          label: t.createToken,
-          leading: <Icon name="plus" size={16} />,
-          onSelect: openCreate,
-        },
-      ]}
+      action={{
+        id: "create-token",
+        label: t.createToken,
+        leading: <Icon name="plus" size={16} />,
+        onSelect: openCreate,
+      }}
     >
       <Table
         variant="registry"
@@ -190,7 +189,8 @@ export function TokensSection({ zone }: { zone: string }) {
               },
             }
           : { status })}
-        virtualize={false}
+        scroll="self"
+        className={BOUNDED}
         empty={{
           variant: "no-data",
           title: t.tokensEmptyTitle,
@@ -231,7 +231,15 @@ export function TokensSection({ zone }: { zone: string }) {
           }}
           title={t.revokeTokenTitle(revoking.name)}
           scope={<Chip>{t.createScope(revoking.tenant_name)}</Chip>}
-          effect={t.revokeTokenEffect(revoking.name)}
+          effect={
+            <>
+              {t.revokeTokenEffectBefore}
+              <ConfirmName className="font-semibold">
+                {revoking.name}
+              </ConfirmName>
+              {t.revokeTokenEffectAfter}
+            </>
+          }
           clientImpact={t.revokeTokenClientImpact}
           confirmLabel={t.revokeName(revoking.name)}
           target={{ kind: "single", name: revoking.name }}

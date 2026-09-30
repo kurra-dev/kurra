@@ -569,6 +569,151 @@ describe("Account: recent activity", () => {
   it("shows the empty state", async () => {
     stubApi();
     renderAccount();
-    expect(await screen.findByText(t.activityEmptyTitle)).toBeInTheDocument();
+    expect(
+      await screen.findByText(t.activityEmptyForPeriodTitle),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Account: recent activity period and detail", () => {
+  it("asks for the last 24 hours by default, like Organization > Activity, and offers 30 days when empty", async () => {
+    const fetchMock = stubApi();
+    const { user } = renderAccount();
+    await screen.findByText(t.activityEmptyForPeriodTitle);
+    const first = calls(fetchMock, "GET", "/api/v1/me/activity")[0]!;
+    const q = new URL(String(first[0]), "http://x").searchParams;
+    const from = Date.parse(q.get("from")!);
+    expect(Math.abs(Date.now() - 24 * 3_600_000 - from)).toBeLessThan(120_000);
+    expect(q.has("to")).toBe(false);
+    await user.click(
+      screen.getByRole("button", { name: t.activityEmptyForPeriodAction }),
+    );
+    await waitFor(() => {
+      const last = calls(fetchMock, "GET", "/api/v1/me/activity").at(-1)!;
+      const lq = new URL(String(last[0]), "http://x").searchParams;
+      expect(
+        Math.abs(
+          Date.now() - 30 * 24 * 3_600_000 - Date.parse(lq.get("from")!),
+        ),
+      ).toBeLessThan(120_000);
+    });
+  });
+
+  it("expands a row to its detail with the raw action code and no copy on the action", async () => {
+    stubApi({ events: [{ ...event(0), detail: "name=x" }] });
+    const { user } = renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.activityTableLabel,
+    });
+    const toggle = await within(table).findByRole("button", {
+      name: /^Show details for/,
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const detail = table.querySelector("[data-slot=table-row-detail]")!;
+    expect(detail.textContent).toContain("upstream.create");
+    expect(detail.textContent).toContain("name=x");
+    expect(
+      within(detail as HTMLElement).queryByRole("button", {
+        name: /copy action/i,
+      }),
+    ).toBeNull();
+    expect(
+      within(detail as HTMLElement).getByRole("button", {
+        name: t.copyResource,
+      }),
+    ).toBeInTheDocument();
+    // The time appears once: the exact UTC time is its tooltip, not a second item.
+    expect(detail.querySelectorAll("time")).toHaveLength(1);
+  });
+});
+
+describe("Account: every table is bounded", () => {
+  const many = <T,>(n: number, make: (i: number) => T) =>
+    Array.from({ length: n }, (_, i) => make(i));
+
+  it("renders a bounded number of token rows for 600 tokens, in a region with a height limit", async () => {
+    stubApi({ tokens: many(600, (i) => token(String(i))) });
+    renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.tokensTableLabel,
+    });
+    await screen.findByText("token-0");
+    const root = table.closest("[data-slot=table]") as HTMLElement;
+    expect(root.className).toContain("max-h-");
+    expect(root.querySelector("[data-scroll=self]")).not.toBeNull();
+    expect(table.querySelectorAll("[data-slot=table-row]").length).toBeLessThan(
+      100,
+    );
+  });
+
+  it("renders a bounded number of session rows for 600 sessions", async () => {
+    stubApi({
+      sessions: many(600, (i) =>
+        session(`s${i}`, { is_current: i === 0, user_agent: FIREFOX }),
+      ),
+    });
+    renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.sessionsTableLabel,
+    });
+    await waitFor(() =>
+      expect(table).not.toHaveAttribute("aria-busy", "true"),
+    );
+    expect(table.querySelectorAll("[data-slot=table-row]").length).toBeLessThan(
+      100,
+    );
+  });
+
+  it("keeps the activity list bounded: pages of 25 with Load more, in a height-limited region", async () => {
+    stubApi({ events: many(600, event) });
+    renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.activityTableLabel,
+    });
+    await within(table).findAllByText("Upstream create");
+    const root = table.closest("[data-slot=table]") as HTMLElement;
+    expect(root.className).toContain("max-h-");
+    expect(
+      table.querySelectorAll("[data-slot=table-row]").length,
+    ).toBeLessThanOrEqual(25);
+  });
+});
+
+describe("Account: section headers and dialogs", () => {
+  it("puts each description before its action in the DOM", async () => {
+    stubApi({ sessions: [session("s1", { is_current: true }), session("s2")] });
+    renderAccount();
+    await screen.findByText(t.thisSession);
+    for (const id of ["tokens", "sessions"]) {
+      const header = document
+        .getElementById(id)!
+        .closest("[data-slot=account-section]")!
+        .querySelector("[data-slot=account-section-header]")!;
+      const description = header.querySelector(
+        "[data-slot=account-section-description]",
+      )!;
+      const action = header.querySelector("button[data-action]")!;
+      expect(
+        description.compareDocumentPosition(action) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("names the token in the revoke dialog with the shared emphasis", async () => {
+    stubApi({ tokens: [token("1")] });
+    const { user } = renderAccount();
+    await screen.findByText("token-1");
+    await user.click(
+      screen.getByRole("button", { name: t.revokeName("token-1") }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    const name = dialog.querySelector(
+      "[data-slot=modal-layer-description] > *",
+    ) as HTMLElement;
+    expect(name.textContent).toBe("token-1");
+    expect(name.getAttribute("data-slot")).toBe("confirm-dialog-name");
   });
 });

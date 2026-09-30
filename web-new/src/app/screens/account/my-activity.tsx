@@ -16,6 +16,14 @@ import { Timestamp } from "../../lib/timestamp";
 import type { MyActivityEvent } from "../../lib/types-account";
 import { formatAuditAction } from "../activity/format";
 import { accountMessages as t } from "./account.messages";
+import { PeriodFilter } from "../activity/filters";
+import {
+  isDefaultPeriod,
+  periodBounds,
+  type PeriodState,
+} from "../activity/activity-state";
+import { BOUNDED } from "./bounded";
+import { MyRowDetail } from "./my-row-detail";
 import { Section } from "./section";
 
 const ALL = "all";
@@ -37,10 +45,41 @@ function toRows(events: readonly MyActivityEvent[]): Row[] {
 }
 
 /** The person's own audit trail, newest first, one action filter and cursor "Load more". */
-export function MyActivitySection({ zone }: { zone: string }) {
+export function MyActivitySection({
+  zone,
+  zonePreference,
+  onZoneChange,
+}: {
+  /** The IANA zone times are drawn in. */
+  zone: string;
+  /** The stored choice ("local", "utc" or an IANA name) the period picker's zone control edits. */
+  zonePreference: string;
+  onZoneChange: (zone: string) => void;
+}) {
   const announce = useAnnounce();
   const [action, setAction] = useState(ALL);
-  const activity = useMyActivity(action === ALL ? undefined : action);
+  // The same default as Organization > Activity: the last 24 hours, a relative window anchored to the moment its
+  // result set began so pages of one set share one window.
+  const [period, setPeriod] = useState<PeriodState>({
+    kind: "preset",
+    id: "24h",
+  });
+  const [anchor, setAnchor] = useState(() => Date.now());
+  const bounds = periodBounds(period, anchor);
+  const activity = useMyActivity({
+    action: action === ALL ? undefined : action,
+    from: bounds.from,
+    to: bounds.to,
+  });
+  const changePeriod = (next: PeriodState) => {
+    setAnchor(Date.now());
+    setPeriod(next);
+  };
+  const filtered = action !== ALL || !isDefaultPeriod(period);
+  const clearFilters = () => {
+    setAction(ALL);
+    changePeriod({ kind: "preset", id: "24h" });
+  };
 
   const rows = useMemo(
     () => toRows(activity.data?.pages.flatMap((p) => p.data) ?? []),
@@ -140,46 +179,62 @@ export function MyActivitySection({ zone }: { zone: string }) {
           !activity.isFetchingNextPage &&
           !activity.isPending
         }
-        virtualize={false}
+        scroll="self"
+        className={BOUNDED}
+        renderDetail={(r) => <MyRowDetail event={r.event} zone={zone} />}
         toolbar={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button trailing="chevron">
-                {t.actionFilterValue(
-                  action === ALL ? t.actionAll : formatAuditAction(action),
-                )}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              <DropdownMenuRadioGroup
-                aria-label={t.actionFilterLabel}
-                value={action}
-                onValueChange={(next) => setAction(next ?? ALL)}
-              >
-                <DropdownMenuRadioItem value={ALL}>
-                  {t.actionAll}
-                </DropdownMenuRadioItem>
-                {options.map((a) => (
-                  <DropdownMenuRadioItem key={a} value={a}>
-                    {formatAuditAction(a)}
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button trailing="chevron">
+                  {t.actionFilterValue(
+                    action === ALL ? t.actionAll : formatAuditAction(action),
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuRadioGroup
+                  aria-label={t.actionFilterLabel}
+                  value={action}
+                  onValueChange={(next) => setAction(next ?? ALL)}
+                >
+                  <DropdownMenuRadioItem value={ALL}>
+                    {t.actionAll}
                   </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                  {options.map((a) => (
+                    <DropdownMenuRadioItem key={a} value={a}>
+                      {formatAuditAction(a)}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <PeriodFilter
+              state={period}
+              shown={{ from: bounds.from, to: bounds.shownTo }}
+              onChange={changePeriod}
+              zone={zonePreference}
+              onZoneChange={onZoneChange}
+            />
+          </>
         }
         empty={
-          action === ALL
+          filtered
             ? {
-                variant: "no-data",
-                title: t.activityEmptyTitle,
-                description: t.activityEmptyDescription,
-              }
-            : {
                 variant: "no-match",
                 title: t.activityNoMatchTitle,
-                activeFilterCount: 1,
-                onClearFilters: () => setAction(ALL),
+                activeFilterCount:
+                  (action === ALL ? 0 : 1) + (isDefaultPeriod(period) ? 0 : 1),
+                onClearFilters: clearFilters,
+              }
+            : {
+                variant: "no-data",
+                title: t.activityEmptyForPeriodTitle,
+                description: t.activityEmptyForPeriodDescription,
+                action: {
+                  label: t.activityEmptyForPeriodAction,
+                  onSelect: () => changePeriod({ kind: "preset", id: "30d" }),
+                },
               }
         }
         footer={

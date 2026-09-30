@@ -37,7 +37,13 @@ export const accountApi = {
   revokeSession: (id: string) =>
     request<void>("DELETE", `/api/v1/me/sessions/${id}`),
   revokeOtherSessions: () => request<void>("DELETE", "/api/v1/me/sessions"),
-  activity: (params: { cursor?: string; limit?: number; action?: string }) =>
+  activity: (params: {
+    cursor?: string;
+    limit?: number;
+    action?: string;
+    from?: string;
+    to?: string;
+  }) =>
     request<MyActivityPage>("GET", `/api/v1/me/activity${queryString(params)}`),
 };
 
@@ -64,11 +70,15 @@ export function useMySessions() {
   });
 }
 
-export function useMyActivity(action: string | undefined) {
+export function useMyActivity(filters: {
+  action?: string;
+  from?: string;
+  to?: string;
+}) {
   return useInfiniteQuery({
-    queryKey: [...accountKeys.activity, { action }] as const,
+    queryKey: [...accountKeys.activity, filters] as const,
     queryFn: ({ pageParam }) =>
-      accountApi.activity({ action, cursor: pageParam, limit: 25 }),
+      accountApi.activity({ ...filters, cursor: pageParam, limit: 25 }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) =>
       last.meta.has_more ? last.meta.next_cursor : undefined,

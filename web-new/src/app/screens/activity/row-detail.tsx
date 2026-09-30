@@ -7,7 +7,7 @@ import { activityMessages as t } from "./activity.messages";
 import { actorLabel, tenantLabel, type ActivityRow } from "./rows";
 
 /** A long raw value (a resource path, a detail line): the whole width, a height limit and its own scroll (keyboard reachable). */
-function Raw({ label, children }: { label: string; children: string }) {
+export function Raw({ label, children }: { label: string; children: string }) {
   return (
     <div
       tabIndex={0}
