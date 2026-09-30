@@ -9,7 +9,7 @@ export const itemClass =
   "inline-flex min-w-0 items-center not-first:before:px-2 not-first:before:text-fg-subtle not-first:before:content-['/'_/_'']";
 
 export const linkClass =
-  "block min-h-6 max-w-[24ch] overflow-hidden whitespace-nowrap rounded-sm [padding-block:2px] hover:text-fg-default hover:decoration-auto hover:underline not-hover:focus-visible:no-underline decoration-auto contrast-more:underline forced-colors:text-[LinkText]";
+  "block min-h-6 max-w-[24ch] overflow-hidden whitespace-nowrap rounded-sm pad-block-hair hover:text-fg-default hover:decoration-auto hover:underline not-hover:focus-visible:no-underline decoration-auto contrast-more:underline forced-colors:text-[LinkText]";
 
 export const currentClass =
   "block min-w-0 truncate text-fg-default [font-weight:600]";

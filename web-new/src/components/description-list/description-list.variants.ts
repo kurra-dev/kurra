@@ -44,8 +44,7 @@ export const itemVariants = cva(rowBase, {
   defaultVariants: { variant: "inline" },
 });
 
-export const termClass =
-  "m-0 text-fg-muted [font:600_12px/16px_var(--font-sans)]";
+export const termClass = "m-0 text-fg-muted text-small-semibold";
 
 export const detailsClass =
   "m-0 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-body text-fg-default wrap-anywhere " +

@@ -1,7 +1,6 @@
 import {
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   type ClipboardEvent,
@@ -174,12 +173,7 @@ export function TagInput({
     );
 
   // One roving tab stop for the chips, then the input (TGI-03, G-85).
-  useLayoutEffect(() => {
-    const at = Math.min(stop, count - 1);
-    buttons().forEach((b, i) =>
-      b.setAttribute("tabindex", i === at ? "0" : "-1"),
-    );
-  });
+  const rovingAt = Math.min(stop, count - 1);
 
   const focusChip = (i: number) => {
     const list = buttons();
@@ -359,6 +353,7 @@ export function TagInput({
               unavailable={blocked ? unavailable : undefined}
               messages={{ removeLabel: m.removeLabel }}
               onRemove={() => remove(i)}
+              removeTabIndex={i === rovingAt ? 0 : -1}
               className={cn(
                 tagInputChip,
                 ro && "[&_[data-slot=tag-remove]]:hidden ps-2 pe-2",

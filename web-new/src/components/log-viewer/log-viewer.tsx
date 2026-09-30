@@ -435,20 +435,6 @@ export function LogViewer(props: LogViewerProps) {
       step(event.shiftKey ? -1 : 1);
     }
   };
-  // Escape leaves Search for the viewport and keeps the query. The Search field's own one-Escape
-  // clear claim listens on the document, so this runs earlier, on the window (capture).
-  useEffect(() => {
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing) return;
-      if (!searchRef.current || event.target !== searchRef.current) return;
-      event.preventDefault();
-      event.stopPropagation();
-      viewportRef.current?.focus();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
-
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     if (status === "error" && !error)
@@ -544,6 +530,8 @@ export function LogViewer(props: LogViewerProps) {
                 setCurrentMatch(0);
               }}
               onKeyDown={handleSearchKey}
+              escapeClears={false}
+              onEscape={() => viewportRef.current?.focus()}
               resultCount={query.trim() ? total : null}
               className={searchClass}
             />

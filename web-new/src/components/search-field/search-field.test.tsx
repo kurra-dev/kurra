@@ -126,6 +126,21 @@ describe("SearchField", () => {
     expect(box()).not.toHaveFocus();
   });
 
+  it("V3b SRC-03 [keyboard] escapeClears={false} keeps the query and calls onEscape, with and without text", async () => {
+    const onEscape = vi.fn();
+    const { user } = renderWithProviders(
+      field({ defaultQuery: "lodash", escapeClears: false, onEscape }),
+    );
+    await user.click(box());
+    await user.keyboard("{Escape}");
+    expect(box()).toHaveValue("lodash");
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    await user.clear(box());
+    await user.keyboard("{Escape}");
+    expect(onEscape).toHaveBeenCalledTimes(2);
+    expect(box()).toHaveFocus();
+  });
+
   it("V4 SRC-04 [keyboard][unit] / focuses outside editable elements, not inside inputs, contenteditable, with a modal open or with modifiers; shortcut={false} disables", async () => {
     const { user, unmount } = renderWithProviders(
       <>

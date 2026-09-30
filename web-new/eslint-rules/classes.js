@@ -64,4 +64,6 @@ export const TYPE_STYLES = new Set([
   "text-count",
   "text-page-mono",
   "text-small-strong-mono",
+  "text-mono-medium",
+  "text-small-semibold",
 ]);
