@@ -157,6 +157,10 @@ type artifactSummary struct {
 	CachedAt       time.Time `json:"cached_at"`
 	LastAccessedAt time.Time `json:"last_accessed_at"`
 	DownloadCount  int64     `json:"download_count"`
+	// Upstream is where the artifact was fetched from; omitted when
+	// unknown (an ecosystem with no fixed upstream, or a since-deleted
+	// upstream row). See artifactUpstream.
+	Upstream *artifactUpstream `json:"upstream,omitempty"`
 } //@name ArtifactSummary
 
 type artifactDetail struct {
@@ -438,8 +442,10 @@ func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		summaries := make([]artifactSummary, len(page.Records))
+		ups := newArtifactUpstreamResolver(deps, tenantID)
 		for i, r := range page.Records {
 			summaries[i] = recordToSummary(r)
+			summaries[i].Upstream = ups.resolve(c.Request.Context(), r)
 		}
 		c.JSON(http.StatusOK, gin.H{
 			"data": summaries,
@@ -498,6 +504,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 			Attestations:    attestationsForDetail(ctx, deps, tenantID, ecosystem, name, version, rec.SHA256, rec.SRI, rec.Platform),
 			Governance:      governanceStatus{Decision: policy.Allow.String()},
 		}
+		detail.Upstream = newArtifactUpstreamResolver(deps, tenantID).resolve(ctx, rec)
 		if deps.Blocklist != nil {
 			art := registry.Artifact{Ecosystem: ecosystem, Name: name, Version: version, Path: path}
 			verdict, err := deps.Blocklist.Check(ctx, auth.Principal{TenantID: tenantID}, art)
