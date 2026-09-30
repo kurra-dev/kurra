@@ -89,9 +89,8 @@ There is no per-person preference in the API, so both are `localStorage` (`kurra
 - **No profile endpoint**: nothing to edit; a `PATCH /me` (display name, avatar) would add a real Profile form (per-section save,
   `inline-edit` for the name).
 - **No per-person preferences** (theme, time zone, density, language): storing them server side would make them follow the person.
-- **`POST /me/tokens`** takes only a name: no expiry, no narrower role. A token always carries the person's whole role. The
-  create dialog is one field for that reason; an expiry and a scope would make it a three field form like the spec's example.
-- **`GET /me/tokens`** has no `last_used_ip`; `expires_at` is only present when a lifetime policy applied.
+- **`POST /me/tokens`** takes a name and an optional `expires_in_days`; no narrower role. A token always carries the person's whole role.
+- **`GET /me/tokens`** has no `last_used_ip`; `expires_at` is only present when the token has an expiry.
 - **Sessions** have no location and no device name beyond the raw User-Agent; the routes 404 without a session store.
 - **`/me/activity`** has no total, so no count and no page range; the actor is always the person, so no Actor column.
 - **The current tenant in the token dialog** is `me.tenant`; the create response names no tenant.
@@ -134,22 +133,21 @@ because `/me/activity` has none.
 
 ## Create token dialog
 
-One dialog, two steps. Step 1: title "Create personal token", one required Name field, tenant tag. Step 2 replaces the whole content
+One dialog, two steps. Step 1: title "Create personal token", a required Name field and an Expires in (days) field, tenant tag. Step 2 replaces the whole content
 (`ownHeader`): title "Token created", one warning ("This token is shown only once. Copy it now and store it securely."), the masked
 token with Copy and Reveal on the field row, a labelled summary (Name, Permissions "Same as your account", Expires), the
 acknowledgement checkbox, and Done as the only primary action, unavailable with a reason until the box is ticked. Escape, the close
 button and the scrim are refused until then (secret-reveal OSR-06), with the checkbox focused and a warning. One toast, from the dialog.
 
-## Token lifetime (what the API supports)
+## Token lifetime
 
-Checked in Go, read only. `POST /me/tokens` accepts only `name` (`createMyTokenRequest`, `internal/api/me_self_service.go`). The server
-sets the expiry itself: `issueUserToken` (`internal/api/token_lifetime.go`) uses now plus the effective `token_max_lifetime_days`
-(the tenant's value, capped by the organization's, `tenancy.EffectiveSettings` and `ceilingMergeDays` in `internal/tenancy/tenancy.go`);
-unset means no expiry. That setting is readable only with `settings:read` (tenant) or `org_settings:read` (organization), which
-members do not have, and `/me` returns no lifetime. The create response and `GET /me/tokens` do return `expires_at`.
+`POST /me/tokens` takes an optional whole number `expires_in_days` (at least 1, at most the effective `token_max_lifetime_days`, the
+tenant's value capped by the organization's); omitted, the server applies that effective value, or no expiry when none is set. Above
+the ceiling, or not a whole number of at least 1, is a 422 with `details` naming `expires_in_days`. `GET /me` carries
+`token_lifetime: { default_days, max_days }` for the current tenant, absent when no expiry is configured.
 
-Built: the real expiry in the reveal summary (a time in the chosen zone, exact UTC on hover) and in the table's Expires column
-("Never", or the time with an Expired or Expires soon word, within 7 days). Ready, not mounted: `token-lifetime.ts` and `token-lifetime-field.tsx`
-(`TokenLifetimeField` number field, `validateLifetime`, `lifetimeServerError`, tested). To mount it the API needs (a) a `days`
-(or `expires_in_days`) field on `POST /me/tokens`, rejected with 422 field `days` above the ceiling, and (b) the default and the
-ceiling readable by a member, for example `token_max_lifetime_days` (effective) and `token_lifetime_ceiling_days` in `GET /me`.
+The create dialog's second field (`token-lifetime-field.tsx`, `token-lifetime.ts`) is "Expires in (days)": default and maximum from
+`me.token_lifetime`, checked in the client, the shown value always sent, a server 422 mapped onto the field. Without `token_lifetime`
+(no expiry configured, or a server that predates it) the field is optional and unbounded: blank sends the name only, a value is sent
+as is. On an older server that value is ignored, and the reveal summary (the real `expires_at`) tells the truth. The table's Expires
+column and the reveal summary show the real expiry ("Never", or the time with an Expired or Expires soon word, within 7 days).

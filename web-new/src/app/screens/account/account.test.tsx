@@ -14,6 +14,7 @@ import type {
 } from "../../lib/types-account";
 import { Account } from "./account";
 import { accountMessages as t } from "./account.messages";
+import { lifetimeMessages } from "./token-lifetime";
 
 const me: Me = {
   user_id: "u1",
@@ -75,6 +76,8 @@ interface World {
   tokensFailures?: number;
   sessionsStatus?: number;
   createStatus?: number;
+  /** Answer the create with a 422 on this field. */
+  createRejects?: { field: string; message: string };
   revokeStatus?: number;
   revokeOthersStatus?: number;
 }
@@ -98,6 +101,17 @@ function stubApi(world: World = {}) {
     }
     if (p === "/api/v1/me/tokens" && method === "POST") {
       if (world.createStatus) return errorBody(world.createStatus, "no room");
+      if (world.createRejects)
+        return json(
+          {
+            error: {
+              code: "validation_error",
+              message: "invalid",
+              details: [world.createRejects],
+            },
+          },
+          422,
+        );
       const body = JSON.parse(String(init?.body));
       const created = token("new", {
         name: body.name,
@@ -164,13 +178,13 @@ const calls = (fn: ReturnType<typeof stubApi>, method: string, path: string) =>
       ((init as RequestInit | undefined)?.method ?? "GET") === method,
   );
 
-function renderAccount() {
+function renderAccount(current: Me = me) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return renderWithProviders(
     <QueryClientProvider client={client}>
-      <AuthProvider me={me}>
+      <AuthProvider me={current}>
         <Account />
       </AuthProvider>
     </QueryClientProvider>,
@@ -367,6 +381,102 @@ describe("Account: personal tokens", () => {
     expect(
       screen.getByRole("dialog", { name: t.createTitle }),
     ).toBeInTheDocument();
+  });
+
+  describe("token lifetime", () => {
+    const capped: Me = {
+      ...me,
+      token_lifetime: { default_days: 30, max_days: 90 },
+    };
+    async function openDialog(current: Me, world: World = {}) {
+      const fetchMock = stubApi(world);
+      const utils = renderAccount(current);
+      await screen.findByText(t.tokensEmptyTitle);
+      await utils.user.click(
+        screen.getAllByRole("button", { name: t.createToken })[0]!,
+      );
+      const dialog = await screen.findByRole("dialog", { name: t.createTitle });
+      await utils.user.type(
+        within(dialog).getByRole("textbox", { name: /name/i }),
+        "ci",
+      );
+      return { ...utils, dialog, fetchMock };
+    }
+    const submit = (dialog: HTMLElement) =>
+      within(dialog).getByRole("button", { name: t.createSubmit });
+    const body = (fn: ReturnType<typeof stubApi>) =>
+      JSON.parse(
+        String(
+          (calls(fn, "POST", "/api/v1/me/tokens")[0]?.[1] as RequestInit).body,
+        ),
+      );
+    const daysBox = (dialog: HTMLElement) =>
+      within(dialog).getByRole("textbox", { name: /Expires in/ });
+
+    it("shows the default and sends it as expires_in_days", async () => {
+      const { dialog, user, fetchMock } = await openDialog(capped);
+      expect(daysBox(dialog)).toHaveValue("30");
+      await user.click(submit(dialog));
+      await screen.findByRole("group", { name: t.revealTitle });
+      expect(body(fetchMock)).toEqual({ name: "ci", expires_in_days: 30 });
+      // The reveal shows what the server returned.
+      expect(document.querySelector("dl time")?.getAttribute("datetime")).toBe(
+        "2026-12-01T00:00:00Z",
+      );
+    });
+
+    it("sends a shorter chosen value", async () => {
+      const { dialog, user, fetchMock } = await openDialog(capped);
+      await user.clear(daysBox(dialog));
+      await user.type(daysBox(dialog), "7");
+      await user.click(submit(dialog));
+      await screen.findByRole("group", { name: t.revealTitle });
+      expect(body(fetchMock)).toEqual({ name: "ci", expires_in_days: 7 });
+    });
+
+    it("refuses a value above the ceiling without calling the server", async () => {
+      const { dialog, user, fetchMock } = await openDialog(capped);
+      await user.clear(daysBox(dialog));
+      await user.type(daysBox(dialog), "91");
+      await user.click(submit(dialog));
+      expect(
+        (await within(dialog).findAllByText(lifetimeMessages.aboveCeiling(90)))
+          .length,
+      ).toBeGreaterThan(0);
+      expect(calls(fetchMock, "POST", "/api/v1/me/tokens")).toHaveLength(0);
+    });
+
+    it("puts a server 422 on the field", async () => {
+      const { dialog, user } = await openDialog(capped, {
+        createRejects: {
+          field: "expires_in_days",
+          message: "must be at most 20 days",
+        },
+      });
+      await user.click(submit(dialog));
+      expect(
+        (await within(dialog).findAllByText("must be at most 20 days")).length,
+      ).toBeGreaterThan(0);
+      expect(
+        screen.getByRole("dialog", { name: t.createTitle }),
+      ).toBeInTheDocument();
+    });
+
+    it("with no lifetime configured (or an older server) the field is optional and blank sends the name only", async () => {
+      const { dialog, user, fetchMock } = await openDialog(me);
+      expect(daysBox(dialog)).toHaveValue("");
+      await user.click(submit(dialog));
+      await screen.findByRole("group", { name: t.revealTitle });
+      expect(body(fetchMock)).toEqual({ name: "ci" });
+    });
+
+    it("with no lifetime configured a chosen value is sent unbounded", async () => {
+      const { dialog, user, fetchMock } = await openDialog(me);
+      await user.type(daysBox(dialog), "365");
+      await user.click(submit(dialog));
+      await screen.findByRole("group", { name: t.revealTitle });
+      expect(body(fetchMock)).toEqual({ name: "ci", expires_in_days: 365 });
+    });
   });
 
   it("revokes after a confirmation, and reports it", async () => {

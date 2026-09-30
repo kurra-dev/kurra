@@ -29,6 +29,13 @@ import { accountMessages as t } from "./account.messages";
 import { BOUNDED } from "./bounded";
 import { expiryState } from "./expiry";
 import { Section } from "./section";
+import {
+  daysToSend,
+  lifetimeServerError,
+  policyFromMe,
+  validateLifetime,
+} from "./token-lifetime";
+import { TokenLifetimeField } from "./token-lifetime-field";
 
 const TOKEN_PREFIX = "cg_";
 
@@ -47,6 +54,7 @@ export function TokensSection({ zone }: { zone: string }) {
   const [revokeError, setRevokeError] = useState<ReactNode>(null);
 
   const openCreate = () => setCreating(true);
+  const policy = policyFromMe(me);
 
   const columns: readonly TableColumn<MyToken>[] = [
     {
@@ -138,7 +146,10 @@ export function TokensSection({ zone }: { zone: string }) {
   const onCreate = async (values: FormData): Promise<CreateEditResult> => {
     const name = String(values.get("name") ?? "").trim();
     try {
-      const token = await create.mutateAsync(name);
+      const token = await create.mutateAsync({
+        name,
+        days: daysToSend(values),
+      });
       return {
         ok: true,
         // The dialog itself toasts this message once; the page adds no second one.
@@ -155,7 +166,7 @@ export function TokensSection({ zone }: { zone: string }) {
             meta={{
               name: token.name,
               scope: t.revealScope,
-              // The server sets the expiry (now plus the effective token lifetime) and returns it.
+              // The server sets the expiry (the requested days, or its default) and returns it.
               expiry: token.expires_at ? (
                 <Timestamp iso={token.expires_at} timeZone={zone} />
               ) : (
@@ -180,7 +191,11 @@ export function TokensSection({ zone }: { zone: string }) {
         ),
       };
     } catch (error) {
-      return { ok: false, error: { message: reasonOf(error) } };
+      const fields = lifetimeServerError(error);
+      return {
+        ok: false,
+        error: { message: reasonOf(error), ...(fields ? { fields } : {}) },
+      };
     }
   };
 
@@ -225,14 +240,15 @@ export function TokensSection({ zone }: { zone: string }) {
         open={creating}
         onOpenChange={setCreating}
         title={t.createTitle}
-        fieldCount={1}
+        fieldCount={2}
         scope={t.createScope(me.tenant.name)}
         submitLabel={t.createSubmit}
-        validate={(values) =>
-          String(values.get("name") ?? "").trim() === ""
+        validate={(values) => ({
+          ...(String(values.get("name") ?? "").trim() === ""
             ? { name: t.createNameRequired }
-            : {}
-        }
+            : {}),
+          ...validateLifetime(values, policy),
+        })}
         onSubmit={onCreate}
         size="lg"
       >
@@ -241,6 +257,7 @@ export function TokensSection({ zone }: { zone: string }) {
           <TextInput name="name" autoComplete="off" inputMode="text" />
           <FieldDescription>{t.createNameDescription}</FieldDescription>
         </CreateEditField>
+        <TokenLifetimeField policy={policy} />
       </CreateEditDialog>
 
       {revoking ? (
