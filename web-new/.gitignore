@@ -9,3 +9,8 @@ dist-ssr
 # Visual-diff artifacts (see CONTRIBUTING.md): reference PNGs captured from the
 # spec by `npm run spec:reference`, and per-run actual/diff output.
 /.visual/
+# dist-app/index.html is checked in on purpose: a placeholder that keeps
+# embed.go's //go:embed compiling on a fresh clone. The real app build
+# overwrites it locally; only the placeholder is tracked. See embed.go.
+dist-app/*
+!dist-app/index.html
