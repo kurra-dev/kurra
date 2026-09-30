@@ -229,54 +229,87 @@ describe("QueryInput", () => {
     );
   });
 
-  it("V7 QIN-07 [keyboard] ArrowLeft at the start of a run moves to the chip; arrows walk the chips; Right leaves toward the text", async () => {
-    const { user } = render({ start: "ecosystem:npm ecosystem:pypi tail" });
+  const caretAt = () => (box() as HTMLInputElement).selectionStart;
+
+  it("V7 QIN-07 [keyboard] ArrowLeft from the text after a chip opens the chip's word for editing, caret at its end", async () => {
+    const { user } = render({ start: "ecosystem:npm tail" });
     await user.click(box());
     await user.keyboard("{Home}{ArrowLeft}");
-    expect(
-      screen.getByRole("button", { name: "Remove ecosystem:pypi" }),
-    ).toHaveFocus();
-    await user.keyboard("{ArrowLeft}");
-    expect(
-      screen.getByRole("button", { name: "Remove ecosystem:npm" }),
-    ).toHaveFocus();
-    await user.keyboard("{ArrowRight}{ArrowRight}");
-    expect(box()).toHaveFocus();
-    expect(box()).toHaveValue("tail");
+    expect(chipLabels()).toEqual([]);
+    expect(box()).toHaveValue("ecosystem:npm tail");
+    expect(caretAt()).toBe("ecosystem:npm".length);
+    await waitFor(() =>
+      expect(live()).toHaveTextContent("Editing ecosystem:npm."),
+    );
   });
 
-  it("V7 QIN-07 [keyboard] ArrowLeft from a chip reaches the text before it, at its end; Right returns to the chip's next run", async () => {
-    const { user } = render({ start: "react ecosystem:npm size:>1mb" });
-    screen.getByRole("button", { name: "Remove ecosystem:npm" }).focus();
-    await user.keyboard("{ArrowLeft}");
-    expect(box()).toHaveFocus();
-    expect(box()).toHaveValue("react ");
-    expect((box() as HTMLInputElement).selectionStart).toBe(6);
-    await user.keyboard("{ArrowRight}");
-    expect(
-      screen.getByRole("button", { name: "Remove ecosystem:npm" }),
-    ).toHaveFocus();
-    await user.keyboard("{ArrowRight}");
-    expect(
-      screen.getByRole("button", { name: "Remove size:>1mb" }),
-    ).toHaveFocus();
+  it("V7 QIN-07 [keyboard] ArrowRight from the text before a chip opens it with the caret at its start", async () => {
+    const { user } = render({ start: "react ecosystem:npm tail" });
+    screen.getByText("react").click();
+    await user.click(screen.getByText("react"));
+    await user.keyboard("{End}{ArrowRight}");
+    expect(box()).toHaveValue("react ecosystem:npm tail");
+    expect(caretAt()).toBe("react ".length);
   });
 
-  it("V7 QIN-07 [keyboard] a chip takes Backspace and Delete; the chips are not tab stops", async () => {
+  it("V7 QIN-07 [keyboard] a typo in a chip's word is fixed in place, then leaving the word chips it again and re-validates", async () => {
+    const { user } = render({ start: "ecosystem:npm tail" });
+    await user.click(box());
+    await user.keyboard("{Home}{ArrowLeft}{Backspace}x");
+    expect(whole()).toBe("ecosystem:npx tail");
+    expect(chipLabels()).toEqual([]);
+    // Move through the word char by char, then out of it to the right: it becomes a chip again.
+    await user.keyboard("{ArrowRight}");
+    expect(chipLabels()).toEqual(["ecosystem:npx"]);
+    expect(whole()).toBe("ecosystem:npx tail");
+  });
+
+  it("V7 QIN-07 [keyboard] a typo that breaks the key shows the invalid treatment when the word closes", async () => {
+    const { user } = render({ start: "ecosystem:npm " });
+    await user.click(box());
+    await user.keyboard("{Home}{ArrowLeft}");
+    await user.keyboard("{Home}{Delete}");
+    await user.keyboard("{Enter}");
+    expect(chipLabels()).toEqual(["cosystem:npm"]);
+    expect(screen.getByRole("listitem")).toHaveAttribute("data-invalid");
+  });
+
+  it("V7 QIN-07 [keyboard] Escape while a chip's word is open keeps what was typed and closes it; it does not clear", async () => {
+    const { user } = render({ start: "ecosystem:npm tail" });
+    await user.click(box());
+    await user.keyboard("{Home}{ArrowLeft}i{Escape}");
+    expect(whole()).toBe("ecosystem:npmi tail");
+    expect(chipLabels()).toEqual(["ecosystem:npmi"]);
+  });
+
+  it("V7 QIN-07 [unit] clicking a chip's body opens it for editing; F2 on a focused chip does too; the x still removes", async () => {
+    const { user } = render({ start: "ecosystem:npm size:>1mb" });
+    await user.click(
+      screen
+        .getAllByRole("listitem")[0]!
+        .querySelector('[data-slot="tag-label"]')!,
+    );
+    expect(box()).toHaveFocus();
+    expect(box()).toHaveValue("ecosystem:npm ");
+    await user.keyboard("{Escape}");
+    screen.getByRole("button", { name: "Remove size:>1mb" }).focus();
+    await user.keyboard("{F2}");
+    expect(box()).toHaveValue("size:>1mb");
+    expect(caretAt()).toBe("size:>1mb".length);
+  });
+
+  it("V7 QIN-07 [keyboard] Backspace directly after a chip still removes the whole chip; chips are not tab stops; Delete on a focused chip removes it", async () => {
     const { user } = render({ start: "ecosystem:npm size:>1mb x" });
     for (const b of screen.getAllByRole("button", { name: /^Remove/ })) {
       expect(b).toHaveAttribute("tabindex", "-1");
     }
     await user.click(box());
-    await user.keyboard("{Home}{ArrowLeft}");
-    expect(
-      screen.getByRole("button", { name: "Remove size:>1mb" }),
-    ).toHaveFocus();
-    await user.keyboard("{Backspace}");
+    await user.keyboard("{Home}{Backspace}");
     expect(whole()).toBe("ecosystem:npm x");
-    expect(box()).toHaveFocus();
-    await user.keyboard("{Home}{ArrowLeft}{Delete}");
+    screen.getByRole("button", { name: "Remove ecosystem:npm" }).focus();
+    await user.keyboard("{Delete}");
     expect(whole()).toBe("x");
+    expect(box()).toHaveFocus();
   });
 
   it("V8 QIN-08 [unit][axe] an unknown filter gets a warning chip, a message and a description on the field", async () => {

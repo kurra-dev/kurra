@@ -5,6 +5,7 @@ export type QueryInputMessages = {
   removeLabel: (chip: string) => string;
   addedAnnouncement: (chip: string, count: number) => string;
   removedAnnouncement: (chip: string, count: number) => string;
+  editingAnnouncement: (chip: string) => string;
   unknownFilter: (chip: string) => string;
   negationUnsupported: (chip: string, label: string) => string;
   invalidValue: (chip: string, label: string) => string;
@@ -21,6 +22,7 @@ export const queryInputMessages: QueryInputMessages = {
   addedAnnouncement: (chip, count) => `Added ${chip}. ${filterCount(count)}.`,
   removedAnnouncement: (chip, count) =>
     `Removed ${chip}. ${filterCount(count)}.`,
+  editingAnnouncement: (chip) => `Editing ${chip}.`,
   unknownFilter: (chip) =>
     `${chip} is not a filter, so it is searched as text.`,
   negationUnsupported: (chip, label) =>

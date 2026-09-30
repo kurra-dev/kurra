@@ -242,12 +242,17 @@ export function QueryInput({
     commit(next.value);
   };
 
-  const focusChip = (ordinal: number) => {
-    contentRef.current
-      ?.querySelector<HTMLElement>(
-        `[data-slot="query-input-chip"][data-ordinal="${ordinal}"] button`,
-      )
-      ?.focus();
+  // Turns a chip back into its text with the caret at one end of the word.
+  const editChip = (chip: Chip, where: "start" | "end") => {
+    const word = chip.token.raw;
+    const pos = where === "end" ? chip.token.end : chip.token.start;
+    keep.current = { caret: pos };
+    setCaret(pos);
+    setEditing(true);
+    setTick((t) => t + 1);
+    announce(m.editingAnnouncement(word), {
+      key: "query-input:announce",
+    });
   };
 
   const clear = () => {
@@ -345,10 +350,15 @@ export function QueryInput({
   });
 
   // One Escape clears; the overlay stack routes it here while focus is inside (OVS-08).
+  // While a chip's word is open for editing, Escape closes it (keeps what was typed) instead of clearing.
+  const escape = () => {
+    if (editingToken && editingToken.kind !== "text") setEditing(false);
+    else clear();
+  };
   useOverlayEscapeClaim({
     active: value !== "",
     containerRef: rootRef,
-    onEscape: clear,
+    onEscape: escape,
   });
 
   const spinner = useDelayedFlag(loading);
@@ -391,7 +401,7 @@ export function QueryInput({
     } else if (event.key === "Escape") {
       if (value !== "") {
         event.preventDefault();
-        clear();
+        escape();
       } else event.currentTarget.blur();
     } else if (
       event.shiftKey ||
@@ -418,7 +428,8 @@ export function QueryInput({
       blankBefore()
     ) {
       event.preventDefault();
-      focusChip(active.ordinal - 1);
+      const chip = allChips[active.ordinal - 1];
+      if (chip) editChip(chip, "end");
     } else if (
       event.key === "ArrowRight" &&
       collapsed() &&
@@ -426,7 +437,8 @@ export function QueryInput({
       blankAfter()
     ) {
       event.preventDefault();
-      focusChip(active.ordinal);
+      const chip = allChips[active.ordinal];
+      if (chip) editChip(chip, "start");
     }
   };
 
@@ -438,18 +450,16 @@ export function QueryInput({
     const i = Number(host.dataset.ordinal);
     const chip = allChips[i];
     if (!chip) return;
-    if (event.key === "ArrowLeft") {
+    if (event.key === "ArrowLeft" || event.key === "F2") {
       event.preventDefault();
-      const before = allRuns[i];
-      const text = before ? value.slice(before.start, before.end) : "";
-      if (i > 0 && text.trim() === "") focusChip(i - 1);
-      else focusAt(before?.end ?? 0);
+      editChip(chip, "end");
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
-      const next = allRuns[i + 1];
-      const text = next ? value.slice(next.start, next.end) : "";
-      if (i + 1 < allChips.length && text.trim() === "") focusChip(i + 1);
-      else focusAt(next?.start ?? value.length);
+      const next = allChips[i + 1];
+      const run = allRuns[i + 1];
+      const text = run ? value.slice(run.start, run.end) : "";
+      if (next && text.trim() === "") editChip(next, "start");
+      else focusAt(run?.start ?? value.length);
     } else if (event.key === "Backspace" || event.key === "Delete") {
       event.preventDefault();
       removeChip(chip);
@@ -462,7 +472,8 @@ export function QueryInput({
     event.preventDefault();
     const chip = target.closest<HTMLElement>('[data-slot="query-input-chip"]');
     if (chip) {
-      focusChip(Number(chip.dataset.ordinal));
+      const c = allChips[Number(chip.dataset.ordinal)];
+      if (c) editChip(c, "end");
       return;
     }
     const text = target.closest<HTMLElement>("[data-run]");
