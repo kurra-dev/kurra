@@ -17,6 +17,7 @@ import {
 import { UnselectedPane } from "./cold-start";
 import { EcosystemFilters } from "./ecosystem-filters";
 import { packageBrowserMessages as t } from "./package-browser.messages";
+import { useFittingPlaceholder } from "./fit-placeholder";
 import { ResultsList } from "./results-list";
 
 export type { PackageBrowserSelection } from "./browser-state";
@@ -101,12 +102,17 @@ export function PackageBrowser({
     committed.current = query;
     setFieldKey((k) => k + 1);
   }
+  const fieldHost = useRef<HTMLDivElement>(null);
+  const placeholder = useFittingPlaceholder(fieldHost, [
+    t.searchPlaceholder,
+    t.searchPlaceholderShort,
+  ]);
   const searchField = (
     <SearchField
       key={fieldKey}
       variant="section"
       aria-label={t.searchLabel}
-      placeholder={t.searchPlaceholder}
+      placeholder={placeholder}
       defaultQuery={query}
       onCommit={(q) => {
         committed.current = q;
@@ -167,7 +173,9 @@ export function PackageBrowser({
     >
       <header className="shrink-0 border-b border-border-default p-4">
         <h1 className="sr-only">{t.pageTitle}</h1>
-        <div className="mx-auto w-full max-w-form">{searchField}</div>
+        <div ref={fieldHost} className="mx-auto w-full max-w-form">
+          {searchField}
+        </div>
       </header>
 
       {mode === "unselected" ? (
