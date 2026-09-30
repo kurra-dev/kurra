@@ -6,11 +6,15 @@ import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
-import { usePackages } from "../../lib/queries/packages";
+import { useHasCachedArtifacts, usePackages } from "../../lib/queries/packages";
+import {
+  parsePackageQuery,
+  selectedEcosystems,
+  toggleEcosystemQualifier,
+} from "../../lib/search-query";
 import { PackageDetailPane } from "../package-detail";
 import {
   browserMode,
-  buildFilter,
   rowId,
   type PackageBrowserSelection,
 } from "./browser-state";
@@ -53,23 +57,23 @@ export function PackageBrowser({
   const { me } = useAuth();
   const announce = useAnnounce();
 
-  // Facet pills are local UI state seeded from a deep link's ecosystem (as in web/), so Back keeps them
-  // while the route stays mounted.
-  const [pills, setPills] = useState<ReadonlySet<string>>(
-    () => new Set(selected?.ecosystem ? [selected.ecosystem] : []),
-  );
-  const togglePill = (ecosystem: string) =>
-    setPills((prev) => {
-      const next = new Set(prev);
-      if (next.has(ecosystem)) next.delete(ecosystem);
-      else next.add(ecosystem);
-      return next;
-    });
+  // The text is the single source of truth: the pills are derived from it and a click rewrites it. A deep
+  // link to a package with no `q` seeds the text with that package's ecosystem until the first edit.
+  const seed =
+    !query && selected?.ecosystem ? `ecosystem:${selected.ecosystem}` : "";
+  const [seeded, setSeeded] = useState(seed !== "");
+  const text = seeded ? seed : query;
+  const pills = new Set(selectedEcosystems(text));
 
-  const mode = browserMode(query, pills, selected);
+  const mode = browserMode(text, selected);
+  const cached = useHasCachedArtifacts(me.tenant.id, mode === "unselected");
+  // Landing (nothing searched or picked, tenant has cached packages, or still finding out): the search and
+  // pills sit together, centered. With nothing cached the cold-start checklist replaces the pills.
+  const landing =
+    mode === "unselected" && (cached.isLoading || cached.data === true);
   const packages = usePackages(
     me.tenant.id,
-    buildFilter(query, pills),
+    parsePackageQuery(text),
     mode !== "unselected",
   );
   const results = packages.data?.pages.flatMap((page) => page.data) ?? [];
@@ -96,12 +100,20 @@ export function PackageBrowser({
 
   // The field owns what is being typed. It is remounted only when the URL's query changes from outside
   // (Back, a link), so a commit made here never resets it.
-  const committed = useRef(query);
+  const committed = useRef(text);
+  const live = useRef(text); // what is in the field right now, committed or not
   const [fieldKey, setFieldKey] = useState(0);
-  if (committed.current !== query) {
-    committed.current = query;
+  if (committed.current !== text) {
+    committed.current = text;
+    live.current = text;
     setFieldKey((k) => k + 1);
   }
+  const writeQuery = (q: string) => {
+    setSeeded(false);
+    onQueryChange?.(q.trim() || undefined);
+  };
+  const togglePill = (ecosystem: string) =>
+    writeQuery(toggleEcosystemQualifier(live.current, ecosystem));
   const fieldHost = useRef<HTMLDivElement>(null);
   const placeholder = useFittingPlaceholder(fieldHost, [
     t.searchPlaceholder,
@@ -113,10 +125,14 @@ export function PackageBrowser({
       variant="section"
       aria-label={t.searchLabel}
       placeholder={placeholder}
-      defaultQuery={query}
+      defaultQuery={text}
+      onQueryChange={(q) => {
+        live.current = q;
+      }}
       onCommit={(q) => {
         committed.current = q;
-        onQueryChange?.(q || undefined);
+        live.current = q;
+        writeQuery(q);
       }}
     />
   );
@@ -127,10 +143,9 @@ export function PackageBrowser({
     selected?.ecosystem && selected.name
       ? rowId({ ecosystem: selected.ecosystem, name: selected.name })
       : undefined;
-  const trimmed = query.trim();
+  const trimmed = text.trim();
   const clearAll = () => {
-    setPills(new Set());
-    onQueryChange?.(undefined);
+    writeQuery("");
   };
 
   const list = (
@@ -159,7 +174,7 @@ export function PackageBrowser({
           hasNextPage={packages.hasNextPage}
           isFetchingNextPage={packages.isFetchingNextPage}
           onLoadMore={() => void packages.fetchNextPage()}
-          onClear={trimmed || pills.size > 0 ? clearAll : undefined}
+          onClear={trimmed ? clearAll : undefined}
         />
       </div>
     </>
@@ -171,22 +186,49 @@ export function PackageBrowser({
       data-mode={mode}
       className={"@container/x-package-browser flex h-full min-h-0 flex-col"}
     >
-      <header className="shrink-0 border-b border-border-default p-4">
+      <header
+        data-slot="package-browser-search"
+        className={
+          landing
+            ? "flex min-h-0 flex-1 flex-col overflow-y-auto p-6"
+            : "shrink-0 border-b border-border-default p-4"
+        }
+      >
         <h1 className="sr-only">{t.pageTitle}</h1>
-        <div ref={fieldHost} className="mx-auto w-full max-w-form">
-          {searchField}
+        <div
+          className={
+            landing
+              ? "m-auto flex w-full max-w-form flex-col items-center gap-6"
+              : "mx-auto w-full max-w-form"
+          }
+        >
+          <div ref={fieldHost} className="w-full">
+            {searchField}
+          </div>
+          {landing && (
+            <div
+              data-slot="package-browser-prompt"
+              className="flex flex-col items-center gap-4"
+            >
+              {cached.data === true && pillRow}
+              <p className="text-center text-body text-fg-muted">
+                {t.prompt} {t.tenantHint}
+              </p>
+            </div>
+          )}
         </div>
       </header>
 
       {mode === "unselected" ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-6">
-          <UnselectedPane
-            tenantID={me.tenant.id}
-            tenantName={me.tenant.name}
-            permissions={me.permissions}
-            pills={pillRow}
-          />
-        </div>
+        landing ? null : (
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-6">
+            <UnselectedPane
+              tenantID={me.tenant.id}
+              tenantName={me.tenant.name}
+              permissions={me.permissions}
+            />
+          </div>
+        )
       ) : (
         <div
           data-slot="package-browser-body"

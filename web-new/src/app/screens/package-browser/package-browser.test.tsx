@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { axe, renderWithProviders } from "@/test/render";
@@ -93,6 +94,21 @@ function stubApi(world: World = {}) {
   return fn;
 }
 
+// Holds the committed query like the route's `q` does, so a pill click's rewrite comes back as the prop.
+function Stateful(props: PackageBrowserProps) {
+  const [query, setQuery] = useState(props.query);
+  return (
+    <PackageBrowser
+      {...props}
+      query={query}
+      onQueryChange={(q) => {
+        setQuery(q);
+        props.onQueryChange?.(q);
+      }}
+    />
+  );
+}
+
 function renderBrowser(props: PackageBrowserProps = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -100,7 +116,7 @@ function renderBrowser(props: PackageBrowserProps = {}) {
   return renderWithProviders(
     <QueryClientProvider client={client}>
       <AuthProvider me={me}>
-        <PackageBrowser {...props} />
+        <Stateful {...props} />
       </AuthProvider>
     </QueryClientProvider>,
   );
@@ -115,7 +131,7 @@ describe("unselected", () => {
     expect(
       await screen.findByText(/Search for a package above/),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "npm" })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: "npm" })).toHaveAttribute(
       "aria-pressed",
       "false",
     );
@@ -202,11 +218,14 @@ describe("results", () => {
     expect(url.searchParams.get("name")).toBe("requests");
   });
 
-  it("starts a search from a toggle alone", async () => {
+  it("a pill click writes the qualifier into the search text and searches", async () => {
     const fn = stubApi();
-    const { user } = renderBrowser();
+    const onQueryChange = vi.fn();
+    const { user } = renderBrowser({ onQueryChange });
     await user.click(await screen.findByRole("button", { name: "PyPI" }));
     await screen.findByRole("option", { name: /lodash/ });
+    expect(onQueryChange).toHaveBeenLastCalledWith("ecosystem:pypi");
+    expect(screen.getByRole("searchbox")).toHaveValue("ecosystem:pypi");
     expect(screen.getByRole("button", { name: "PyPI" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -217,6 +236,63 @@ describe("results", () => {
           new URL(u, "http://x").searchParams.get("ecosystem") === "pypi",
       ),
     ).toBe(true);
+  });
+
+  it("derives the active pills from a typed qualifier and ORs a second pill in", async () => {
+    const fn = stubApi();
+    const { user } = renderBrowser({ query: "left pad ecosystem:npm" });
+    expect(await screen.findByRole("button", { name: "npm" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(screen.getByRole("button", { name: "PyPI" }));
+    expect(screen.getByRole("searchbox")).toHaveValue(
+      "left pad ecosystem:npm ecosystem:pypi",
+    );
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(
+          ([u]) =>
+            new URL(u, "http://x").searchParams.get("ecosystem") === "npm,pypi",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("clicking an active pill removes only its qualifier", async () => {
+    stubApi();
+    const onQueryChange = vi.fn();
+    const { user } = renderBrowser({
+      query: "left pad ecosystem:npm size:<6mb -ecosystem:docker",
+      onQueryChange,
+    });
+    await user.click(await screen.findByRole("button", { name: "npm" }));
+    expect(onQueryChange).toHaveBeenLastCalledWith(
+      "left pad size:<6mb -ecosystem:docker",
+    );
+    expect(screen.getByRole("button", { name: "npm" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("removing the last pill of an otherwise empty query clears q and returns to the landing state", async () => {
+    stubApi();
+    const onQueryChange = vi.fn();
+    const { user } = renderBrowser({ query: "ecosystem:npm", onQueryChange });
+    await user.click(await screen.findByRole("button", { name: "npm" }));
+    expect(onQueryChange).toHaveBeenLastCalledWith(undefined);
+    expect(
+      await screen.findByText(/Search for a package above/),
+    ).toBeInTheDocument();
+  });
+
+  it("applies a pill to what is typed but not yet committed", async () => {
+    stubApi();
+    const { user } = renderBrowser();
+    await user.type(await screen.findByRole("searchbox"), "left pad");
+    await user.click(screen.getByRole("button", { name: "npm" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("left pad ecosystem:npm");
   });
 
   it("shows the empty state with a way back", async () => {
@@ -301,10 +377,11 @@ describe("selected", () => {
     );
   });
 
-  it("opens the split view from a deep link with no query, seeding the ecosystem toggle", async () => {
+  it("opens the split view from a deep link with no query, seeding the ecosystem qualifier into the text", async () => {
     const fn = stubApi();
     renderBrowser({ selected: { ecosystem: "npm", name: "lodash" } });
     expect(await screen.findByTestId("detail-name")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("ecosystem:npm");
     expect(screen.getByRole("button", { name: "npm" })).toHaveAttribute(
       "aria-pressed",
       "true",

@@ -133,12 +133,15 @@ test.describe("results", () => {
     expect(last.get("name")).toBe("requests");
   });
 
-  test("an ecosystem toggle filters without any query text", async ({
+  test("an ecosystem pill rewrites the search text and q, and the pills follow the text", async ({
     page,
   }) => {
     const rec = await mockApi(page);
     await page.goto(BASE);
+    const box = page.getByRole("searchbox", { name: "Search packages" });
     await page.getByRole("button", { name: "PyPI" }).click();
+    await expect(box).toHaveValue("ecosystem:pypi");
+    await expect(page).toHaveURL(/q=ecosystem%3Apypi/);
     await expect(page.getByRole("button", { name: "PyPI" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -146,10 +149,67 @@ test.describe("results", () => {
     await expect(option(page, /requests/)).toBeVisible();
     await expect(option(page, /lodash/)).toHaveCount(0);
     expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("pypi");
-    // A second toggle ORs.
+    // A second pill ORs by appending a second qualifier.
     await page.getByRole("button", { name: "npm", exact: true }).click();
+    await expect(box).toHaveValue("ecosystem:pypi ecosystem:npm");
     await expect(option(page, /lodash/)).toBeVisible();
-    expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("npm,pypi");
+    expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("pypi,npm");
+    // Clicking an active pill removes just that qualifier.
+    await page.getByRole("button", { name: "PyPI" }).click();
+    await expect(box).toHaveValue("ecosystem:npm");
+    await expect(page.getByRole("button", { name: "PyPI" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("npm");
+    // Back restores the previous text and pills.
+    await page.goBack();
+    await expect(box).toHaveValue("ecosystem:pypi ecosystem:npm");
+    await expect(
+      page.getByRole("button", { name: "npm", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("a typed qualifier lights the pill and free text and other qualifiers survive a pill click", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(
+      `${BASE}?q=${encodeURIComponent("lo size:<6mb ecosystem:npm")}`,
+    );
+    await expect(
+      page.getByRole("button", { name: "npm", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "npm", exact: true }).click();
+    await expect(
+      page.getByRole("searchbox", { name: "Search packages" }),
+    ).toHaveValue("lo size:<6mb");
+  });
+
+  test("landing: search sits directly above the centered pills, the group vertically centered", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(BASE);
+    const box = page.getByRole("searchbox", { name: "Search packages" });
+    const first = page.getByRole("button", { name: "npm", exact: true });
+    await expect(first).toBeVisible();
+    const s = (await box.boundingBox())!;
+    const list = (await page
+      .getByRole("list", { name: /filter|ecosystem/i })
+      .boundingBox())!;
+    const main = page.locator("[data-slot=package-browser]");
+    const m = (await main.boundingBox())!;
+    expect(list.y).toBeGreaterThan(s.y + s.height);
+    // Centered horizontally (pills row and field share the page's center line).
+    expect(
+      Math.abs(list.x + list.width / 2 - (m.x + m.width / 2)),
+    ).toBeLessThan(4);
+    // Group is vertically centered within the page area (prompt line sits under it).
+    const top = s.y - m.y;
+    const bottom = m.y + m.height - (list.y + list.height);
+    expect(Math.abs(top - bottom)).toBeLessThan(120);
+    expect(top).toBeGreaterThan(80);
   });
 
   test("no matches shows the empty state and clearing recovers", async ({
@@ -209,7 +269,9 @@ test.describe("selection", () => {
     await expect(page).toHaveURL(/ecosystem=npm/);
     await expect(page).toHaveURL(/name=lodash/);
     await expect(page).toHaveURL(/q=l/);
-    await expect(page.locator("[data-slot=package-detail] h2").first()).toHaveText("lodash");
+    await expect(
+      page.locator("[data-slot=package-detail] h2").first(),
+    ).toHaveText("lodash");
     await expect(option(page, /lodash/)).toHaveAttribute(
       "aria-selected",
       "true",
@@ -219,7 +281,9 @@ test.describe("selection", () => {
     await expect(page).not.toHaveURL(/name=/);
     await expect(page).toHaveURL(/q=l/);
     await expect(option(page, /lodash/)).toBeVisible();
-    await expect(page.locator("[data-slot=package-detail] h2").first()).toHaveCount(0);
+    await expect(
+      page.locator("[data-slot=package-detail] h2").first(),
+    ).toHaveCount(0);
   });
 
   test("a deep link with a version opens the split view with the coordinates", async ({
@@ -229,9 +293,9 @@ test.describe("selection", () => {
     await page.goto(
       `${BASE}?ecosystem=maven&name=${encodeURIComponent("org.apache.commons:commons-lang3")}&version=3.14.0&path=a.jar`,
     );
-    await expect(page.locator("[data-slot=package-detail] h2").first()).toHaveText(
-      "org.apache.commons:commons-lang3",
-    );
+    await expect(
+      page.locator("[data-slot=package-detail] h2").first(),
+    ).toHaveText("org.apache.commons:commons-lang3");
     // The pane keeps the URL's coordinates as the selection (the real pane's own spec covers its content).
     await expect(page).toHaveURL(/version=3\.14\.0/);
     await expect(page).toHaveURL(/path=a\.jar/);
@@ -266,7 +330,9 @@ test.describe("selection", () => {
     await expect(page).not.toHaveURL(/name=/);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/name=/);
-    await expect(page.locator("[data-slot=package-detail] h2").first()).toBeVisible();
+    await expect(
+      page.locator("[data-slot=package-detail] h2").first(),
+    ).toBeVisible();
   });
 
   test("Tab order: search field, toggles, then the list", async ({ page }) => {
@@ -303,7 +369,9 @@ test.describe("narrow viewport", () => {
     await page.goto(`${BASE}?q=l`);
     await expect(option(page, /lodash/)).toBeVisible();
     await option(page, /lodash/).click();
-    await expect(page.locator("[data-slot=package-detail] h2").first()).toBeVisible();
+    await expect(
+      page.locator("[data-slot=package-detail] h2").first(),
+    ).toBeVisible();
     await expect(page.getByRole("option")).toHaveCount(0);
     await page.getByRole("button", { name: "Back to results" }).click();
     await expect(option(page, /lodash/)).toBeVisible();
@@ -356,7 +424,11 @@ for (const mode of ["light", "dark"] as const) {
       await theme(page, mode);
       await mockApi(page);
       await page.goto(`${BASE}?q=l&ecosystem=npm&name=lodash`);
-      await expect(page.locator("[data-slot=package-detail] h2").first()).toBeVisible();
+      await expect(
+        page.locator("[data-slot=package-detail] h2").first(),
+      ).toBeVisible();
+      // Settle the list too: axe over its loading skeleton is a design-system List finding, not this page's.
+      await expect(option(page, /lodash/)).toBeVisible();
       await expectNoAxeViolations(page);
     });
   });
@@ -386,7 +458,9 @@ test.describe("shots", () => {
         await expect(option(page, /lodash/)).toBeVisible();
         await shoot("results");
         await page.goto(`${BASE}?q=l&ecosystem=npm&name=lodash`);
-        await expect(page.locator("[data-slot=package-detail] h2").first()).toBeVisible();
+        await expect(
+          page.locator("[data-slot=package-detail] h2").first(),
+        ).toBeVisible();
         await shoot("selected");
       });
       test(`${mode} ${label} cold start`, async ({ page }) => {

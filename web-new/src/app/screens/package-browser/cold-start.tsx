@@ -2,7 +2,6 @@ import { useMemo } from "react";
 
 import { FirstRunEmpty } from "@/components/first-run-empty";
 import { InlineAlert } from "@/components/inline-alert";
-import { Skeleton } from "@/components/skeleton";
 
 import { APIError } from "../../lib/api";
 import {
@@ -13,29 +12,23 @@ import {
 } from "../../lib/queries/packages";
 import { buildClients } from "./clients";
 import { coldStartLinks } from "./links";
-import {
-  coldStartMessages,
-  packageBrowserMessages,
-} from "./package-browser.messages";
-import type { ReactNode } from "react";
+import { coldStartMessages } from "./package-browser.messages";
 
 const go = (href: string) => () => window.location.assign(href);
 
 /**
- * The right-hand content while nothing is searched or picked: the quiet prompt when the tenant has cached
- * packages, else the cold-start checklist (first-run-empty) driven by the real credentials, tokens, bucket and
- * cached-artifacts queries. `pills` render under the prompt only (browsing by ecosystem is noise during setup).
+ * The cold-start checklist (first-run-empty) shown while nothing is searched or picked and nothing is cached,
+ * driven by the real credentials, tokens, bucket and cached-artifacts queries. (With cached packages the page
+ * shows the centered search, pills and prompt instead; see package-browser.tsx.)
  */
 export function UnselectedPane({
   tenantID,
   tenantName,
   permissions,
-  pills,
 }: {
   tenantID: string;
   tenantName: string;
   permissions: readonly string[];
-  pills: ReactNode;
 }) {
   const can = (permission: string) => permissions.includes(permission);
   const cached = useHasCachedArtifacts(tenantID);
@@ -45,24 +38,8 @@ export function UnselectedPane({
   const endpoint = window.location.origin;
   const clients = useMemo(() => buildClients(endpoint), [endpoint]);
 
-  if (cached.isLoading) {
-    return <Skeleton variant="block" className="h-64 w-full" />;
-  }
-  if (cached.data) {
-    return (
-      <div
-        data-slot="package-browser-prompt"
-        className="mx-auto flex w-full max-w-form flex-col items-center gap-4"
-      >
-        <p className="text-center text-body text-fg-muted">
-          {packageBrowserMessages.prompt} {packageBrowserMessages.tenantHint}
-        </p>
-        {pills}
-      </div>
-    );
-  }
-
   const loading =
+    cached.isLoading ||
     (can("credentials:read") && credentials.isLoading) ||
     (can("tokens:read") && tokens.isLoading) ||
     (can("bucket:read") && bucket.isLoading);
