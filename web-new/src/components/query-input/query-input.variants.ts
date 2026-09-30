@@ -48,6 +48,6 @@ export const chipClass = [
   "[&_[data-slot=tag-label]]:min-w-0 [&_[data-slot=tag-remove]]:-my-px [&_[data-slot=tag-remove]]:shrink-0",
 ].join(" ");
 
-// 24px visual, 32px hit area (44px coarse) reaching past the visual (SRC-13).
+// 24px visual, 32px hit area (SRC-13); the box itself is 44px under a coarse pointer (G-21, G-85).
 export const clearClass =
-  "mx-1 size-6 min-h-0 min-w-0 border-0 after:absolute after:-inset-1 after:content-[''] pointer-coarse:after:-inset-[calc(var(--space-3)-var(--space-1)/2)]";
+  "mx-1 size-6 min-h-0 min-w-0 border-0 after:absolute after:-inset-1 after:content-[''] pointer-coarse:size-[var(--target-touch)] pointer-coarse:after:inset-0";

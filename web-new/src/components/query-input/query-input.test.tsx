@@ -12,6 +12,8 @@ import { KbdProvider, type KbdRegistrySource } from "@/components/kbd";
 import { resetWarnOnce } from "@/hooks/dev";
 import { axe, renderWithProviders } from "@/test/render";
 
+import { clearClass } from "./query-input.variants";
+
 const modalCount = vi.hoisted(() => ({ value: 0 }));
 vi.mock("@/components/overlay-stack", async (importActual) => {
   const actual =
@@ -104,6 +106,13 @@ export function typeOnly() {
   <QueryInput aria-label="a" qualifiers={[]} disabled />;
   <QueryInput aria-label="a" qualifiers={[]} variant="section" />;
 }
+
+describe("QueryInput clear target", () => {
+  it("G-21 [unit] sizes the Clear box to the 44px touch target under a coarse pointer", () => {
+    expect(clearClass).toContain("pointer-coarse:size-[var(--target-touch)]");
+    expect(clearClass).toContain("pointer-coarse:after:inset-0");
+  });
+});
 
 describe("QueryInput", () => {
   it("V1 QIN-01 [axe][unit] role=search wraps a named searchbox; chips are a named list of list items", async () => {

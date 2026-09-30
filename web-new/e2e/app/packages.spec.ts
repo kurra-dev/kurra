@@ -72,7 +72,9 @@ test.describe("cold start (empty tenant)", () => {
   }) => {
     await mockApi(page);
     await page.goto(BASE);
-    await expect(page.getByText(/Search for a package above/)).toBeVisible();
+    await expect(
+      page.getByText(/Search for a package, or pick an ecosystem/),
+    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "npm", exact: true }),
     ).toBeVisible();
@@ -101,10 +103,20 @@ test.describe("results", () => {
     const rec = await mockApi(page);
     await page.goto(`${BASE}?q=lodash`);
     await expect(option(page, /lodash/)).toBeVisible();
-    await expect(page.getByText('1 result for "lodash"')).toBeVisible();
+    await expect(page.locator("[data-slot=package-browser-count]")).toHaveText(
+      "1 package",
+    );
     await expect(option(page, /lodash/)).toContainText("12 versions");
     await expect(option(page, /lodash/)).toContainText("5 minutes ago");
     expect(rec.artifacts.at(-1)?.get("name")).toBe("lodash");
+  });
+
+  test("rows use the compact two-line density (52px)", async ({ page }) => {
+    await mockApi(page);
+    await page.goto(`${BASE}?q=lodash`);
+    const row = option(page, /lodash/);
+    await expect(row).toBeVisible();
+    expect(Math.round((await row.boundingBox())!.height)).toBe(52);
   });
 
   test("typing in the search field and pressing Enter writes q to the URL", async ({
@@ -133,7 +145,7 @@ test.describe("results", () => {
     expect(last.get("name")).toBe("requests");
   });
 
-  test("an ecosystem pill rewrites the search text and q, and the pills follow the text", async ({
+  test("an ecosystem pill rewrites the search text and q; results then collapse the pills into one Ecosystem filter", async ({
     page,
   }) => {
     const rec = await mockApi(page);
@@ -143,43 +155,49 @@ test.describe("results", () => {
     await page.getByRole("button", { name: "PyPI", exact: true }).click();
     await expect(box).toHaveValue("ecosystem:pypi");
     await expect(page).toHaveURL(/q=ecosystem%3Apypi/);
-    await expect(
-      page.getByRole("button", { name: "PyPI", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
     await expect(option(page, /requests/)).toBeVisible();
     await expect(option(page, /lodash/)).toHaveCount(0);
     expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("pypi");
-    // A second pill ORs by appending a second qualifier.
-    await page.getByRole("button", { name: "npm", exact: true }).click();
+    // Results: the twelve pills are gone, one filter shows the count.
+    await expect(
+      page.getByRole("button", { name: "npm", exact: true }),
+    ).toHaveCount(0);
+    const filter = page.locator("[data-slot=package-browser-ecosystem-filter]");
+    await expect(filter.getByText("1", { exact: true })).toBeVisible();
+    // A second ecosystem ORs by appending a second qualifier; the filter applies when it closes.
+    const combo = filter.getByRole("combobox", { name: "Filter by ecosystem" });
+    await combo.click();
+    await page.getByRole("option").filter({ hasText: /^npm$/ }).click();
+    await page.keyboard.press("Escape");
     await expect(box).toHaveValue("ecosystem:pypi ecosystem:npm");
     await expect(option(page, /lodash/)).toBeVisible();
     expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("pypi,npm");
-    // Clicking an active pill removes just that qualifier.
-    await page.getByRole("button", { name: "PyPI", exact: true }).click();
+    // Unchecking one removes just that qualifier.
+    await combo.click();
+    await page
+      .getByRole("option")
+      .filter({ hasText: /^PyPI$/ })
+      .click();
+    await page.keyboard.press("Escape");
     await expect(box).toHaveValue("ecosystem:npm");
-    await expect(
-      page.getByRole("button", { name: "PyPI", exact: true }),
-    ).toHaveAttribute("aria-pressed", "false");
     expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("npm");
-    // Back restores the previous text and pills.
+    // Back restores the previous text.
     await page.goBack();
     await expect(box).toHaveValue("ecosystem:pypi ecosystem:npm");
-    await expect(
-      page.getByRole("button", { name: "npm", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("a typed qualifier lights the pill and free text and other qualifiers survive a pill click", async ({
+  test("a typed qualifier is reflected in the Ecosystem filter and free text survives a change", async ({
     page,
   }) => {
     await mockApi(page);
     await page.goto(
       `${BASE}?q=${encodeURIComponent("lo size:<6mb ecosystem:npm")}`,
     );
-    await expect(
-      page.getByRole("button", { name: "npm", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: "npm", exact: true }).click();
+    const filter = page.locator("[data-slot=package-browser-ecosystem-filter]");
+    await expect(filter.getByText("1", { exact: true })).toBeVisible();
+    await filter.getByRole("combobox", { name: "Filter by ecosystem" }).click();
+    await page.getByRole("option").filter({ hasText: /^npm$/ }).click();
+    await page.keyboard.press("Escape");
     await expect(page.locator('input[name="q"]')).toHaveValue("lo size:<6mb");
   });
 
@@ -215,21 +233,25 @@ test.describe("results", () => {
     await mockApi(page);
     await page.goto(`${BASE}?q=zzzz-none`);
     await expect(page.getByText("No matching packages")).toBeVisible();
+    await expect(page.getByText(/may not be cached yet/)).toBeVisible();
     await page
       .getByRole("button", { name: "Clear search and filters" })
       .click();
     await expect(page).not.toHaveURL(/q=/);
-    await expect(page.getByText(/Search for a package above/)).toBeVisible();
+    await expect(
+      page.getByText(/Search for a package, or pick an ecosystem/),
+    ).toBeVisible();
   });
 
   test("a failed search shows the error and Retry recovers", async ({
     page,
   }) => {
-    await mockApi(page, { artifactFailures: 4 });
+    await mockApi(page, { artifactFailures: 2 });
     await page.goto(`${BASE}?q=lodash`);
     await expect(
-      page.getByText(/Could not load packages\. database unavailable/),
-    ).toBeVisible({ timeout: 15_000 });
+      page.getByText(/Could not load packages\. Try again/),
+    ).toBeVisible({ timeout: 4_000 });
+    await expect(page.getByText(/database unavailable/)).toHaveCount(0);
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(option(page, /lodash/)).toBeVisible();
   });
@@ -400,7 +422,9 @@ for (const mode of ["light", "dark"] as const) {
       await theme(page, mode);
       await mockApi(page);
       await page.goto(BASE);
-      await expect(page.getByText(/Search for a package above/)).toBeVisible();
+      await expect(
+        page.getByText(/Search for a package, or pick an ecosystem/),
+      ).toBeVisible();
       await expectNoAxeViolations(page);
     });
     test("results", async ({ page }) => {
@@ -448,7 +472,7 @@ test.describe("shots", () => {
           page.screenshot({ path: `${dir}/${name}-${mode}-${label}.png` });
         await page.goto(BASE);
         await expect(
-          page.getByText(/Search for a package above/),
+          page.getByText(/Search for a package, or pick an ecosystem/),
         ).toBeVisible();
         await shoot("unselected");
         await page.goto(`${BASE}?q=l`);
@@ -520,11 +544,11 @@ test.describe("query chips in the search field", () => {
     );
     await expect(box).toBeFocused();
     await expect(
-      page.getByRole("button", { name: "npm", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+      page.locator("[data-slot=package-browser-ecosystem-filter]"),
+    ).toBeVisible();
   });
 
-  test("Backspace after a chip removes it, the x commits a removal, and the pills follow", async ({
+  test("Backspace after a chip removes it, the x commits a removal, and the filter follows", async ({
     page,
   }) => {
     await mockApi(page);
@@ -609,6 +633,7 @@ test.describe("query chips, coarse pointer", () => {
     const clear = (await page
       .getByRole("button", { name: "Clear search", exact: true })
       .boundingBox())!;
-    expect(clear.height).toBeGreaterThanOrEqual(24);
+    expect(clear.width).toBeGreaterThanOrEqual(44);
+    expect(clear.height).toBeGreaterThanOrEqual(44);
   });
 });
