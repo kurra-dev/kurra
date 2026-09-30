@@ -2,26 +2,152 @@
 <html>
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>kurra API</title>
     <style>
-      body { margin: 0; }
+      /* Tokens from the kurra design system (the visual identity guide section 16).
+         The Redoc theme below repeats the same values: Redoc runs colours
+         through polished, which can't read var(). Keep the two in step. */
+      :root {
+        color-scheme: light;
+        --bg-canvas: #f6f7f9;
+        --bg-surface: #ffffff;
+        --bg-subtle: #eef0f4;
+        --border-default: #d9dde5;
+        --fg-default: #14171f;
+        --fg-muted: #4f5a6c;
+        --brand: #0a6f82;
+        --brand-tint: #e7f1f3;
+        --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --bg-canvas: #0b0e14;
+          --bg-surface: #11151d;
+          --bg-subtle: #1b212c;
+          --border-default: #262d3a;
+          --fg-default: #e7eaf0;
+          --fg-muted: #98a2b3;
+          --brand: #4fc3d9;
+          --brand-tint: #1b313b;
+        }
+      }
+      body { margin: 0; background: var(--bg-surface); }
+
+      /* Redoc exposes no theme keys for these. */
+      ::selection { background: var(--brand-tint); }
+      :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+      table { border-color: var(--border-default); }
+      .menu-content { border-right: 1px solid var(--border-default); }
+      @media (prefers-reduced-motion: reduce) {
+        * { transition: none !important; animation: none !important; }
+      }
     </style>
   </head>
   <body>
-    <!-- Render options mirror redocly.yaml's `openapi:` block so this page
-         and `make api-docs-build` read the same way. Sidebar order comes
-         from the spec itself (tags + x-tagGroups, declared in
-         cmd/kurra/main.go's annotations), not from here. The theme override
-         only tightens section spacing (Redoc's default sectionVertical, 40px,
-         reads as a big gap above every heading) — everything else stays default.
-    -->
-    <redoc
-      spec-url="/docs/openapi.json"
-      path-in-middle-panel
-      expand-responses="200,201"
-      json-sample-expand-level="3"
-      theme='{"spacing":{"sectionVertical":20}}'
-    ></redoc>
+    <div id="redoc"></div>
     <script src="/docs/redoc.standalone.js"></script>
+    <script>
+      // Render options mirror redocly.yaml's `openapi:` block so this page
+      // and `make api-docs-build` read the same way. Sidebar order comes
+      // from the spec itself (tags + x-tagGroups, declared in
+      // cmd/kurra/main.go's annotations), not from here.
+      var FONT = {
+        fontFamily: '"Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+        monoFamily: '"Geist Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
+      };
+      function theme(p) {
+        return {
+          spacing: { sectionVertical: 20, unit: 4 },
+          breakpoints: { small: "50rem", medium: "75rem", large: "105rem" },
+          colors: {
+            primary: { main: p.brand },
+            success: { main: p.ok },
+            warning: { main: p.warn, contrastText: "#14171F" },
+            error: { main: p.err },
+            border: { dark: p.border, light: p.border },
+            text: { primary: p.fg, secondary: p.muted },
+            http: {
+              get: p.get, post: p.brand, put: p.put, options: p.muted,
+              patch: p.patch, delete: p.err, basic: p.muted, link: p.brand, head: p.muted,
+            },
+          },
+          typography: {
+            fontSize: "14px",
+            lineHeight: "1.43",
+            fontWeightRegular: "400",
+            fontWeightBold: "600",
+            fontFamily: FONT.fontFamily,
+            headings: { fontFamily: FONT.fontFamily, fontWeight: "600" },
+            code: {
+              fontSize: "13px",
+              fontFamily: FONT.monoFamily,
+              color: p.fg,
+              backgroundColor: p.subtle,
+              wrap: true,
+            },
+            links: { color: p.brand, visited: p.brand, hover: p.brandHover },
+          },
+          sidebar: {
+            width: "260px",
+            backgroundColor: p.surface,
+            textColor: p.fg,
+            activeTextColor: p.brand,
+            groupItems: { textTransform: "uppercase" },
+            level1Items: { textTransform: "none" },
+            arrow: { color: p.muted },
+          },
+          rightPanel: { backgroundColor: p.code, width: "40%", textColor: "#E7EAF0" },
+          codeBlock: { backgroundColor: p.code },
+          schema: {
+            nestedBackground: p.canvas,
+            linesColor: p.border,
+            typeNameColor: p.muted,
+            typeTitleColor: p.fg,
+            requireLabelColor: p.err,
+            labelsTextSize: "0.9em",
+          },
+          fab: { backgroundColor: p.brand, color: p.onBrand },
+        };
+      }
+      var LIGHT = theme({
+        surface: "#FFFFFF", canvas: "#F6F7F9", subtle: "#EEF0F4", code: "#11151D",
+        border: "#D9DDE5", fg: "#14171F", muted: "#4F5A6C",
+        brand: "#0A6F82", brandHover: "#085C6C", onBrand: "#FFFFFF",
+        ok: "#17703D", warn: "#8A5200", err: "#B42323",
+        get: "#245F8F", put: "#7A3AB8", patch: "#6A4FD0",
+      });
+      var DARK = theme({
+        surface: "#11151D", canvas: "#0B0E14", subtle: "#1B212C", code: "#070A0F",
+        border: "#262D3A", fg: "#E7EAF0", muted: "#98A2B3",
+        brand: "#4FC3D9", brandHover: "#7AD6E7", onBrand: "#06141A",
+        ok: "#3DD68C", warn: "#F5B944", err: "#FF7B72",
+        get: "#7FB8E6", put: "#C5A2F5", patch: "#A48CFF",
+      });
+
+      var mq = window.matchMedia("(prefers-color-scheme: dark)");
+      var el = document.getElementById("redoc");
+      function render() {
+        Redoc.init(
+          "/docs/openapi.json",
+          {
+            pathInMiddlePanel: true,
+            expandResponses: "200,201",
+            jsonSampleExpandLevel: 3,
+            theme: mq.matches ? DARK : LIGHT,
+          },
+          el
+        );
+      }
+      // Theme is fixed at init, so a system light/dark flip re-renders.
+      mq.addEventListener("change", function () {
+        Redoc.destroy(el);
+        render();
+      });
+      render();
+    </script>
   </body>
 </html>

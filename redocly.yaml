@@ -28,11 +28,45 @@ openapi:
   pathInMiddlePanel: true
   expandResponses: "200,201"
   jsonSampleExpandLevel: 3
-  # Redoc's default sectionVertical (40px) reads as a big gap above every
-  # heading; tightened, not removed.
+  # Light palette from the kurra design system. docs/openapi/index.html
+  # carries the same values plus a dark variant it swaps in on
+  # prefers-color-scheme; build-docs output is light only.
   theme:
     spacing:
       sectionVertical: 20
+      unit: 4
+    colors:
+      primary: { main: "#0A6F82" }
+      success: { main: "#17703D" }
+      warning: { main: "#8A5200", contrastText: "#14171F" }
+      error: { main: "#B42323" }
+      border: { dark: "#D9DDE5", light: "#D9DDE5" }
+      text: { primary: "#14171F", secondary: "#4F5A6C" }
+      http:
+        get: "#245F8F"
+        post: "#0A6F82"
+        put: "#7A3AB8"
+        patch: "#6A4FD0"
+        delete: "#B42323"
+    typography:
+      fontSize: 14px
+      fontWeightBold: "600"
+      fontFamily: '"Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
+      headings: { fontFamily: '"Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', fontWeight: "600" }
+      code: { fontSize: 13px, fontFamily: '"Geist Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace', color: "#14171F", backgroundColor: "#EEF0F4", wrap: true }
+      links: { color: "#0A6F82", visited: "#0A6F82", hover: "#085C6C" }
+    sidebar:
+      width: 260px
+      backgroundColor: "#FFFFFF"
+      textColor: "#14171F"
+      activeTextColor: "#0A6F82"
+    rightPanel: { backgroundColor: "#11151D", textColor: "#E7EAF0" }
+    codeBlock: { backgroundColor: "#11151D" }
+    schema:
+      nestedBackground: "#F6F7F9"
+      linesColor: "#D9DDE5"
+      typeNameColor: "#4F5A6C"
+      requireLabelColor: "#B42323"
 
 extends:
   - recommended
