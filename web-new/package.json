@@ -18,6 +18,7 @@
     "pree2e": "tsx scripts/build-manifest.ts",
     "e2e": "playwright test",
     "e2e:app": "playwright test --config playwright.app.config.ts",
+    "e2e:live": "playwright test --config playwright.live.config.ts",
     "test:visual": "node scripts/test-visual.mjs",
     "spec:reference": "tsx scripts/spec-reference.ts",
     "visual:debt": "tsx scripts/visual-debt.ts",
