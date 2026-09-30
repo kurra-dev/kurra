@@ -30,11 +30,24 @@ export const permissionColumns: GridColumn<PermissionRow>[] = [
     mono: true,
     width: 160,
     maxWidth: 200,
+    resizable: false,
     getValue: (r) => r.name,
   },
-  { id: "owner", header: "Owner", priority: 1, minWidth: 64 },
-  { id: "auditor", header: "Auditor", priority: 1, minWidth: 64 },
-  { id: "viewer", header: "Viewer", priority: 1, minWidth: 64 },
+  { id: "owner", header: "Owner", priority: 1, minWidth: 64, resizable: false },
+  {
+    id: "auditor",
+    header: "Auditor",
+    priority: 1,
+    minWidth: 64,
+    resizable: false,
+  },
+  {
+    id: "viewer",
+    header: "Viewer",
+    priority: 1,
+    minWidth: 64,
+    resizable: false,
+  },
 ];
 
 /** A stateful matrix: the controls really toggle. */
@@ -91,7 +104,7 @@ export const activityColumns: GridColumn<ActivityRow>[] = [
   {
     id: "time",
     header: "Timestamp (UTC)",
-    priority: 1,
+    priority: 2,
     mono: true,
     width: 176,
     getValue: (r) => r.time,
@@ -115,7 +128,6 @@ export const activityColumns: GridColumn<ActivityRow>[] = [
     id: "ip",
     header: "IP address",
     priority: 3,
-    defaultVisible: false,
     mono: true,
     getValue: (r) => r.ip,
   },

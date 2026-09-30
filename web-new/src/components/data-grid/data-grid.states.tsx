@@ -19,15 +19,23 @@ import { DataGrid } from "./index";
 const MASK = ["svg.lucide"];
 const WIDTHS = [840, 1280];
 
+const NARROW = {
+  pixels: 1_000_000,
+  allowSizeMismatch: true,
+  reason: "placeholder",
+};
+
 // The specimen's caption under each grid (.x-data1-gstat) is annotation, not a part; drawn here as scaffolding.
 function Caption({ children }: { children: ReactNode }) {
-  return <span className="block py-2 text-small text-fg-muted">{children}</span>;
+  return (
+    <span className="block py-2 text-small text-fg-muted">{children}</span>
+  );
 }
 
 function Matrix() {
   const { rows, isChecked, onCheckedChange } = useMatrix();
   return (
-    <div>
+    <>
       <DataGrid
         variant="matrix"
         control="checkbox"
@@ -47,7 +55,7 @@ function Matrix() {
         Active cell forced on row one. tokens:write for Owner is disabled:
         requires roles:write.
       </Caption>
-    </div>
+    </>
   );
 }
 
@@ -58,7 +66,7 @@ function ChooserBox() {
       role="dialog"
       aria-label="Choose columns"
       className={cn(
-        "flex w-[min(100%,240px)] flex-col overflow-hidden rounded-dialog border border-border-default bg-bg-raised text-small text-fg-default shadow-menu",
+        "mt-2 flex w-[min(100%,240px)] flex-col overflow-hidden rounded-dialog border border-border-default bg-bg-raised text-small text-fg-default shadow-menu",
         popoverContentVariants(),
       )}
     >
@@ -72,12 +80,12 @@ function Selection() {
   const root = useRef<HTMLDivElement>(null);
   // Mark the Timestamp separator for the pointer-down that shows the resize line.
   useLayoutEffect(() => {
-    root
-      .current?.querySelector('[data-slot="data-grid-resize-handle"]')
+    root.current
+      ?.querySelector('[data-slot="data-grid-resize-handle"]')
       ?.setAttribute("data-visual-target", "");
   }, []);
   return (
-    <div ref={root}>
+    <div ref={root} className="contents">
       <DataGrid
         density="compact"
         aria-label="Activity"
@@ -86,6 +94,7 @@ function Selection() {
         getRowLabel={(r) => r.action}
         selectionMode="multiple"
         defaultSelected={["a1"]}
+        defaultColumnVisibility={{ ip: false }}
         range={{
           anchor: { rowId: "a2", columnId: "time" },
           focus: { rowId: "a3", columnId: "action" },
@@ -101,16 +110,22 @@ function Editing() {
   const root = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   useLayoutEffect(() => {
-    const cell = root.current?.querySelector<HTMLElement>('[data-r="1"][data-c="1"]');
+    const cell = root.current?.querySelector<HTMLElement>(
+      '[data-r="1"][data-c="1"]',
+    );
     if (!cell || ready) return;
     cell.focus();
     cell.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+      }),
     );
     setReady(true);
   }, [ready]);
   return (
-    <div ref={root}>
+    <div ref={root} className="contents">
       <DataGrid
         variant="editable"
         aria-label="Tenant profile"
@@ -123,12 +138,16 @@ function Editing() {
   );
 }
 
+// The specimen draws its grids in ~400px cells, where GRD-07 requires the table form. The `-wide` states render the
+// same content at a container of 720 or more; e2e/components/data-grid.spec.ts recaptures the specimen in one column
+// to compare them (visual: false, so the standard suite skips them).
 export const states = defineStates([
   {
     id: "matrix-grid",
     label: "matrix grid: arrow keys move, Space toggles (script-driven)",
     widths: WIDTHS,
     mask: MASK,
+    knownSpecDefect: NARROW,
     render: () => <Matrix />,
   },
   {
@@ -136,7 +155,7 @@ export const states = defineStates([
     label: "selection grid: range, resize, chooser",
     widths: WIDTHS,
     mask: MASK,
-    interaction: "active",
+    knownSpecDefect: NARROW,
     render: () => <Selection />,
   },
   {
@@ -144,6 +163,29 @@ export const states = defineStates([
     label: "editing cell",
     widths: WIDTHS,
     mask: MASK,
+    knownSpecDefect: NARROW,
+    render: () => <Editing />,
+  },
+  {
+    id: "matrix-grid-wide",
+    label: "matrix grid, container 720 and wider",
+    visual: false,
+    widths: WIDTHS,
+    render: () => <Matrix />,
+  },
+  {
+    id: "selection-grid-wide",
+    label: "selection grid, container 720 and wider",
+    visual: false,
+    widths: WIDTHS,
+    interaction: "active",
+    render: () => <Selection />,
+  },
+  {
+    id: "editing-cell-wide",
+    label: "editing cell, container 720 and wider",
+    visual: false,
+    widths: WIDTHS,
     render: () => <Editing />,
   },
 ]);

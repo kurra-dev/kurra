@@ -16,7 +16,11 @@ import {
 } from "@/components/popover";
 
 import { useDataGridInternal } from "./data-grid-context";
-import { isColumnVisible, orderColumns, type AnyColumn } from "./data-grid-model";
+import {
+  isColumnVisible,
+  orderColumns,
+  type AnyColumn,
+} from "./data-grid-model";
 import type { GridMessages } from "./data-grid.messages";
 
 type ChooserProps = Omit<ComponentProps<"button">, "type" | "children"> & {
@@ -40,7 +44,9 @@ export function DataGridColumnList({
     if (!id) return;
     refocus.current = null;
     list.current
-      ?.querySelector<HTMLElement>(`[data-column-id="${CSS.escape(id)}"] button`)
+      ?.querySelector<HTMLElement>(
+        `[data-column-id="${CSS.escape(id)}"] button`,
+      )
       ?.focus();
   });
 
