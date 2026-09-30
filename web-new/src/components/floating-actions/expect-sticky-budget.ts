@@ -1,4 +1,3 @@
-/* eslint-disable kurra/sticky-allowlist -- the strings name the mechanisms, they are not classes */
 import { expect, type Page } from "@playwright/test";
 
 import {

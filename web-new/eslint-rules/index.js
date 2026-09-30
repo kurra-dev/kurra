@@ -52,6 +52,127 @@ const SECRET_NAME =
 
 const fileOf = (context) => context.filename.replaceAll("\\", "/");
 
+const STICKY_OWNERS =
+  /\/components\/(sticky-regions|dialog|drawer|overlay-stack|live-region|anchor-nav|pagination|wizard|bulk-bar|form-layout|toast|floating-actions)\//;
+
+// FAB-01, FAB-03, STK-03: fixed and sticky positioning only in the components that own a pinned surface.
+// ---- JSX helpers for the component-composition rules ----
+const jsxName = (n) => {
+  if (!n) return "";
+  if (n.type === "JSXIdentifier") return n.name;
+  if (n.type === "JSXMemberExpression")
+    return `${jsxName(n.object)}.${n.property.name}`;
+  return "";
+};
+const attrOf = (open, name) =>
+  open.attributes.find(
+    (a) => a.type === "JSXAttribute" && a.name.name === name,
+  );
+/** The literal string value of an attribute, or null when it is absent or computed. */
+const attrString = (open, name) => {
+  const a = attrOf(open, name);
+  if (!a?.value) return null;
+  const v =
+    a.value.type === "JSXExpressionContainer" ? a.value.expression : a.value;
+  if (v.type === "Literal" && typeof v.value === "string") return v.value;
+  if (v.type === "TemplateLiteral" && v.expressions.length === 0)
+    return v.quasis[0].value.cooked;
+  return null;
+};
+/** Every string literal and template chunk under a node (a className built with cn(...)). */
+const stringsIn = (node, out = []) => {
+  if (!node || typeof node !== "object") return out;
+  if (node.type === "Literal" && typeof node.value === "string")
+    out.push(node.value);
+  else if (node.type === "TemplateElement" && node.value.cooked)
+    out.push(node.value.cooked);
+  for (const [k, v] of Object.entries(node)) {
+    if (k === "parent") continue;
+    if (Array.isArray(v)) v.forEach((c) => stringsIn(c, out));
+    else if (v && typeof v === "object" && v.type) stringsIn(v, out);
+  }
+  return out;
+};
+const classTokens = (open) => {
+  const a = attrOf(open, "className");
+  return a?.value ? tokensOf(stringsIn(a.value).join(" ")) : [];
+};
+const jsxAncestors = (node) => {
+  const list = [];
+  for (let p = node.parent; p; p = p.parent)
+    if (p.type === "JSXElement") list.push(p);
+  return list;
+};
+const ELEMENT_NAMES = (el) => {
+  const open = el.openingElement;
+  return { name: jsxName(open.name), open };
+};
+/**
+ * Highest count of matching elements one render can show under `node`: the two arms of a conditional are alternatives,
+ * a `.map` callback and other calls are not walked.
+ */
+const countJsx = (node, match) => {
+  if (!node) return 0;
+  switch (node.type) {
+    case "JSXElement":
+      return (
+        (match(node) ? 1 : 0) +
+        node.children.reduce((n, c) => n + countJsx(c, match), 0)
+      );
+    case "JSXFragment":
+      return node.children.reduce((n, c) => n + countJsx(c, match), 0);
+    case "JSXExpressionContainer":
+      return countJsx(node.expression, match);
+    case "ConditionalExpression":
+      return Math.max(
+        countJsx(node.consequent, match),
+        countJsx(node.alternate, match),
+      );
+    case "LogicalExpression":
+      return countJsx(node.left, match) + countJsx(node.right, match);
+    case "ParenthesizedExpression":
+      return countJsx(node.expression, match);
+    default:
+      return 0;
+  }
+};
+
+const noFixedPosition = rule(
+  "fixed and sticky positioning only inside the allowed components (STK-03, FAB-01).",
+  {
+    pos: "`{{value}}` positions an element outside the allowed components. Only sticky-regions, bulk-bar, form-layout, toast, overlay-stack (and the overlay surfaces: dialog, drawer, live-region; and the pagination, wizard and anchor-nav sticky parts) may use sticky or fixed (STK-03, FAB-01).",
+  },
+  (context) => {
+    if (STICKY_OWNERS.test(fileOf(context))) return {};
+    return onStrings((text, node) => {
+      for (const t of tokensOf(text)) {
+        if (t.utility === "sticky" || t.utility === "fixed")
+          context.report({ node, messageId: "pos", data: { value: t.raw } });
+      }
+      const decl = /position\s*:\s*(sticky|fixed)\b/.exec(text);
+      if (decl)
+        context.report({ node, messageId: "pos", data: { value: decl[0] } });
+    });
+  },
+);
+
+const noVh = rule(
+  "Height sizes use dvh or svh, never vh, lvh or h-screen (STK-09, G-80).",
+  {
+    vh: "`{{value}}` uses vh or lvh. Use dvh or svh (STK-09, G-80).",
+  },
+  (context) =>
+    onStrings((text, node) => {
+      const unit = /\d(?:\.\d+)?l?vh(?![a-z])/i.exec(text);
+      if (unit)
+        context.report({ node, messageId: "vh", data: { value: unit[0] } });
+      for (const t of tokensOf(text)) {
+        if (/^(min-|max-)?h-(screen|lvh)$/.test(t.utility))
+          context.report({ node, messageId: "vh", data: { value: t.raw } });
+      }
+    }),
+);
+
 const rules = {
   "no-dark-variant": rule(
     "No Tailwind `dark:` variant: tokens already change per data-theme.",
@@ -452,54 +573,13 @@ const rules = {
     }),
   ),
 
-  "sticky-allowlist": rule(
-    "sticky and fixed positioning only inside the allowed components (STK-03).",
-    {
-      pos: "`{{value}}` positions an element outside the allowed components. Only sticky-regions (and the overlay surfaces: dialog, drawer, overlay-stack, live-region; and the pagination, wizard and anchor-nav sticky parts) may use sticky or fixed (STK-03, STK-04).",
-    },
-    (context) => {
-      if (
-        /\/components\/(sticky-regions|dialog|drawer|overlay-stack|live-region|anchor-nav|pagination|wizard)\//.test(
-          fileOf(context),
-        )
-      )
-        return {};
-      return onStrings((text, node) => {
-        for (const t of tokensOf(text)) {
-          if (t.utility === "sticky" || t.utility === "fixed")
-            context.report({
-              node,
-              messageId: "pos",
-              data: { value: t.raw },
-            });
-        }
-        const decl = /position\s*:\s*(sticky|fixed)\b/.exec(text);
-        if (decl)
-          context.report({
-            node,
-            messageId: "pos",
-            data: { value: decl[0] },
-          });
-      });
-    },
-  ),
+  "no-fixed-position": noFixedPosition,
+  // Earlier name of the same rule (STK-03), kept so existing directives and docs still resolve.
+  "sticky-allowlist": noFixedPosition,
 
-  "no-vh": rule(
-    "Height sizes use dvh or svh, never vh, lvh or h-screen (STK-09, G-80).",
-    {
-      vh: "`{{value}}` uses vh or lvh. Use dvh or svh (STK-09, G-80).",
-    },
-    (context) =>
-      onStrings((text, node) => {
-        const unit = /\d(?:\.\d+)?l?vh(?![a-z])/i.exec(text);
-        if (unit)
-          context.report({ node, messageId: "vh", data: { value: unit[0] } });
-        for (const t of tokensOf(text)) {
-          if (/^(min-|max-)?h-(screen|lvh)$/.test(t.utility))
-            context.report({ node, messageId: "vh", data: { value: t.raw } });
-        }
-      }),
-  ),
+  "no-vh": noVh,
+  // The name the floating-actions contract uses (FAB-05); same check.
+  "no-100vh": noVh,
 
   "icon-registry": rule(
     "lucide-react and simple-icons are imported only by the icon registry (ICN-11).",
@@ -717,6 +797,446 @@ const rules = {
         }
       },
     }),
+  ),
+  "primary-in-header": rule(
+    "A primary Button is never a floating launcher: it belongs to the page header, a dialog footer or a form footer (FAB-03).",
+    {
+      floating:
+        "A primary Button inside a positioned element with bottom-* or right-* and a pill or size-* class is a floating launcher. The primary action lives in the page header, dialog footer or form footer (FAB-03).",
+    },
+    (context) => ({
+      JSXElement(node) {
+        const { name, open } = ELEMENT_NAMES(node);
+        if (name !== "Button" || attrString(open, "variant") !== "primary")
+          return;
+        const own = classTokens(open);
+        const isShape = (t) =>
+          t.utility === "rounded-pill" || /^size-/.test(t.utility);
+        for (const el of [node, ...jsxAncestors(node)]) {
+          const tokens = classTokens(el.openingElement);
+          const positioned = tokens.some((t) =>
+            ["fixed", "absolute", "sticky"].includes(t.utility),
+          );
+          const edge = tokens.some((t) => /^(bottom|right)-/.test(t.utility));
+          const shape = tokens.some(isShape) || own.some(isShape);
+          if (positioned && edge && shape) {
+            context.report({ node, messageId: "floating" });
+            return;
+          }
+        }
+      },
+    }),
+  ),
+
+  "no-nested-copy": rule(
+    "CopyControl is a sibling of its value, never inside a link, button, tab, menu item, option, tooltip, toast or popover trigger (CPY-13).",
+    {
+      nested:
+        "CopyControl inside {{host}}: an interactive control cannot nest another one. Render it as a sibling of its value (CPY-13).",
+    },
+    (context) => {
+      const HOSTS = new Set([
+        "a",
+        "button",
+        "Link",
+        "Button",
+        "IconButton",
+        "ToggleButton",
+        "SplitButton",
+        "Tab",
+        "TabsTrigger",
+        "DropdownMenuItem",
+        "DropdownMenuCheckboxItem",
+        "DropdownMenuRadioItem",
+        "DropdownMenuSubTrigger",
+        "ComboboxItem",
+        "SelectItem",
+        "Tooltip",
+        "TooltipContent",
+        "Toast",
+        "PopoverTrigger",
+      ]);
+      const ROLES = new Set([
+        "link",
+        "button",
+        "tab",
+        "menuitem",
+        "option",
+        "tooltip",
+        "alert",
+      ]);
+      return {
+        JSXElement(node) {
+          if (jsxName(node.openingElement.name) !== "CopyControl") return;
+          for (const el of jsxAncestors(node)) {
+            const name = jsxName(el.openingElement.name);
+            const role = attrString(el.openingElement, "role");
+            const host = HOSTS.has(name)
+              ? name
+              : ROLES.has(role)
+                ? `role="${role}"`
+                : null;
+            if (host) {
+              context.report({ node, messageId: "nested", data: { host } });
+              return;
+            }
+          }
+        },
+      };
+    },
+  ),
+
+  "no-secret-copy": rule(
+    "A secret CopyControl is mounted only inside SecretCopyScope, and never inside a masked (data-secret) view (CPY-07).",
+    {
+      scope:
+        "CopyControl with `secret` outside SecretCopyScope: a secret is copied only from the creation dialog's scope (CPY-07).",
+      masked:
+        "CopyControl inside a masked `data-secret` view: a masked secret is never copyable; use SecretCopyScope where it is shown once (CPY-07).",
+    },
+    (context) => ({
+      JSXElement(node) {
+        const open = node.openingElement;
+        if (jsxName(open.name) !== "CopyControl") return;
+        const ancestors = jsxAncestors(node);
+        const scoped = ancestors.some(
+          (el) => jsxName(el.openingElement.name) === "SecretCopyScope",
+        );
+        const secretProp = attrOf(open, "secret");
+        const secret =
+          secretProp &&
+          !(
+            secretProp.value?.type === "JSXExpressionContainer" &&
+            secretProp.value.expression.type === "Literal" &&
+            secretProp.value.expression.value === false
+          );
+        if (secret && !scoped) {
+          context.report({ node, messageId: "scope" });
+          return;
+        }
+        if (
+          !scoped &&
+          ancestors.some((el) => attrOf(el.openingElement, "data-secret"))
+        )
+          context.report({ node, messageId: "masked" });
+      },
+    }),
+  ),
+
+  "solid-danger-confirm-only": rule(
+    "The solid danger fill is applied by confirm-dialog only (CFM-04, BTN-02).",
+    {
+      solid:
+        "`{{value}}` is the solid danger treatment, reserved to confirm-dialog (and the Button variant it selects). Use a `danger` outline Button elsewhere (CFM-04, BTN-02).",
+    },
+    (context) => {
+      if (/\/components\/(confirm-dialog|button)\//.test(fileOf(context)))
+        return {};
+      return {
+        ...onStrings((text, node) => {
+          for (const t of tokensOf(text)) {
+            if (/^bg-danger-solid(-hover)?$/.test(t.utility))
+              context.report({
+                node,
+                messageId: "solid",
+                data: { value: t.raw },
+              });
+          }
+        }),
+        JSXAttribute(node) {
+          if (
+            node.name.name === "variant" &&
+            node.value?.type === "Literal" &&
+            node.value.value === "danger-solid"
+          )
+            context.report({
+              node,
+              messageId: "solid",
+              data: { value: 'variant="danger-solid"' },
+            });
+        },
+      };
+    },
+  ),
+
+  "no-split-in-footer": rule(
+    "A SplitButton is never in a dialog or drawer footer: a footer is Cancel plus one primary (SPB-06).",
+    {
+      footer:
+        "SplitButton inside {{host}}: a footer is Cancel plus one primary, so a split button does not belong there (SPB-06).",
+    },
+    (context) => ({
+      JSXElement(node) {
+        if (jsxName(node.openingElement.name) !== "SplitButton") return;
+        for (const el of jsxAncestors(node)) {
+          const name = jsxName(el.openingElement.name);
+          const slot = attrString(el.openingElement, "data-slot");
+          const host = /^(Dialog|Drawer|AlertDialog|ConfirmDialog)Footer$/.test(
+            name,
+          )
+            ? name
+            : /^(dialog|drawer)-footer$/.test(slot ?? "")
+              ? `data-slot="${slot}"`
+              : null;
+          if (host) {
+            context.report({ node, messageId: "footer", data: { host } });
+            return;
+          }
+        }
+      },
+    }),
+  ),
+
+  "one-split-per-view": rule(
+    "At most one SplitButton in one rendered view (SPB-08). Checked inside one JSX tree; across files the dev warning counts.",
+    {
+      many: "A second SplitButton in the same view (SPB-08): the view has one split, the rest are plain buttons or a menu.",
+    },
+    (context) => {
+      const isSplit = (el) => jsxName(el.openingElement.name) === "SplitButton";
+      const seen = new WeakSet();
+      return {
+        JSXElement(node) {
+          // Judge each tree once, from its outermost element.
+          if (jsxAncestors(node).length > 0 || seen.has(node)) return;
+          seen.add(node);
+          const all = [];
+          const collect = (n) => {
+            if (!n || typeof n !== "object") return;
+            if (n.type === "JSXElement" && isSplit(n)) all.push(n);
+            for (const [k, v] of Object.entries(n)) {
+              if (k === "parent") continue;
+              if (Array.isArray(v)) v.forEach(collect);
+              else if (v && typeof v === "object" && v.type) collect(v);
+            }
+          };
+          collect(node);
+          if (all.length > 1 && countJsx(node, isSplit) > 1)
+            context.report({ node: all[1], messageId: "many" });
+        },
+      };
+    },
+  ),
+
+  "no-nested-table": rule(
+    "No table inside a table or a Card (G-74, TBL-16).",
+    {
+      nested:
+        "`{{name}}` inside {{host}}: a table is never nested in a table or a Card. Use a description list or a flat list (G-74, TBL-16).",
+    },
+    (context) => {
+      const TABLES = new Set(["Table", "table"]);
+      const HOSTS = new Set([
+        "Table",
+        "table",
+        "Card",
+        "CardBody",
+        "CardContent",
+      ]);
+      return {
+        JSXElement(node) {
+          const name = jsxName(node.openingElement.name);
+          if (!TABLES.has(name)) return;
+          for (const el of jsxAncestors(node)) {
+            const host = jsxName(el.openingElement.name);
+            if (HOSTS.has(host)) {
+              context.report({
+                node,
+                messageId: "nested",
+                data: { name, host },
+              });
+              return;
+            }
+          }
+        },
+      };
+    },
+  ),
+
+  "icon-meaning": rule(
+    "One glyph carries one meaning: the copy glyph is Copy, the trash glyph is Delete or Revoke, the pencil is Edit (ICB-06).",
+    {
+      glyph:
+        'IconButton "{{label}}" draws the `{{glyph}}` glyph, which means {{meaning}} (ICB-06).',
+      label:
+        'IconButton "{{label}}" is a {{verb}} action: draw the `{{glyph}}` glyph, not `{{used}}` (ICB-06).',
+    },
+    (context) => {
+      const BY_GLYPH = {
+        copy: [/^(copy)\b/i, "Copy"],
+        delete: [/^(delete|revoke)\b/i, "Delete or Revoke"],
+        edit: [/^(edit|rename)\b/i, "Edit"],
+      };
+      const BY_VERB = [
+        [/^copy\b/i, "copy", "Copy"],
+        [/^(delete|revoke)\b/i, "delete", "Delete or Revoke"],
+        [/^(edit|rename)\b/i, "edit", "Edit"],
+      ];
+      return {
+        JSXElement(node) {
+          if (jsxName(node.openingElement.name) !== "IconButton") return;
+          const label = attrString(node.openingElement, "aria-label");
+          if (!label) return;
+          const glyphEl = node.children.find(
+            (c) =>
+              c.type === "JSXElement" &&
+              jsxName(c.openingElement.name) === "Icon",
+          );
+          const glyph = glyphEl
+            ? attrString(glyphEl.openingElement, "name")
+            : null;
+          if (!glyph) return;
+          const own = BY_GLYPH[glyph];
+          if (own && !own[0].test(label))
+            context.report({
+              node,
+              messageId: "glyph",
+              data: { label, glyph, meaning: own[1] },
+            });
+          for (const [re, want, verb] of BY_VERB) {
+            if (re.test(label) && glyph !== want)
+              context.report({
+                node,
+                messageId: "label",
+                data: { label, verb, glyph: want, used: glyph },
+              });
+          }
+        },
+      };
+    },
+  ),
+
+  "danger-last": rule(
+    "A destructive IconButton is last in its group, never beside Copy or Edit (ICB-09).",
+    {
+      last: "A danger IconButton is followed by another IconButton: put the destructive one last so it is not adjacent to Copy or Edit (ICB-09).",
+    },
+    (context) => ({
+      JSXElement(node) {
+        const kids = node.children.filter((c) => c.type === "JSXElement");
+        const isIcon = (c) => jsxName(c.openingElement.name) === "IconButton";
+        kids.forEach((c, i) => {
+          if (
+            isIcon(c) &&
+            attrString(c.openingElement, "variant") === "danger" &&
+            kids.slice(i + 1).some(isIcon)
+          )
+            context.report({ node: c, messageId: "last" });
+        });
+      },
+    }),
+  ),
+
+  "no-hover-only": rule(
+    "An action revealed on hover is also revealed on focus-within and on a coarse pointer (ICB-04, G-22).",
+    {
+      hover:
+        "`{{value}}` hides an element until hover. Add a focus-within reveal and a `pointer-coarse:opacity-100` (or keep it visible) so keyboard and touch users reach it (ICB-04, G-22).",
+    },
+    (context) => {
+      const check = (text, node) => {
+        const tokens = tokensOf(text);
+        const hidden = tokens.find(
+          (t) =>
+            t.variants.length === 0 &&
+            (t.utility === "opacity-0" || t.utility === "invisible"),
+        );
+        if (!hidden) return;
+        const reveals = (re) =>
+          tokens.some(
+            (t) =>
+              re.test(t.variants.join(":")) &&
+              /^(opacity-(100|full)|visible)$/.test(t.utility),
+          );
+        if (!reveals(/(^|:|-)hover$|group-hover|peer-hover/)) return;
+        const focus = reveals(/focus-within|focus-visible|(^|:)focus$/);
+        const coarse = reveals(/pointer-coarse|hover-none/);
+        if (!focus || !coarse)
+          context.report({
+            node,
+            messageId: "hover",
+            data: { value: text.trim().slice(0, 80) },
+          });
+      };
+      // An array of class strings is joined (`[...].join(" ")`), so judge it whole.
+      const classArray = (n) =>
+        n?.type === "ArrayExpression" &&
+        n.elements.length > 0 &&
+        n.elements.every(
+          (e) => e?.type === "Literal" && typeof e.value === "string",
+        );
+      return {
+        ...onStrings((text, node) => {
+          if (classArray(node.parent)) return;
+          check(text, node);
+        }),
+        ArrayExpression(node) {
+          if (classArray(node))
+            check(node.elements.map((e) => e.value).join(" "), node);
+        },
+      };
+    },
+  ),
+
+  "no-verdict-token-in-control": rule(
+    "A pressed or selected control uses brand tokens, never verdict tokens (TGB-04, G-10).",
+    {
+      verdict:
+        "`{{value}}` uses a verdict token in a control. Pressed and selected states are brand; verdict colors are for verdicts (TGB-04, G-10).",
+    },
+    (context) => {
+      if (
+        !/\/components\/(toggle-button|segmented-control|lens-switcher)\/[^/]+$/.test(
+          fileOf(context),
+        ) ||
+        /\.(test|states)\.tsx?$/.test(fileOf(context))
+      )
+        return {};
+      return {
+        ...onStrings((text, node) => {
+          for (const t of tokensOf(text)) {
+            if (/verdict/.test(t.utility))
+              context.report({
+                node,
+                messageId: "verdict",
+                data: { value: t.raw },
+              });
+          }
+        }),
+        JSXAttribute(node) {
+          if (node.name.name === "data-verdict")
+            context.report({
+              node,
+              messageId: "verdict",
+              data: { value: "data-verdict" },
+            });
+        },
+      };
+    },
+  ),
+
+  "one-verdict-pill-per-row": rule(
+    "One VerdictPill per row, list item or card (VDP-03).",
+    {
+      many: "Two VerdictPill in one {{host}}: a row carries one verdict; the second is a plain chip, count or text (VDP-03).",
+    },
+    (context) => {
+      const isPill = (el) => jsxName(el.openingElement.name) === "VerdictPill";
+      const HOSTS = new Set(["li", "article", "tr", "TableRow", "ListItem"]);
+      return {
+        JSXElement(node) {
+          const name = jsxName(node.openingElement.name);
+          const role = attrString(node.openingElement, "role");
+          if (!HOSTS.has(name) && role !== "row") return;
+          if (countJsx(node, isPill) > 1)
+            context.report({
+              node,
+              messageId: "many",
+              data: { host: role === "row" ? 'role="row"' : name },
+            });
+        },
+      };
+    },
   ),
 };
 
