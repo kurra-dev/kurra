@@ -152,6 +152,7 @@ export default tseslint.config(
       ...scaffolding,
       "src/gallery/**/*.{ts,tsx}",
       "src/test/**/*.{ts,tsx}",
+      "src/app/lib/**/*.{ts,tsx}",
     ],
     rules: { "react-refresh/only-export-components": "off" },
   },
