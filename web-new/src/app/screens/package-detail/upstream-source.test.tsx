@@ -56,6 +56,15 @@ describe("sourcePackageUrl", () => {
   ])("%s %s", (eco, name, url) => {
     expect(sourcePackageUrl(eco, name, wk("x"))).toBe(url);
   });
+
+  it("links crates.io and Terraform to the selected version", () => {
+    expect(sourcePackageUrl("cargo", "libc", wk("x"), "0.2.188")).toBe(
+      "https://crates.io/crates/libc/0.2.188",
+    );
+    expect(
+      sourcePackageUrl("terraform", "providers/hashicorp/random", wk("x"), "3.8.1"),
+    ).toBe("https://registry.terraform.io/providers/hashicorp/random/3.8.1");
+  });
   it("builds Docker Hub URLs only for Docker Hub", () => {
     const hub = wk("registry-1.docker.io", "Docker Hub");
     expect(sourcePackageUrl("docker", "library/nginx", hub)).toBe(
