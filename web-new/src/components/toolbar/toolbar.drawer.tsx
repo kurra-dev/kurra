@@ -103,7 +103,7 @@ export function FiltersDrawer({
           </Button>
         </DrawerTrigger>
       </span>
-      <DrawerContent id={contentId} size="sm" scoped={false}>
+      <DrawerContent id={contentId} scoped={false}>
         <DrawerHeader>
           <DrawerTitle>{messages.filtersDrawerTitle}</DrawerTitle>
         </DrawerHeader>

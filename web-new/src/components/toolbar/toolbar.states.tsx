@@ -438,6 +438,12 @@ export const states = defineStates([
     render: () => <LiveScene density="compact" />,
   },
   {
+    id: "live-compact-empty",
+    label: "live: compact density, nothing applied",
+    visual: false,
+    render: () => <LiveScene density="compact" initial={NONE} />,
+  },
+  {
     id: "live-scope",
     label: "live: tenant-scoped list",
     visual: false,
