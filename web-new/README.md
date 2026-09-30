@@ -55,15 +55,67 @@ thousands of cases; run the suite of the component you touched.
 
 ## Swapping it in for `web/`
 
-Not done yet. The intended path: the app imports components from `@/components/<slug>` (public `index.ts` only), mounts the
+Under way: the app layer exists (see "The app" below), pages move over route by route. The intended path: the app imports components from `@/components/<slug>` (public `index.ts` only), mounts the
 providers below once at its root, loads the same Geist fonts and `tokens.css`, and moves route by route. `web/` stays
 untouched until then.
+
+## The app (`/dashboard-new/`)
+
+The application layer lives in `src/app/` and has its own entry, Vite config and Playwright config, so the gallery and
+visual harness above are untouched. `src/components/` (and `src/hooks`, `src/lib`) must not import from `src/app` (lint
+enforces it). Today it has the router, query client, auth guard, API core and providers, with placeholder pages; the shell
+and the Search page are built on top of it.
+
+**Run it against a real server.** Start kurra (`make run` or `make dev-up`), sign in at `/dashboard/`, then open
+`/dashboard-new/`: the session cookie is shared because it is the same origin. Or run the dev server:
+
+```sh
+make webnew-app-dev            # or: cd web-new && npm run dev:app
+# https://localhost:5174/dashboard-new/   (KURRA_WEBNEW_APP_PORT to change the port)
+```
+
+It serves HTTPS with `deploy/dev-tls` when present (`make setup-dev`), else plain HTTP, and proxies `/api` and `/oauth`
+to `VITE_PROXY_TARGET` (default `https://localhost:8080`). The session cookie is host-scoped and ignores ports, so signing
+in at `https://localhost:8080/dashboard/` also signs in `https://localhost:5174/dashboard-new/`. Signed out, the app does
+a full navigation to `/dashboard/?next=<requested /dashboard-new/ URL>` (the old sign-in, then back).
+
+| Task                              | npm                  | make                    |
+| --------------------------------- | -------------------- | ----------------------- |
+| Dev server (port 5174)            | `npm run dev:app`    | `make webnew-app-dev`   |
+| Build into `dist-app/`            | `npm run build:app`  | `make webnew-app-build` |
+| App browser specs (mocked `/api`) | `npm run e2e:app`    |                         |
+| Regenerate the route tree         | `npm run gen:routes` |                         |
+
+**Build output and the Go server.** `npm run build:app` writes `web-new/dist-app/` (assets referenced under
+`/dashboard-new/assets/`). `dist-app/index.html` is a tracked placeholder so a Go `//go:embed` compiles on a fresh clone;
+the real build overwrites it. The server must serve that directory under `/dashboard-new/*` with an SPA fallback to
+`index.html` (as `internal/api/spa.go` does for `/dashboard/*`). The router basepath (`APP_BASE` in `src/app/lib/paths.ts`),
+`base` in `vite.app.config.ts` and the server mount must agree.
+
+**Layout of `src/app/`.**
+
+- `index.html`, `main.tsx`: the entry (fonts, `styles.css`, query client, router).
+- `providers.tsx`: `QueryProviders` (outside the router) and `DesignSystemProviders` (inside it: TooltipProvider,
+  LiveRegionProvider, OverlayStack with only `#root` inert, ToastProvider, ShortcutRegistryProvider, which mounts
+  KbdProvider). `router.ts`: `createAppRouter`.
+- `routes/`: file-based TanStack routes (`routeTree.gen.ts` is generated and gitignored). `__root` (providers, not-found),
+  `index` (`/`), `_authenticated` (guard, `AuthProvider`, `AppLayout`), `_authenticated.packages.index` (`/packages`).
+- `lib/`: `api.ts` (fetch wrapper, `APIError`, `api`), `types.ts`, `auth.tsx` (`useMeQuery`, `useAuth`, `signOut`),
+  `guards.ts`, `paths.ts` (base path, sign-in hand-off), `next-path.ts` (`safeNextPath`, keep its tests), `query-client.ts`.
+- `layout/app-layout.tsx`: placeholder frame the shell replaces. `screens/`: page components.
+
+**Add a route.** Create `routes/_authenticated.<name>.index.tsx` (or `.$param.tsx`) with `createFileRoute("/_authenticated/<name>/")`,
+`validateSearch` for query params, and a component from `screens/`. Run `npm run dev:app` (or `npm run gen:routes`) to regenerate
+the tree. Anything under `_authenticated` gets the guard, `useAuth()` and the frame.
+
+**Add an API endpoint.** Put the response type in `lib/types.ts` (copy from `web/src/lib/types.ts`), add an entry to `api` in
+`lib/api.ts` (`request<T>(method, path, body)`; list endpoints `.then(unwrap)`), and wrap it in a `useQuery` with a query key
+beside the screen that uses it. A 401 from any query or mutation sends the browser to sign-in via `lib/query-client.ts`.
 
 ## Not done
 
 - CI: no workflow runs these suites yet.
-- Go embed: nothing builds `dist/` into the server binary; `npm run build` builds the gallery only.
-- `main.tsx`: there is no application entry, router or data layer, only the gallery entry (`src/gallery/main.tsx`).
+- Go embed: the server does not embed `dist-app/` yet (see "The app" below); `npm run build` builds the gallery only.
 - App-root providers a real app must mount (CC-63): `KbdProvider`, `ShortcutRegistryProvider` (the shell help control and
   governance-review need it), `LiveRegionProvider`, `OverlayStack`, `TooltipProvider`, `ToastProvider`. The gallery
   harness mounts the ones that exist through `src/lib/app-providers.tsx`.

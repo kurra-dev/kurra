@@ -9,6 +9,7 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: "app/**", // the application specs run under playwright.app.config.ts
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   // Several agents run browsers at once; a Chromium worker occasionally dies (SIGSEGV), so keep the
