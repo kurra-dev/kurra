@@ -199,6 +199,7 @@ export const adminPermissions = [
 export async function mockDetailApi(page: Page, world: World = {}): Promise<Recorded> {
   const data = world.rows ?? rows;
   const overrides = new Map<string, { decision: string; reason: string }>();
+  const cleared = new Set<string>();
   const recorded: Recorded = { posts: [], deletes: [], lookups: [], downloads: [] };
   const ent = { ...ALL_ENTITLED, ...world.entitlements };
   const key = (e: string, n: string, v: string) => `${e}|${n}|${v}`;
@@ -240,7 +241,7 @@ export async function mockDetailApi(page: Page, world: World = {}): Promise<Reco
         );
         if (!found) return notFound();
         const o = overrides.get(key(eco, name, version));
-        const seeded = world.governance?.[name];
+        const seeded = cleared.has(key(eco, name, version)) ? undefined : world.governance?.[name];
         const governance = o
           ? { decision: o.decision, reasons: o.reason ? [o.reason] : undefined, source: "manual" }
           : seeded
@@ -295,6 +296,7 @@ export async function mockDetailApi(page: Page, world: World = {}): Promise<Reco
         if (req.method() === "DELETE") {
           recorded.deletes.push(q);
           overrides.delete(key(q.get("ecosystem") ?? "", q.get("name") ?? "", q.get("version") ?? ""));
+          cleared.add(key(q.get("ecosystem") ?? "", q.get("name") ?? "", q.get("version") ?? ""));
           return route.fulfill({ status: 204 });
         }
         return json({ data: [] });

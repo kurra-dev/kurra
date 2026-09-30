@@ -115,6 +115,7 @@ export function VersionRow({
   hasMore,
   loadingMore,
   onLoadMore,
+  headerVersion,
   children,
 }: {
   label: string;
@@ -126,28 +127,40 @@ export function VersionRow({
   hasMore?: boolean;
   loadingMore?: boolean;
   onLoadMore?: () => void;
+  /** The version the pane header already shows: a lone item that is just that version is not repeated here. */
+  headerVersion?: string;
   /** Extra controls after the picker (the Platform select). */
   children?: React.ReactNode;
 }) {
   const id = useId();
+  const repeats =
+    items.length === 1 &&
+    !!headerVersion &&
+    !!items[0]?.label.startsWith(headerVersion);
+  if (repeats && !hasMore && !children) return null;
   return (
     <div
       data-slot="version-controls"
       role="group"
-      aria-labelledby={id}
+      aria-labelledby={repeats ? undefined : id}
+      aria-label={repeats ? label : undefined}
       className="flex flex-wrap items-center gap-3"
     >
-      <span id={id} className="text-small text-fg-muted">
-        {label}
-      </span>
-      <Picker
-        label={label}
-        items={items}
-        value={value}
-        placeholder={placeholder}
-        onSelect={onSelect}
-        disabled={disabled}
-      />
+      {repeats ? null : (
+        <>
+          <span id={id} className="text-small text-fg-muted">
+            {label}
+          </span>
+          <Picker
+            label={label}
+            items={items}
+            value={value}
+            placeholder={placeholder}
+            onSelect={onSelect}
+            disabled={disabled}
+          />
+        </>
+      )}
       {hasMore ? (
         <Button loading={loadingMore} onClick={onLoadMore}>
           {loadingMore ? t.loadingMoreVersions : t.loadMoreVersions}

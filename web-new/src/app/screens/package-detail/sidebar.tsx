@@ -13,7 +13,7 @@ import type {
 } from "../../lib/types-package-detail";
 import { displayPath, formatBytes } from "./format";
 import { packageDetailMessages as t } from "./package-detail.messages";
-import { HashItem, Section, Time } from "./parts";
+import { FactItem, HashItem, Section, Time } from "./parts";
 
 const SIDEBAR_NAME = "Package details";
 
@@ -43,18 +43,19 @@ export function ArtifactFacts({
       </Section>
       <Section facts title={t.sizePanel} status={status}>
         <DescriptionList>
-          <DescriptionListItem
-            term={t.path}
-            mono
-            truncate="middle"
-            copy={
-              a?.path
-                ? { value: a.path, label: `Copy ${t.path.toLowerCase()}` }
-                : undefined
-            }
-          >
-            {a?.path ? displayPath(a.path) : t.noPath}
-          </DescriptionListItem>
+          {a?.path ? (
+            <FactItem
+              term={t.path}
+              value={displayPath(a.path)}
+              noun={t.path}
+              copyValue={a.path}
+              tail={24}
+            />
+          ) : (
+            <DescriptionListItem term={t.path} mono>
+              {t.noPath}
+            </DescriptionListItem>
+          )}
           <DescriptionListItem term={t.size}>
             {a ? formatBytes(a.size_bytes) : undefined}
           </DescriptionListItem>
@@ -113,26 +114,18 @@ export function ManifestFacts({
               <DescriptionListItem term={t.resolved}>
                 <Time iso={tag?.resolved_at} />
               </DescriptionListItem>
-              <DescriptionListItem term={t.mediaType} mono truncate="middle">
-                {tag?.media_type}
-              </DescriptionListItem>
+              <FactItem term={t.mediaType} value={tag?.media_type} tail={16} />
             </>
           )}
         </DescriptionList>
       </Section>
       <Section facts title={t.sizePanel}>
         <DescriptionList>
-          <DescriptionListItem
+          <FactItem
             term={t.manifestDigest}
-            mono
-            truncate="middle"
-            copy={{
-              value: digest,
-              label: `Copy ${t.manifestDigest.toLowerCase()}`,
-            }}
-          >
-            {digest}
-          </DescriptionListItem>
+            value={digest}
+            noun={t.manifestDigest}
+          />
           {sizeBytes > 0 ? (
             <DescriptionListItem term={t.compressedSize}>
               {formatBytes(sizeBytes)}
@@ -185,9 +178,7 @@ export function VersionSummary({
               {name.split("/")[0]}
             </DescriptionListItem>
           ) : (
-            <DescriptionListItem term={termFor} mono truncate="middle">
-              {name}
-            </DescriptionListItem>
+            <FactItem term={termFor} value={name} tail={16} />
           )}
           <DescriptionListItem term={t.filesCached}>
             {ecosystem === "go"

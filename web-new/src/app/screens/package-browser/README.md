@@ -39,6 +39,10 @@ toolbar-filter `MultiSelect`, applies when its popup closes, with a count badge 
 still rewrites the text through `toggleEcosystemQualifier`, so the text stays the only source of truth. With nothing cached the field stays at the
 top and the cold-start checklist fills the page (no pills).
 
+In the split view the browser is bound to the viewport (from a 1100px viewport), so the list and the detail scroll
+on their own and "Load more" is the last item of the list, always in reach. It was once unbounded: the page grew with
+the list and the button sat below the fold, reachable only by scrolling the whole page.
+
 Below a 960px container the split stacks as list-then-detail: a selection replaces the list and a "Back to results"
 button appears. Layout keys off the page's own container (`@cq-lg/x-package-browser`), not the viewport.
 
