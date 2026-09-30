@@ -278,6 +278,50 @@ test.describe("results", () => {
   });
 });
 
+test.describe("split pane paging", () => {
+  test("with a package selected the list still ends in a reachable Load more", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 700 });
+    const rec = await mockApi(page, { packages: bigSet });
+    await page.goto(`${BASE}?q=pkg&ecosystem=npm&name=pkg-0`);
+    const list = page.locator("[data-slot=package-browser-list]");
+    await expect(list.getByRole("option")).toHaveCount(25);
+    const scroller = list.locator("div.overflow-y-auto");
+    // The list scrolls inside its own container (the page does not), and the button is its last item.
+    await scroller.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    const more = list.getByRole("button", { name: "Load more" });
+    await expect(more).toBeVisible();
+    const inside = await page.evaluate(() => {
+      const box = document
+        .querySelector("[data-slot=package-browser-list] div.overflow-y-auto")!
+        .getBoundingClientRect();
+      const b = document
+        .querySelector("[data-slot=package-browser-more] button")!
+        .getBoundingClientRect();
+      return {
+        top: b.top - box.top,
+        bottom: box.bottom - b.bottom,
+        vh: window.innerHeight,
+        btm: b.bottom,
+        pageScroll: window.scrollY,
+        listBottom: box.bottom,
+      };
+    });
+    expect(inside.top).toBeGreaterThanOrEqual(0);
+    expect(inside.bottom).toBeGreaterThanOrEqual(0);
+    // Reachable without scrolling the page: the list pane is bounded to the viewport.
+    expect(inside.pageScroll).toBe(0);
+    expect(inside.btm).toBeLessThanOrEqual(inside.vh);
+    expect(inside.listBottom).toBeLessThanOrEqual(inside.vh);
+    await more.click();
+    await expect(list.getByRole("option")).toHaveCount(50);
+    expect(rec.artifacts.map((q) => q.get("cursor"))).toEqual([null, "25"]);
+  });
+});
+
 test.describe("selection", () => {
   test("picking a package updates the URL, fills the detail slot, and Back returns to the results", async ({
     page,

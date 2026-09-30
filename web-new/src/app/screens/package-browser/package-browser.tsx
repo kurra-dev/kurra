@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/button";
 import { QueryInput } from "@/components/query-input";
 import { useAnnounce, useDelayedFlag } from "@/hooks";
+import { cn } from "@/lib/utils";
 
 import { useAuth } from "../../lib/auth";
 import { useHasCachedArtifacts, usePackages } from "../../lib/queries/packages";
@@ -204,7 +205,14 @@ export function PackageBrowser({
     <div
       data-slot="package-browser"
       data-mode={mode}
-      className={"@container/x-package-browser flex h-full min-h-0 flex-col"}
+      className={cn(
+        "@container/x-package-browser flex h-full min-h-0 flex-col",
+        // Split view: bound to the viewport so the list and the detail scroll on their own and "Load more" stays
+        // in reach. 50px is the panel's padding and border (34) plus the content's bottom padding (16). Below
+        // this width the page scrolls as a whole (list, then detail).
+        mode === "selected" &&
+          "min-[1100px]:h-[calc(100dvh-var(--topbar-h)-var(--safe-t)-50px)]",
+      )}
     >
       <header
         data-slot="package-browser-search"

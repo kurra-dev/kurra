@@ -1,27 +1,15 @@
-import { useState, type ReactNode, type Ref } from "react";
+import type { ReactNode } from "react";
 
 import { Badge } from "@/components/badge";
-import { Button } from "@/components/button";
-import {
-  ConfirmDialog,
-  ConfirmDialogTrigger,
-} from "@/components/confirm-dialog";
 import {
   DescriptionList,
   DescriptionListItem,
 } from "@/components/description-list";
-import { Field, FieldDescription, FieldLabel } from "@/components/field";
 import { Icon } from "@/components/icon";
 import { Link } from "@/components/link";
 import { Skeleton } from "@/components/skeleton";
-import { TextInput } from "@/components/text-input";
-import { toast } from "@/components/toast";
 import { VerdictPill } from "@/components/verdict-pill";
 
-import {
-  useClearGovernanceOverride,
-  useSetGovernanceOverride,
-} from "../../lib/queries/package-detail";
 import type {
   ArtifactDetail,
   Decision,
@@ -115,225 +103,27 @@ function LedgerRow({
   );
 }
 
-/** A destructive governance action behind a confirmation (one click: it affects one artifact and is reversible). */
-function ConfirmAction({
-  label,
-  variant,
-  unavailable,
-  disabled,
-  title,
-  effect,
-  scope,
-  confirmLabel,
-  name,
-  run,
-  failure,
-}: {
-  label: string;
-  variant?: "danger";
-  unavailable?: { reason: string };
-  disabled?: boolean;
-  title: string;
-  effect: string;
-  scope: string;
-  confirmLabel: string;
-  name: string;
-  run: () => Promise<unknown>;
-  failure: (message: string) => string;
-}) {
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <ConfirmDialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setError(null);
-      }}
-      title={title}
-      effect={effect}
-      scope={scope}
-      confirmLabel={confirmLabel}
-      target={{ kind: "single", name }}
-      impact={{
-        tenantCount: 1,
-        cachedItemCount: 0,
-        credentialLastUsedAt: null,
-      }}
-      error={error}
-      onConfirm={async () => {
-        setError(null);
-        await run();
-      }}
-      onError={(err) => setError(failure((err as Error).message))}
-    >
-      <ConfirmDialogTrigger asChild>
-        <Button
-          variant={variant}
-          aria-haspopup="dialog"
-          unavailable={unavailable}
-          disabled={disabled}
-        >
-          {label}
-        </Button>
-      </ConfirmDialogTrigger>
-    </ConfirmDialog>
-  );
-}
-
-function GovernanceRow({
-  m,
-  a,
-  reasonRef,
-}: {
-  m: PackageDetailModel;
-  a: ArtifactDetail;
-  reasonRef?: Ref<HTMLInputElement>;
-}) {
-  const setOverride = useSetGovernanceOverride(m.tenantID);
-  const clearOverride = useClearGovernanceOverride(m.tenantID);
-  const [reason, setReason] = useState("");
-  const { ecosystem, name } = a;
-  const version = m.selected?.version ?? a.version;
+/** Only a recorded decision shows here: its reason. Acting on it is in the header's Actions menu. */
+function GovernanceRow({ a }: { a: ArtifactDetail }) {
   const g = a.governance;
-  const unlocked = m.entitlements.data?.artifact_governance;
-  const unavailable = m.canWriteGovernance
-    ? undefined
-    : { reason: t.needGovernanceWrite };
-  const scope = version === "" ? t.govScopeAll : t.govClearScope;
-  const noun = version === "" ? t.scopePackage : t.scopeVersion;
-
-  const quarantine = () =>
-    setOverride.mutate(
-      { ecosystem, name, version, decision: "quarantine", reason },
-      {
-        onSuccess: () => {
-          toast.success(t.govQuarantined);
-          setReason("");
-        },
-        onError: (err) => toast.error(t.govFailed((err as Error).message)),
-      },
-    );
-
-  const block = async () => {
-    await setOverride.mutateAsync({
-      ecosystem,
-      name,
-      version,
-      decision: "block",
-      reason,
-    });
-    toast.success(t.govBlocked);
-    setReason("");
-  };
-
-  // A quarantine becomes a block, carrying the original reasons forward.
-  const escalate = async () => {
-    await setOverride.mutateAsync({
-      ecosystem,
-      name,
-      version,
-      decision: "block",
-      reason: g.reasons?.join("; ") ?? "",
-    });
-    toast.success(t.govEscalated);
-  };
-
-  const clear = async () => {
-    await clearOverride.mutateAsync({ ecosystem, name, version });
-    toast.success(t.govCleared);
-  };
-
-  const busy = setOverride.isPending;
+  if (g.decision === "allow") return null;
+  const reason =
+    g.reasons && g.reasons.length > 0
+      ? g.reasons.join("; ")
+      : t.verdictReasonFallback[g.decision];
   return (
     <LedgerRow
       id="governance-panel"
       name={t.govName}
       kind={governanceKind(g.source)}
-      description={t.govDescription}
-      verdict={
-        g.decision === "allow" ? undefined : (
-          <DecisionPill decision={g.decision} reasons={g.reasons} />
-        )
+      description={
+        <>
+          <span className="sr-only">{t.govReasonRecorded}: </span>
+          {reason}
+        </>
       }
-      locked={unlocked ? undefined : t.lockedUpsell.governance}
-      loading={m.entitlements.isLoading}
-    >
-      {g.decision === "allow" ? (
-        <div className="mt-2 flex flex-col gap-3">
-          <Field optional>
-            <FieldLabel>{t.govReasonLabel}</FieldLabel>
-            <TextInput
-              ref={reasonRef}
-              value={reason}
-              onValueChange={setReason}
-              placeholder={t.govReasonPlaceholder}
-              unavailable={unavailable}
-            />
-            {version === "" ? (
-              <FieldDescription>{t.govScopeAll}</FieldDescription>
-            ) : null}
-          </Field>
-          <div className="flex flex-wrap items-center gap-2">
-            <ConfirmAction
-              label={t.govBlockAction(noun)}
-              variant="danger"
-              unavailable={unavailable}
-              disabled={busy}
-              title={t.govBlockTitle(noun)}
-              effect={t.govBlockEffect(a.name, version)}
-              scope={scope}
-              confirmLabel={t.govBlockAction(noun)}
-              name={a.name}
-              run={block}
-              failure={t.govFailed}
-            />
-            <Button
-              loading={busy}
-              unavailable={unavailable}
-              onClick={quarantine}
-            >
-              {t.govQuarantineAction(noun)}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          {g.decision === "quarantine" ? (
-            <ConfirmAction
-              label={t.govEscalate}
-              variant="danger"
-              unavailable={unavailable}
-              disabled={busy}
-              title={t.govBlockTitle(noun)}
-              effect={t.govBlockEffect(a.name, version)}
-              scope={scope}
-              confirmLabel={t.govBlockAction(noun)}
-              name={a.name}
-              run={escalate}
-              failure={t.govEscalateFailed}
-            />
-          ) : null}
-          {g.source === "manual" ? (
-            <ConfirmAction
-              label={t.govClear}
-              unavailable={unavailable}
-              title={t.govClearTitle}
-              effect={t.govClearEffect(a.name, version)}
-              scope={scope}
-              confirmLabel={t.govClearConfirm}
-              name={a.name}
-              run={clear}
-              failure={t.govClearFailed}
-            />
-          ) : (
-            <span className="text-small text-fg-muted">
-              {t.govAutomatedNote}
-            </span>
-          )}
-        </div>
-      )}
-    </LedgerRow>
+      verdict={<DecisionPill decision={g.decision} reasons={g.reasons} />}
+    />
   );
 }
 
@@ -500,11 +290,9 @@ function ProvenanceRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
 export function TrustSection({
   m,
   artifact: a,
-  reasonRef,
 }: {
   m: PackageDetailModel;
   artifact: ArtifactDetail;
-  reasonRef?: Ref<HTMLInputElement>;
 }) {
   const att = a.attestations;
   // A real signature check gets its own card (SignatureSection); otherwise one muted line here.
@@ -513,7 +301,7 @@ export function TrustSection({
   return (
     <Section title={t.trustPanel} id="trust-panel">
       <ul className="m-0 list-none p-0 flex flex-col divide-y divide-border-default">
-        <GovernanceRow m={m} a={a} reasonRef={reasonRef} />
+        <GovernanceRow a={a} />
         {a.reputation ? <ReputationRow m={m} a={a} /> : null}
         {m.isNpm ? <AdvisoryRow m={m} a={a} /> : null}
         {m.isNpmPublished ? <ProvenanceRow m={m} a={a} /> : null}
