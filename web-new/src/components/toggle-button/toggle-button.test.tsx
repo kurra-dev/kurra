@@ -434,7 +434,12 @@ describe("ToggleButton", () => {
         </ToggleButton>
       </div>,
     );
-    expect(await axe(container)).toHaveNoViolations();
+    // The busy toggle's 300 ms loading flag can fire while axe is still running; keep that update inside act.
+    let results!: Awaited<ReturnType<typeof axe>>;
+    await act(async () => {
+      results = await axe(container);
+    });
+    expect(results).toHaveNoViolations();
   });
 
   it("V16 TGB-05 R-38 [unit] a consumer onClick that calls preventDefault leaves pressed unchanged and drops the change", () => {

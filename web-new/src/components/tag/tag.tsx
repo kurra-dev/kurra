@@ -35,6 +35,8 @@ export type TagProps = Omit<
   unavailable?: Unavailable;
   /** `"tag"` makes the tag the roving stop and takes the remove button out of the tab order. */
   focusStop?: "remove" | "tag";
+  /** Explicit `tabIndex` of the remove button (a roving list sets 0 on one chip and -1 on the rest). Wins over `focusStop`. */
+  removeTabIndex?: 0 | -1;
   messages?: Partial<TagMessages>;
 };
 
@@ -48,6 +50,7 @@ export function Tag({
   disabled = false,
   unavailable,
   focusStop = "remove",
+  removeTabIndex,
   messages,
   className,
   onKeyDown,
@@ -126,7 +129,7 @@ export function Tag({
           aria-label={m.removeLabel(label)}
           disabled={disabled}
           unavailable={unavailable}
-          tabIndex={focusStop === "tag" ? -1 : undefined}
+          tabIndex={removeTabIndex ?? (focusStop === "tag" ? -1 : undefined)}
           onClick={() => onRemove()}
           className={tagRemove}
         >

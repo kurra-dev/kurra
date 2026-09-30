@@ -84,7 +84,7 @@ export const hitClasses =
 /** Form row: the label row is the hit area and the box centers on the first text line (CHK-04). */
 export const rowClasses = [
   "grid min-h-target min-w-0 cursor-pointer select-none grid-cols-[16px_minmax(0,1fr)] items-start gap-x-2",
-  "text-body text-fg-default [padding-block:2px]",
+  "text-body text-fg-default pad-block-hair",
   "pointer-coarse:min-h-target-touch pointer-coarse:py-3",
   "data-[disabled]:cursor-not-allowed data-[disabled]:text-fg-disabled",
 ].join(" ");

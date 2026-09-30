@@ -9,7 +9,7 @@ export const rootClass =
   "[--syn-token-link:var(--syn-func)]";
 
 export const inlineClass =
-  "rounded-sm bg-bg-subtle px-1 [padding-block:2px] text-mono-small text-fg-default";
+  "rounded-sm bg-bg-subtle px-1 pad-block-hair text-mono-small text-fg-default";
 
 export const boxClass =
   "relative flex w-full min-w-0 flex-col rounded-control border border-solid border-border-default bg-bg-inset forced-colors:border-[CanvasText]";
@@ -47,6 +47,6 @@ export const errorClass =
 export const tabListClass =
   "mb-2 h-auto flex-wrap items-center gap-1 border-0 bg-transparent px-0 pointer-coarse:h-auto";
 export const tabClass =
-  "mb-0 h-control rounded-control border border-solid border-transparent px-3 [font:500_13px/20px_var(--font-mono)]! " +
-  "data-[state=active]:border-border-default data-[state=active]:bg-bg-surface data-[state=active]:[font:500_13px/20px_var(--font-mono)]! data-[state=active]:text-fg-default " +
+  "mb-0 h-control rounded-control border border-solid border-transparent px-3 text-mono-medium! " +
+  "data-[state=active]:border-border-default data-[state=active]:bg-bg-surface data-[state=active]:text-mono-medium! data-[state=active]:text-fg-default " +
   "focus-ring";

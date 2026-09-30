@@ -42,4 +42,4 @@ export const lockedBodyClass =
 export const skeletonBodyClass = "grid gap-2";
 
 export const footerClass =
-  "flex min-h-panel-footer [&[hidden]]:hidden items-center gap-2 border-t border-border-default bg-bg-subtle px-4 text-small text-fg-muted compact:px-3 contrast-more:border-border-strong";
+  "flex min-h-panel-footer items-center gap-2 border-t border-border-default bg-bg-subtle px-4 text-small text-fg-muted compact:px-3 contrast-more:border-border-strong";

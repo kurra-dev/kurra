@@ -130,6 +130,14 @@ describe("Tag", () => {
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
+  it("V4 [keyboard]: removeTabIndex sets the remove button's tabindex and wins over focusStop", () => {
+    const { unmount } = renderWithProviders(one({ removeTabIndex: -1 }));
+    expect(remove()).toHaveAttribute("tabindex", "-1");
+    unmount();
+    renderWithProviders(one({ focusStop: "tag", removeTabIndex: 0 }));
+    expect(remove()).toHaveAttribute("tabindex", "0");
+  });
+
   it("V4: Delete on a focusStop remove tag is ignored while it is the button that has focus, and default focusStop ignores Delete", async () => {
     const onRemove = vi.fn();
     const { user } = renderWithProviders(one({ onRemove }));

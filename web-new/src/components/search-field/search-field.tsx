@@ -71,6 +71,10 @@ export type SearchFieldProps = Omit<
     resultCount?: number | null;
     loading?: boolean;
     shortcut?: boolean;
+    /** Default true: Escape clears a non-empty query, then blurs. False keeps the query; Escape only calls `onEscape`. */
+    escapeClears?: boolean;
+    /** Called for Escape in the field (after the clear when `escapeClears`). With `escapeClears={false}` it replaces the blur. */
+    onEscape?: () => void;
     messages?: Partial<SearchFieldMessages>;
     className?: string;
     style?: CSSProperties;
@@ -95,6 +99,8 @@ export function SearchField({
   resultCount = null,
   loading = false,
   shortcut = true,
+  escapeClears = true,
+  onEscape,
   messages,
   className,
   style,
@@ -198,10 +204,14 @@ export function SearchField({
   }, []);
 
   // One Escape clears; the overlay stack routes it here while focus is inside (OVS-08).
+  const escape = () => {
+    if (escapeClears) clear();
+    onEscape?.();
+  };
   useOverlayEscapeClaim({
     active: value !== "",
     containerRef: rootRef,
-    onEscape: clear,
+    onEscape: escape,
   });
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -219,7 +229,7 @@ export function SearchField({
     if (event.defaultPrevented) return;
     if (event.key === "Enter") commit(value);
     else if (event.key === "Escape") {
-      if (value !== "") clear();
+      if (value !== "" || !escapeClears) escape();
       else event.currentTarget.blur();
     }
   };
