@@ -9881,6 +9881,10 @@
         "CreateMyTokenRequest": {
             "type": "object",
             "properties": {
+                "expires_in_days": {
+                    "description": "Optional whole number of days, at least 1 and at most the effective token_max_lifetime_days (GET /me token_lifetime). Omitted means that effective value, or no expiry when none is configured.",
+                    "type": "number"
+                },
                 "name": {
                     "type": "string"
                 }
@@ -10294,6 +10298,14 @@
         "Me": {
             "type": "object",
             "properties": {
+                "token_lifetime": {
+                    "description": "Effective personal-token lifetime for the caller's tenant; omitted when no expiry is configured.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/MeTokenLifetime"
+                        }
+                    ]
+                },
                 "avatar_url": {
                     "type": "string"
                 },
@@ -10333,6 +10345,17 @@
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "MeTokenLifetime": {
+            "type": "object",
+            "properties": {
+                "default_days": {
+                    "type": "number"
+                },
+                "max_days": {
+                    "type": "number"
                 }
             }
         },

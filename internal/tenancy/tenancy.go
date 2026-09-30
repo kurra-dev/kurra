@@ -639,6 +639,11 @@ func ceilingMergeDays(orgVal, tenantVal any) (merged float64, ok bool) {
 
 // TokenMaxLifetime returns the effective maximum lifetime of a new user
 // API token from resolved settings; ok=false means no policy is set.
+func TokenMaxLifetimeDays(settings map[string]any) (float64, bool) {
+	return positiveDays(settings[TokenMaxLifetimeDaysKey])
+}
+
+// TokenMaxLifetime is TokenMaxLifetimeDays as a duration.
 func TokenMaxLifetime(settings map[string]any) (time.Duration, bool) {
 	days, ok := positiveDays(settings[TokenMaxLifetimeDaysKey])
 	if !ok {
