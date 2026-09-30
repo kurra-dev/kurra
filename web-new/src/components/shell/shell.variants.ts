@@ -39,7 +39,7 @@ export const menuClass = `${column} hidden w-menu min-h-0 p-2 @cq-xl/x-shell:gro
 
 export const railClass = `${column} hidden w-rail items-center [gap:2px] py-2 @min-[768px]/x-shell:flex @cq-xl/x-shell:group-data-[state=open]/shell:hidden`;
 
-export const railItemClass = `relative grid h-[var(--rail-item-h)] w-[var(--rail-item-w)] shrink-0 cursor-pointer place-items-center rounded-control border border-transparent text-fg-muted transition-colors duration-fast ease-std hover:not-data-[current]:bg-bg-subtle hover:not-data-[current]:text-fg-default pointer-coarse:size-[var(--target-touch)] data-[current]:border-border-default data-[current]:bg-bg-canvas data-[current]:text-brand ${ring}`;
+export const railItemClass = `relative grid h-[var(--rail-item-h)] w-[var(--rail-item-w)] shrink-0 cursor-pointer place-items-center rounded-control border border-transparent bg-transparent text-fg-muted transition-colors duration-fast ease-std hover:not-data-[current]:bg-bg-subtle hover:not-data-[current]:text-fg-default pointer-coarse:size-[var(--target-touch)] data-[current]:border-border-default data-[current]:bg-bg-canvas data-[current]:text-brand ${ring}`;
 
 export const railDotClass =
   "pointer-events-none absolute [top:3px] [right:3px] rounded-[1px]";
@@ -59,7 +59,7 @@ export const navListClass =
 
 export const sectionClass = "[margin-top:10px] first:[margin-top:0]";
 
-export const headingClass = `group/head flex h-control w-full cursor-pointer items-center gap-2 rounded-control px-2 text-left text-body-strong text-fg-default transition-colors duration-fast ease-std hover:bg-bg-subtle ${ring}`;
+export const headingClass = `group/head flex h-control w-full cursor-pointer items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-body-strong text-fg-default transition-colors duration-fast ease-std hover:bg-bg-subtle ${ring}`;
 export const headingIconClass =
   "grid shrink-0 place-items-center text-fg-muted data-[current]:text-brand";
 export const chevronClass =
@@ -82,7 +82,7 @@ export const headingCountClass =
 export const footerClass =
   "flex shrink-0 items-center justify-between px-2 pt-2 text-small text-fg-subtle";
 export const footerControlClass =
-  "cursor-pointer text-small text-fg-subtle no-underline hover:text-fg-default focus-visible:[outline:var(--focus-w)_solid_var(--brand)] focus-visible:[outline-offset:var(--focus-offset)]";
+  "cursor-pointer border-0 bg-transparent p-0 text-left text-small text-fg-subtle no-underline hover:text-fg-default focus-visible:[outline:var(--focus-w)_solid_var(--brand)] focus-visible:[outline-offset:var(--focus-offset)]";
 export const collapseControlClass = "hidden @cq-xl/x-shell:inline";
 
 export const contentClass =
@@ -110,5 +110,10 @@ export const drawerCloseClass = "ms-auto size-[var(--target-touch)]";
 // Scope switcher popover.
 export const scopePopClass = "w-[280px] max-w-full p-2";
 export const scopeHeadingClass =
-  "mx-2 mt-2 mb-1 text-overline tracking-[0.06em] text-fg-subtle uppercase first:mt-0";
-export const scopeOptionClass = `flex h-control w-full cursor-pointer items-center gap-2 rounded-control px-2 text-left text-body text-fg-default no-underline hover:bg-bg-subtle aria-selected:bg-brand-tint data-[highlighted]:bg-bg-subtle ${ring}`;
+  "mx-2 mt-2 mb-1 text-overline tracking-[0.06em] text-fg-subtle uppercase";
+export const scopeMonoClass = "[font-family:var(--font-mono)] tabular-nums";
+export const scopeOptionClass = `flex h-control w-full cursor-pointer items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-body text-fg-default no-underline hover:bg-bg-subtle aria-selected:bg-brand-tint data-[highlighted]:bg-bg-subtle ${ring}`;
+
+export const drawerWidth = {
+  width: "min(var(--menu-drawer-w), calc(100% - 40px))",
+} as const;

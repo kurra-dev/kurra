@@ -128,18 +128,52 @@ export function ShellSearchLink() {
       <>
         <Icon name="search" size={16} />
         <span>{ctx.messages.searchLabel}</span>
-        <Kbd shortcut="search.focus" className="ms-auto" />
+        <Kbd shortcut="focus-search" className="ms-auto" />
       </>
     ),
   });
 }
 
+/** The heading button of a section: icon, label, the amber count when collapsed, and the chevron. */
+export function ShellSectionHeading({
+  section,
+  open,
+}: {
+  section: VisibleSection;
+  open: boolean;
+}) {
+  const ctx = useShellInternal("SectionHeading");
+  const isCurrent = ctx.current?.sectionId === section.id;
+  const attention = section.items.find((i) => i.attention)?.attention ?? null;
+  const showCount = !open && !!attention;
+  return (
+    <Collapsible.Trigger
+      data-slot="shell-section-trigger"
+      className={headingClass}
+    >
+      <span
+        className={headingIconClass}
+        data-current={isCurrent ? "" : undefined}
+      >
+        <Icon name={section.icon} size={18} />
+      </span>
+      <span>{section.label}</span>
+      {showCount && attention ? (
+        <MenuCount count={attention.count} attention heading />
+      ) : null}
+      <span
+        aria-hidden="true"
+        className={cn(chevronClass, showCount ? "ms-2" : "ms-auto")}
+      >
+        <Icon name="chevron-down" size={12} />
+      </span>
+    </Collapsible.Trigger>
+  );
+}
+
 export function ShellSection({ section }: { section: VisibleSection }) {
   const ctx = useShellInternal("Section");
   const open = ctx.expanded.includes(section.id);
-  const isCurrent = ctx.current?.sectionId === section.id;
-  const attention = section.items.find((i) => i.attention);
-  const showCount = !open && !!attention;
   return (
     <Collapsible.Root
       open={open}
@@ -147,27 +181,7 @@ export function ShellSection({ section }: { section: VisibleSection }) {
       data-slot="shell-section"
       className={sectionClass}
     >
-      <Collapsible.Trigger
-        data-slot="shell-section-trigger"
-        className={headingClass}
-      >
-        <span
-          className={headingIconClass}
-          data-current={isCurrent ? "" : undefined}
-        >
-          <Icon name={section.icon} size={18} />
-        </span>
-        <span>{section.label}</span>
-        {showCount && attention?.attention ? (
-          <MenuCount count={attention.attention.count} attention heading />
-        ) : null}
-        <span
-          aria-hidden="true"
-          className={cn(chevronClass, showCount ? "ms-2" : "ms-auto")}
-        >
-          <Icon name="chevron-down" size={12} />
-        </span>
-      </Collapsible.Trigger>
+      <ShellSectionHeading section={section} open={open} />
       <Collapsible.Content asChild>
         <ul className={listClass}>
           {section.items.map((item) => (

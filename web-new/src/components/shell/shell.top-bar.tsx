@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import {
   AnchoredOverlay,
@@ -35,7 +35,9 @@ import type {
 import {
   menuButtonClass,
   scopeHeadingClass,
+  scopeMonoClass,
   scopeOptionClass,
+  ruleClass,
   scopeOrgClass,
   scopePopClass,
   scopeSepClass,
@@ -56,17 +58,22 @@ function ScopeOptions({
   label,
   options,
   selectedId,
+  mono,
   onPick,
 }: {
   heading: string;
   label: string;
   options: readonly ShellScopeOption[];
   selectedId: string;
+  mono?: boolean;
   onPick: (option: ShellScopeOption) => void;
 }) {
+  const headingId = useId();
   return (
-    <div data-slot="shell-scope-group">
-      <h3 className={scopeHeadingClass}>{heading}</h3>
+    <div role="group" aria-labelledby={headingId} data-slot="shell-scope-group">
+      <div id={headingId} className={scopeHeadingClass}>
+        {heading}
+      </div>
       <div
         role="listbox"
         aria-label={label}
@@ -83,7 +90,9 @@ function ScopeOptions({
             className={scopeOptionClass}
             onClick={() => onPick(option)}
           >
-            <span className="min-w-0 truncate">{option.name}</span>
+            <span className={cn("min-w-0 truncate", mono && scopeMonoClass)}>
+              {option.name}
+            </span>
             {option.id === selectedId ? (
               <span className="ms-auto grid text-brand">
                 <Icon name="check" size={16} />
@@ -96,7 +105,8 @@ function ScopeOptions({
   );
 }
 
-function ScopeBody({
+/** The two lists and the link of the scope popover (Organization only when passed, then Tenant). */
+export function ShellScopePanel({
   scope,
   onChange,
 }: {
@@ -104,17 +114,12 @@ function ScopeBody({
   onChange: (next: ShellScopeChange) => void;
 }) {
   const { messages, renderLink } = useShellInternal("Scope");
-  const overlay = useAnchoredOverlay();
   const [query, setQuery] = useState("");
   const many = scope.tenants.length > FILTER_ABOVE;
   const needle = query.trim().toLowerCase();
   const tenants = needle
     ? scope.tenants.filter((t) => t.name.toLowerCase().includes(needle))
     : scope.tenants;
-  const pick = (next: ShellScopeChange) => {
-    overlay.close("select");
-    onChange(next);
-  };
   return (
     <>
       {scope.organizations ? (
@@ -124,7 +129,7 @@ function ScopeBody({
           options={scope.organizations}
           selectedId={scope.organization.id}
           onPick={(o) =>
-            pick({ organizationId: o.id, tenantId: scope.tenant.id })
+            onChange({ organizationId: o.id, tenantId: scope.tenant.id })
           }
         />
       ) : null}
@@ -142,18 +147,41 @@ function ScopeBody({
         label={messages.scopeListLabel}
         options={tenants}
         selectedId={scope.tenant.id}
+        mono
         onPick={(t) =>
-          pick({ organizationId: scope.organization.id, tenantId: t.id })
+          onChange({ organizationId: scope.organization.id, tenantId: t.id })
         }
       />
-      {scope.manageHref
-        ? renderLink({
+      {scope.manageHref ? (
+        <>
+          <div aria-hidden="true" className={ruleClass} />
+          {renderLink({
             href: scope.manageHref,
-            className: cn(scopeOptionClass, "mt-1"),
+            className: scopeOptionClass,
             children: messages.manageTenantsLabel,
-          })
-        : null}
+          })}
+        </>
+      ) : null}
     </>
+  );
+}
+
+function ScopeBody({
+  scope,
+  onChange,
+}: {
+  scope: ShellScopeData;
+  onChange: (next: ShellScopeChange) => void;
+}) {
+  const overlay = useAnchoredOverlay();
+  return (
+    <ShellScopePanel
+      scope={scope}
+      onChange={(next) => {
+        overlay.close("select");
+        onChange(next);
+      }}
+    />
   );
 }
 

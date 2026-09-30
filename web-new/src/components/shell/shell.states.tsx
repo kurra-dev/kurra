@@ -1,0 +1,570 @@
+import * as Collapsible from "@radix-ui/react-collapsible";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+
+import { DrawerSurface } from "@/components/drawer";
+import { Icon } from "@/components/icon";
+import { KbdProvider, type KbdRegistrySource } from "@/components/kbd";
+import {
+  ShortcutRegistryProvider,
+  defaultShortcuts,
+} from "@/components/keyboard-shortcut-sheet";
+import { VerdictPill } from "@/components/verdict-pill";
+import { defineStates } from "@/gallery/types";
+
+import { ShellInternalContext, type ShellInternal } from "./shell.context";
+import { Shell } from "./shell";
+import { ShellDrawerBody } from "./shell.drawer";
+import {
+  fixtureAccount,
+  fixtureScope,
+  fixtureSections,
+  fixtureSectionsNoCompliance,
+} from "./shell.fixtures";
+import { useFlyoutIntent } from "./shell.intent";
+import { shellMessages } from "./shell.messages";
+import { locateCurrent, visibleSections } from "./shell.model";
+import {
+  ShellFooter,
+  ShellNavBody,
+  ShellNavLink,
+  ShellSearchLink,
+  ShellSectionHeading,
+} from "./shell.nav";
+import { RailItem, RailSearchItem } from "./shell.rail";
+import { ShellScopePanel } from "./shell.top-bar";
+import type { ShellSectionData, ShellSectionId } from "./shell.types";
+import { drawerPanelClass, drawerWidth } from "./shell.variants";
+
+// Glyph interiors: the specimen draws its own sprite, so lucide glyphs are masked (sanctioned).
+const MASK = ["svg.lucide"];
+const WIDTHS = [360, 840, 1280];
+
+const SLASH = { form: "key", key: { char: "/" } } as const;
+// The menu Search link hints `focus-search` (the inventory id); the top-bar SearchTrigger hints `search.focus`.
+const registry: KbdRegistrySource = {
+  resolve: (id) =>
+    id === "focus-search" || id === "search.focus" ? SLASH : null,
+  subscribe: () => () => {},
+};
+
+/** Providers a Shell needs at the app root: the shortcut registry (help), Kbd hints. */
+export function ShellProviders({ children }: { children: ReactNode }) {
+  return (
+    <ShortcutRegistryProvider
+      shortcuts={defaultShortcuts}
+      page={null}
+      platform="other"
+    >
+      <KbdProvider registry={registry} platform="other">
+        {children}
+      </KbdProvider>
+    </ShortcutRegistryProvider>
+  );
+}
+
+const ALL: readonly ShellSectionId[] = [
+  "registry",
+  "access",
+  "compliance",
+  "organization",
+];
+
+function findItem(id: string) {
+  for (const s of fixtureSections) {
+    const item = s.items.find((i) => i.id === id);
+    if (item) return item;
+  }
+  throw new Error(`fixture item ${id}`);
+}
+function findSection(id: ShellSectionId): ShellSectionData {
+  const s = fixtureSections.find((x) => x.id === id);
+  if (!s) throw new Error(`fixture section ${id}`);
+  return s;
+}
+
+/**
+ * The specimen cells draw one menu part in a 220px canvas cell. The parts read the shell context, so a host supplies
+ * it (the same values a Shell computes). `target` marks the element the harness hovers or focuses.
+ */
+function PartHost({
+  children,
+  sections = fixtureSections,
+  current = null,
+  expanded = ALL,
+  searchCurrent = false,
+  target,
+}: {
+  children: ReactNode;
+  sections?: readonly ShellSectionData[];
+  current?: string | null;
+  expanded?: readonly ShellSectionId[];
+  searchCurrent?: boolean;
+  target?: string;
+}) {
+  const visible = useMemo(() => visibleSections(sections), [sections]);
+  const located = useMemo(
+    () => locateCurrent(visible, current),
+    [visible, current],
+  );
+  const value = useMemo<ShellInternal>(
+    () => ({
+      mode: "full",
+      drawerOpen: false,
+      setDrawerOpen: () => {},
+      collapsed: false,
+      setCollapsed: () => {},
+      messages: shellMessages,
+      renderLink: (props) => <a {...props} />,
+      sections: visible,
+      current: located,
+      searchCurrent,
+      searchHref: "#search",
+      docsHref: "#docs",
+      logo: <Logo />,
+      mainId: "main",
+      expanded,
+      setSectionOpen: () => {},
+      openCommandPalette: undefined,
+      focusSearch: () => {},
+      onLinkActivate: () => {},
+    }),
+    [visible, located, searchCurrent, expanded],
+  );
+  const host = useRef<HTMLDivElement>(null);
+  // Children may remount once (the anchored overlay settles its presentation), so the mark follows the DOM.
+  useEffect(() => {
+    const el = host.current;
+    if (!target || !el) return;
+    const mark = () =>
+      el.querySelector(target)?.setAttribute("data-visual-target", "");
+    mark();
+    const observer = new MutationObserver(mark);
+    observer.observe(el, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [target]);
+  return (
+    <ShellProviders>
+      <ShellInternalContext.Provider value={value}>
+        <div ref={host} className="contents">
+          {children}
+        </div>
+      </ShellInternalContext.Provider>
+    </ShellProviders>
+  );
+}
+
+// The consumer logo slot: a link with its own name (the specimen draws a brand square with a mono "k").
+function Logo() {
+  return (
+    <a
+      href="#home"
+      aria-label="kurra home"
+      className="grid size-7 flex-none place-items-center rounded-control bg-brand text-on-brand no-underline [font:600_14px/1_var(--font-mono)]"
+    >
+      k
+    </a>
+  );
+}
+
+const cell = "w-full max-w-[220px] rounded-control bg-bg-canvas p-2";
+
+// The specimen cell zeroes the section gap (`.x-shell-cell .x-shell-sec`) and shows the menu as it is from 1280 up, where the
+// collapse control exists; the states cell is 220px wide, so that control is shown by the wrapper.
+const cellMenu =
+  "[&_[data-slot=shell-section]]:[margin-top:0] [&_[data-slot=shell-menu-footer]>button]:inline";
+
+function Cell({ children }: { children: ReactNode }) {
+  return (
+    <div data-density="comfortable" className={`${cell} ${cellMenu}`}>
+      {children}
+    </div>
+  );
+}
+
+// A heading alone in a cell: Collapsible needs its root, and an open trigger names its list, so an empty one is kept.
+function Heading({ id, open = true }: { id: ShellSectionId; open?: boolean }) {
+  const section = findSection(id);
+  return (
+    <Collapsible.Root open={open}>
+      <ShellSectionHeading
+        section={{ ...section, items: section.items }}
+        open={open}
+      />
+      <Collapsible.Content className="hidden" />
+    </Collapsible.Root>
+  );
+}
+
+function RailCell() {
+  const intent = useFlyoutIntent(() => {});
+  const host = useRef<HTMLDivElement>(null);
+  // The specimen shows one item with a focus ring: focus it by script on load (no pointer input yet, so it is focus-visible).
+  useEffect(() => {
+    host.current
+      ?.querySelector<HTMLElement>('a[data-slot="shell-rail-item"]')
+      ?.focus();
+  }, []);
+  const item = (id: ShellSectionId) => (
+    <RailItem
+      section={visibleSections(fixtureSections).find((s) => s.id === id)!}
+      open={false}
+      onOpenChange={() => {}}
+      intent={intent}
+    />
+  );
+  return (
+    <div
+      ref={host}
+      data-density="comfortable"
+      className={`${cell} flex w-auto max-w-none flex-wrap gap-[6px]`}
+    >
+      {item("registry")}
+      {item("access")}
+      {item("organization")}
+      {item("compliance")}
+      <RailSearchItem />
+    </div>
+  );
+}
+
+// The scope popover is drawn in flow: the surface wears the real popover skin (an anchored popover, rounded-dialog on
+// bg-raised with the menu shadow) and holds the real lists.
+function ScopePopover() {
+  return (
+    <div
+      role="dialog"
+      aria-label={shellMessages.scopeTitle}
+      data-density="comfortable"
+      className="w-[280px] max-w-full rounded-dialog border border-border-default bg-bg-raised p-2 text-small text-fg-default shadow-menu"
+    >
+      <ShellScopePanel scope={fixtureScope} onChange={() => {}} />
+    </div>
+  );
+}
+
+const pageRow =
+  "flex h-row min-w-0 items-center gap-3 border-b border-border-default text-body";
+
+// Page content is the consumer's: the specimen draws a crumb, a title, tabs and three rows inside the panel.
+function SpecimenPage() {
+  const rows = [
+    "lodash-es 4.17.22",
+    "requests 2.32.9",
+    "github.com/gorilla/mux v1.8.2",
+  ];
+  return (
+    <>
+      <div className="text-crumb text-fg-muted">Compliance / Governance</div>
+      <h4 className="mt-1 mb-3 text-page text-fg-default">Governance</h4>
+      <div className="mb-3 flex gap-2 border-b border-border-default">
+        <span className="-mb-px inline-flex h-10 items-center gap-2 border-b-2 border-brand px-3 text-body-medium whitespace-nowrap text-fg-default [font-weight:600]">
+          Governance
+        </span>
+        <span className="-mb-px inline-flex h-10 items-center gap-2 border-b-2 border-transparent px-3 text-body-medium whitespace-nowrap text-fg-muted">
+          Security advisories
+        </span>
+        <span className="-mb-px inline-flex h-10 items-center gap-2 border-b-2 border-transparent px-3 text-body-medium whitespace-nowrap text-fg-muted">
+          Policies
+        </span>
+      </div>
+      {rows.map((name) => (
+        <div key={name} className={pageRow}>
+          <span className="min-w-0 flex-1 truncate text-mono">{name}</span>
+          <VerdictPill
+            verdict="quarantined"
+            reason={<span className="sr-only">quarantine-on-advisory</span>}
+          />
+        </div>
+      ))}
+      <p className="mt-3 text-small text-fg-muted">
+        Resize the viewport: full menu at 1280 and up, rail from 768, drawer
+        under 768.
+      </p>
+    </>
+  );
+}
+
+const frameHeight = 640;
+
+/**
+ * The specimen frame: a 640px box holding the whole shell. The frame stands in for the viewport, so the shell is given
+ * its height through the internal `--x-shell-h`. The flyout and the drawer are portaled by the real components (over
+ * the viewport, outside this box), so their surfaces are drawn in place with the same content and skin.
+ */
+function Frame({
+  overlay,
+  children,
+}: {
+  overlay?: "flyout" | "drawer";
+  children?: ReactNode;
+}) {
+  return (
+    <ShellProviders>
+      <div
+        data-frame="stage"
+        className="relative w-full min-w-0 overflow-hidden rounded-panel border border-border-default bg-bg-canvas"
+        style={{ height: frameHeight }}
+      >
+        <Shell
+          sections={fixtureSections}
+          searchHref="#search"
+          docsHref="#docs"
+          logo={<Logo />}
+          scope={fixtureScope}
+          account={fixtureAccount}
+          current="governance"
+          style={{ "--x-shell-h": `${frameHeight - 2}px` } as CSSProperties}
+        >
+          <SpecimenPage />
+        </Shell>
+        {children}
+        {overlay === "flyout" ? <FlyoutSurface /> : null}
+        {overlay === "drawer" ? <DrawerScaffold /> : null}
+      </div>
+    </ShellProviders>
+  );
+}
+
+function FlyoutSurface() {
+  const section = findSection("compliance");
+  return (
+    <PartHost current="governance">
+      <div
+        data-density="comfortable"
+        style={{ left: 60, top: 48 + 148 }}
+        className="absolute z-menu w-flyout rounded-dialog border border-border-default bg-bg-raised p-2 text-body text-fg-default shadow-menu"
+      >
+        <div className="flex h-control items-center gap-2 px-2 text-body-strong text-fg-default">
+          <span className="grid shrink-0 place-items-center text-fg-muted">
+            <Icon name={section.icon} size={18} />
+          </span>
+          <span>{section.label}</span>
+        </div>
+        <ul className="m-0 list-none p-0">
+          {section.items.map((item) => (
+            <li key={item.id}>
+              <ShellNavLink item={item} flyout />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </PartHost>
+  );
+}
+
+function DrawerScaffold() {
+  return (
+    <PartHost current="governance">
+      <div className="absolute inset-0 z-scrim bg-scrim" />
+      <DrawerSurface
+        className={`${drawerPanelClass} z-drawer`}
+        style={drawerWidth}
+      >
+        <ShellDrawerBody />
+      </DrawerSurface>
+    </PartHost>
+  );
+}
+
+const cells = (
+  content: ReactNode,
+  host: Omit<Parameters<typeof PartHost>[0], "children"> = {},
+) => (
+  <PartHost {...host}>
+    <Cell>{content}</Cell>
+  </PartHost>
+);
+
+export const states = defineStates([
+  {
+    id: "sub-link-rest",
+    label: "sub-link rest",
+    widths: WIDTHS,
+    mask: MASK,
+    render: () => cells(<ShellNavLink item={findItem("registry.upstreams")} />),
+  },
+  {
+    id: "sub-link-hover",
+    label: "sub-link hover",
+    widths: WIDTHS,
+    mask: MASK,
+    interaction: "hover",
+    render: () =>
+      cells(<ShellNavLink item={findItem("registry.upstreams")} />, {
+        target: "a",
+      }),
+  },
+  {
+    id: "sub-link-active",
+    label: "sub-link active (paper chip)",
+    widths: WIDTHS,
+    mask: MASK,
+    render: () =>
+      cells(<ShellNavLink item={findItem("access.tokens")} />, {
+        current: "access.tokens",
+      }),
+  },
+  {
+    id: "sub-link-focus-visible",
+    label: "sub-link focus-visible",
+    widths: WIDTHS,
+    mask: MASK,
+    interaction: "focus-visible",
+    render: () =>
+      cells(<ShellNavLink item={findItem("access.members")} />, {
+        target: "a",
+      }),
+  },
+  {
+    id: "needs-attention",
+    label: "needs attention",
+    widths: WIDTHS,
+    mask: MASK,
+    render: () => cells(<ShellNavLink item={findItem("governance")} />),
+  },
+  {
+    id: "heading-rest",
+    label: "heading rest",
+    widths: WIDTHS,
+    mask: MASK,
+    render: () => cells(<Heading id="registry" />),
+  },
+  {
+    id: "heading-hover",
+    label: "heading hover",
+    widths: WIDTHS,
+    mask: MASK,
+    interaction: "hover",
+    render: () => cells(<Heading id="registry" />, { target: "button" }),
+  },
+  {
+    id: "current-section",
+    label: "current section (icon brand)",
+    widths: WIDTHS,
+    mask: MASK,
+    render: () => cells(<Heading id="access" />, { current: "access.tokens" }),
+  },
+  {
+    id: "heading-focus-visible",
+    label: "heading focus-visible",
+    widths: WIDTHS,
+    mask: MASK,
+    interaction: "focus-visible",
+    render: () => cells(<Heading id="access" />, { target: "button" }),
+  },
+  {
+    id: "collapsed-amber",
+    label: "collapsed, amber count on heading",
+    widths: WIDTHS,
+    mask: MASK,
+    render: () => cells(<Heading id="compliance" open={false} />),
+  },
+  {
+    id: "search-rest",
+    label: "Search trigger rest",
+    widths: WIDTHS,
+    mask: MASK,
+    render: () => cells(<ShellSearchLink />),
+  },
+  {
+    id: "search-hover",
+    label: "Search trigger hover",
+    widths: WIDTHS,
+    mask: MASK,
+    interaction: "hover",
+    render: () => cells(<ShellSearchLink />, { target: "a" }),
+  },
+  {
+    id: "search-current",
+    label: "Search trigger current",
+    widths: WIDTHS,
+    mask: MASK,
+    render: () => cells(<ShellSearchLink />, { searchCurrent: true }),
+  },
+  {
+    id: "rail-items",
+    label: "rail items: rest, hover, current, attention, focus",
+    widths: WIDTHS,
+    mask: MASK,
+    interaction: "hover",
+    render: () => (
+      <PartHost
+        current="organization.settings"
+        target='button[aria-label="Access"]'
+      >
+        <RailCell />
+      </PartHost>
+    ),
+  },
+  {
+    id: "permission-gating",
+    label: "permission gating: no governance:read",
+    widths: WIDTHS,
+    mask: MASK,
+    render: () =>
+      cells(
+        <>
+          <ShellNavBody />
+          <ShellFooter collapsible />
+        </>,
+        {
+          sections: fixtureSectionsNoCompliance,
+          current: "access.tokens",
+          expanded: ["access"],
+        },
+      ),
+  },
+  {
+    id: "scope-popover",
+    label: "scope switcher popover (Organization, then Tenant)",
+    widths: WIDTHS,
+    mask: MASK,
+    render: () => (
+      <PartHost>
+        <ScopePopover />
+      </PartHost>
+    ),
+  },
+  // The specimen frame has no `.state` cell; the comparisons are in e2e/components/shell.spec.ts.
+  {
+    id: "frame-wide",
+    label: "frame, full menu",
+    visual: false,
+    widths: [1360],
+    render: () => <Frame />,
+  },
+  {
+    id: "frame-mid",
+    label: "frame, rail",
+    visual: false,
+    widths: [840],
+    render: () => <Frame />,
+  },
+  {
+    id: "frame-mid-flyout",
+    label: "frame, rail with flyout",
+    visual: false,
+    widths: [840],
+    render: () => <Frame overlay="flyout" />,
+  },
+  {
+    id: "frame-narrow",
+    label: "frame, phone",
+    visual: false,
+    widths: [360],
+    render: () => <Frame />,
+  },
+  {
+    id: "frame-narrow-drawer",
+    label: "frame, phone with drawer",
+    visual: false,
+    widths: [360],
+    render: () => <Frame overlay="drawer" />,
+  },
+]);
