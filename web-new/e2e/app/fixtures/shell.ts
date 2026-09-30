@@ -1,0 +1,201 @@
+// Fixtures that mirror the real /api/v1 response shapes (web/src/lib/types.ts, internal/api handlers).
+import type { Page, Route } from "@playwright/test";
+
+const now = "2026-09-30T00:00:00Z";
+
+export const adminPermissions = [
+  "artifacts:read",
+  "credentials:read",
+  "governance:read",
+  "governance:write",
+  "org_memberships:write",
+  "org_tenants:read",
+  "tokens:read",
+  "upstreams:read",
+  "users:read",
+];
+
+export const me = {
+  user_id: "u1",
+  role: "admin",
+  permissions: adminPermissions,
+  tenant: {
+    id: "t1",
+    name: "platform-team",
+    slug: "platform-team",
+    max_upstreams: 10,
+  },
+  organization: { id: "o1", name: "Acme Corp" },
+  login: "ada",
+  name: "Ada Lovelace",
+};
+
+// A person with read access to packages only: no Compliance, no Settings or Tenants.
+export const viewerMe = {
+  ...me,
+  role: "viewer",
+  permissions: ["artifacts:read", "upstreams:read"],
+};
+
+export const organizations = {
+  data: [
+    { id: "o1", name: "Acme Corp", max_tenants: 5, created_at: now },
+    { id: "o2", name: "Globex", max_tenants: 3, created_at: now },
+  ],
+};
+
+const tenant = (id: string, name: string, org: string) => ({
+  id,
+  organization_id: org,
+  name,
+  slug: name,
+  max_upstreams: 10,
+  created_at: now,
+});
+
+export const tenantsByOrg: Record<string, { data: unknown[] }> = {
+  o1: {
+    data: [
+      tenant("t1", "platform-team", "o1"),
+      tenant("t2", "data-eng", "o1"),
+      tenant("t3", "security", "o1"),
+    ],
+  },
+  o2: { data: [tenant("t9", "platform-team", "o2")] },
+};
+
+export const entitlementsAll = {
+  max_tenants: 5,
+  max_upstreams: 10,
+  sso: true,
+  advanced_rbac: true,
+  artifact_governance: true,
+  sbom: true,
+  custom_roles: true,
+  typosquat_detection: true,
+  advisory_quarantine: true,
+  osv_proactive_sync: true,
+  private_registry: true,
+  distributed_runtime: true,
+  slsa_provenance: true,
+  private_network_allowlist: false,
+  audit_export: true,
+  workload_identity: true,
+};
+
+export const entitlementsCore = {
+  ...entitlementsAll,
+  advanced_rbac: false,
+  artifact_governance: false,
+  custom_roles: false,
+};
+
+const rows = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ id: `id-${i}` }));
+
+const override = (name: string, decision: "quarantine" | "block") => ({
+  ecosystem: "npm",
+  name,
+  decision,
+  set_at: now,
+});
+
+export interface ApiFixture {
+  me?: unknown;
+  entitlements?: unknown;
+  /** Called for POST .../sessions; the tenant id is the argument. */
+  onSwitch?: (tenantId: string) => void;
+}
+
+/**
+ * Answers /api/** by pathname (a glob would also catch Vite's own /src/app/lib/api.ts). Unknown API paths
+ * 404 with the real error envelope so a missed mock is loud.
+ */
+export async function mockApi(page: Page, fixture: ApiFixture = {}) {
+  let current = fixture.me ?? me;
+  await page.route(
+    (url) => url.pathname.startsWith("/api/"),
+    async (route: Route) => {
+      const url = new URL(route.request().url());
+      const p = url.pathname;
+      const method = route.request().method();
+      const json = (body: unknown, status = 200) =>
+        route.fulfill({ status, json: body });
+
+      if (p === "/api/v1/me") return json(current);
+      if (
+        p === "/api/v1/me/organizations/onboarding-token" &&
+        method === "POST"
+      ) {
+        return json({ onboarding_token: "tok 1" });
+      }
+      if (p === "/api/v1/organizations") return json(organizations);
+      let m = p.match(/^\/api\/v1\/organizations\/([^/]+)\/tenants\/mine$/);
+      if (m) return json(tenantsByOrg[m[1] ?? ""] ?? { data: [] });
+      m = p.match(/^\/api\/v1\/organizations\/([^/]+)\/tenants$/);
+      if (m) return json(tenantsByOrg[m[1] ?? ""] ?? { data: [] });
+      if (/\/organizations\/[^/]+\/entitlements$/.test(p)) {
+        return json(fixture.entitlements ?? entitlementsAll);
+      }
+      m = p.match(/^\/api\/v1\/tenants\/([^/]+)\/sessions$/);
+      if (m && method === "POST") {
+        const id = m[1] ?? "";
+        fixture.onSwitch?.(id);
+        current = {
+          ...(current as object),
+          tenant: { ...me.tenant, id: m[1] },
+        };
+        return json({ tenant_id: id, expires_at: now });
+      }
+      if (/\/tenants\/[^/]+\/upstreams$/.test(p))
+        return json({ data: rows(3) });
+      if (/\/tenants\/[^/]+\/apt-upstreams$/.test(p)) {
+        return json({ data: rows(1) });
+      }
+      if (/\/tenants\/[^/]+\/credentials$/.test(p))
+        return json({ data: rows(2) });
+      if (/\/tenants\/[^/]+\/users$/.test(p)) {
+        return json({ data: rows(24), meta: { has_more: false } });
+      }
+      // Two server pages (200 + 7): the menu follows next_cursor and shows 207.
+      if (/\/tenants\/[^/]+\/tokens$/.test(p)) {
+        const cursor = url.searchParams.get("cursor");
+        return json(
+          cursor
+            ? { data: rows(7), meta: { has_more: false } }
+            : { data: rows(200), meta: { has_more: true, next_cursor: "c2" } },
+        );
+      }
+      if (/\/tenants\/[^/]+\/artifacts\/governance$/.test(p)) {
+        return json({
+          data: [
+            override("left-pad", "quarantine"),
+            override("event-stream", "quarantine"),
+            override("colors", "block"),
+          ],
+        });
+      }
+      return json(
+        {
+          error: {
+            code: "not_found",
+            message: `no fixture for ${method} ${p}`,
+          },
+        },
+        404,
+      );
+    },
+  );
+}
+
+/** The old console is not served by the dev server: answer its URLs so a full navigation completes. */
+export async function mockOldApp(page: Page) {
+  await page.route(
+    (url) => url.pathname.startsWith("/dashboard/"),
+    (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<title>old console</title><p id="old">${new URL(route.request().url()).pathname}${new URL(route.request().url()).search}</p>`,
+      }),
+  );
+}

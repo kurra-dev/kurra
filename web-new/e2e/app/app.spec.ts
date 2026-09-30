@@ -1,25 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const me = {
-  user_id: "u1",
-  role: "admin",
-  permissions: [],
-  tenant: { id: "t1", name: "Acme Tenant", slug: "acme", max_upstreams: 5 },
-  organization: { id: "o1", name: "Acme Org" },
-  login: "ada",
-};
+import { mockApi } from "./fixtures/shell";
 
-// Mocks the API by pathname (a glob would also catch Vite's own /src/app/lib/api.ts).
 async function mockMe(page: Page, status: 200 | 401) {
+  if (status === 200) return mockApi(page);
   await page.route(
     (url) => url.pathname.startsWith("/api/"),
     (route) =>
-      status === 200
-        ? route.fulfill({ json: me })
-        : route.fulfill({
-            status: 401,
-            json: { error: { code: "unauthorized" } },
-          }),
+      route.fulfill({ status: 401, json: { error: { code: "unauthorized" } } }),
   );
 }
 
