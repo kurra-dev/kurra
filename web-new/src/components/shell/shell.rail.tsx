@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useId,
   useRef,
@@ -22,12 +21,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import { cn } from "@/lib/utils";
 
 import { useShellInternal } from "./shell.context";
+import { useFlyoutIntent } from "./shell.intent";
 import { moveFocus } from "./shell.roving";
-import {
-  FLYOUT_CLOSE_MS,
-  FLYOUT_OPEN_MS,
-  type VisibleSection,
-} from "./shell.model";
+import type { VisibleSection } from "./shell.model";
 import { ShellNavLink } from "./shell.nav";
 import type { ShellSectionId } from "./shell.types";
 import {
@@ -42,31 +38,15 @@ import {
   railRuleClass,
 } from "./shell.variants";
 
-/** Hover intent (SHL-11): open after 100 ms over the item, close 200 ms after the pointer left item and flyout. */
-function useFlyoutIntent(setOpenId: (id: ShellSectionId | null) => void) {
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const clear = useCallback(() => clearTimeout(timer.current), []);
-  useEffect(() => clear, [clear]);
-  return {
-    enter: (id: ShellSectionId) => {
-      clear();
-      timer.current = setTimeout(() => setOpenId(id), FLYOUT_OPEN_MS);
-    },
-    hold: clear,
-    leave: () => {
-      clear();
-      timer.current = setTimeout(() => setOpenId(null), FLYOUT_CLOSE_MS);
-    },
-  };
-}
-
-function RailItem({
+export function RailItem({
   section,
   open,
   onOpenChange,
   intent,
+  wide = false,
 }: {
   section: VisibleSection;
+  wide?: boolean;
   open: boolean;
   onOpenChange: (id: ShellSectionId | null, keyboard?: boolean) => void;
   intent: ReturnType<typeof useFlyoutIntent>;
@@ -88,7 +68,9 @@ function RailItem({
       open={open}
       onOpenChange={(next) => onOpenChange(next ? section.id : null)}
     >
-      <AnchoredOverlayAnchor className="flex w-full shrink-0 justify-center">
+      <AnchoredOverlayAnchor
+        className={wide ? "flex w-rail shrink-0 justify-center" : "contents"}
+      >
         <Tooltip kind="name" open={open ? false : undefined}>
           <TooltipTrigger>
             <AnchoredOverlayTrigger asChild>
@@ -143,7 +125,7 @@ function RailItem({
               </button>
             </AnchoredOverlayTrigger>
           </TooltipTrigger>
-          <TooltipContent side="right">{section.label}</TooltipContent>
+          <TooltipContent side="right">{name}</TooltipContent>
         </Tooltip>
       </AnchoredOverlayAnchor>
       <FlyoutContent
@@ -215,6 +197,29 @@ function FlyoutContent({
   );
 }
 
+/** The Search entry of the rail: a link (SHL-03), 40 by 36 with the section name as its name. */
+export function RailSearchItem() {
+  const ctx = useShellInternal("RailSearch");
+  const { messages } = ctx;
+  const item = ctx.renderLink({
+    href: ctx.searchHref,
+    "aria-label": messages.searchLabel,
+    "aria-keyshortcuts": "/",
+    "aria-current": ctx.searchCurrent ? "page" : undefined,
+    "data-slot": "shell-rail-item",
+    "data-current": ctx.searchCurrent ? "" : undefined,
+    className: railItemClass,
+    onClick: ctx.onLinkActivate,
+    children: <Icon name="search" size={20} />,
+  });
+  return (
+    <Tooltip kind="name">
+      <TooltipTrigger>{item}</TooltipTrigger>
+      <TooltipContent side="right">{messages.searchLabel}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 /** The rail: Search, a hairline, one item per section (SHL-10), and the flyout on hover, focus and tap (SHL-11). */
 export function ShellRail() {
   const ctx = useShellInternal("Rail");
@@ -227,18 +232,6 @@ export function ShellRail() {
     }
   }, [ctx.mode, ctx.collapsed]);
 
-  const searchItem = ctx.renderLink({
-    href: ctx.searchHref,
-    "aria-label": messages.searchLabel,
-    "aria-keyshortcuts": "/",
-    "aria-current": ctx.searchCurrent ? "page" : undefined,
-    "data-slot": "shell-rail-item",
-    "data-current": ctx.searchCurrent ? "" : undefined,
-    className: railItemClass,
-    onClick: ctx.onLinkActivate,
-    children: <Icon name="search" size={20} />,
-  });
-
   return (
     <nav
       aria-label={messages.primaryNavLabel}
@@ -249,15 +242,13 @@ export function ShellRail() {
         moveFocus(e, e.currentTarget, "a[href],button:not([disabled])")
       }
     >
-      <Tooltip kind="name">
-        <TooltipTrigger>{searchItem}</TooltipTrigger>
-        <TooltipContent side="right">{messages.searchLabel}</TooltipContent>
-      </Tooltip>
+      <RailSearchItem />
       <div aria-hidden="true" className={railRuleClass} />
       {ctx.sections.map((section) => (
         <RailItem
           key={section.id}
           section={section}
+          wide
           open={openId === section.id}
           intent={intent}
           onOpenChange={(id) => {

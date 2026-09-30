@@ -10,19 +10,15 @@ import {
   drawerHeaderClass,
   drawerPanelClass,
   drawerScrollClass,
+  drawerWidth,
 } from "./shell.variants";
 
-/** The phone menu: the real `drawer` from the left, `--menu-drawer-w` wide, canvas fill (SHL-12). */
-export function ShellDrawer() {
+/** Logo, close, Search, the sections and the footer: the content of the drawer (also drawn static in the states). */
+export function ShellDrawerBody() {
   const ctx = useShellInternal("Drawer");
   const { messages } = ctx;
   return (
-    <DrawerContent
-      scoped={false}
-      data-shell-part="drawer"
-      className={drawerPanelClass}
-      style={{ width: "min(var(--menu-drawer-w), calc(100% - 40px))" }}
-    >
+    <>
       <DrawerTitle className="sr-only">{messages.drawerTitle}</DrawerTitle>
       <nav
         aria-label={messages.primaryNavLabel}
@@ -46,6 +42,20 @@ export function ShellDrawer() {
         <ShellNavBody />
         <ShellFooter collapsible={false} />
       </nav>
+    </>
+  );
+}
+
+/** The phone menu: the real `drawer` from the left, `--menu-drawer-w` wide, canvas fill (SHL-12). */
+export function ShellDrawer() {
+  return (
+    <DrawerContent
+      scoped={false}
+      data-shell-part="drawer"
+      className={drawerPanelClass}
+      style={drawerWidth}
+    >
+      <ShellDrawerBody />
     </DrawerContent>
   );
 }
