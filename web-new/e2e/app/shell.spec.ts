@@ -388,27 +388,32 @@ test.describe("account", () => {
 });
 
 test.describe("keyboard", () => {
-  test("/ focuses the page's search field", async ({ page }) => {
+  test("/ focuses the Search page's own search field", async ({ page }) => {
     await open(page);
-    await page.evaluate(() => {
-      const input = document.createElement("input");
-      input.type = "search";
-      input.setAttribute("aria-label", "Page search");
-      document.querySelector('[data-slot="shell-panel"]')?.append(input);
-    });
+    const field = page.getByRole("searchbox", { name: "Search packages" });
+    await expect(field).toBeVisible();
     await page.keyboard.press("/");
-    await expect(page.getByLabel("Page search")).toBeFocused();
+    await expect(field).toBeFocused();
+    // Typing "/" into the focused field is text, not another shortcut.
+    await page.keyboard.type("lo/dash");
+    await expect(field).toHaveValue("lo/dash");
   });
 
-  test("/ with no page search field focuses the top-bar Search control (already on Search)", async ({
+  test("/ on the empty-tenant Search page still focuses the page's field", async ({
     page,
   }) => {
-    await open(page, {}, "/dashboard-new/packages?q=x");
+    await open(page, { packages: [] });
+    await expect(page.getByText("Get started")).toBeVisible();
+    const field = page.getByRole("searchbox", { name: "Search packages" });
     await page.keyboard.press("/");
-    await expect(
-      page.locator('[data-shell-part="search-trigger"]'),
-    ).toBeFocused();
-    // Enter opens the palette from the trigger.
+    await expect(field).toBeFocused();
+  });
+
+  test("the top-bar Search control is a keyboard path to the palette (Enter)", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.locator('[data-shell-part="search-trigger"]').focus();
     await page.keyboard.press("Enter");
     await expect(
       page.getByRole("dialog", { name: "Command palette" }),
@@ -441,9 +446,12 @@ test.describe("keyboard", () => {
     await page.keyboard.type("lodash");
     await page.getByRole("option", { name: /Search packages for/ }).click();
     await expect(page).toHaveURL(/\/dashboard-new\/packages\?q=lodash$/);
-    await expect(page.getByTestId("search-params")).toContainText(
-      '"q": "lodash"',
-    );
+    // The real page reads q: its field holds it and the list is filtered to it.
+    await expect(
+      page.getByRole("searchbox", { name: "Search packages" }),
+    ).toHaveValue("lodash");
+    await expect(page.getByRole("option", { name: /lodash/ })).toBeVisible();
+    await expect(page.getByRole("option", { name: /react/ })).toHaveCount(0);
   });
 
   test("? and the Help control open the shortcut sheet", async ({ page }) => {
