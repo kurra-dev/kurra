@@ -837,6 +837,27 @@ describe("content rules", () => {
     );
   });
 
+  it("DLG-03 [unit]: an unavailable primary last (tooltip host plus sr-only description) does not warn", async () => {
+    renderWithProviders(
+      <Dialog open>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add upstream</DialogTitle>
+          </DialogHeader>
+          <DialogFooter>
+            <Button>Cancel</Button>
+            <Button variant="primary" unavailable={{ reason: "Name it first" }}>
+              Add upstream
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>,
+    );
+    await dialog();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(warns).not.toHaveBeenCalledWith(expect.stringContaining("DLG-03"));
+  });
+
   it("an informational dialog has no footer and closes from the header (DLG-03, DLG-09)", async () => {
     const onOpenChange = vi.fn();
     const { user } = renderWithProviders(

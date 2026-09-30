@@ -53,7 +53,7 @@ const SECRET_NAME =
 const fileOf = (context) => context.filename.replaceAll("\\", "/");
 
 const STICKY_OWNERS =
-  /\/components\/(sticky-regions|dialog|drawer|overlay-stack|live-region|anchor-nav|pagination|wizard|bulk-bar|form-layout|toast|floating-actions)\//;
+  /\/components\/(sticky-regions|dialog|drawer|overlay-stack|live-region|anchor-nav|pagination|wizard|bulk-bar|form-layout|toast|floating-actions|shell)\//;
 
 // FAB-01, FAB-03, STK-03: fixed and sticky positioning only in the components that own a pinned surface.
 // ---- JSX helpers for the component-composition rules ----

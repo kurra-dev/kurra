@@ -221,6 +221,10 @@ tester.run("sticky-allowlist", r("sticky-allowlist"), {
       code: `const c = "sticky top-2";`,
       filename: "/repo/src/components/anchor-nav/anchor-nav.tsx",
     },
+    {
+      code: `const c = "sticky top-0";`,
+      filename: "/repo/src/components/shell/shell.variants.ts",
+    },
   ],
   invalid: [
     {

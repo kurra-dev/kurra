@@ -107,6 +107,21 @@ describe("useControllableState (CC-22)", () => {
     expect(c.result.current.v).toBe(u.result.current[0]);
   });
 
+  it("a refused controlled change does not swallow the next identical request", () => {
+    const seen: boolean[] = [];
+    const { result } = renderHook(() =>
+      useControllableState({
+        value: true,
+        fallback: false,
+        onChange: (n: boolean) => seen.push(n),
+      }),
+    );
+    act(() => result.current[1](false));
+    act(() => result.current[1](false));
+    expect(seen).toEqual([false, false]);
+    expect(result.current[0]).toBe(true);
+  });
+
   it("warns once in dev when both value and defaultValue are given", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { rerender } = renderHook(() =>

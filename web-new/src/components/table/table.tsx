@@ -1102,6 +1102,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
             data-slot="table-scroll"
             data-scroll={scroll}
             data-overflowing={overflowing ? "" : undefined}
+            data-x-table-scrolls={overflowing ? "" : undefined}
             tabIndex={-1}
           >
             <table

@@ -73,7 +73,6 @@ import {
   stepClass,
   stepsClass,
   tabBarClass,
-  tabClass,
   moreClass,
   tabListClass,
   titleVariants,
@@ -317,7 +316,7 @@ export function FirstRunEmpty({
               className={tabListClass}
             >
               {shownIds.map((id) => (
-                <TabsTrigger key={id} value={id} className={tabClass}>
+                <TabsTrigger key={id} value={id}>
                   {byId.get(id)?.label}
                 </TabsTrigger>
               ))}

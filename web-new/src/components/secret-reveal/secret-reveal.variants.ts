@@ -23,7 +23,5 @@ export const snippetNoteClass = "m-0 text-small text-fg-muted";
 export const codeClass = "[&_[data-slot=code-block-body]]:max-h-40";
 export const reasonClass =
   "me-auto flex items-center gap-pill-header text-small text-fg-muted @max-cq-sm/vp:me-0";
-// No preflight: a button keeps its UA border on three sides, and the active tab colours all four.
-export const tabResetClass = "border-x-0 border-t-0 border-solid";
 // The strip scrolls inside itself under 480 (contract 11) and sits on the dialog surface.
 export const tabStripClass = "overflow-x-auto overflow-y-hidden bg-transparent";

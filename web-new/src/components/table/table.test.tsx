@@ -5,6 +5,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { resetWarnOnce } from "@/hooks/dev";
 import { axe, renderWithProviders } from "@/test/render";
 
+import tableCss from "./table.css?raw";
 import { Pagination } from "@/components/pagination";
 import { StickyScope } from "@/components/sticky-regions";
 
@@ -1160,3 +1161,9 @@ describe("table", () => {
 function h(el: HTMLElement | undefined): string | null {
   return el?.getAttribute("scope") ?? null;
 }
+
+describe("table.css", () => {
+  it("TBL-15 [unit] the overflow rules are not keyed on data-overflowing (a co-mounted toolbar owns that name; Chromium left its search-field at height 0)", () => {
+    expect(tableCss).not.toMatch(/\[data-overflowing\]/);
+  });
+});

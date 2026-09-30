@@ -8,3 +8,8 @@ export const sizeClass = {
   click: "max-w-dialog-sm",
   typed: "max-w-dialog-md",
 } as const;
+
+// Contract 11 and the specimen: stacked under 480 the confirm is on top, Cancel first in the DOM. The
+// `dialog` and `confirm-dialog` contracts stack the other way (DLG-04), so only this pattern reverses.
+export const confirmOnTopClass =
+  "@max-cq-sm/vp:[&_[data-slot=dialog-footer]]:flex-col-reverse";

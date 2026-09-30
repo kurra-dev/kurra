@@ -53,7 +53,9 @@ export function useControllableState<T>({
       typeof next === "function" ? (next as (p: T) => T)(prev) : next;
     if (Object.is(resolved, prev)) return;
     if (!isControlled) setInner(resolved);
-    latest.current.current = resolved;
+    // Controlled: the parent owns the value, so a refused change must not linger as the cached value
+    // (it would swallow the next identical request). The next render re-syncs the cache.
+    if (!isControlled) latest.current.current = resolved;
     cb?.(resolved);
   }, []);
 

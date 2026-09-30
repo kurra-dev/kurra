@@ -748,15 +748,11 @@ export function CreateEditDialog({
   const descId = useId();
 
   const close = useCallback(() => setOpen(false), [setOpen]);
-  // A refused close leaves the controlled hook below with a stale "false" that swallows the next identical
-  // request; a re-render refreshes it (see HANDOFFS, "Spec feedback": use-controllable-state).
-  const [, refresh] = useState(0);
   const requestOpenChange = (next: boolean) => {
     if (next) {
       setOpen(true);
       return;
     }
-    refresh((n) => n + 1);
     for (const blocks of blockers.current) if (blocks()) return;
     if (bridge.current) bridge.current.requestClose();
     else close();
@@ -839,7 +835,6 @@ export function CreateEditPage({
 }: CreateEditPageProps) {
   const bridge = useRef<Bridge | null>(null);
   const scopeId = useId();
-  const [, refresh] = useState(0);
   const onResult = async (result: OkResult) => {
     toast({ tone: "success", message: result.message });
     await onSuccess({ message: result.message });
@@ -852,8 +847,7 @@ export function CreateEditPage({
         open
         onOpenChange={(next) => {
           if (next) return;
-          refresh((n) => n + 1);
-          bridge.current?.requestClose();
+                bridge.current?.requestClose();
         }}
       >
         <DrawerContent

@@ -506,3 +506,12 @@ test.describe("filter-bulk P13 phone 390x844", () => {
     expect(polite).toMatch(/^(|1 selected on this page)$/);
   });
 });
+
+test.describe("filter-bulk toolbar beside table.css", () => {
+  test("stacked (under 480) the search field keeps its height with table.css loaded", async ({
+    page,
+  }) => {
+    await open(page, "no-selection", { content: 328 });
+    expect((await box(slot(page, "search-field"))).height).toBeGreaterThan(20);
+  });
+});
