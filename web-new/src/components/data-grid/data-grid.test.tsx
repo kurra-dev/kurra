@@ -148,7 +148,10 @@ describe("data-grid", () => {
     expect(ref.current).toBe(root);
     expect(root).toHaveClass("extra");
     expect(root?.className.split(" ").at(-1)).toBe("extra");
-    expect(root).toHaveStyle({ color: "rgb(255, 0, 0)" });
+    expect(root).toHaveAttribute(
+      "style",
+      expect.stringContaining("color: red"),
+    );
   });
 
   it("V2 CC-20: data-variant and data-density mirror the props", () => {

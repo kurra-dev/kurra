@@ -74,7 +74,7 @@ export function DataGridColumnList({
   };
 
   return (
-    <div className="grid gap-0.5">
+    <div className="grid">
       <div
         ref={list}
         role="group"
