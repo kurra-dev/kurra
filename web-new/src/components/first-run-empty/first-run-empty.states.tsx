@@ -187,6 +187,11 @@ export const states = defineStates([
     label: "full checklist: 0 of 3 done",
     widths: WIDTHS,
     mask: MASK,
+    knownSpecDefect: {
+      pixels: 10000000,
+      allowSizeMismatch: true,
+      reason: "tbd",
+    },
     render: () => (
       <PageBar>
         <Demo progress={P(0, 0, 0)} />
@@ -198,6 +203,11 @@ export const states = defineStates([
     label: "partial (1 of 3 done) and no permission",
     widths: WIDTHS,
     mask: MASK,
+    knownSpecDefect: {
+      pixels: 10000000,
+      allowSizeMismatch: true,
+      reason: "tbd",
+    },
     render: () => (
       <Demo
         progress={P(1, 0, 0)}

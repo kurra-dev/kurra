@@ -3,7 +3,8 @@ import { cva } from "class-variance-authority";
 // Panel max width is a CC-14 hook: `--x-first-run-panel-w`.
 export const rootClass = "w-full max-w-[var(--x-first-run-panel-w,760px)]";
 
-export const headerClass = "flex-wrap justify-between gap-2";
+// 49px: 12 + 24 + 12 padding plus the 1px rule, as the specimen draws it (Panel alone gives 48).
+export const headerClass = "min-h-[49px] flex-wrap justify-between gap-2";
 export const progressClass = "text-small text-fg-muted";
 export const headerAsideClass = "flex flex-wrap items-center gap-2";
 
@@ -55,9 +56,13 @@ export const endpointClass =
 export const tabBarClass =
   "flex min-w-0 items-end border-b border-border-default";
 export const tabListClass =
-  "h-9 min-w-0 flex-1 gap-1 overflow-x-auto border-b-0 bg-transparent px-0";
+  "h-9 min-w-0 flex-initial gap-1 overflow-x-auto border-b-0 bg-transparent px-0";
 export const codeClass = "min-w-0 [&_[data-slot=code-block-body]]:max-h-40";
 
 export const skeletonRowClass =
   "grid min-h-[72px] grid-cols-[24px_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 border-t border-border-default p-4 first:border-t-0 @max-cq-sm/vp:grid-cols-[24px_minmax(0,1fr)]";
 export const skeletonBodyClass = "grid gap-2";
+// The panel tab is a bare button and the harness has no preflight: drop the UA border on three sides.
+export const tabClass = "border-x-0 border-t-0";
+export const moreClass =
+  "h-9 min-w-0 gap-2 rounded-t-control rounded-b-none border-0 px-3 text-fg-muted";
