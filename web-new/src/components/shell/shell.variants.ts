@@ -20,7 +20,7 @@ export const menuButtonClass =
 export const spacerClass = "flex-1";
 
 // Scope switcher: one 32px trigger, Organization then Tenant (SHL-14).
-export const scopeTriggerClass = `inline-flex h-control min-w-0 cursor-pointer items-center gap-2 rounded-control px-2 text-body-medium text-fg-default transition-colors duration-fast ease-std hover:bg-bg-subtle ${ring}`;
+export const scopeTriggerClass = `inline-flex h-control min-w-0 cursor-pointer items-center gap-2 rounded-control border-0 bg-transparent px-2 text-body-medium text-fg-default transition-colors duration-fast ease-std hover:bg-bg-subtle ${ring}`;
 export const scopeOrgClass = "text-fg-muted @max-[768px]/x-shell:hidden";
 export const scopeSepClass = "text-fg-subtle @max-[768px]/x-shell:hidden";
 export const scopeTenantClass = "max-w-[160px] truncate";
@@ -53,9 +53,9 @@ export const searchLinkClass = `flex h-control w-full shrink-0 cursor-pointer it
 
 export const ruleClass = "mx-1 my-2 h-px shrink-0 bg-border-default";
 
-// The list scrolls; a 2px pad and equal negative margin keep the ring of an edge item from being clipped (G-95).
+// The list scrolls; a 2px pad on the top and sides (offset by a negative margin, so the box does not move) keeps the ring of the first item from being clipped (G-95). The bottom edge is left as in the specimen.
 export const navListClass =
-  "[margin:-2px] min-h-0 flex-1 overflow-y-auto overscroll-contain [padding:2px] [[data-short]_&]:flex-none [[data-short]_&]:overflow-visible";
+  "[margin:-2px_-2px_0] min-h-0 flex-1 overflow-y-auto overscroll-contain [padding:2px_2px_0] [[data-short]_&]:flex-none [[data-short]_&]:overflow-visible";
 
 export const sectionClass = "[margin-top:10px] first:[margin-top:0]";
 
@@ -100,7 +100,7 @@ export const flyoutIconClass = "grid shrink-0 place-items-center text-fg-muted";
 
 // Drawer: left side, `--menu-drawer-w`, canvas fill (SHL-12). The size is inline (no width utility merges with `w-drawer`).
 export const drawerPanelClass =
-  "right-auto left-0 flex flex-col gap-0 border-s-0 border-e border-border-default bg-bg-canvas px-2 pb-2 shadow-menu starting:-translate-x-[100%]";
+  "right-auto left-0 flex flex-col gap-0 border-s-0 border-e border-border-default bg-bg-canvas px-2 pb-2 shadow-menu starting:-translate-x-[100%] @max-[639.98px]/vp:pe-2";
 export const drawerScrollClass =
   "flex min-h-0 flex-1 flex-col text-body text-fg-default [[data-short]_&]:overflow-y-auto";
 export const drawerHeaderClass =
