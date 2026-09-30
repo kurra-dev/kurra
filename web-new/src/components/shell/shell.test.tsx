@@ -919,7 +919,7 @@ describe("shell", () => {
     expect(await axeShell(collapsed.container)).toHaveNoViolations();
   });
 
-  it("V24 SHL-18 R-35 [unit] the top-bar trigger names both chords and only calls open, the menu Search link names /", async () => {
+  it("V24 SHL-18 R-35 [unit] the top-bar trigger names both chords and only calls open, the menu Search entry is a plain link", async () => {
     const onOpenCommandPalette = vi.fn();
     const { container, menu, user } = renderShell({
       props: { onOpenCommandPalette },
@@ -928,9 +928,10 @@ describe("shell", () => {
       '[data-shell-part="search-trigger"]',
     )!;
     expect(trigger).toHaveAttribute("aria-keyshortcuts", "Control+K Meta+K");
-    expect(
-      within(menu()).getByRole("link", { name: /^Search/ }),
-    ).toHaveAttribute("aria-keyshortcuts", "/");
+    const link = within(menu()).getByRole("link", { name: /^Search/ });
+    expect(link).not.toHaveAttribute("aria-keyshortcuts");
+    expect(link.querySelector("kbd")).toBeNull();
+    expect(menu().querySelector('input[type="search"]')).toBeNull();
     await user.click(trigger);
     expect(onOpenCommandPalette).toHaveBeenCalledTimes(1);
   });

@@ -111,6 +111,42 @@ export const states = defineStates([
       </Menu>
     ),
   },
+  {
+    id: "subtle-highlight",
+    label: "subtle highlight with icons",
+    visual: false,
+    render: () => (
+      <Menu label="Account">
+        <div
+          role="menuitem"
+          tabIndex={-1}
+          data-highlighted=""
+          className={dropdownMenuItemVariants({ highlight: "subtle" })}
+        >
+          <span
+            data-slot="dropdown-menu-item-icon"
+            className="flex size-4 shrink-0 items-center justify-center"
+          >
+            <Icon name="settings" size={16} />
+          </span>
+          <span className="min-w-0 flex-1 truncate">Profile settings</span>
+        </div>
+        <div
+          role="menuitem"
+          tabIndex={-1}
+          className={dropdownMenuItemVariants({ highlight: "subtle" })}
+        >
+          <span
+            data-slot="dropdown-menu-item-icon"
+            className="flex size-4 shrink-0 items-center justify-center"
+          >
+            <Icon name="sign-out" size={16} />
+          </span>
+          <span className="min-w-0 flex-1 truncate">Sign out</span>
+        </div>
+      </Menu>
+    ),
+  },
   // Live scenes: the real component in the harness, for the browser cases (no specimen cell to diff against).
   {
     id: "live-row",
