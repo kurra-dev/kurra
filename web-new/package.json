@@ -15,7 +15,8 @@
     "e2e": "playwright test",
     "test:visual": "node scripts/test-visual.mjs",
     "spec:reference": "tsx scripts/spec-reference.ts",
-    "visual:debt": "tsx scripts/visual-debt.ts"
+    "visual:debt": "tsx scripts/visual-debt.ts",
+    "verification": "tsx scripts/verification.ts"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.0",
