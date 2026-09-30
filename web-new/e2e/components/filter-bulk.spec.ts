@@ -154,6 +154,11 @@ test.describe("filter-bulk P3 FBA-03 FBA-11 no layout shift", () => {
     expect(
       Math.abs(barBox.height - (toolbarRow.height + 16)),
     ).toBeLessThanOrEqual(1);
+    // Deselecting brings the control row back at its full size (search field included).
+    const search = slot(page, "search-field");
+    await rowCheckbox(page, "lodash-es 4.17.22").click();
+    await expect(bar(page)).toHaveCount(0);
+    expect((await box(search)).height).toBeGreaterThan(20);
     const cls = await page.evaluate(
       () => (window as unknown as { __cls: number }).__cls,
     );
