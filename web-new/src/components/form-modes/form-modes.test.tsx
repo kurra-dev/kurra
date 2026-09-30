@@ -1,6 +1,16 @@
 import { Component, useState, type ReactNode } from "react";
+import { resolve } from "node:path";
+import { RuleTester, type Rule } from "eslint";
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import {
   Dialog,
@@ -633,3 +643,97 @@ describe("states", () => {
     void DialogTrigger;
   });
 });
+
+// P10 FMD-01 FMD-03 FMD-04 [lint]: the rule sources live beside the module (not registered, see the handoff notes).
+const lint = (await import(
+  /* @vite-ignore */ resolve(__dirname, "form-modes.lint.js")
+)) as unknown as {
+  formModesRules: Record<string, Rule.RuleModule>;
+};
+RuleTester.describe = describe;
+RuleTester.it = it;
+(RuleTester as unknown as { afterAll: typeof afterAll }).afterAll = afterAll;
+const tester = new RuleTester({
+  languageOptions: {
+    ecmaVersion: 2022,
+    sourceType: "module",
+    parserOptions: { ecmaFeatures: { jsx: true } },
+  },
+});
+
+const fields = (n: number) =>
+  Array.from({ length: n }, () => "<Field><TextInput /></Field>").join("");
+const dialog = (n: number) =>
+  `const a = <Dialog><DialogContent>${fields(n)}</DialogContent></Dialog>;`;
+
+tester.run(
+  "P10 FMD-01 dialog-field-limit",
+  lint.formModesRules["dialog-field-limit"]!,
+  {
+    valid: [
+      dialog(1),
+      dialog(2),
+      dialog(5),
+      `const a = <DialogContent>{[1, 2, 3, 4, 5].map(() => <Field />)}</DialogContent>;`,
+    ],
+    invalid: [
+      { code: dialog(6), errors: [{ messageId: "many" }] },
+      { code: dialog(8), errors: [{ messageId: "many" }] },
+      {
+        code: `const a = <DialogContent><Section>${fields(6)}</Section></DialogContent>;`,
+        errors: [{ messageId: "many" }],
+      },
+    ],
+  },
+);
+
+tester.run(
+  "P10 FMD-04 wizard-step-limit",
+  lint.formModesRules["wizard-step-limit"]!,
+  {
+    valid: [
+      `const a = <Wizard steps={[{ label: "A" }, { label: "B" }, { label: "C" }]} />;`,
+      `const a = <Wizard steps={[{ label: "A" }, { label: "B" }, { label: "C" }, { label: "D" }, { label: "E" }]} />;`,
+      `const a = <Wizard steps={steps} />;`,
+    ],
+    invalid: [
+      {
+        code: `const a = <Wizard steps={[{ label: "A" }, { label: "B" }]} />;`,
+        errors: [{ messageId: "count" }],
+      },
+      {
+        code: `const a = <Wizard steps={[1, 2, 3, 4, 5, 6].map(() => 0)} />;`.replace(
+          "[1, 2, 3, 4, 5, 6].map(() => 0)",
+          `[{ label: "1" }, { label: "2" }, { label: "3" }, { label: "4" }, { label: "5" }, { label: "6" }]`,
+        ),
+        errors: [{ messageId: "count" }],
+      },
+      {
+        code: `const a = <Wizard steps={[{ label: "A" }, { label: "B" }, { id: "c" }]} />;`,
+        errors: [{ messageId: "name" }],
+      },
+    ],
+  },
+);
+
+tester.run(
+  "P10 FMD-03 no-dialog-in-dialog",
+  lint.formModesRules["no-dialog-in-dialog"]!,
+  {
+    valid: [
+      `const a = <Dialog><DialogContent><Field /></DialogContent></Dialog>;`,
+      `const a = <><Dialog><DialogContent /></Dialog><Dialog><DialogContent /></Dialog></>;`,
+      `const a = <DialogContent>{created ? <Created /> : <Form />}</DialogContent>;`,
+    ],
+    invalid: [
+      {
+        code: `const a = <Dialog><DialogContent><Dialog><DialogContent /></Dialog></DialogContent></Dialog>;`,
+        errors: [{ messageId: "nested" }],
+      },
+      {
+        code: `const a = <DialogContent>{open && <ConfirmDialog />}</DialogContent>;`,
+        errors: [{ messageId: "nested" }],
+      },
+    ],
+  },
+);
