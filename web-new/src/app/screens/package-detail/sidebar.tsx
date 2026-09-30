@@ -123,7 +123,7 @@ export function ManifestFacts({
               <DescriptionListItem term={t.resolved}>
                 <Time iso={tag?.resolved_at} />
               </DescriptionListItem>
-              <DescriptionListItem term={t.mediaType} mono>
+              <DescriptionListItem term={t.mediaType} mono truncate="middle">
                 {tag?.media_type}
               </DescriptionListItem>
             </>
