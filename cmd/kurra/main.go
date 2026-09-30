@@ -194,6 +194,7 @@ import (
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
 	"github.com/kurra-dev/kurra/web"
+	webnew "github.com/kurra-dev/kurra/web-new"
 )
 
 // shutdownTimeout bounds how long a SIGINT/SIGTERM waits for in-flight
@@ -996,6 +997,12 @@ func main() {
 		slog.Info("web console enabled", "path", "/dashboard/")
 	}
 
+	// The new console is always served (no flag); it shares /dashboard/'s session.
+	webNewUI, err := fs.Sub(webnew.Dist, "dist-app")
+	if err != nil {
+		log.Fatalf("mount new web console assets: %v", err)
+	}
+
 	deps := api.Deps{
 		Registry:              reg,
 		UpstreamHTTPClient:    upstreamHTTPClient,
@@ -1053,8 +1060,9 @@ func main() {
 		SessionIdleTimeout: cfg.SessionIdleTimeout,
 
 		// Constructed above, shared with newAuditExportExtension.
-		Profile: profileResolver,
-		WebUI:   webUI,
+		Profile:  profileResolver,
+		WebUI:    webUI,
+		WebNewUI: webNewUI,
 		ExtendRoutes: composeExtendRoutes(
 			extendHelmRoutes,
 			extendOrgAccessRoutes,
