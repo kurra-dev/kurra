@@ -37,7 +37,13 @@ beforeEach(() => {
 });
 afterEach(async () => {
   // Close an open chooser while it is mounted: an overlay unmounted open leaves its Tab handler behind.
-  await userEvent.keyboard("{Escape}");
+  vi.useRealTimers();
+  if (document.querySelector('[role="dialog"]')) {
+    await userEvent.setup({ delay: null }).keyboard("{Escape}");
+    await waitFor(() =>
+      expect(document.querySelector('[role="dialog"]')).toBeNull(),
+    );
+  }
   // V16 [CC-45]: no console.error during any case.
   expect(errors).not.toHaveBeenCalled();
   errors.mockRestore();
