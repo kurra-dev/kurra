@@ -13,7 +13,7 @@ export type PackagesSearch = {
 export function PackagesPlaceholder({ search }: { search: PackagesSearch }) {
   const { me } = useAuth();
   return (
-    <main data-slot="packages-placeholder" className="flex flex-col gap-4 p-6">
+    <div data-slot="packages-placeholder" className="flex flex-col gap-4 p-6">
       <h1 className="text-page text-fg-default">Search</h1>
       <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-body">
         <dt className="text-fg-muted">Tenant</dt>
@@ -28,6 +28,6 @@ export function PackagesPlaceholder({ search }: { search: PackagesSearch }) {
       <pre data-testid="search-params" className="text-mono text-fg-muted">
         {JSON.stringify(search, null, 2)}
       </pre>
-    </main>
+    </div>
   );
 }
