@@ -1,11 +1,28 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <title>kurra (new console)</title>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>kurra</title>
+    <!-- Applies the saved theme before first paint. Same key as /dashboard/ (localStorage
+         "kurra-theme"), so the choice is shared between the two apps. -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("kurra-theme");
+          if (t === "light" || t === "dark") {
+            document.documentElement.setAttribute("data-theme", t);
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <script type="module" crossorigin src="/dashboard-new/assets/index-BMKwDOIP.js"></script>
+    <link rel="stylesheet" crossorigin href="/dashboard-new/assets/index-CerXzJgw.css">
   </head>
   <body>
-    <h1>kurra new console: placeholder</h1>
-    <p>This binary was built without the new web console frontend. Run <code>make frontend-new-build</code>, then rebuild, or use the official image.</p>
+    <div id="root"></div>
   </body>
 </html>
