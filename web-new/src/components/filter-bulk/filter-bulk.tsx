@@ -429,7 +429,7 @@ export function FilterBulkToolbar({
 }: FilterBulkToolbarProps) {
   const ctx = useFilterBulkInternal("FilterBulkToolbar");
   const m = ctx.messages;
-  const hidden = ctx.count > 0 && !ctx.docked;
+  const hidden = ctx.count > 0 && !ctx.docked && ctx.width !== null;
   const own = useRef<HTMLDivElement>(null);
   const merged = useMergedRef<HTMLDivElement>(own, ref);
   // The bar replaces the control row only; the applied chips stay (and stay operable, FBA-04).

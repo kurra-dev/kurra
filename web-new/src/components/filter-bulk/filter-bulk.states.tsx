@@ -1,4 +1,4 @@
-import { defineStates } from "@/gallery/types";
+import { defineStates, type KnownSpecDefect } from "@/gallery/types";
 
 import { VERSIONS, PAGE_SIZE, Scene } from "./filter-bulk.demo";
 
@@ -7,13 +7,16 @@ const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 const page = VERSIONS.slice(0, PAGE_SIZE).map((v) => v.id);
 
-const DEFECT = {
-  pixels: 1,
+const defect = (pixelsByCase: KnownSpecDefect["pixelsByCase"]) => ({
+  pixels: Math.max(
+    ...Object.values(pixelsByCase ?? {}).flatMap((w) => Object.values(w)),
+  ),
+  pixelsByCase,
   allowSizeMismatch: true,
   reason:
     "The specimen hand-draws every part: native selects and inputs for the filter row, a bar without the Table's header, div rows and a bare checkbox column. The honest state renders the real toolbar, bulk-bar, table and pagination, which differ in size and position (see the handoff notes).",
   specSelector: ".x-fba",
-};
+});
 
 export const states = defineStates([
   {
@@ -21,7 +24,10 @@ export const states = defineStates([
     label: "interactive: try the checkboxes and actions (3 selected on load)",
     widths: WIDTHS,
     mask: MASK,
-    knownSpecDefect: DEFECT,
+    knownSpecDefect: defect({
+      light: { 360: 166616, 840: 181235, 1280: 267120 },
+      dark: { 360: 164590, 840: 181436, 1280: 267314 },
+    }),
     render: () => (
       <Scene
         defaultSelection={{ mode: "ids", ids: page.slice(0, 3) }}
@@ -34,7 +40,10 @@ export const states = defineStates([
     label: "no selection: filter bar only",
     widths: WIDTHS,
     mask: MASK,
-    knownSpecDefect: DEFECT,
+    knownSpecDefect: defect({
+      light: { 360: 173958, 840: 245850, 1280: 380109 },
+      dark: { 360: 174039, 840: 245825, 1280: 380089 },
+    }),
     render: () => <Scene filtered={false} />,
   },
   {

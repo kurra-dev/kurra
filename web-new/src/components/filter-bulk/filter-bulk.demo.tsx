@@ -16,6 +16,7 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@/components/select";
+import { KbdProvider, type KbdRegistrySource } from "@/components/kbd";
 import { StickyScope } from "@/components/sticky-regions";
 import {
   Table,
@@ -303,6 +304,12 @@ function VersionsTable({
   );
 }
 
+const SLASH = { form: "key", key: { char: "/" } } as const;
+const registry: KbdRegistrySource = {
+  resolve: (id) => (id === "search.focus" ? SLASH : null),
+  subscribe: () => () => {},
+};
+
 const pause = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -562,13 +569,15 @@ export function Scene({
     </FilterBulk>
   );
   return (
-    <StickyScope
-      className={
-        scroller ? "h-[520px] w-full min-w-0 overflow-auto" : "w-full min-w-0"
-      }
-    >
-      {body}
-    </StickyScope>
+    <KbdProvider registry={registry} platform="other">
+      <StickyScope
+        className={
+          scroller ? "h-[520px] w-full min-w-0 overflow-auto" : "w-full min-w-0"
+        }
+      >
+        {body}
+      </StickyScope>
+    </KbdProvider>
   );
 }
 
