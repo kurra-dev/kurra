@@ -18,13 +18,14 @@ export const innerVariants = cva(
 export const rowClass =
   "m-0 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0";
 
-export const spacerClass = "min-w-0 grow shrink basis-0";
+// The negative margins cancel the two gaps the spacer would cost, so a full row fits by its controls alone (TLB-14).
+export const spacerClass = "-mx-2 min-w-0 grow shrink basis-0";
 
 export const searchItemVariants = cva("min-w-toolbar-search", {
   variants: {
     layout: {
-      row: "grow shrink basis-toolbar-search max-w-toolbar-search",
-      wide: "grow shrink basis-toolbar-search max-w-none",
+      row: "grow shrink [flex-basis:var(--toolbar-search-min)] max-w-toolbar-search",
+      wide: "grow shrink [flex-basis:var(--toolbar-search-min)] max-w-none",
       stacked: "shrink-0 grow basis-full max-w-none",
     },
   },

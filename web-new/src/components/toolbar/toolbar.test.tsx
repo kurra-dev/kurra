@@ -938,7 +938,7 @@ describe("Toolbar", () => {
     const item = screen.getByRole("search").parentElement!;
     expect(item).toHaveAttribute("data-slot", "toolbar-search");
     expect(item.className).toContain("min-w-toolbar-search");
-    expect(item.className).toContain("basis-toolbar-search");
+    expect(item.className).toContain("flex-basis:var(--toolbar-search-min)");
     expect(item.className).toContain("max-w-toolbar-search");
     setWidth(600);
     expect(item.className).toContain("max-w-none");
