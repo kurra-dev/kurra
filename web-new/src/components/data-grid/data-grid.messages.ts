@@ -16,7 +16,9 @@ export type GridMessages = {
   emptyLabel: string;
   emptyDescription: string;
   retryLabel: string;
+  rangeMenuLabel: string;
   editRowLabel: (label: string) => string;
+  actionsHeader: string;
   editorTitle: (label: string) => string;
   saveLabel: string;
   cancelLabel: string;
@@ -51,7 +53,9 @@ export const gridMessages: GridMessages = {
   emptyLabel: "No rows to show",
   emptyDescription: "Rows appear here when there is data.",
   retryLabel: "Retry",
+  rangeMenuLabel: "Range actions",
   editRowLabel: (label) => `Edit ${label}`,
+  actionsHeader: "Actions",
   editorTitle: (label) => `Edit ${label}`,
   saveLabel: "Save",
   cancelLabel: "Cancel",

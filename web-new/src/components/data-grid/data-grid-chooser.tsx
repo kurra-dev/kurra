@@ -121,11 +121,9 @@ export function DataGridColumnList({
   );
 }
 
-/** Choose, order and reset columns (GRD-05); a popover at the menu layer. */
-export function DataGridColumnChooser({ messages, ...props }: ChooserProps) {
+/** The trigger and popover; the grid's own automatic chooser and a consumer-placed one share it. */
+export function ChooserPopover({ messages, ...props }: ChooserProps) {
   const g = useDataGridInternal("DataGridColumnChooser");
-  const { registerChooser } = g;
-  useEffect(() => registerChooser(), [registerChooser]);
   const m = { ...g.messages, ...messages };
   return (
     <span data-slot="data-grid-column-chooser">
@@ -146,4 +144,11 @@ export function DataGridColumnChooser({ messages, ...props }: ChooserProps) {
       </Popover>
     </span>
   );
+}
+
+/** Choose, order and reset columns (GRD-05); a popover at the menu layer. */
+export function DataGridColumnChooser(props: ChooserProps) {
+  const { registerChooser } = useDataGridInternal("DataGridColumnChooser");
+  useEffect(() => registerChooser(), [registerChooser]);
+  return <ChooserPopover {...props} />;
 }
