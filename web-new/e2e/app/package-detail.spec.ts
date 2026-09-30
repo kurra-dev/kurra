@@ -618,7 +618,7 @@ test.describe("upstream provenance", () => {
     const link = header.getByRole("link", { name: /lodash on npm Registry/ });
     await expect(link).toHaveAttribute(
       "href",
-      "https://www.npmjs.com/package/lodash",
+      "https://www.npmjs.com/package/lodash/v/4.17.21",
     );
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", /noopener/);
