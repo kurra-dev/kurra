@@ -123,7 +123,10 @@ export function usePackageDetail(input: PackageDetailInput) {
     [isPyPI, versionList, name],
   );
   const pypiVersions = useMemo(
-    () => Array.from(new Set(pypiRows.map((r) => r.parsed.version || UNKNOWN_PYPI))),
+    () =>
+      Array.from(
+        new Set(pypiRows.map((r) => r.parsed.version || UNKNOWN_PYPI)),
+      ),
     [pypiRows],
   );
   const selectedPyPIVersion = selected
@@ -135,7 +138,11 @@ export function usePackageDetail(input: PackageDetailInput) {
   );
 
   // Rows needing their own ArtifactDetail (checksums): the multi-file tables, or PyPI's reconstructed group.
-  const multiFileRows = isMultiFile ? platformRows : isPyPI ? pypiGroupRows : [];
+  const multiFileRows = isMultiFile
+    ? platformRows
+    : isPyPI
+      ? pypiGroupRows
+      : [];
   const multiFileDetails = useArtifactDetails(
     tenantID,
     ecosystem,
@@ -149,12 +156,19 @@ export function usePackageDetail(input: PackageDetailInput) {
     Boolean(selected),
   );
 
+  // The detail's upstream, else any cached row's (a tag-only image has no detail).
+  const upstream =
+    artifact.data?.upstream ?? versionList.find((v) => v.upstream)?.upstream;
+
   const manifest = useOCIManifest(
     tenantID,
     { ecosystem, name, digest: manifestDigest },
     Boolean(manifestDigest),
   );
-  const manifestEntries = useMemo(() => manifest.data?.data ?? [], [manifest.data]);
+  const manifestEntries = useMemo(
+    () => manifest.data?.data ?? [],
+    [manifest.data],
+  );
   const configDigest =
     manifestEntries.find((e) => e.role === "config")?.digest ?? "";
   // A registry such as ghcr.io serves images and charts under one host: the config media type is the signal.
@@ -196,7 +210,11 @@ export function usePackageDetail(input: PackageDetailInput) {
 
   // An SBOM covers the whole image or chart: keyed by the manifest digest.
   const sbomFilter = { ecosystem, name, digest: manifestDigest };
-  const sbomStatus = useSBOMStatus(tenantID, sbomFilter, Boolean(manifestDigest));
+  const sbomStatus = useSBOMStatus(
+    tenantID,
+    sbomFilter,
+    Boolean(manifestDigest),
+  );
 
   const entitlements = useEntitlements(me.organization.id);
   // advisoryquarantine only has an opinion at npm's version grain; the route 404s harmlessly on OSS.
@@ -231,6 +249,7 @@ export function usePackageDetail(input: PackageDetailInput) {
     pypiGroupRows,
     multiFileDetails,
     artifact,
+    upstream,
     manifest,
     manifestEntries,
     imageSizeBytes: imageSize(manifestEntries),

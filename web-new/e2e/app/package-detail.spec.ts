@@ -5,6 +5,8 @@ import { mockDetailApi, type World } from "./fixtures/package-detail";
 
 const BASE = "/dashboard-new/packages";
 const SHA_A = "sha256:" + "a".repeat(64);
+// The fixtures' busybox row is addressed by this digest (fixtures/package-detail.ts sha("b")).
+const SHA_B = ("b".repeat(64) + "0123456789abcdef".repeat(4)).slice(0, 64);
 
 async function open(page: Page, qs: string, world: World = {}) {
   const rec = await mockDetailApi(page, world);
@@ -50,9 +52,6 @@ test.describe("ecosystem branches", () => {
     page,
   }) => {
     await open(page, "ecosystem=npm&name=lodash");
-    await expect(
-      pane(page).locator("[data-slot=package-detail-header]"),
-    ).toContainText("4.17.21");
     await expect(
       pane(page).getByRole("combobox", { name: "Version" }),
     ).toHaveValue("4.17.21");
@@ -117,9 +116,16 @@ test.describe("ecosystem branches", () => {
         exact: true,
       }),
     ).toBeVisible();
+    // One independent icon button per platform row and per verification file, each named for its file.
     await expect(
-      pane(page).getByRole("button", { name: "Download" }),
-    ).toHaveCount(2);
+      pane(page).getByRole("button", { name: /^Download / }),
+    ).toHaveCount(4);
+    await expect(
+      pane(page).getByRole("button", {
+        name: "Download terraform-provider-random_3.6.0_SHA256SUMS",
+        exact: true,
+      }),
+    ).toBeVisible();
   });
 
   test("maven and go show their file tables", async ({ page }) => {
@@ -382,14 +388,19 @@ test.describe("header", () => {
       "1.27",
     ],
   ] as const) {
-    test(`${label}: the version is shown once in the header`, async ({
+    test(`${label}: the version is shown once, in the drop-down`, async ({
       page,
     }) => {
       await open(page, qs);
       const header = pane(page).locator("[data-slot=detail-layout-header]");
-      await expect(header.locator("[data-slot=header-version]")).toHaveCount(1);
-      const text = (await header.innerText()).split(version).length - 1;
-      expect(text).toBe(1);
+      const box = header.getByRole("combobox", { name: /Version|Tag/ });
+      await expect(box).toBeVisible();
+      await expect(box).toBeEnabled();
+      await expect(box).toHaveValue(new RegExp(version.replace(/\./g, "\\.")));
+      // Neither the subtitle nor anything else in the header prints it a second time.
+      await expect(header.locator("[data-slot=header-version]")).toHaveCount(0);
+      const shown = (await header.innerText()).split(version).length - 1;
+      expect(shown).toBe(0);
     });
   }
 
@@ -596,4 +607,119 @@ test.describe("layout and accessibility", () => {
       });
     }
   }
+});
+
+test.describe("upstream provenance", () => {
+  test("well-known registry: name and host, links back to the package page", async ({
+    page,
+  }) => {
+    await open(page, "ecosystem=npm&name=lodash");
+    const header = pane(page).locator("[data-slot=package-detail-header]");
+    const link = header.getByRole("link", { name: /lodash on npm Registry/ });
+    await expect(link).toHaveAttribute(
+      "href",
+      "https://www.npmjs.com/package/lodash",
+    );
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+    await expect(pane(page).getByText("npm Registry (registry.npmjs.org)")).toBeVisible();
+  });
+
+  test("custom upstream: its configured name and host, linking to the configuration page", async ({
+    page,
+  }) => {
+    await open(page, "ecosystem=npm&name=lodash", {
+      upstreams: {
+        lodash: {
+          id: "up-corp",
+          name: "Corp mirror",
+          host: "npm.corp.example",
+          well_known: false,
+        },
+      },
+    });
+    const link = pane(page).getByRole("link", {
+      name: "Configure upstream Corp mirror",
+    });
+    await expect(link).toHaveText("Corp mirror (npm.corp.example)");
+    await expect(link).toHaveAttribute("href", "/dashboard/registry/upstreams");
+    await expect(link).not.toHaveAttribute("target", "_blank");
+    // No public package page to link back to.
+    await expect(
+      pane(page).locator("[data-slot=package-detail-header]").getByRole("link"),
+    ).toHaveCount(0);
+  });
+
+  test("missing upstream: says so and links nowhere", async ({ page }) => {
+    await open(page, "ecosystem=npm&name=lodash", {
+      upstreams: { lodash: null },
+    });
+    await expect(pane(page).getByText("Not recorded")).toBeVisible();
+    await expect(
+      pane(page).locator("[data-slot=package-detail-header]").getByRole("link"),
+    ).toHaveCount(0);
+  });
+
+  test("Docker Hub image links to hub.docker.com", async ({ page }) => {
+    await open(
+      page,
+      "ecosystem=docker&name=library/busybox&path=manifests/sha256:" +
+        SHA_B,
+    );
+    await expect(
+      pane(page)
+        .locator("[data-slot=package-detail-header]")
+        .getByRole("link", { name: /library\/busybox on Docker Hub/ }),
+    ).toHaveAttribute("href", "https://hub.docker.com/r/library/busybox");
+  });
+});
+
+test.describe("per-row downloads", () => {
+  test("each platform row downloads exactly its own file", async ({
+    page,
+    context,
+  }) => {
+    const rec = await open(page, "ecosystem=terraform&name=hashicorp/random");
+    await context.route("https://storage.example.test/**", (r) =>
+      r.fulfill({ body: "ok" }),
+    );
+    const platforms = pane(page).getByRole("table", { name: /Platforms/ });
+    const buttons = platforms.getByRole("button", { name: /^Download / });
+    await expect(buttons).toHaveCount(2);
+    const files = [
+      "terraform-provider-random_3.6.0_linux_amd64.zip",
+      "terraform-provider-random_3.6.0_darwin_arm64.zip",
+    ];
+    for (const file of files) {
+      await expect(
+        platforms.getByRole("button", { name: `Download ${file}`, exact: true }),
+      ).toBeVisible();
+    }
+    // Keyboard operable: focus the second row's button and press Enter.
+    const second = platforms.getByRole("button", {
+      name: `Download ${files[1]}`,
+      exact: true,
+    });
+    const popup = context.waitForEvent("page");
+    await second.focus();
+    await page.keyboard.press("Enter");
+    await (await popup).waitForURL(/storage\.example\.test/);
+    expect(rec.downloads).toHaveLength(1);
+    expect(rec.downloads[0]!.get("path")).toMatch(/darwin_arm64\.zip$/);
+    const popup2 = context.waitForEvent("page");
+    await platforms
+      .getByRole("button", { name: `Download ${files[0]}`, exact: true })
+      .click();
+    await (await popup2).waitForURL(/storage\.example\.test/);
+    expect(rec.downloads).toHaveLength(2);
+    expect(rec.downloads[1]!.get("path")).toMatch(/linux_amd64\.zip$/);
+  });
+
+  test("pypi files each have their own download button", async ({ page }) => {
+    await open(page, "ecosystem=pypi&name=requests");
+    const files = pane(page).getByRole("table", { name: /Files/ });
+    await expect(files.getByRole("button", { name: /^Download / })).toHaveCount(
+      2,
+    );
+  });
 });

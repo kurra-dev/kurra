@@ -17,8 +17,9 @@ import {
   selectionKey,
   parseSelectionKey,
 } from "./format";
+import type { RowDownload } from "./branches";
 import { packageDetailMessages as t } from "./package-detail.messages";
-import { HashCell } from "./parts";
+import { HashCell, RowDownloadButton } from "./parts";
 import type { PyPIRow, Selection } from "./use-package-detail";
 
 export type FileDetailsQuery = { data?: ArtifactDetail; isLoading: boolean };
@@ -31,13 +32,20 @@ interface FileRow {
   pypi?: PyPIRow["parsed"];
 }
 
-const loading = <span className="text-small text-fg-muted">{t.loadingCell}</span>;
+const loading = (
+  <span className="text-small text-fg-muted">{t.loadingCell}</span>
+);
 
 function sha256Cell(r: FileRow): ReactNode {
   if (r.detail.isLoading) return loading;
   const sha = r.detail.data?.checksums.sha256;
   if (!sha) return <span aria-label="none">{EMPTY_VALUE}</span>;
-  return <HashCell value={sha} noun={`${t.sha256} of ${lastPathSegment(r.row.path)}`} />;
+  return (
+    <HashCell
+      value={sha}
+      noun={`${t.sha256} of ${lastPathSegment(r.row.path)}`}
+    />
+  );
 }
 
 // Signature check per row, from the same per-row lookup as the checksum. Narrowed on kind so a failed
@@ -53,7 +61,7 @@ function verifiedCell(r: FileRow): ReactNode {
 
 const size = (r: FileRow) => formatBytes(r.row.size_bytes);
 
-const COLUMNS: Record<Kind, readonly TableColumn<FileRow>[]> = {
+const BASE_COLUMNS: Record<Kind, readonly TableColumn<FileRow>[]> = {
   terraform: [
     {
       id: "platform",
@@ -148,6 +156,26 @@ const COLUMNS: Record<Kind, readonly TableColumn<FileRow>[]> = {
   ],
 };
 
+// Every row downloads exactly its own file, whatever the row selection is.
+function downloadColumn(dl: RowDownload): TableColumn<FileRow> {
+  return {
+    id: "download",
+    header: t.colDownload,
+    kind: "actions",
+    priority: 1,
+    cell: (r) => {
+      const file = lastPathSegment(r.row.path);
+      return (
+        <RowDownloadButton
+          file={file}
+          loading={dl.pendingId === r.id}
+          onClick={() => dl.onDownload(r.row.version, r.row.path)}
+        />
+      );
+    },
+  };
+}
+
 /**
  * The cached files of the selected version, all at once. Selecting a row (checkbox, Space or Enter) targets it for
  * Download and Governance, as the Version and Platform pickers do.
@@ -160,6 +188,7 @@ export function FilesTable({
   selected,
   onSelect,
   caption,
+  download,
 }: {
   kind: Kind;
   rows: ArtifactSummary[];
@@ -168,7 +197,9 @@ export function FilesTable({
   selected?: Selection;
   onSelect: (version: string, path: string) => void;
   caption: string;
+  download: RowDownload;
 }) {
+  const columns = [...BASE_COLUMNS[kind], downloadColumn(download)];
   const data: FileRow[] = rows.map((row, i) => ({
     id: selectionKey(row.version, row.path),
     row,
@@ -182,7 +213,7 @@ export function FilesTable({
   return (
     <Table<FileRow>
       caption={caption}
-      columns={COLUMNS[kind]}
+      columns={columns}
       rows={data}
       getRowLabel={(r) => lastPathSegment(r.row.path)}
       selectionMode="single"
