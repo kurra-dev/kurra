@@ -94,9 +94,9 @@ export function FiltersDrawer({
           >
             {messages.filtersLabel}
             {count > 0 ? (
-              <CountBadge count={count} />
+              <CountBadge count={count} className="ms-2" />
             ) : (
-              <span aria-hidden className="invisible inline-flex">
+              <span aria-hidden className="invisible ms-2 inline-flex">
                 <CountBadge count={0} />
               </span>
             )}
@@ -114,11 +114,7 @@ export function FiltersDrawer({
           </ToolbarPartCtx.Provider>
         </DrawerBody>
         <DrawerFooter>
-          <Button
-            variant="secondary"
-            disabled={count === 0}
-            onClick={clearAll}
-          >
+          <Button variant="secondary" disabled={count === 0} onClick={clearAll}>
             {messages.clearAllLabel}
           </Button>
           <Button variant="primary" onClick={apply}>

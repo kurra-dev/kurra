@@ -17,5 +17,6 @@ export const toolbarMessages: ToolbarMessages = {
   moreLabel: "More",
   appliedLabel: "Applied filters",
   removeFilterLabel: (filter) => `Remove filter ${filter}`,
-  moreAppliedLabel: (count) => `${count} more ${count === 1 ? "filter" : "filters"}`,
+  moreAppliedLabel: (count) =>
+    `${count} more ${count === 1 ? "filter" : "filters"}`,
 };

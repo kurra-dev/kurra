@@ -32,4 +32,4 @@ export const searchItemVariants = cva("min-w-toolbar-search", {
 });
 
 export const appliedClass =
-  "min-h-8 in-data-[density=compact]:min-h-7 starting:opacity-0 transition-opacity duration-fast";
+  "starting:opacity-0 transition-opacity duration-fast";

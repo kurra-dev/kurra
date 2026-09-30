@@ -128,7 +128,8 @@ export function Toolbar({
 
   const tiersError = useMemo(() => validateTiers(tiers), [tiers]);
   useEffect(() => {
-    if (tiersError && import.meta.env.DEV) console.error(`[kurra] ${tiersError}`);
+    if (tiersError && import.meta.env.DEV)
+      console.error(`[kurra] ${tiersError}`);
   }, [tiersError]);
   const tier = resolveToolbarTier(width, tiersError ? TOOLBAR_TIERS : tiers);
 
@@ -138,7 +139,9 @@ export function Toolbar({
 
   const parts = flatten(children);
   const order = parts.map((part) => SLOT_ORDER[slotOf(part)]);
-  const sorted = order.every((n, i) => i === 0 || (order[i - 1] as number) <= n);
+  const sorted = order.every(
+    (n, i) => i === 0 || (order[i - 1] as number) <= n,
+  );
   useEffect(() => {
     if (!sorted && import.meta.env.DEV)
       warnOnce(
@@ -211,10 +214,7 @@ export function Toolbar({
       data-overflowing={showFilters || showMore ? "" : undefined}
       className={cn(toolbarVariants(), className)}
     >
-      <div
-        data-slot="toolbar-inner"
-        className={innerVariants({ density })}
-      >
+      <div data-slot="toolbar-inner" className={innerVariants({ density })}>
         <fieldset
           role="none"
           disabled={loading}

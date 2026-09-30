@@ -11,7 +11,13 @@ import {
 } from "@/components/dropdown-menu";
 import { Icon } from "@/components/icon";
 import { KbdProvider, type KbdRegistrySource } from "@/components/kbd";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/select";
+import { StickyScope } from "@/components/sticky-regions";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/select";
 import { defineStates } from "@/gallery/types";
 
 import {
@@ -26,7 +32,8 @@ import {
 } from "./index";
 
 // mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
+// The idle spinner inside a button is invisible and overlaps its label, so it is not masked (bulk-bar does the same).
+const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const SLASH = { form: "key", key: { char: "/" } } as const;
@@ -185,7 +192,9 @@ function SortControl({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button leading={<Icon name="sort" size={16} />}>{`Sort: ${text}`}</Button>
+        <Button
+          leading={<Icon name="sort" size={16} />}
+        >{`Sort: ${text}`}</Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">{items}</DropdownMenuContent>
     </DropdownMenu>
@@ -209,7 +218,9 @@ export function Demo({
   onCriteriaChange,
   count = 42,
   query: startQuery = "",
+  sticky,
 }: {
+  sticky?: boolean;
   density?: "comfortable" | "compact";
   initial?: Values;
   scope?: ReactNode;
@@ -235,6 +246,7 @@ export function Demo({
         aria-label="Filter versions"
         density={density}
         status={status}
+        sticky={sticky}
         scope={scope}
         applied={applied}
         onClearAll={() =>
@@ -343,20 +355,59 @@ function Frames() {
   return (
     <div className="grid min-w-0 gap-4">
       <Frame width={340} caption="narrow 340px (under 480: two rows)" />
-      <Frame width={600} caption="narrow 600px (480 to 719: search, Filters, view)" />
-      <Frame width={840} caption="mid 840px (720 to 999: 1 inline filter, Filters, view, More)" />
-      <Frame width={1080} caption="wide 1080px (1000 to 1279: 2 inline filters, Filters, Sort, view, More)" />
-      <Frame width={1320} caption="full 1320px (1280 and up: 4 inline filters, Sort, view, Export)" />
+      <Frame
+        width={600}
+        caption="narrow 600px (480 to 719: search, Filters, view)"
+      />
+      <Frame
+        width={840}
+        caption="mid 840px (720 to 999: 1 inline filter, Filters, view, More)"
+      />
+      <Frame
+        width={1080}
+        caption="wide 1080px (1000 to 1279: 2 inline filters, Filters, Sort, view, More)"
+      />
+      <Frame
+        width={1320}
+        caption="full 1320px (1280 and up: 4 inline filters, Sort, view, Export)"
+      />
     </div>
   );
 }
 
+const NONE: Values = {
+  verdict: "all",
+  ecosystem: "all",
+  upstream: "all",
+  result: "all",
+};
+
 /** Browser-only scene: one resizable toolbar for the Playwright cases. */
-function LiveScene() {
+function LiveScene(props: Parameters<typeof Demo>[0]) {
   return (
     <div data-fixture="live" style={{ width: "100%" }}>
-      <Demo />
+      <Demo {...props} />
     </div>
+  );
+}
+
+/** A sticky toolbar in a scroll container of long content (STK-02, G-81). */
+function StickyScene() {
+  return (
+    <StickyScope
+      data-fixture="scope"
+      className="relative h-[360px] overflow-auto rounded-panel border border-border-default bg-bg-surface"
+    >
+      <Demo sticky />
+      {Array.from({ length: 40 }, (_, i) => (
+        <p
+          key={i}
+          className="m-0 border-b border-border-default px-3 py-2 text-body"
+        >
+          {`Row ${i + 1}`}
+        </p>
+      ))}
+    </StickyScope>
   );
 }
 
@@ -373,5 +424,43 @@ export const states = defineStates([
     label: "live: resizable toolbar",
     visual: false,
     render: () => <LiveScene />,
+  },
+  {
+    id: "live-empty",
+    label: "live: nothing applied",
+    visual: false,
+    render: () => <LiveScene initial={NONE} />,
+  },
+  {
+    id: "live-compact",
+    label: "live: compact density",
+    visual: false,
+    render: () => <LiveScene density="compact" />,
+  },
+  {
+    id: "live-scope",
+    label: "live: tenant-scoped list",
+    visual: false,
+    render: () => (
+      <LiveScene
+        scope={
+          <span className="inline-flex h-6 items-center rounded-control bg-bg-subtle pad-chip text-small-strong">
+            platform-team
+          </span>
+        }
+      />
+    ),
+  },
+  {
+    id: "live-loading",
+    label: "live: first load",
+    visual: false,
+    render: () => <LiveScene status="loading" />,
+  },
+  {
+    id: "live-sticky",
+    label: "live: sticky toolbar",
+    visual: false,
+    render: () => <StickyScene />,
   },
 ]);
