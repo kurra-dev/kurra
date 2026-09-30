@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test, type Browser } from "@playwright/test";
 
 import { CONTEXT_OPTIONS, SCREENSHOT_OPTIONS } from "../support/chromium";
+import { DEFECTS } from "../../src/components/data-grid/data-grid.defects";
 import { referencePaths } from "../support/manifest";
 import { expectMatchesSpec, visualSuite, type Theme } from "../support/visual";
 
@@ -20,6 +21,8 @@ type Wide = {
   id: string;
   label: string;
   interaction?: "active";
+  /** Specimen selectors removed before the capture (the state renders only the matching part). */
+  hide?: string;
 };
 const WIDE: Wide[] = [
   {
@@ -30,6 +33,17 @@ const WIDE: Wide[] = [
     id: "selection-grid-wide",
     label: "selection grid: range, resize, chooser",
     interaction: "active",
+  },
+  {
+    id: "selection-grid-only-wide",
+    label: "selection grid: range, resize, chooser",
+    interaction: "active",
+    hide: ".x-data1-pop",
+  },
+  {
+    id: "chooser-wide",
+    label: "selection grid: range, resize, chooser",
+    hide: ".x-data1-grid, .x-data1-gstat",
   },
   { id: "editing-cell-wide", label: "editing cell" },
 ];
@@ -102,7 +116,7 @@ async function captureWide(
   await page.goto(`${HOST}/component-spec.html`, { waitUntil: "load" });
   await page.addStyleTag({ content: fontCss() });
   await page.evaluate(
-    ({ label, theme: t, w }) => {
+    ({ label, theme: t, w, hide }) => {
       const st = document.createElement("style");
       st.textContent = `.hero,.ctl,.layout{display:none!important}
 #ref-root{margin:0;padding:0;width:max-content}
@@ -111,7 +125,14 @@ async function captureWide(
 #ref-root .cmp{padding:0!important;border:0!important;gap:0!important}
 #ref-root .cmp-h,#ref-root .viol,#ref-root .top-rules{display:none!important}
 #ref-root .stage-wrap{max-width:none!important;flex:none}
-#ref-root .x-data1-cols{grid-template-columns:1fr!important}`;
+#ref-root .x-data1-cols{grid-template-columns:1fr!important}${
+        hide
+          ? `\n#ref-root ${hide
+              .split(",")
+              .map((h) => h.trim())
+              .join(", #ref-root ")}{display:none!important}`
+          : ""
+      }`;
       document.head.appendChild(st);
       const root = document.createElement("div");
       root.id = "ref-root";
@@ -144,7 +165,7 @@ async function captureWide(
         if (n !== target && !target.contains(n)) n.style.visibility = "hidden";
       });
     },
-    { label: spec.label, theme, w: width },
+    { label: spec.label, theme, w: width, hide: spec.hide },
   );
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -201,6 +222,7 @@ test.describe("data-grid grid form against the specimen in one column", () => {
               width,
               interaction: spec.interaction ?? null,
               mask: ["svg.lucide"],
+              knownSpecDefect: DEFECTS[spec.id],
             });
             expect(metrics.width).toBeGreaterThan(700);
           } finally {
