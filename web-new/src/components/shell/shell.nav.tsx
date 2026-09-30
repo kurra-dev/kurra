@@ -229,10 +229,12 @@ export function ShellFooter({ collapsible }: { collapsible: boolean }) {
           type="button"
           aria-label={messages.collapseMenuLabel}
           aria-expanded={!ctx.collapsed}
+          aria-keyshortcuts="["
           className={cn(footerControlClass, collapseControlClass)}
           onClick={() => ctx.setCollapsed(true)}
         >
-          {messages.collapseHint}
+          <span>{messages.collapseHint}</span>
+          <Kbd shortcut="toggle-menu" />
         </button>
       ) : null}
     </div>

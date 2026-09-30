@@ -4,6 +4,8 @@ const plural = (n: number, one: string, many: string) =>
 
 export const packageBrowserMessages = {
   pageTitle: "Search",
+  // Used when the long one would be clipped (narrow widths): the field keeps its accessible name either way.
+  searchPlaceholderShort: "Search packages",
   searchLabel: "Search packages",
   searchPlaceholder: "Search packages, or filter with ecosystem:npm",
   filtersLabel: "Filter by ecosystem",

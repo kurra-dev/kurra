@@ -3,6 +3,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 
 import { request, unwrap } from "../api";
+import type { ShellSectionId } from "@/components/shell";
 import type { Me } from "../types";
 import type {
   Entitlements,
@@ -16,7 +17,6 @@ import type {
 } from "../types-shell";
 
 const PAGE_LIMIT = 200; // pagination.MaxLimit
-const MAX_PAGES = 25;
 
 const pageQuery = (cursor?: string) =>
   `?limit=${PAGE_LIMIT}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
@@ -126,107 +126,120 @@ export interface CountAccess {
   entitlements?: Entitlements;
 }
 
+/** What the menu shows right now: only visible counts are fetched. */
+export interface CountVisibility {
+  /** Sections whose sub-links (and their counts) are on screen: expanded and the full menu or open drawer showing. */
+  sections: readonly ShellSectionId[];
+  /** The Governance attention count also shows on a collapsed heading and the rail dot, so it needs a visible menu of any form. */
+  attention: boolean;
+}
+
 const can = (a: CountAccess, permission: string) =>
   a.permissions.includes(permission);
 
+/** One cursor page as a count: exact only when the first page is the whole list, else unknown (null). */
+export async function firstPageCount(
+  page: () => Promise<{ data: readonly unknown[]; meta: ListMeta }>,
+): Promise<number | null> {
+  const res = await page();
+  return res.meta.has_more ? null : res.data.length;
+}
+
+const base = { staleTime: COUNT_STALE, refetchOnWindowFocus: false } as const;
+
 /**
- * Counts for the menu. Each source is fetched only when the caller may read it (no 403 noise); a source that
- * fails or is paged past its first page stays unknown, so the menu shows no count rather than a wrong one.
+ * The count queries the menu needs now. Lists that pages already load (upstreams, credentials, governance,
+ * organization tenants) reuse web/'s query keys and fetchers, so a page load and a count share one request;
+ * Members and Tokens read one page of 200 and stay unknown when there is more, never following cursors.
+ * A source is fetched only when its section is visible and the caller may read it (no 403 noise).
  */
+export function shellCountQueries(
+  scope: { tenantId: string; orgId: string },
+  access: CountAccess,
+  visible: CountVisibility,
+) {
+  const { tenantId, orgId } = scope;
+  const shown = (section: ShellSectionId) => visible.sections.includes(section);
+  const governanceOn =
+    visible.attention &&
+    can(access, "governance:read") &&
+    access.entitlements?.artifact_governance === true;
+  return {
+    upstreams: {
+      ...base,
+      queryKey: ["upstreams", tenantId] as const,
+      queryFn: () => shellApi.upstreams(tenantId),
+      enabled: shown("registry") && can(access, "upstreams:read"),
+    },
+    aptUpstreams: {
+      ...base,
+      queryKey: ["apt-upstreams", tenantId] as const,
+      queryFn: () => shellApi.aptUpstreams(tenantId),
+      enabled: shown("registry") && can(access, "upstreams:read"),
+    },
+    credentials: {
+      ...base,
+      queryKey: ["credentials", tenantId] as const,
+      queryFn: () => shellApi.credentials(tenantId),
+      enabled: shown("registry") && can(access, "credentials:read"),
+    },
+    members: {
+      ...base,
+      queryKey: shellKeys.counts(tenantId, "members"),
+      queryFn: () => firstPageCount(() => shellApi.users(tenantId)),
+      enabled: shown("access") && can(access, "users:read"),
+    },
+    tokens: {
+      ...base,
+      queryKey: shellKeys.counts(tenantId, "tokens"),
+      queryFn: () => firstPageCount(() => shellApi.tokens(tenantId)),
+      enabled: shown("access") && can(access, "tokens:read"),
+    },
+    governance: {
+      ...base,
+      queryKey: ["governance-overrides", tenantId] as const,
+      queryFn: () => shellApi.governance(tenantId),
+      enabled: governanceOn,
+    },
+    tenants: {
+      ...base,
+      queryKey: ["org-tenants", orgId] as const,
+      queryFn: () => shellApi.orgTenants(orgId),
+      enabled: shown("organization") && can(access, "org_tenants:read"),
+    },
+  };
+}
+
+/** Counts for the menu; a source that is not loaded, failed or is unknown stays undefined (no count shown). */
 export function useShellCounts(
   scope: { tenantId: string; orgId: string },
   access: CountAccess,
-) {
-  const { tenantId, orgId } = scope;
-  const governanceOn =
-    can(access, "governance:read") &&
-    access.entitlements?.artifact_governance === true;
-  const results = useQueries({
-    queries: [
-      {
-        queryKey: shellKeys.counts(tenantId, "upstreams"),
-        queryFn: async () => {
-          const [oci, apt] = await Promise.all([
-            shellApi.upstreams(tenantId),
-            shellApi.aptUpstreams(tenantId),
-          ]);
-          return oci.length + apt.length;
-        },
-        enabled: can(access, "upstreams:read"),
-        staleTime: COUNT_STALE,
-        refetchOnWindowFocus: false,
-      },
-      {
-        queryKey: shellKeys.counts(tenantId, "credentials"),
-        queryFn: async () => (await shellApi.credentials(tenantId)).length,
-        enabled: can(access, "credentials:read"),
-        staleTime: COUNT_STALE,
-        refetchOnWindowFocus: false,
-      },
-      {
-        queryKey: shellKeys.counts(tenantId, "members"),
-        queryFn: async () =>
-          countPages((cursor) => shellApi.users(tenantId, cursor)),
-        enabled: can(access, "users:read"),
-        staleTime: COUNT_STALE,
-        refetchOnWindowFocus: false,
-      },
-      {
-        queryKey: shellKeys.counts(tenantId, "tokens"),
-        queryFn: async () =>
-          countPages((cursor) => shellApi.tokens(tenantId, cursor)),
-        enabled: can(access, "tokens:read"),
-        staleTime: COUNT_STALE,
-        refetchOnWindowFocus: false,
-      },
-      {
-        queryKey: shellKeys.counts(tenantId, "governance"),
-        queryFn: async () =>
-          (await shellApi.governance(tenantId)).filter(
-            (o) => o.decision === "quarantine",
-          ).length,
-        enabled: governanceOn,
-        staleTime: COUNT_STALE,
-        refetchOnWindowFocus: false,
-      },
-      {
-        queryKey: ["shell-count", "org-tenants", orgId],
-        queryFn: async () => (await shellApi.orgTenants(orgId)).length,
-        enabled: can(access, "org_tenants:read"),
-        staleTime: COUNT_STALE,
-        refetchOnWindowFocus: false,
-      },
-    ],
-  });
-  const value = (i: number): number | undefined =>
-    results[i]?.data ?? undefined;
-  const counts: ShellCounts = {
-    upstreams: value(0),
-    credentials: value(1),
-    members: value(2),
-    tokens: value(3),
-    governance: value(4),
-    tenants: value(5),
+  visible: CountVisibility,
+): ShellCounts {
+  const q = shellCountQueries(scope, access, visible);
+  const [upstreams, apt, credentials, members, tokens, governance, tenants] =
+    useQueries({
+      queries: [
+        q.upstreams,
+        q.aptUpstreams,
+        q.credentials,
+        q.members,
+        q.tokens,
+        q.governance,
+        q.tenants,
+      ],
+    });
+  const known = (n: number | null | undefined) => n ?? undefined;
+  return {
+    upstreams:
+      upstreams.data && apt.data
+        ? upstreams.data.length + apt.data.length
+        : undefined,
+    credentials: credentials.data?.length,
+    members: known(members.data),
+    tokens: known(tokens.data),
+    governance: governance.data?.filter((o) => o.decision === "quarantine")
+      .length,
+    tenants: tenants.data?.length,
   };
-  return counts;
-}
-
-/**
- * The exact size of a cursor list: follows next_cursor (web/'s Tokens screen does, and its own note calls a
- * first-page count an undercount). Null when it is longer than MAX_PAGES pages: the menu then omits the count.
- */
-export async function countPages(
-  page: (
-    cursor?: string,
-  ) => Promise<{ data: readonly unknown[]; meta: ListMeta }>,
-): Promise<number | null> {
-  let total = 0;
-  let cursor: string | undefined;
-  for (let i = 0; i < MAX_PAGES; i++) {
-    const res = await page(cursor);
-    total += res.data.length;
-    if (!res.meta.has_more || !res.meta.next_cursor) return total;
-    cursor = res.meta.next_cursor;
-  }
-  return null;
 }

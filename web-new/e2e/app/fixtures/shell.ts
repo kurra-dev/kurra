@@ -183,7 +183,7 @@ export async function mockApi(page: Page, fixture: ApiFixture = {}) {
       if (/\/tenants\/[^/]+\/users$/.test(p)) {
         return json({ data: rows(24), meta: { has_more: false } });
       }
-      // Two server pages (200 + 7): the menu follows next_cursor and shows 207.
+      // Two server pages (200 + 7): the menu never follows next_cursor, so it shows no Tokens count.
       if (/\/tenants\/[^/]+\/tokens$/.test(p)) {
         const cursor = url.searchParams.get("cursor");
         return json(
