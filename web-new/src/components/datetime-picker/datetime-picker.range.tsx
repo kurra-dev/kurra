@@ -11,7 +11,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import { EMPTY_VALUE, useAnnounce, useControllableState } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { UTC } from "./datetime-picker.messages";
 import { problemMessage, useShared } from "./datetime-picker.shared";
 import { PickerSurface, type SurfaceModel } from "./datetime-picker.surface";
 import {
@@ -26,10 +25,13 @@ import {
   presetRange,
   rangeProblem,
   readIso,
+  resolveZone,
   startOfDay,
   toIso,
+  toWall,
   type Reason,
 } from "./datetime-picker.time";
+import { useZone, zoneName } from "./datetime-picker.zone";
 import type {
   DateTimePickerProps,
   DateTimePresetId,
@@ -76,6 +78,10 @@ export function RangePicker(props: Props) {
     onPresetChange,
     presets = DEFAULT_PRESETS,
     onInvalidInput,
+    timeZone: _timeZone,
+    defaultTimeZone: _defaultTimeZone,
+    onTimeZoneChange: _onTimeZoneChange,
+    timeZones,
     allow: _allow,
     min: _min,
     max: _max,
@@ -101,6 +107,9 @@ export function RangePicker(props: Props) {
     ...rest
   } = props;
   void [
+    _timeZone,
+    _defaultTimeZone,
+    _onTimeZoneChange,
     _variant,
     _allow,
     _min,
@@ -111,8 +120,9 @@ export function RangePicker(props: Props) {
     _messages,
     _relativeHint,
   ];
-  const shared = useShared(props, "past");
-  const { messages, dateOnly, limits } = shared;
+  const zone = useZone(props);
+  const shared = useShared(props, "past", zone.iana);
+  const { messages, dateOnly, limits, nowInstant } = shared;
   const field = useFieldContext();
   const announce = useAnnounce();
 
@@ -120,7 +130,7 @@ export function RangePicker(props: Props) {
   const [initial] = useState<DateTimeRange>(() => {
     if (defaultValue) return defaultValue;
     return (
-      presetRange(defaultPreset ?? "last-24h", limits().nowMs) ?? {
+      presetRange(defaultPreset ?? "last-24h", nowInstant()) ?? {
         from: null,
         to: null,
       }
@@ -154,18 +164,22 @@ export function RangePicker(props: Props) {
   const isDisabled = disabled ?? field?.disabled ?? false;
   const blocked = isDisabled || !!unavailable;
   const open = isOpen && !blocked;
-  const fromMs = readIso(val.from);
-  const toMs = readIso(val.to);
+  const fromInstant = readIso(val.from);
+  const toInstant = readIso(val.to);
+  const fromMs = fromInstant === null ? null : zone.wall(fromInstant);
+  const toMs = toInstant === null ? null : zone.wall(toInstant);
   const fmt = dateOnly ? fmtDate : fmtDateTime;
+  // The zone's short name at the range start (daylight saving can change it inside a range; the start names it).
+  const zlabel = zone.label(fromInstant ?? nowInstant());
 
   const full =
     fromMs === null || toMs === null
       ? EMPTY_VALUE
-      : `${messages.rangeJoin(fmt(fromMs), fmt(toMs))} ${UTC}`;
+      : `${messages.rangeJoin(fmt(fromMs), fmt(toMs))} ${zlabel}`;
   const mid =
     fromMs === null || toMs === null
       ? EMPTY_VALUE
-      : `${messages.rangeJoin(fmtShortDay(fromMs), fmtShortDay(toMs))} ${UTC}`;
+      : `${messages.rangeJoin(fmtShortDay(fromMs), fmtShortDay(toMs))} ${zlabel}`;
   const tiny =
     fromMs === null || toMs === null
       ? EMPTY_VALUE
@@ -210,6 +224,7 @@ export function RangePicker(props: Props) {
       limits(),
       dateOnly,
       startMs,
+      zlabel,
     );
     onInvalidInput?.({ target, text: raw, reason, message });
     setError(message);
@@ -221,6 +236,7 @@ export function RangePicker(props: Props) {
     return message;
   };
 
+  /** `range` is two instants; the announcement reads them on the zone's wall clock. */
   const commit = (
     range: { from: number; to: number },
     next: DateTimePresetId | null,
@@ -229,7 +245,7 @@ export function RangePicker(props: Props) {
     setPreset(next);
     announce(
       messages.appliedAnnouncement(
-        `${messages.rangeJoin(fmt(range.from), fmt(range.to))} ${UTC}`,
+        `${messages.rangeJoin(fmt(zone.wall(range.from)), fmt(zone.wall(range.to)))} ${zone.label(range.from)}`,
       ),
       { politeness: "polite", key: "datetime-picker:applied" },
     );
@@ -303,10 +319,31 @@ export function RangePicker(props: Props) {
       return;
     }
     commit(
-      { from: s, to: e },
+      { from: zone.unwall(s), to: zone.unwall(e) },
       draftPreset === "custom" || draftPreset === null ? "custom" : draftPreset,
     );
     setOpen(false);
+  };
+
+  // A zone change keeps the instants: the draft is re-read on the new wall clock and the texts are rewritten.
+  const changeZone = (next: string) => {
+    const nextIana = resolveZone(next);
+    const move = (wall: number | null) =>
+      wall === null ? null : toWall(zone.unwall(wall), nextIana);
+    const nf = move(from);
+    const nt = move(to);
+    setFrom(nf);
+    setTo(nt);
+    if (nf !== null) setStartText(fmt(nf));
+    if (nt !== null) setEndText(fmt(nt));
+    setError(null);
+    setBad(null);
+    setMonth(monthOf(nf ?? toWall(nowInstant(), nextIana)));
+    zone.setZone(next);
+    announce(messages.zoneChangedAnnouncement(zoneName(next, messages)), {
+      politeness: "polite",
+      key: "datetime-picker:zone",
+    });
   };
 
   const model: SurfaceModel = {
@@ -321,7 +358,7 @@ export function RangePicker(props: Props) {
         setDraftPreset("custom");
         return;
       }
-      const range = presetRange(id, limits().nowMs);
+      const range = presetRange(id, nowInstant());
       if (!range) return;
       commit({ from: Date.parse(range.from!), to: Date.parse(range.to!) }, id);
       setOpen(false);
@@ -353,7 +390,15 @@ export function RangePicker(props: Props) {
     summary:
       from === null || to === null
         ? ""
-        : `${messages.rangeJoin(fmt(from), fmt(to))} ${UTC}`,
+        : `${messages.rangeJoin(fmt(from), fmt(to))} ${zlabel}`,
+    zoneLabel: zlabel,
+    zone: timeZones?.length
+      ? {
+          value: zone.zone,
+          choices: timeZones,
+          onChange: changeZone,
+        }
+      : undefined,
     apply,
     cancel: () => setOpen(false),
   };
@@ -422,7 +467,7 @@ export function RangePicker(props: Props) {
                 data-slot="datetime-picker-suffix"
                 className="ml-1 text-fg-subtle"
               >
-                {UTC}
+                {zlabel}
               </span>
             </span>
           </>

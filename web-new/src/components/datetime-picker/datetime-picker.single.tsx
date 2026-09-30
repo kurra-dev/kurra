@@ -16,8 +16,8 @@ import {
 } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { UTC } from "./datetime-picker.messages";
 import { problemMessage, useShared } from "./datetime-picker.shared";
+import { useZone, zoneName } from "./datetime-picker.zone";
 import { PickerSurface, type SurfaceModel } from "./datetime-picker.surface";
 import {
   DAY,
@@ -31,8 +31,10 @@ import {
   parseTime,
   presetInstant,
   readIso,
+  resolveZone,
   startOfDay,
   toIso,
+  toWall,
   type Reason,
 } from "./datetime-picker.time";
 import type {
@@ -76,6 +78,10 @@ export function SinglePicker(props: Props) {
     onPresetChange,
     presets = [],
     onInvalidInput,
+    timeZone: _timeZone,
+    defaultTimeZone: _defaultTimeZone,
+    onTimeZoneChange: _onTimeZoneChange,
+    timeZones,
     allow: _allow,
     min: _min,
     max: _max,
@@ -101,6 +107,9 @@ export function SinglePicker(props: Props) {
     ...rest
   } = props;
   void [
+    _timeZone,
+    _defaultTimeZone,
+    _onTimeZoneChange,
     _variant,
     _allow,
     _min,
@@ -110,8 +119,9 @@ export function SinglePicker(props: Props) {
     _now,
     _messages,
   ];
-  const shared = useShared(props, "any");
-  const { messages, dateOnly, limits } = shared;
+  const zone = useZone(props);
+  const shared = useShared(props, "any", zone.iana);
+  const { messages, dateOnly, limits, nowInstant } = shared;
   const field = useFieldContext();
   const announce = useAnnounce();
   const coarse = useCoarsePointer();
@@ -145,16 +155,18 @@ export function SinglePicker(props: Props) {
     name: "DateTimePicker preset",
   });
 
-  const valueMs = readIso(val);
+  const valueInstant = readIso(val);
+  const valueMs = valueInstant === null ? null : zone.wall(valueInstant);
+  const zlabel = zone.label(valueInstant ?? nowInstant());
   const show = (ms: number | null) =>
     ms === null ? "" : dateOnly ? fmtDate(ms) : fmtDateTime(ms);
   const [text, setText] = useState(show(valueMs));
   const [parseFailed, setParseFailed] = useState(false);
   useEffect(() => {
-    setText(show(readIso(val)));
+    setText(show(valueMs));
     setParseFailed(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the value only
-  }, [val, dateOnly]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the value and the zone only
+  }, [val, dateOnly, zone.iana]);
 
   const isDisabled = disabled ?? field?.disabled ?? false;
   const blocked = isDisabled || !!unavailable;
@@ -173,21 +185,28 @@ export function SinglePicker(props: Props) {
       limits(),
       dateOnly,
       startMs,
+      zlabel,
     );
     onInvalidInput?.({ target, text: raw, reason, message });
     return message;
   };
 
+  /** `ms` is a wall clock in the zone (a preset passes its instant through `wall`). */
   const commit = (ms: number, nextPreset: DateTimePresetId | null) => {
-    const iso = toIso(ms);
+    const iso = toIso(zone.unwall(ms));
     setVal(iso);
     setPreset(nextPreset);
     setText(show(ms));
     setParseFailed(false);
-    announce(messages.appliedAnnouncement(`${show(ms)} ${UTC}`), {
-      politeness: "polite",
-      key: "datetime-picker:applied",
-    });
+    announce(
+      messages.appliedAnnouncement(
+        `${show(ms)} ${zone.label(zone.unwall(ms))}`,
+      ),
+      {
+        politeness: "polite",
+        key: "datetime-picker:applied",
+      },
+    );
   };
 
   const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
@@ -213,7 +232,7 @@ export function SinglePicker(props: Props) {
       reject("single", raw, reason);
       return;
     }
-    if (toIso(ms) === val) {
+    if (toIso(zone.unwall(ms)) === val) {
       setText(show(ms));
       setParseFailed(false);
     } else commit(ms, null);
@@ -229,7 +248,7 @@ export function SinglePicker(props: Props) {
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      const v = readIso(val);
+      const v = valueMs;
       setDraftDay(v === null ? null : startOfDay(v));
       setDraftTime(v === null ? "00:00" : fmtTime(v));
       setMonth(monthOf(v ?? limits().nowMs));
@@ -268,6 +287,25 @@ export function SinglePicker(props: Props) {
     setOpen(false);
   };
 
+  // A zone change keeps the instant: the draft day and the text are re-read on the new wall clock.
+  const changeZone = (next: string) => {
+    const nextIana = resolveZone(next);
+    if (draftDay !== null) {
+      const at = parseTime(draftTime) ?? 0;
+      const moved = toWall(zone.unwall(draftDay + at * MINUTE), nextIana);
+      setDraftDay(startOfDay(moved));
+      if (!dateOnly) setDraftTime(fmtTime(moved));
+      setMonth(monthOf(moved));
+    }
+    setError(null);
+    setTimeBad(false);
+    zone.setZone(next);
+    announce(messages.zoneChangedAnnouncement(zoneName(next, messages)), {
+      politeness: "polite",
+      key: "datetime-picker:zone",
+    });
+  };
+
   const model: SurfaceModel = {
     mode: "single",
     label: messages.dialogLabel,
@@ -276,9 +314,9 @@ export function SinglePicker(props: Props) {
     presets,
     activePreset: preset,
     onPreset: (id) => {
-      const iso = presetInstant(id, limits().nowMs);
+      const iso = presetInstant(id, nowInstant());
       if (iso === null) return;
-      commit(Date.parse(iso), id);
+      commit(zone.wall(Date.parse(iso)), id);
       setOpen(false);
     },
     from: draftDay,
@@ -313,14 +351,18 @@ export function SinglePicker(props: Props) {
     summary:
       draftDay === null
         ? ""
-        : `${dateOnly ? fmtDate(draftDay) : `${fmtDate(draftDay)} ${draftTime}`} ${UTC}`,
+        : `${dateOnly ? fmtDate(draftDay) : `${fmtDate(draftDay)} ${draftTime}`} ${zlabel}`,
+    zoneLabel: zlabel,
+    zone: timeZones?.length
+      ? { value: zone.zone, choices: timeZones, onChange: changeZone }
+      : undefined,
     apply,
     cancel: () => setOpen(false),
   };
 
   const hint =
     relativeHint && valueMs !== null
-      ? messages.relativeHint(relative(valueMs, limits().nowMs))
+      ? messages.relativeHint(relative(valueInstant as number, nowInstant()))
       : null;
 
   const control = (
@@ -394,7 +436,7 @@ export function SinglePicker(props: Props) {
           data-slot="datetime-picker-suffix"
           className="self-center text-mono-small text-fg-subtle"
         >
-          {UTC}
+          {zlabel}
         </span>
       </div>
       {hint ? (

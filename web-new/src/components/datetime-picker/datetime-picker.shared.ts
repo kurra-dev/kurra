@@ -10,6 +10,7 @@ import {
   fmtDateTime,
   floorMinute,
   readIso,
+  toWall,
   type Limits,
   type Reason,
 } from "./datetime-picker.time";
@@ -32,6 +33,7 @@ export function useShared(
     | "granularity"
   >,
   defaultAllow: "past" | "any",
+  iana = "UTC",
 ) {
   const {
     messages: overrides,
@@ -47,18 +49,37 @@ export function useShared(
     [overrides],
   );
   const dateOnly = granularity === "date";
+  // Limits are in the zone's wall clock, like every other value the calendar sees.
+  const wallOf = (iso: string | undefined) => {
+    const ms = readIso(iso);
+    return ms === null ? undefined : toWall(ms, iana);
+  };
   const limits = (): Limits => ({
     allow: allow ?? defaultAllow,
-    min: readIso(min) ?? undefined,
-    max: readIso(max) ?? undefined,
+    min: wallOf(min),
+    max: wallOf(max),
     maxRangeDays,
-    nowMs: now().getTime(),
+    nowMs: toWall(now().getTime(), iana),
   });
-  return { messages, dateOnly, limits, now };
+  /** The real current instant, for presets (which are instants, not wall clocks). */
+  const nowInstant = () => now().getTime();
+  return { messages, dateOnly, limits, now, nowInstant };
 }
 
 /** The message for a failed check, with an example that would pass (G-68). */
 export function problemMessage(
+  reason: Reason,
+  m: DateTimePickerMessages,
+  l: Limits,
+  dateOnly: boolean,
+  startMs?: number,
+  zoneLabel = "UTC",
+): string {
+  const text = problemText(reason, m, l, dateOnly, startMs);
+  return zoneLabel === "UTC" ? text : text.replace(/ UTC\./, ` ${zoneLabel}.`);
+}
+
+function problemText(
   reason: Reason,
   m: DateTimePickerMessages,
   l: Limits,

@@ -147,3 +147,110 @@ export function rangeProblem(
     return "retention";
   return null;
 }
+
+// Time zones. The picker keeps every value as a UTC instant and does its calendar arithmetic on a "wall clock
+// proxy": an instant shifted by the zone's offset, so the UTC-based formatters, parsers and calendar below read
+// the wall clock of the chosen zone. `toWall` and `fromWall` are the only two crossings.
+
+/** The zone the picker uses when none is chosen. */
+export const UTC_ZONE = "utc";
+export const LOCAL_ZONE = "local";
+
+/** "utc" and "local" are ids of their own; anything else is an IANA name. An unknown name falls back to UTC. */
+export function resolveZone(zone: string | undefined): string {
+  if (zone === undefined || zone === UTC_ZONE) return "UTC";
+  const iana =
+    zone === LOCAL_ZONE
+      ? new Intl.DateTimeFormat().resolvedOptions().timeZone
+      : zone;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: iana });
+    return iana;
+  } catch {
+    return "UTC";
+  }
+}
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function partsFormatter(iana: string): Intl.DateTimeFormat {
+  let f = formatters.get(iana);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", {
+      timeZone: iana,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    });
+    formatters.set(iana, f);
+  }
+  return f;
+}
+
+/** The zone's offset from UTC at an instant, in ms (positive east of Greenwich). */
+export function zoneOffset(instant: number, iana: string): number {
+  if (iana === "UTC") return 0;
+  const parts: Record<string, number> = {};
+  for (const p of partsFormatter(iana).formatToParts(new Date(instant))) {
+    if (p.type !== "literal") parts[p.type] = Number(p.value);
+  }
+  const wall = Date.UTC(
+    parts.year as number,
+    (parts.month as number) - 1,
+    parts.day as number,
+    parts.hour as number,
+    parts.minute as number,
+    parts.second as number,
+  );
+  return wall - Math.floor(instant / 1000) * 1000;
+}
+
+/** An instant as the wall clock of the zone, read through the UTC accessors. */
+export const toWall = (instant: number, iana: string) =>
+  instant + zoneOffset(instant, iana);
+
+/** The instant at which the zone's wall clock reads `wall` (the later one in a repeated hour, the shifted one in a gap). */
+export function fromWall(wall: number, iana: string): number {
+  if (iana === "UTC") return wall;
+  let guess = wall - zoneOffset(wall, iana);
+  guess = wall - zoneOffset(guess, iana);
+  return guess;
+}
+
+const shortNames = new Map<string, Intl.DateTimeFormat>();
+/** The zone's short name at an instant: "UTC", "PST", "GMT+13". */
+export function zoneShortName(instant: number, iana: string): string {
+  if (iana === "UTC") return "UTC";
+  let f = shortNames.get(iana);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", {
+      timeZone: iana,
+      timeZoneName: "short",
+    });
+    shortNames.set(iana, f);
+  }
+  return (
+    f.formatToParts(new Date(instant)).find((p) => p.type === "timeZoneName")
+      ?.value ?? iana
+  );
+}
+
+/** Every IANA zone the runtime knows, when it can list them. */
+export function supportedZones(): string[] {
+  const list = (
+    Intl as unknown as { supportedValuesOf?: (key: string) => string[] }
+  ).supportedValuesOf;
+  try {
+    return list ? list("timeZone") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The choices a zone control offers by default: Local, UTC, then every IANA zone. */
+export function timeZoneChoices(): string[] {
+  return [LOCAL_ZONE, UTC_ZONE, ...supportedZones().filter((z) => z !== "UTC")];
+}

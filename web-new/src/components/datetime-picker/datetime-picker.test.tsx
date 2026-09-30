@@ -20,8 +20,12 @@ import {
   instantProblem,
   parseDateTime,
   parseTime,
+  fromWall,
   presetRange,
   rangeProblem,
+  resolveZone,
+  toWall,
+  zoneShortName,
 } from "./datetime-picker.time";
 
 vi.setConfig({ testTimeout: 20000 });
@@ -988,5 +992,168 @@ describe("Range selection in the grid", () => {
     expect(within(dialog()).getByRole("alert")).toHaveTextContent(
       "Enter a date as YYYY-MM-DD HH:mm.",
     );
+  });
+});
+
+describe("time zones (additive API: timeZone, defaultTimeZone, onTimeZoneChange, timeZones)", () => {
+  const AKL = "Pacific/Auckland"; // NZDT (+13) from 2026-09-27
+  const ZONES = ["local", "utc", AKL, "America/New_York"];
+
+  it("helpers: toWall and fromWall are inverses, UTC is the identity, and a gap moves forward", () => {
+    const instant = Date.parse("2026-09-29T00:00:00Z");
+    expect(toWall(instant, "UTC")).toBe(instant);
+    expect(toWall(instant, AKL)).toBe(instant + 13 * 3_600_000);
+    expect(fromWall(toWall(instant, AKL), AKL)).toBe(instant);
+    // 2026-09-27 02:30 does not exist in Auckland (02:00 jumps to 03:00): it reads as 03:30 NZDT.
+    const gap = Date.UTC(2026, 8, 27, 2, 30);
+    expect(toWall(fromWall(gap, AKL), AKL)).toBe(Date.UTC(2026, 8, 27, 3, 30));
+    expect(zoneShortName(instant, "UTC")).toBe("UTC");
+    expect(resolveZone("utc")).toBe("UTC");
+    expect(resolveZone("Not/AZone")).toBe("UTC");
+    expect(resolveZone("local")).toBe(
+      new Intl.DateTimeFormat().resolvedOptions().timeZone,
+    );
+  });
+
+  it("without a zone prop nothing changes: UTC text, UTC suffix, no zone control", async () => {
+    const view = await openRange({ defaultValue: RANGE });
+    expect(screen.getByRole("button", { name: /Period/ })).toHaveAttribute(
+      "aria-label",
+      `Period: ${FULL}`,
+    );
+    expect(within(dialog()).queryByLabelText("Time zone")).toBeNull();
+    expect(within(dialog()).getAllByText("UTC").length).toBeGreaterThan(0);
+    void view;
+  });
+
+  // Auckland changes to daylight time on 2026-09-27: the range starts at +12 and ends at +13; the start names the zone.
+  it("reads a range on the chosen zone's wall clock, with the zone's short name", () => {
+    renderWithProviders(range({ value: RANGE, timeZone: AKL }));
+    expect(screen.getByRole("button", { name: /Period/ })).toHaveAttribute(
+      "aria-label",
+      "Period: 2026-09-22 12:00 to 2026-09-29 13:00 GMT+12",
+    );
+  });
+
+  it("a single value reads on the zone, and typing in the zone emits the UTC instant", async () => {
+    const onValueChange = vi.fn();
+    const view = renderWithProviders(
+      single({
+        defaultValue: "2026-09-29T00:00:00.000Z",
+        timeZone: AKL,
+        onValueChange,
+      }),
+    );
+    expect(input()).toHaveValue("2026-09-29 13:00");
+    await view.user.clear(input());
+    await view.user.type(input(), "2026-09-30 01:00");
+    await view.user.tab();
+    expect(onValueChange).toHaveBeenLastCalledWith("2026-09-29T12:00:00.000Z");
+  });
+
+  it("typed start and end are read in the zone and emitted as UTC instants", async () => {
+    const onValueChange = vi.fn();
+    const view = await openRange({
+      timeZone: AKL,
+      defaultValue: RANGE,
+      onValueChange,
+    });
+    const s = within(dialog()).getByLabelText("Start");
+    const e = within(dialog()).getByLabelText("End");
+    expect(s).toHaveValue("2026-09-22 12:00");
+    await view.user.clear(s);
+    await view.user.click(s);
+    await view.user.paste("2026-09-29 13:00");
+    await view.user.clear(e);
+    await view.user.click(e);
+    await view.user.paste("2026-09-30 01:00");
+    await view.user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(onValueChange).toHaveBeenLastCalledWith({
+      from: "2026-09-29T00:00:00.000Z",
+      to: "2026-09-29T12:00:00.000Z",
+    });
+  });
+
+  it("the zone control appears only with timeZones, keeps the value's instants and announces the change", async () => {
+    const onTimeZoneChange = vi.fn();
+    const onValueChange = vi.fn();
+    const view = await openRange({
+      defaultValue: RANGE,
+      defaultTimeZone: "utc",
+      timeZones: ZONES,
+      onTimeZoneChange,
+      onValueChange,
+    });
+    const select = within(dialog()).getByLabelText("Time zone");
+    expect(select).toHaveValue("utc");
+    await view.user.selectOptions(select, AKL);
+    expect(onTimeZoneChange).toHaveBeenCalledWith(AKL);
+    // The draft is the same instants on the new wall clock; nothing was committed.
+    expect(within(dialog()).getByLabelText("Start")).toHaveValue(
+      "2026-09-22 12:00",
+    );
+    expect(within(dialog()).getByLabelText("End")).toHaveValue(
+      "2026-09-29 13:00",
+    );
+    expect(onValueChange).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(document.body.textContent).toContain(`Time zone ${AKL}`),
+    );
+    await view.user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(onValueChange).toHaveBeenLastCalledWith(RANGE);
+    expect(screen.getByRole("button", { name: /Period/ })).toHaveAttribute(
+      "aria-label",
+      "Period: 2026-09-22 12:00 to 2026-09-29 13:00 GMT+12",
+    );
+  });
+
+  it("is controlled: the parent's timeZone wins and onTimeZoneChange asks for the change", async () => {
+    const onTimeZoneChange = vi.fn();
+    const view = await openRange({
+      defaultValue: RANGE,
+      timeZone: "utc",
+      timeZones: ZONES,
+      onTimeZoneChange,
+    });
+    await view.user.selectOptions(
+      within(dialog()).getByLabelText("Time zone"),
+      "local",
+    );
+    expect(onTimeZoneChange).toHaveBeenCalledWith("local");
+    expect(within(dialog()).getByLabelText("Time zone")).toHaveValue("utc");
+  });
+
+  it("offers Local and UTC first, then the rest, and keeps a chosen zone the list lacks", async () => {
+    await openRange({
+      defaultValue: RANGE,
+      timeZone: "Asia/Tokyo",
+      timeZones: ZONES,
+    });
+    const options = within(
+      within(dialog()).getByLabelText("Time zone"),
+    ).getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      `Local (${new Intl.DateTimeFormat().resolvedOptions().timeZone})`,
+      "UTC",
+      "Asia/Tokyo",
+      AKL,
+      "America/New_York",
+    ]);
+  });
+
+  it("blocks the day after now in the zone's wall clock, not in UTC", async () => {
+    // 14:30Z on 2026-09-29 is already 2026-09-30 03:30 in Auckland: the 30th is today there.
+    await openRange({ defaultValue: RANGE, timeZone: AKL });
+    expect(day("30 September 2026")).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(day("1 October 2026")).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("has no axe violations with the zone control open", async () => {
+    const view = await openRange({ defaultValue: RANGE, timeZones: ZONES });
+    expect(await axe(document.body)).toHaveNoViolations();
+    void view;
   });
 });
