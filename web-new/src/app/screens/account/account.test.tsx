@@ -983,3 +983,127 @@ describe("Account: token expiry", () => {
     ).toBeGreaterThan(0);
   });
 });
+
+describe("Account: every time is in the chosen zone, with the UTC time as its description", () => {
+  const at = (iso: string) =>
+    document.querySelector<HTMLElement>(`time[datetime="${iso}"]`);
+
+  beforeEach(() => {
+    // A zone that is not UTC and not the machine's; the stored choice is what the Appearance setting writes.
+    localStorage.setItem("kurra:time-zone", "Pacific/Auckland");
+  });
+
+  it("tokens, sessions and activity show the zone's time and describe it with UTC", async () => {
+    stubApi({
+      tokens: [
+        token("1", {
+          last_used_at: "2026-09-10T09:00:00Z",
+          expires_at: "2027-01-01T00:00:00Z",
+        }),
+      ],
+      sessions: [
+        session("s1", { is_current: true, user_agent: CHROME }),
+        session("s2"),
+      ],
+      events: [event(0)],
+    });
+    renderAccount();
+    await screen.findByText("token-1");
+    await screen.findByText("Upstream create");
+    const expectTime = (iso: string, text: string, utc: string) => {
+      const el = at(iso);
+      expect(el, iso).not.toBeNull();
+      expect(el!.textContent).toBe(text);
+      expect(el).toHaveAccessibleDescription(utc);
+    };
+    // Tokens: Created, Last used, Expires (NZST until 27 Sep 2026, NZDT after).
+    expectTime(
+      "2026-09-01T10:00:00Z",
+      "2026-09-01 22:00:00 GMT+12",
+      "2026-09-01 10:00:00 UTC",
+    );
+    expectTime(
+      "2026-09-10T09:00:00Z",
+      "2026-09-10 21:00:00 GMT+12",
+      "2026-09-10 09:00:00 UTC",
+    );
+    expectTime(
+      "2027-01-01T00:00:00Z",
+      "2027-01-01 13:00:00 GMT+13",
+      "2027-01-01 00:00:00 UTC",
+    );
+    // Sessions: Last active (the other session), and Signed in.
+    expectTime(
+      "2026-09-29T10:00:00Z",
+      "2026-09-29 23:00:00 GMT+13",
+      "2026-09-29 10:00:00 UTC",
+    );
+    expectTime(
+      "2026-09-20T10:00:00Z",
+      "2026-09-20 22:00:00 GMT+12",
+      "2026-09-20 10:00:00 UTC",
+    );
+    // Activity.
+    expectTime(
+      "2026-09-29T10:01:00.000Z",
+      "2026-09-29 23:01:00 GMT+13",
+      "2026-09-29 10:01:00 UTC",
+    );
+  });
+
+  it("changing the Appearance time zone redraws every time at once", async () => {
+    stubApi({
+      tokens: [token("1")],
+      sessions: [session("s1", { is_current: true }), session("s2")],
+      events: [event(0)],
+    });
+    const { user } = renderAccount();
+    await screen.findByText("token-1");
+    await screen.findByText("Upstream create");
+    expect(at("2026-09-01T10:00:00Z")!.textContent).toContain("GMT+12");
+    await user.click(screen.getByRole("combobox", { name: t.zoneLabel }));
+    await user.click(
+      await screen.findByRole("option", { name: t.zoneUtcLabel }),
+    );
+    await waitFor(() => {
+      for (const iso of [
+        "2026-09-01T10:00:00Z",
+        "2026-09-20T10:00:00Z",
+        "2026-09-29T10:01:00.000Z",
+      ]) {
+        expect(at(iso)!.textContent).toMatch(/ UTC$/);
+      }
+    });
+  });
+
+  it("the reveal summary shows the expiry in the zone, with UTC as its description", async () => {
+    stubApi();
+    const { user } = renderAccount();
+    await screen.findByText(t.tokensEmptyTitle);
+    await user.click(
+      screen.getAllByRole("button", { name: t.createToken })[0]!,
+    );
+    const d = await screen.findByRole("dialog", { name: t.createTitle });
+    await user.type(within(d).getByRole("textbox", { name: /name/i }), "tata");
+    await user.click(within(d).getByRole("button", { name: t.createSubmit }));
+    await screen.findByRole("group", { name: t.revealTitle });
+    const time = screen.getByRole("dialog").querySelector("dl time")!;
+    expect(time.textContent).toBe("2026-12-01 13:00:00 GMT+13");
+    expect(time).toHaveAccessibleDescription("2026-12-01 00:00:00 UTC");
+  });
+
+  it("the activity row detail shows its time in the zone, once", async () => {
+    stubApi({ events: [event(0)] });
+    const { user } = renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.activityTableLabel,
+    });
+    await user.click(
+      await within(table).findByRole("button", { name: /^Show details for/ }),
+    );
+    const detail = table.querySelector("[data-slot=table-row-detail]")!;
+    const times = detail.querySelectorAll("time");
+    expect(times).toHaveLength(1);
+    expect(times[0]!.textContent).toBe("2026-09-29 23:01:00 GMT+13");
+  });
+});

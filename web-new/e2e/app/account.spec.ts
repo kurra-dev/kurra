@@ -746,3 +746,93 @@ test.describe("sessions table spacing", () => {
     });
   }
 });
+
+test.describe("times follow the browser zone and describe themselves in UTC", () => {
+  // The context is Pacific/Auckland (test.use above): NZST +12 until 27 Sep 2026, NZDT +13 after.
+  const time = (page: Page, iso: string) =>
+    page.locator(`time[datetime="${iso}"]`).first();
+
+  test("tokens, sessions and the activity detail show Auckland time, with UTC on hover and as the description", async ({
+    page,
+  }) => {
+    await mockAccount(page);
+    await page.goto(BASE);
+    await expect(tokensTable(page)).toContainText("my laptop");
+    const cases: [string, string, string][] = [
+      [
+        "2026-09-01T10:00:00Z",
+        "2026-09-01 22:00:00 GMT+12",
+        "2026-09-01 10:00:00 UTC",
+      ],
+      [
+        "2026-09-10T09:00:00Z",
+        "2026-09-10 21:00:00 GMT+12",
+        "2026-09-10 09:00:00 UTC",
+      ],
+      [
+        "2027-01-01T00:00:00Z",
+        "2027-01-01 13:00:00 GMT+13",
+        "2027-01-01 00:00:00 UTC",
+      ],
+      [
+        "2026-09-29T10:00:00Z",
+        "2026-09-29 23:00:00 GMT+13",
+        "2026-09-29 10:00:00 UTC",
+      ],
+    ];
+    for (const [iso, local, utc] of cases) {
+      const el = time(page, iso);
+      await el.scrollIntoViewIfNeeded();
+      await expect(el).toHaveText(local);
+      await expect(el).toHaveAccessibleDescription(utc);
+    }
+    // Hover shows the same UTC text (the description of every time above is that tooltip's text).
+    await time(page, cases[0]![0]).hover();
+    await expect(
+      page.getByRole("tooltip").filter({ hasText: cases[0]![2] }),
+    ).toBeVisible();
+    // Keyboard focus shows the same tooltip.
+    const focused = time(page, "2026-09-01T10:00:00Z");
+    await focused.focus();
+    await expect(page.getByRole("tooltip")).toHaveText(
+      "2026-09-01 10:00:00 UTC",
+    );
+    // An activity row's time, and its expanded detail's single time.
+    const activity = page.getByRole("table", { name: "Your recent activity" });
+    const first = activity.locator("[data-slot=table-row]").first();
+    await expect(first.locator("time")).toHaveText(/ GMT\+1[23]$/);
+    await first.getByRole("button", { name: /^Show details for/ }).click();
+    await expect(
+      page.locator("[data-slot=table-row-detail]").first().locator("time"),
+    ).toHaveCount(1);
+  });
+
+  test("the reveal summary's expiry is in the zone too, and changing the zone redraws all times", async ({
+    page,
+  }) => {
+    await mockAccount(page);
+    await page.goto(BASE);
+    await page.getByRole("button", { name: "Create token" }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: /Name/ }).fill("tz check");
+    await dialog.getByRole("button", { name: "Create token" }).click();
+    const expiry = dialog.locator("dl time");
+    await expect(expiry).toHaveText("2026-12-01 13:00:00 GMT+13");
+    await expect(expiry).toHaveAccessibleDescription("2026-12-01 00:00:00 UTC");
+  });
+
+  test("choosing UTC in Appearance redraws every table's times", async ({
+    page,
+  }) => {
+    await mockAccount(page);
+    await page.goto(BASE);
+    await expect(tokensTable(page)).toContainText("my laptop");
+    const zone = page.getByRole("combobox", { name: "Time zone" });
+    await zone.click();
+    await zone.fill("UTC");
+    await page.getByRole("option", { name: "UTC", exact: true }).click();
+    for (const iso of ["2026-09-01T10:00:00Z", "2026-09-20T10:00:00Z"]) {
+      await expect(time(page, iso)).toHaveText(/ UTC$/);
+    }
+  });
+});
