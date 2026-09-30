@@ -109,13 +109,16 @@ export function DataGridColumnList({
         })}
       </div>
       {g.differsFromDefault ? (
-        <Button
-          variant="ghost"
-          className="justify-self-start"
-          onClick={g.resetColumns}
-        >
-          {m.resetColumnsLabel}
-        </Button>
+        <>
+          <hr className="m-0 my-1 w-full border-0 border-t border-border-default" />
+          <Button
+            variant="ghost"
+            className="justify-self-start"
+            onClick={g.resetColumns}
+          >
+            {m.resetColumnsLabel}
+          </Button>
+        </>
       ) : null}
     </div>
   );

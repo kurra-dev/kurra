@@ -2,7 +2,7 @@ import { cva } from "class-variance-authority";
 
 // The border and the surface live on the grid element (the specimen frames the grid, not the strip).
 export const dataGridVariants = cva(
-  "@container/x-data-grid relative w-full min-w-0 text-body text-fg-default",
+  "@container/x-data-grid relative grid w-full min-w-0 gap-2 text-body text-fg-default",
   {
     variants: {
       variant: { selection: "", matrix: "", editable: "" },
@@ -12,7 +12,7 @@ export const dataGridVariants = cva(
   },
 );
 
-export const toolbarClasses = "flex flex-wrap items-center gap-2 pb-2";
+export const toolbarClasses = "flex flex-wrap items-center gap-2";
 
 export const statusClasses = "text-small text-fg-muted py-2";
 

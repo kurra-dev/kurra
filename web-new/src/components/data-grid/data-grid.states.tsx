@@ -13,17 +13,12 @@ import {
   useMatrix,
 } from "./data-grid.demo";
 import { DataGridColumnList } from "./data-grid-chooser";
+import { DEFECTS } from "./data-grid.defects";
 import { DataGrid } from "./index";
 
 // mask: the specimen draws its check and verdict glyphs with a stand-in sprite; production uses lucide.
 const MASK = ["svg.lucide"];
 const WIDTHS = [840, 1280];
-
-const NARROW = {
-  pixels: 1_000_000,
-  allowSizeMismatch: true,
-  reason: "placeholder",
-};
 
 // The specimen's caption under each grid (.x-data1-gstat) is annotation, not a part; drawn here as scaffolding.
 function Caption({ children }: { children: ReactNode }) {
@@ -66,7 +61,7 @@ function ChooserBox() {
       role="dialog"
       aria-label="Choose columns"
       className={cn(
-        "mt-2 flex w-[min(100%,240px)] flex-col overflow-hidden rounded-dialog border border-border-default bg-bg-raised text-small text-fg-default shadow-menu",
+        "flex w-[min(100%,240px)] flex-col overflow-hidden rounded-dialog border border-border-default bg-bg-raised text-small text-fg-default shadow-menu",
         popoverContentVariants(),
       )}
     >
@@ -76,7 +71,8 @@ function ChooserBox() {
   );
 }
 
-function Selection() {
+// `part` narrows the state for the `-wide` comparisons: the grid alone, or the chooser box alone.
+function Selection({ part = "all" }: { part?: "all" | "grid" | "chooser" }) {
   const root = useRef<HTMLDivElement>(null);
   // Mark the Timestamp separator for the pointer-down that shows the resize line.
   useLayoutEffect(() => {
@@ -99,7 +95,12 @@ function Selection() {
           anchor: { rowId: "a2", columnId: "time" },
           focus: { rowId: "a3", columnId: "action" },
         }}
-        footer={<ChooserBox />}
+        className={
+          part === "chooser"
+            ? "[&>:not([data-slot=data-grid-footer])]:hidden"
+            : undefined
+        }
+        footer={part === "grid" ? undefined : <ChooserBox />}
       />
     </div>
   );
@@ -147,7 +148,8 @@ export const states = defineStates([
     label: "matrix grid: arrow keys move, Space toggles (script-driven)",
     widths: WIDTHS,
     mask: MASK,
-    knownSpecDefect: NARROW,
+
+    knownSpecDefect: DEFECTS["matrix-grid"],
     render: () => <Matrix />,
   },
   {
@@ -155,7 +157,8 @@ export const states = defineStates([
     label: "selection grid: range, resize, chooser",
     widths: WIDTHS,
     mask: MASK,
-    knownSpecDefect: NARROW,
+
+    knownSpecDefect: DEFECTS["selection-grid"],
     render: () => <Selection />,
   },
   {
@@ -163,7 +166,8 @@ export const states = defineStates([
     label: "editing cell",
     widths: WIDTHS,
     mask: MASK,
-    knownSpecDefect: NARROW,
+
+    knownSpecDefect: DEFECTS["editing-cell"],
     render: () => <Editing />,
   },
   {
@@ -171,6 +175,7 @@ export const states = defineStates([
     label: "matrix grid, container 720 and wider",
     visual: false,
     widths: WIDTHS,
+    knownSpecDefect: DEFECTS["matrix-grid-wide"],
     render: () => <Matrix />,
   },
   {
@@ -179,13 +184,32 @@ export const states = defineStates([
     visual: false,
     widths: WIDTHS,
     interaction: "active",
+    knownSpecDefect: DEFECTS["selection-grid-wide"],
     render: () => <Selection />,
+  },
+  {
+    id: "selection-grid-only-wide",
+    label: "selection grid, grid alone, container 720 and wider",
+    visual: false,
+    widths: WIDTHS,
+    interaction: "active",
+    knownSpecDefect: DEFECTS["selection-grid-only-wide"],
+    render: () => <Selection part="grid" />,
+  },
+  {
+    id: "chooser-wide",
+    label: "chooser box alone, container 720 and wider",
+    visual: false,
+    widths: WIDTHS,
+    knownSpecDefect: DEFECTS["chooser-wide"],
+    render: () => <Selection part="chooser" />,
   },
   {
     id: "editing-cell-wide",
     label: "editing cell, container 720 and wider",
     visual: false,
     widths: WIDTHS,
+    knownSpecDefect: DEFECTS["editing-cell-wide"],
     render: () => <Editing />,
   },
 ]);
