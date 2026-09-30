@@ -102,7 +102,7 @@ test.describe("signed-in render", () => {
     await expect(nav.getByRole("link", { name: /^Tenants/ })).toContainText(
       "3",
     );
-    // Two Isolated overrides need review; the Denylisted one does not count.
+    // Two Quarantined overrides need review; the Blocked one does not count.
     await expect(
       nav.getByRole("link", { name: "Governance, 2 need review" }),
     ).toBeVisible();
