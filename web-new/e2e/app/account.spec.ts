@@ -750,7 +750,7 @@ test.describe("sessions table spacing", () => {
 test.describe("times follow the browser zone and describe themselves in UTC", () => {
   // The context is Pacific/Auckland (test.use above): NZST +12 until 27 Sep 2026, NZDT +13 after.
   const time = (page: Page, iso: string) =>
-    page.locator(`time[datetime="${iso}"]`).first();
+    page.locator(`time[datetime="${iso}"]:visible`).first();
 
   test("tokens, sessions and the activity detail show Auckland time, with UTC on hover and as the description", async ({
     page,
@@ -831,7 +831,7 @@ test.describe("times follow the browser zone and describe themselves in UTC", ()
     await zone.click();
     await zone.fill("UTC");
     await page.getByRole("option", { name: "UTC", exact: true }).click();
-    for (const iso of ["2026-09-01T10:00:00Z", "2026-09-20T10:00:00Z"]) {
+    for (const iso of ["2026-09-01T10:00:00Z", "2026-09-29T10:00:00Z"]) {
       await expect(time(page, iso)).toHaveText(/ UTC$/);
     }
   });

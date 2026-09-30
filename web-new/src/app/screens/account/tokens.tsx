@@ -101,7 +101,7 @@ export function TokensSection({ zone }: { zone: string }) {
     {
       id: "expires",
       header: t.colExpires,
-      priority: 3,
+      priority: 2,
       width: 240,
       cell: (r) => {
         if (!r.expires_at) return t.never;
