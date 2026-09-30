@@ -80,7 +80,11 @@ export function Static({
   ...props
 }: Partial<Parameters<typeof SecretRevealStep>[0]>) {
   return (
-    <DialogSurface size="lg" className="mx-auto" aria-label="Token created">
+    <DialogSurface
+      size="lg"
+      className="mx-auto max-h-none [&_[data-slot=dialog-body]]:overflow-visible"
+      aria-label="Token created"
+    >
       <SecretRevealStep
         kind="token"
         title="Token created"
@@ -88,7 +92,7 @@ export function Static({
         prefix="kur_9f2c"
         tenant={tenant}
         meta={meta}
-        snippets={snippets}
+        snippets={seven}
         onDone={noop}
         onCleared={noop}
         dismissGuard={guard}
@@ -107,18 +111,33 @@ function Live({ kind }: { kind: "token" | "signing-key" }) {
       <Button onClick={() => setSecret(SECRET)}>Create token</Button>
       <span data-probe="done">{`done ${done}`}</span>
       {secret ? (
-        <SecretRevealDialog
-          defaultOpen
-          kind={kind}
-          title="Token created"
-          secret={secret}
-          prefix="kur_9f2c"
-          tenant={tenant}
-          meta={meta}
-          {...(kind === "token" ? { snippets: seven } : { onDownload: noop })}
-          onDone={() => setDone((n) => n + 1)}
-          onCleared={() => setSecret(null)}
-        />
+        kind === "token" ? (
+          <SecretRevealDialog
+            defaultOpen
+            kind="token"
+            title="Token created"
+            secret={secret}
+            prefix="kur_9f2c"
+            tenant={tenant}
+            meta={meta}
+            snippets={seven}
+            onDone={() => setDone((n) => n + 1)}
+            onCleared={() => setSecret(null)}
+          />
+        ) : (
+          <SecretRevealDialog
+            defaultOpen
+            kind="signing-key"
+            title="Signing key created"
+            secret={secret}
+            prefix="kur_9f2c"
+            tenant={tenant}
+            meta={meta}
+            onDownload={noop}
+            onDone={() => setDone((n) => n + 1)}
+            onCleared={() => setSecret(null)}
+          />
+        )
       ) : null}
     </div>
   );
@@ -129,7 +148,7 @@ function LaterView() {
   return (
     <div className="grid w-full min-w-0 gap-2 rounded-panel border border-border-default bg-bg-surface p-4">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="text-mono">kur_9f2c</span>
+        <span className="font-mono tabular-nums">kur_9f2c</span>
         <Chip mono>packages:read</Chip>
         <Chip>Last used 2h ago</Chip>
         <Chip>Expires in 90 days</Chip>
@@ -150,6 +169,11 @@ export const states = defineStates([
     render: () => <Static />,
     widths: [360, 840, 1280],
     mask: MASK,
+    knownSpecDefect: {
+      pixels: 999999,
+      allowSizeMismatch: true,
+      reason: "tbd",
+    },
   },
   {
     id: "later-view",

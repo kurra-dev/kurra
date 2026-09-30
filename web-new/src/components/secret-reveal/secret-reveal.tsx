@@ -3,6 +3,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -66,6 +67,8 @@ import {
   snippetNoteClass,
   snippetsClass,
   stepClass,
+  tabStripClass,
+  tabResetClass,
   valueClass,
 } from "./secret-reveal.variants";
 
@@ -113,9 +116,9 @@ function Snippets({ snippets, msg }: SnippetsProps) {
   return (
     <div data-slot="secret-reveal-snippets" className={snippetsClass}>
       <Tabs variant="panel" value={current} onValueChange={setActive}>
-        <TabsList aria-label={msg.snippetsLabel}>
+        <TabsList aria-label={msg.snippetsLabel} className={tabStripClass}>
           {visible.map((id) => (
-            <TabsTrigger key={id} value={id}>
+            <TabsTrigger key={id} value={id} className={tabResetClass}>
               {byId.get(id)!.label}
             </TabsTrigger>
           ))}
@@ -468,9 +471,14 @@ export function SecretRevealDialog(props: SecretRevealDialogProps) {
     }),
     [],
   );
+  // A vetoed close leaves the layers' cached open value at false until the next render (shared hook).
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
   const request = (next: boolean) => {
     if (!next) {
-      if (blocking.current?.()) return;
+      if (blocking.current?.()) {
+        refresh();
+        return;
+      }
       onDone();
     }
     setOpen(next);
