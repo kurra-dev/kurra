@@ -845,6 +845,10 @@ export function DataGrid<TRow extends { id: string }>(
       registerChooser,
       announce: (message) =>
         announce(message, { key: "data-grid:column-order" }),
+      focusActiveCell: () => {
+        wantFocus.current = 6;
+        tick((n) => n + 1);
+      },
     }),
     [
       visibility,
@@ -860,6 +864,17 @@ export function DataGrid<TRow extends { id: string }>(
       announce,
     ],
   );
+
+  // A page change replaces the rows: focus returns to the same cell (roving state is positional).
+  const hadFocus = useRef(false);
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el || !hadFocus.current) return;
+    const current = document.activeElement;
+    if (!current || current === document.body || !el.contains(current))
+      focusCell(ar, ac);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the rows change
+  }, [rows]);
 
   const rootProps = {
     ...rest,
@@ -995,7 +1010,7 @@ export function DataGrid<TRow extends { id: string }>(
             draggable={reorderOn && ordered.length > 1 ? true : undefined}
             onDragStart={(e: DragEvent) => {
               dragId.current = c.id;
-              e.dataTransfer.effectAllowed = "move";
+              if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
             }}
             onDragOver={(e: DragEvent) => {
               if (dragId.current) e.preventDefault();
@@ -1229,7 +1244,17 @@ export function DataGrid<TRow extends { id: string }>(
       aria-busy={busy ? true : undefined}
       style={bodyStyle}
       onKeyDown={onKeyDown}
-      onFocus={onFocus}
+      onFocus={(e) => {
+        hadFocus.current = true;
+        onFocus(e);
+      }}
+      onBlur={(e) => {
+        if (
+          e.relatedTarget instanceof Node &&
+          !e.currentTarget.contains(e.relatedTarget)
+        )
+          hadFocus.current = false;
+      }}
       onScroll={(e) => setScrolled(e.currentTarget.scrollLeft > 0)}
     >
       {headerRow}

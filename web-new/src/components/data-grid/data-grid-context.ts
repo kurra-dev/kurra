@@ -13,6 +13,8 @@ export type DataGridInternal = DataGridContext & {
   /** A consumer-placed chooser registers so the grid does not add its own (GRD-05). */
   registerChooser: () => () => void;
   announce: (message: string) => void;
+  /** Puts focus back on the active cell (after the chooser closes, GRD focus behavior). */
+  focusActiveCell: () => void;
 };
 
 export const DataGridCtx = createContext<DataGridInternal | null>(null);
