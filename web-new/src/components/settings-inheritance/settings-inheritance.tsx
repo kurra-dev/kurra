@@ -59,6 +59,8 @@ import {
 import {
   chipFit,
   column,
+  reservedChip,
+  actionBar,
   comparisonWrap,
   cellRemove,
   cellAdd,
@@ -156,6 +158,7 @@ function Row({ setting }: { setting: SettingDefinition }) {
       dirty={dirty && !overriding}
       saving={ctx.resetting.has(setting.id)}
       unavailable={locked ? undefined : ctx.unavailable}
+      className={tenant ? reservedChip : undefined}
       data-setting={setting.id}
       data-setting-kind={state.kind}
       scope={
@@ -635,7 +638,7 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
           </InlineAlert>
         ) : null}
         {dirty ? (
-          <FormLayoutFooter sticky className={column}>
+          <FormLayoutFooter sticky className={cn(column, actionBar)}>
             <FormLayoutStatus>
               <Icon name="edit" size={16} />
               {m.unsavedChanges}
