@@ -20,7 +20,14 @@ export type DateTimeInvalid = {
   message: string;
 };
 
+/** "utc", "local" (the browser's zone) or an IANA name such as "Pacific/Auckland". */
+export type DateTimeZone = string;
+
 export type DateTimePickerMessages = {
+  zoneLabel: string;
+  zoneUtc: string;
+  zoneLocal: (name: string) => string;
+  zoneChangedAnnouncement: (zone: string) => string;
   openCalendarLabel: string;
   previousMonthLabel: string;
   nextMonthLabel: string;
@@ -72,6 +79,15 @@ type DateTimePickerCommon = Omit<
   onPresetChange?: (preset: DateTimePresetId | null) => void;
   presets?: readonly DateTimePresetId[];
   onInvalidInput?: (info: DateTimeInvalid) => void;
+  /**
+   * The zone the calendar, the typed fields and the trigger text are read and written in. Values stay UTC instants
+   * whatever the zone. Controlled with `onTimeZoneChange`, or uncontrolled with `defaultTimeZone`; "utc" when neither.
+   */
+  timeZone?: DateTimeZone;
+  defaultTimeZone?: DateTimeZone;
+  onTimeZoneChange?: (zone: DateTimeZone) => void;
+  /** The zones the popover offers ("utc", "local", IANA names). Without it there is no zone control. */
+  timeZones?: readonly DateTimeZone[];
   allow?: "past" | "future" | "any";
   min?: UtcTimestamp;
   max?: UtcTimestamp;

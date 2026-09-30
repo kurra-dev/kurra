@@ -66,6 +66,13 @@
   padding: var(--space-3) var(--x-table-pad) var(--space-3)
     calc(var(--x-table-pad) + var(--x-table-toggle-w));
 }
+/* The row is a block, so its one cell must be too: as a table cell it shrank to its content and a full-width
+   child (a description list) collapsed to 0 wide and grew very tall. */
+[data-slot="table-row-detail"] > td {
+  display: block;
+  min-width: 0;
+  width: 100%;
+}
 [data-slot="table-loading"],
 [data-slot="table-empty"],
 [data-slot="table-error"] {

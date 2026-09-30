@@ -297,6 +297,38 @@ export const states = defineStates([
       ),
   },
   {
+    id: "live-range-zone",
+    label: "range, zone control (Auckland), open",
+    visual: false,
+    render: () =>
+      wide(
+        <DateTimePicker
+          variant="range"
+          aria-label="Period"
+          now={now}
+          defaultValue={RANGE}
+          defaultTimeZone="Pacific/Auckland"
+          timeZones={["local", "utc", "Pacific/Auckland", "America/New_York"]}
+          defaultOpen
+        />,
+      ),
+  },
+  {
+    id: "live-single-zone",
+    label: "single, zone control (New York)",
+    visual: false,
+    render: () =>
+      wide(
+        <DateTimePicker
+          aria-label="Expires"
+          now={now}
+          defaultValue="2026-10-29T00:00:00.000Z"
+          defaultTimeZone="America/New_York"
+          timeZones={["local", "utc", "Pacific/Auckland", "America/New_York"]}
+        />,
+      ),
+  },
+  {
     id: "live-range-low",
     label: "range, low in the frame",
     visual: false,

@@ -165,7 +165,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     section: "organization",
     label: "Activity",
     path: "/organization/activity",
-    implemented: false,
+    implemented: true,
     keywords: ["audit"],
   },
   {

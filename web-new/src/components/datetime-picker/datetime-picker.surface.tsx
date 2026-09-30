@@ -13,7 +13,7 @@ import { TextInput } from "@/components/text-input";
 import { useContainerWidth, useMergedRef } from "@/hooks";
 
 import { Calendar } from "./datetime-picker.calendar";
-import { UTC } from "./datetime-picker.messages";
+import { zoneName } from "./datetime-picker.zone";
 import type { Limits } from "./datetime-picker.time";
 import type {
   DateTimePickerMessages,
@@ -57,6 +57,14 @@ export type SurfaceModel = {
   fields: SurfaceField[];
   error: string | null;
   summary: string;
+  /** The zone's short name at the value, shown after the fields ("UTC"). */
+  zoneLabel: string;
+  /** The zone control; absent means the zone is fixed. */
+  zone?: {
+    value: string;
+    choices: readonly string[];
+    onChange: (zone: string) => void;
+  };
   apply: () => void;
   cancel: () => void;
 };
@@ -88,7 +96,13 @@ function Presets({ model, two }: { model: SurfaceModel; two: boolean }) {
   );
 }
 
-function Field({ field }: { field: SurfaceField }) {
+function Field({
+  field,
+  zoneLabel,
+}: {
+  field: SurfaceField;
+  zoneLabel: string;
+}) {
   const id = useId();
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (!field.onStep) return;
@@ -128,11 +142,55 @@ function Field({ field }: { field: SurfaceField }) {
         trailing={
           field.key === "time" ? undefined : (
             <span className="grid place-items-center px-2 text-mono-small text-fg-subtle">
-              {UTC}
+              {zoneLabel}
             </span>
           )
         }
       />
+    </div>
+  );
+}
+
+/**
+ * The zone control: a native select (the list holds every IANA zone, and a native list searches by typing and adds no
+ * second popover inside this one, G-75). Local and UTC come first.
+ */
+function ZoneSelect({
+  model,
+  zone,
+}: {
+  model: SurfaceModel;
+  zone: NonNullable<SurfaceModel["zone"]>;
+}) {
+  const id = useId();
+  const choices = zone.choices.includes(zone.value)
+    ? zone.choices
+    : [zone.value, ...zone.choices];
+  const common = choices.filter((z) => z === "utc" || z === "local");
+  const rest = choices.filter((z) => z !== "utc" && z !== "local");
+  const option = (z: string) => (
+    <option key={z} value={z}>
+      {zoneName(z, model.messages)}
+    </option>
+  );
+  return (
+    <div data-slot="datetime-picker-zone" className="grid gap-1">
+      <label htmlFor={id} className="text-small text-fg-muted">
+        {model.messages.zoneLabel}
+      </label>
+      <select
+        id={id}
+        value={zone.value}
+        onChange={(event) => zone.onChange(event.target.value)}
+        className="focus-ring h-control w-full min-w-0 rounded-control border border-solid border-border-control bg-bg-surface px-pad text-body text-fg-default"
+      >
+        {common.length > 0 ? common.map(option) : null}
+        {rest.length > 0 ? (
+          <optgroup label={model.messages.zoneLabel}>
+            {rest.map(option)}
+          </optgroup>
+        ) : null}
+      </select>
     </div>
   );
 }
@@ -189,9 +247,10 @@ function SurfaceBody({
         </div>
         <div className={fieldsVariants({ two })}>
           {model.fields.map((field) => (
-            <Field key={field.key} field={field} />
+            <Field key={field.key} field={field} zoneLabel={model.zoneLabel} />
           ))}
         </div>
+        {model.zone ? <ZoneSelect model={model} zone={model.zone} /> : null}
         {model.error ? (
           <p
             role="alert"

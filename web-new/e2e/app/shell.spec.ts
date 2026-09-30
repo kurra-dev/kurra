@@ -65,7 +65,7 @@ test.describe("signed-in render", () => {
       Policies: "/dashboard/compliance/policies",
       Settings: "/dashboard/organization/settings",
       Tenants: "/dashboard/organization/tenants",
-      Activity: "/dashboard/organization/activity",
+      Activity: "/dashboard-new/organization/activity",
       "Usage & entitlements": "/dashboard/organization/usage",
     };
     for (const [label, href] of Object.entries(expected)) {
@@ -78,7 +78,7 @@ test.describe("signed-in render", () => {
       "href",
       "/dashboard/registry/access",
     );
-    // Search is the only router link into the new app, and it is the current page.
+    // Search (current page) and Activity are the router links into the new app.
     const search = nav.getByRole("link", { name: /^Search/ });
     await expect(search).toHaveAttribute("href", "/dashboard-new/packages");
     await expect(search).toHaveAttribute("aria-current", "page");

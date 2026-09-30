@@ -32,6 +32,10 @@ const monthFormat = new Intl.DateTimeFormat("en-GB", {
 });
 
 export const datetimePickerMessages: DateTimePickerMessages = {
+  zoneLabel: "Time zone",
+  zoneUtc: "UTC",
+  zoneLocal: (name) => `Local (${name})`,
+  zoneChangedAnnouncement: (zone) => `Time zone ${zone}`,
   openCalendarLabel: "Open calendar",
   previousMonthLabel: "Previous month",
   nextMonthLabel: "Next month",
