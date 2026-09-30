@@ -48,6 +48,10 @@ const json = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json" },
   });
 
+// The visible input holds the run under the caret; the hidden `q` input mirrors the whole query text.
+const queryText = () =>
+  (document.querySelector('input[name="q"]') as HTMLInputElement).value;
+
 const row = (name: string, ecosystem = "npm") => ({
   ecosystem,
   name,
@@ -226,7 +230,7 @@ describe("results", () => {
     await user.click(await screen.findByRole("button", { name: "PyPI" }));
     await screen.findByRole("option", { name: /lodash/ });
     expect(onQueryChange).toHaveBeenLastCalledWith("ecosystem:pypi");
-    expect(screen.getByRole("searchbox")).toHaveValue("ecosystem:pypi");
+    expect(queryText()).toBe("ecosystem:pypi");
     expect(screen.getByRole("button", { name: "PyPI" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -247,9 +251,7 @@ describe("results", () => {
       "true",
     );
     await user.click(screen.getByRole("button", { name: "PyPI" }));
-    expect(screen.getByRole("searchbox")).toHaveValue(
-      "left pad ecosystem:npm ecosystem:pypi",
-    );
+    expect(queryText()).toBe("left pad ecosystem:npm ecosystem:pypi");
     await waitFor(() =>
       expect(
         fn.mock.calls.some(
@@ -293,7 +295,56 @@ describe("results", () => {
     const { user } = renderBrowser();
     await user.type(await screen.findByRole("searchbox"), "left pad");
     await user.click(screen.getByRole("button", { name: "npm" }));
-    expect(screen.getByRole("searchbox")).toHaveValue("left pad ecosystem:npm");
+    expect(queryText()).toBe("left pad ecosystem:npm");
+  });
+
+  it("shows qualifiers as chips in the field and a chip's x removes it, commits and moves the pills", async () => {
+    const fn = stubApi();
+    const onQueryChange = vi.fn();
+    const { user } = renderBrowser({
+      query: "react ecosystem:npm ecosystem:pypi -ecosystem:docker",
+      onQueryChange,
+    });
+    const field = await screen.findByRole("search");
+    expect(
+      within(field)
+        .getAllByRole("listitem")
+        .map((c) => c.textContent),
+    ).toEqual(["ecosystem:npm", "ecosystem:pypi", "-ecosystem:docker"]);
+    expect(screen.getByRole("button", { name: "npm" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(
+      within(field).getByRole("button", { name: "Remove ecosystem:npm" }),
+    );
+    expect(onQueryChange).toHaveBeenLastCalledWith(
+      "react ecosystem:pypi -ecosystem:docker",
+    );
+    expect(screen.getByRole("button", { name: "npm" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(
+          ([u]) =>
+            new URL(u, "http://x").searchParams.get("ecosystem") === "pypi",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("marks an unknown or malformed qualifier instead of silently searching it as text", async () => {
+    stubApi();
+    renderBrowser({ query: "ecosystem:cobol size:abc foo:bar" });
+    expect(
+      await screen.findByText(/ecosystem:cobol is not a value Ecosystem/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/size:abc is not a value Size/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/foo:bar is not a filter/)).toBeInTheDocument();
   });
 
   it("shows the empty state with a way back", async () => {
@@ -394,7 +445,7 @@ describe("selected", () => {
     const fn = stubApi();
     renderBrowser({ selected: { ecosystem: "npm", name: "lodash" } });
     expect(await screen.findByTestId("detail-name")).toBeInTheDocument();
-    expect(screen.getByRole("searchbox")).toHaveValue("ecosystem:npm");
+    expect(queryText()).toBe("ecosystem:npm");
     expect(screen.queryByRole("button", { name: "npm" })).toBeNull();
     await waitFor(() =>
       expect(fn.mock.calls.some(([u]) => u.includes("ecosystem=npm"))).toBe(
