@@ -351,6 +351,7 @@ export function FirstRunEmpty({
                   code={c.command}
                   language={asLanguage(c.language)}
                   lineNumbers="off"
+                  defaultWrap={false}
                   showWrapToggle={false}
                 />
               </div>
