@@ -2,6 +2,7 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Slot } from "@radix-ui/react-slot";
 import {
   Children,
+  cloneElement,
   isValidElement,
   useContext,
   useEffect,
@@ -10,6 +11,7 @@ import {
   useState,
   type ComponentProps,
   type MouseEvent,
+  type ReactNode,
   type ReactElement,
 } from "react";
 
@@ -94,7 +96,11 @@ function EntryBody({
   );
   return (
     <>
-      {leading ? <span className={slotClass}>{leading}</span> : null}
+      {leading ? (
+        <span data-slot="dropdown-menu-item-icon" className={slotClass}>
+          {leading}
+        </span>
+      ) : null}
       {unavailable || !text ? (
         label
       ) : (
@@ -105,6 +111,21 @@ function EntryBody({
       )}
       {shortcuts}
     </>
+  );
+}
+
+/** An asChild item with an icon: the icon and label go inside the child (a link), where the row content lives. */
+function asChildBody(
+  entry: Pick<EntryProps, "kind" | "variant" | "icon" | "unavailable">,
+  child: ReactElement<{ children?: ReactNode }>,
+) {
+  if (!entry.icon) return child;
+  return cloneElement(
+    child,
+    undefined,
+    <EntryBody {...entry} checked={undefined}>
+      {child.props.children}
+    </EntryBody>,
   );
 }
 
@@ -141,6 +162,7 @@ function PopperEntry({
   kind,
   text,
   variant,
+  highlight,
   icon,
   unavailable,
   disabled,
@@ -168,6 +190,8 @@ function PopperEntry({
           ? "dropdown-menu-radio-item"
           : "dropdown-menu-item",
     "data-variant": variant ?? "default",
+    "data-highlight": highlight ?? "default",
+    "data-keyboard": focused ? "" : undefined,
     ...unavailableAttrs(unavailable),
     ...(unavailable && kind !== "item"
       ? {
@@ -181,7 +205,7 @@ function PopperEntry({
       : {}),
     textValue: text,
     disabled,
-    className: cn(dropdownMenuItemVariants({ variant }), className),
+    className: cn(dropdownMenuItemVariants({ variant, highlight }), className),
     onSelect: (event: Event) => {
       if (unavailable) {
         event.preventDefault();
@@ -237,7 +261,10 @@ function PopperEntry({
   } else if (asChild) {
     el = (
       <Menu.Item {...common} asChild>
-        {children as ReactElement}
+        {asChildBody(
+          { kind, variant, icon, unavailable },
+          children as ReactElement<{ children?: ReactNode }>,
+        )}
       </Menu.Item>
     );
   } else {
@@ -265,6 +292,7 @@ function SheetEntry({
   kind,
   text,
   variant,
+  highlight,
   icon,
   unavailable,
   disabled,
@@ -335,6 +363,8 @@ function SheetEntry({
             : "dropdown-menu-item"
       }
       data-variant={variant ?? "default"}
+      data-highlight={highlight ?? "default"}
+      data-keyboard={focused ? "" : undefined}
       data-highlighted={focused ? "" : undefined}
       data-state={
         kind === "item" ? undefined : isChecked ? "checked" : "unchecked"
@@ -342,7 +372,10 @@ function SheetEntry({
       aria-checked={kind === "item" ? undefined : (isChecked ?? false)}
       {...unavailableAttrs(unavailable)}
       {...(disabled ? { "aria-disabled": true, "data-disabled": "" } : {})}
-      className={cn(dropdownMenuItemVariants({ variant }), className)}
+      className={cn(
+        dropdownMenuItemVariants({ variant, highlight }),
+        className,
+      )}
       onClick={activate}
       onFocus={(event) => {
         onFocus?.(event);
@@ -353,7 +386,12 @@ function SheetEntry({
         setFocused(false);
       }}
     >
-      {asChild && kind === "item" ? (children as ReactElement) : body}
+      {asChild && kind === "item"
+        ? asChildBody(
+            { kind, variant, icon, unavailable },
+            children as ReactElement<{ children?: ReactNode }>,
+          )
+        : body}
     </Comp>
   );
   return (

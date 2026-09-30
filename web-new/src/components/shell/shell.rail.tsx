@@ -204,7 +204,6 @@ export function RailSearchItem() {
   const item = ctx.renderLink({
     href: ctx.searchHref,
     "aria-label": messages.searchLabel,
-    "aria-keyshortcuts": "/",
     "aria-current": ctx.searchCurrent ? "page" : undefined,
     "data-slot": "shell-rail-item",
     "data-current": ctx.searchCurrent ? "" : undefined,

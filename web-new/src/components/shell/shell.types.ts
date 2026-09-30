@@ -34,6 +34,10 @@ export type ShellScopeChange = { organizationId: string; tenantId: string };
 export type ShellAccountItem = {
   id: string;
   label: string;
+  /** Leading glyph, drawn decoratively. */
+  icon?: IconName;
+  /** A hairline above the item. */
+  separatorBefore?: boolean;
   href?: string;
   onSelect?: () => void;
 };

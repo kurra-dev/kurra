@@ -772,6 +772,41 @@ describe("checkable items and danger", () => {
     expect(onDelete).toHaveBeenCalledTimes(1);
   });
 
+  it("V9 [unit][keyboard]: highlight subtle drops the brand bar, keeps the focus ring, and icons work on links too", async () => {
+    const { user } = renderWithProviders(
+      <DropdownMenu>
+        <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem highlight="subtle" icon={<Icon name="settings" />}>
+            Profile settings
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            asChild
+            highlight="subtle"
+            icon={<Icon name="sun" />}
+          >
+            <a href="#theme">Theme</a>
+          </DropdownMenuItem>
+          <DropdownMenuItem>Plain</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await waitOpen();
+    const profile = item("Profile settings");
+    expect(profile).toHaveAttribute("data-highlight", "subtle");
+    expect(profile.className).toContain("data-[highlighted]:before:opacity-0");
+    expect(profile.className).toContain("data-[keyboard]:focus-ring-inset");
+    expect(profile.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    const link = item("Theme");
+    expect(link.tagName).toBe("A");
+    expect(
+      link.querySelector('[data-slot="dropdown-menu-item-icon"] svg'),
+    ).not.toBeNull();
+    expect(item("Plain")).toHaveAttribute("data-highlight", "default");
+    expect(item("Plain").className).not.toContain("before:opacity-0");
+  });
+
   it("V9 MNU-05 [unit]: more than one danger item, or one that is not last, warns", () => {
     const flat = (fragment: string) =>
       warns.mock.calls.some((c: unknown[]) => String(c[0]).includes(fragment));

@@ -48,7 +48,7 @@ export const railRuleClass = "my-1 h-px w-8 shrink-0 bg-border-default";
 export const railExpandClass =
   "mt-auto hidden @cq-xl/x-shell:group-data-[state=closed]/shell:inline-flex";
 
-export const searchLinkClass = `flex h-control w-full shrink-0 cursor-pointer items-center gap-2 rounded-control border border-solid border-border-strong bg-bg-surface px-2 text-left text-body-medium text-fg-muted no-underline transition-colors duration-fast ease-std hover:border-fg-muted data-[current]:border-brand ${ring}`;
+export const searchLinkClass = `flex h-control w-full shrink-0 cursor-pointer items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-body-strong text-fg-default no-underline transition-colors duration-fast ease-std hover:bg-bg-subtle data-[current]:text-brand ${ring}`;
 
 export const ruleClass = "mx-1 my-2 h-px shrink-0 bg-border-default";
 

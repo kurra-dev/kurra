@@ -121,14 +121,12 @@ export function ShellSearchLink() {
     "data-slot": "shell-search-link",
     "data-current": ctx.searchCurrent ? "" : undefined,
     "aria-current": ctx.searchCurrent ? "page" : undefined,
-    "aria-keyshortcuts": "/",
     className: searchLinkClass,
     onClick: ctx.onLinkActivate,
     children: (
       <>
         <Icon name="search" size={16} />
         <span>{ctx.messages.searchLabel}</span>
-        <Kbd shortcut="focus-search" className="ms-auto" />
       </>
     ),
   });
