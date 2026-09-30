@@ -78,9 +78,14 @@ export const accountMessages = {
   createNameRequired: "Enter a name. Try my laptop.",
   createScope: (tenant: string) => `Tenant ${tenant}`,
   revealTitle: "Token created",
-  revealExpiry: (expires: string | undefined) =>
-    expires ? `Expires ${expires}` : "Does not expire",
-  revealScope: "Your permissions",
+  revealExpiry: (expires: string | undefined) => expires ?? "Never",
+  revealScope: "Same as your account",
+  summaryName: "Name",
+  summaryPermissions: "Permissions",
+  summaryExpires: "Expires",
+  revealNotice:
+    "This token is shown only once. Copy it now and store it securely.",
+  revealDoneReason: "Confirm above to enable Done",
   tokenCreated: (name: string) => `Created token ${name}`,
 
   // Revoke token.

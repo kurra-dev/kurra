@@ -106,7 +106,7 @@ export function TokensSection({ zone }: { zone: string }) {
       header: t.colActions,
       kind: "actions",
       priority: 1,
-      width: 96,
+      width: 20,
       cell: (r) => (
         <Button
           variant="ghost"
@@ -134,7 +134,10 @@ export function TokensSection({ zone }: { zone: string }) {
       const token = await create.mutateAsync(name);
       return {
         ok: true,
+        // The dialog itself toasts this message once; the page adds no second one.
         message: t.tokenCreated(token.name),
+        // The reveal step brings its own header: one dialog, one title, one close.
+        ownHeader: true,
         next: (api) => (
           <SecretRevealStep
             kind="token"
@@ -150,6 +153,16 @@ export function TokensSection({ zone }: { zone: string }) {
                   ? formatLocalTimestamp(token.expires_at, zone)
                   : undefined,
               ),
+            }}
+            metaLabels={{
+              name: t.summaryName,
+              scope: t.summaryPermissions,
+              expiry: t.summaryExpires,
+            }}
+            hideClipboardReminder
+            messages={{
+              oneTimeNotice: () => t.revealNotice,
+              doneUnavailableReason: () => t.revealDoneReason,
             }}
             snippets={[]}
             dismissGuard={api.dismissGuard}
@@ -183,12 +196,12 @@ export function TokensSection({ zone }: { zone: string }) {
         getRowLabel={(r) => r.name}
         {...(status === "error"
           ? {
-              status,
-              error: {
-                message: t.tokensError,
-                onRetry: () => void tokens.refetch(),
-              },
-            }
+            status,
+            error: {
+              message: t.tokensError,
+              onRetry: () => void tokens.refetch(),
+            },
+          }
           : { status })}
         scroll="self"
         className={BOUNDED}
@@ -213,9 +226,7 @@ export function TokensSection({ zone }: { zone: string }) {
             : {}
         }
         onSubmit={onCreate}
-        onSuccess={({ message }) => {
-          toast.success(message);
-        }}
+        size="lg"
       >
         <CreateEditField name="name" required>
           <FieldLabel>{t.createNameLabel}</FieldLabel>

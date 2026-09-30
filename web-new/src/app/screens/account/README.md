@@ -131,3 +131,11 @@ store is unchanged; see HANDOFFS for the follow-up it needs.
 A row expands (toggle with `aria-expanded`, full width region) to the same grid as Organization > Activity (`my-row-detail.tsx`
 reuses its `Raw` box): time once (exact UTC on hover), raw action code (no copy), tenant, resource (with Copy), details. No actor
 because `/me/activity` has none.
+
+## Create token dialog
+
+One dialog, two steps. Step 1: title "Create personal token", one required Name field, tenant tag. Step 2 replaces the whole content
+(`ownHeader`): title "Token created", one warning ("This token is shown only once. Copy it now and store it securely."), the masked
+token with Copy and Reveal on the field row, a labelled summary (Name, Permissions "Same as your account", Expires), the
+acknowledgement checkbox, and Done as the only primary action, unavailable with a reason until the box is ticked. Escape, the close
+button and the scrim are refused until then (secret-reveal OSR-06), with the checkbox focused and a warning. One toast, from the dialog.

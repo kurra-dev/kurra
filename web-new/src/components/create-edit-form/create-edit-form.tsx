@@ -84,7 +84,16 @@ export type ResultStepApi = {
 
 export type CreateEditSuccess = { message: ReactNode };
 export type CreateEditResult =
-  | { ok: true; message: ReactNode; next?: (api: ResultStepApi) => ReactNode }
+  | {
+      ok: true;
+      message: ReactNode;
+      next?: (api: ResultStepApi) => ReactNode;
+      /**
+       * The step brings its own header, body and footer (as `secret-reveal` does): the dialog then shows the step
+       * alone, so there is one title, one close button and one scope tag, not a dialog inside a dialog.
+       */
+      ownHeader?: boolean;
+    }
   | { ok: false; error: { message: ReactNode; fields?: FormErrors } };
 
 export type NavigationBlocker = {
@@ -744,6 +753,7 @@ export function CreateEditDialog({
   const bridge = useRef<Bridge | null>(null);
   const blockers = useRef(new Set<() => boolean>());
   const [step, setStep] = useState<ReactNode>(null);
+  const [ownHeader, setOwnHeader] = useState(false);
   const scopeId = useId();
   const descId = useId();
 
@@ -761,6 +771,7 @@ export function CreateEditDialog({
   useEffect(() => {
     if (isOpen) return;
     setStep(null);
+    setOwnHeader(false);
     blockers.current.clear();
   }, [isOpen]);
 
@@ -782,8 +793,10 @@ export function CreateEditDialog({
   const onResult = async (result: OkResult) => {
     toast({ tone: "success", message: result.message });
     await onSuccess?.({ message: result.message });
-    if (result.next) setStep(result.next(api));
-    else close();
+    if (result.next) {
+      setOwnHeader(result.ownHeader === true);
+      setStep(result.next(api));
+    } else close();
   };
 
   const describedBy = [scopeId, description ? descId : null]
@@ -797,16 +810,22 @@ export function CreateEditDialog({
         size={size}
         initialFocus={initialFocus}
         data-slot="create-edit-dialog"
-        aria-describedby={describedBy}
+        aria-describedby={step && ownHeader ? undefined : describedBy}
       >
-        <DialogHeader scope={scopeNode(scope, scopeId)}>
-          <DialogTitle>{title}</DialogTitle>
-          {description ? (
-            <DialogDescription id={descId}>{description}</DialogDescription>
-          ) : null}
-        </DialogHeader>
+        {step && ownHeader ? null : (
+          <DialogHeader scope={scopeNode(scope, scopeId)}>
+            <DialogTitle>{title}</DialogTitle>
+            {description ? (
+              <DialogDescription id={descId}>{description}</DialogDescription>
+            ) : null}
+          </DialogHeader>
+        )}
         {step ? (
-          <DialogBody>{step}</DialogBody>
+          ownHeader ? (
+            step
+          ) : (
+            <DialogBody>{step}</DialogBody>
+          )
         ) : (
           <CreateEditCore
             {...core}
@@ -847,7 +866,7 @@ export function CreateEditPage({
         open
         onOpenChange={(next) => {
           if (next) return;
-                bridge.current?.requestClose();
+          bridge.current?.requestClose();
         }}
       >
         <DrawerContent
