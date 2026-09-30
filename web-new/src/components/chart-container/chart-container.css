@@ -1,0 +1,56 @@
+/* Readout entrance: fades over --dur-base (0ms under reduced motion). No draw-in on the series (CHT-10). */
+@keyframes k-chart-readout-in {
+  from {
+    opacity: 0;
+  }
+}
+[data-slot="chart-readout"] {
+  animation: k-chart-readout-in var(--dur-base) var(--ease-out) both;
+}
+
+/* Alternative table and the verdict rows: plain compact tables (contract 8). */
+[data-slot="chart-table-grid"],
+[data-slot="chart-stack"] {
+  border-collapse: collapse;
+  width: 100%;
+  font: var(--t-small);
+  margin-top: var(--space-2);
+}
+[data-slot="chart-table-grid"] th,
+[data-slot="chart-table-grid"] td,
+[data-slot="chart-stack"] th,
+[data-slot="chart-stack"] td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border-default);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+[data-slot="chart-table-grid"] th:first-child,
+[data-slot="chart-table-grid"] td:first-child,
+[data-slot="chart-stack"] th:first-child,
+[data-slot="chart-stack"] td:first-child {
+  text-align: left;
+}
+[data-slot="chart-table-grid"] td,
+[data-slot="chart-stack"] td {
+  font-family: var(--font-mono);
+}
+[data-slot="chart-table-grid"] th,
+[data-slot="chart-stack"] th {
+  color: var(--fg-muted);
+  font-weight: 500;
+}
+[data-slot="chart-stack"] svg[role="img"] {
+  display: block;
+  max-width: 100%;
+}
+@container x-chart (width < 480px) {
+  [data-slot="chart-stack"] td:nth-child(2),
+  [data-slot="chart-stack"] th:nth-child(2) {
+    display: none;
+  }
+}
+
+[data-slot="chart-readout"] {
+  row-gap: 2px;
+}
