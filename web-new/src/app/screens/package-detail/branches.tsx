@@ -132,7 +132,7 @@ export function ociBody(m: PackageDetailModel, a?: ArtifactDetail): Body {
     ),
     main: (
       <>
-        {!a ? <p className="text-small text-fg-muted">{t.tagPulledNote}</p> : null}
+        {!a ? <p className="m-0 text-small text-fg-muted">{t.tagPulledNote}</p> : null}
         <LayersSection m={m} />
         {m.isHelmChart ? <ChartMetadataSection m={m} /> : null}
         <SbomSection m={m} />

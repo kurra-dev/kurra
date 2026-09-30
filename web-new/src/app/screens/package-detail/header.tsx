@@ -49,12 +49,12 @@ export function PackageHeader({
       className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3"
     >
       <div className="flex min-w-0 items-start gap-3">
-        <EcosystemTile {...tileProps(ecosystem)} variant="glyph" size="lg" />
+        <EcosystemTile {...tileProps(ecosystem)} variant="glyph" />
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="min-w-0 break-words text-page-mono text-fg-default">
+          <h2 className="m-0 min-w-0 break-words text-page-mono text-fg-default">
             {name}
           </h2>
-          <p className="text-small text-fg-muted">
+          <p className="m-0 text-small text-fg-muted">
             {ecosystemName(ecosystem)}
             {versionText ? (
               <>
@@ -124,7 +124,6 @@ function ActionsMenu({
         >
           {t.copyPermalink}
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
         <DropdownMenuItem
           icon={<Icon name="attention" size={16} />}
           unavailable={unavailable}
@@ -132,6 +131,7 @@ function ActionsMenu({
         >
           {t.isolate}
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="danger"
           icon={<Icon name="octagon-stop" size={16} />}

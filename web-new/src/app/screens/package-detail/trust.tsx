@@ -19,7 +19,6 @@ import {
 import type {
   ArtifactDetail,
   Decision,
-  GovernanceDecision,
 } from "../../lib/types-package-detail";
 import { packageDetailMessages as t } from "./package-detail.messages";
 import { Section, Time } from "./parts";
@@ -75,7 +74,7 @@ function LedgerRow({
       className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <h4 className="text-body-strong text-fg-default">{name}</h4>
+        <h4 className="m-0 text-body-strong text-fg-default">{name}</h4>
         <Badge>{kind}</Badge>
         {!loading && !locked && verdict ? (
           <span className="ms-auto">{verdict}</span>
@@ -84,7 +83,7 @@ function LedgerRow({
       {loading ? (
         <Skeleton className="h-2.5 w-48" />
       ) : locked ? (
-        <p className="flex flex-wrap items-center gap-2 text-small text-fg-muted">
+        <p className="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted">
           <Icon name="lock" size={16} />
           <span>{locked} is an Enterprise feature.</span>
           <Link href={t.pricingHref} external>
@@ -93,11 +92,73 @@ function LedgerRow({
         </p>
       ) : (
         <>
-          <p className="text-small text-fg-muted">{description}</p>
+          <p className="m-0 text-small text-fg-muted">{description}</p>
           {children}
         </>
       )}
     </li>
+  );
+}
+
+/** A destructive governance action behind a confirmation (one click: it affects one artifact and is reversible). */
+function ConfirmAction({
+  label,
+  variant,
+  unavailable,
+  disabled,
+  title,
+  effect,
+  scope,
+  confirmLabel,
+  name,
+  run,
+  failure,
+}: {
+  label: string;
+  variant?: "danger";
+  unavailable?: { reason: string };
+  disabled?: boolean;
+  title: string;
+  effect: string;
+  scope: string;
+  confirmLabel: string;
+  name: string;
+  run: () => Promise<unknown>;
+  failure: (message: string) => string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setError(null);
+      }}
+      title={title}
+      effect={effect}
+      scope={scope}
+      confirmLabel={confirmLabel}
+      target={{ kind: "single", name }}
+      impact={{ tenantCount: 1, cachedItemCount: 0, credentialLastUsedAt: null }}
+      error={error}
+      onConfirm={async () => {
+        setError(null);
+        await run();
+      }}
+      onError={(err) => setError(failure((err as Error).message))}
+    >
+      <ConfirmDialogTrigger asChild>
+        <Button
+          variant={variant}
+          aria-haspopup="dialog"
+          unavailable={unavailable}
+          disabled={disabled}
+        >
+          {label}
+        </Button>
+      </ConfirmDialogTrigger>
+    </ConfirmDialog>
   );
 }
 
@@ -113,8 +174,6 @@ function GovernanceRow({
   const setOverride = useSetGovernanceOverride(m.tenantID);
   const clearOverride = useClearGovernanceOverride(m.tenantID);
   const [reason, setReason] = useState("");
-  const [clearError, setClearError] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
   const { ecosystem, name } = a;
   const version = m.selected?.version ?? a.version;
   const g = a.governance;
@@ -122,37 +181,39 @@ function GovernanceRow({
   const unavailable = m.canWriteGovernance
     ? undefined
     : { reason: t.needGovernanceWrite };
+  const scope = version === "" ? t.govScopeAll : t.govClearScope;
 
-  const apply = (decision: GovernanceDecision) =>
+  const isolate = () =>
     setOverride.mutate(
-      { ecosystem, name, version, decision, reason },
+      { ecosystem, name, version, decision: "quarantine", reason },
       {
         onSuccess: () => {
-          toast.success(decision === "block" ? t.govDenylisted : t.govIsolated);
+          toast.success(t.govIsolated);
           setReason("");
         },
         onError: (err) => toast.error(t.govFailed((err as Error).message)),
       },
     );
 
+  const denylist = async () => {
+    await setOverride.mutateAsync({ ecosystem, name, version, decision: "block", reason });
+    toast.success(t.govDenylisted);
+    setReason("");
+  };
+
   // A quarantine becomes a permanent denylist, carrying the original reasons forward.
-  const escalate = () =>
-    setOverride.mutate(
-      {
-        ecosystem,
-        name,
-        version,
-        decision: "block",
-        reason: g.reasons?.join("; ") ?? "",
-      },
-      {
-        onSuccess: () => toast.success(t.govEscalated),
-        onError: (err) => toast.error(t.govEscalateFailed((err as Error).message)),
-      },
-    );
+  const escalate = async () => {
+    await setOverride.mutateAsync({
+      ecosystem,
+      name,
+      version,
+      decision: "block",
+      reason: g.reasons?.join("; ") ?? "",
+    });
+    toast.success(t.govEscalated);
+  };
 
   const clear = async () => {
-    setClearError(null);
     await clearOverride.mutateAsync({ ecosystem, name, version });
     toast.success(t.govCleared);
   };
@@ -184,20 +245,23 @@ function GovernanceRow({
             ) : null}
           </Field>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
+            <ConfirmAction
+              label={t.govDenylistAction}
               variant="danger"
-              loading={busy && setOverride.variables?.decision === "block"}
-              disabled={busy}
               unavailable={unavailable}
-              onClick={() => apply("block")}
-            >
-              {t.govDenylistAction}
-            </Button>
+              disabled={busy}
+              title={t.govDenylistTitle}
+              effect={t.govDenylistEffect(a.name, version)}
+              scope={scope}
+              confirmLabel={t.govDenylistAction}
+              name={a.name}
+              run={denylist}
+              failure={t.govFailed}
+            />
             <Button
-              loading={busy && setOverride.variables?.decision === "quarantine"}
-              disabled={busy}
+              loading={busy}
               unavailable={unavailable}
-              onClick={() => apply("quarantine")}
+              onClick={isolate}
             >
               {t.govIsolateAction}
             </Button>
@@ -206,33 +270,32 @@ function GovernanceRow({
       ) : (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {g.decision === "quarantine" ? (
-            <Button
+            <ConfirmAction
+              label={t.govEscalate}
               variant="danger"
-              loading={busy}
               unavailable={unavailable}
-              onClick={escalate}
-            >
-              {t.govEscalate}
-            </Button>
+              disabled={busy}
+              title={t.govEscalate}
+              effect={t.govDenylistEffect(a.name, version)}
+              scope={scope}
+              confirmLabel={t.govDenylistAction}
+              name={a.name}
+              run={escalate}
+              failure={t.govEscalateFailed}
+            />
           ) : null}
           {g.source === "manual" ? (
-            <ConfirmDialog
-              open={open}
-              onOpenChange={setOpen}
+            <ConfirmAction
+              label={t.govClear}
+              unavailable={unavailable}
               title={t.govClearTitle}
               effect={t.govClearEffect(a.name, version)}
-              scope={version === "" ? t.govScopeAll : t.govClearScope}
+              scope={scope}
               confirmLabel={t.govClearConfirm}
-              target={{ kind: "single", name: a.name }}
-              impact={{ tenantCount: 1, cachedItemCount: 0, credentialLastUsedAt: null }}
-              error={clearError}
-              onConfirm={clear}
-              onError={(err) => setClearError(t.govClearFailed((err as Error).message))}
-            >
-              <ConfirmDialogTrigger asChild>
-                <Button unavailable={unavailable}>{t.govClear}</Button>
-              </ConfirmDialogTrigger>
-            </ConfirmDialog>
+              name={a.name}
+              run={clear}
+              failure={t.govClearFailed}
+            />
           ) : (
             <span className="text-small text-fg-muted">{t.govAutomatedNote}</span>
           )}
@@ -278,10 +341,10 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
       loading={m.entitlements.isLoading}
     >
       {a.governance.source === "manual" ? (
-        <p className="text-small text-fg-muted">{t.aqOverridden}</p>
+        <p className="m-0 text-small text-fg-muted">{t.aqOverridden}</p>
       ) : null}
       {matched.length > 0 ? (
-        <p className="flex flex-wrap items-center gap-2 text-small text-fg-muted">
+        <p className="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted">
           <span>{t.aqMatched}:</span>
           {matched.map((id) => (
             <Link
@@ -299,7 +362,7 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
           ))}
         </p>
       ) : null}
-      <p className="text-small text-fg-muted">
+      <p className="m-0 text-small text-fg-muted">
         {m.advisoryVerdict ? (
           <>
             {t.aqEvaluated} <Time iso={m.advisoryVerdict.evaluated_at} />.
@@ -353,7 +416,7 @@ function ProvenanceRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
         </DescriptionList>
       ) : null}
       {slsa?.verified_at ? (
-        <p className="text-small text-fg-muted">
+        <p className="m-0 text-small text-fg-muted">
           {verified ? t.provVerified : t.provChecked} <Time iso={slsa.verified_at} />.
         </p>
       ) : null}
@@ -381,7 +444,7 @@ export function TrustSection({
       id="trust-panel"
       description={t.trustSignals(rows)}
     >
-      <ul className="flex flex-col divide-y divide-border-default">
+      <ul className="m-0 list-none p-0 flex flex-col divide-y divide-border-default">
         <GovernanceRow m={m} a={a} reasonRef={reasonRef} />
         {a.reputation ? <ReputationRow m={m} a={a} /> : null}
         {m.isNpm ? <AdvisoryRow m={m} a={a} /> : null}
