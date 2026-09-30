@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/button";
 import { QueryInput } from "@/components/query-input";
-import { useAnnounce } from "@/hooks";
+import { useAnnounce, useDelayedFlag } from "@/hooks";
 
-import { APIError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useHasCachedArtifacts, usePackages } from "../../lib/queries/packages";
 import {
@@ -20,7 +19,7 @@ import {
   type PackageBrowserSelection,
 } from "./browser-state";
 import { UnselectedPane } from "./cold-start";
-import { EcosystemFilters } from "./ecosystem-filters";
+import { EcosystemFilterSelect, EcosystemFilters } from "./ecosystem-filters";
 import { packageBrowserMessages as t } from "./package-browser.messages";
 import { useFittingPlaceholder } from "./fit-placeholder";
 import { ResultsList } from "./results-list";
@@ -83,6 +82,9 @@ export function PackageBrowser({
     : packages.isLoading
       ? "loading"
       : "ready";
+
+  // G-62: "Searching" only after the same 300ms delay as the skeleton; the line keeps its height meanwhile.
+  const showSearching = useDelayedFlag(status === "loading");
 
   // Announce the count politely once per distinct value; zero is announced by the empty state itself.
   const lastCount = useRef<number | null>(null);
@@ -147,6 +149,9 @@ export function PackageBrowser({
     />
   );
 
+  const toggleMany = (ecosystems: readonly string[]) =>
+    writeQuery(ecosystems.reduce(toggleEcosystemQualifier, live.current));
+
   const pillRow = <EcosystemFilters active={pills} onToggle={togglePill} />;
 
   const selectedId =
@@ -163,25 +168,26 @@ export function PackageBrowser({
       {mode === "selected" ? (
         <div className="pt-4" />
       ) : (
-        <div className="flex flex-col gap-3 p-4">{pillRow}</div>
+        <div className="p-4">
+          <EcosystemFilterSelect active={pills} onChange={toggleMany} />
+        </div>
       )}
       <p
         data-slot="package-browser-count"
-        className="px-4 pb-2 text-small text-fg-muted"
+        className="min-h-6 px-4 pb-2 text-small text-fg-muted"
       >
         {status === "loading"
-          ? t.searching
-          : t.resultCount(results.length, trimmed)}
+          ? showSearching
+            ? t.searching
+            : null
+          : status === "ready" && results.length > 0
+            ? t.resultCount(results.length, packages.hasNextPage)
+            : null}
       </p>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         <ResultsList
           results={results}
           status={status}
-          errorMessage={
-            packages.error instanceof APIError
-              ? packages.error.message
-              : undefined
-          }
           onRetry={() => void packages.refetch()}
           selectedId={selectedId}
           onSelect={(p) => onSelect?.(p)}
@@ -225,9 +231,7 @@ export function PackageBrowser({
               className="flex flex-col items-center gap-4"
             >
               {cached.data === true && pillRow}
-              <p className="text-center text-body text-fg-muted">
-                {t.prompt} {t.tenantHint}
-              </p>
+              <p className="text-center text-body text-fg-muted">{t.prompt}</p>
             </div>
           )}
         </div>

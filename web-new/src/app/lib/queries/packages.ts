@@ -1,7 +1,7 @@
 // Search page queries. Keys and stale times follow web/src/lib/queries/packages.ts so the two apps agree.
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import { request, unwrap } from "../api";
+import { APIError, request, unwrap } from "../api";
 import type {
   BucketInfo,
   CredentialRow,
@@ -9,6 +9,11 @@ import type {
   PackagesPage,
   TokenRow,
 } from "../types-packages";
+
+/** At most one retry, after a short pause, and never for a 4xx: the answer will not change, and the error state must show promptly. */
+export const PACKAGES_RETRY_DELAY_MS = 400;
+export const retryPackages = (failureCount: number, error: unknown) =>
+  !(error instanceof APIError && error.status < 500) && failureCount < 1;
 
 export type PackagesFilter = PackageSearchParams;
 
@@ -59,6 +64,8 @@ export function usePackages(
       searchApi.artifacts(tenantID, { ...filter, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     enabled,
+    retry: retryPackages,
+    retryDelay: PACKAGES_RETRY_DELAY_MS,
     getNextPageParam: (lastPage) =>
       lastPage.meta.has_more ? lastPage.meta.next_cursor : undefined,
   });
@@ -74,6 +81,8 @@ export function useHasCachedArtifacts(tenantID: string, enabled = true) {
     queryKey: anyPackagesKey(tenantID),
     queryFn: () => searchApi.artifacts(tenantID, { limit: 1 }),
     select: (page) => page.data.length > 0,
+    retry: retryPackages,
+    retryDelay: PACKAGES_RETRY_DELAY_MS,
   });
 }
 

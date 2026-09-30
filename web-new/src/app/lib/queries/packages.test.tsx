@@ -7,9 +7,11 @@ import {
   anyPackagesKey,
   packagesKey,
   useBucket,
+  retryPackages,
   useHasCachedArtifacts,
   usePackages,
 } from "./packages";
+import { APIError } from "../api";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -98,6 +100,39 @@ describe("usePackages", () => {
       { name: "x" },
     ]);
     expect(anyPackagesKey("t1")).toEqual(["packages-any", "t1"]);
+  });
+});
+
+describe("retryPackages", () => {
+  it("retries a 5xx or a network failure once, never a 4xx", () => {
+    expect(retryPackages(0, new APIError(500, "internal", "x"))).toBe(true);
+    expect(retryPackages(1, new APIError(500, "internal", "x"))).toBe(false);
+    expect(retryPackages(0, new TypeError("network"))).toBe(true);
+    expect(retryPackages(1, new TypeError("network"))).toBe(false);
+    expect(retryPackages(0, new APIError(404, "not_found", "x"))).toBe(false);
+    expect(retryPackages(0, new APIError(400, "bad", "x"))).toBe(false);
+  });
+
+  it("usePackages gives up after one retry on a 500 and does not retry a 400", async () => {
+    const fail = (status: number) =>
+      vi.fn(async () => json({ error: { code: "e", message: "m" } }, status));
+    const five = fail(500);
+    vi.stubGlobal("fetch", five);
+    const a = renderHook(() => usePackages("t1", { name: "a" }), {
+      wrapper: wrapper(),
+    });
+    await waitFor(() => expect(a.result.current.isError).toBe(true), {
+      timeout: 3000,
+    });
+    expect(five).toHaveBeenCalledTimes(2);
+
+    const four = fail(400);
+    vi.stubGlobal("fetch", four);
+    const b = renderHook(() => usePackages("t1", { name: "b" }), {
+      wrapper: wrapper(),
+    });
+    await waitFor(() => expect(b.result.current.isError).toBe(true));
+    expect(four).toHaveBeenCalledTimes(1);
   });
 });
 

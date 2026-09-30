@@ -10,17 +10,19 @@ export const packageBrowserMessages = {
   searchPlaceholder: "Search packages, or filter with ecosystem:npm",
   filtersLabel: "Filter by ecosystem",
   resultsLabel: "Packages",
-  prompt: "Search for a package above, or browse by ecosystem below.",
-  tenantHint:
-    "If you are a member of multiple tenants, make sure you are searching within the appropriate tenant for your query.",
+  ecosystemFilter: "Ecosystem",
+  ecosystemAny: "Any ecosystem",
+  prompt: "Search for a package, or pick an ecosystem.",
   searching: "Searching",
-  resultCount: (count: number, query: string) =>
-    `${plural(count, "result", "results")}${query ? ` for "${query}"` : ""}`,
-  countAnnouncement: (count: number) => plural(count, "result", "results"),
+  // "50+" while more pages exist: the count is what is loaded so far.
+  resultCount: (count: number, more = false) =>
+    plural(count, "package", "packages").replace(/^(\S+)/, more ? "$1+" : "$1"),
+  countAnnouncement: (count: number) => plural(count, "package", "packages"),
   emptyTitle: "No matching packages",
-  emptyDescription: "No cached artifact matches that search.",
+  emptyDescription:
+    "It may not be cached yet. Pull it through your client and it appears here.",
   clearSearch: "Clear search and filters",
-  errorMessage: (detail: string) => `Could not load packages. ${detail}`,
+  errorMessage: "Could not load packages. Try again in a moment.",
   retry: "Retry",
   loadMore: "Load more",
   loadingMore: "Loading",

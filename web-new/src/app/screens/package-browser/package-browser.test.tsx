@@ -99,6 +99,19 @@ function stubApi(world: World = {}) {
   return fn;
 }
 
+// Opens the results-mode Ecosystem filter, toggles one option and closes it (a toolbar filter applies on close).
+async function pickEcosystem(
+  user: ReturnType<typeof renderBrowser>["user"],
+  label: string,
+) {
+  await user.click(
+    screen.getByRole("combobox", { name: packageBrowserMessages.filtersLabel }),
+  );
+  const options = await screen.findAllByRole("option");
+  await user.click(options.find((o) => o.textContent === label)!);
+  await user.keyboard("{Escape}");
+}
+
 // Holds the committed query like the route's `q` does, so a pill click's rewrite comes back as the prop.
 function Stateful(props: PackageBrowserProps) {
   const [query, setQuery] = useState(props.query);
@@ -134,7 +147,7 @@ describe("unselected", () => {
     stubApi();
     renderBrowser();
     expect(
-      await screen.findByText(/Search for a package above/),
+      await screen.findByText(/Search for a package, or pick an ecosystem/),
     ).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "npm" })).toHaveAttribute(
       "aria-pressed",
@@ -146,7 +159,7 @@ describe("unselected", () => {
   it("does not search until something is typed or picked", async () => {
     const fn = stubApi();
     renderBrowser();
-    await screen.findByText(/Search for a package above/);
+    await screen.findByText(/Search for a package, or pick an ecosystem/);
     const searches = fn.mock.calls.filter(([u]) =>
       new URL(u, "http://x").searchParams.has("name"),
     );
@@ -196,7 +209,7 @@ describe("unselected", () => {
   it("has no axe violations", async () => {
     stubApi();
     const { container } = renderBrowser();
-    await screen.findByText(/Search for a package above/);
+    await screen.findByText(/Search for a package, or pick an ecosystem/);
     expect(await axe(container)).toHaveNoViolations();
   });
 });
@@ -208,7 +221,44 @@ describe("results", () => {
     const option = await screen.findByRole("option", { name: /lodash/ });
     expect(within(option).getByText(/3 versions/)).toBeInTheDocument();
     expect(within(option).getByText("just now")).toBeInTheDocument();
-    expect(screen.getByText('2 results for "l"')).toBeInTheDocument();
+    expect(screen.getByText("2 packages")).toBeInTheDocument();
+    expect(screen.queryByText(/for "l"/)).toBeNull();
+  });
+
+  it("shows Searching only after the 300ms loading delay (G-62)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    renderBrowser({ query: "l" });
+    expect(screen.queryByText("Searching")).toBeNull();
+    expect(await screen.findByText("Searching")).toBeInTheDocument();
+  });
+
+  it("uses compact density for the list", async () => {
+    stubApi();
+    renderBrowser({ query: "l" });
+    const list = await screen.findByRole("listbox", { name: "Packages" });
+    expect(list).toHaveAttribute("data-density", "compact");
+  });
+
+  it("collapses the pills into one Ecosystem filter once results are showing", async () => {
+    stubApi();
+    renderBrowser({ query: "l ecosystem:npm ecosystem:pypi" });
+    await screen.findByRole("option", { name: /lodash/ });
+    expect(screen.queryByRole("button", { name: "PyPI" })).toBeNull();
+    expect(
+      screen.queryByRole("list", { name: packageBrowserMessages.filtersLabel }),
+    ).toBeNull();
+    const filter = document.querySelector(
+      '[data-slot="package-browser-ecosystem-filter"]',
+    ) as HTMLElement;
+    expect(within(filter).getByText("2")).toBeInTheDocument();
+    expect(
+      within(filter).getByRole("combobox", {
+        name: packageBrowserMessages.filtersLabel,
+      }),
+    ).toBeInTheDocument();
   });
 
   it("sends a qualifier query as discrete params", async () => {
@@ -231,10 +281,6 @@ describe("results", () => {
     await screen.findByRole("option", { name: /lodash/ });
     expect(onQueryChange).toHaveBeenLastCalledWith("ecosystem:pypi");
     expect(queryText()).toBe("ecosystem:pypi");
-    expect(screen.getByRole("button", { name: "PyPI" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
     expect(
       fn.mock.calls.some(
         ([u]) =>
@@ -243,14 +289,11 @@ describe("results", () => {
     ).toBe(true);
   });
 
-  it("derives the active pills from a typed qualifier and ORs a second pill in", async () => {
+  it("derives the active ecosystems from a typed qualifier and ORs a second one in", async () => {
     const fn = stubApi();
     const { user } = renderBrowser({ query: "left pad ecosystem:npm" });
-    expect(await screen.findByRole("button", { name: "npm" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(screen.getByRole("button", { name: "PyPI" }));
+    await screen.findByRole("option", { name: /lodash/ });
+    await pickEcosystem(user, "PyPI");
     expect(queryText()).toBe("left pad ecosystem:npm ecosystem:pypi");
     await waitFor(() =>
       expect(
@@ -262,20 +305,17 @@ describe("results", () => {
     );
   });
 
-  it("clicking an active pill removes only its qualifier", async () => {
+  it("unchecking an active ecosystem removes only its qualifier", async () => {
     stubApi();
     const onQueryChange = vi.fn();
     const { user } = renderBrowser({
       query: "left pad ecosystem:npm size:<6mb -ecosystem:docker",
       onQueryChange,
     });
-    await user.click(await screen.findByRole("button", { name: "npm" }));
+    await screen.findByRole("option", { name: /lodash/ });
+    await pickEcosystem(user, "npm");
     expect(onQueryChange).toHaveBeenLastCalledWith(
       "left pad size:<6mb -ecosystem:docker",
-    );
-    expect(screen.getByRole("button", { name: "npm" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
     );
   });
 
@@ -283,10 +323,11 @@ describe("results", () => {
     stubApi();
     const onQueryChange = vi.fn();
     const { user } = renderBrowser({ query: "ecosystem:npm", onQueryChange });
-    await user.click(await screen.findByRole("button", { name: "npm" }));
+    await screen.findByRole("option", { name: /lodash/ });
+    await pickEcosystem(user, "npm");
     expect(onQueryChange).toHaveBeenLastCalledWith(undefined);
     expect(
-      await screen.findByText(/Search for a package above/),
+      await screen.findByText(/Search for a package, or pick an ecosystem/),
     ).toBeInTheDocument();
   });
 
@@ -294,11 +335,11 @@ describe("results", () => {
     stubApi();
     const { user } = renderBrowser();
     await user.type(await screen.findByRole("searchbox"), "left pad");
-    await user.click(screen.getByRole("button", { name: "npm" }));
+    await user.click(await screen.findByRole("button", { name: "npm" }));
     expect(queryText()).toBe("left pad ecosystem:npm");
   });
 
-  it("shows qualifiers as chips in the field and a chip's x removes it, commits and moves the pills", async () => {
+  it("shows qualifiers as chips in the field and a chip's x removes it, commits and moves the filter", async () => {
     const fn = stubApi();
     const onQueryChange = vi.fn();
     const { user } = renderBrowser({
@@ -311,19 +352,11 @@ describe("results", () => {
         .getAllByRole("listitem")
         .map((c) => c.textContent),
     ).toEqual(["ecosystem:npm", "ecosystem:pypi", "-ecosystem:docker"]);
-    expect(screen.getByRole("button", { name: "npm" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
     await user.click(
       within(field).getByRole("button", { name: "Remove ecosystem:npm" }),
     );
     expect(onQueryChange).toHaveBeenLastCalledWith(
       "react ecosystem:pypi -ecosystem:docker",
-    );
-    expect(screen.getByRole("button", { name: "npm" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
     );
     await waitFor(() =>
       expect(
@@ -352,6 +385,8 @@ describe("results", () => {
     const onQueryChange = vi.fn();
     const { user } = renderBrowser({ query: "nothing", onQueryChange });
     expect(await screen.findByText("No matching packages")).toBeInTheDocument();
+    expect(screen.getByText(/may not be cached yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/nothing/)).toBeNull();
     await user.click(
       screen.getByRole("button", { name: "Clear search and filters" }),
     );
@@ -362,8 +397,13 @@ describe("results", () => {
     stubApi({ fail: true });
     renderBrowser({ query: "x" });
     expect(
-      await screen.findByText(/Could not load packages\. boom/),
+      await screen.findByText(
+        /Could not load packages\. Try again/,
+        {},
+        { timeout: 3000 },
+      ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).toBeNull();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
