@@ -134,6 +134,11 @@ test.describe("personal tokens", () => {
     await expect(table).toContainText("my laptop");
     await expect(table).toContainText("data-eng");
     await expect(table).not.toContainText("cg_");
+    // A token with an expiry shows it as a time; one without shows Never.
+    await expect(
+      table.locator("time[datetime='2027-01-01T00:00:00Z']"),
+    ).toHaveCount(1);
+    await expect(table).toContainText("Never");
   });
 
   test("creates a token: name is required, the secret is shown once", async ({
@@ -162,6 +167,11 @@ test.describe("personal tokens", () => {
         hasText: "Created token release bot",
       }),
     ).toHaveCount(1);
+    // The real expiry the server returned, as a time with its instant, not a generic chip.
+    await expect(dialog.locator("dl time")).toHaveAttribute(
+      "datetime",
+      "2026-12-01T00:00:00Z",
+    );
     const terms = await dialog.locator("dt").allTextContents();
     expect(terms).toEqual(["Name", "Permissions", "Expires"]);
     await expect(dialog.getByRole("button", { name: "Done" })).toHaveAttribute(
