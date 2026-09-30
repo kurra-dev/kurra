@@ -6,12 +6,7 @@ import {
   useFormGuard,
   useFormSubmit,
 } from "@/components/form-layout";
-import {
-  Panel,
-  PanelBody,
-  PanelHeader,
-  PanelTitle,
-} from "@/components/panel";
+import { Panel, PanelBody, PanelHeader, PanelTitle } from "@/components/panel";
 import {
   Select,
   SelectContent,
@@ -30,7 +25,12 @@ import type { FormErrors } from "./create-edit-form.logic";
 export function UpstreamFields({
   values,
 }: {
-  values?: { ecosystem?: string; name?: string; url?: string; credential?: string };
+  values?: {
+    ecosystem?: string;
+    name?: string;
+    url?: string;
+    credential?: string;
+  };
 }) {
   const v = { ecosystem: "npm", name: "", url: "", ...values };
   return (
@@ -57,7 +57,9 @@ export function UpstreamFields({
           inputMode="text"
           defaultValue={v.name}
         />
-        <FieldDescription>Lowercase letters, numbers and hyphens.</FieldDescription>
+        <FieldDescription>
+          Lowercase letters, numbers and hyphens.
+        </FieldDescription>
       </CreateEditField>
       <CreateEditField name="url" required>
         <FieldLabel>Upstream URL</FieldLabel>
@@ -282,8 +284,12 @@ export function BlurOnMount({ name }: { name: string }) {
     const form = marker.current?.closest("form");
     const input = form?.elements.namedItem(name);
     if (!(input instanceof HTMLInputElement)) return;
-    input.focus();
-    input.blur();
+    // A later task: React restores a controlled value until the typed value has been committed.
+    const id = window.setTimeout(() => {
+      input.focus();
+      input.blur();
+    }, 50);
+    return () => window.clearTimeout(id);
   }, [name]);
   return <span ref={marker} hidden />;
 }

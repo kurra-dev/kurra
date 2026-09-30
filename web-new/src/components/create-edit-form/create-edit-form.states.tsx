@@ -2,11 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
-import {
-  DialogHeader,
-  DialogSurface,
-  DialogTitle,
-} from "@/components/dialog";
+import { DialogHeader, DialogSurface, DialogTitle } from "@/components/dialog";
 import { StickyScope } from "@/components/sticky-regions";
 import { defineStates } from "@/gallery/types";
 
@@ -148,7 +144,9 @@ function LiveAddUpstream({ five }: { five?: boolean }) {
   const [dirty, setDirty] = useState(false);
   return (
     <div className="grid gap-2">
-      <output data-status>{`open ${open} dirty ${dirty} submits ${calls}`}</output>
+      <output
+        data-status
+      >{`open ${open} dirty ${dirty} submits ${calls}`}</output>
       <CreateEditDialog
         open={open}
         onOpenChange={setOpen}
@@ -202,7 +200,9 @@ function LiveDirtyToken() {
 function LiveTenantPage() {
   const [left, setLeft] = useState("no");
   const [cancelled, setCancelled] = useState(0);
-  const blocked = useRef<((proceed: () => void, stay: () => void) => void) | null>(null);
+  const blocked = useRef<
+    ((proceed: () => void, stay: () => void) => void) | null
+  >(null);
   const should = useRef<() => boolean>(() => false);
   const heading = useRef<HTMLHeadingElement | null>(null);
   const blocker: NavigationBlocker = {
@@ -216,7 +216,10 @@ function LiveTenantPage() {
   };
   const back = () => {
     if (should.current() && blocked.current)
-      blocked.current(() => setLeft("yes"), () => setLeft("stayed"));
+      blocked.current(
+        () => setLeft("yes"),
+        () => setLeft("stayed"),
+      );
     else setLeft("yes");
   };
   return (
@@ -253,9 +256,15 @@ const visualStates = defineStates([
     widths: WIDTHS,
     mask: MASK,
     knownSpecDefect: {
-      pixels: 9999999,
+      pixels: 54876,
       allowSizeMismatch: true,
-      reason: "pending measurement",
+      pixelsByCase: {
+        dark: { "1280": 41198, "360": 54876, "840": 40806 },
+        light: { "1280": 29951, "360": 35811, "840": 29681 },
+      },
+      reason:
+        "Specimen `.x-composite-dlg` is a hand-drawn dialog: 16px gutters and a 16px header (real dialog: 24px, DLG), a `Required` text on every label (real Field marks Optional only), a stand-in select caret, a drawn focus ring on Name (the static drawing has none), and mono text in the URL input only. The real pattern (dialog, form-layout, field, text-input, select) is rendered; the size differs (real 406 x 507 at 840, specimen 396 x 501).",
+      specSelector: ".x-composite-dlg",
     },
     render: () => (
       <StaticDialog
@@ -274,9 +283,15 @@ const visualStates = defineStates([
     widths: WIDTHS,
     mask: MASK,
     knownSpecDefect: {
-      pixels: 9999999,
+      pixels: 107645,
       allowSizeMismatch: true,
-      reason: "pending measurement",
+      pixelsByCase: {
+        dark: { "1280": 107645, "360": 94567, "840": 105456 },
+        light: { "1280": 77020, "360": 71324, "840": 75756 },
+      },
+      reason:
+        "Specimen summary `.x-cef-summary` is a bare tinted box with a red title and a bullet list, and its cell omits the Ecosystem field; the real summary is `inline-alert` (bordered, default-colour title), the real form keeps all four fields, the same 24px dialog gutters as above.",
+      specSelector: ".x-cef-summary",
     },
     render: () => (
       <StaticDialog
@@ -299,9 +314,15 @@ const visualStates = defineStates([
     widths: WIDTHS,
     mask: MASK,
     knownSpecDefect: {
-      pixels: 9999999,
+      pixels: 80424,
       allowSizeMismatch: true,
-      reason: "pending measurement",
+      pixelsByCase: {
+        dark: { "1280": 80424, "360": 71625, "840": 78605 },
+        light: { "1280": 70981, "360": 57704, "840": 69438 },
+      },
+      reason:
+        "Specimen guard is a full-width footer band (`--verdict-quarantine-bg`, warn glyph, 'Discard your changes?', Keep editing then Discard changes danger); the real guard is `form-layout`'s `FormLayoutGuard` (bordered card, 'Discard changes?', description, Discard changes then Keep editing primary), plus the 24px gutters and Required text.",
+      specSelector: ".x-cef-guard-row",
     },
     render: () => (
       <StaticDialog
@@ -322,9 +343,15 @@ const visualStates = defineStates([
     widths: WIDTHS,
     mask: MASK,
     knownSpecDefect: {
-      pixels: 9999999,
+      pixels: 256260,
       allowSizeMismatch: true,
-      reason: "pending measurement",
+      pixelsByCase: {
+        dark: { "1280": 256036, "360": 140134, "840": 225007 },
+        light: { "1280": 256260, "360": 139791, "840": 225364 },
+      },
+      reason:
+        "Specimen page cell has no scope chip (contract CEF-08 requires one), a bordered radius action bar with 'Discard changes' (contract: a top-bordered bar with Cancel), `.x-cef-pair` 1fr 1fr with 24px gap against form-layout's row, a Panel header 48px and a Required-less label; the real pattern follows the contract.",
+      specSelector: ".x-cef-page, .x-cef-bar",
     },
     render: () => (
       // Scaffold: the specimen cell spans the stage (`grid-column: 1 / -1`), the harness cell shrinks to fit.
@@ -390,6 +417,7 @@ const extraStates = defineStates([
     render: () => (
       <StaticState onSubmit={never}>
         <TypeOnMount name="name" value="npmjs" />
+        <SubmitOnMount />
       </StaticState>
     ),
   },
@@ -400,6 +428,7 @@ const extraStates = defineStates([
     render: () => (
       <StaticState onSubmit={conflict}>
         <TypeOnMount name="name" value="npmjs" />
+        <SubmitOnMount />
       </StaticState>
     ),
   },
