@@ -14,6 +14,7 @@ import { toast } from "@/components/toast";
 import type { Decision } from "../../lib/types-package-detail";
 import { ecosystemName, tileProps } from "./ecosystem";
 import { packageDetailMessages as t } from "./package-detail.messages";
+import type { GovernanceAction, GovernanceEntry } from "./governance-entries";
 import { DecisionPill } from "./trust";
 
 export interface HeaderActions {
@@ -23,11 +24,11 @@ export interface HeaderActions {
   downloadDisabled: boolean;
   downloadTitle?: string;
   installCommand?: string;
-  onGovernance: () => void;
-  /** Why Quarantine/Block are unavailable to this person, if they are. */
+  /** The governance entries this verdict allows (Quarantine/Block, or Escalate/Clear on a decided package). */
+  governance: GovernanceEntry[];
+  onGovernance: (action: GovernanceAction) => void;
+  /** Why governance entries are unavailable to this person, if they are. */
   governanceUnavailable?: string;
-  /** What a governance decision covers: one version, or the whole package when the row records no version. */
-  governanceNoun: string;
 }
 
 export function PackageHeader({
@@ -50,9 +51,14 @@ export function PackageHeader({
       data-slot="package-detail-header"
       className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3"
     >
-      <div className="flex min-w-0 items-start gap-3">
-        <EcosystemTile {...tileProps(ecosystem)} variant="glyph" />
-        <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 items-stretch gap-3">
+        <EcosystemTile
+          {...tileProps(ecosystem)}
+          variant="glyph"
+          size="lg"
+          className="items-stretch [&_[data-slot=ecosystem-tile-mark]]:h-auto [&_[data-slot=ecosystem-tile-mark]]:w-8 @cq-sm/vp:[&_[data-slot=ecosystem-tile-mark]]:w-10"
+        />
+        <div className="flex min-w-0 flex-col justify-center gap-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <h2 className="m-0 min-w-0 break-words text-page-mono text-fg-default">
               {name}
@@ -70,7 +76,9 @@ export function PackageHeader({
             {versionText ? (
               <>
                 <span aria-hidden="true"> · </span>
-                <span className="text-mono-small">{versionText}</span>
+                <span data-slot="header-version" className="text-mono-small">
+                  {versionText}
+                </span>
               </>
             ) : null}
           </p>
@@ -91,9 +99,9 @@ function ActionsMenu({
   downloadDisabled,
   downloadTitle,
   installCommand,
+  governance,
   onGovernance,
   governanceUnavailable,
-  governanceNoun,
 }: HeaderActions) {
   const copy = (text: string) => {
     void navigator.clipboard?.writeText(text);
@@ -137,22 +145,23 @@ function ActionsMenu({
         >
           {t.copyPermalink}
         </DropdownMenuItem>
-        <DropdownMenuItem
-          icon={<Icon name="attention" size={16} />}
-          unavailable={unavailable}
-          onSelect={onGovernance}
-        >
-          {t.quarantineMenu(governanceNoun)}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="danger"
-          icon={<Icon name="octagon-stop" size={16} />}
-          unavailable={unavailable}
-          onSelect={onGovernance}
-        >
-          {t.blockMenu(governanceNoun)}
-        </DropdownMenuItem>
+        {governance.length > 0 ? <DropdownMenuSeparator /> : null}
+        {governance.map((entry) => (
+          <DropdownMenuItem
+            key={entry.action}
+            variant={entry.danger ? "danger" : undefined}
+            icon={
+              <Icon
+                name={entry.danger ? "octagon-stop" : "attention"}
+                size={16}
+              />
+            }
+            unavailable={unavailable}
+            onSelect={() => onGovernance(entry.action)}
+          >
+            {entry.label}
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

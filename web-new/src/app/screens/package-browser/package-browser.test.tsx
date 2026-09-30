@@ -66,6 +66,8 @@ interface World {
   tokens?: unknown[];
   bucket404?: boolean;
   fail?: boolean;
+  /** Serve the packages in cursor pages of this size. */
+  pageSize?: number;
 }
 
 function stubApi(world: World = {}) {
@@ -79,6 +81,17 @@ function stubApi(world: World = {}) {
     if (url.pathname.endsWith("/artifacts")) {
       if (world.fail)
         return json({ error: { code: "internal", message: "boom" } }, 500);
+      if (world.pageSize) {
+        const from = Number(url.searchParams.get("cursor")) || 0;
+        const to = from + world.pageSize;
+        return json({
+          data: packages.slice(from, to),
+          meta:
+            to < packages.length
+              ? { has_more: true, next_cursor: String(to) }
+              : { has_more: false },
+        });
+      }
       const limit = Number(url.searchParams.get("limit")) || 50;
       return json({
         data: packages.slice(0, limit),
@@ -479,6 +492,45 @@ describe("selected", () => {
         "true",
       ),
     );
+  });
+
+  it("keeps Load more as the last item of the scrolling list while a package is selected, and it pages", async () => {
+    const packages = Array.from({ length: 30 }, (_, i) => row(`pkg-${i}`));
+    const fn = stubApi({ packages, pageSize: 20 });
+    const { user } = renderBrowser({
+      query: "pkg",
+      selected: { ecosystem: "npm", name: "pkg-0" },
+    });
+    await screen.findByTestId("detail-name");
+    const list = document.querySelector(
+      '[data-slot="package-browser-list"]',
+    ) as HTMLElement;
+    const more = await within(list).findByRole("button", {
+      name: packageBrowserMessages.loadMore,
+    });
+    // In the list's own scroll container, after every row: nothing between the last row and the button.
+    const scroller = more.closest("div.overflow-y-auto");
+    expect(scroller).not.toBeNull();
+    const rows = within(list).getAllByRole("option");
+    expect(rows).toHaveLength(20);
+    expect(
+      rows[rows.length - 1]!.compareDocumentPosition(more) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await user.click(more);
+    await waitFor(() =>
+      expect(within(list).getAllByRole("option")).toHaveLength(30),
+    );
+    const cursors = fn.mock.calls
+      .map(([u]) => new URL(u as string, "http://x"))
+      .filter((u) => u.pathname.endsWith("/artifacts"))
+      .map((u) => u.searchParams.get("cursor"));
+    expect(cursors).toEqual([null, "20"]);
+    expect(
+      within(list).queryByRole("button", {
+        name: packageBrowserMessages.loadMore,
+      }),
+    ).toBeNull();
   });
 
   it("opens the split view from a deep link with no query, seeding the ecosystem qualifier into the text", async () => {
