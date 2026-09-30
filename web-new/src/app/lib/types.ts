@@ -13,4 +13,7 @@ export interface Me {
   login?: string;
   name?: string;
   avatar_url?: string;
+  // Effective personal-token lifetime for the current tenant (GET /me). Absent when no expiry is configured, and on
+  // a server that predates it: the create dialog then offers an optional, unbounded number of days.
+  token_lifetime?: { default_days: number; max_days: number };
 }

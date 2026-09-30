@@ -441,6 +441,10 @@ definitions:
     type: object
   CreateMyTokenRequest:
     properties:
+      expires_in_days:
+        description: |-
+          Optional whole number of days, at least 1 and at most the effective token_max_lifetime_days (GET /me token_lifetime). Omitted means that effective value, or no expiry when none is configured.
+        type: number
       name:
         type: string
     type: object
@@ -729,6 +733,10 @@ definitions:
     type: object
   Me:
     properties:
+      token_lifetime:
+        allOf:
+        - $ref: '#/definitions/MeTokenLifetime'
+        description: Effective personal-token lifetime for the caller's tenant; omitted when no expiry is configured.
       avatar_url:
         type: string
       login:
@@ -767,6 +775,13 @@ definitions:
         type: string
       name:
         type: string
+    type: object
+  MeTokenLifetime:
+    properties:
+      default_days:
+        type: number
+      max_days:
+        type: number
     type: object
   MeTenant:
     properties:

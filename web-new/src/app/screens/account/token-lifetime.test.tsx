@@ -20,7 +20,7 @@ const form = (days: string) => {
   return f;
 };
 
-describe("token lifetime field (ready, not mounted)", () => {
+describe("token lifetime field", () => {
   it("validates against the ceiling and the minimum", () => {
     expect(validateLifetime(form("30"), policy)).toEqual({});
     expect(validateLifetime(form("90"), policy)).toEqual({});
@@ -29,14 +29,19 @@ describe("token lifetime field (ready, not mounted)", () => {
     });
     expect(validateLifetime(form("0"), policy)).toEqual({ days: m.belowMin });
     expect(validateLifetime(form(""), policy)).toEqual({ days: m.required });
+    expect(validateLifetime(form("1.5"), policy)).toEqual({ days: m.whole });
     expect(
-      validateLifetime(form("5000"), { defaultDays: 30, ceilingDays: null }),
+      validateLifetime(form("5000"), { defaultDays: null, ceilingDays: null }),
+    ).toEqual({});
+    // No default configured: blank means no expiry.
+    expect(
+      validateLifetime(form(""), { defaultDays: null, ceilingDays: null }),
     ).toEqual({});
   });
 
   it("maps a server rejection to the field", () => {
     const rejected = new APIError(422, "validation_error", "too long", [
-      { field: "token_max_lifetime_days", message: "must be at most 90" },
+      { field: "expires_in_days", message: "must be at most 90" },
     ]);
     expect(lifetimeServerError(rejected)).toEqual({
       days: "must be at most 90",

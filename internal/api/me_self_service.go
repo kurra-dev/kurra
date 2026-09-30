@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -30,6 +31,12 @@ import (
 // inherits the caller's own current role, so there's no picker here.
 type createMyTokenRequest struct {
 	Name string `json:"name"`
+	// ExpiresInDays is optional: a whole number of days, at least 1 and at
+	// most the effective token_max_lifetime_days (see GET /me's
+	// token_lifetime). Omitted means that effective value, or no expiry
+	// when none is configured. A float64 so a fractional value is a 422,
+	// not a 400 decode error.
+	ExpiresInDays *float64 `json:"expires_in_days,omitempty"`
 } //@name CreateMyTokenRequest
 
 // createMyTokenHandler mints a personal API token for the calling
@@ -48,14 +55,18 @@ type createMyTokenRequest struct {
 // @Description	to the caller and scoped to their own current role; there is no way to
 // @Description	request a different role for this token. See POST
 // @Description	/api/v1/tenants/{tenant_id}/tokens for the tenant-wide, admin-only
-// @Description	equivalent, which can mint a token at any role.
+// @Description	equivalent, which can mint a token at any role. The optional
+// @Description	expires_in_days shortens the token's life below the tenant's
+// @Description	effective token_max_lifetime_days (never above it: 422); omitted, the
+// @Description	token gets that effective value, or never expires when none is set.
 // @Tags			me
+// @Accept			json
 // @Produce		json
 // @Security		BearerAuth
-// @Param			body	body	createMyTokenRequest	true	"Token name"
+// @Param			body	body	createMyTokenRequest	true	"Token name and optional lifetime"
 // @Success		201	{object}	auth.Token
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing name"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing name, or expires_in_days invalid or above the maximum"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/tokens [post]
 func createMyTokenHandler(deps Deps) gin.HandlerFunc {
@@ -71,9 +82,27 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		days := 0
+		if req.ExpiresInDays != nil {
+			d := *req.ExpiresInDays
+			if d < 1 || d != math.Trunc(d) || d > math.MaxInt32 {
+				WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "expires_in_days must be a whole number of days, at least 1",
+					FieldError{Field: "expires_in_days", Message: "must be a whole number of days, at least 1"})
+				return
+			}
+			days = int(d)
+		}
+
 		principal := PrincipalFrom(c)
 		ctx := c.Request.Context()
-		token, err := issueUserToken(ctx, deps, principal.TenantID, req.Name, principal.Role, principal.UserID)
+		token, err := issueUserTokenWithLifetime(ctx, deps, principal.TenantID, req.Name, principal.Role, principal.UserID, days)
+		var above errTokenLifetimeAboveCeiling
+		if errors.As(err, &above) {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError,
+				"expires_in_days exceeds the maximum token lifetime",
+				FieldError{Field: "expires_in_days", Message: "must be at most " + formatDays(above.ceilingDays)})
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "create my token")
 			return
@@ -82,6 +111,9 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTokenCreate)
 			event.Detail = fmt.Sprintf("name=%q role=%s", req.Name, principal.Role)
+			if token.ExpiresAt != nil {
+				event.Detail += " expires_at=" + token.ExpiresAt.UTC().Format(time.RFC3339)
+			}
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
