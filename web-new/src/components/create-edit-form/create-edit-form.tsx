@@ -605,11 +605,11 @@ function Inner({
         {children}
         <FormLayoutFooter
           sticky
-          data-slot="create-edit-action-bar"
-          className="@max-cq-xs/vp:flex-col-reverse"
+          // CEF section 11: under 480 the bar stacks, primary on top, full width (form-layout stacks under 360).
+          className="@max-cq-sm/vp:flex-col-reverse @max-cq-sm/vp:*:w-full @max-cq-sm/vp:*:mr-0"
         >
           {dirty ? (
-            <FormLayoutStatus className="flex items-center gap-1.5">
+            <FormLayoutStatus className="flex items-center gap-pill-header">
               <Icon name="edit" size={16} />
               {m.unsavedChanges}
             </FormLayoutStatus>

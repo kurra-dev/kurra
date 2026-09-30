@@ -24,7 +24,7 @@ import {
   type CreateEditResult,
   type NavigationBlocker,
 } from "./index";
-import { validateUpstream } from "./create-edit-form.fixtures";
+import { validateUpstream } from "./create-edit-form.demo";
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
