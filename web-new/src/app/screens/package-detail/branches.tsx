@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import type { ArtifactDetail } from "../../lib/types-package-detail";
 import { FilesTable, type FileDetailsQuery } from "./files-tables";
+import { rowVersion } from "./format";
 import { packageDetailMessages as t } from "./package-detail.messages";
 import { Section } from "./parts";
 import { ArtifactFacts, ManifestFacts, VersionSummary } from "./sidebar";
@@ -28,7 +29,9 @@ const sourceOf = (m: PackageDetailModel) => ({
   name: m.name,
   upstream: m.upstream,
   tenantId: m.tenantID,
-  version: m.selected?.version || undefined,
+  version: m.selected
+    ? rowVersion(m.ecosystem, m.name, m.selected) || undefined
+    : undefined,
 });
 
 export interface RowDownload {

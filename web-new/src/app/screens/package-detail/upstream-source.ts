@@ -30,24 +30,35 @@ export function sourcePackageUrl(
   if (!upstream?.well_known || !name) return undefined;
   switch (ecosystem) {
     case "npm":
-      return `https://www.npmjs.com/package/${path(name)}`;
+      return version
+        ? `https://www.npmjs.com/package/${path(name)}/v/${encodeURIComponent(version)}`
+        : `https://www.npmjs.com/package/${path(name)}`;
     case "pypi":
-      return `https://pypi.org/project/${encodeURIComponent(name)}/`;
+      return version
+        ? `https://pypi.org/project/${encodeURIComponent(name)}/${encodeURIComponent(version)}/`
+        : `https://pypi.org/project/${encodeURIComponent(name)}/`;
     case "maven": {
       const [group, artifact, ...rest] = name.split(":");
       if (!group || !artifact || rest.length > 0) return undefined;
-      return `https://central.sonatype.com/artifact/${encodeURIComponent(group)}/${encodeURIComponent(artifact)}`;
+      const base = `https://central.sonatype.com/artifact/${encodeURIComponent(group)}/${encodeURIComponent(artifact)}`;
+      return version ? `${base}/${encodeURIComponent(version)}` : base;
     }
     case "cargo":
       return version
         ? `https://crates.io/crates/${encodeURIComponent(name)}/${encodeURIComponent(version)}`
         : `https://crates.io/crates/${encodeURIComponent(name)}`;
     case "nuget":
-      return `https://www.nuget.org/packages/${encodeURIComponent(name)}`;
+      return version
+        ? `https://www.nuget.org/packages/${encodeURIComponent(name)}/${encodeURIComponent(version)}`
+        : `https://www.nuget.org/packages/${encodeURIComponent(name)}`;
     case "go":
-      return `https://pkg.go.dev/${path(name)}`;
+      return version
+        ? `https://pkg.go.dev/${path(name)}@${encodeURIComponent(version)}`
+        : `https://pkg.go.dev/${path(name)}`;
     case "rubygems":
-      return `https://rubygems.org/gems/${encodeURIComponent(name)}`;
+      return version
+        ? `https://rubygems.org/gems/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}`
+        : `https://rubygems.org/gems/${encodeURIComponent(name)}`;
     case "terraform": {
       // Stored as "providers/<namespace>/<type>"; accept the bare "<namespace>/<type>" too.
       const parts = name.replace(/^providers\//, "").split("/");

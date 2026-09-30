@@ -61,6 +61,26 @@ describe("sourcePackageUrl", () => {
     expect(sourcePackageUrl("cargo", "libc", wk("x"), "0.2.188")).toBe(
       "https://crates.io/crates/libc/0.2.188",
     );
+    const v = (eco: string, name: string, version: string) =>
+      sourcePackageUrl(eco, name, wk("x"), version);
+    expect(v("npm", "@types/node", "20.1.0")).toBe(
+      "https://www.npmjs.com/package/@types/node/v/20.1.0",
+    );
+    expect(v("pypi", "requests", "2.32.0")).toBe(
+      "https://pypi.org/project/requests/2.32.0/",
+    );
+    expect(v("maven", "org.slf4j:slf4j-api", "2.0.13")).toBe(
+      "https://central.sonatype.com/artifact/org.slf4j/slf4j-api/2.0.13",
+    );
+    expect(v("nuget", "Newtonsoft.Json", "13.0.3")).toBe(
+      "https://www.nuget.org/packages/Newtonsoft.Json/13.0.3",
+    );
+    expect(v("go", "github.com/gin-gonic/gin", "v1.9.1")).toBe(
+      "https://pkg.go.dev/github.com/gin-gonic/gin@v1.9.1",
+    );
+    expect(v("rubygems", "rails", "7.1.0")).toBe(
+      "https://rubygems.org/gems/rails/versions/7.1.0",
+    );
     expect(
       sourcePackageUrl("terraform", "providers/hashicorp/random", wk("x"), "3.8.1"),
     ).toBe("https://registry.terraform.io/providers/hashicorp/random/3.8.1");
