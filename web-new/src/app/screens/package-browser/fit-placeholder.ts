@@ -33,8 +33,7 @@ export function pickPlaceholder(
 }
 
 /**
- * Picks the longest placeholder that is not clipped by the input (the search-field `messages` override keeps
- * the component itself unchanged). `host` contains the input; candidates run from longest to shortest.
+ * Picks the longest placeholder that is not clipped by the input. `host` contains the input; candidates run from longest to shortest.
  */
 export function useFittingPlaceholder(
   host: RefObject<HTMLElement | null>,
@@ -44,7 +43,9 @@ export function useFittingPlaceholder(
   const key = candidates.join("\u0000");
   useEffect(() => {
     const el = host.current;
-    const input = el?.querySelector<HTMLInputElement>("input");
+    const input = el?.querySelector<HTMLInputElement>(
+      "input:not([type=hidden])",
+    );
     if (!el || !input) return;
     const list = key.split("\u0000");
     const update = () => setValue(pickPlaceholder(input, list));

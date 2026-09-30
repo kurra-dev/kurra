@@ -27,6 +27,8 @@ export type TagProps = Omit<
   variant?: TagVariant;
   /** The token text; also names the remove button. */
   label: string;
+  /** A leading part of `label` drawn in the strong weight (query-input: the key of a `key:value` chip). The name and value of the tag are unchanged. */
+  lead?: string;
   onRemove: () => void | Promise<void>;
   mono?: boolean;
   invalid?: boolean;
@@ -43,6 +45,7 @@ export type TagProps = Omit<
 export function Tag({
   variant = "input",
   label,
+  lead,
   onRemove,
   mono = false,
   invalid = false,
@@ -123,7 +126,18 @@ export function Tag({
           <Icon name="warning" size={12} />
         </span>
       ) : null}
-      <span data-slot="tag-label">{label}</span>
+      <span data-slot="tag-label">
+        {lead && label.startsWith(lead) ? (
+          <>
+            <span data-slot="tag-lead" className="font-semibold">
+              {lead}
+            </span>
+            {label.slice(lead.length)}
+          </>
+        ) : (
+          label
+        )}
+      </span>
       <span data-slot="tag-remove" className="inline-flex">
         <IconButton
           aria-label={m.removeLabel(label)}
