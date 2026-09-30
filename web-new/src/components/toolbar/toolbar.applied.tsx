@@ -48,7 +48,9 @@ export function ToolbarApplied({
           );
     (
       chip ??
-      list?.querySelector<HTMLElement>('[data-slot="toolbar-clear-all"] button') ??
+      list?.querySelector<HTMLElement>(
+        '[data-slot="toolbar-clear-all"] button',
+      ) ??
       field
     )?.focus();
   }, [key]);
@@ -79,9 +81,10 @@ export function ToolbarApplied({
         if (event.key !== "Backspace") return;
         const target = event.target as HTMLElement;
         if (!target.closest('[data-slot="tag-remove"]')) return;
-        const id = target.closest<HTMLElement>("[data-applied-id]")?.dataset[
-          "appliedId"
-        ];
+        const id =
+          target.closest<HTMLElement>("[data-applied-id]")?.dataset[
+            "appliedId"
+          ];
         const index = applied.findIndex((a) => a.id === id);
         if (index < 0) return;
         event.preventDefault();

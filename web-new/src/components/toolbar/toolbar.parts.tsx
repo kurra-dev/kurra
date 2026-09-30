@@ -7,9 +7,9 @@ import { useAnnounce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import { useToolbarPart } from "./toolbar.context";
+import { hasValue } from "./toolbar.util";
 import { searchItemVariants } from "./toolbar.variants";
 import type {
-  FilterValue,
   ToolbarActionProps,
   ToolbarFilterProps,
   ToolbarSearchProps,
@@ -18,9 +18,6 @@ import type {
 } from "./toolbar.types";
 
 const DEBOUNCE_MS = 300;
-
-export const hasValue = (value: FilterValue): boolean =>
-  Array.isArray(value) ? value.length > 0 : value !== null && value !== "";
 
 /** Search: the debounce, Enter and the count announcement live here; the field is `search-field`. */
 export function ToolbarSearch({
