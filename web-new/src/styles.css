@@ -1,0 +1,634 @@
+/* kurra design-system entry: Tailwind 4 mapped onto the tokens in ./styles/tokens.css.
+   Source of truth: the Tailwind token map section 15 (verified on
+   Tailwind 4.3.3); everything from `@theme inline` down is copied verbatim.
+   DEVIATION from section 15: the theme.css import (section 1 has it, section 15 drops it) is
+   REQUIRED. Without it Tailwind emits the `@theme inline` variables UNLAYERED after tokens.css,
+   the self-referencing `--radius-panel: var(--radius-panel)` wins, and every radius and shadow
+   computes to nothing (measured: border-radius 0). With it they land in `@layer theme` and lose
+   to the unlayered tokens.css, as section 1 point 3 intends.
+   Do not add utilities here without a spec change. primitives.css (the k-* specimen
+   classes) is deliberately NOT imported: it exists only for the specimen page. */
+
+/* Declare the layer order first: our base layer must lose to utilities. */
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "./styles/tokens.css"; /* UNLAYERED: must win over @layer theme (section 1) */
+/* Enter and exit animation utilities (already used by the console); defines no colliding theme keys. */
+@import "tw-animate-css";
+
+/* The app's Vite root is src/app, so automatic source detection misses the library: name it. */
+@source "./components";
+@source "./hooks";
+@source "./lib";
+
+/* Coordinator additions; tokens.css stays byte-identical to the spec's. */
+:root {
+  --z-raise: 1; /* a segment or ring lifted over siblings inside its own stacking context */
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  /* App root conventions (CC-63 item 1). Mirrors the specimen page body. */
+  body {
+    margin: 0;
+    background: var(--bg-canvas);
+    color: var(--fg-default);
+    font: var(--t-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  /* No preflight here: without this a `display` utility (flex, grid) beats the UA rule for `hidden`.
+     An important declaration in an earlier layer wins over utilities. */
+  [hidden]:where(:not([hidden="until-found"])) {
+    display: none !important;
+  }
+}
+@theme inline {
+  /* remove Tailwind defaults so only tokens exist as utilities */
+  --color-*: initial;
+  --text-*: initial;
+  --shadow-*: initial;
+  --radius-*: initial;
+  --container-*: initial;
+  --breakpoint-*: initial;
+  --spacing: 4px;
+
+  /* colors: --color-<token>: var(--<token>) */
+  --color-bg-canvas: var(--bg-canvas);
+  --color-bg-surface: var(--bg-surface);
+  --color-bg-raised: var(--bg-raised);
+  --color-bg-subtle: var(--bg-subtle);
+  --color-bg-inset: var(--bg-inset);
+  --color-border-default: var(--border-default);
+  --color-border-strong: var(--border-strong);
+  --color-fg-default: var(--fg-default);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-row: var(--brand-row);
+  --color-on-brand: var(--on-brand);
+  --color-verdict-allow: var(--verdict-allow);
+  --color-verdict-allow-bg: var(--verdict-allow-bg);
+  --color-verdict-quarantine: var(--verdict-quarantine);
+  --color-verdict-quarantine-bg: var(--verdict-quarantine-bg);
+  --color-verdict-block: var(--verdict-block);
+  --color-verdict-block-bg: var(--verdict-block-bg);
+  --color-verdict-scan: var(--verdict-scan);
+  --color-verdict-scan-bg: var(--verdict-scan-bg);
+  --color-diff-add-bg: var(--diff-add-bg);
+  --color-diff-remove-bg: var(--diff-remove-bg);
+  --color-danger-solid: var(--danger-solid);
+  --color-on-danger: var(--on-danger);
+  --color-danger-solid-hover: var(--danger-solid-hover);
+  --color-scrim: var(--scrim);
+  --color-fg-disabled: var(--fg-disabled);
+  --color-bg-disabled: var(--bg-disabled);
+  --color-border-disabled: var(--border-disabled);
+  --color-tooltip-bg: var(--tooltip-bg);
+  --color-tooltip-fg: var(--tooltip-fg);
+  --color-skeleton-base: var(--skeleton-base);
+  --color-skeleton-shine: var(--skeleton-shine);
+  --color-syn-keyword: var(--syn-keyword);
+  --color-syn-string: var(--syn-string);
+  --color-syn-number: var(--syn-number);
+  --color-syn-comment: var(--syn-comment);
+  --color-syn-func: var(--syn-func);
+  --color-syn-default: var(--syn-default);
+  --color-match-bg: var(--match-bg);
+  --color-border-control: var(--border-control);
+  --color-border-strong-subtle: var(--border-strong-subtle);
+  --color-bg-row-hover: var(--bg-row-hover);
+  --color-diff-add-word: var(--diff-add-word);
+  --color-diff-remove-word: var(--diff-remove-word);
+  --color-chart-3: var(--chart-3);
+  --color-log-bg: var(--log-bg);
+  --color-log-fg: var(--log-fg);
+  --color-log-ts: var(--log-ts);
+  --color-log-info: var(--log-info);
+  --color-log-warn: var(--log-warn);
+  --color-log-err: var(--log-err);
+  --color-log-ok: var(--log-ok);
+  --color-log-accent: var(--log-accent);
+  --color-log-match-bg: var(--log-match-bg);
+  --color-log-line-hover: var(--log-line-hover);
+  --color-log-line-sel: var(--log-line-sel);
+
+  /* radii, shadows */
+  --radius-control: var(--radius-control);
+  --radius-panel: var(--radius-panel);
+  --radius-dialog: var(--radius-dialog);
+  --radius-pill: var(--radius-pill);
+  --radius-sm: var(--radius-sm);
+  --radius-sheet: var(--radius-sheet);
+  --shadow-menu: var(--shadow-menu);
+  --shadow-dialog: var(--shadow-dialog);
+  --shadow-sticky: var(--shadow-sticky);
+
+  /* z-index layers */
+  --z-index-base: var(--z-base);
+  --z-index-raise: var(--z-raise);
+  --z-index-sticky: var(--z-sticky);
+  --z-index-topbar: var(--z-topbar);
+  --z-index-sidebar: var(--z-sidebar);
+  --z-index-menu: var(--z-menu);
+  --z-index-scrim: var(--z-scrim);
+  --z-index-drawer: var(--z-drawer);
+  --z-index-dialog: var(--z-dialog);
+  --z-index-dialog-menu: var(--z-dialog-menu);
+  --z-index-toast: var(--z-toast);
+  --z-index-tooltip: var(--z-tooltip);
+
+  /* widths (max-w-*, w-*) and container-query thresholds (@cq-*, @max-cq-*) */
+  --container-menu: var(--menu-w);
+  --container-flyout: var(--flyout-w);
+  --container-menu-drawer: var(--menu-drawer-w);
+  --container-drawer: var(--drawer-w);
+  --container-drawer-sm: var(--drawer-w-sm);
+  --container-dialog-sm: var(--dialog-sm);
+  --container-dialog-md: var(--dialog-md);
+  --container-dialog-lg: var(--dialog-lg);
+  --container-form: var(--form-max);
+  --container-content: var(--content-max);
+  --container-toast: var(--toast-w);
+  --container-popover: var(--popover-max);
+  --container-tooltip: var(--tooltip-max);
+  --container-anchor: var(--anchor-w);
+  --container-master: var(--master-w);
+  --container-split: var(--split-min);
+  --container-cq-xs: 360px;
+  --container-cq-sm: 480px;
+  --container-cq-md: 720px;
+  --container-cq-lg: 960px;
+  --container-cq-xl: 1280px;
+  --container-cq-hint: 240px; /* literal (a container query cannot read var()): the search field hint threshold, tokens: --toolbar-hint-min */
+}
+
+/* type styles: whole-font shorthand, so never combine with font-weight or tabular-nums utilities */
+@utility text-page {
+  font: var(--t-page);
+}
+@utility text-section {
+  font: var(--t-section);
+}
+@utility text-sub {
+  font: var(--t-sub);
+}
+@utility text-body {
+  font: var(--t-body);
+}
+@utility text-body-strong {
+  font: var(--t-body-strong);
+}
+@utility text-body-strong-tabular {
+  font: var(--t-body-strong);
+  font-variant-numeric: tabular-nums;
+}
+@utility text-small {
+  font: var(--t-small);
+}
+@utility text-overline {
+  font: var(--t-overline);
+  letter-spacing: 0;
+}
+@utility text-mono {
+  font: var(--t-mono);
+  font-variant-numeric: tabular-nums;
+}
+@utility text-mono-small {
+  font: var(--t-mono-small);
+  font-variant-numeric: tabular-nums;
+}
+@utility text-kbd {
+  font: var(--t-kbd);
+}
+@utility text-kbd-lg {
+  font: var(--t-kbd-lg);
+}
+@utility text-crumb {
+  font: var(--t-crumb);
+} /* 13/20 */
+@utility text-input {
+  font: var(--t-input);
+} /* 14/20; 16/24 on coarse pointers (no iOS zoom) */
+@utility text-input-lg {
+  font: var(--t-input-lg);
+}
+@utility text-body-tabular {
+  font: var(--t-body);
+  font-variant-numeric: tabular-nums;
+}
+/* medium-weight (500) siblings the components need; not in tokens.css (spec drew them as literals) */
+@utility text-small-tabular {
+  font: var(--t-small);
+  font-variant-numeric: tabular-nums;
+}
+@utility text-small-strong {
+  font: 500 12px/16px var(--font-sans);
+}
+@utility text-small-strong-tabular {
+  font: 500 12px/16px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+@utility text-body-medium {
+  font: 500 14px/20px var(--font-sans);
+}
+@utility text-count {
+  font: 500 12px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+@utility text-input-mono {
+  font: var(--t-input);
+  font-family: var(--font-mono);
+}
+@utility text-page-mono {
+  font: var(--t-page);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+@utility text-small-strong-mono {
+  font: 500 12px/16px var(--font-mono);
+}
+@utility text-mono-medium {
+  font: 500 13px/20px var(--font-mono);
+}
+@utility text-small-semibold {
+  font: 600 12px/16px var(--font-sans);
+}
+@utility ligatures-none {
+  font-variant-ligatures: none;
+}
+
+/* motion */
+@utility duration-fast {
+  --tw-duration: var(--dur-fast);
+  transition-duration: var(--dur-fast);
+}
+@utility duration-base {
+  --tw-duration: var(--dur-base);
+  transition-duration: var(--dur-base);
+}
+@utility duration-slow {
+  --tw-duration: var(--dur-slow);
+  transition-duration: var(--dur-slow);
+}
+@utility duration-flash {
+  --tw-duration: var(--dur-flash);
+  transition-duration: var(--dur-flash);
+}
+@utility duration-collapse {
+  --tw-duration: var(--dur-collapse);
+  transition-duration: var(--dur-collapse);
+}
+@utility duration-spin {
+  animation-duration: var(--dur-spin);
+}
+@utility duration-indeterminate {
+  animation-duration: var(--dur-indeterminate);
+}
+@utility ease-std {
+  --tw-ease: var(--ease-std);
+  transition-timing-function: var(--ease-std);
+}
+
+/* sizes that follow density and pointer */
+@utility h-control {
+  height: var(--control-h);
+}
+@utility min-h-control {
+  min-height: var(--control-h);
+}
+@utility size-control {
+  width: var(--control-h);
+  height: var(--control-h);
+}
+@utility h-row {
+  height: var(--row-h);
+}
+@utility min-h-row {
+  min-height: var(--row-h);
+}
+@utility min-h-row2 {
+  min-height: var(--row-h2);
+}
+@utility px-pad {
+  padding-inline: var(--pad-x);
+}
+@utility h-topbar {
+  height: var(--topbar-h);
+}
+@utility h-tabbar {
+  height: var(--tabbar-h);
+}
+@utility w-stepper {
+  width: var(--stepper-w);
+}
+@utility w-rail {
+  width: var(--rail-w);
+}
+@utility min-w-btn {
+  min-width: var(--btn-min-w);
+}
+@utility min-target-touch {
+  min-width: var(--target-touch);
+  min-height: var(--target-touch);
+}
+@utility min-target {
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+}
+@utility h-meter {
+  height: var(--meter-h);
+}
+@utility size-stepper-node {
+  width: var(--stepper-node);
+  height: var(--stepper-node);
+}
+@utility w-log-ts {
+  width: var(--log-ts-w);
+}
+@utility gap-detail {
+  gap: var(--detail-gap);
+}
+@utility max-w-detail-sidebar {
+  max-width: var(--detail-sidebar-max);
+}
+@utility grid-cols-detail {
+  grid-template-columns: var(--detail-split);
+}
+@utility max-h-sticky-cap {
+  max-height: calc(var(--sticky-cap) * 1dvh);
+}
+/* R-39: heights and widths that follow density, pointer or a contract's request */
+@utility h-head {
+  height: var(--head-h);
+}
+@utility min-h-panel-header {
+  min-height: var(--panel-header-h);
+}
+@utility min-h-panel-footer {
+  min-height: var(--panel-footer-h);
+}
+@utility min-h-card {
+  min-height: var(--card-min-h);
+}
+@utility min-h-row-desc {
+  min-height: var(--row-desc-h);
+}
+@utility min-h-dropzone {
+  min-height: var(--dropzone-h);
+}
+@utility min-h-menu-link {
+  min-height: var(--menu-link-h);
+}
+@utility h-menu-link {
+  height: var(--menu-link-h);
+}
+@utility min-h-overlay {
+  min-height: var(--overlay-min-h);
+}
+@utility h-count {
+  height: var(--count-h);
+}
+@utility min-w-count {
+  min-width: var(--count-h);
+}
+@utility h-kbd {
+  height: var(--kbd-h);
+}
+@utility h-kbd-lg {
+  height: var(--kbd-h-lg);
+}
+@utility w-switch {
+  width: var(--switch-w);
+}
+@utility h-switch {
+  height: var(--switch-h);
+}
+@utility size-switch-thumb {
+  width: var(--switch-thumb);
+  height: var(--switch-thumb);
+}
+@utility h-slider-track {
+  height: var(--slider-track-h);
+}
+@utility size-slider-thumb {
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+}
+@utility size-slider-thumb-drag {
+  width: var(--slider-thumb-drag);
+  height: var(--slider-thumb-drag);
+}
+@utility min-h-slider-hit {
+  min-height: var(--slider-hit);
+}
+@utility min-w-field {
+  min-width: var(--field-min);
+}
+@utility max-w-field-compact {
+  max-width: var(--field-max-compact);
+}
+@utility min-w-search {
+  min-width: var(--search-min);
+}
+@utility max-w-search-max {
+  max-width: var(--search-max);
+}
+@utility max-w-affix {
+  max-width: var(--affix-max-w);
+}
+@utility min-w-popover {
+  min-width: var(--popover-min);
+}
+@utility min-w-panel {
+  min-width: var(--panel-min-w);
+}
+@utility w-wizard-steps {
+  width: var(--wizard-steps-w);
+}
+@utility min-w-settings-control {
+  min-width: var(--settings-control-min);
+}
+@utility max-w-settings-control {
+  max-width: var(--settings-control-max);
+}
+@utility basis-toolbar-search {
+  flex-basis: var(--toolbar-search-basis);
+}
+@utility min-w-toolbar-search {
+  min-width: var(--toolbar-search-min);
+}
+@utility max-w-toolbar-search {
+  max-width: var(--toolbar-search-max);
+}
+@utility min-w-toolbar-filter {
+  min-width: var(--toolbar-filter-min);
+}
+@utility max-w-toolbar-filter {
+  max-width: var(--toolbar-filter-max);
+}
+@utility top-sticky {
+  top: var(--sticky-top);
+}
+
+/* safe areas (env() lives in tokens.css as --safe-*; the only place env() appears) */
+@utility pt-safe {
+  padding-top: var(--safe-t);
+}
+@utility pb-safe {
+  padding-bottom: var(--safe-b);
+}
+@utility px-safe {
+  padding-left: var(--safe-l);
+  padding-right: var(--safe-r);
+}
+/* safe area plus a spacing step: pb-safe replaces pb-N (same property), so use pb-safe-N for "N steps plus the inset" (bars, sheets, toasts) */
+@utility pt-safe-* {
+  padding-top: calc(--spacing(--value(integer)) + var(--safe-t));
+}
+@utility pb-safe-* {
+  padding-bottom: calc(--spacing(--value(integer)) + var(--safe-b));
+}
+@utility bottom-safe-* {
+  bottom: calc(--spacing(--value(integer)) + var(--safe-b));
+}
+@utility scroll-pb-safe-* {
+  scroll-padding-bottom: calc(--spacing(--value(integer)) + var(--safe-b));
+}
+
+/* chip, badge and pill paddings and gaps that sit off the 0-6, 8, 10, 12, 16 spacing scale */
+@utility pad-chip {
+  padding-inline: 6px;
+}
+@utility pad-count-glyph {
+  padding-inline: 5px 6px;
+}
+@utility pad-pill-glyph {
+  padding-inline: 6px 8px;
+}
+@utility pad-pill-header {
+  padding-inline: 8px 10px;
+}
+@utility pad-block-hair {
+  padding-block: 2px;
+}
+@utility gap-count-glyph {
+  gap: 3px;
+}
+@utility gap-tag {
+  gap: 2px;
+}
+@utility pad-tag-invalid {
+  padding-inline-start: 6px;
+}
+@utility gap-pill {
+  gap: 5px;
+}
+@utility gap-pill-header {
+  gap: 6px;
+}
+
+/* focus and pills */
+@utility focus-ring {
+  &:focus-visible {
+    outline: var(--focus-w) solid var(--brand);
+    outline-offset: var(--focus-offset);
+  }
+}
+@utility focus-ring-inset {
+  &:focus-visible {
+    outline: var(--focus-w) solid var(--brand);
+    outline-offset: calc(-1 * var(--focus-w));
+  }
+}
+/* ring on a wrapped control's outer box while its inner input, textarea, select or combobox has keyboard focus (wrapped-control rule, CC-13) */
+@utility focus-ring-within {
+  &:has(:is(input, textarea, select, [role="combobox"]):focus-visible) {
+    outline: var(--focus-w) solid var(--brand);
+    outline-offset: var(--focus-offset);
+  }
+}
+@utility pill-border {
+  border: var(--pill-bd) solid currentColor;
+}
+/* forced colors (section 12): selected outline, filled mark, disabled */
+@utility fc-selected {
+  @media (forced-colors: active) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+@utility fc-mark {
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+}
+@utility fc-disabled {
+  @media (forced-colors: active) {
+    color: GrayText;
+    border-color: GrayText;
+  }
+}
+@utility link-underline {
+  text-decoration-thickness: var(--link-ul-w);
+  &:hover {
+    text-decoration-thickness: var(--link-ul-w-hover);
+  }
+}
+
+/* shared keyframes (both from and to, transform only, G-87); consumers name them in an animation utility */
+/* LDG-10: the arc turns about its own center, centering is by grid. */
+@keyframes loading-indicator-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes loading-indicator-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(286%);
+  }
+}
+/* PRG-11 */
+@keyframes progress-meter-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+/* scoping variants */
+@custom-variant compact (&:where([data-density="compact"], [data-density="compact"] *));
+@custom-variant comfortable (&:where([data-density="comfortable"], [data-density="comfortable"] *));
+@custom-variant theme-dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant theme-light (&:where([data-theme="light"], [data-theme="light"] *));
+@custom-variant surface-subtle (&:where([data-surface="subtle"], [data-surface="subtle"] *));
+@custom-variant surface-inset (&:where([data-surface="inset"], [data-surface="inset"] *));
+@custom-variant contrast-more-on (&:where([data-contrast="more"], [data-contrast="more"] *));
+@custom-variant unavailable (&:where([data-unavailable]));
+
+/* tokens.css binds its palette to any [data-theme] element, which re-declares --border-default on the overlay root and
+   beats the :root prefers-contrast block for everything portaled into it. Same rule, one step more specific. */
+@media (prefers-contrast: more) {
+  [data-theme][data-theme] {
+    --border-default: var(--border-strong);
+    --pill-bd: 1px;
+    --focus-w: 3px;
+  }
+}

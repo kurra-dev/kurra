@@ -1,0 +1,27 @@
+/* Heading fade on a step change only (not on mount); opacity, so no layout shift. */
+@keyframes wizard-heading-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+[data-slot="wizard"][data-changed]
+  :is(
+    [data-slot="wizard-step-panel"][data-state="active"],
+    [data-slot="wizard-summary"]
+  )
+  :is(h1, h2, h3, h4, h5, h6) {
+  animation: wizard-heading-fade var(--dur-base) var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="wizard"][data-changed]
+    :is(
+      [data-slot="wizard-step-panel"][data-state="active"],
+      [data-slot="wizard-summary"]
+    )
+    :is(h1, h2, h3, h4, h5, h6) {
+    animation: none;
+  }
+}

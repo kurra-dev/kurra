@@ -1,0 +1,51 @@
+// Names and Simple Icons provenance per ecosystem (ECO-04, ECO-10). Path data lives in `icon`.
+export type Ecosystem =
+  | "npm"
+  | "pypi"
+  | "maven"
+  | "go"
+  | "cargo"
+  | "nuget"
+  | "oci"
+  | "helm"
+  | "terraform"
+  | "apt"
+  | "composer"
+  | "rpm"
+  | "rubygems";
+
+export const ECOSYSTEM_NAMES: Readonly<Record<Ecosystem, string>> = {
+  npm: "npm",
+  pypi: "PyPI",
+  maven: "Maven",
+  go: "Go",
+  cargo: "Cargo",
+  nuget: "NuGet",
+  oci: "OCI (Docker)",
+  helm: "Helm",
+  terraform: "Terraform",
+  apt: "apt",
+  composer: "Composer",
+  rpm: "RPM",
+  rubygems: "RubyGems",
+};
+
+export const ECOSYSTEM_IDS = Object.keys(ECOSYSTEM_NAMES) as Ecosystem[];
+
+export type GlyphSource = { source: "Simple Icons (CC0)"; slug: string };
+
+export const GLYPH_SOURCES: Readonly<Record<Ecosystem, GlyphSource>> = {
+  npm: { source: "Simple Icons (CC0)", slug: "npm" },
+  pypi: { source: "Simple Icons (CC0)", slug: "pypi" },
+  maven: { source: "Simple Icons (CC0)", slug: "apachemaven" },
+  go: { source: "Simple Icons (CC0)", slug: "go" },
+  cargo: { source: "Simple Icons (CC0)", slug: "rust" },
+  nuget: { source: "Simple Icons (CC0)", slug: "nuget" },
+  oci: { source: "Simple Icons (CC0)", slug: "docker" },
+  helm: { source: "Simple Icons (CC0)", slug: "helm" },
+  terraform: { source: "Simple Icons (CC0)", slug: "terraform" },
+  apt: { source: "Simple Icons (CC0)", slug: "debian" },
+  composer: { source: "Simple Icons (CC0)", slug: "php" },
+  rpm: { source: "Simple Icons (CC0)", slug: "redhat" },
+  rubygems: { source: "Simple Icons (CC0)", slug: "rubygems" },
+};

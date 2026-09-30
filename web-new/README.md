@@ -1,0 +1,121 @@
+# web-new
+
+The kurra design-system component library and the harness that proves each component is a pixel match of its
+specimen. It lives beside `web/` (which it never imports or edits) and replaces it later. 93 components plus the
+`hooks` module sit under `src/components/<slug>/`; they are router- and data-agnostic (no router, no query client, no
+API). The spec they implement is the `design-system/spec` branch (contracts, specimens, tokens), checked out beside this repo.
+
+Building a component: read [`CONTRIBUTING.md`](CONTRIBUTING.md). Where the spec disagrees with the code:
+the spec feedback notes. What the pixel harness lets through on purpose:
+the visual debt list. Per-component proof (rules, tests, visual class): the verification report.
+
+## Run it
+
+```sh
+make webnew-install        # or: cd web-new && npm install; then: npx playwright install chromium
+export KURRA_DS_DIR=<path to kurra-design-system>/design-system   # default ../../kurra-design-system/design-system
+export KURRA_WEBNEW_PORT=5180                                      # dev server and Playwright (strictPort)
+```
+
+| Task                       | npm                                                                   | make (repo root)              |
+| -------------------------- | --------------------------------------------------------------------- | ----------------------------- |
+| Gallery and harness (dev)  | `npm run dev`                                                         | `make webnew-dev`             |
+| Unit tests (Vitest, jsdom) | `npm run test` (one component: `npm run test -- src/components/tabs`) | `make webnew-test`            |
+| Visual and browser suite   | `npm run test:visual -- <slug>`                                       | `make webnew-visual C=<slug>` |
+| Lint and typecheck         | `npm run lint`                                                        | `make webnew-lint`            |
+| Build                      | `npm run build`                                                       | `make webnew-build`           |
+| Visual debt report         | `npm run visual:debt`                                                 |                               |
+| Verification report        | `npm run verification`                                                |                               |
+
+`npm run e2e` runs all of Playwright and does not capture references. Do not run the whole visual suite casually: it is
+thousands of cases; run the suite of the component you touched.
+
+## Layout
+
+- `src/components/<slug>/`: `<slug>.tsx`, `.variants.ts`, `.messages.ts`, `.test.tsx`, `.states.tsx`, `index.ts`
+  (and the handoff notes where a component needed something outside its directory).
+- `src/hooks/`: the shared layer-0 hooks (`useControllableState`, `useAnnounce`, `usePresentation`, ...).
+- `src/lib/`: `cn()`, shared types, `app-providers.tsx`. `src/styles.css` and `src/styles/tokens.css`: Tailwind 4 mapped
+  onto the design tokens (`tokens.css` is byte-identical to the spec's).
+- `src/gallery/`: the harness (registry, stage, compare page). `e2e/`: Playwright (`components/<slug>.spec.ts`,
+  `support/` for the pixel diff). `eslint-rules/`: the `kurra/*` lint rules. `scripts/`: manifest, reference capture,
+  debt and verification reports.
+
+## Harness concepts
+
+- **State** (`<slug>.states.tsx`): one renderable state per specimen `.state` cell; its `label` is the join key to the
+  specimen. The gallery, the visual suite and the unit smoke test all read the same list.
+- **Reference**: a screenshot of the specimen cell, captured from the built specimen page into `.visual/` (gitignored,
+  per worktree).
+- **Visual case**: state x theme x width, compared by pixelmatch against the reference and axe-scanned. `knownSpecDefect`
+  is a hard pixel ceiling for a specimen that is wrong; `mask` blanks a region in both images (only glyph interiors by
+  default); `visual: false` is a state with no specimen cell, proved by unit and browser cases.
+- **Browser case**: a hand-written Playwright test for what a screenshot cannot show (thresholds, coarse pointer, focus
+  order, contrast).
+
+## Swapping it in for `web/`
+
+Under way: the app layer exists (see "The app" below), pages move over route by route. The intended path: the app imports components from `@/components/<slug>` (public `index.ts` only), mounts the
+providers below once at its root, loads the same Geist fonts and `tokens.css`, and moves route by route. `web/` stays
+untouched until then.
+
+## The app (`/dashboard-new/`)
+
+The application layer lives in `src/app/` and has its own entry, Vite config and Playwright config, so the gallery and
+visual harness above are untouched. `src/components/` (and `src/hooks`, `src/lib`) must not import from `src/app` (lint
+enforces it). Today it has the router, query client, auth guard, API core and providers, with placeholder pages; the shell
+and the Search page are built on top of it.
+
+**Run it against a real server.** Start kurra (`make run` or `make dev-up`), sign in at `/dashboard/`, then open
+`/dashboard-new/`: the session cookie is shared because it is the same origin. Or run the dev server:
+
+```sh
+make webnew-app-dev            # or: cd web-new && npm run dev:app
+# https://localhost:5174/dashboard-new/   (KURRA_WEBNEW_APP_PORT to change the port)
+```
+
+It serves HTTPS with `deploy/dev-tls` when present (`make setup-dev`), else plain HTTP, and proxies `/api` and `/oauth`
+to `VITE_PROXY_TARGET` (default `https://localhost:8080`). The session cookie is host-scoped and ignores ports, so signing
+in at `https://localhost:8080/dashboard/` also signs in `https://localhost:5174/dashboard-new/`. Signed out, the app does
+a full navigation to `/dashboard/?next=<requested /dashboard-new/ URL>` (the old sign-in, then back).
+
+| Task                              | npm                  | make                    |
+| --------------------------------- | -------------------- | ----------------------- |
+| Dev server (port 5174)            | `npm run dev:app`    | `make webnew-app-dev`   |
+| Build into `dist-app/`            | `npm run build:app`  | `make webnew-app-build` |
+| App browser specs (mocked `/api`) | `npm run e2e:app`    |                         |
+| Regenerate the route tree         | `npm run gen:routes` |                         |
+
+**Build output and the Go server.** `npm run build:app` writes `web-new/dist-app/` (assets referenced under
+`/dashboard-new/assets/`). `dist-app/index.html` is a tracked placeholder so a Go `//go:embed` compiles on a fresh clone;
+the real build overwrites it. The server must serve that directory under `/dashboard-new/*` with an SPA fallback to
+`index.html` (as `internal/api/spa.go` does for `/dashboard/*`). The router basepath (`APP_BASE` in `src/app/lib/paths.ts`),
+`base` in `vite.app.config.ts` and the server mount must agree.
+
+**Layout of `src/app/`.**
+
+- `index.html`, `main.tsx`: the entry (fonts, `styles.css`, query client, router).
+- `providers.tsx`: `QueryProviders` (outside the router) and `DesignSystemProviders` (inside it: TooltipProvider,
+  LiveRegionProvider, OverlayStack with only `#root` inert, ToastProvider, ShortcutRegistryProvider, which mounts
+  KbdProvider). `router.ts`: `createAppRouter`.
+- `routes/`: file-based TanStack routes (`routeTree.gen.ts` is generated and gitignored). `__root` (providers, not-found),
+  `index` (`/`), `_authenticated` (guard, `AuthProvider`, `AppLayout`), `_authenticated.packages.index` (`/packages`).
+- `lib/`: `api.ts` (fetch wrapper, `APIError`, `api`), `types.ts`, `auth.tsx` (`useMeQuery`, `useAuth`, `signOut`),
+  `guards.ts`, `paths.ts` (base path, sign-in hand-off), `next-path.ts` (`safeNextPath`, keep its tests), `query-client.ts`.
+- `layout/app-layout.tsx`: placeholder frame the shell replaces. `screens/`: page components.
+
+**Add a route.** Create `routes/_authenticated.<name>.index.tsx` (or `.$param.tsx`) with `createFileRoute("/_authenticated/<name>/")`,
+`validateSearch` for query params, and a component from `screens/`. Run `npm run dev:app` (or `npm run gen:routes`) to regenerate
+the tree. Anything under `_authenticated` gets the guard, `useAuth()` and the frame.
+
+**Add an API endpoint.** Put the response type in `lib/types.ts` (copy from `web/src/lib/types.ts`), add an entry to `api` in
+`lib/api.ts` (`request<T>(method, path, body)`; list endpoints `.then(unwrap)`), and wrap it in a `useQuery` with a query key
+beside the screen that uses it. A 401 from any query or mutation sends the browser to sign-in via `lib/query-client.ts`.
+
+## Not done
+
+- CI: no workflow runs these suites yet.
+- Go embed: the server does not embed `dist-app/` yet (see "The app" below); `npm run build` builds the gallery only.
+- App-root providers a real app must mount (CC-63): `KbdProvider`, `ShortcutRegistryProvider` (the shell help control and
+  governance-review need it), `LiveRegionProvider`, `OverlayStack`, `TooltipProvider`, `ToastProvider`. The gallery
+  harness mounts the ones that exist through `src/lib/app-providers.tsx`.

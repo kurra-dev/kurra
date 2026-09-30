@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest";
+
+import type { Entitlements } from "../lib/types-shell";
+import {
+  NAV_ITEMS,
+  buildSections,
+  currentNavId,
+  hrefFor,
+  isLocked,
+  searchHref,
+  visibleItems,
+} from "./nav";
+
+const ALL = [
+  "governance:read",
+  "org_memberships:write",
+  "org_tenants:read",
+  "users:read",
+];
+const licensed = (over: Partial<Entitlements> = {}): Entitlements => ({
+  max_tenants: 5,
+  max_upstreams: 10,
+  sso: true,
+  advanced_rbac: true,
+  artifact_governance: true,
+  sbom: true,
+  custom_roles: true,
+  typosquat_detection: true,
+  advisory_quarantine: true,
+  osv_proactive_sync: true,
+  private_registry: true,
+  distributed_runtime: true,
+  slsa_provenance: true,
+  private_network_allowlist: true,
+  audit_export: true,
+  workload_identity: true,
+  ...over,
+});
+
+// What the shell renders (SHL-08): hidden items and sections removed, and a section left empty.
+const visibleSections = (sections: ReturnType<typeof buildSections>) =>
+  sections
+    .filter((s) => !s.hidden)
+    .map((s) => ({ ...s, items: s.items.filter((i) => !i.hidden) }))
+    .filter((s) => s.items.length > 0);
+
+const labels = (sections: ReturnType<typeof buildSections>) =>
+  visibleSections(sections).map((s) => [s.label, s.items.map((i) => i.label)]);
+
+describe("nav table", () => {
+  it("has the four sections and the console's own sub-links, in order", () => {
+    expect(labels(buildSections({ permissions: ALL }, {}))).toEqual([
+      ["Registry", ["Upstreams", "Credentials", "Access"]],
+      ["Access", ["Members", "Tokens", "Permissions", "Roles"]],
+      ["Compliance", ["Governance", "Security advisories", "Policies"]],
+      [
+        "Organization",
+        ["Settings", "Tenants", "Activity", "Usage & entitlements"],
+      ],
+    ]);
+  });
+
+  it("links to the same path under /dashboard/ until an item is implemented", () => {
+    const upstreams = NAV_ITEMS.find((i) => i.id === "registry.upstreams");
+    expect(upstreams && hrefFor(upstreams)).toBe(
+      "/dashboard/registry/upstreams",
+    );
+    expect(hrefFor({ path: "/registry/upstreams", implemented: true })).toBe(
+      "/dashboard-new/registry/upstreams",
+    );
+    // Search is the one destination in the new app today.
+    expect(searchHref).toBe("/dashboard-new/packages");
+    expect(NAV_ITEMS.filter((i) => i.implemented)).toEqual([]);
+  });
+
+  it("has unique ids and unique paths", () => {
+    expect(new Set(NAV_ITEMS.map((i) => i.id)).size).toBe(NAV_ITEMS.length);
+    expect(new Set(NAV_ITEMS.map((i) => i.path)).size).toBe(NAV_ITEMS.length);
+  });
+});
+
+describe("permission gating (SHL-08)", () => {
+  it("hides Compliance without governance:read", () => {
+    const perms = ALL.filter((p) => p !== "governance:read");
+    expect(
+      labels(buildSections({ permissions: perms }, {})).map((s) => s[0]),
+    ).toEqual(["Registry", "Access", "Organization"]);
+  });
+
+  it("hides Settings and Tenants without their permissions, keeps Usage & entitlements", () => {
+    const sections = buildSections({ permissions: [] }, {});
+    const org = visibleSections(sections).find((s) => s.id === "organization");
+    expect(org?.items.map((i) => i.label)).toEqual([
+      "Activity",
+      "Usage & entitlements",
+    ]);
+  });
+
+  it("visibleItems follows the same gate", () => {
+    expect(visibleItems({ permissions: [] }).map((i) => i.id)).not.toContain(
+      "governance",
+    );
+    expect(visibleItems({ permissions: ALL }).map((i) => i.id)).toContain(
+      "organization.tenants",
+    );
+  });
+});
+
+describe("entitlement locked state", () => {
+  const governance = NAV_ITEMS.find((i) => i.id === "governance");
+  const members = NAV_ITEMS.find((i) => i.id === "access.members");
+
+  it("is unknown (not locked) while entitlements load", () => {
+    expect(governance && isLocked(governance, { permissions: ALL })).toBe(
+      false,
+    );
+  });
+
+  it("locks an item whose entitlement is off, and only that item", () => {
+    const access = {
+      permissions: ALL,
+      entitlements: licensed({ artifact_governance: false }),
+    };
+    expect(governance && isLocked(governance, access)).toBe(true);
+    expect(members && isLocked(members, access)).toBe(false);
+  });
+
+  it("does not hide a locked item", () => {
+    const sections = buildSections(
+      {
+        permissions: ALL,
+        entitlements: licensed({ artifact_governance: false }),
+      },
+      {},
+    );
+    expect(labels(sections)[2]?.[1]).toContain("Governance");
+  });
+});
+
+describe("counts (SHL-06, SHL-20)", () => {
+  const item = (id: string) =>
+    buildSections(
+      { permissions: ALL },
+      { members: 24, governance: 5, tenants: 0 },
+    )
+      .flatMap((s) => s.items)
+      .find((i) => i.id === id);
+
+  it("puts a known count on its item and omits an unknown one", () => {
+    expect(item("access.members")?.count).toBe(24);
+    expect(item("access.tokens")).not.toHaveProperty("count");
+  });
+
+  it("gives Governance the attention count, not a plain count", () => {
+    expect(item("governance")?.attention).toEqual({ count: 5 });
+    expect(item("governance")).not.toHaveProperty("count");
+  });
+
+  it("gives no attention for zero or unknown Governance", () => {
+    const none = buildSections({ permissions: ALL }, { governance: 0 })
+      .flatMap((s) => s.items)
+      .find((i) => i.id === "governance");
+    expect(none).not.toHaveProperty("attention");
+  });
+});
+
+describe("active state", () => {
+  it("Search for /packages", () => {
+    expect(currentNavId("/packages")).toBe("search");
+  });
+  it("the item whose path is the longest prefix", () => {
+    expect(currentNavId("/access/rbac")).toBe("access.permissions");
+    expect(currentNavId("/access/rbac/roles/abc")).toBe("access.roles");
+    expect(currentNavId("/organization/tenants/t1")).toBe(
+      "organization.tenants",
+    );
+    expect(currentNavId("/compliance/governance")).toBe("governance");
+  });
+  it("nothing for a page outside the menu", () => {
+    expect(currentNavId("/account/general")).toBeNull();
+    expect(currentNavId("/packagesx")).toBeNull();
+  });
+});

@@ -74,6 +74,10 @@ it (`KURRA_WEB_UI_ENABLED=true` by default in `.env.example`, unlike
 kurra OSS's own off-by-default posture — see `docs/oidc/github/README.md`
 if you'd rather set up "Sign in with GitHub" instead).
 
+The new console (`web-new/`) is always served at
+`http://localhost:8080/dashboard-new/`, with no flag. It shares `/dashboard/`'s origin, sign-in and session cookie: sign in at
+`/dashboard/`, then change the URL to `/dashboard-new/`.
+
 From the repo root, the same lifecycle is also available as Makefile
 targets: `make prod-up`, `make prod-down`, `make prod-pull`.
 

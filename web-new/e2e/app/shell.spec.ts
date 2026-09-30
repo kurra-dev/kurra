@@ -1,0 +1,543 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+import {
+  entitlementsAll,
+  entitlementsCore,
+  mockApi,
+  mockOldApp,
+  viewerMe,
+  type ApiFixture,
+} from "./fixtures/shell";
+
+const WIDE = { width: 1440, height: 900 };
+const MID = { width: 900, height: 800 };
+const NARROW = { width: 390, height: 800 };
+
+async function open(
+  page: Page,
+  fixture: ApiFixture = {},
+  path = "/dashboard-new/packages",
+  viewport = WIDE,
+  theme: "light" | "dark" = "light",
+) {
+  await page.setViewportSize(viewport);
+  await page.addInitScript((t) => {
+    try {
+      localStorage.setItem("kurra-theme", t);
+    } catch {
+      // Storage may be unavailable.
+    }
+  }, theme);
+  await mockApi(page, fixture);
+  await mockOldApp(page);
+  await page.goto(path);
+  await expect(page.locator('[data-slot="shell"]')).toBeVisible();
+}
+
+const menu = (page: Page) => page.getByRole("navigation", { name: "Primary" });
+
+test.describe("signed-in render", () => {
+  test("every section, its real sub-links, and the active state", async ({
+    page,
+  }) => {
+    await open(page);
+    const nav = menu(page);
+    for (const section of [
+      "Registry",
+      "Access",
+      "Compliance",
+      "Organization",
+    ]) {
+      await expect(
+        nav.getByRole("button", { name: section, exact: false }).first(),
+      ).toBeVisible();
+    }
+    const expected: Record<string, string> = {
+      Upstreams: "/dashboard/registry/upstreams",
+      Credentials: "/dashboard/registry/credentials",
+      Members: "/dashboard/access/users",
+      Tokens: "/dashboard/access/tokens",
+      Permissions: "/dashboard/access/rbac",
+      Roles: "/dashboard/access/rbac/roles",
+      Governance: "/dashboard/compliance/governance",
+      "Security advisories": "/dashboard/compliance/security",
+      Policies: "/dashboard/compliance/policies",
+      Settings: "/dashboard/organization/settings",
+      Tenants: "/dashboard/organization/tenants",
+      Activity: "/dashboard/organization/activity",
+      "Usage & entitlements": "/dashboard/organization/usage",
+    };
+    for (const [label, href] of Object.entries(expected)) {
+      await expect(
+        nav.getByRole("link", { name: new RegExp(`^${label}`) }),
+      ).toHaveAttribute("href", href);
+    }
+    // Registry's own "Access" tab (the heading of the section is a button, so the link is unambiguous).
+    await expect(nav.getByRole("link", { name: /^Access/ })).toHaveAttribute(
+      "href",
+      "/dashboard/registry/access",
+    );
+    // Search is the only router link into the new app, and it is the current page.
+    const search = nav.getByRole("link", { name: /^Search/ });
+    await expect(search).toHaveAttribute("href", "/dashboard-new/packages");
+    await expect(search).toHaveAttribute("aria-current", "page");
+  });
+
+  test("counts: known ones show, the governance count is amber and part of the name", async ({
+    page,
+  }) => {
+    await open(page);
+    const nav = menu(page);
+    // Upstreams: 3 OCI + 1 apt. Members 24. Credentials 2. Tenants 3.
+    await expect(nav.getByRole("link", { name: /^Upstreams/ })).toContainText(
+      "4",
+    );
+    await expect(nav.getByRole("link", { name: /^Credentials/ })).toContainText(
+      "2",
+    );
+    await expect(nav.getByRole("link", { name: /^Members/ })).toContainText(
+      "24",
+    );
+    await expect(nav.getByRole("link", { name: /^Tenants/ })).toContainText(
+      "3",
+    );
+    // Two Isolated overrides need review; the Denylisted one does not count.
+    await expect(
+      nav.getByRole("link", { name: "Governance, 2 need review" }),
+    ).toBeVisible();
+    // Tokens spans two server pages: the total is not known from the first page, so no count is shown
+    // (the cursor is never followed for a menu badge).
+    await expect(nav.getByRole("link", { name: "Tokens", exact: true })).toBeVisible();
+  });
+
+  test("a full page load has no client console errors", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await open(page);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe("gating", () => {
+  test("a person without governance:read, org_tenants:read or org_memberships:write does not see them", async ({
+    page,
+  }) => {
+    await open(page, { me: viewerMe });
+    const nav = menu(page);
+    await expect(nav.getByRole("button", { name: "Registry" })).toBeVisible();
+    await expect(nav.getByRole("button", { name: "Compliance" })).toHaveCount(
+      0,
+    );
+    await expect(nav.getByRole("link", { name: /^Governance/ })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: /^Settings/ })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: /^Tenants/ })).toHaveCount(0);
+    // Usage & entitlements needs no permission, so Organization is never empty.
+    await expect(
+      nav.getByRole("link", { name: "Usage & entitlements" }),
+    ).toBeVisible();
+  });
+
+  test("entitlement-locked destinations stay reachable and draw the lock, with the reason in a tooltip", async ({
+    page,
+  }) => {
+    await open(page, { entitlements: entitlementsCore });
+    const nav = menu(page);
+    for (const [label, feature] of [
+      ["Governance", "Artifact governance"],
+      ["Roles", "Custom roles"],
+      ["Access", "Advanced RBAC"],
+    ] as const) {
+      const link = nav.getByRole("link", { name: `${label}, locked` });
+      await expect(link).toHaveAttribute("data-locked", "true");
+      await expect(link.locator("svg")).toHaveCount(1); // the lock glyph
+      await link.hover();
+      await expect(page.getByRole("tooltip")).toHaveText(
+        `${feature} is not included in this plan.`,
+      );
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
+    }
+    // Still a link to the page (which shows the locked state).
+    await expect(
+      nav.getByRole("link", { name: "Governance, locked" }),
+    ).toHaveAttribute("href", "/dashboard/compliance/governance");
+    // Unlocked items carry no lock.
+    await expect(
+      nav.getByRole("link", { name: "Members" }),
+    ).not.toHaveAttribute("data-locked", "true");
+  });
+
+  test("licensed: nothing is marked locked", async ({ page }) => {
+    await open(page, { entitlements: entitlementsAll });
+    await expect(
+      menu(page).getByRole("link", { name: /^Roles/ }),
+    ).not.toHaveAttribute("data-locked", "true");
+    await expect(menu(page).getByRole("link", { name: /locked/ })).toHaveCount(
+      0,
+    );
+  });
+});
+
+test.describe("network", () => {
+  test("count requests fire once per load, not per client navigation; unlicensed or unpermitted sources are never requested", async ({
+    page,
+  }) => {
+    const paths: string[] = [];
+    page.on("request", (r) => {
+      const u = new URL(r.url());
+      if (u.pathname.startsWith("/api/")) paths.push(u.pathname);
+    });
+    await open(page);
+    await expect(
+      menu(page).getByRole("link", { name: "Governance, 2 need review" }),
+    ).toBeVisible();
+    const before = paths.filter((p) =>
+      p.endsWith("/artifacts/governance"),
+    ).length;
+    expect(before).toBe(1);
+    // A client navigation (the router link) refetches nothing.
+    await menu(page)
+      .getByRole("link", { name: /^Search/ })
+      .click();
+    await page.waitForTimeout(300);
+    expect(
+      paths.filter((p) => p.endsWith("/artifacts/governance")).length,
+    ).toBe(1);
+    expect(paths.filter((p) => p.endsWith("/entitlements")).length).toBe(1);
+  });
+
+  test("not licensed for governance: the governance queue is never requested", async ({
+    page,
+  }) => {
+    const paths: string[] = [];
+    page.on("request", (r) => paths.push(new URL(r.url()).pathname));
+    await open(page, { entitlements: entitlementsCore });
+    await page.waitForTimeout(500);
+    expect(paths.some((p) => p.endsWith("/artifacts/governance"))).toBe(false);
+  });
+
+  test("a viewer requests only the sources they may read", async ({ page }) => {
+    const paths: string[] = [];
+    page.on("request", (r) => paths.push(new URL(r.url()).pathname));
+    await open(page, { me: viewerMe });
+    await page.waitForTimeout(500);
+    for (const tail of ["/credentials", "/users", "/tokens", "/governance"]) {
+      expect(paths.some((p) => p.endsWith(tail))).toBe(false);
+    }
+    expect(paths.some((p) => p.endsWith("/upstreams"))).toBe(true);
+  });
+});
+
+test.describe("navigation", () => {
+  test("a destination that is not in the new app is a full navigation to the same path under /dashboard/", async ({
+    page,
+  }) => {
+    await open(page);
+    await menu(page)
+      .getByRole("link", { name: /^Upstreams/ })
+      .click();
+    await page.waitForURL("**/dashboard/registry/upstreams");
+    await expect(page.locator("#old")).toHaveText(
+      "/dashboard/registry/upstreams",
+    );
+  });
+
+  test("Search is a router link: no page load", async ({ page }) => {
+    await open(page, {}, "/dashboard-new/packages?q=lodash");
+    await page.evaluate(() => {
+      (window as unknown as { __kept: boolean }).__kept = true;
+    });
+    await menu(page)
+      .getByRole("link", { name: /^Search/ })
+      .click();
+    await expect(page).toHaveURL(/\/dashboard-new\/packages$/);
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { __kept?: boolean }).__kept,
+      ),
+    ).toBe(true);
+  });
+
+  test("g then r goes to the first Registry sub-link", async ({ page }) => {
+    await open(page);
+    await page.keyboard.press("g");
+    await page.keyboard.press("r");
+    await page.waitForURL("**/dashboard/registry/upstreams");
+  });
+});
+
+test.describe("scope switcher", () => {
+  test("lists Organizations and Tenants and marks the current ones", async ({
+    page,
+  }) => {
+    await open(page);
+    await page
+      .getByRole("button", {
+        name: "Organization Acme Corp, Tenant platform-team",
+      })
+      .click();
+    const pop = page.getByRole("dialog", { name: "Switch scope" });
+    await expect(
+      pop.getByRole("listbox", { name: "Organization" }).getByRole("option"),
+    ).toHaveText(["Acme Corp", "Globex"]);
+    const tenants = pop.getByRole("listbox", { name: "Tenants" });
+    await expect(tenants.getByRole("option")).toHaveText([
+      "platform-team",
+      "data-eng",
+      "security",
+    ]);
+    await expect(
+      tenants.getByRole("option", { name: "platform-team" }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      pop.getByRole("link", { name: "Manage tenants" }),
+    ).toHaveAttribute("href", "/dashboard/organization/tenants");
+  });
+
+  test("picking a Tenant re-scopes the session and reloads the same page", async ({
+    page,
+  }) => {
+    const switched: string[] = [];
+    await open(
+      page,
+      { onSwitch: (id) => switched.push(id) },
+      "/dashboard-new/packages?q=x",
+    );
+    await page.getByRole("button", { name: /^Organization Acme Corp/ }).click();
+    const request = page.waitForRequest(
+      (r) =>
+        r.method() === "POST" &&
+        r.url().endsWith("/api/v1/tenants/t2/sessions"),
+    );
+    await page.getByRole("option", { name: "data-eng" }).click();
+    const sent = await request;
+    expect(sent.headers()["x-kurra-session"]).toBe("1");
+    expect(switched).toEqual(["t2"]);
+    await expect(page).toHaveURL(/\/dashboard-new\/packages\?q=x$/);
+  });
+
+  test("picking another Organization lands in its tenant with the same slug", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.getByRole("button", { name: /^Organization Acme Corp/ }).click();
+    const request = page.waitForRequest(
+      (r) =>
+        r.method() === "POST" &&
+        r.url().endsWith("/api/v1/tenants/t9/sessions"),
+    );
+    await page.getByRole("option", { name: "Globex" }).click();
+    await request;
+  });
+});
+
+test.describe("account", () => {
+  test("sign out posts /oauth/logout with the CSRF header, then a full navigation to sign-in", async ({
+    page,
+  }) => {
+    await open(page);
+    let logout: Record<string, string> | null = null;
+    await page.route(
+      (url) => url.pathname === "/oauth/logout",
+      (route) => {
+        logout = route.request().headers();
+        return route.fulfill({ status: 204 });
+      },
+    );
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await page.waitForURL("**/dashboard/");
+    expect(logout).not.toBeNull();
+    expect(logout!["x-kurra-session"]).toBe("1");
+  });
+
+  test("Billing links to the old console; Create organization mints an onboarding token then goes to the old onboarding page", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expect(
+      page.getByRole("menuitem", { name: "Billing" }),
+    ).toHaveAttribute("href", "/dashboard/billing");
+    const request = page.waitForRequest(
+      (r) =>
+        r.method() === "POST" &&
+        r.url().endsWith("/api/v1/me/organizations/onboarding-token"),
+    );
+    await page.getByRole("menuitem", { name: "Create organization" }).click();
+    expect((await request).headers()["x-kurra-session"]).toBe("1");
+    await page.waitForURL("**/dashboard/onboarding?token=tok%201");
+  });
+
+  test("profile settings links to the old console; the theme item flips and persists", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expect(
+      page.getByRole("menuitem", { name: "Profile settings" }),
+    ).toHaveAttribute("href", "/dashboard/account/general");
+    await page.getByRole("menuitem", { name: "Switch to dark mode" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    expect(await page.evaluate(() => localStorage.getItem("kurra-theme"))).toBe(
+      "dark",
+    );
+  });
+});
+
+test.describe("keyboard", () => {
+  test("/ focuses the Search page's own search field", async ({ page }) => {
+    await open(page);
+    const field = page.getByRole("searchbox", { name: "Search packages" });
+    await expect(field).toBeVisible();
+    await page.keyboard.press("/");
+    await expect(field).toBeFocused();
+    // Typing "/" into the focused field is text, not another shortcut.
+    await page.keyboard.type("lo/dash");
+    await expect(field).toHaveValue("lo/dash");
+  });
+
+  test("/ on the empty-tenant Search page still focuses the page's field", async ({
+    page,
+  }) => {
+    await open(page, { packages: [] });
+    await expect(page.getByText("Get started")).toBeVisible();
+    const field = page.getByRole("searchbox", { name: "Search packages" });
+    await page.keyboard.press("/");
+    await expect(field).toBeFocused();
+  });
+
+  test("the top-bar Search control is a keyboard path to the palette (Enter)", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.locator('[data-shell-part="search-trigger"]').focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("dialog", { name: "Command palette" }),
+    ).toBeVisible();
+  });
+
+  test("Ctrl or Cmd K opens the palette; a destination navigates", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.keyboard.press("ControlOrMeta+k");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await expect(palette).toBeVisible();
+    await page.keyboard.type("gover");
+    await page
+      .getByRole("option", { name: /Governance/ })
+      .first()
+      .click();
+    await page.waitForURL("**/dashboard/compliance/governance");
+  });
+
+  test("the top-bar Search trigger opens the palette; typing offers the Search page for the query", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.locator('[data-shell-part="search-trigger"]').click();
+    await expect(
+      page.getByRole("dialog", { name: "Command palette" }),
+    ).toBeVisible();
+    await page.keyboard.type("lodash");
+    await page.getByRole("option", { name: /Search packages for/ }).click();
+    await expect(page).toHaveURL(/\/dashboard-new\/packages\?q=lodash$/);
+    // The real page reads q: its field holds it and the list is filtered to it.
+    await expect(
+      page.getByRole("searchbox", { name: "Search packages" }),
+    ).toHaveValue("lodash");
+    await expect(page.getByRole("option", { name: /lodash/ })).toBeVisible();
+    await expect(page.getByRole("option", { name: /react/ })).toHaveCount(0);
+  });
+
+  test("? and the Help control open the shortcut sheet", async ({ page }) => {
+    await open(page);
+    await page.keyboard.press("?");
+    const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await page.getByRole("button", { name: "Help" }).click();
+    await expect(sheet).toBeVisible();
+  });
+
+  test("the skip link is the first focusable element", async ({ page }) => {
+    await open(page);
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("link", { name: "Skip to main content" }),
+    ).toBeFocused();
+  });
+});
+
+test.describe("collapsed rail and drawer", () => {
+  test("[ collapses the menu to the rail; hovering a section opens its flyout", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.keyboard.press("[");
+    const item = page.getByRole("button", { name: "Registry" });
+    await expect(item).toBeVisible();
+    await expect(
+      menu(page).getByRole("link", { name: /^Upstreams/ }),
+    ).toHaveCount(0);
+    await item.hover();
+    await expect(page.getByRole("link", { name: /^Upstreams/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+  });
+
+  test("the rail at tablet width", async ({ page }) => {
+    await open(page, {}, "/dashboard-new/packages", MID);
+    await page.getByRole("button", { name: "Access" }).click();
+    await expect(page.getByRole("link", { name: /^Members/ })).toBeVisible();
+  });
+
+  test("a narrow viewport uses the drawer: menu button, focus trap, Escape", async ({
+    page,
+  }) => {
+    await open(page, {}, "/dashboard-new/packages", NARROW);
+    await expect(menu(page)).toHaveCount(0);
+    const button = page.getByRole("button", { name: "Open menu" });
+    await button.click();
+    await expect(menu(page)).toBeVisible();
+    await expect(
+      menu(page).getByRole("link", { name: /^Search/ }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toHaveCount(0);
+    await expect(button).toBeFocused();
+  });
+
+  test("no horizontal scroll at 320px", async ({ page }) => {
+    await open(page, {}, "/dashboard-new/packages", {
+      width: 320,
+      height: 640,
+    });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+});
+
+test.describe("accessibility", () => {
+  for (const theme of ["light", "dark"] as const) {
+    for (const [name, viewport] of [
+      ["wide", WIDE],
+      ["narrow", NARROW],
+    ] as const) {
+      test(`axe: ${name}, ${theme}`, async ({ page }) => {
+        await open(page, {}, "/dashboard-new/packages", viewport, theme);
+        // Let the counts settle so the amber count is on screen.
+        await page.waitForTimeout(300);
+        const results = await new AxeBuilder({ page }).analyze();
+        expect(
+          results.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`),
+        ).toEqual([]);
+      });
+    }
+  }
+});

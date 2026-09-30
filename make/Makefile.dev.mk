@@ -89,6 +89,8 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 		echo "kurra's :8080 listener never became healthy — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2; exit 1; }
 	@curl -sfk https://localhost:8080/dashboard/ >/dev/null 2>&1 || \
 		echo "    web UI not responding at :8080/dashboard/ yet — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2
+	@curl -sfk https://localhost:8080/dashboard-new/ >/dev/null 2>&1 || \
+		echo "    new web UI not responding at :8080/dashboard-new/ yet — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2
 	@echo "==> Seeding a test image into the local registry (hello-world, needs internet access once)"
 	@if curl -sf http://localhost:5001/v2/library/hello-world/tags/list 2>/dev/null | grep -q latest; then \
 		echo "    already seeded"; \
