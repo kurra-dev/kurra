@@ -1,0 +1,138 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import type { ArtifactUpstream } from "../../lib/types-package-detail";
+import { UpstreamFact, SourceLink } from "./upstream-links";
+import {
+  sourcePackageUrl,
+  upstreamConfigUrl,
+  upstreamLabel,
+} from "./upstream-source";
+
+const wk = (host: string, name = "Registry"): ArtifactUpstream => ({
+  name,
+  host,
+  well_known: true,
+});
+const custom: ArtifactUpstream = {
+  id: "u1",
+  name: "Corp mirror",
+  host: "npm.corp.example",
+  well_known: false,
+};
+
+describe("sourcePackageUrl", () => {
+  it.each([
+    ["npm", "left-pad", "https://www.npmjs.com/package/left-pad"],
+    ["npm", "@types/node", "https://www.npmjs.com/package/@types/node"],
+    ["pypi", "requests", "https://pypi.org/project/requests/"],
+    [
+      "maven",
+      "org.apache.commons:commons-lang3",
+      "https://central.sonatype.com/artifact/org.apache.commons/commons-lang3",
+    ],
+    ["cargo", "serde", "https://crates.io/crates/serde"],
+    [
+      "nuget",
+      "Newtonsoft.Json",
+      "https://www.nuget.org/packages/Newtonsoft.Json",
+    ],
+    [
+      "go",
+      "github.com/gin-gonic/gin",
+      "https://pkg.go.dev/github.com/gin-gonic/gin",
+    ],
+    ["rubygems", "rails", "https://rubygems.org/gems/rails"],
+    [
+      "terraform",
+      "hashicorp/random",
+      "https://registry.terraform.io/providers/hashicorp/random",
+    ],
+  ])("%s %s", (eco, name, url) => {
+    expect(sourcePackageUrl(eco, name, wk("x"))).toBe(url);
+  });
+  it("builds Docker Hub URLs only for Docker Hub", () => {
+    const hub = wk("registry-1.docker.io", "Docker Hub");
+    expect(sourcePackageUrl("docker", "library/nginx", hub)).toBe(
+      "https://hub.docker.com/r/library/nginx",
+    );
+    expect(sourcePackageUrl("docker", "nginx", hub)).toBe(
+      "https://hub.docker.com/_/nginx",
+    );
+    expect(sourcePackageUrl("docker", "a/b", wk("ghcr.io"))).toBeUndefined();
+  });
+  it("has no link for an unknown ecosystem, a custom upstream or a missing upstream", () => {
+    expect(sourcePackageUrl("apt", "curl", wk("x"))).toBeUndefined();
+    expect(sourcePackageUrl("npm", "left-pad", custom)).toBeUndefined();
+    expect(sourcePackageUrl("npm", "left-pad", undefined)).toBeUndefined();
+    expect(sourcePackageUrl("maven", "no-colon", wk("x"))).toBeUndefined();
+  });
+});
+
+describe("upstream config and label", () => {
+  it("links a custom upstream to its configuration page, a well-known one to none", () => {
+    expect(upstreamConfigUrl(custom, "t1")).toBe(
+      "/dashboard/registry/upstreams",
+    );
+    expect(upstreamConfigUrl({ ...custom, id: undefined }, "t1")).toBe(
+      "/dashboard/organization/tenants/t1",
+    );
+    expect(upstreamConfigUrl(wk("x"), "t1")).toBeUndefined();
+    expect(upstreamConfigUrl(undefined, "t1")).toBeUndefined();
+  });
+  it("shows name and host", () => {
+    expect(upstreamLabel(wk("pypi.org", "PyPI"))).toBe("PyPI (pypi.org)");
+    expect(upstreamLabel(wk("x", "x"))).toBe("x");
+  });
+});
+
+describe("UpstreamFact and SourceLink", () => {
+  const fact = (eco: string, upstream?: ArtifactUpstream) =>
+    render(
+      <dl>
+        <UpstreamFact
+          ecosystem={eco}
+          name="left-pad"
+          upstream={upstream}
+          tenantId="t1"
+        />
+      </dl>,
+    );
+  it("well-known: name and host, external link to the package page", () => {
+    fact("npm", wk("registry.npmjs.org", "npm Registry"));
+    const a = screen.getByRole("link", { name: /left-pad on npm Registry/ });
+    expect(a).toHaveAttribute("href", "https://www.npmjs.com/package/left-pad");
+    expect(a).toHaveAttribute("target", "_blank");
+    expect(a.getAttribute("rel")).toContain("noopener");
+    expect(a).toHaveTextContent("npm Registry (registry.npmjs.org)");
+  });
+  it("custom: configured name and host, linked to its configuration page", () => {
+    fact("npm", custom);
+    const a = screen.getByRole("link", {
+      name: /Configure upstream Corp mirror/,
+    });
+    expect(a).toHaveAttribute("href", "/dashboard/registry/upstreams");
+    expect(a).not.toHaveAttribute("target");
+    expect(a).toHaveTextContent("Corp mirror (npm.corp.example)");
+  });
+  it("missing: says so, no link", () => {
+    fact("npm", undefined);
+    expect(screen.getByText("Not recorded")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+  it("header link opens in a new tab and is absent without a package page", () => {
+    const { unmount } = render(
+      <SourceLink
+        ecosystem="pypi"
+        name="requests"
+        upstream={wk("pypi.org", "PyPI")}
+      />,
+    );
+    const a = screen.getByRole("link", { name: /requests on PyPI/ });
+    expect(a).toHaveAttribute("href", "https://pypi.org/project/requests/");
+    expect(a).toHaveAttribute("target", "_blank");
+    unmount();
+    render(<SourceLink ecosystem="apt" name="curl" upstream={wk("x")} />);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+});

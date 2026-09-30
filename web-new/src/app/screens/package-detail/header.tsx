@@ -11,11 +11,16 @@ import { Icon } from "@/components/icon";
 import { suppressTooltipFocus } from "@/components/tooltip";
 import { toast } from "@/components/toast";
 
-import type { Decision } from "../../lib/types-package-detail";
+import type {
+  ArtifactUpstream,
+  Decision,
+} from "../../lib/types-package-detail";
 import { ecosystemName, tileProps } from "./ecosystem";
 import { packageDetailMessages as t } from "./package-detail.messages";
 import type { GovernanceAction, GovernanceEntry } from "./governance-entries";
 import { DecisionPill } from "./trust";
+import { SourceLink } from "./upstream-links";
+import { sourcePackageUrl } from "./upstream-source";
 
 export interface HeaderActions {
   onDownload: () => void;
@@ -34,18 +39,19 @@ export interface HeaderActions {
 export function PackageHeader({
   name,
   ecosystem,
-  versionText,
+  upstream,
   decision,
   reasons,
   actions,
 }: {
   name: string;
   ecosystem: string;
-  versionText?: string;
+  upstream?: ArtifactUpstream;
   decision?: Decision;
   reasons?: readonly string[];
   actions: HeaderActions | null;
 }) {
+  const sourceUrl = sourcePackageUrl(ecosystem, name, upstream);
   return (
     <header
       data-slot="package-detail-header"
@@ -73,12 +79,14 @@ export function PackageHeader({
           </div>
           <p className="m-0 text-small text-fg-muted">
             {ecosystemName(ecosystem)}
-            {versionText ? (
+            {sourceUrl ? (
               <>
                 <span aria-hidden="true"> · </span>
-                <span data-slot="header-version" className="text-mono-small">
-                  {versionText}
-                </span>
+                <SourceLink
+                  ecosystem={ecosystem}
+                  name={name}
+                  upstream={upstream}
+                />
               </>
             ) : null}
           </p>
@@ -150,12 +158,7 @@ function ActionsMenu({
           <DropdownMenuItem
             key={entry.action}
             variant={entry.danger ? "danger" : undefined}
-            icon={
-              <Icon
-                name={entry.danger ? "octagon-stop" : "attention"}
-                size={16}
-              />
-            }
+            icon={<Icon name={entry.icon} size={16} />}
             unavailable={unavailable}
             onSelect={() => onGovernance(entry.action)}
           >

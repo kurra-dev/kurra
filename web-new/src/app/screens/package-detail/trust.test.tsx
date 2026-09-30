@@ -77,34 +77,52 @@ describe("governanceEntries", () => {
 });
 
 describe("VersionRow", () => {
-  const item = (label: string) => [{ key: label, label }];
-  const row = (label: string, headerVersion?: string) =>
+  const row = (label: string) =>
     render(
       <OverlayStack pathname="/">
         <LiveRegionProvider>
           <TooltipProvider>
             <VersionRow
               label="Version"
-              items={item(label)}
+              items={[{ key: label, label }]}
               value={label}
               placeholder="Select"
               onSelect={() => undefined}
-              headerVersion={headerVersion}
             />
           </TooltipProvider>
         </LiveRegionProvider>
       </OverlayStack>,
     );
-  it("does not repeat a lone version the header already shows", () => {
-    row("4.17.21", "4.17.21");
-    expect(screen.queryByText("4.17.21")).toBeNull();
+  it("always shows the drop-down, even for a lone version, and shows the version once", () => {
+    row("4.17.21");
+    const box = screen.getByRole("combobox", { name: "Version" });
+    expect(box).toBeInTheDocument();
+    expect(box).not.toBeDisabled();
+    expect(box).toHaveValue("4.17.21");
+    expect(screen.queryAllByText("4.17.21")).toHaveLength(0);
   });
-  it("does not repeat it with a file count either", () => {
-    row("2.10.1 (3 files)", "2.10.1");
-    expect(screen.queryByText(/2\.10\.1/)).toBeNull();
+  it("keeps the file count label for a lone grouped version", () => {
+    row("2.10.1 (3 files)");
+    expect(screen.getByRole("combobox", { name: "Version" })).toHaveValue(
+      "2.10.1 (3 files)",
+    );
   });
-  it("still shows a lone item when the header has another version", () => {
-    row("4.17.21", "9.9.9");
-    expect(screen.getByText("4.17.21")).toBeInTheDocument();
+});
+
+describe("governance entry icons", () => {
+  it("gives every entry its own glyph, and Clear is not a pause", () => {
+    const all = [
+      ...governanceEntries({ decision: "allow" }, "version"),
+      ...governanceEntries(
+        { decision: "quarantine", source: "manual" },
+        "version",
+      ),
+    ];
+    const icons = all.map((e) => e.icon);
+    expect(new Set(icons).size).toBe(icons.length);
+    expect(all.find((e) => e.action === "clear")?.icon).toBe("undo");
+    expect(all.find((e) => e.action === "quarantine")?.icon).toBe("attention");
+    expect(all.find((e) => e.action === "block")?.icon).toBe("octagon-stop");
+    expect(all.find((e) => e.action === "escalate")?.icon).toBe("warning");
   });
 });

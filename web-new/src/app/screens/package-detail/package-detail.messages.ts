@@ -59,6 +59,12 @@ export const packageDetailMessages = {
   // Sidebar panels
   cachedPanel: "Cached",
   cachedAt: "Cached",
+  upstream: "Upstream",
+  upstreamUnknown: "Not recorded",
+  viewOn: (source: string) => `View on ${source}`,
+  viewOnSource: (pkg: string, source: string) =>
+    `View ${pkg} on ${source} (opens in a new tab)`,
+  configureUpstream: (name: string) => `Configure upstream ${name}`,
   lastAccessed: "Last accessed",
   pulls: "Pulls",
   downloads: "Downloads",
@@ -97,6 +103,8 @@ export const packageDetailMessages = {
   colSha256: "SHA-256",
   colOsArch: "OS / arch",
   colFilename: "Filename",
+  colDownload: "Download",
+  downloadFile: (file: string) => `Download ${file}`,
   colDownloads: "Downloads",
   colVerified: "Verified",
   colClassifier: "Classifier",
