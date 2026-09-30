@@ -588,3 +588,81 @@ export function applyQualifierValue(
     colonIdx === -1 ? activeToken : activeToken.slice(0, colonIdx + 1);
   return value.slice(0, start) + prefix + qualifierValue + " ";
 }
+
+// ---- Ecosystem pills ---------------------------------------------------
+//
+// The package browser's ecosystem pills are a view over the query text, not
+// separate state: the text is the single source of truth, so what the pills
+// show and what the request sends can never disagree. Repeated
+// "ecosystem:" qualifiers OR (see mergeCSV), so selecting a second pill
+// appends a second qualifier.
+
+// ecosystemToken reads a token as a positive (non-negated) ecosystem
+// qualifier and returns its comma-split values, else null. "-ecosystem:x"
+// is an exclusion, not a selection, so it never counts.
+function ecosystemToken(text: string): string[] | null {
+  const { negate, key, value } = parseToken(text);
+  if (negate || (key !== "ecosystem" && key !== "type")) return null;
+  return value.split(",").filter(Boolean);
+}
+
+/** The ecosystems the query selects via positive `ecosystem:`/`type:` qualifiers (lower-cased, in order, deduped). */
+export function selectedEcosystems(query: string): string[] {
+  const seen = new Set<string>();
+  for (const { text, isGap } of splitWithGaps(query)) {
+    if (isGap) continue;
+    for (const v of ecosystemToken(text) ?? []) seen.add(v.toLowerCase());
+  }
+  return [...seen];
+}
+
+/**
+ * Toggles `ecosystem` in the query text. Not selected: appends
+ * `ecosystem:<id>` (an existing selection stays, so the two OR, as the
+ * parser does for repeated qualifiers). Selected: removes it from every
+ * positive `ecosystem:`/`type:` qualifier that names it (dropping a
+ * qualifier that becomes empty, trimming a comma list). Everything else,
+ * free text, other qualifiers, `-ecosystem:`, and spacing, is untouched.
+ */
+export function toggleEcosystemQualifier(
+  query: string,
+  ecosystem: string,
+): string {
+  const id = ecosystem.toLowerCase();
+  if (!selectedEcosystems(query).includes(id)) {
+    if (query.trim() === "") return `ecosystem:${ecosystem}`;
+    const sep = /\s$/.test(query) ? "" : " ";
+    return `${query}${sep}ecosystem:${ecosystem}`;
+  }
+
+  const parts = splitWithGaps(query);
+  const out: string[] = [];
+  let dropGapBefore = false;
+  parts.forEach((part, i) => {
+    if (part.isGap) {
+      // A gap directly after a removed token goes with it, so no double space is left behind.
+      if (dropGapBefore) dropGapBefore = false;
+      else out.push(part.text);
+      return;
+    }
+    const values = part.isGap ? null : ecosystemToken(part.text);
+    if (!values || !values.some((v) => v.toLowerCase() === id)) {
+      out.push(part.text);
+      return;
+    }
+    const rest = values.filter((v) => v.toLowerCase() !== id);
+    if (rest.length > 0) {
+      const { key } = parseToken(part.text);
+      out.push(`${key}:${rest.join(",")}`);
+      return;
+    }
+    if (i === parts.length - 1) {
+      // Last token: drop the gap before it instead.
+      const prev = out[out.length - 1];
+      if (prev !== undefined && /^\s+$/.test(prev)) out.pop();
+    } else {
+      dropGapBefore = true;
+    }
+  });
+  return out.join("");
+}

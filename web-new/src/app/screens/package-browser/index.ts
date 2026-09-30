@@ -3,5 +3,5 @@ export type {
   PackageBrowserProps,
   PackageBrowserSelection,
 } from "./package-browser";
-export { browserMode, buildFilter } from "./browser-state";
+export { browserMode } from "./browser-state";
 export type { BrowserMode } from "./browser-state";

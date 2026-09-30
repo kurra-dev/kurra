@@ -10,16 +10,32 @@ The package browser: results list on the left, package detail on the right, one 
 - Picking a row pushes `ecosystem` + `name` and drops `version` and `path` (keeps `q`), so Back returns to the same
   results.
 - `onVersionChange(version, path)` navigates with `replace: true`: switching versions is not a Back step.
-- Ecosystem toggles are local state (seeded from a deep link's `ecosystem`), as in web/. Active toggles win over a
-  typed `ecosystem:` qualifier; other qualifiers stay (`buildFilter`).
+- The search text is the single source of truth for the ecosystem pills. Active pills are derived from the positive
+  `ecosystem:`/`type:` qualifiers in the text (`selectedEcosystems`); a pill click rewrites the text
+  (`toggleEcosystemQualifier`) and commits it to `q`, so the request, the field, the pills and the URL always agree
+  (Back restores all four). There is no separate pill state that can override a typed qualifier.
+  - Not selected: appends `ecosystem:<id>`. The parser ORs repeated qualifiers (`ecosystem:npm ecosystem:pypi` is
+    `npm,pypi` on the wire), so a second pill appends a second qualifier rather than replacing the first.
+  - Selected: removes that id from every qualifier naming it (dropping one that becomes empty, trimming a comma
+    list such as `ecosystem:npm,go`). Free text, other qualifiers and `-ecosystem:` are left exactly as typed.
+  - `-ecosystem:x` is an exclusion, not a selection: it never lights a pill, and clicking the pill appends
+    `ecosystem:x` next to it (the text then says both, and the results match the text).
+  - A click applies to what is in the field now, committed or not. A deep link with `ecosystem`+`name` and no `q`
+    seeds the text with `ecosystem:<id>` until the first edit (the old pill seeding).
 
 ## States (`browserMode`)
 
-| Mode         | When                         | Shows                                                                                    |
-| ------------ | ---------------------------- | ---------------------------------------------------------------------------------------- |
-| `unselected` | no query, no toggle, no pick | prompt + toggles, or the cold-start checklist (`first-run-empty`) when nothing is cached |
-| `results`    | a query or a toggle          | toggles, count, list, "Load more"                                                        |
-| `selected`   | `ecosystem` and `name` set   | list (left, `--master-w`) + `PackageDetailPane` (right)                                  |
+| Mode         | When                              | Shows                                                                                   |
+| ------------ | --------------------------------- | --------------------------------------------------------------------------------------- |
+| `unselected` | no query text, no pick            | landing (below), or the cold-start checklist (`first-run-empty`) when nothing is cached |
+| `results`    | any query text (pills write text) | toggles, count, list, "Load more"                                                       |
+| `selected`   | `ecosystem` and `name` set        | list (left, `--master-w`) + `PackageDetailPane` (right)                                 |
+
+Landing layout: with cached packages and nothing searched, the search field, the ecosystem pills (centered, wrapped
+rows centered too) and the prompt form one group, vertically centered in the page. It is the same `<header>` and
+field element as in results, only restyled, so committing a search keeps the field's focus; in results the field sits
+at the top with a bottom border and the pills move into the list column. With nothing cached the field stays at the
+top and the cold-start checklist fills the page (no pills).
 
 Below a 960px container the split stacks as list-then-detail: a selection replaces the list and a "Back to results"
 button appears. Layout keys off the page's own container (`@cq-lg/x-package-browser`), not the viewport.
