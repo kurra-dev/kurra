@@ -63,7 +63,7 @@ const cancelPrimary = (label: string, onCancel?: () => void) => (
 export function InlineScene() {
   return (
     <InlineEditProvider>
-      <div className="grid gap-2">
+      <div className="grid w-full gap-2">
         <InlineEdit label="tenant name" defaultValue="platform-team" />
         <InlineEdit label="token name" defaultValue="ci-publish" />
       </div>
@@ -288,51 +288,53 @@ export function WizardScene() {
     return () => window.removeEventListener("hashchange", on);
   }, []);
   return (
-    <Wizard
-      steps={wizardSteps}
-      value={step}
-      onValueChange={(next) => {
-        if (next !== step) window.location.hash = next;
-        setStep(next);
-      }}
-      onContinue={(id) => {
-        if (id === "connection") {
-          const url =
-            document.querySelector<HTMLInputElement>('input[name="url"]');
-          if (!url?.value.startsWith("https://")) return { ok: false };
-        }
-      }}
-      finishLabel="Add upstream"
-    >
-      <WizardStepper />
-      <WizardStepPanel value="ecosystem">
-        <WizardStepHeading>Ecosystem</WizardStepHeading>
-        <Field>
-          <FieldLabel>Ecosystem</FieldLabel>
-          <TextInput name="ecosystem" defaultValue="npm" />
-        </Field>
-      </WizardStepPanel>
-      <WizardStepPanel value="connection">
-        <WizardStepHeading>Connection</WizardStepHeading>
-        <Field>
-          <FieldLabel>Upstream URL</FieldLabel>
-          <TextInput name="url" defaultValue="https://registry.npmjs.org" />
-        </Field>
-      </WizardStepPanel>
-      <WizardStepPanel value="review">
-        <WizardStepHeading>Review</WizardStepHeading>
-        <p className="m-0 text-body text-fg-default">
-          Add npm upstream to Tenant platform-team.
-        </p>
-      </WizardStepPanel>
-      <WizardSummary>
-        <WizardStepHeading>Upstream added</WizardStepHeading>
-      </WizardSummary>
-      <WizardFooter>
-        <WizardBack />
-        <WizardContinue />
-      </WizardFooter>
-    </Wizard>
+    <div data-fixture="wizard" className="w-full">
+      <Wizard
+        steps={wizardSteps}
+        value={step}
+        onValueChange={(next) => {
+          if (next !== step) window.location.hash = next;
+          setStep(next);
+        }}
+        onContinue={(id) => {
+          if (id === "connection") {
+            const url =
+              document.querySelector<HTMLInputElement>('input[name="url"]');
+            if (!url?.value.startsWith("https://")) return { ok: false };
+          }
+        }}
+        finishLabel="Add upstream"
+      >
+        <WizardStepper />
+        <WizardStepPanel value="ecosystem">
+          <WizardStepHeading>Ecosystem</WizardStepHeading>
+          <Field>
+            <FieldLabel>Ecosystem</FieldLabel>
+            <TextInput name="ecosystem" defaultValue="npm" />
+          </Field>
+        </WizardStepPanel>
+        <WizardStepPanel value="connection">
+          <WizardStepHeading>Connection</WizardStepHeading>
+          <Field>
+            <FieldLabel>Upstream URL</FieldLabel>
+            <TextInput name="url" defaultValue="https://registry.npmjs.org" />
+          </Field>
+        </WizardStepPanel>
+        <WizardStepPanel value="review">
+          <WizardStepHeading>Review</WizardStepHeading>
+          <p className="m-0 text-body text-fg-default">
+            Add npm upstream to Tenant platform-team.
+          </p>
+        </WizardStepPanel>
+        <WizardSummary>
+          <WizardStepHeading>Upstream added</WizardStepHeading>
+        </WizardSummary>
+        <WizardFooter>
+          <WizardBack />
+          <WizardContinue />
+        </WizardFooter>
+      </Wizard>
+    </div>
   );
 }
 
