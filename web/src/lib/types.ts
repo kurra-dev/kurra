@@ -146,9 +146,6 @@ export interface Token {
   plaintext?: string;
   created_at: string;
   last_used_at?: string;
-  // Absent for a token that never expires (no token_max_lifetime_days
-  // policy applied when it was issued).
-  expires_at?: string;
   // The attributed tenancy.User.ID — absent for a token with no
   // attributed user (the bootstrap admin token). Resolve to a display
   // name/email client-side (the tenant's user list is already fetched
