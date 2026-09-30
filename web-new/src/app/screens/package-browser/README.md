@@ -6,7 +6,7 @@ The package browser: results list on the left, package detail on the right, one 
 
 ## URL semantics
 
-- `q` is the committed search text. The section `SearchField` commits on Enter or clear and pushes `q`.
+- `q` is the committed search text. The section `QueryInput` (a search box whose `key:value` filters are chips) commits on Enter, on Clear and on a chip's x, and pushes `q`.
 - Picking a row pushes `ecosystem` + `name` and drops `version` and `path` (keeps `q`), so Back returns to the same
   results.
 - `onVersionChange(version, path)` navigates with `replace: true`: switching versions is not a Back step.

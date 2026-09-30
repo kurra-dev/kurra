@@ -138,14 +138,14 @@ test.describe("results", () => {
   }) => {
     const rec = await mockApi(page);
     await page.goto(BASE);
-    const box = page.getByRole("searchbox", { name: "Search packages" });
-    await page.getByRole("button", { name: "PyPI" }).click();
+    // The visible input holds one run; the hidden `q` input mirrors the whole query text.
+    const box = page.locator('input[name="q"]');
+    await page.getByRole("button", { name: "PyPI", exact: true }).click();
     await expect(box).toHaveValue("ecosystem:pypi");
     await expect(page).toHaveURL(/q=ecosystem%3Apypi/);
-    await expect(page.getByRole("button", { name: "PyPI" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(
+      page.getByRole("button", { name: "PyPI", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(option(page, /requests/)).toBeVisible();
     await expect(option(page, /lodash/)).toHaveCount(0);
     expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("pypi");
@@ -155,12 +155,11 @@ test.describe("results", () => {
     await expect(option(page, /lodash/)).toBeVisible();
     expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("pypi,npm");
     // Clicking an active pill removes just that qualifier.
-    await page.getByRole("button", { name: "PyPI" }).click();
+    await page.getByRole("button", { name: "PyPI", exact: true }).click();
     await expect(box).toHaveValue("ecosystem:npm");
-    await expect(page.getByRole("button", { name: "PyPI" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    await expect(
+      page.getByRole("button", { name: "PyPI", exact: true }),
+    ).toHaveAttribute("aria-pressed", "false");
     expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("npm");
     // Back restores the previous text and pills.
     await page.goBack();
@@ -181,9 +180,7 @@ test.describe("results", () => {
       page.getByRole("button", { name: "npm", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "npm", exact: true }).click();
-    await expect(
-      page.getByRole("searchbox", { name: "Search packages" }),
-    ).toHaveValue("lo size:<6mb");
+    await expect(page.locator('input[name="q"]')).toHaveValue("lo size:<6mb");
   });
 
   test("landing: search sits directly above the centered pills, the group vertically centered", async ({
@@ -299,9 +296,9 @@ test.describe("selection", () => {
     // The pane keeps the URL's coordinates as the selection (the real pane's own spec covers its content).
     await expect(page).toHaveURL(/version=3\.14\.0/);
     await expect(page).toHaveURL(/path=a\.jar/);
-    await expect(page.getByRole("button", { name: "Maven" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
+    // The pills are hidden in the split view; the seeded ecosystem shows as a chip in the field.
+    await expect(page.getByRole("search").getByRole("listitem")).toHaveText(
+      "ecosystem:maven",
     );
   });
 
@@ -480,4 +477,134 @@ test.describe("shots", () => {
       });
     }
   }
+});
+
+test.describe("query chips in the search field", () => {
+  const field = (page: Page) => page.getByRole("search");
+  const chips = (page: Page) => field(page).getByRole("listitem");
+
+  test("a deep link's qualifiers are chips, free words stay text, and repeated keys keep one chip each", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(
+      `${BASE}?q=${encodeURIComponent("react ecosystem:npm ecosystem:pypi -ecosystem:docker size:>10mb")}`,
+    );
+    await expect(chips(page)).toHaveText([
+      "ecosystem:npm",
+      "ecosystem:pypi",
+      "-ecosystem:docker",
+      "size:>10mb",
+    ]);
+    await expect(field(page).getByText("react", { exact: true })).toBeVisible();
+    await expect(page.locator('input[name="q"]')).toHaveValue(
+      "react ecosystem:npm ecosystem:pypi -ecosystem:docker size:>10mb",
+    );
+  });
+
+  test("typing a qualifier and a space makes a chip, Enter commits it, and focus stays in the field", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(BASE);
+    const box = page.getByRole("searchbox", { name: "Search packages" });
+    await box.click();
+    await page.keyboard.type("ecosystem:npm");
+    await expect(chips(page)).toHaveCount(0);
+    await page.keyboard.type(" react");
+    await expect(chips(page)).toHaveText(["ecosystem:npm"]);
+    await expect(box).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(
+      /q=ecosystem%3Anpm\+react|q=ecosystem%3Anpm%20react/,
+    );
+    await expect(box).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: "npm", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("Backspace after a chip removes it, the x commits a removal, and the pills follow", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(
+      `${BASE}?q=${encodeURIComponent("react ecosystem:npm ecosystem:pypi")}`,
+    );
+    const box = page.getByRole("searchbox", { name: "Search packages" });
+    await box.click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Backspace");
+    await expect(chips(page)).toHaveText(["ecosystem:npm"]);
+    await field(page)
+      .getByRole("button", { name: "Remove ecosystem:npm" })
+      .click();
+    await expect(page).toHaveURL(/q=react$/);
+    await expect(chips(page)).toHaveCount(0);
+    await expect(box).toBeFocused();
+  });
+
+  test("arrow keys walk between the field and the chips", async ({ page }) => {
+    await mockApi(page);
+    await page.goto(
+      `${BASE}?q=${encodeURIComponent("ecosystem:npm size:>1mb")}`,
+    );
+    await page.getByRole("searchbox", { name: "Search packages" }).click();
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      field(page).getByRole("button", { name: "Remove size:>1mb" }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      field(page).getByRole("button", { name: "Remove ecosystem:npm" }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      page.getByRole("searchbox", { name: "Search packages" }),
+    ).toBeFocused();
+  });
+
+  for (const mode of ["light", "dark"] as const) {
+    test(`chips, an unknown filter and the focus ring have no axe violations, ${mode}`, async ({
+      page,
+    }) => {
+      await theme(page, mode);
+      await mockApi(page);
+      await page.goto(BASE);
+      await page.getByRole("searchbox", { name: "Search packages" }).click();
+      await page.keyboard.type(
+        "react ecosystem:npm -ecosystem:docker size:>10mb foo:bar ",
+      );
+      await expect(chips(page)).toHaveCount(4);
+      await expectNoAxeViolations(page);
+    });
+  }
+});
+
+test.describe("query chips, coarse pointer", () => {
+  test.use({ hasTouch: true });
+
+  test("chip remove targets and the field are at least 44px", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(`${BASE}?q=${encodeURIComponent("react ecosystem:npm")}`);
+    const remove = page.getByRole("button", { name: "Remove ecosystem:npm" });
+    await expect(remove).toBeVisible();
+    expect(
+      await page.evaluate(() => matchMedia("(pointer: coarse)").matches),
+    ).toBe(true);
+    const r = (await remove.boundingBox())!;
+    expect(r.width).toBeGreaterThanOrEqual(44);
+    expect(r.height).toBeGreaterThanOrEqual(44);
+    const b = (await page
+      .locator('[data-slot="query-input-box"]')
+      .boundingBox())!;
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    const clear = (await page
+      .getByRole("button", { name: "Clear search", exact: true })
+      .boundingBox())!;
+    expect(clear.height).toBeGreaterThanOrEqual(24);
+  });
 });

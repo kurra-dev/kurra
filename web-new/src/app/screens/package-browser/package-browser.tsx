@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/button";
-import { SearchField } from "@/components/search-field";
+import { QueryInput } from "@/components/query-input";
 import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useHasCachedArtifacts, usePackages } from "../../lib/queries/packages";
 import {
+  PACKAGE_QUALIFIERS,
   parsePackageQuery,
   selectedEcosystems,
   toggleEcosystemQualifier,
@@ -99,14 +100,21 @@ export function PackageBrowser({
   });
 
   // The field owns what is being typed. It is remounted only when the URL's query changes from outside
-  // (Back, a link), so a commit made here never resets it.
-  const committed = useRef(text);
+  // (Back, a link, a pill), so a commit made here never resets it. Commits can outrun the URL (a chip removed
+  // twice quickly), so each one is remembered until the URL shows it.
+  const shown = useRef(text);
+  const echoes = useRef<string[]>([]);
   const live = useRef(text); // what is in the field right now, committed or not
   const [fieldKey, setFieldKey] = useState(0);
-  if (committed.current !== text) {
-    committed.current = text;
-    live.current = text;
-    setFieldKey((k) => k + 1);
+  if (shown.current !== text) {
+    shown.current = text;
+    const at = echoes.current.indexOf(text);
+    if (at >= 0) echoes.current.splice(0, at + 1);
+    else {
+      echoes.current = [];
+      live.current = text;
+      setFieldKey((k) => k + 1);
+    }
   }
   const writeQuery = (q: string) => {
     setSeeded(false);
@@ -120,17 +128,19 @@ export function PackageBrowser({
     t.searchPlaceholderShort,
   ]);
   const searchField = (
-    <SearchField
+    <QueryInput
       key={fieldKey}
       variant="section"
       aria-label={t.searchLabel}
+      name="q"
+      qualifiers={PACKAGE_QUALIFIERS}
       placeholder={placeholder}
-      defaultQuery={text}
-      onQueryChange={(q) => {
+      defaultValue={text}
+      onValueChange={(q) => {
         live.current = q;
       }}
       onCommit={(q) => {
-        committed.current = q;
+        if (q.trim() !== shown.current) echoes.current.push(q.trim());
         live.current = q;
         writeQuery(q);
       }}
