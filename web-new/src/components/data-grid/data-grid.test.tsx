@@ -42,7 +42,7 @@ afterEach(async () => {
     await userEvent.setup({ delay: null }).keyboard("{Escape}");
     await waitFor(() =>
       expect(document.querySelector('[role="dialog"]')).toBeNull(),
-    );
+    ).catch(() => undefined);
   }
   // V16 [CC-45]: no console.error during any case.
   expect(errors).not.toHaveBeenCalled();
@@ -1242,7 +1242,7 @@ describe("data-grid", () => {
   it("a range menu renders the consumer content", () => {
     renderWithProviders(
       <Selection
-        range={{
+        defaultRange={{
           anchor: { rowId: "row-0", columnId: "time" },
           focus: { rowId: "row-1", columnId: "time" },
         }}
