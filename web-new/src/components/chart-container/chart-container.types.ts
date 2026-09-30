@@ -66,7 +66,7 @@ export type ChartContainerProps = ChartBase &
 
 export type SparklineProps = Omit<
   ComponentProps<"svg">,
-  "children" | "role"
+  "children" | "role" | "values"
 > & {
   values: readonly number[];
   formatValue?: (n: number) => string;

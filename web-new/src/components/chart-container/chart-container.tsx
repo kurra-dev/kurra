@@ -133,6 +133,8 @@ export function ChartContainer(props: ChartContainerProps) {
 
   const horizontal = !isLine && orientation === "horizontal";
   const cartesian = !(stacked && horizontal);
+  // The verdict rows are already a visible table with the exact counts: no second table to toggle.
+  const altTable = cartesian;
   const frame = frameFor(
     plotWidth,
     density,
@@ -182,11 +184,11 @@ export function ChartContainer(props: ChartContainerProps) {
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const a = model.anchor(active);
-    let left = a.x + 12;
-    const over = left + w - plotWidth;
-    if (over > 4) left = Math.max(0, a.x - 12 - w);
+    let left = Math.round(a.x + 12);
+    const over = left + w - box;
+    if (over > 4) left = Math.max(0, Math.round(a.x - 12 - w));
     else if (over > 0) left -= over;
-    el.style.left = `${Math.round(left * 10) / 10}px`;
+    el.style.left = `${left}px`;
     el.style.top = `${model.axis === "y" ? Math.max(0, Math.min(a.y - h / 2, height - h)) : 20}px`;
   });
 
@@ -201,15 +203,19 @@ export function ChartContainer(props: ChartContainerProps) {
   const fromPointer = (e: PointerEvent<HTMLDivElement>) => {
     const rect = plotRef.current?.getBoundingClientRect();
     if (!rect || categories.length === 0) return;
-    const px = model.axis === "x" ? e.clientX - rect.left : e.clientY - rect.top;
+    const px =
+      model.axis === "x" ? e.clientX - rect.left : e.clientY - rect.top;
     setCursor(model.indexAt(px));
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const last = categories.length - 1;
-    const at = active ?? (e.key === "ArrowLeft" || e.key === "End" ? last + 1 : -1);
+    const at =
+      active ?? (e.key === "ArrowLeft" || e.key === "End" ? last + 1 : -1);
     let next: number | null = null;
-    if (e.key === "ArrowRight" || e.key === "ArrowDown") next = Math.min(last, at + 1);
-    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = Math.max(0, at - 1);
+    if (e.key === "ArrowRight" || e.key === "ArrowDown")
+      next = Math.min(last, at + 1);
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp")
+      next = Math.max(0, at - 1);
     else if (e.key === "Home") next = 0;
     else if (e.key === "End") next = last;
     else if (e.key === "Escape") {
@@ -227,7 +233,8 @@ export function ChartContainer(props: ChartContainerProps) {
     if (cursor !== null && cursor >= categories.length) setCursor(null);
   }, [cursor, categories.length]);
 
-  const summary = ariaLabel ??
+  const summary =
+    ariaLabel ??
     messages.plotSummary({
       title,
       caption,
@@ -236,7 +243,9 @@ export function ChartContainer(props: ChartContainerProps) {
 
   const partial = categories.some((c) => c.partial);
   const toggleHidden = (id: string) =>
-    setHidden(hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id]);
+    setHidden(
+      hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id],
+    );
   const Heading = `h${level}` as "h3";
 
   return (
@@ -387,7 +396,10 @@ export function ChartContainer(props: ChartContainerProps) {
                   {categories[active]?.detail ?? categories[active]?.label}
                 </b>
                 {visibleSeries.map((s) => {
-                  const look = SERIES_LOOKS[(series as readonly ChartSeries[]).indexOf(s)]!;
+                  const look =
+                    SERIES_LOOKS[
+                      (series as readonly ChartSeries[]).indexOf(s)
+                    ]!;
                   const v = s.values[active];
                   return (
                     <span
@@ -428,54 +440,58 @@ export function ChartContainer(props: ChartContainerProps) {
         {partial && ready ? ` ${messages.partialNote}.` : null}
       </p>
 
-      <div className="mt-3">
-        <ToggleButton
-          pressed={tableOpen}
-          onPressedChange={setTableOpen}
-          aria-controls={tableId}
-          data-slot="chart-table-toggle"
+      {altTable && (
+        <div className="mt-3">
+          <ToggleButton
+            pressed={tableOpen}
+            onPressedChange={setTableOpen}
+            aria-controls={tableId}
+            data-slot="chart-table-toggle"
+          >
+            {messages.viewAsTable}
+          </ToggleButton>
+        </div>
+      )}
+      {altTable && (
+        <details
+          id={tableId}
+          data-slot="chart-table"
+          open={tableOpen}
+          onToggle={(e) => setTableOpen(e.currentTarget.open)}
         >
-          {messages.viewAsTable}
-        </ToggleButton>
-      </div>
-      <details
-        id={tableId}
-        data-slot="chart-table"
-        open={tableOpen}
-        onToggle={(e) => setTableOpen(e.currentTarget.open)}
-      >
-        <summary className="sr-only" tabIndex={-1}>
-          {messages.tableSummary}
-        </summary>
-        <table data-slot="chart-table-grid">
-          <caption className="sr-only">{`${title}, ${unit}`}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{messages.categoryHeader}</th>
-              {series.map((s) => (
-                <th key={s.id} scope="col">
-                  {s.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {categories.map((c, ci) => (
-              <tr key={c.id}>
-                <th scope="row">{c.detail ?? c.label}</th>
-                {series.map((s) => {
-                  const v = s.values[ci];
-                  return (
-                    <td key={s.id}>
-                      {finite(v) ? formatValue(v) : messages.noValue}
-                    </td>
-                  );
-                })}
+          <summary className="sr-only" tabIndex={-1}>
+            {messages.tableSummary}
+          </summary>
+          <table data-slot="chart-table-grid">
+            <caption className="sr-only">{`${title}, ${unit}`}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{messages.categoryHeader}</th>
+                {series.map((s) => (
+                  <th key={s.id} scope="col">
+                    {s.label}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+            </thead>
+            <tbody>
+              {categories.map((c, ci) => (
+                <tr key={c.id}>
+                  <th scope="row">{c.detail ?? c.label}</th>
+                  {series.map((s) => {
+                    const v = s.values[ci];
+                    return (
+                      <td key={s.id}>
+                        {finite(v) ? formatValue(v) : messages.noValue}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
     </div>
   );
 }
