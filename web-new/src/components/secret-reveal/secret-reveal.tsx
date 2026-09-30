@@ -9,6 +9,10 @@ import {
 
 import { Button } from "@/components/button";
 import { Checkbox } from "@/components/checkbox";
+import {
+  DescriptionList,
+  DescriptionListItem,
+} from "@/components/description-list";
 import { Chip } from "@/components/chip-scoped-label";
 import { CodeBlock, type CodeLanguage } from "@/components/code-block";
 import { CopyControl, SecretCopyScope } from "@/components/copy-control";
@@ -174,6 +178,8 @@ export function SecretRevealStep(props: SecretRevealStepProps) {
     title,
     prefix,
     meta,
+    metaLabels,
+    hideClipboardReminder,
     tenant,
     secret: secretProp,
     snippets: snippetsProp,
@@ -405,16 +411,30 @@ export function SecretRevealStep(props: SecretRevealStepProps) {
                 ) : null}
               </div>
             </div>
-            {secret ? (
+            {secret && !hideClipboardReminder ? (
               <p className={helpClass}>{msg.clipboardReminder}</p>
             ) : null}
           </div>
         ) : null}
-        <div className={metaClass}>
-          <Chip mono>{meta.name}</Chip>
-          <Chip mono>{meta.scope}</Chip>
-          <Chip>{meta.expiry}</Chip>
-        </div>
+        {metaLabels ? (
+          <DescriptionList variant="inline" density="compact">
+            <DescriptionListItem term={metaLabels.name} mono>
+              {meta.name}
+            </DescriptionListItem>
+            <DescriptionListItem term={metaLabels.scope}>
+              {meta.scope}
+            </DescriptionListItem>
+            <DescriptionListItem term={metaLabels.expiry}>
+              {meta.expiry}
+            </DescriptionListItem>
+          </DescriptionList>
+        ) : (
+          <div className={metaClass}>
+            <Chip mono>{meta.name}</Chip>
+            <Chip mono>{meta.scope}</Chip>
+            <Chip>{meta.expiry}</Chip>
+          </div>
+        )}
         {kind === "token" && visibleSnippets.length > 0 ? (
           <Snippets snippets={visibleSnippets} msg={msg} />
         ) : null}

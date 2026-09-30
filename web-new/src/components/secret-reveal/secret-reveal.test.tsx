@@ -760,4 +760,24 @@ describe("secret-reveal", () => {
     }
     expect(errors).not.toHaveBeenCalled();
   });
+
+  it("additive: metaLabels draws a labelled summary, hideClipboardReminder drops the reminder line", () => {
+    renderWithProviders(
+      step({
+        metaLabels: { name: "Name", scope: "Permissions", expiry: "Expires" },
+        hideClipboardReminder: true,
+      }),
+    );
+    const terms = Array.from(document.querySelectorAll("dt")).map(
+      (d) => d.textContent,
+    );
+    expect(terms).toEqual(["Name", "Permissions", "Expires"]);
+    expect(screen.queryByText(/stays on your clipboard/)).toBeNull();
+  });
+
+  it("additive: without them the chips and the reminder stay as the contract draws them", () => {
+    renderWithProviders(step());
+    expect(document.querySelectorAll("dt")).toHaveLength(0);
+    expect(screen.getByText(/stays on your clipboard/)).toBeInTheDocument();
+  });
 });

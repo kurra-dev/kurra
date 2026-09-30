@@ -715,3 +715,99 @@ describe("Account: section headers and dialogs", () => {
     expect(name.getAttribute("data-slot")).toBe("confirm-dialog-name");
   });
 });
+
+describe("Account: create token is one dialog with one message", () => {
+  async function createToken() {
+    const fetchMock = stubApi();
+    const { user } = renderAccount();
+    await screen.findByText(t.tokensEmptyTitle);
+    await user.click(
+      screen.getAllByRole("button", { name: t.createToken })[0]!,
+    );
+    const dialog = await screen.findByRole("dialog", { name: t.createTitle });
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /name/i }),
+      "tata",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: t.createSubmit }),
+    );
+    await screen.findByRole("group", { name: t.revealTitle });
+    return { user, fetchMock };
+  }
+
+  it("shows the name form, then swaps the same dialog to the reveal: one dialog, one heading, one close", async () => {
+    stubApi();
+    const { user } = renderAccount();
+    await screen.findByText(t.tokensEmptyTitle);
+    await user.click(
+      screen.getAllByRole("button", { name: t.createToken })[0]!,
+    );
+    const step1 = await screen.findByRole("dialog", { name: t.createTitle });
+    expect(within(step1).getAllByRole("heading")).toHaveLength(1);
+    expect(
+      within(step1).getAllByRole("button", { name: "Close" }),
+    ).toHaveLength(1);
+    await user.type(
+      within(step1).getByRole("textbox", { name: /name/i }),
+      "tata",
+    );
+    await user.click(
+      within(step1).getByRole("button", { name: t.createSubmit }),
+    );
+    await screen.findByRole("group", { name: t.revealTitle });
+    // Same count after the swap; the title changed with the step.
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getAllByRole("heading")).toHaveLength(1);
+    expect(within(dialog).getByRole("heading")).toHaveTextContent(
+      t.revealTitle,
+    );
+    expect(
+      within(dialog).getAllByRole("button", { name: "Close" }),
+    ).toHaveLength(1);
+    expect(dialog.textContent).not.toContain(t.createTitle);
+    expect(
+      within(dialog).getAllByText(t.createScope("platform-team")),
+    ).toHaveLength(1);
+  });
+
+  it("emits exactly one toast for the creation", async () => {
+    await createToken();
+    await waitFor(() =>
+      expect(
+        document.querySelectorAll("[data-slot=toast-message]"),
+      ).toHaveLength(1),
+    );
+    expect(
+      document.querySelector("[data-slot=toast-message]")?.textContent,
+    ).toBe(t.tokenCreated("tata"));
+  });
+
+  it("warns once, labels the summary, gates Done on the checkbox and blocks Escape until then", async () => {
+    const { user } = await createToken();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getAllByText(/shown only once/i)).toHaveLength(1);
+    expect(dialog.textContent).not.toContain("stays on your clipboard");
+    const terms = Array.from(dialog.querySelectorAll("dt")).map(
+      (d) => d.textContent,
+    );
+    expect(terms).toEqual([
+      t.summaryName,
+      t.summaryPermissions,
+      t.summaryExpires,
+    ]);
+    const done = within(dialog).getByRole("button", { name: "Done" });
+    expect(done).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("checkbox"));
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "Done" }),
+      ).not.toHaveAttribute("aria-disabled", "true"),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});

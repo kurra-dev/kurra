@@ -801,6 +801,30 @@ describe("scope, primary and success", () => {
     void closeStep;
   });
 
+  it("ownHeader [unit]: a step that brings its own header replaces the dialog's, so there is one heading", async () => {
+    const { user } = renderDialog({
+      validate: undefined,
+      onSubmit: () => ({
+        ok: true,
+        message: "Created token ci-platform",
+        ownHeader: true,
+        next: () => (
+          <div role="group" aria-label="Step">
+            <h2>Token created</h2>
+          </div>
+        ),
+      }),
+    });
+    await screen.findByRole("dialog");
+    await user.click(primary());
+    await screen.findByRole("group", { name: "Step" });
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getAllByRole("heading")).toHaveLength(1);
+    expect(within(dialog).getByRole("heading")).toHaveTextContent(
+      "Token created",
+    );
+  });
+
   it("V12 [unit]: the step's close() closes the dialog even while a guard blocks dismissal", async () => {
     let closeStep: () => void = () => undefined;
     const { user } = renderDialog({

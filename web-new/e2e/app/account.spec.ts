@@ -142,7 +142,7 @@ test.describe("personal tokens", () => {
     const rec = await mockAccount(page);
     await page.goto(BASE);
     await page.getByRole("button", { name: "Create token" }).first().click();
-    const dialog = page.getByRole("dialog", { name: "Create personal token" });
+    const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Create token" }).click();
     await expect(dialog).toContainText("Enter a name");
     expect(rec.created).toHaveLength(0);
@@ -152,6 +152,24 @@ test.describe("personal tokens", () => {
       dialog.getByRole("group", { name: "Token created" }),
     ).toBeVisible();
     expect(rec.created).toEqual([{ name: "release bot" }]);
+    // One dialog whose content swapped: one heading (now "Token created"), one close, one toast.
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await expect(dialog.getByRole("heading")).toHaveCount(1);
+    await expect(dialog.getByRole("heading")).toHaveText("Token created");
+    await expect(dialog.getByRole("button", { name: "Close" })).toHaveCount(1);
+    await expect(
+      page.locator("[data-slot=toast-message]", {
+        hasText: "Created token release bot",
+      }),
+    ).toHaveCount(1);
+    const terms = await dialog.locator("dt").allTextContents();
+    expect(terms).toEqual(["Name", "Permissions", "Expires"]);
+    await expect(dialog.getByRole("button", { name: "Done" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
     // Masked until asked for, and Done stays unavailable until the person says they stored it.
     await expect(dialog).not.toContainText("0123456789abcdef");
     await dialog.getByRole("button", { name: /Copy/ }).first().focus();

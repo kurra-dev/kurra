@@ -48,6 +48,13 @@ type SecretRevealCommon = Omit<
   title: ReactNode;
   prefix: string;
   meta: { name: string; scope: ReactNode; expiry: ReactNode };
+  /**
+   * Additive: term labels for `meta`. Given, the summary is a labelled description list (Name, Permissions,
+   * Expires) instead of three unlabelled chips.
+   */
+  metaLabels?: { name: string; scope: string; expiry: string };
+  /** Additive: omit the clipboard reminder line under the field (default shown). */
+  hideClipboardReminder?: boolean;
   tenant: ReactNode;
   onDone: () => void;
   onCleared: () => void;
