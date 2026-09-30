@@ -239,11 +239,22 @@ export function AppLayout({ children }: { children: ReactNode }) {
       name: me.name || me.login || me.tenant.name,
       imageSrc: me.avatar_url,
       items: [
-        { id: "profile", label: "Profile settings", href: PROFILE_HREF },
-        { id: "billing", label: "Billing", href: BILLING_HREF },
+        {
+          id: "profile",
+          label: "Profile settings",
+          icon: "settings",
+          href: PROFILE_HREF,
+        },
+        {
+          id: "billing",
+          label: "Billing",
+          icon: "billing",
+          href: BILLING_HREF,
+        },
         {
           id: "create-organization",
           label: "Create organization",
+          icon: "plus",
           onSelect: () => {
             // As web/'s switcher: mint an onboarding token, then the old app's onboarding page.
             shellApi.createOrganizationToken().then(
@@ -264,11 +275,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
           id: "theme",
           label:
             theme === "dark" ? "Switch to light mode" : "Switch to dark mode",
+          icon: theme === "dark" ? "sun" : "moon",
           onSelect: toggleTheme,
         },
         {
           id: "sign-out",
           label: "Sign out",
+          icon: "sign-out",
+          separatorBefore: true,
           onSelect: () => void signOut(queryClient),
         },
       ],

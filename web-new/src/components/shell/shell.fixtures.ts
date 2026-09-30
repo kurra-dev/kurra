@@ -128,8 +128,13 @@ export const fixtureScope: ShellScopeData = {
 export const fixtureAccount: ShellAccountData = {
   name: "Ada Voss",
   items: [
-    { id: "account", label: "Account", href: "#account" },
-    { id: "billing", label: "Billing", href: "#billing" },
-    { id: "sign-out", label: "Sign out" },
+    { id: "account", label: "Account", icon: "settings", href: "#account" },
+    { id: "billing", label: "Billing", icon: "billing", href: "#billing" },
+    {
+      id: "sign-out",
+      label: "Sign out",
+      icon: "sign-out",
+      separatorBefore: true,
+    },
   ],
 };

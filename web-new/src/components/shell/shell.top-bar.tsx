@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 
 import {
   AnchoredOverlay,
@@ -11,7 +18,10 @@ import { DrawerTrigger } from "@/components/drawer";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuGroupLabel,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/dropdown-menu";
 import { Icon } from "@/components/icon";
@@ -295,22 +305,40 @@ function AccountMenu({ account }: { account: ShellAccountData }) {
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {account.items.map((item) =>
-          item.href ? (
-            <DropdownMenuItem
-              key={item.id}
-              asChild
-              textValue={item.label}
-              onSelect={() => item.onSelect?.()}
-            >
-              {renderLink({ href: item.href, children: item.label })}
-            </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem key={item.id} onSelect={() => item.onSelect?.()}>
-              {item.label}
-            </DropdownMenuItem>
-          ),
-        )}
+        <DropdownMenuGroup>
+          <DropdownMenuGroupLabel className="normal-case">
+            {account.name}
+          </DropdownMenuGroupLabel>
+          {account.items.map((item) => {
+            const icon = item.icon ? (
+              <Icon name={item.icon} size={16} />
+            ) : undefined;
+            return (
+              <Fragment key={item.id}>
+                {item.separatorBefore ? <DropdownMenuSeparator /> : null}
+                {item.href ? (
+                  <DropdownMenuItem
+                    asChild
+                    highlight="subtle"
+                    icon={icon}
+                    textValue={item.label}
+                    onSelect={() => item.onSelect?.()}
+                  >
+                    {renderLink({ href: item.href, children: item.label })}
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem
+                    highlight="subtle"
+                    icon={icon}
+                    onSelect={() => item.onSelect?.()}
+                  >
+                    {item.label}
+                  </DropdownMenuItem>
+                )}
+              </Fragment>
+            );
+          })}
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
