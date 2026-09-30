@@ -164,6 +164,7 @@ export function FilterBulk(props: FilterBulkProps) {
   );
   const busy = useRef(false);
   const focusPending = useRef(false);
+  const viaDialog = useRef(false);
 
   const clear = useCallback(() => {
     setFailed(null);
@@ -179,12 +180,22 @@ export function FilterBulk(props: FilterBulkProps) {
     if (latest.current.count > 0) setSelection(NONE);
   }, [resetKey, setSelection]);
 
-  // FBA-10: after applying, focus the table's first row checkbox (the bar is gone).
-  useEffect(() => {
-    if (!focusPending.current || count > 0 || applying) return;
+  // FBA-10: after applying, focus the table's first row checkbox (the bar is gone); a dialog gives focus back first.
+  const focusFirstRow = useCallback(() => {
+    if (!focusPending.current) return;
     focusPending.current = false;
     rootEl?.querySelector<HTMLElement>(FIRST_ROW_CHECKBOX)?.focus();
-  }, [count, applying, rootEl]);
+  }, [rootEl]);
+  useEffect(() => {
+    if (
+      focusPending.current &&
+      count === 0 &&
+      !applying &&
+      !confirming &&
+      !viaDialog.current
+    )
+      focusFirstRow();
+  }, [count, applying, confirming, focusFirstRow]);
 
   const execute = useCallback(
     async (action: FilterBulkAction, sel: BulkSelection) => {
@@ -256,6 +267,7 @@ export function FilterBulk(props: FilterBulkProps) {
       const l = latest.current;
       if (l.unavailable || busy.current) return;
       if (l.selection.mode === "all-matching" && l.total > l.threshold) {
+        viaDialog.current = true;
         setConfirming(action);
         return;
       }
@@ -383,7 +395,10 @@ export function FilterBulk(props: FilterBulkProps) {
           impact={ONE_CLICK_IMPACT}
           messages={{ cancelLabel: messages.cancelLabel }}
           onCloseAutoFocus={(event) => {
-            if (focusPending.current) event.preventDefault();
+            viaDialog.current = false;
+            if (!focusPending.current) return;
+            event.preventDefault();
+            focusFirstRow();
           }}
           onConfirm={() => execute(conf, latest.current.selection)}
         />
