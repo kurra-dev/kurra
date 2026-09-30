@@ -14,6 +14,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/popover";
+import { suppressTooltipFocus } from "@/components/tooltip";
 
 import { useDataGridInternal } from "./data-grid-context";
 import {
@@ -140,7 +141,14 @@ export function ChooserPopover({ messages, ...props }: ChooserProps) {
             {m.chooserLabel}
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end">
+        <PopoverContent
+          align="end"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            suppressTooltipFocus();
+            g.focusActiveCell();
+          }}
+        >
           <PopoverTitle>{m.chooserLabel}</PopoverTitle>
           <DataGridColumnList messages={messages} />
         </PopoverContent>

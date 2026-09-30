@@ -1,7 +1,13 @@
 import { createRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockMatchMedia } from "@/test/match-media";
@@ -402,6 +408,9 @@ describe("data-grid", () => {
     const b = renderWithProviders(
       <Selection selectionMode="multiple" defaultSelected={["row-1"]} />,
     );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 100));
+    });
     expect(await axe(b.container)).toHaveNoViolations();
     b.unmount();
     const c = renderWithProviders(
@@ -1268,6 +1277,116 @@ describe("data-grid", () => {
     expect(
       container.querySelector('[data-slot="data-grid-status"]'),
     ).toHaveTextContent("1 row selected");
+  });
+
+  it("V7 GRD-04: dragging a header onto another reorders the columns", () => {
+    const onOrder = vi.fn();
+    renderWithProviders(<Selection onColumnOrderChange={onOrder} />);
+    const from = screen.getByRole("columnheader", { name: "Result" });
+    const to = screen.getByRole("columnheader", { name: "Timestamp (UTC)" });
+    fireEvent.dragStart(from, { dataTransfer: { effectAllowed: "" } });
+    fireEvent.dragOver(to);
+    fireEvent.drop(to);
+    expect(onOrder).toHaveBeenLastCalledWith([
+      "result",
+      "time",
+      "action",
+      "ip",
+    ]);
+    expect(screen.getAllByRole("columnheader")[0]).toHaveTextContent("Result");
+  });
+
+  it("V7: headers are not draggable on a coarse pointer", () => {
+    const mm = mockMatchMedia({ "(pointer: coarse)": true });
+    renderWithProviders(<Selection />);
+    expect(
+      screen.getByRole("columnheader", { name: "Result" }),
+    ).not.toHaveAttribute("draggable");
+    mm.restore();
+  });
+
+  it("V4 GRD-02: axe with the chooser open, a range menu and the narrow form", async () => {
+    const wide = Array.from({ length: 10 }, (_, i) => ({
+      id: `c${i}`,
+      header: `Column ${i}`,
+      priority: (i === 0 ? 1 : 2) as 1 | 2,
+      getValue: (r: ActivityRow) => r.id,
+    }));
+    const a = renderWithProviders(<Selection columns={wide} />);
+    await a.user.click(screen.getByRole("button", { name: "Columns" }));
+    await screen.findByRole("group", { name: "Columns" });
+    // Let the popper finish positioning (its state updates arrive after the open).
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    expect(await axe(document.body)).toHaveNoViolations();
+    a.unmount();
+    const b = renderWithProviders(
+      <Selection
+        defaultRange={{
+          anchor: { rowId: "row-0", columnId: "time" },
+          focus: { rowId: "row-1", columnId: "action" },
+        }}
+        rangeMenu={() => <button type="button">Copy</button>}
+      />,
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    expect(await axe(b.container)).toHaveNoViolations();
+    b.unmount();
+    const ro = mockResizeObserver();
+    const c = renderWithProviders(<Selection selectionMode="multiple" />);
+    ro.fire(
+      c.container.querySelector<HTMLElement>('[data-slot="data-grid"]')!,
+      { width: 500 },
+    );
+    expect(await axe(c.container)).toHaveNoViolations();
+    ro.restore();
+  });
+
+  it("the Enter key moves from a range to its menu in a non-editable grid", async () => {
+    const { container, user } = renderWithProviders(
+      <Selection
+        defaultRange={{
+          anchor: { rowId: "row-0", columnId: "time" },
+          focus: { rowId: "row-1", columnId: "action" },
+        }}
+        rangeMenu={() => <button type="button">Copy</button>}
+      />,
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    focus(container.querySelector<HTMLElement>('[data-r="2"][data-c="1"]'));
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("Copy")).toHaveFocus();
+  });
+
+  it("focus returns to the active cell after the chooser closes and after the rows change", async () => {
+    const wide = Array.from({ length: 10 }, (_, i) => ({
+      id: `c${i}`,
+      header: `Column ${i}`,
+      priority: (i === 0 ? 1 : 2) as 1 | 2,
+      getValue: (r: ActivityRow) => r.id,
+    }));
+    const { container, user, rerender } = renderWithProviders(
+      <Selection columns={wide} />,
+    );
+    const cell = () =>
+      container.querySelector<HTMLElement>('[data-r="2"][data-c="1"]');
+    focus(cell());
+    await user.click(screen.getByRole("button", { name: "Columns" }));
+    await screen.findByRole("group", { name: "Columns" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(cell()).toHaveFocus());
+    rerender(
+      <Selection
+        columns={wide}
+        rows={manyActivity(8).map((r) => ({ ...r, id: `next-${r.id}` }))}
+      />,
+    );
+    await waitFor(() => expect(cell()).toHaveFocus());
   });
 
   it("V16 CC-36: messages override the copy", async () => {
