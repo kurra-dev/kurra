@@ -50,3 +50,7 @@
     display: none;
   }
 }
+
+[data-slot="chart-readout"] {
+  row-gap: 2px;
+}

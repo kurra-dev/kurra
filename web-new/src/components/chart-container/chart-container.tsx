@@ -390,7 +390,7 @@ export function ChartContainer(props: ChartContainerProps) {
                 ref={readoutRef}
                 data-slot="chart-readout"
                 aria-hidden="true"
-                className="pointer-events-none absolute z-menu grid w-max max-w-[220px] gap-0.5 rounded-control border border-solid border-border-default bg-bg-raised px-3 py-2 text-small text-fg-default shadow-menu"
+                className="pointer-events-none absolute z-menu grid w-max max-w-[220px] rounded-control border border-solid border-border-default bg-bg-raised px-3 py-2 text-small text-fg-default shadow-menu"
               >
                 <b className="text-body-strong">
                   {categories[active]?.detail ?? categories[active]?.label}
