@@ -180,7 +180,8 @@ describe("governance-review", () => {
     await user.click(approve());
     expect(onDecide).not.toHaveBeenCalled();
     await user.click(reason());
-    await user.type(reason(), "short");
+    await user.click(reason());
+    await user.paste("short");
     await user.tab();
     expect(
       screen.getByText("Reason needs at least 10 characters"),
@@ -190,7 +191,8 @@ describe("governance-review", () => {
     expect(onDecide).not.toHaveBeenCalled();
     expect(reason()).toHaveFocus();
     await user.clear(reason());
-    await user.type(reason(), `   ${REASON}   `);
+    await user.click(reason());
+    await user.paste(`   ${REASON}   `);
     await user.click(block());
     expect(onDecide).toHaveBeenCalledTimes(1);
     expect(onDecide.mock.calls[0]).toMatchObject([
@@ -205,7 +207,8 @@ describe("governance-review", () => {
     const user = userEvent.setup();
     scene({ onDecide });
     await user.keyboard("a");
-    await user.type(reason(), "tiny");
+    await user.click(reason());
+    await user.paste("tiny");
     await user.keyboard("{Control>}{Enter}{/Control}");
     expect(onDecide).not.toHaveBeenCalled();
     expect(
@@ -220,7 +223,8 @@ describe("governance-review", () => {
       onDecide,
       unavailable: { reason: "Requires governance:write" },
     });
-    await user.type(reason(), REASON);
+    await user.click(reason());
+    await user.paste(REASON);
     await focusIn(approve());
     expect(approve()).toHaveFocus();
     expect(approve()).toHaveAttribute("aria-disabled", "true");
@@ -298,7 +302,8 @@ describe("governance-review", () => {
     expect(reason()).toHaveValue("b");
     expect(block()).toHaveAttribute("aria-pressed", "false");
     await user.clear(reason());
-    await user.type(reason(), REASON);
+    await user.click(reason());
+    await user.paste(REASON);
     await user.keyboard("{Control>}{Enter}{/Control}");
     await waitFor(() => expect(onDecide).toHaveBeenCalledTimes(1));
     expect(onDecide.mock.calls[0]).toMatchObject([
@@ -317,7 +322,8 @@ describe("governance-review", () => {
     const user = userEvent.setup();
     scene({ onDecide });
     await user.click(reason());
-    await user.type(reason(), REASON);
+    await user.click(reason());
+    await user.paste(REASON);
     await user.keyboard("{Meta>}{Enter}{/Meta}");
     expect(onDecide).not.toHaveBeenCalled();
     approve().blur();
@@ -373,7 +379,8 @@ describe("governance-review", () => {
     await user.keyboard("{Tab}");
     await user.click(options()[0]!);
     await user.keyboard("a");
-    await user.type(reason(), REASON);
+    await user.click(reason());
+    await user.paste(REASON);
     await user.keyboard("{Control>}{Enter}{/Control}");
     const toast = await screen.findByText(
       /Approved left-pad-ng 2\.3\.0\. 11 remaining/,
