@@ -8,9 +8,14 @@ import {
 } from "react";
 
 import { DrawerSurface } from "@/components/drawer";
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Icon } from "@/components/icon";
 import { KbdProvider, type KbdRegistrySource } from "@/components/kbd";
+import { SearchField } from "@/components/search-field";
+import { StickyRegion } from "@/components/sticky-regions";
+import { Tabs } from "@/components/tabs";
 import {
+  KeyboardShortcutSheet,
   ShortcutRegistryProvider,
   defaultShortcuts,
 } from "@/components/keyboard-shortcut-sheet";
@@ -37,7 +42,11 @@ import {
 } from "./shell.nav";
 import { RailItem, RailSearchItem } from "./shell.rail";
 import { ShellScopePanel } from "./shell.top-bar";
-import type { ShellSectionData, ShellSectionId } from "./shell.types";
+import type {
+  ShellScopeData,
+  ShellSectionData,
+  ShellSectionId,
+} from "./shell.types";
 import { drawerPanelClass, drawerWidth } from "./shell.variants";
 
 // Glyph interiors: the specimen draws its own sprite, so lucide glyphs are masked (sanctioned).
@@ -388,6 +397,90 @@ function DrawerScaffold() {
   );
 }
 
+// A whole page in the shell for the browser cases: real Breadcrumbs and Tabs in the panel, a sticky toolbar from
+// sticky-regions, a search field and a text field, and rows to scroll. Navigation writes the hash.
+function PageDemo({
+  scope = fixtureScope,
+  sections = fixtureSections,
+  current = "governance",
+}: {
+  scope?: ShellScopeData;
+  sections?: readonly ShellSectionData[];
+  current?: string;
+}) {
+  return (
+    <ShellProviders>
+      <Shell
+        sections={sections}
+        searchHref="#search"
+        docsHref="#docs"
+        logo={<Logo />}
+        scope={scope}
+        account={fixtureAccount}
+        current={current}
+        persistKey="demo"
+        onNavigate={(href) => {
+          window.location.hash = href;
+        }}
+        onOpenCommandPalette={() => {
+          const w = window as unknown as { __palette?: number };
+          w.__palette = (w.__palette ?? 0) + 1;
+        }}
+      >
+        <Breadcrumbs
+          items={[
+            { id: "compliance", label: "Compliance", href: "#compliance" },
+            { id: "governance", label: "Governance" },
+          ]}
+        />
+        <h1 className="mt-1 mb-3 text-page text-fg-default">Governance</h1>
+        <Tabs
+          aria-label="Compliance"
+          current="governance"
+          items={[
+            {
+              id: "governance",
+              label: "Governance",
+              href: "#compliance/governance",
+              attention: true,
+              count: 5,
+            },
+            {
+              id: "advisories",
+              label: "Security advisories",
+              href: "#compliance/advisories",
+            },
+            { id: "policies", label: "Policies", href: "#compliance/policies" },
+          ]}
+        />
+        <StickyRegion kind="toolbar" className="flex items-center gap-2 py-2">
+          <SearchField aria-label="Filter versions" />
+        </StickyRegion>
+        <label className="mt-2 grid max-w-form gap-1 text-body-strong">
+          Note
+          <input
+            type="text"
+            className="h-control rounded-control border border-border-strong bg-bg-surface px-2 text-body"
+          />
+        </label>
+        {Array.from({ length: 60 }, (_, i) => (
+          <div key={i} className={pageRow}>
+            <span className="min-w-0 flex-1 truncate text-input-mono">
+              {`package-${i + 1} 1.${i}.0`}
+            </span>
+          </div>
+        ))}
+      </Shell>
+      <KeyboardShortcutSheet />
+    </ShellProviders>
+  );
+}
+
+const longTenant: ShellScopeData = {
+  ...fixtureScope,
+  tenant: { id: "long", name: "platform-engineering-shared-services" },
+};
+
 const cells = (
   content: ReactNode,
   host: Omit<Parameters<typeof PartHost>[0], "children"> = {},
@@ -550,6 +643,21 @@ export const states = defineStates([
         <ScopePopover />
       </PartHost>
     ),
+  },
+  // Whole pages for the browser cases (e2e/components/shell.spec.ts).
+  {
+    id: "page",
+    label: "page in the shell",
+    visual: false,
+    widths: [1280],
+    render: () => <PageDemo />,
+  },
+  {
+    id: "page-long-tenant",
+    label: "page in the shell, long Tenant name",
+    visual: false,
+    widths: [1280],
+    render: () => <PageDemo scope={longTenant} />,
   },
   // The specimen frame has no `.state` cell; the comparisons are in e2e/components/shell.spec.ts.
   {
