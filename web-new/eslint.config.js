@@ -20,6 +20,8 @@ export default tseslint.config(
   {
     ignores: [
       "dist",
+      "dist-app",
+      "src/app/routeTree.gen.ts",
       ".visual",
       "test-results",
       "playwright-report",
@@ -80,6 +82,28 @@ export default tseslint.config(
       "kurra/no-literal-shortcut": "error",
       "kurra/field-label": "error",
       "kurra/no-secret-textarea": "error",
+    },
+  },
+  {
+    // The library never depends on the application layer.
+    files: [
+      "src/components/**/*.{ts,tsx}",
+      "src/hooks/**/*.{ts,tsx}",
+      "src/lib/**/*.{ts,tsx}",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@/app", "@/app/*", "**/app/**"],
+              message:
+                "The design-system library must not import from src/app.",
+            },
+          ],
+        },
+      ],
     },
   },
   {

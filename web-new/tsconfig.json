@@ -29,6 +29,7 @@
     "e2e",
     "scripts",
     "vite.config.ts",
+    "vite.app.config.ts",
     "vitest.config.ts",
     "playwright.config.ts"
   ]
