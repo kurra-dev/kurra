@@ -589,7 +589,85 @@ func EffectiveSettings(ctx context.Context, tenants Store, orgs org.Store, tenan
 			effective[k] = floorMergeSeverity(v, effective[k])
 			continue
 		}
+		if k == TokenMaxLifetimeDaysKey {
+			if merged, ok := ceilingMergeDays(v, effective[k]); ok {
+				effective[k] = merged
+				continue
+			}
+		}
 		effective[k] = v // organization always overrides
 	}
 	return effective, nil
+}
+
+// TokenMaxLifetimeDaysKey is the settings key for the maximum lifetime,
+// in days, of a newly issued user API token. Unset means no limit. On an
+// organization it is a ceiling: a tenant may set a lower value, never a
+// higher one — see ceilingMergeDays and ValidateTokenCeiling.
+const TokenMaxLifetimeDaysKey = "token_max_lifetime_days"
+
+// positiveDays reads v as a whole-or-fractional day count > 0. JSON
+// numbers arrive as float64; wrong-typed or non-positive means absent.
+func positiveDays(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, n > 0
+	case int:
+		return float64(n), n > 0
+	case int64:
+		return float64(n), n > 0
+	}
+	return 0, false
+}
+
+// ceilingMergeDays resolves TokenMaxLifetimeDaysKey: the smaller of the
+// org's and tenant's valid values, or whichever one is valid. ok=false
+// when neither is valid, leaving EffectiveSettings' default rule to apply.
+func ceilingMergeDays(orgVal, tenantVal any) (merged float64, ok bool) {
+	o, oOK := positiveDays(orgVal)
+	t, tOK := positiveDays(tenantVal)
+	switch {
+	case oOK && tOK:
+		return min(o, t), true
+	case oOK:
+		return o, true
+	case tOK:
+		return t, true
+	}
+	return 0, false
+}
+
+// TokenMaxLifetime returns the effective maximum lifetime of a new user
+// API token from resolved settings; ok=false means no policy is set.
+func TokenMaxLifetime(settings map[string]any) (time.Duration, bool) {
+	days, ok := positiveDays(settings[TokenMaxLifetimeDaysKey])
+	if !ok {
+		return 0, false
+	}
+	return time.Duration(days * float64(24*time.Hour)), true
+}
+
+// ValidateTokenCeiling reports the organization's ceiling when
+// proposedTenantSettings sets TokenMaxLifetimeDaysKey above it. Written
+// for putTenantSettingsHandler to reject such a write outright, like
+// ValidateSeverityFloors. A malformed value on either side is not a
+// violation.
+func ValidateTokenCeiling(proposedTenantSettings, orgSettings map[string]any) (ceiling float64, violated bool) {
+	t, tOK := positiveDays(proposedTenantSettings[TokenMaxLifetimeDaysKey])
+	o, oOK := positiveDays(orgSettings[TokenMaxLifetimeDaysKey])
+	if !tOK || !oOK || t <= o {
+		return 0, false
+	}
+	return o, true
+}
+
+// ValidateTokenLifetimeSetting reports whether settings' value for
+// TokenMaxLifetimeDaysKey, when present, is a positive number.
+func ValidateTokenLifetimeSetting(settings map[string]any) bool {
+	v, present := settings[TokenMaxLifetimeDaysKey]
+	if !present || v == nil {
+		return true
+	}
+	_, ok := positiveDays(v)
+	return ok
 }

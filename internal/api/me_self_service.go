@@ -73,7 +73,7 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 
 		principal := PrincipalFrom(c)
 		ctx := c.Request.Context()
-		token, err := deps.Tokens.CreateToken(ctx, principal.TenantID, req.Name, principal.Role, principal.UserID)
+		token, err := issueUserToken(ctx, deps, principal.TenantID, req.Name, principal.Role, principal.UserID)
 		if err != nil {
 			WriteInternalError(c, err, "create my token")
 			return

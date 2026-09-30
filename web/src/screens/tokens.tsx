@@ -128,6 +128,7 @@ export function Tokens() {
                 <TableHead>Created by</TableHead>
                 <TableHead>Created</TableHead>
                 <TableHead>Last used</TableHead>
+                <TableHead>Expires</TableHead>
                 {canWrite && (
                   <TableHead>
                     <span className="sr-only">Actions</span>
@@ -150,6 +151,9 @@ export function Tokens() {
                   </TableCell>
                   <TableCell className="text-text-muted">
                     {tok.last_used_at ? <LocalDate iso={tok.last_used_at} /> : "Never"}
+                  </TableCell>
+                  <TableCell className="text-text-muted">
+                    {tok.expires_at ? <LocalDate iso={tok.expires_at} /> : "Never"}
                   </TableCell>
                   {canWrite && (
                     <TableCell className="text-right">
