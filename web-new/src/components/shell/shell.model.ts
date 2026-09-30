@@ -77,9 +77,11 @@ export function resolveScopeLanding(
     for (const s of visible) {
       if (s.items.some((i) => i.id === currentItemId)) return currentItemId;
     }
-    const before = sections.find((s) =>
-      s.items.some((i) => i.id === currentItemId),
-    );
+    // The item may be gone from the new scope: its section is then named by the id prefix ("access.tokens").
+    const prefix = currentItemId.split(".")[0];
+    const before =
+      sections.find((s) => s.items.some((i) => i.id === currentItemId)) ??
+      sections.find((s) => s.id === prefix);
     const same = before ? visible.find((s) => s.id === before.id) : undefined;
     if (same?.items[0]) return same.items[0].id;
   }
