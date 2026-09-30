@@ -244,13 +244,13 @@ ${table(
       "exact (0 to the noise floor of " + NOISE_FLOOR + " px, glyph mask only)",
       String(count("exact")),
     ],
-    ["bounded (\`knownSpecDefect\` ceilings)", String(count("bounded"))],
+    ["bounded (`knownSpecDefect` ceilings)", String(count("bounded"))],
     [
       "masked (exact, but a mask hides more than glyph interiors)",
       String(count("masked")),
     ],
     [
-      "behaviour-only (every state \`visual: false\`)",
+      "behaviour-only (every state `visual: false`)",
       String(count("behaviour-only")),
     ],
     ["none (a module that renders nothing)", String(count("none"))],
