@@ -370,14 +370,14 @@ test.describe("account", () => {
     await page.waitForURL("**/dashboard/onboarding?token=tok%201");
   });
 
-  test("profile settings links to the old console; the theme item flips and persists", async ({
+  test("profile settings opens this app's Account page; the theme item flips and persists", async ({
     page,
   }) => {
     await open(page);
     await page.getByRole("button", { name: "Account menu" }).click();
     await expect(
       page.getByRole("menuitem", { name: "Profile settings" }),
-    ).toHaveAttribute("href", "/dashboard/account/general");
+    ).toHaveAttribute("href", "/dashboard-new/account");
     await page.getByRole("menuitem", { name: "Switch to dark mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     expect(await page.evaluate(() => localStorage.getItem("kurra-theme"))).toBe(

@@ -30,6 +30,7 @@ import {
   useMyTenantsInOrg,
   useShellCounts,
 } from "../lib/queries/shell";
+import { APP_BASE } from "../lib/paths";
 import { AppLink } from "./links";
 import { useNavigateToHref } from "./navigate";
 import {
@@ -56,7 +57,8 @@ const TENANTS_HREF = hrefFor(
   },
 );
 const BILLING_HREF = `${OLD_APP_BASE}/billing`;
-const PROFILE_HREF = `${OLD_APP_BASE}/account/general`;
+// This app's own Account page (a router link); the old console keeps /account/general.
+const PROFILE_HREF = `${APP_BASE}/account`;
 
 // The kurra mark: the specimen's brand square with a mono "k". Links home (Search).
 function Logo() {

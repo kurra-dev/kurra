@@ -1,0 +1,191 @@
+// Fixtures for the Account page, shaped like the real self-service API (internal/api/me_self_service.go).
+// Layered on the shell fixture (me, organizations, tenants, entitlements): the shell mock is registered first
+// and any path this one does not own falls back to it.
+import type { Page } from "@playwright/test";
+
+import { mockApi as mockShell, viewerMe } from "./shell";
+
+export interface Token {
+  id: string;
+  tenant_id: string;
+  tenant_name: string;
+  name: string;
+  role: string;
+  plaintext?: string;
+  created_at: string;
+  last_used_at?: string;
+  expires_at?: string;
+}
+
+export interface Session {
+  id: string;
+  user_agent: string;
+  ip: string;
+  created_at: string;
+  last_seen_at: string;
+  is_current: boolean;
+}
+
+export const CHROME =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+export const FIREFOX =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0";
+
+export const tokens: Token[] = [
+  {
+    id: "k1",
+    tenant_id: "t1",
+    tenant_name: "platform-team",
+    name: "my laptop",
+    role: "viewer",
+    created_at: "2026-09-01T10:00:00Z",
+    last_used_at: "2026-09-10T09:00:00Z",
+  },
+  {
+    id: "k2",
+    tenant_id: "t2",
+    tenant_name: "data-eng",
+    name: "ci runner",
+    role: "viewer",
+    created_at: "2026-08-15T10:00:00Z",
+    expires_at: "2027-01-01T00:00:00Z",
+  },
+];
+
+export const sessions: Session[] = [
+  {
+    id: "s1",
+    user_agent: CHROME,
+    ip: "203.0.113.7",
+    created_at: "2026-09-29T08:00:00Z",
+    last_seen_at: "2026-09-30T08:00:00Z",
+    is_current: true,
+  },
+  {
+    id: "s2",
+    user_agent: FIREFOX,
+    ip: "198.51.100.4",
+    created_at: "2026-09-20T10:00:00Z",
+    last_seen_at: "2026-09-29T10:00:00Z",
+    is_current: false,
+  },
+];
+
+const ACTIONS = ["token.create", "upstream.create"];
+export const events = Array.from({ length: 30 }, (_, i) => ({
+  action: ACTIONS[i % 2] as string,
+  artifact: `resource-${i}`,
+  tenant_name: "platform-team",
+  created_at: new Date(Date.UTC(2026, 8, 29, 10, 0, 59 - i)).toISOString(),
+}));
+
+export interface AccountOptions {
+  tokens?: Token[];
+  sessions?: Session[];
+  /** Answer the sessions routes with this status (404 when the server keeps no session store). */
+  sessionsStatus?: number;
+  tokensStatus?: number;
+  createStatus?: number;
+}
+
+export interface Recorded {
+  created: unknown[];
+  revokedTokens: string[];
+  revokedSessions: string[];
+  revokedOthers: number;
+  activity: URLSearchParams[];
+}
+
+export async function mockAccount(
+  page: Page,
+  options: AccountOptions = {},
+): Promise<Recorded> {
+  const list = [...(options.tokens ?? tokens)];
+  let live = [...(options.sessions ?? sessions)];
+  const recorded: Recorded = {
+    created: [],
+    revokedTokens: [],
+    revokedSessions: [],
+    revokedOthers: 0,
+    activity: [],
+  };
+  await mockShell(page, { me: viewerMe });
+  await page.route(
+    (url) => url.pathname.startsWith("/api/v1/me/"),
+    (route) => {
+      const url = new URL(route.request().url());
+      const p = url.pathname;
+      const method = route.request().method();
+      const fail = (status: number, message: string) =>
+        route.fulfill({
+          status,
+          json: { error: { code: "internal", message } },
+        });
+      if (p === "/api/v1/me/tokens" && method === "GET") {
+        return options.tokensStatus
+          ? fail(options.tokensStatus, "database unavailable")
+          : route.fulfill({ json: { data: list } });
+      }
+      if (p === "/api/v1/me/tokens" && method === "POST") {
+        if (options.createStatus) return fail(options.createStatus, "no room");
+        const body = route.request().postDataJSON() as { name: string };
+        recorded.created.push(body);
+        const created = {
+          id: "k9",
+          tenant_id: "t1",
+          tenant_name: "platform-team",
+          name: body.name,
+          role: "viewer",
+          created_at: "2026-09-30T00:00:00Z",
+          plaintext: "cg_0123456789abcdef0123456789abcdef",
+        };
+        list.push({ ...created, plaintext: undefined });
+        return route.fulfill({ status: 201, json: created });
+      }
+      let m = p.match(/^\/api\/v1\/me\/tokens\/([^/]+)$/);
+      if (m && method === "DELETE") {
+        recorded.revokedTokens.push(m[1] ?? "");
+        list.splice(
+          list.findIndex((x) => x.id === m![1]),
+          1,
+        );
+        return route.fulfill({ status: 204 });
+      }
+      if (p === "/api/v1/me/sessions" && method === "GET") {
+        return options.sessionsStatus
+          ? fail(options.sessionsStatus, "not found")
+          : route.fulfill({ json: { data: live } });
+      }
+      if (p === "/api/v1/me/sessions" && method === "DELETE") {
+        recorded.revokedOthers += 1;
+        live = live.filter((s) => s.is_current);
+        return route.fulfill({ status: 204 });
+      }
+      m = p.match(/^\/api\/v1\/me\/sessions\/([^/]+)$/);
+      if (m && method === "DELETE") {
+        recorded.revokedSessions.push(m[1] ?? "");
+        live = live.filter((s) => s.id !== m![1]);
+        return route.fulfill({ status: 204 });
+      }
+      if (p === "/api/v1/me/activity") {
+        recorded.activity.push(url.searchParams);
+        const action = url.searchParams.get("action");
+        const cursor = Number(url.searchParams.get("cursor") ?? 0);
+        const all = events.filter((e) => !action || e.action === action);
+        const more = cursor + 25 < all.length;
+        return route.fulfill({
+          json: {
+            data: all.slice(cursor, cursor + 25),
+            meta: {
+              has_more: more,
+              ...(more ? { next_cursor: String(cursor + 25) } : {}),
+              available_actions: ACTIONS,
+            },
+          },
+        });
+      }
+      return route.fallback();
+    },
+  );
+  return recorded;
+}
