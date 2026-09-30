@@ -1,5 +1,6 @@
 // The form is at most --form-max wide (FormLayout); the header cluster keeps the title and scope chip on one line.
-export const rootClass = "w-full";
+export const rootClass = "max-w-none";
+export const column = "w-full max-w-form min-w-0";
 export const headerCluster = "flex min-w-0 flex-wrap items-center gap-2";
 export const orgValue = "block text-small text-fg-muted";
 export const chipFit = "h-auto min-h-5 max-w-full min-w-0 whitespace-normal";
