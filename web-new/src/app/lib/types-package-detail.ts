@@ -1,0 +1,225 @@
+// Package detail types, copied from web/src/lib/types.ts (the response shapes of internal/api's handlers).
+
+// One exploded per-version row (GET .../artifacts/versions). platform is set only by an ecosystem whose protocol
+// hands kurra a real OS/arch (Terraform provider archives).
+export interface ArtifactSummary {
+  ecosystem: string;
+  name: string;
+  version: string;
+  path: string;
+  platform?: string;
+  size_bytes: number;
+  cached_at: string;
+  last_accessed_at: string;
+  download_count: number;
+}
+
+export interface ListMeta {
+  next_cursor?: string;
+  has_more: boolean;
+}
+
+export interface Checksums {
+  sha256: string;
+  sha1: string;
+  sri: string;
+}
+
+export interface SigningKey {
+  key_id: string;
+  fingerprint: string;
+  name?: string;
+  email?: string;
+  created_at: string;
+  expires_at?: string;
+}
+
+export interface AttestationNotAvailable {
+  kind: "not_available";
+  status: "not_available";
+  reason: string;
+}
+
+export interface TerraformGPGSignatureAttestation {
+  kind: "terraform_gpg_signature";
+  status: "verified";
+  reason: string;
+  verified_at: string;
+  signing_key?: SigningKey;
+}
+
+export interface SLSAProvenanceDetail {
+  predicate_type: string;
+  builder_id: string;
+  source_repository?: string;
+  source_ref?: string;
+  workflow_ref?: string;
+  run_invocation_uri?: string;
+  trust_root: string;
+}
+
+export interface SLSAProvenanceAttestation {
+  kind: "slsa_provenance";
+  status: "verified" | "failed";
+  reason: string;
+  verified_at?: string;
+  slsa?: SLSAProvenanceDetail;
+}
+
+export type AttestationStatus =
+  | AttestationNotAvailable
+  | TerraformGPGSignatureAttestation
+  | SLSAProvenanceAttestation;
+
+export type Decision = "allow" | "block" | "quarantine";
+
+// source: "manual" = a stored override exists (Clear/Escalate act on it); "automated" = a checker decided.
+export interface GovernanceStatus {
+  decision: Decision;
+  reasons?: string[];
+  source?: "manual" | "automated" | "allow";
+}
+
+export type Severity = "info" | "low" | "moderate" | "high" | "critical";
+
+export interface AdvisoryDetail {
+  id: string;
+  title: string;
+  severity: Severity;
+  url: string;
+}
+
+export interface VulnerabilityNotAvailable {
+  status: "not_available" | "not_checked";
+  reason: string;
+}
+
+export interface VulnerabilityChecked {
+  status: "checked";
+  checked_at: string;
+  advisories?: AdvisoryDetail[];
+}
+
+export type VulnerabilityStatus =
+  | VulnerabilityNotAvailable
+  | VulnerabilityChecked;
+
+export interface ReputationNotAvailable {
+  status: "not_available" | "error";
+  reason: string;
+}
+
+export interface ReputationEvaluated {
+  status: "evaluated";
+  decision: Decision;
+  reasons?: string[];
+  source: "automated_detector";
+}
+
+export type ReputationStatus = ReputationNotAvailable | ReputationEvaluated;
+
+// GET .../artifacts/lookup. reputation is absent for a caller without governance:read.
+export interface ArtifactDetail extends ArtifactSummary {
+  checksums: Checksums;
+  vulnerabilities: VulnerabilityStatus;
+  attestations: AttestationStatus;
+  governance: GovernanceStatus;
+  reputation?: ReputationStatus;
+}
+
+export type ArtifactDownload =
+  | { status: "ok"; url: string; expires_at: string }
+  | { status: "not_available"; reason: string };
+
+export type SBOMDocumentStatus =
+  | "pending"
+  | "ready"
+  | "failed"
+  | "not_available";
+
+export interface SBOMStatus {
+  status: SBOMDocumentStatus;
+  format?: string;
+  syft_version?: string;
+  size_bytes?: number;
+  error?: string;
+  generated_at?: string;
+}
+
+export type SBOMDownload = ArtifactDownload;
+
+export interface OCIImageTag {
+  tag: string;
+  manifest_digest: string;
+  media_type: string;
+  resolved_at: string;
+}
+
+export interface OCIManifestEntry {
+  role: "config" | "layer" | "manifest";
+  position: number;
+  digest: string;
+  media_type: string;
+  size_bytes: number;
+  platform?: string;
+}
+
+export interface OCIImageHistoryEntry {
+  position: number;
+  created: string;
+  created_by: string;
+  author: string;
+  comment: string;
+  empty_layer: boolean;
+}
+
+export interface ChartMaintainer {
+  name: string;
+  email: string;
+}
+
+export interface ChartDependency {
+  name: string;
+  version: string;
+  repository: string;
+}
+
+export interface ChartMetadata {
+  version: string;
+  app_version: string;
+  description: string;
+  maintainers: ChartMaintainer[];
+  dependencies: ChartDependency[];
+}
+
+// What an override can set ("allow" is the absence of one).
+export type GovernanceDecision = "block" | "quarantine";
+
+export interface GovernanceOverride {
+  ecosystem: string;
+  name: string;
+  version?: string;
+  decision: GovernanceDecision;
+  reason?: string;
+  set_by?: string;
+  set_at: string;
+}
+
+export interface AdvisoryQuarantineVerdict {
+  ecosystem: string;
+  name: string;
+  version: string;
+  decision: Decision;
+  reasons?: string[];
+  matched_advisory_ids?: string[];
+  evaluated_at: string;
+}
+
+// GET /organizations/{id}/entitlements: only the flags the detail pane reads.
+export interface DetailEntitlements {
+  artifact_governance: boolean;
+  sbom: boolean;
+  typosquat_detection: boolean;
+  advisory_quarantine: boolean;
+  slsa_provenance: boolean;
+}
