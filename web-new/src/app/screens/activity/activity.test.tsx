@@ -312,7 +312,7 @@ describe("table", () => {
     await user.click(toggle);
     expect(await screen.findByText(t.detailActorId)).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /^Copy action code$/ }),
+      screen.getByRole("button", { name: /^Copy actor$/ }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /^Copy actor ID$/ }),
@@ -328,22 +328,26 @@ describe("table", () => {
 });
 
 describe("filters", () => {
-  const menu = async (
+  // The shared multi-select applies when its popup closes (MSL-06).
+  async function pick(
     user: ReturnType<typeof renderActivity>["user"],
-    name: RegExp,
-  ) => {
-    await user.click(await screen.findByRole("button", { name }));
-  };
+    filter: string,
+    ...labels: string[]
+  ) {
+    await user.click(await screen.findByRole("combobox", { name: filter }));
+    for (const label of labels) {
+      const options = await screen.findAllByRole("option");
+      await user.click(options.find((o) => o.textContent?.includes(label))!);
+    }
+    await user.keyboard("{Escape}");
+  }
 
-  it("sends the tenant filter as tenant_id and writes it to the URL, resetting the cursor", async () => {
+  it("sends one tenant as tenant_id and writes it to the URL, resetting the cursor", async () => {
     const fn = stubApi();
     const onChange = vi.fn();
     const { user } = renderActivity({ onChange });
     await screen.findAllByText("Upstream create");
-    await menu(user, /^Tenant: All tenants/);
-    await user.click(
-      await screen.findByRole("menuitemradio", { name: "data-eng" }),
-    );
+    await pick(user, "Tenant", "data-eng");
     expect(onChange).toHaveBeenCalledWith({
       tenant: "t2",
       actor: undefined,
@@ -360,10 +364,7 @@ describe("filters", () => {
     const fn = stubApi();
     const { user } = renderActivity();
     await screen.findAllByText("Upstream create");
-    await menu(user, /^Action: All actions/);
-    await user.click(
-      await screen.findByRole("menuitemradio", { name: "Tenant member grant" }),
-    );
+    await pick(user, "Action", "Tenant member grant");
     await waitFor(() =>
       expect(calls(fn, "/activity").at(-1)?.searchParams.get("action")).toBe(
         "tenant.member.grant",
@@ -375,15 +376,83 @@ describe("filters", () => {
     const fn = stubApi();
     const { user } = renderActivity();
     await screen.findAllByText("Upstream create");
-    await menu(user, /^User: All users/);
-    await user.click(
-      await screen.findByRole("menuitemradio", { name: "ada@acme.test" }),
-    );
+    await pick(user, "User", "ada@acme.test");
     await waitFor(() =>
       expect(calls(fn, "/activity").at(-1)?.searchParams.get("actor")).toBe(
         "ua1",
       ),
     );
+  });
+
+  it("several values write a comma list, show a count and a chip each, and fetch one stream per value, merged newest first", async () => {
+    const fn = stubApi({
+      events: [
+        event(0, { tenant_id: "t1" }),
+        event(1, { tenant_id: "t2" }),
+        event(2, { tenant_id: "t3" }),
+        event(3, { tenant_id: "t2" }),
+      ],
+    });
+    const onChange = vi.fn();
+    const { user } = renderActivity({ onChange });
+    await screen.findAllByText("Upstream create");
+    await pick(user, "Tenant", "platform-team", "data-eng");
+    expect(onChange).toHaveBeenLastCalledWith({
+      tenant: "t1,t2",
+      actor: undefined,
+      after: undefined,
+    });
+    await waitFor(() => {
+      const sent = calls(fn, "/activity").map((u) =>
+        u.searchParams.get("tenant_id"),
+      );
+      expect(sent).toEqual(expect.arrayContaining(["t1", "t2"]));
+    });
+    const group = await screen.findByRole("group", { name: t.filtersLabel });
+    expect(
+      within(group).getByRole("button", {
+        name: /Remove.*Tenant: platform-team/,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(group).getByRole("button", { name: /Remove.*Tenant: data-eng/ }),
+    ).toBeInTheDocument();
+    // Removing one chip removes just that value.
+    await user.click(
+      within(group).getByRole("button", { name: /Remove.*Tenant: data-eng/ }),
+    );
+    expect(onChange).toHaveBeenLastCalledWith({
+      tenant: "t1",
+      actor: undefined,
+      after: undefined,
+    });
+  });
+
+  it("a multi-value view says it cannot page, and export offers only all events", async () => {
+    stubApi({ events: Array.from({ length: 30 }, (_, i) => event(i)) });
+    const { user } = renderActivity({
+      initial: { tenant: "t1,t2", limit: 25 },
+    });
+    expect(
+      await screen.findByText(/Showing the newest 25 events/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Next page" }),
+    ).not.toBeInTheDocument();
+    await openExport(user);
+    const dialog = await screen.findByRole("dialog", { name: t.exportTitle });
+    expect(
+      within(dialog).getByRole("radio", {
+        name: new RegExp(t.exportScopeFiltered),
+      }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("an old single-value link still works", async () => {
+    const fn = stubApi();
+    renderActivity({ initial: { tenant: "t2" } });
+    await waitFor(() => expect(calls(fn, "/activity")).not.toHaveLength(0));
+    expect(calls(fn, "/activity")[0]!.searchParams.get("tenant_id")).toBe("t2");
   });
 
   it("reads filters from the URL, shows them as applied chips, and each chip removes its filter", async () => {

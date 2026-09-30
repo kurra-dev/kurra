@@ -23,7 +23,6 @@ export const activityMessages = {
 
   // Row detail.
   detailTime: "Time",
-  detailTimeUtc: "Time (UTC)",
   detailRaw: "Raw value",
   detailAction: "Action",
   detailActor: "Actor",
@@ -33,7 +32,7 @@ export const activityMessages = {
   detailOrganizationId: "Organization ID",
   detailResource: "Resource",
   detailDetails: "Details",
-  copyActionCode: "Copy action code",
+  copyActor: "Copy actor",
   copyActorId: "Copy actor ID",
   copyTenantId: "Copy tenant ID",
   copyOrganizationId: "Copy organization ID",
@@ -45,6 +44,7 @@ export const activityMessages = {
   filterUser: "User",
   filterAction: "Action",
   filterPeriod: "Period",
+  anyValue: "Any",
   allTenants: "All tenants",
   allUsers: "All users",
   allActions: "All actions",
@@ -69,6 +69,8 @@ export const activityMessages = {
     "Nothing was recorded in this period. Choose a longer one to see older events.",
   emptyAction: "Show the last 30 days",
   noMatchTitle: "No activity matches these filters",
+  mergedNotice: (shown: number, streams: number) =>
+    `Showing the newest ${shown.toLocaleString()} events across ${streams} filter combinations. Older events and paging need one value per filter.`,
   resultAnnouncement: (count: number, more: boolean) =>
     `${plural(count, "event", "events")}${more ? ", more available" : ""}`,
   rangeLabel: "Activity pages",
@@ -99,6 +101,8 @@ export const activityMessages = {
     others === 0
       ? `${period}.`
       : `${period}, and ${plural(others, "other filter", "other filters")}.`,
+  exportMultiReason:
+    "The export takes one value per filter. Narrow each filter to one value, or export all events.",
   exportScopeAll: "All events in this organization",
   exportScopeAllHelp: "Ignores the period and every other filter on this page.",
   exportCancel: "Cancel",

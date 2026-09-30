@@ -49,4 +49,13 @@ export interface ActivityFilters {
   to?: string;
 }
 
+/** The filters with their lists and the resolved period: what the queries are keyed on. */
+export interface ActivityScope {
+  tenant: string[];
+  actor: string[];
+  action: string[];
+  from?: string;
+  to?: string;
+}
+
 export type ExportFormat = "ndjson" | "csv";

@@ -7,6 +7,7 @@ import {
 } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
 import { Icon } from "@/components/icon";
+import { InlineAlert } from "@/components/inline-alert";
 import {
   PageHeader,
   PageHeaderDescription,
@@ -29,6 +30,7 @@ import {
   useOrgMembers,
   useOrgTenantList,
 } from "../../lib/queries/activity";
+import { streamsOf } from "../../lib/queries/activity";
 import { useEntitlements } from "../../lib/queries/shell";
 import { formatLocalTimestamp } from "../../lib/time";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
@@ -36,6 +38,7 @@ import { activityMessages as t } from "./activity.messages";
 import {
   appliedFilterCount,
   isDefaultPeriod,
+  joinList,
   periodBounds,
   periodOf,
   resolveFilters,
@@ -53,7 +56,7 @@ import {
   chosenLabel,
   userOptions,
 } from "./filter-options";
-import { FilterMenu, PeriodFilter } from "./filters";
+import { FilterMulti, PeriodFilter } from "./filters";
 import { RowDetail } from "./row-detail";
 
 export interface ActivityProps {
@@ -65,7 +68,8 @@ export interface ActivityProps {
   saveExport?: (blob: Blob, filename: string) => void;
 }
 
-const asString = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+const asList = (v: unknown): string[] =>
+  Array.isArray(v) ? [...v] : typeof v === "string" && v ? [v] : [];
 
 /**
  * Organization > Activity: the audit trail as one ledger. The filter bar comes first (tenant, user, action,
@@ -146,6 +150,7 @@ export function Activity({
     meta?.available_actions ?? [],
     filters.action,
   );
+  const merged = activity.data?.merged;
 
   const status = activity.isError
     ? "error"
@@ -173,16 +178,27 @@ export function Activity({
   // Every change of a filter or the page size starts again from the first page.
   const change = (patch: Partial<ActivitySearch>) =>
     onSearchChange({ ...patch, after: undefined });
-  const chooseTenant = (tenant: string | undefined) => {
-    // A person is one account per tenant: carry the chosen user to the new tenant's account, or drop it.
-    let actor = filters.actor;
-    if (actor && tenant) {
-      const person = memberList.find((m) =>
-        m.tenants.some((x) => x.user_id === actor),
-      );
-      actor = person?.tenants.find((x) => x.tenant_id === tenant)?.user_id;
+  const listChange = (key: "tenant" | "actor" | "action") => (v: unknown) =>
+    change({ [key]: joinList(asList(v)) });
+  const chooseTenant = (tenants: string[]) => {
+    // A person is one account per tenant: carry each chosen user to an account in the chosen tenants, or drop it.
+    let actors = filters.actor;
+    if (tenants.length > 0) {
+      actors = [
+        ...new Set(
+          filters.actor.flatMap((id) => {
+            const person = memberList.find((m) =>
+              m.tenants.some((x) => x.user_id === id),
+            );
+            const account = person?.tenants.find((x) =>
+              tenants.includes(x.tenant_id),
+            );
+            return account ? [account.user_id] : [];
+          }),
+        ),
+      ];
     }
-    change({ tenant, actor });
+    change({ tenant: joinList(tenants), actor: joinList(actors) });
   };
   const setPeriod = (next: PeriodState) =>
     change(
@@ -216,32 +232,26 @@ export function Activity({
       : "";
 
   const chips: AppliedFilter[] = [];
-  if (filters.tenant)
+  // One chip per selected value: each removes just that value.
+  for (const v of filters.tenant)
     chips.push({
-      id: "tenant",
-      label: t.chip(
-        t.filterTenant,
-        chosenLabel(tenantOptions, filters.tenant, t.allTenants),
-      ),
-      onRemove: () => chooseTenant(undefined),
+      id: `tenant:${v}`,
+      label: t.chip(t.filterTenant, chosenLabel(tenantOptions, v, "")),
+      onRemove: () => chooseTenant(filters.tenant.filter((x) => x !== v)),
     });
-  if (filters.actor)
+  for (const v of filters.actor)
     chips.push({
-      id: "actor",
-      label: t.chip(
-        t.filterUser,
-        chosenLabel(userOpts, filters.actor, t.allUsers),
-      ),
-      onRemove: () => change({ actor: undefined }),
+      id: `actor:${v}`,
+      label: t.chip(t.filterUser, chosenLabel(userOpts, v, "")),
+      onRemove: () =>
+        change({ actor: joinList(filters.actor.filter((x) => x !== v)) }),
     });
-  if (filters.action)
+  for (const v of filters.action)
     chips.push({
-      id: "action",
-      label: t.chip(
-        t.filterAction,
-        chosenLabel(actionOpts, filters.action, t.allActions),
-      ),
-      onRemove: () => change({ action: undefined }),
+      id: `action:${v}`,
+      label: t.chip(t.filterAction, chosenLabel(actionOpts, v, "")),
+      onRemove: () =>
+        change({ action: joinList(filters.action.filter((x) => x !== v)) }),
     });
   if (!isDefaultPeriod(period))
     chips.push({
@@ -298,18 +308,15 @@ export function Activity({
               id="tenant"
               priority={1}
               label={t.filterTenant}
-              value={filters.tenant ?? null}
-              onValueChange={(v) => chooseTenant(asString(v))}
+              value={filters.tenant}
+              onValueChange={(v) => chooseTenant(asList(v))}
             >
-              {({ placement, value, onValueChange }) => (
-                <FilterMenu
+              {({ value, onValueChange }) => (
+                <FilterMulti
                   label={t.filterTenant}
-                  allLabel={t.allTenants}
-                  searchLabel={t.searchTenants}
                   options={tenantOptions}
-                  value={value}
+                  value={asList(value)}
                   onValueChange={onValueChange}
-                  block={placement === "drawer"}
                 />
               )}
             </ToolbarFilter>
@@ -317,18 +324,15 @@ export function Activity({
               id="user"
               priority={2}
               label={t.filterUser}
-              value={filters.actor ?? null}
-              onValueChange={(v) => change({ actor: asString(v) })}
+              value={filters.actor}
+              onValueChange={listChange("actor")}
             >
-              {({ placement, value, onValueChange }) => (
-                <FilterMenu
+              {({ value, onValueChange }) => (
+                <FilterMulti
                   label={t.filterUser}
-                  allLabel={t.allUsers}
-                  searchLabel={t.searchUsers}
                   options={userOpts}
-                  value={value}
+                  value={asList(value)}
                   onValueChange={onValueChange}
-                  block={placement === "drawer"}
                 />
               )}
             </ToolbarFilter>
@@ -336,18 +340,15 @@ export function Activity({
               id="action"
               priority={3}
               label={t.filterAction}
-              value={filters.action ?? null}
-              onValueChange={(v) => change({ action: asString(v) })}
+              value={filters.action}
+              onValueChange={listChange("action")}
             >
-              {({ placement, value, onValueChange }) => (
-                <FilterMenu
+              {({ value, onValueChange }) => (
+                <FilterMulti
                   label={t.filterAction}
-                  allLabel={t.allActions}
-                  searchLabel={t.searchActions}
                   options={actionOpts}
-                  value={value}
+                  value={asList(value)}
                   onValueChange={onValueChange}
-                  block={placement === "drawer"}
                 />
               )}
             </ToolbarFilter>
@@ -395,6 +396,11 @@ export function Activity({
             />
           </Toolbar>
 
+          {merged?.truncated ? (
+            <InlineAlert tone="info">
+              {t.mergedNotice(rows.length, merged.streams)}
+            </InlineAlert>
+          ) : null}
           <h2 className="sr-only">{t.resultsHeading}</h2>
           <div ref={resultsRef} tabIndex={-1} className="min-w-0 outline-none">
             <Table
@@ -472,7 +478,10 @@ export function Activity({
             open={exporting}
             onOpenChange={setExporting}
             orgID={orgID}
-            getFilters={() => resolveFilters(search, Date.now())}
+            getFilters={() =>
+              streamsOf(resolveFilters(search, Date.now()))[0] ?? {}
+            }
+            filteredUnavailable={streamsOf(filters).length > 1}
             periodLabel={
               period.kind === "preset"
                 ? periodText

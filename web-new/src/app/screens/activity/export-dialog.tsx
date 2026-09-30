@@ -34,6 +34,7 @@ export function ExportDialog({
   onOpenChange,
   orgID,
   getFilters,
+  filteredUnavailable,
   periodLabel,
   otherFilters,
   save,
@@ -43,6 +44,8 @@ export function ExportDialog({
   orgID: string;
   /** The filters as of the click: a relative period is resolved then, not when the page loaded. */
   getFilters: () => ActivityFilters;
+  /** More than one value in a filter: the export endpoint takes one per filter, so that scope is not offered. */
+  filteredUnavailable: boolean;
   /** The period in words ("Last 24 hours"), for the scope line. */
   periodLabel: string;
   /** How many filters besides the period are set. */
@@ -68,7 +71,7 @@ export function ExportDialog({
       const { filename } = await downloadFile(
         activityApi.exportURL(
           orgID,
-          scope === "filtered" ? getFilters() : {},
+          scope === "filtered" && !filteredUnavailable ? getFilters() : {},
           format,
         ),
         t.exportFilenameFallback(orgID, format),
@@ -122,12 +125,17 @@ export function ExportDialog({
             </Radio>
           </RadioGroup>
           <RadioGroup
-            value={scope}
+            value={filteredUnavailable ? "all" : scope}
             onValueChange={(v) => v && setScope(v as Scope)}
           >
             <RadioGroupLabel>{t.exportScopeLabel}</RadioGroupLabel>
             <Radio
               value="filtered"
+              unavailable={
+                filteredUnavailable
+                  ? { reason: t.exportMultiReason }
+                  : undefined
+              }
               description={t.exportScopeFilteredHelp(periodLabel, otherFilters)}
             >
               {t.exportScopeFiltered}

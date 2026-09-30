@@ -65,15 +65,15 @@ describe("filter options", () => {
   ];
 
   it("picks each person's first account without a tenant, and that tenant's account with one", () => {
-    expect(userOptions(members, undefined).map((o) => o.value)).toEqual([
+    expect(userOptions(members, []).map((o) => o.value)).toEqual([
       "ua1",
       "ub2",
     ]);
-    expect(userOptions(members, "t2").map((o) => o.value)).toEqual([
+    expect(userOptions(members, ["t2"]).map((o) => o.value)).toEqual([
       "ua2",
       "ub2",
     ]);
-    expect(userOptions(members, "t1").map((o) => o.value)).toEqual(["ua1"]);
+    expect(userOptions(members, ["t1"]).map((o) => o.value)).toEqual(["ua1"]);
   });
 
   it("names an actor from any of a person's accounts", () => {
@@ -81,11 +81,11 @@ describe("filter options", () => {
   });
 
   it("keeps a selected action that the scope no longer lists", () => {
-    expect(actionOptions(["a.b"], "gone.x").map((o) => o.value)).toEqual([
+    expect(actionOptions(["a.b"], ["gone.x"]).map((o) => o.value)).toEqual([
       "gone.x",
       "a.b",
     ]);
-    expect(actionOptions(["a.b"], undefined)[0]).toMatchObject({
+    expect(actionOptions(["a.b"], [])[0]).toMatchObject({
       label: "A b",
       keywords: "a.b",
     });

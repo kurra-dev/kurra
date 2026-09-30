@@ -103,9 +103,17 @@ test.describe("table", () => {
     const detail = page.locator("[data-slot=table-row-detail]").first();
     await expect(detail).toContainText("Actor ID");
     await expect(detail).toContainText("upstream.create");
+    await expect(detail).not.toContainText("Time (UTC)");
     await expect(
       detail.getByRole("button", { name: "Copy actor ID" }),
     ).toBeVisible();
+    // A copy button next to the Actor value; none on the Action.
+    await expect(
+      detail.getByRole("button", { name: "Copy actor", exact: true }),
+    ).toBeVisible();
+    await expect(
+      detail.getByRole("button", { name: /Copy action/ }),
+    ).toHaveCount(0);
   });
 
   test("an expanded row uses the whole row width and grows modestly", async ({
@@ -206,6 +214,17 @@ test.describe("table", () => {
   });
 });
 
+// The shared multi-select applies when its popup closes (MSL-06).
+async function pick(page: Page, filter: string, ...labels: string[]) {
+  await page.getByRole("combobox", { name: filter, exact: true }).click();
+  for (const label of labels) {
+    await page.getByRole("option", { name: label }).click();
+  }
+  await page.keyboard.press("Escape");
+}
+const chip = (page: Page, text: string) =>
+  page.getByRole("button", { name: new RegExp(`Remove.*${text}`) });
+
 test.describe("filters", () => {
   test("a tenant filter writes tenant to the URL, filters the feed and shows an applied chip; Back undoes it", async ({
     page,
@@ -213,29 +232,49 @@ test.describe("filters", () => {
     const rec = await mockActivity(page);
     await page.goto(BASE);
     await expect(rows(page).first()).toBeVisible();
-    await page.getByRole("button", { name: /^Tenant: All tenants/ }).click();
-    await page.getByRole("menuitemradio", { name: "data-eng" }).click();
+    await pick(page, "Tenant", "data-eng");
     await expect(page).toHaveURL(/tenant=t2/);
     await expect.poll(() => rec.activity.at(-1)?.get("tenant_id")).toBe("t2");
-    await expect(
-      page.getByRole("button", { name: /^Tenant: data-eng/ }),
-    ).toBeVisible();
+    await expect(chip(page, "Tenant: data-eng")).toBeVisible();
     await expect(rows(page).first()).toContainText("data-eng");
     await page.goBack();
     await expect(page).not.toHaveURL(/tenant=/);
-    await expect(
-      page.getByRole("button", { name: /^Tenant: All tenants/ }),
-    ).toBeVisible();
+    await expect(chip(page, "Tenant: data-eng")).toHaveCount(0);
+  });
+
+  test("several tenants write a comma list, get a chip each, and are merged newest first with a paging note", async ({
+    page,
+  }) => {
+    const rec = await mockActivity(page);
+    await page.goto(`${BASE}?limit=25`);
+    await expect(rows(page).first()).toBeVisible();
+    await pick(page, "Tenant", "platform-team", "data-eng");
+    await expect(page).toHaveURL(/tenant=t1(%2C|,)t2/);
+    await expect(chip(page, "Tenant: platform-team")).toBeVisible();
+    await expect(chip(page, "Tenant: data-eng")).toBeVisible();
+    // One request per selected value (the API takes one), merged by time.
+    await expect
+      .poll(() =>
+        [...new Set(rec.activity.map((q) => q.get("tenant_id")))]
+          .sort()
+          .join(","),
+      )
+      .toContain("t1,t2");
+    const times = await rows(page)
+      .locator("time")
+      .evaluateAll((els) => els.map((e) => e.getAttribute("datetime")!));
+    expect([...times].sort().reverse()).toEqual(times);
+    await expect(page.getByText(/across 2 filter combinations/)).toBeVisible();
+    await chip(page, "Tenant: data-eng").click();
+    await expect(page).toHaveURL(/tenant=t1(&|$)/);
   });
 
   test("action and user filters combine into the request", async ({ page }) => {
     const rec = await mockActivity(page);
     await page.goto(BASE);
     await expect(rows(page).first()).toBeVisible();
-    await page.getByRole("button", { name: /^Action: All actions/ }).click();
-    await page.getByRole("menuitemradio", { name: "Token create" }).click();
-    await page.getByRole("button", { name: /^User: All users/ }).click();
-    await page.getByRole("menuitemradio", { name: "ada@acme.test" }).click();
+    await pick(page, "Action", "Token create");
+    await pick(page, "User", "ada@acme.test");
     await expect(page).toHaveURL(/action=token\.create/);
     await expect(page).toHaveURL(/actor=ua1/);
     await expect
@@ -251,18 +290,12 @@ test.describe("filters", () => {
   }) => {
     const rec = await mockActivity(page);
     await page.goto(`${BASE}?tenant=t1&action=token.create`);
-    await expect(
-      page.getByRole("button", { name: /^Tenant: platform-team/ }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: /^Action: Token create/ }),
-    ).toBeVisible();
+    await expect(chip(page, "Tenant: platform-team")).toBeVisible();
+    await expect(chip(page, "Action: Token create")).toBeVisible();
     expect(rec.activity.at(0)?.get("tenant_id")).toBe("t1");
     await page.getByRole("button", { name: "Clear all" }).click();
     await expect(page).not.toHaveURL(/tenant=|action=/);
-    await expect(
-      page.getByRole("button", { name: /^Tenant: All tenants/ }),
-    ).toBeVisible();
+    await expect(chip(page, "Tenant: platform-team")).toHaveCount(0);
   });
 
   test("a filter with no matches shows the filtered-empty state, Clear filters restores the feed", async ({
@@ -401,8 +434,9 @@ test.describe("narrower toolbar tiers", () => {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /^Filters/ }).click();
     const drawer = page.getByRole("dialog");
-    await drawer.getByRole("button", { name: /^Action:/ }).click();
-    await page.getByRole("menuitemradio", { name: "Token create" }).click();
+    await drawer.getByRole("combobox", { name: "Action" }).click();
+    await page.getByRole("option", { name: "Token create" }).click();
+    await page.keyboard.press("Escape");
     await drawer.getByRole("button", { name: /Apply|Show/ }).click();
     await expect(page).toHaveURL(/action=token\.create/);
     await expect

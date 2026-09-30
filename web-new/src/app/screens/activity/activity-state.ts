@@ -2,7 +2,7 @@ import { useRef } from "react";
 
 import { PAGINATION_PARAMS } from "@/components/pagination";
 
-import type { ActivityFilters } from "../../lib/types-activity";
+import type { ActivityFilters, ActivityScope } from "../../lib/types-activity";
 
 /** The relative periods the picker offers, in the URL as `period`. The default (no param) is the last 24 hours. */
 export const PERIOD_PRESETS = ["1h", "24h", "7d", "30d"] as const;
@@ -91,16 +91,21 @@ export function periodBounds(
   };
 }
 
-/** The filters as the API takes them: the URL's plus the resolved period. */
+/** A comma list in the URL (`tenant=t1,t2`); a single value is the old single-value link and still works. */
+export const splitList = (v: string | undefined): string[] =>
+  v ? [...new Set(v.split(",").filter(Boolean))] : [];
+export const joinList = (list: readonly string[]): string | undefined =>
+  list.length > 0 ? list.join(",") : undefined;
+
 export function resolveFilters(
   search: ActivitySearch,
   anchorMs: number,
-): ActivityFilters {
+): ActivityScope {
   const { from, to } = periodBounds(periodOf(search), anchorMs);
   return {
-    tenant: search.tenant,
-    actor: search.actor,
-    action: search.action,
+    tenant: splitList(search.tenant),
+    actor: splitList(search.actor),
+    action: splitList(search.action),
     from,
     to,
   };
@@ -109,9 +114,9 @@ export function resolveFilters(
 /** One count per active control; the period counts once, and only when it is not the default. */
 export function appliedFilterCount(search: ActivitySearch): number {
   return (
-    (search.tenant ? 1 : 0) +
-    (search.actor ? 1 : 0) +
-    (search.action ? 1 : 0) +
+    splitList(search.tenant).length +
+    splitList(search.actor).length +
+    splitList(search.action).length +
     (isDefaultPeriod(periodOf(search)) ? 0 : 1)
   );
 }
