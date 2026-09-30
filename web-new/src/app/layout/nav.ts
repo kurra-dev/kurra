@@ -202,6 +202,19 @@ export interface NavAccess {
 const allowed = (permission: string | undefined, access: NavAccess) =>
   permission === undefined || access.permissions.includes(permission);
 
+const FEATURE_NAMES: Partial<Record<keyof Entitlements, string>> = {
+  advanced_rbac: "Advanced RBAC",
+  artifact_governance: "Artifact governance",
+  custom_roles: "Custom roles",
+};
+
+/** The tooltip reason for a locked item (G-52: names the feature). */
+export function lockedReason(item: NavItem): string | undefined {
+  if (!item.entitlement) return undefined;
+  const name = FEATURE_NAMES[item.entitlement] ?? item.label;
+  return `${name} is not included in this plan.`;
+}
+
 /** Whether the item's entitlement is known to be off (a locked state, not hidden: web/ shows the page's locked view). */
 export function isLocked(item: NavItem, access: NavAccess): boolean {
   return (

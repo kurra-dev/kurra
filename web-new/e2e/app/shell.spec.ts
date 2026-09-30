@@ -106,8 +106,10 @@ test.describe("signed-in render", () => {
     await expect(
       nav.getByRole("link", { name: "Governance, 2 need review" }),
     ).toBeVisible();
-    // Tokens has more than one page: unknown, so no count is drawn.
-    await expect(nav.getByRole("link", { name: "Tokens" })).toBeVisible();
+    // Tokens spans two server pages (200 + 7): every page is followed, as web/'s Tokens screen does.
+    await expect(nav.getByRole("link", { name: /^Tokens/ })).toContainText(
+      "207",
+    );
   });
 
   test("a full page load has no client console errors", async ({ page }) => {
@@ -137,23 +139,31 @@ test.describe("gating", () => {
     ).toBeVisible();
   });
 
-  test("entitlement-locked destinations stay reachable and are marked locked", async ({
+  test("entitlement-locked destinations stay reachable and draw the lock, with the reason in a tooltip", async ({
     page,
   }) => {
     await open(page, { entitlements: entitlementsCore });
     const nav = menu(page);
-    for (const name of ["Governance", "Roles"]) {
-      await expect(nav.getByRole("link", { name })).toHaveAttribute(
-        "data-locked",
-        "true",
+    for (const [label, feature] of [
+      ["Governance", "Artifact governance"],
+      ["Roles", "Custom roles"],
+      ["Access", "Advanced RBAC"],
+    ] as const) {
+      const link = nav.getByRole("link", { name: `${label}, locked` });
+      await expect(link).toHaveAttribute("data-locked", "true");
+      await expect(link.locator("svg")).toHaveCount(1); // the lock glyph
+      await link.hover();
+      await expect(page.getByRole("tooltip")).toHaveText(
+        `${feature} is not included in this plan.`,
       );
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
     }
-    await expect(nav.getByRole("link", { name: /^Access/ })).toHaveAttribute(
-      "data-locked",
-      "true",
-    );
-    // Not licensed for governance: no queue is fetched, so no amber count either.
-    await expect(nav.getByRole("link", { name: "Governance" })).toBeVisible();
+    // Still a link to the page (which shows the locked state).
+    await expect(
+      nav.getByRole("link", { name: "Governance, locked" }),
+    ).toHaveAttribute("href", "/dashboard/compliance/governance");
+    // Unlocked items carry no lock.
     await expect(
       nav.getByRole("link", { name: "Members" }),
     ).not.toHaveAttribute("data-locked", "true");
@@ -164,6 +174,59 @@ test.describe("gating", () => {
     await expect(
       menu(page).getByRole("link", { name: /^Roles/ }),
     ).not.toHaveAttribute("data-locked", "true");
+    await expect(menu(page).getByRole("link", { name: /locked/ })).toHaveCount(
+      0,
+    );
+  });
+});
+
+test.describe("network", () => {
+  test("count requests fire once per load, not per client navigation; unlicensed or unpermitted sources are never requested", async ({
+    page,
+  }) => {
+    const paths: string[] = [];
+    page.on("request", (r) => {
+      const u = new URL(r.url());
+      if (u.pathname.startsWith("/api/")) paths.push(u.pathname);
+    });
+    await open(page);
+    await expect(
+      menu(page).getByRole("link", { name: "Governance, 2 need review" }),
+    ).toBeVisible();
+    const before = paths.filter((p) =>
+      p.endsWith("/artifacts/governance"),
+    ).length;
+    expect(before).toBe(1);
+    // A client navigation (the router link) refetches nothing.
+    await menu(page)
+      .getByRole("link", { name: /^Search/ })
+      .click();
+    await page.waitForTimeout(300);
+    expect(
+      paths.filter((p) => p.endsWith("/artifacts/governance")).length,
+    ).toBe(1);
+    expect(paths.filter((p) => p.endsWith("/entitlements")).length).toBe(1);
+  });
+
+  test("not licensed for governance: the governance queue is never requested", async ({
+    page,
+  }) => {
+    const paths: string[] = [];
+    page.on("request", (r) => paths.push(new URL(r.url()).pathname));
+    await open(page, { entitlements: entitlementsCore });
+    await page.waitForTimeout(500);
+    expect(paths.some((p) => p.endsWith("/artifacts/governance"))).toBe(false);
+  });
+
+  test("a viewer requests only the sources they may read", async ({ page }) => {
+    const paths: string[] = [];
+    page.on("request", (r) => paths.push(new URL(r.url()).pathname));
+    await open(page, { me: viewerMe });
+    await page.waitForTimeout(500);
+    for (const tail of ["/credentials", "/users", "/tokens", "/governance"]) {
+      expect(paths.some((p) => p.endsWith(tail))).toBe(false);
+    }
+    expect(paths.some((p) => p.endsWith("/upstreams"))).toBe(true);
   });
 });
 
@@ -290,6 +353,24 @@ test.describe("account", () => {
     expect(logout!["x-kurra-session"]).toBe("1");
   });
 
+  test("Billing links to the old console; Create organization mints an onboarding token then goes to the old onboarding page", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expect(
+      page.getByRole("menuitem", { name: "Billing" }),
+    ).toHaveAttribute("href", "/dashboard/billing");
+    const request = page.waitForRequest(
+      (r) =>
+        r.method() === "POST" &&
+        r.url().endsWith("/api/v1/me/organizations/onboarding-token"),
+    );
+    await page.getByRole("menuitem", { name: "Create organization" }).click();
+    expect((await request).headers()["x-kurra-session"]).toBe("1");
+    await page.waitForURL("**/dashboard/onboarding?token=tok%201");
+  });
+
   test("profile settings links to the old console; the theme item flips and persists", async ({
     page,
   }) => {
@@ -319,10 +400,19 @@ test.describe("keyboard", () => {
     await expect(page.getByLabel("Page search")).toBeFocused();
   });
 
-  test("/ on a page with no search field goes to Search", async ({ page }) => {
+  test("/ with no page search field focuses the top-bar Search control (already on Search)", async ({
+    page,
+  }) => {
     await open(page, {}, "/dashboard-new/packages?q=x");
     await page.keyboard.press("/");
-    await expect(page).toHaveURL(/\/dashboard-new\/packages$/);
+    await expect(
+      page.locator('[data-shell-part="search-trigger"]'),
+    ).toBeFocused();
+    // Enter opens the palette from the trigger.
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("dialog", { name: "Command palette" }),
+    ).toBeVisible();
   });
 
   test("Ctrl or Cmd K opens the palette; a destination navigates", async ({

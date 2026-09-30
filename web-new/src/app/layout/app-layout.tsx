@@ -29,6 +29,7 @@ import {
   currentNavId,
   hrefFor,
   isLocked,
+  lockedReason,
   searchHref,
   type NavAccess,
 } from "./nav";
@@ -43,6 +44,7 @@ const TENANTS_HREF = hrefFor(
     implemented: false,
   },
 );
+const BILLING_HREF = `${OLD_APP_BASE}/billing`;
 const PROFILE_HREF = `${OLD_APP_BASE}/account/general`;
 
 // The kurra mark: the specimen's brand square with a mono "k". Links home (Search).
@@ -63,7 +65,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const { me } = useAuth();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const navigate = useNavigateToHref();
+  const navigateToHref = useNavigateToHref();
   const pathname = useLocation({ select: (l) => l.pathname });
   const { theme, toggleTheme } = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -85,6 +87,20 @@ export function AppLayout({ children }: { children: ReactNode }) {
     [access, counts],
   );
   const current = currentNavId(pathname);
+  // `/` (and `g s`) on a page with no search field of its own: Search when elsewhere; on Search already,
+  // the top-bar Search control takes focus (it is the field-style trigger of the palette).
+  const navigate = useCallback(
+    (href: string) => {
+      if (href === searchHref && current === "search") {
+        document
+          .querySelector<HTMLElement>('[data-shell-part="search-trigger"]')
+          ?.focus();
+        return;
+      }
+      navigateToHref(href);
+    },
+    [current, navigateToHref],
+  );
 
   const scope = useMemo(
     () =>
@@ -97,16 +113,19 @@ export function AppLayout({ children }: { children: ReactNode }) {
     [me, organizations.data, tenants.data],
   );
 
-  // Locked entitlement items keep their link (the page shows its own locked view, as in web/) and are marked.
+  // Licence-locked items keep their link (the page shows its own locked view) and draw the lock (G-52).
   const locked = useMemo(
     () =>
-      new Set(
-        NAV_ITEMS.filter((i) => isLocked(i, access)).map((i) => hrefFor(i)),
+      new Map(
+        NAV_ITEMS.filter((i) => isLocked(i, access)).map((i) => [
+          hrefFor(i),
+          { label: i.label, reason: lockedReason(i) ?? "Locked." },
+        ]),
       ),
     [access],
   );
   const renderLink = useCallback<ShellRenderLink>(
-    (props) => <AppLink {...props} locked={locked.has(props.href)} />,
+    (props) => <AppLink {...props} locked={locked.get(props.href)} />,
     [locked],
   );
 
@@ -163,6 +182,26 @@ export function AppLayout({ children }: { children: ReactNode }) {
       imageSrc: me.avatar_url,
       items: [
         { id: "profile", label: "Profile settings", href: PROFILE_HREF },
+        { id: "billing", label: "Billing", href: BILLING_HREF },
+        {
+          id: "create-organization",
+          label: "Create organization",
+          onSelect: () => {
+            // As web/'s switcher: mint an onboarding token, then the old app's onboarding page.
+            shellApi.createOrganizationToken().then(
+              ({ onboarding_token }) =>
+                window.location.assign(
+                  `${OLD_APP_BASE}/onboarding?token=${encodeURIComponent(onboarding_token)}`,
+                ),
+              (error: unknown) =>
+                toast.error(
+                  error instanceof Error && error.message
+                    ? error.message
+                    : "Could not start creating an organization.",
+                ),
+            );
+          },
+        },
         {
           id: "theme",
           label:
@@ -176,7 +215,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         },
       ],
     }),
-    [me, theme, toggleTheme, queryClient],
+    [me, theme, toggleTheme, queryClient, toast],
   );
 
   return (

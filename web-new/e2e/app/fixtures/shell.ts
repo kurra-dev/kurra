@@ -123,6 +123,12 @@ export async function mockApi(page: Page, fixture: ApiFixture = {}) {
         route.fulfill({ status, json: body });
 
       if (p === "/api/v1/me") return json(current);
+      if (
+        p === "/api/v1/me/organizations/onboarding-token" &&
+        method === "POST"
+      ) {
+        return json({ onboarding_token: "tok 1" });
+      }
       if (p === "/api/v1/organizations") return json(organizations);
       let m = p.match(/^\/api\/v1\/organizations\/([^/]+)\/tenants\/mine$/);
       if (m) return json(tenantsByOrg[m[1] ?? ""] ?? { data: [] });
@@ -151,12 +157,14 @@ export async function mockApi(page: Page, fixture: ApiFixture = {}) {
       if (/\/tenants\/[^/]+\/users$/.test(p)) {
         return json({ data: rows(24), meta: { has_more: false } });
       }
-      // More than one page: the count stays unknown and the menu omits it.
+      // Two server pages (200 + 7): the menu follows next_cursor and shows 207.
       if (/\/tenants\/[^/]+\/tokens$/.test(p)) {
-        return json({
-          data: rows(50),
-          meta: { has_more: true, next_cursor: "c" },
-        });
+        const cursor = url.searchParams.get("cursor");
+        return json(
+          cursor
+            ? { data: rows(7), meta: { has_more: false } }
+            : { data: rows(200), meta: { has_more: true, next_cursor: "c2" } },
+        );
       }
       if (/\/tenants\/[^/]+\/artifacts\/governance$/.test(p)) {
         return json({

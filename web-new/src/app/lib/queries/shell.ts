@@ -15,6 +15,12 @@ import type {
   TenantSession,
 } from "../types-shell";
 
+const PAGE_LIMIT = 200; // pagination.MaxLimit
+const MAX_PAGES = 25;
+
+const pageQuery = (cursor?: string) =>
+  `?limit=${PAGE_LIMIT}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+
 const tenantPath = (tenantId: string, tail: string) =>
   `/api/v1/tenants/${tenantId}/${tail}`;
 
@@ -48,15 +54,22 @@ export const shellApi = {
     request<{ data: IdRow[] }>("GET", tenantPath(tenantId, "credentials")).then(
       unwrap,
     ),
-  users: (tenantId: string) =>
+  // One cursor page (contributing/api.md section 9); the server clamps limit to 200.
+  users: (tenantId: string, cursor?: string) =>
     request<{ data: IdRow[]; meta: ListMeta }>(
       "GET",
-      tenantPath(tenantId, "users"),
+      tenantPath(tenantId, `users${pageQuery(cursor)}`),
     ),
-  tokens: (tenantId: string) =>
+  tokens: (tenantId: string, cursor?: string) =>
     request<{ data: IdRow[]; meta: ListMeta }>(
       "GET",
-      tenantPath(tenantId, "tokens"),
+      tenantPath(tenantId, `tokens${pageQuery(cursor)}`),
+    ),
+  // Onboarding token for "+ Create Organization" (web/ OrgSwitcher).
+  createOrganizationToken: () =>
+    request<{ onboarding_token: string }>(
+      "POST",
+      "/api/v1/me/organizations/onboarding-token",
     ),
   governance: (tenantId: string) =>
     request<{ data: GovernanceOverride[] }>(
@@ -78,6 +91,8 @@ export const shellKeys = {
 };
 
 const MINUTE = 60 * 1000;
+// Counts are decoration: fetched once per load, kept for five minutes (web/'s long-lived queries), never on focus.
+const COUNT_STALE = 5 * MINUTE;
 
 /** Every organization the caller belongs to. */
 export function useMyOrganizations() {
@@ -138,25 +153,31 @@ export function useShellCounts(
           return oci.length + apt.length;
         },
         enabled: can(access, "upstreams:read"),
-        staleTime: MINUTE,
+        staleTime: COUNT_STALE,
+        refetchOnWindowFocus: false,
       },
       {
         queryKey: shellKeys.counts(tenantId, "credentials"),
         queryFn: async () => (await shellApi.credentials(tenantId)).length,
         enabled: can(access, "credentials:read"),
-        staleTime: MINUTE,
+        staleTime: COUNT_STALE,
+        refetchOnWindowFocus: false,
       },
       {
         queryKey: shellKeys.counts(tenantId, "members"),
-        queryFn: async () => pagedCount(await shellApi.users(tenantId)),
+        queryFn: async () =>
+          countPages((cursor) => shellApi.users(tenantId, cursor)),
         enabled: can(access, "users:read"),
-        staleTime: MINUTE,
+        staleTime: COUNT_STALE,
+        refetchOnWindowFocus: false,
       },
       {
         queryKey: shellKeys.counts(tenantId, "tokens"),
-        queryFn: async () => pagedCount(await shellApi.tokens(tenantId)),
+        queryFn: async () =>
+          countPages((cursor) => shellApi.tokens(tenantId, cursor)),
         enabled: can(access, "tokens:read"),
-        staleTime: MINUTE,
+        staleTime: COUNT_STALE,
+        refetchOnWindowFocus: false,
       },
       {
         queryKey: shellKeys.counts(tenantId, "governance"),
@@ -165,13 +186,15 @@ export function useShellCounts(
             (o) => o.decision === "quarantine",
           ).length,
         enabled: governanceOn,
-        staleTime: MINUTE,
+        staleTime: COUNT_STALE,
+        refetchOnWindowFocus: false,
       },
       {
         queryKey: ["shell-count", "org-tenants", orgId],
         queryFn: async () => (await shellApi.orgTenants(orgId)).length,
         enabled: can(access, "org_tenants:read"),
-        staleTime: MINUTE,
+        staleTime: COUNT_STALE,
+        refetchOnWindowFocus: false,
       },
     ],
   });
@@ -188,10 +211,22 @@ export function useShellCounts(
   return counts;
 }
 
-/** A cursor list gives its size only when it fits on the first page (null: unknown; a query cannot return undefined). */
-export function pagedCount(page: {
-  data: readonly unknown[];
-  meta: ListMeta;
-}): number | null {
-  return page.meta.has_more ? null : page.data.length;
+/**
+ * The exact size of a cursor list: follows next_cursor (web/'s Tokens screen does, and its own note calls a
+ * first-page count an undercount). Null when it is longer than MAX_PAGES pages: the menu then omits the count.
+ */
+export async function countPages(
+  page: (
+    cursor?: string,
+  ) => Promise<{ data: readonly unknown[]; meta: ListMeta }>,
+): Promise<number | null> {
+  let total = 0;
+  let cursor: string | undefined;
+  for (let i = 0; i < MAX_PAGES; i++) {
+    const res = await page(cursor);
+    total += res.data.length;
+    if (!res.meta.has_more || !res.meta.next_cursor) return total;
+    cursor = res.meta.next_cursor;
+  }
+  return null;
 }
