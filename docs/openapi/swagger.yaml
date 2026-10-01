@@ -1366,15 +1366,57 @@ definitions:
       worst_severity:
         type: string
     type: object
+  SecurityAdvisoryCVSS:
+    properties:
+      score:
+        type: number
+      vector:
+        type: string
+      version:
+        type: string
+    type: object
   SecurityAdvisoryItem:
     properties:
+      aliases:
+        description: |-
+          Aliases are the other ids the advisory is known by: the GHSA id
+          from its github.com/advisories URL and any CVE ids the source gave.
+        items:
+          type: string
+        type: array
+      cvss:
+        allOf:
+        - $ref: '#/definitions/SecurityAdvisoryCVSS'
+        description: |-
+          CVSS carries the vector (the source of truth) and the score when
+          the source gave one; clients compute a v3 score from the vector.
+      cwes:
+        description: CWEs are the advisory's weakness ids ("CWE-79").
+        items:
+          type: string
+        type: array
       id:
+        type: string
+      modified:
+        type: string
+      patched_versions:
+        type: string
+      published:
+        description: |-
+          Published and Modified are RFC 3339 UTC, present only when the
+          source gave them (npm's bulk feed does not).
         type: string
       severity:
         type: string
       title:
         type: string
       url:
+        type: string
+      vulnerable_versions:
+        description: |-
+          VulnerableVersions is the affected range as the source wrote it
+          (npm semver, e.g. ">=1.0.0 <1.11.1"); PatchedVersions the fixed
+          range when the source gives one (npm's bulk feed does not).
         type: string
     type: object
   SecurityAdvisoryMeta:

@@ -23,6 +23,19 @@ type RawAdvisory struct {
 	URL      string      `json:"url"`
 	Title    string      `json:"title"`
 	Severity string      `json:"severity"`
+
+	// The fields below are npm's own advisories/bulk fields, persisted
+	// untouched in the cache row (Resolver writes upstream's objects as
+	// they came). They are json.RawMessage so an unexpected type in one
+	// of them can never fail the whole array; the accessors below
+	// decode each leniently and report "absent" on any mismatch.
+	VulnerableVersions json.RawMessage `json:"vulnerable_versions"`
+	PatchedVersions    json.RawMessage `json:"patched_versions"`
+	CWE                json.RawMessage `json:"cwe"`
+	CVSS               json.RawMessage `json:"cvss"`
+	Aliases            json.RawMessage `json:"aliases"`
+	Published          json.RawMessage `json:"published"`
+	Modified           json.RawMessage `json:"modified"`
 }
 
 // ParseRawAdvisories decodes one Entry.Advisories array. A malformed or

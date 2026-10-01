@@ -52,7 +52,32 @@ type rowAdvisory struct {
 	Title    string `json:"title,omitempty"`
 	URL      string `json:"url,omitempty"`
 	Severity string `json:"severity,omitempty"`
+	// Aliases are the other ids the advisory is known by: the GHSA id
+	// from its github.com/advisories URL and any CVE ids the source gave.
+	Aliases []string `json:"aliases,omitempty"`
+	// VulnerableVersions is the affected range as the source wrote it
+	// (npm semver, e.g. ">=1.0.0 <1.11.1"); PatchedVersions the fixed
+	// range when the source gives one (npm's bulk feed does not).
+	VulnerableVersions string `json:"vulnerable_versions,omitempty"`
+	PatchedVersions    string `json:"patched_versions,omitempty"`
+	// CVSS carries the vector (the source of truth) and the score when
+	// the source gave one; clients compute a v3 score from the vector.
+	CVSS *rowCVSS `json:"cvss,omitempty"`
+	// CWEs are the advisory's weakness ids ("CWE-79").
+	CWEs []string `json:"cwes,omitempty"`
+	// Published and Modified are RFC 3339 UTC, present only when the
+	// source gave them (npm's bulk feed does not).
+	Published string `json:"published,omitempty"`
+	Modified  string `json:"modified,omitempty"`
 } //@name SecurityAdvisoryItem
+
+// rowCVSS is one advisory's CVSS vector. Version is "2.0", "3.0",
+// "3.1" or "4.0" (read from the vector prefix).
+type rowCVSS struct {
+	Version string   `json:"version,omitempty"`
+	Vector  string   `json:"vector,omitempty"`
+	Score   *float64 `json:"score,omitempty"`
+} //@name SecurityAdvisoryCVSS
 
 // securityAdvisoryRow is one row of the security advisories list.
 // ecosystem is included explicitly, even though npm is the only
@@ -270,7 +295,18 @@ func rowAdvisories(raw []advisory.RawAdvisory) []rowAdvisory {
 	}
 	out := make([]rowAdvisory, len(sorted))
 	for i, a := range sorted {
-		out[i] = rowAdvisory{ID: a.ID.String(), Title: a.Title, URL: a.URL, Severity: a.Severity}
+		out[i] = rowAdvisory{
+			ID: a.ID.String(), Title: a.Title, URL: a.URL, Severity: a.Severity,
+			Aliases:            a.AliasIDs(),
+			VulnerableVersions: a.VulnerableRange(),
+			PatchedVersions:    a.PatchedRange(),
+			CWEs:               a.CWEs(),
+			Published:          a.PublishedAt(),
+			Modified:           a.ModifiedAt(),
+		}
+		if c := a.CVSSInfo(); c != nil {
+			out[i].CVSS = &rowCVSS{Version: c.Version, Vector: c.Vector, Score: c.Score}
+		}
 	}
 	return out
 }
