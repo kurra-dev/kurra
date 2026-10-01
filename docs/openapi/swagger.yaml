@@ -156,6 +156,13 @@ definitions:
           gated more tightly.
       size_bytes:
         type: integer
+      upstream:
+        allOf:
+        - $ref: '#/definitions/ArtifactUpstream'
+        description: |-
+          Upstream is where the artifact was fetched from; omitted when
+          unknown (an ecosystem with no fixed upstream, or a since-deleted
+          upstream row). See artifactUpstream.
       version:
         type: string
       vulnerabilities:
@@ -212,8 +219,26 @@ definitions:
         type: string
       size_bytes:
         type: integer
+      upstream:
+        allOf:
+        - $ref: '#/definitions/ArtifactUpstream'
+        description: |-
+          Upstream is where the artifact was fetched from; omitted when
+          unknown (an ecosystem with no fixed upstream, or a since-deleted
+          upstream row). See artifactUpstream.
       version:
         type: string
+    type: object
+  ArtifactUpstream:
+    properties:
+      host:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      well_known:
+        type: boolean
     type: object
   AttestationKind:
     enum:
@@ -316,6 +341,14 @@ definitions:
           access key id is an identifier, not a credential), safe to return
           over the admin API. Its paired secret access key never is.
         type: string
+      allow_private_endpoint:
+        description: |-
+          AllowPrivateEndpoint records that an org owner approved Endpoint
+          resolving to a private (RFC1918/ULA) address — a compose service or
+          in-cluster S3. Loopback, link-local and cloud-metadata addresses
+          stay blocked either way. The approval is bound to this bucket, not
+          a shared allowlist.
+        type: boolean
       auth_mode:
         $ref: '#/definitions/BucketAuthMode'
       bucket:
@@ -339,6 +372,13 @@ definitions:
         type: string
       force_path_style:
         type: boolean
+      public_endpoint:
+        description: |-
+          PublicEndpoint is the endpoint presigned URLs are signed against,
+          when clients reach the bucket at a different address than kurra
+          does (e.g. kurra at http://rustfs:9000, a desktop at
+          http://localhost:9000). Blank means Endpoint. Never dialed by kurra.
+        type: string
       region:
         type: string
       role_arn:
@@ -392,6 +432,47 @@ definitions:
       token:
         type: string
     type: object
+  ComposerUpstream:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      kind:
+        description: |-
+          Kind is KindMirror (kurra proxies UpstreamBase, the only kind that
+          existed before this field did — every pre-existing row backfilled
+          to it) or KindPublished (kurra is the origin: internal/api/composer.go
+          dispatches every request for this upstream to
+          Deps.ComposerPublish.ServePath instead of proxying anything — see
+          that method's doc and docs/composer/README.md). One upstream row, one admin resource, dispatched by this
+          column — unlike a fixed-upstream ecosystem's publish extension,
+          there's no separate shadow-check-then-fall-through-to-the-mirror
+          logic for a KindPublished row, since there's no mirror for that
+          specific row to fall through to.
+        type: string
+      name:
+        type: string
+      slug:
+        description: |-
+          Slug is the URL path segment identifying this upstream within its
+          tenant's own composer routes: GET /composer/{slug}/packages.json .
+          Unique per tenant, not global.
+        type: string
+      tenant_id:
+        type: string
+      upstream_base:
+        description: |-
+          UpstreamBase is the real repository's base URL, e.g.
+          "https://repo.packagist.org". packages.json and p2/... are
+          resolved relative to this. Meaningless when Kind is
+          KindPublished — kurra is the origin, there's nothing to proxy —
+          but still required and stored as given: there's no clean "N/A"
+          sentinel worth inventing for one column on one row kind, and
+          internal/api/composer.go never reads it once Kind routes to
+          enterprise/composerpublish instead.
+        type: string
+    type: object
   CreateAptUpstreamRequest:
     properties:
       name:
@@ -400,6 +481,26 @@ definitions:
         description: |-
           Slug is the URL path segment identifying this upstream:
           GET /apt/{slug}/... . Unique per tenant, not global.
+        type: string
+      upstream_base:
+        type: string
+    type: object
+  CreateComposerUpstreamRequest:
+    properties:
+      kind:
+        description: |-
+          Kind is "mirror" (the default, when omitted) or "published" — see
+          composerupstream.Upstream.Kind's doc. A "published" upstream still
+          needs an upstream_base value (the column is NOT NULL) even though
+          it's never read for that kind — any placeholder absolute http(s)
+          URL satisfies validation.
+        type: string
+      name:
+        type: string
+      slug:
+        description: |-
+          Slug is the URL path segment identifying this upstream:
+          GET /composer/{slug}/... . Unique per tenant, not global.
         type: string
       upstream_base:
         type: string
@@ -443,7 +544,11 @@ definitions:
     properties:
       expires_in_days:
         description: |-
-          Optional whole number of days, at least 1 and at most the effective token_max_lifetime_days (GET /me token_lifetime). Omitted means that effective value, or no expiry when none is configured.
+          ExpiresInDays is optional: a whole number of days, at least 1 and at
+          most the effective token_max_lifetime_days (see GET /me's
+          token_lifetime). Omitted means that effective value, or no expiry
+          when none is configured. A float64 so a fractional value is a 422,
+          not a 400 decode error.
         type: number
       name:
         type: string
@@ -453,6 +558,23 @@ definitions:
       description:
         type: string
       prefix:
+        type: string
+    type: object
+  CreateRPMUpstreamRequest:
+    properties:
+      kind:
+        description: |-
+          Kind is "mirror" (the default, when omitted) or "published" — see
+          rpmupstream.Upstream.Kind's doc.
+        type: string
+      name:
+        type: string
+      slug:
+        description: |-
+          Slug is the URL path segment identifying this upstream:
+          GET /rpm/{slug}/... . Unique per tenant, not global.
+        type: string
+      upstream_base:
         type: string
     type: object
   CreateSsoConnectionRequest:
@@ -514,6 +636,21 @@ definitions:
       name:
         type: string
       upstream_host:
+        type: string
+    type: object
+  CreateWorkloadIdentityTrustPolicyRequest:
+    properties:
+      environment:
+        type: string
+      provider:
+        type: string
+      ref:
+        type: string
+      repository:
+        type: string
+      role:
+        type: string
+      tenant_id:
         type: string
     type: object
   Credential:
@@ -733,10 +870,6 @@ definitions:
     type: object
   Me:
     properties:
-      token_lifetime:
-        allOf:
-        - $ref: '#/definitions/MeTokenLifetime'
-        description: Effective personal-token lifetime for the caller's tenant; omitted when no expiry is configured.
       avatar_url:
         type: string
       login:
@@ -766,6 +899,14 @@ definitions:
         type: string
       tenant:
         $ref: '#/definitions/MeTenant'
+      token_lifetime:
+        allOf:
+        - $ref: '#/definitions/MeTokenLifetime'
+        description: |-
+          The effective personal-token lifetime for the caller's current
+          tenant (tenant setting capped by the organization's). Omitted when
+          no expiry is configured, so tokens never expire and any
+          expires_in_days is accepted.
       user_id:
         type: string
     type: object
@@ -775,13 +916,6 @@ definitions:
         type: string
       name:
         type: string
-    type: object
-  MeTokenLifetime:
-    properties:
-      default_days:
-        type: number
-      max_days:
-        type: number
     type: object
   MeTenant:
     properties:
@@ -793,6 +927,13 @@ definitions:
         type: string
       slug:
         type: string
+    type: object
+  MeTokenLifetime:
+    properties:
+      default_days:
+        type: number
+      max_days:
+        type: number
     type: object
   MyActivityEvent:
     properties:
@@ -963,6 +1104,12 @@ definitions:
         type: array
       has_more:
         type: boolean
+      multi_filter:
+        description: |-
+          MultiFilter is always true: this server honours repeated
+          tenant_id/actor/action params (IN semantics). A client that sends
+          them but doesn't see it knows it is talking to an older server.
+        type: boolean
       next_cursor:
         type: string
     type: object
@@ -1101,6 +1248,42 @@ definitions:
       verified_at:
         type: string
     type: object
+  RPMUpstream:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      kind:
+        description: |-
+          Kind is KindMirror (kurra proxies UpstreamBase, the only kind that
+          existed before this field did) or KindPublished (kurra is the
+          origin: internal/api/rpm.go dispatches every request for this
+          upstream to Deps.RPMPublish.ServePath instead of proxying
+          anything — see that method's doc and
+          docs/rpm/README.md). Same one-row,
+          one-admin-resource shape as composerupstream.Upstream.Kind.
+        type: string
+      name:
+        type: string
+      slug:
+        description: |-
+          Slug is the URL path segment identifying this upstream within its
+          tenant's own rpm routes: GET /rpm/{slug}/repodata/repomd.xml .
+          Unique per tenant, not global.
+        type: string
+      tenant_id:
+        type: string
+      upstream_base:
+        description: |-
+          UpstreamBase is the real repository's base URL, e.g.
+          "https://download.fedoraproject.org/pub/epel/9/Everything/x86_64".
+          repodata/ and package paths are resolved relative to this.
+          Meaningless when Kind is KindPublished — same "still required,
+          never read for that kind" posture as
+          composerupstream.Upstream.UpstreamBase's doc.
+        type: string
+    type: object
   ReputationStatus:
     properties:
       decision:
@@ -1231,6 +1414,10 @@ definitions:
       access_key_id:
         description: AuthModeStatic
         type: string
+      allow_private_endpoint:
+        description: AuthModeStatic; org owner only — permit endpoint to resolve to
+          a private (RFC1918) address
+        type: boolean
       auth_mode:
         $ref: '#/definitions/BucketAuthMode'
       bucket:
@@ -1242,6 +1429,10 @@ definitions:
       force_path_style:
         description: AuthModeStatic; required by most self-hosted S3-compatible backends
         type: boolean
+      public_endpoint:
+        description: AuthModeStatic; host presigned URLs are signed against when clients
+          reach the bucket differently than kurra does; blank = endpoint
+        type: string
       region:
         type: string
       role_arn:
@@ -1395,15 +1586,6 @@ definitions:
     - RoleMember
     - RoleReadOnly
     - RoleAuditor
-  TenantSettingsWithOwn:
-    properties:
-      effective:
-        additionalProperties: true
-        type: object
-      own:
-        additionalProperties: true
-        type: object
-    type: object
   TenantUser:
     properties:
       created_at:
@@ -1544,6 +1726,47 @@ definitions:
         type: string
       status:
         description: '"not_available" | "not_checked" | "checked"'
+        type: string
+    type: object
+  WorkloadIdentityExchangeRequest:
+    properties:
+      provider:
+        type: string
+      token:
+        type: string
+    type: object
+  WorkloadIdentityExchangeResponse:
+    properties:
+      expires_at:
+        type: string
+      role:
+        type: string
+      tenant_id:
+        type: string
+      token:
+        type: string
+    type: object
+  WorkloadIdentityTrustPolicy:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      environment:
+        type: string
+      id:
+        type: string
+      organization_id:
+        type: string
+      provider:
+        type: string
+      ref:
+        type: string
+      repository:
+        type: string
+      role:
+        type: string
+      tenant_id:
         type: string
     type: object
 info:
@@ -1947,14 +2170,19 @@ paths:
       tags:
       - me
     post:
+      consumes:
+      - application/json
       description: |-
         Available to any authenticated principal, any role: always attributed
         to the caller and scoped to their own current role; there is no way to
         request a different role for this token. See POST
         /api/v1/tenants/{tenant_id}/tokens for the tenant-wide, admin-only
-        equivalent, which can mint a token at any role.
+        equivalent, which can mint a token at any role. The optional
+        expires_in_days shortens the token's life below the tenant's
+        effective token_max_lifetime_days (never above it: 422); omitted, the
+        token gets that effective value, or never expires when none is set.
       parameters:
-      - description: Token name
+      - description: Token name and optional lifetime
         in: body
         name: body
         required: true
@@ -1972,7 +2200,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: missing name'
+          description: 'validation_error: missing name, or expires_in_days invalid
+            or above the maximum'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -2164,9 +2393,12 @@ paths:
         tenant of the organization, plus the organization's own organization-scoped
         events: the "everything relevant to this organization" view that
         GET .../audit-events deliberately doesn't provide. Optionally narrowed to one
-        tenant (`tenant_id`) or one identity (actor), in which case organization-scoped
-        events are excluded when `tenant_id` is set (they belong to no single tenant).
-        Newest first.
+        tenants (`tenant_id`), identities (`actor`) or actions (`action`); each may be
+        repeated (`?tenant_id=a&tenant_id=b`, IN semantics; max 100 values each, comma
+        lists are not split). Organization-scoped events are excluded when any
+        `tenant_id` is set (they belong to no single tenant). Ordered created_at DESC,
+        id DESC; `meta.next_cursor` is a (created_at, id) keyset cursor. `meta.multi_filter`
+        is true when the server supports repeated filters.
       parameters:
       - description: Organization ID
         in: path
@@ -2181,18 +2413,27 @@ paths:
         in: query
         name: limit
         type: integer
-      - description: Narrow to one tenant of this organization
+      - collectionFormat: multi
+        description: Narrow to these tenants of this organization (repeatable)
         in: query
+        items:
+          type: string
         name: tenant_id
-        type: string
-      - description: Narrow to one identity's events
+        type: array
+      - collectionFormat: multi
+        description: Narrow to these identities' events (repeatable)
         in: query
+        items:
+          type: string
         name: actor
-        type: string
-      - description: Exact action value to filter to
+        type: array
+      - collectionFormat: multi
+        description: Exact action values to filter to (repeatable)
         in: query
+        items:
+          type: string
         name: action
-        type: string
+        type: array
       - description: RFC3339 lower bound (inclusive) on created_at
         in: query
         name: from
@@ -2255,18 +2496,28 @@ paths:
         in: query
         name: format
         type: string
-      - description: Narrow to one tenant of this organization
+      - collectionFormat: multi
+        description: Narrow to these tenants of this organization (repeatable, IN
+          semantics, max 100)
         in: query
+        items:
+          type: string
         name: tenant_id
-        type: string
-      - description: Narrow to one identity's events
+        type: array
+      - collectionFormat: multi
+        description: Narrow to these identities' events (repeatable)
         in: query
+        items:
+          type: string
         name: actor
-        type: string
-      - description: Exact action value to filter to
+        type: array
+      - collectionFormat: multi
+        description: Exact action values to filter to (repeatable)
         in: query
+        items:
+          type: string
         name: action
-        type: string
+        type: array
       - description: RFC3339 lower bound (inclusive) on created_at
         in: query
         name: from
@@ -2698,7 +2949,9 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/network-allowlist:
     get:
-      description: Requires the `admin` role on `org_id`.
+      description: |-
+        Requires the `owner` role on `org_id` if the organization's plan includes
+        advanced org-level roles, otherwise any admin token for a tenant in the org.
       parameters:
       - description: Organization ID
         in: path
@@ -2718,7 +2971,8 @@ paths:
                 type: array
             type: object
         "403":
-          description: 'forbidden: organization mismatch'
+          description: 'forbidden: organization mismatch, or insufficient organization
+            role'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -2733,7 +2987,9 @@ paths:
       - enterprise
     post:
       description: |-
-        Requires the `admin` role on `org_id`. prefix is a CIDR (e.g. "10.20.0.0/16") or a
+        Requires the `owner` role on `org_id` if the organization's plan includes
+        advanced org-level roles, otherwise any admin token for a tenant in the org.
+        prefix is a CIDR (e.g. "10.20.0.0/16") or a
         hostname pattern (e.g. "artifactory.internal.corp" or "*.internal.corp"). A CIDR
         must be entirely within a private/loopback/link-local range and can never include
         the cloud-metadata address.
@@ -2761,7 +3017,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch'
+          description: 'forbidden: organization mismatch, or insufficient organization
+            role'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
@@ -2785,7 +3042,9 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/network-allowlist/{entry_id}:
     delete:
-      description: Requires the `admin` role on `org_id`.
+      description: |-
+        Requires the `owner` role on `org_id` if the organization's plan includes
+        advanced org-level roles, otherwise any admin token for a tenant in the org.
       parameters:
       - description: Organization ID
         in: path
@@ -2803,7 +3062,8 @@ paths:
         "204":
           description: no body
         "403":
-          description: 'forbidden: organization mismatch'
+          description: 'forbidden: organization mismatch, or insufficient organization
+            role'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -3323,6 +3583,176 @@ paths:
       summary: List tenants I can switch into
       tags:
       - tenants
+  /api/v1/organizations/{org_id}/workload-identity/exchange:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        No kurra credential required — that's the point. The presented token is verified
+        against the named provider's own issuer/audience/signature, matched against this
+        organization's configured trust policies (most-specific match wins), and exchanged
+        for a short-lived token scoped to the matched tenant/role. Requires
+        entitlement.FeatureWorkloadIdentity to be licensed for this organization.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Provider name + the raw identity token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/WorkloadIdentityExchangeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/WorkloadIdentityExchangeResponse'
+        "400":
+          description: 'bad_request: malformed body or unregistered provider'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "401":
+          description: 'unauthorized: token failed verification'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: unlicensed, or no trust policy matched'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      summary: Exchange a CI-issued identity token for a kurra token
+      tags:
+      - workload-identity
+      - enterprise
+  /api/v1/organizations/{org_id}/workload-identity/trust-policies:
+    get:
+      description: Requires the `admin` role on `org_id`.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/WorkloadIdentityTrustPolicy'
+                type: array
+            type: object
+        "403":
+          description: 'forbidden: organization mismatch or unlicensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List an organization's CI workload-identity trust policies
+      tags:
+      - workload-identity
+      - enterprise
+    post:
+      description: |-
+        Requires the `admin` role on `org_id`. tenant_id must belong to this organization.
+        repository/ref accept an exact string or a glob ("*"/"?", path.Match syntax — never
+        crosses a "/"); environment is exact-match only. A policy that would tie an existing
+        one's specificity score while still able to match overlapping claims is rejected.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Trust policy
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateWorkloadIdentityTrustPolicyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/WorkloadIdentityTrustPolicy'
+        "400":
+          description: 'bad_request: malformed body, unknown provider/role, or tenant_id
+            not in this organization'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: organization mismatch or unlicensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: identical or ambiguously-overlapping policy already
+            exists'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a CI workload-identity trust policy
+      tags:
+      - workload-identity
+      - enterprise
+  /api/v1/organizations/{org_id}/workload-identity/trust-policies/{policy_id}:
+    delete:
+      description: Requires the `admin` role on `org_id`.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Trust policy ID
+        in: path
+        name: policy_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: 'forbidden: organization mismatch or unlicensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a CI workload-identity trust policy
+      tags:
+      - workload-identity
+      - enterprise
   /api/v1/permissions:
     get:
       description: |-
@@ -4329,6 +4759,169 @@ paths:
       summary: Test the tenant's configured S3-compatible bucket
       tags:
       - storage
+  /api/v1/tenants/{tenant_id}/composer-upstreams:
+    get:
+      description: Requires the `read_only` role on `tenant_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/ComposerUpstream'
+                type: array
+              meta:
+                $ref: '#/definitions/PaginationMeta'
+            type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List composer upstreams
+      tags:
+      - upstreams
+    post:
+      description: Requires the `admin` role on `tenant_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Composer upstream
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateComposerUpstreamRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/ComposerUpstream'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: slug already in use for this tenant'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: bad name/slug/upstream_base'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create a composer upstream
+      tags:
+      - upstreams
+  /api/v1/tenants/{tenant_id}/composer-upstreams/{upstream_id}:
+    delete:
+      description: Requires the `admin` role on `tenant_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Composer upstream ID
+        in: path
+        name: upstream_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: no body
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete a composer upstream
+      tags:
+      - upstreams
+  /api/v1/tenants/{tenant_id}/composer-upstreams/{upstream_id}/packages:
+    post:
+      description: |-
+        Requires the `admin` role on `tenant_id`, a license that includes private
+        registry hosting for the organization, and an upstream_id naming one of the
+        tenant's own Composer upstreams with kind "published". Multipart form:
+        "version" (e.g. "1.2.3"), "zip" (the package source, a zip with
+        composer.json at its root or exactly one directory deep — the same layout
+        a GitHub archive download or `composer archive` produces).
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Composer upstream ID
+        in: path
+        name: upstream_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: '{ok: true}'
+          schema:
+            type: object
+        "400":
+          description: 'bad_request: invalid version/zip'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: version already published'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: upstream is not a published upstream'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload a tenant's own published Composer package
+      tags:
+      - publish
+      - enterprise
   /api/v1/tenants/{tenant_id}/credentials:
     get:
       description: Requires the `read_only` role on `tenant_id`. Secrets are never
@@ -5479,6 +6072,168 @@ paths:
       tags:
       - custom-roles
       - enterprise
+  /api/v1/tenants/{tenant_id}/rpm-upstreams:
+    get:
+      description: Requires the `read_only` role on `tenant_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/RPMUpstream'
+                type: array
+              meta:
+                $ref: '#/definitions/PaginationMeta'
+            type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List rpm upstreams
+      tags:
+      - upstreams
+    post:
+      description: Requires the `admin` role on `tenant_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: RPM upstream
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateRPMUpstreamRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/RPMUpstream'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: slug already in use for this tenant'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: bad name/slug/upstream_base'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create an rpm upstream
+      tags:
+      - upstreams
+  /api/v1/tenants/{tenant_id}/rpm-upstreams/{upstream_id}:
+    delete:
+      description: Requires the `admin` role on `tenant_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: RPM upstream ID
+        in: path
+        name: upstream_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: no body
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete an rpm upstream
+      tags:
+      - upstreams
+  /api/v1/tenants/{tenant_id}/rpm-upstreams/{upstream_id}/packages:
+    post:
+      description: |-
+        Requires the `admin` role on `tenant_id`, a license that includes private
+        registry hosting for the organization, and an upstream_id naming one of the
+        tenant's own RPM upstreams with kind "published". Multipart form: "rpm" (the
+        .rpm file itself — every field below is parsed straight out of its own
+        header, nothing else is taken from the request).
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: RPM upstream ID
+        in: path
+        name: upstream_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: '{ok: true}'
+          schema:
+            type: object
+        "400":
+          description: 'bad_request: invalid rpm file'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: this exact NEVRA already published'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: upstream is not a published upstream'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload a tenant's own published RPM package
+      tags:
+      - publish
+      - enterprise
   /api/v1/tenants/{tenant_id}/sbom:
     get:
       description: |-
@@ -5775,8 +6530,7 @@ paths:
       description: |-
         Requires the `read_only` role on `tenant_id`. Returns the *effective* settings:
         the tenant's own settings merged with the organization's, with the
-        organization's value winning per key on conflict.
-        With `include=own` the
+        organization's value winning per key on conflict. With `include=own` the
         response is instead `{"effective": {...}, "own": {...}}`, where `own` is the
         tenant's own unmerged map (what PUT replaces); it never contains organization values.
       parameters:
@@ -6800,6 +7554,43 @@ paths:
       summary: Fetch a classic Helm chart
       tags:
       - helm-classic
+  /composer/{path}:
+    get:
+      description: |-
+        path is "{upstream_slug}/{rest}": packages.json and
+        p2/{vendor}/{package}[~dev].json are live-proxied, mutable, and never
+        cached, with every dist.url rewritten to this route's own dist/{token}
+        download; dist/{token} is cache-through, decoding the signed token to
+        recover the real (often third-party — GitHub/GitLab, not Packagist
+        itself) dist URL.
+      parameters:
+      - description: '{upstream_slug}/{rest}'
+        in: path
+        name: path
+        required: true
+        type: string
+      responses:
+        "200":
+          description: packages.json/p2 JSON, or the requested dist archive
+          schema:
+            type: object
+        "400":
+          description: invalid composer path
+          schema:
+            type: string
+        "404":
+          description: unknown composer upstream, or unrecognized route
+          schema:
+            type: string
+        "502":
+          description: upstream unavailable
+          schema:
+            type: string
+      security:
+      - BasicAuth: []
+      summary: Composer repository protocol
+      tags:
+      - composer
   /go/{module}:
     get:
       description: |-
@@ -7657,6 +8448,129 @@ paths:
       summary: PyPI simple index
       tags:
       - pypi
+  /rpm/{path}:
+    get:
+      description: |-
+        path is "{upstream_slug}/{rest}", where rest is an ordinary
+        repository-relative path: repodata/repomd.xml[.asc] is live-proxied,
+        mutable, and never cached; every other repodata/ file and every package
+        file is cache-through, immutable once published.
+      parameters:
+      - description: '{upstream_slug}/{repository-relative path}'
+        in: path
+        name: path
+        required: true
+        type: string
+      responses:
+        "200":
+          description: repomd.xml bytes, or the requested repodata/package file
+          schema:
+            type: object
+        "400":
+          description: invalid rpm path
+          schema:
+            type: string
+        "404":
+          description: unknown rpm upstream, or unrecognized route
+          schema:
+            type: string
+        "502":
+          description: upstream unavailable
+          schema:
+            type: string
+      security:
+      - BasicAuth: []
+      summary: yum/dnf repository protocol
+      tags:
+      - rpm
+  /rubygems/api/v1/gems:
+    post:
+      responses:
+        "200":
+          description: Successfully registered gem
+          schema:
+            type: string
+        "400":
+          description: invalid gem
+          schema:
+            type: string
+        "403":
+          description: not licensed
+          schema:
+            type: string
+        "409":
+          description: version already published
+          schema:
+            type: string
+      security:
+      - ApiKeyAuth: []
+      summary: gem push
+      tags:
+      - rubygems
+  /rubygems/gems/{filename}:
+    get:
+      description: Cache-through fetch of an immutable .gem file.
+      parameters:
+      - description: Gem file name
+        in: path
+        name: filename
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+      security:
+      - BearerAuth: []
+      summary: Fetch a RubyGems .gem file
+      tags:
+      - rubygems
+  /rubygems/info/{name}:
+    get:
+      description: |-
+        Live-proxies rubygems.org's compact-index `info/{name}` dependency
+        document for name.
+      parameters:
+      - description: Gem name
+        in: path
+        name: name
+        required: true
+        type: string
+      responses:
+        "200":
+          description: compact-index info document
+          schema:
+            type: string
+        "502":
+          description: upstream unavailable
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: 'RubyGems compact index: gem info'
+      tags:
+      - rubygems
+  /rubygems/versions:
+    get:
+      description: |-
+        Live-proxies rubygems.org's compact-index `versions` document — one
+        global, gem-agnostic flat file listing every gem's known versions and a
+        checksum of them.
+      responses:
+        "200":
+          description: compact-index versions document
+          schema:
+            type: string
+        "502":
+          description: upstream unavailable
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: 'RubyGems compact index: versions'
+      tags:
+      - rubygems
   /terraform/modules/v1/{namespace}/{name}/{system}/{version}/download:
     get:
       description: |-
@@ -8267,8 +9181,18 @@ tags:
     and unyank, and crate owner management.'
   name: cargo
 - description: 'Debian/Ubuntu APT archive layout: `InRelease`, `Packages` indexes
-    and `.deb` downloads proxied from a configured APT upstream.'
+    and `.deb` downloads proxied from a configured, tenant-specific APT upstream.'
   name: apt
+- description: 'Composer/Packagist protocol: `packages.json`, the v2 `p2/{vendor}/{package}.json`
+    provider index, and dist downloads (often third-party, e.g. GitHub) proxied from
+    a configured, tenant-specific Composer upstream.'
+  name: composer
+- description: 'yum/dnf repository layout: `repodata/repomd.xml` and its indexed files,
+    plus `.rpm` downloads, proxied from a configured, tenant-specific RPM upstream.'
+  name: rpm
+- description: 'RubyGems compact-index protocol: `versions`, per-gem `info/{name}`,
+    and `.gem` downloads, proxied from the public rubygems.org.'
+  name: rubygems
 - description: 'Classic (index.yaml) Helm chart repositories: `index.yaml` and chart
     tarball downloads. OCI-based Helm registries use the OCI routes instead.'
   name: helm-classic
@@ -8325,6 +9249,9 @@ x-tagGroups:
   - go
   - cargo
   - apt
+  - composer
+  - rpm
+  - rubygems
   - helm-classic
   - oci-distribution-spec
   - terraform

@@ -32,6 +32,12 @@ func (f *fakeGovernanceStore) ClearOverride(ctx context.Context, tenantID, ecosy
 func (f *fakeGovernanceStore) ListOverrides(ctx context.Context, tenantID string) ([]artifactgovernance.Override, error) {
 	panic("not used by compositeBlocklistChecker")
 }
+func (f *fakeGovernanceStore) ListOverridesPage(ctx context.Context, tenantID string, flt artifactgovernance.ListFilter) (artifactgovernance.Page, error) {
+	panic("not used by compositeBlocklistChecker")
+}
+func (f *fakeGovernanceStore) ApplyBatch(ctx context.Context, tenantID string, ops []artifactgovernance.BatchOp) ([]artifactgovernance.Override, error) {
+	panic("not used by compositeBlocklistChecker")
+}
 func (f *fakeGovernanceStore) GetOverride(ctx context.Context, tenantID string, art registry.Artifact) (artifactgovernance.Override, bool, error) {
 	return f.override, f.found, f.err
 }
