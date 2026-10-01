@@ -288,6 +288,7 @@ export function Queue({
         onError={(e) => toast.error(t.undoFailed(reasonOf(e)))}
       >
         <FilterBulkToolbar
+          showResultCount={false}
           aria-label={t.filtersLabel}
           search={
             <ToolbarSearch
@@ -310,6 +311,7 @@ export function Queue({
             >
               {({ value, onValueChange }) => (
                 <FilterMulti
+                  badge={false}
                   label={t.filterEcosystem}
                   options={ecosystemOptions}
                   value={Array.isArray(value) ? value : []}
@@ -329,6 +331,7 @@ export function Queue({
             >
               {({ value, onValueChange }) => (
                 <FilterMulti
+                  badge={false}
                   label={t.filterSetBy}
                   options={setByOptions}
                   value={Array.isArray(value) ? value : []}
