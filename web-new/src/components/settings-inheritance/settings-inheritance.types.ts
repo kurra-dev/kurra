@@ -64,6 +64,8 @@ export type SettingsInheritanceProps = Omit<
 > & {
   level: SettingsLevel;
   title: ReactNode;
+  /** Heading level of the title. 1 (default) when the form is the page; 2 under a page header that owns the h1. */
+  titleLevel?: 1 | 2;
   compare?: boolean;
   defaultCompare?: boolean;
   onCompareChange?: (compare: boolean) => void;

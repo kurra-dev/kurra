@@ -1,0 +1,400 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { axe, renderWithProviders } from "@/test/render";
+
+import { AuthProvider } from "../../lib/auth";
+import type { Me } from "../../lib/types";
+import type { SettingsMap } from "../../lib/types-policies";
+import { Policies } from "./policies";
+import type { PoliciesSearch } from "./policies-state";
+
+const admin: Me = {
+  user_id: "u1",
+  role: "admin",
+  permissions: [
+    "governance:read",
+    "settings:read",
+    "settings:write",
+    "org_settings:read",
+    "org_settings:write",
+    "org_tenants:read",
+  ],
+  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  organization: { id: "o1", name: "Acme" },
+  login: "ada",
+  name: "Ada",
+};
+
+const viewer: Me = {
+  ...admin,
+  role: "viewer",
+  permissions: ["governance:read", "settings:read"],
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+interface World {
+  tenantSettings?: SettingsMap;
+  otherTenantSettings?: SettingsMap;
+  orgSettings?: SettingsMap;
+  advisoryEntitled?: boolean;
+  tenantsStatus?: number;
+  putStatus?: number;
+}
+
+function stubApi(world: World = {}) {
+  const state = {
+    tenant: world.tenantSettings ?? {},
+    org: world.orgSettings ?? {},
+  };
+  const fn = vi.fn(async (input: string, init?: RequestInit) => {
+    const p = new URL(input, "http://x").pathname;
+    const method = init?.method ?? "GET";
+    if (p === "/api/v1/organizations/o1/tenants") {
+      if (world.tenantsStatus)
+        return json(
+          { error: { code: "internal", message: "boom" } },
+          world.tenantsStatus,
+        );
+      return json({
+        data: [
+          {
+            id: "t1",
+            organization_id: "o1",
+            name: "platform-team",
+            slug: "p",
+            settings: state.tenant,
+          },
+          {
+            id: "t2",
+            organization_id: "o1",
+            name: "data-eng",
+            slug: "d",
+            settings: world.otherTenantSettings ?? {},
+          },
+        ],
+      });
+    }
+    if (p === "/api/v1/organizations/o1/settings") {
+      if (method === "PUT") {
+        if (world.putStatus)
+          return json(
+            { error: { code: "forbidden", message: "owners only" } },
+            world.putStatus,
+          );
+        state.org = JSON.parse(String(init?.body)).settings;
+        return new Response(null, { status: 204 });
+      }
+      return json(state.org);
+    }
+    if (p === "/api/v1/organizations/o1/entitlements")
+      return json({ advisory_quarantine: world.advisoryEntitled ?? true });
+    if (p === "/api/v1/tenants/t1/settings") {
+      if (method === "PUT") {
+        if (world.putStatus)
+          return json(
+            {
+              error: {
+                code: "validation_error",
+                message: "invalid",
+                details: [
+                  {
+                    field: "x",
+                    message:
+                      "must be at least high: your organization requires it",
+                  },
+                ],
+              },
+            },
+            world.putStatus,
+          );
+        state.tenant = JSON.parse(String(init?.body)).settings;
+        return new Response(null, { status: 204 });
+      }
+      return json(state.tenant);
+    }
+    return json({}, 404);
+  });
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+const puts = (fn: ReturnType<typeof stubApi>, path: string) =>
+  fn.mock.calls
+    .filter(
+      ([url, init]) =>
+        new URL(String(url), "http://x").pathname === path &&
+        (init as RequestInit | undefined)?.method === "PUT",
+    )
+    .map(([, init]) => JSON.parse(String((init as RequestInit).body)).settings);
+
+function renderPolicies(
+  me: Me = admin,
+  search: PoliciesSearch = {},
+  onSearchChange: (p: Partial<PoliciesSearch>) => void = () => undefined,
+) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderWithProviders(
+    <QueryClientProvider client={client}>
+      <AuthProvider me={me}>
+        <Policies search={search} onSearchChange={onSearchChange} />
+      </AuthProvider>
+    </QueryClientProvider>,
+    { toast: true },
+  );
+}
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    },
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const row = (label: string) => {
+  const el = document.querySelector(`[data-setting]`);
+  void el;
+  return screen
+    .getAllByText(label, { exact: true })
+    .map((n) => n.closest("[data-setting]") as HTMLElement | null)
+    .find((n) => n !== null)!;
+};
+
+describe("Policies (tenant level)", () => {
+  it("renders the groups with their sources and the organization's values", async () => {
+    stubApi({
+      orgSettings: { npm_advisory_quarantine_severity: "moderate" },
+      tenantSettings: { disabled_ecosystems: ["go"] },
+    });
+    renderPolicies();
+    expect(
+      await screen.findByRole("heading", { name: /npm advisories/ }),
+    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /OSV\.dev/ })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Ecosystem access" }),
+    ).toBeTruthy();
+    expect(row("Allow go").getAttribute("data-setting-kind")).toBe(
+      "overridden",
+    );
+    expect(row("Allow npm").getAttribute("data-setting-kind")).toBe(
+      "inherited",
+    );
+    expect(
+      screen.getByText(/The organization sets a minimum of Moderate/),
+    ).toBeTruthy();
+  });
+
+  it("saves an override with both thresholds written, without a confirmation (it tightens)", async () => {
+    const fn = stubApi({ tenantSettings: { keep: 1 } });
+    const { user } = renderPolicies();
+    await screen.findByRole("heading", { name: /npm advisories/ });
+    const r = row("npm advisories: auto-quarantine");
+    await user.click(within(r).getByRole("button", { name: /Override/ }));
+    await user.click(within(r).getByRole("switch"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(puts(fn, "/api/v1/tenants/t1/settings")).toHaveLength(1),
+    );
+    expect(puts(fn, "/api/v1/tenants/t1/settings")[0]).toEqual({
+      keep: 1,
+      npm_advisory_quarantine_enabled: true,
+      npm_advisory_quarantine_severity: "high",
+      npm_advisory_block_severity: "critical",
+    });
+    expect(await screen.findByText("Policy saved")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+  });
+
+  it("asks before a weaker policy is saved; cancel keeps the draft and sends nothing, confirm sends it", async () => {
+    const fn = stubApi({
+      tenantSettings: { npm_advisory_quarantine_enabled: true },
+    });
+    const { user } = renderPolicies();
+    await screen.findByRole("heading", { name: /npm advisories/ });
+    const r = row("npm advisories: auto-quarantine");
+    await user.click(within(r).getByRole("switch"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Weaken enforcement?")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: /Cancel/ }));
+    expect(
+      await screen.findByText("Not saved. Your changes are still here."),
+    ).toBeTruthy();
+    expect(puts(fn, "/api/v1/tenants/t1/settings")).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const again = await screen.findByRole("alertdialog");
+    await user.click(
+      within(again).getByRole("button", { name: "Save weaker policy" }),
+    );
+    await waitFor(() =>
+      expect(puts(fn, "/api/v1/tenants/t1/settings")).toHaveLength(1),
+    );
+    expect(puts(fn, "/api/v1/tenants/t1/settings")[0]).toEqual({
+      npm_advisory_quarantine_enabled: false,
+    });
+  });
+
+  it("resets an override at once with an Undo that restores it", async () => {
+    const fn = stubApi({
+      tenantSettings: { disabled_ecosystems: ["go"], keep: 1 },
+    });
+    const { user } = renderPolicies();
+    await screen.findByRole("heading", { name: /npm advisories/ });
+    await user.click(
+      within(row("Allow go")).getByRole("button", { name: /Reset/ }),
+    );
+    await waitFor(() =>
+      expect(puts(fn, "/api/v1/tenants/t1/settings")).toEqual([{ keep: 1 }]),
+    );
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(puts(fn, "/api/v1/tenants/t1/settings")[1]).toEqual({
+        disabled_ecosystems: ["go"],
+        keep: 1,
+      }),
+    );
+  });
+
+  it("shows the server's message when a save is rejected, and keeps the draft", async () => {
+    stubApi({ putStatus: 422 });
+    const { user } = renderPolicies();
+    await screen.findByRole("heading", { name: /npm advisories/ });
+    const r = row("Allow pypi");
+    await user.click(within(r).getByRole("button", { name: /Override/ }));
+    await user.click(within(r).getByRole("switch"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(
+      await screen.findByText(
+        /must be at least high: your organization requires it/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+  });
+
+  it("is read-only for a role without settings:write", async () => {
+    stubApi();
+    renderPolicies(viewer);
+    await screen.findByRole("heading", { name: /npm advisories/ });
+    expect(screen.queryByRole("radio", { name: "Organization" })).toBeNull();
+    const override = within(row("Allow npm")).getByRole("button", {
+      name: /Override/,
+    });
+    expect(override.getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+  });
+
+  it("explains a missing settings:read instead of loading", async () => {
+    const fn = stubApi();
+    renderPolicies({ ...viewer, permissions: ["governance:read"] });
+    expect(await screen.findByText("You cannot view policy")).toBeTruthy();
+    expect(fn).not.toHaveBeenCalledWith(
+      expect.stringContaining("/settings"),
+      expect.anything(),
+    );
+  });
+
+  it("shows an error with a retry when the tenant list fails", async () => {
+    stubApi({ tenantsStatus: 500 });
+    renderPolicies();
+    expect(
+      await screen.findByText(/Policy could not be loaded/, undefined, {
+        timeout: 4000,
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("locks the vulnerability groups when the plan lacks the entitlement", async () => {
+    stubApi({ advisoryEntitled: false });
+    renderPolicies();
+    expect(
+      await screen.findByText("Vulnerability enforcement is not in your plan"),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: /npm advisories/ }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Ecosystem access" }),
+    ).toBeTruthy();
+  });
+
+  it("has no axe violations", async () => {
+    stubApi({ orgSettings: { disabled_ecosystems: ["pypi"] } });
+    const { container } = renderPolicies();
+    await screen.findByRole("heading", { name: /npm advisories/ });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("Policies (organization level)", () => {
+  it("offers the scope switch and puts the level in the URL", async () => {
+    stubApi();
+    const onSearch = vi.fn();
+    const { user } = renderPolicies(admin, {}, onSearch);
+    await screen.findByRole("heading", { name: /npm advisories/ });
+    await user.click(screen.getByRole("radio", { name: "Organization" }));
+    expect(onSearch).toHaveBeenCalledWith({ level: "organization" });
+  });
+
+  it("counts the tenants that set their own value, and confirms by organization name before saving", async () => {
+    const fn = stubApi({
+      otherTenantSettings: { disabled_ecosystems: ["go"] },
+    });
+    const { user } = renderPolicies(admin, { level: "organization" });
+    await screen.findByRole("heading", { name: "Ecosystem access" });
+    const r = row("Allow go");
+    expect(
+      within(r).getByText(/Applies to 2 tenants, 1 override/),
+    ).toBeTruthy();
+    await user.click(within(r).getByRole("switch"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      within(dialog).getByText("Change organization policy?"),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(/apply to 2 tenants/)).toBeTruthy();
+    await user.type(within(dialog).getByRole("textbox"), "Acme");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save for all tenants" }),
+    );
+    await waitFor(() =>
+      expect(puts(fn, "/api/v1/organizations/o1/settings")).toHaveLength(1),
+    );
+    expect(puts(fn, "/api/v1/organizations/o1/settings")[0]).toEqual({
+      disabled_ecosystems: ["go"],
+    });
+  });
+
+  it("falls back to the tenant level without org permissions", async () => {
+    stubApi();
+    renderPolicies(viewer, { level: "organization" });
+    await screen.findByRole("heading", { name: /npm advisories/ });
+    expect(screen.queryByRole("radio", { name: /Organization/ })).toBeNull();
+  });
+});
