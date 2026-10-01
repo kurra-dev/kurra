@@ -410,6 +410,54 @@ for (const [width, inline] of [
 }
 
 for (const mode of ["light", "dark"] as const) {
+  test(`severity pills carry a colour of their own per level, ${mode}`, async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      (v) => localStorage.setItem("kurra-theme", v),
+      mode,
+    );
+    await mockAdvisories(page);
+    await page.goto(`${BASE}?limit=25`);
+    await expect(rows(page).first()).toBeVisible();
+    const colours = await page.evaluate(() => {
+      const out: Record<string, { fg: string; bg: string; text: string }> = {};
+      for (const el of document.querySelectorAll<HTMLElement>(
+        "[data-slot=severity-pill]",
+      )) {
+        const c = getComputedStyle(el);
+        out[el.dataset.severity ?? ""] = {
+          fg: c.color,
+          bg: c.backgroundColor,
+          text: el.textContent ?? "",
+        };
+      }
+      return out;
+    });
+    for (const level of ["critical", "high", "moderate", "low", "info"]) {
+      expect(colours[level], `${level} pill present`).toBeTruthy();
+      expect(colours[level]!.bg).not.toBe("rgba(0, 0, 0, 0)");
+    }
+    // One distinct text colour per level, and none of them a verdict colour.
+    const fgs = Object.values(colours).map((c) => c.fg);
+    expect(new Set(fgs).size).toBe(fgs.length);
+    const verdicts = await page.evaluate(() =>
+      ["--verdict-allow", "--verdict-quarantine", "--verdict-block"].map(
+        (v) => {
+          const probe = document.createElement("span");
+          probe.style.color = `var(${v})`;
+          document.body.append(probe);
+          const c = getComputedStyle(probe).color;
+          probe.remove();
+          return c;
+        },
+      ),
+    );
+    for (const v of verdicts) expect(fgs).not.toContain(v);
+    // The word is there as well as the colour.
+    expect(colours.critical!.text).toBe("Critical");
+  });
+
   test.describe(`axe, ${mode}`, () => {
     test("the list", async ({ page }) => {
       await theme(page, mode);

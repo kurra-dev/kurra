@@ -4,6 +4,7 @@ import {
   DescriptionListItem,
 } from "@/components/description-list";
 import { Link } from "@/components/link";
+import { SeverityPill } from "@/components/severity-pill";
 
 import type {
   ArtifactDetail,
@@ -62,7 +63,7 @@ export function VulnerabilitiesSection({
             id={`advisory-${a.id}`}
             className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0"
           >
-            <Badge variant="outline">{a.severity}</Badge>
+            <SeverityPill severity={a.severity} />
             <span className="min-w-0 flex-1 text-body">{a.title}</span>
             {a.url && isSafeHttpUrl(a.url) ? (
               <Link

@@ -1,4 +1,4 @@
-import { Badge } from "@/components/badge";
+import { SeverityPill } from "@/components/severity-pill";
 import {
   DescriptionList,
   DescriptionListItem,
@@ -114,7 +114,10 @@ export function AdvisoryDetail({ advisory: a }: { advisory: RowAdvisory }) {
             >
               {score.toFixed(1)}
             </span>
-            <Badge variant="outline">{t.cvssRating[cvssRating(score)]}</Badge>
+            <SeverityPill
+              severity={cvssRating(score)}
+              label={t.cvssRating[cvssRating(score)]}
+            />
             <span className="text-small text-fg-muted">
               {fromSource ? t.cvssScoreFromSource : t.cvssScoreCalculated}
             </span>
