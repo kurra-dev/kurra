@@ -1,3 +1,6 @@
+import { Fragment } from "react";
+
+import { Link } from "@/components/link";
 import { SeverityPill } from "@/components/severity-pill";
 import {
   DescriptionList,
@@ -13,7 +16,7 @@ import {
 import { Timestamp } from "../../lib/timestamp";
 import type { RowAdvisory } from "../../lib/types-advisories";
 import { advisoriesMessages as t } from "./advisories.messages";
-import { fixedIn, formatRange } from "./advisory-fields";
+import { cweUrl, fixedIn, formatRange } from "./advisory-fields";
 import { severityLabel } from "./rows";
 
 /** How far along a metric's scale a value sits (worse for the target is longer): [filled, of]. */
@@ -168,7 +171,21 @@ export function AdvisoryDetail({ advisory: a }: { advisory: RowAdvisory }) {
         ) : null}
         {a.cwes && a.cwes.length > 0 ? (
           <DescriptionListItem term={t.detailCwes} mono>
-            {a.cwes.join(", ")}
+            {a.cwes.map((id, i) => {
+              const href = cweUrl(id);
+              return (
+                <Fragment key={id}>
+                  {i > 0 ? ", " : null}
+                  {href ? (
+                    <Link href={href} external mono>
+                      {id}
+                    </Link>
+                  ) : (
+                    id
+                  )}
+                </Fragment>
+              );
+            })}
           </DescriptionListItem>
         ) : null}
       </DescriptionList>

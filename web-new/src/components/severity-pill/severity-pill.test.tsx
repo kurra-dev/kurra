@@ -85,8 +85,8 @@ describe("SeverityPill", () => {
     const pill = document.querySelector("[data-slot=severity-pill]")!;
     expect(pill).toHaveTextContent("Critical");
     expect(pill).toHaveAttribute("data-severity", "critical");
-    // The glyph is decoration: the name is the word alone.
-    expect(pill.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    // No glyph: the name is the word alone.
+    expect(pill.querySelector("svg")).toBeNull();
   });
 
   it("aliases medium to moderate for the colour, and a label overrides the word", () => {
@@ -101,20 +101,6 @@ describe("SeverityPill", () => {
     const pill = document.querySelector("[data-slot=severity-pill]")!;
     expect(pill).toHaveAttribute("data-severity", "unknown");
     expect(pill).toHaveTextContent("catastrophic");
-  });
-
-  it("a different glyph per level: the filled bars grow with the severity", () => {
-    const filled = (s: string) => {
-      const { container, unmount } = render(<SeverityPill severity={s} />);
-      const n = [...container.querySelectorAll("rect")].filter(
-        (r) => r.getAttribute("fill") === "currentColor",
-      ).length;
-      unmount();
-      return n;
-    };
-    expect(["info", "low", "moderate", "high", "critical"].map(filled)).toEqual(
-      [0, 1, 2, 3, 4],
-    );
   });
 
   it("has no axe violations for every level", async () => {
