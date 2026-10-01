@@ -31,17 +31,22 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BucketScreen } from "@/screens/bucket";
 
-// Fixed-upstream ecosystems only — docker/helm/apt each already have
+// Fixed-upstream ecosystems only — docker/helm/apt/composer/rpm each already have
 // their own tenant-configured-upstream table/UI (Upstreams screen), so
 // an on/off switch here would just be a second, confusing way to reach
-// the same "disable this ecosystem" concern for those three specifically
-// (remove every upstream). npm/pypi/nuget/go/cargo/maven have exactly
+// the same "disable this ecosystem" concern for those five specifically
+// (remove every upstream). npm/pypi/nuget/go/cargo/maven/rubygems have exactly
 // one fixed public upstream apiece with no upstream row of their own at
 // all — see isMultiUpstreamEcosystem's doc — so a settings-backed
 // enable/disable switch (cache.IsEcosystemDisabled) is the only way to
 // turn one off, and the only place that concept surfaces in the UI.
 const FIXED_UPSTREAM_ECOSYSTEMS: CredentialedEcosystem[] = CREDENTIALED_ECOSYSTEMS.filter(
-  (e) => e !== "docker" && e !== "helm" && e !== "apt",
+  (e) =>
+    e !== "docker" &&
+    e !== "helm" &&
+    e !== "apt" &&
+    e !== "composer" &&
+    e !== "rpm",
 );
 
 // TenantSettings replaces the old per-row rename dialog + raw-JSON
@@ -195,7 +200,7 @@ export function TenantSettings({ tenantID }: { tenantID: string }) {
         <CardDescription className="mb-3">
           Turn off an ecosystem tenant-wide until it&apos;s been reviewed:
           any request against it is rejected rather than fetched.
-          Docker/Helm/Apt aren&apos;t listed here: remove their upstreams
+          Docker/Helm/Apt/Composer/RPM aren&apos;t listed here: remove their upstreams
           instead, on the Upstreams screen.
         </CardDescription>
         <EcosystemAccessSection

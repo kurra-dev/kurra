@@ -281,6 +281,24 @@ export interface AptUpstream {
   created_at: string;
 }
 
+// composerupstream.Upstream / rpmupstream.Upstream — slug-addressed like
+// AptUpstream (GET /composer/{slug}/..., /rpm/{slug}/...), plus a kind:
+// "mirror" pulls through upstream_base, "published" is a self-hosted repo
+// (enterprise) whose upstream_base is stored but never read.
+export type SlugUpstreamKind = "mirror" | "published";
+
+export interface KindedSlugUpstream {
+  id: string;
+  tenant_id: string;
+  name: string;
+  slug: string;
+  upstream_base: string;
+  kind: SlugUpstreamKind;
+  created_at: string;
+}
+
+export type KindedSlugEcosystem = "composer" | "rpm";
+
 // enterprise/upstreamaccess.AllowlistEntry/TokenScope — per-upstream IP
 // allowlist / token-scope restrictions. Docker/Helm mirrors only
 // (upstream_id references oci_upstreams — see that package's migration
@@ -346,7 +364,10 @@ export type CredentialedEcosystem =
   | "maven"
   | "docker"
   | "helm"
-  | "apt";
+  | "apt"
+  | "composer"
+  | "rpm"
+  | "rubygems";
 
 export const CREDENTIALED_ECOSYSTEMS: CredentialedEcosystem[] = [
   "npm",
@@ -358,9 +379,12 @@ export const CREDENTIALED_ECOSYSTEMS: CredentialedEcosystem[] = [
   "docker",
   "helm",
   "apt",
+  "composer",
+  "rpm",
+  "rubygems",
 ];
 
-// The 9 ecosystems the package browser's `ecosystem:` search qualifier
+// The 12 ecosystems the package browser's `ecosystem:` search qualifier
 // (lib/search-query.ts) actually matches against — CREDENTIALED_ECOSYSTEMS
 // minus apt (not browsable/searchable the same way) plus terraform (its
 // own provider-mirror protocol, no credential record). Shared by
@@ -368,6 +392,7 @@ export const CREDENTIALED_ECOSYSTEMS: CredentialedEcosystem[] = [
 // suggestions so the list isn't maintained in three places.
 export const PACKAGE_SEARCH_ECOSYSTEMS = [
   "cargo",
+  "composer",
   "docker",
   "go",
   "helm",
@@ -375,6 +400,8 @@ export const PACKAGE_SEARCH_ECOSYSTEMS = [
   "npm",
   "nuget",
   "pypi",
+  "rpm",
+  "rubygems",
   "terraform",
 ] as const;
 
@@ -395,6 +422,7 @@ export const DEFAULT_UPSTREAM_HOSTS: Partial<
   go: "proxy.golang.org",
   cargo: "crates.io",
   maven: "repo1.maven.org",
+  rubygems: "rubygems.org",
 };
 
 export type CredentialScheme = "bearer" | "basic" | "raw";

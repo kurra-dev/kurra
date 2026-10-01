@@ -298,6 +298,10 @@ export function installCommand(
       return version ? `dotnet add package ${name} --version ${version}` : `dotnet add package ${name}`;
     case "go":
       return version ? `go get ${name}@${version}` : `go get ${name}`;
+    case "composer":
+      return version ? `composer require ${name}:${version}` : `composer require ${name}`;
+    case "rpm":
+      return version ? `dnf install ${name}-${version}` : `dnf install ${name}`;
     case "docker":
       return version ? `docker pull ${name}:${version}` : `docker pull ${name}`;
     default:

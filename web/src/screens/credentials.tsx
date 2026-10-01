@@ -9,6 +9,7 @@ import {
 } from "@/lib/queries/credentials";
 import { useUpstreams } from "@/lib/queries/upstreams";
 import { useAptUpstreams } from "@/lib/queries/apt-upstreams";
+import { useSlugUpstreams } from "@/lib/queries/slug-upstreams";
 import { APIError } from "@/lib/api";
 import {
   CREDENTIALED_ECOSYSTEMS,
@@ -54,11 +55,14 @@ import {
 // Ecosystems whose credential attaches to one specific tenant-configured
 // upstream (see isMultiUpstreamEcosystem's doc) rather than that
 // ecosystem's single fixed default — docker/helm (queries/upstreams.ts)
-// and apt (queries/apt-upstreams.ts, a separate store/table entirely).
+// and apt/composer/rpm (queries/apt-upstreams.ts, slug-upstreams.ts —
+// separate stores/tables entirely).
 const MULTI_UPSTREAM_ECOSYSTEMS = new Set<CredentialedEcosystem>([
   "docker",
   "helm",
   "apt",
+  "composer",
+  "rpm",
 ]);
 
 export function Credentials() {
@@ -66,6 +70,8 @@ export function Credentials() {
   const credentials = useCredentials(me.tenant.id);
   const upstreams = useUpstreams(me.tenant.id);
   const aptUpstreams = useAptUpstreams(me.tenant.id);
+  const composerUpstreams = useSlugUpstreams("composer", me.tenant.id);
+  const rpmUpstreams = useSlugUpstreams("rpm", me.tenant.id);
   const deleteCredential = useDeleteCredential(me.tenant.id);
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -75,6 +81,8 @@ export function Credentials() {
   const upstreamByID = new Map<string, { hostname: string }>([
     ...(upstreams.data ?? []).map((u) => [u.id, u] as const),
     ...(aptUpstreams.data ?? []).map((u) => [u.id, { hostname: u.slug }] as const),
+    ...(composerUpstreams.data ?? []).map((u) => [u.id, { hostname: u.slug }] as const),
+    ...(rpmUpstreams.data ?? []).map((u) => [u.id, { hostname: u.slug }] as const),
   ]);
 
   return (
@@ -186,6 +194,8 @@ function AddCredentialDialog({
   const createCredential = useCreateCredential(tenantID);
   const upstreams = useUpstreams(tenantID);
   const aptUpstreams = useAptUpstreams(tenantID);
+  const composerUpstreams = useSlugUpstreams("composer", tenantID);
+  const rpmUpstreams = useSlugUpstreams("rpm", tenantID);
 
   const [ecosystem, setEcosystem] = useState<CredentialedEcosystem>("npm");
   const [upstreamID, setUpstreamID] = useState("");
@@ -195,12 +205,20 @@ function AddCredentialDialog({
   const [error, setError] = useState<string | null>(null);
 
   const needsUpstream = MULTI_UPSTREAM_ECOSYSTEMS.has(ecosystem);
-  const isApt = ecosystem === "apt";
-  // { id, label } either way — apt's AptUpstream has no `hostname` field
-  // (it's slug-addressed, see AptUpstream's doc), so both branches
-  // normalize to the same shape the Select below renders.
-  const upstreamOptions = isApt
-    ? (aptUpstreams.data ?? []).map((u) => ({ id: u.id, label: u.slug }))
+  const slugUpstreams =
+    ecosystem === "apt"
+      ? aptUpstreams.data
+      : ecosystem === "composer"
+        ? composerUpstreams.data
+        : ecosystem === "rpm"
+          ? rpmUpstreams.data
+          : undefined;
+  const isSlugAddressed = ["apt", "composer", "rpm"].includes(ecosystem);
+  // { id, label } either way — apt/composer/rpm upstreams have no
+  // `hostname` field (slug-addressed, see AptUpstream's doc), so both
+  // branches normalize to the same shape the Select below renders.
+  const upstreamOptions = isSlugAddressed
+    ? (slugUpstreams ?? []).map((u) => ({ id: u.id, label: u.slug }))
     : (upstreams.data ?? [])
         .filter((u) => u.ecosystem === ecosystem)
         .map((u) => ({ id: u.id, label: u.hostname }));
@@ -297,8 +315,8 @@ function AddCredentialDialog({
               </SelectContent>
             </Select>
             <p className="text-xs text-text-muted">
-              {isApt
-                ? "Apt resolves the repository from the slug in the request path: pick which apt upstream (see Upstreams) this credential authenticates."
+              {isSlugAddressed
+                ? `${ecosystem} resolves the repository from the slug in the request path: pick which ${ecosystem} upstream (see Upstreams) this credential authenticates.${ecosystem === "composer" ? " Applies to metadata fetches only, not dist downloads." : ""}`
                 : `${ecosystem} clients resolve the registry from the hostname in the image reference itself: pick which mirror hostname (see Upstreams) this credential authenticates.`}
             </p>
           </div>
