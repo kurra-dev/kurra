@@ -82,7 +82,12 @@ describe("sourcePackageUrl", () => {
       "https://rubygems.org/gems/rails/versions/7.1.0",
     );
     expect(
-      sourcePackageUrl("terraform", "providers/hashicorp/random", wk("x"), "3.8.1"),
+      sourcePackageUrl(
+        "terraform",
+        "providers/hashicorp/random",
+        wk("x"),
+        "3.8.1",
+      ),
     ).toBe("https://registry.terraform.io/providers/hashicorp/random/3.8.1");
   });
   it("builds Docker Hub URLs only for Docker Hub", () => {
@@ -106,7 +111,7 @@ describe("sourcePackageUrl", () => {
 describe("upstream config and label", () => {
   it("links a custom upstream to its configuration page, a well-known one to none", () => {
     expect(upstreamConfigUrl(custom, "t1")).toBe(
-      "/dashboard/registry/upstreams",
+      `/dashboard-new/registry/upstreams?upstream=${custom.id}`,
     );
     expect(upstreamConfigUrl({ ...custom, id: undefined }, "t1")).toBe(
       "/dashboard/organization/tenants/t1",
@@ -145,7 +150,10 @@ describe("UpstreamFact and SourceLink", () => {
     const a = screen.getByRole("link", {
       name: /Configure upstream Corp mirror/,
     });
-    expect(a).toHaveAttribute("href", "/dashboard/registry/upstreams");
+    expect(a).toHaveAttribute(
+      "href",
+      `/dashboard-new/registry/upstreams?upstream=${custom.id}`,
+    );
     expect(a).not.toHaveAttribute("target");
     expect(a).toHaveTextContent("Corp mirror (npm.corp.example)");
   });

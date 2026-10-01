@@ -653,7 +653,10 @@ test.describe("upstream provenance", () => {
       name: "Configure upstream Corp mirror",
     });
     await expect(link).toHaveText("Corp mirror (npm.corp.example)");
-    await expect(link).toHaveAttribute("href", "/dashboard/registry/upstreams");
+    await expect(link).toHaveAttribute(
+      "href",
+      "/dashboard-new/registry/upstreams?upstream=up-corp",
+    );
     await expect(link).not.toHaveAttribute("target", "_blank");
     // No public package page to link back to.
     await expect(

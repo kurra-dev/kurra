@@ -31,10 +31,10 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   unknown ecosystems, custom upstreams or a missing upstream) and the configuration link (`upstreamConfigUrl`).
   The header link and the Cached (Summary for multi-file, Cached for the rest) section's "Upstream" row open the
   registry page in a new tab (`rel=noopener`, external-link icon). The row always states the source: registry name and
-  host, the custom upstream's name and host, or "Not recorded". A custom upstream links to the OLD dashboard's page by a
-  plain anchor (`/dashboard/registry/upstreams`, which has no per-upstream route; a custom npm upstream, a tenant
-  setting, links to `/dashboard/organization/tenants/<id>`). Repoint `UPSTREAMS_CONFIG_URL` / `tenantSettingsUrl` at the
-  new pages once ported.
+  host, the custom upstream's name and host, or "Not recorded". A custom upstream links to its page in this app by a
+  plain anchor (`/dashboard-new/registry/upstreams?upstream=<id>`, the Upstreams page with that upstream's drawer open; a custom
+  npm upstream, a tenant setting, still links to the old `/dashboard/organization/tenants/<id>`). Repoint
+  `tenantSettingsUrl` at the new page once ported.
 - **Per-file downloads.** Every row of the Platforms/Files tables (and the Terraform SHASUMS/signature list) has its own
   icon button "Download <filename>" (`RowDownloadButton`, the table's `actions` column). It mints a presigned URL for
   that row's version and path (`artifacts/download`) and opens it in a new tab, so nothing is buffered in memory; the
