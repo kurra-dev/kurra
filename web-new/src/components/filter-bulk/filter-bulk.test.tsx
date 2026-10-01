@@ -676,4 +676,32 @@ describe("confirm and confirmFields", () => {
     );
     await waitFor(() => expect(perform).toHaveBeenCalledTimes(1));
   });
+
+  it("showResultCount={false} drops the count text from the toolbar", () => {
+    const shown = renderWithProviders(<Host />);
+    expect(
+      document.querySelector("[data-slot=filter-bulk-result-count]"),
+    ).not.toBeNull();
+    shown.unmount();
+    renderWithProviders(
+      <FilterBulk
+        pageIds={page}
+        total={5}
+        resetKey="k"
+        actions={ACTIONS}
+        perform={async () => applied()}
+        itemNoun={noun}
+        filtersSummary="x"
+      >
+        <FilterBulkToolbar
+          showResultCount={false}
+          search={<span>search</span>}
+          aria-label="Filters"
+        />
+      </FilterBulk>,
+    );
+    expect(
+      document.querySelector("[data-slot=filter-bulk-result-count]"),
+    ).toBeNull();
+  });
 });

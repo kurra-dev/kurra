@@ -427,6 +427,7 @@ export function FilterBulkToolbar({
   sort,
   activeFilters,
   onClearFilters,
+  showResultCount = true,
   className,
   ref,
   "aria-label": ariaLabel,
@@ -471,14 +472,16 @@ export function FilterBulkToolbar({
           filtersDrawerTitle: m.moreFiltersLabel,
         }}
         scope={
-          <span
-            data-slot="filter-bulk-result-count"
-            className="text-small-tabular text-fg-muted"
-          >
-            {ctx.total === 0
-              ? m.noResults
-              : m.resultCount(ctx.total, ctx.itemNoun)}
-          </span>
+          showResultCount ? (
+            <span
+              data-slot="filter-bulk-result-count"
+              className="text-small-tabular text-fg-muted"
+            >
+              {ctx.total === 0
+                ? m.noResults
+                : m.resultCount(ctx.total, ctx.itemNoun)}
+            </span>
+          ) : undefined
         }
       >
         {search}

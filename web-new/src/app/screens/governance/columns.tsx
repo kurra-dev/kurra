@@ -72,15 +72,16 @@ export function governanceColumns({
       id: "decision",
       header: t.colDecision,
       priority: 1,
-      minWidth: 260,
+      minWidth: 80,
       cell: (r) => (
         <VerdictPill
           verdict={r.decision === "quarantine" ? "quarantined" : "blocked"}
-          reason={
-            <span className="line-clamp-2">
-              {r.reason || (isAutomated(r) ? t.automatedReason : t.noReason)}
-            </span>
-          }
+          reason=""
+          // reason={
+          //   <span className="line-clamp-2">
+          //     {r.reason || (isAutomated(r) ? t.automatedReason : t.noReason)}
+          //   </span>
+          // }
         />
       ),
     },
@@ -96,8 +97,10 @@ export function governanceColumns({
       header: t.colSetAt,
       priority: 2,
       sortable: true,
-      width: 210,
-      cell: (r) => <Timestamp iso={r.set_at} timeZone={zone} />,
+      width: 220,
+      cell: (r) => (
+        <Timestamp iso={r.set_at} timeZone={zone} format="datetime-short" />
+      ),
     },
   ];
   if (canWrite) {

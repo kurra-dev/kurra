@@ -150,6 +150,122 @@ test.describe("queue", () => {
   });
 });
 
+async function expectFiltersLegible(page: Page, min: number) {
+  const boxes = await page.evaluate(() => {
+    const r = (e: Element) => {
+      const b = e.getBoundingClientRect();
+      return {
+        x: b.x,
+        y: b.y,
+        w: b.width,
+        h: b.height,
+        r: b.right,
+        b: b.bottom,
+      };
+    };
+    // The toolbar also keeps hidden measuring copies (zero-size triggers): only filters on screen count.
+    const shown = [
+      ...document.querySelectorAll("[data-slot=activity-filter]"),
+    ].filter(
+      (f) =>
+        (f
+          .querySelector("[data-slot=multi-select-trigger]")
+          ?.getBoundingClientRect().width ?? 0) > 0 &&
+        getComputedStyle(f).visibility === "visible",
+    );
+    return shown.map((f) => {
+      const label = f.querySelector("span")!;
+      const trigger = f.querySelector("[data-slot=multi-select-trigger]")!;
+      const icon = f.querySelector("[data-slot=multi-select-icon]")!;
+      // The text's own rect, not the (absolutely positioned) button's.
+      const range = document.createRange();
+      range.selectNodeContents(trigger);
+      return {
+        name: label.textContent,
+        label: r(label),
+        labelClipped: label.scrollWidth > label.clientWidth,
+        trigger: r(trigger),
+        wrapper: r(f),
+        slot: r(f.closest("[data-slot=toolbar-filter]") ?? f),
+        text: r(range as unknown as Element),
+        icon: r(icon),
+      };
+    });
+  });
+  expect(boxes.length).toBeGreaterThanOrEqual(min);
+  for (const b of boxes) {
+    expect(b.labelClipped, `${b.name} label clipped`).toBe(false);
+    expect(b.label.h, `${b.name} label wraps`).toBeLessThan(24);
+    // Label sits left of the trigger with a gap; the trigger is wide enough for its text and icon.
+    expect(b.trigger.x - b.label.r, `${b.name} gap`).toBeGreaterThanOrEqual(4);
+    expect(b.trigger.w, `${b.name} width`).toBeGreaterThanOrEqual(96);
+    expect(b.wrapper.r, `${b.name} fits its toolbar slot`).toBeLessThanOrEqual(
+      b.slot.r + 1,
+    );
+    expect(b.text.r, `${b.name} text meets icon`).toBeLessThanOrEqual(b.icon.x);
+    expect(b.icon.r).toBeLessThanOrEqual(b.trigger.r);
+  }
+}
+
+test.describe("toolbar", () => {
+  test("the filters are legible at 1440: label whole, text clear of the icon, no result count", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openQueue(page);
+    await expect(rows(page)).toHaveCount(3);
+    const bar = page.getByRole("group", { name: "Filter artifacts" });
+    await expect(bar.getByText("Ecosystem", { exact: true })).toBeVisible();
+    await expect(bar.getByText("Set by", { exact: true })).toBeVisible();
+    await expectFiltersLegible(page, 2);
+    await expect(
+      page.locator("[data-slot=filter-bulk-result-count]"),
+    ).toHaveCount(0);
+  });
+
+  test("and at about 1000, where the toolbar may move filters into More", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await openQueue(page);
+    await expect(rows(page)).toHaveCount(3);
+    // Whatever stays in the row is legible; the rest moved into More (the toolbar contract).
+    await expectFiltersLegible(page, 0);
+  });
+
+  test("the Set column shows the whole time, not an ellipsis, at 1440", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openQueue(page);
+    const time = rows(page).first().locator("time");
+    await expect(time).toBeVisible();
+    const clipped = await time.evaluate((el) => {
+      const out: string[] = [];
+      for (let n: Element | null = el; n; n = n.parentElement) {
+        out.push(
+          n.tagName +
+            ":" +
+            n.scrollWidth +
+            "/" +
+            n.clientWidth +
+            ":" +
+            getComputedStyle(n).overflow,
+        );
+        if (n.tagName === "TD" || /cell/.test(n.getAttribute("role") ?? ""))
+          break;
+      }
+      return out.some((o) => {
+        const [, w] = o.split(":");
+        const [sw, cw] = w!.split("/").map(Number);
+        return sw! > cw! + 1;
+      });
+    });
+    expect(clipped).toBe(false);
+    await expect(time).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} /);
+  });
+});
+
 test.describe("actions", () => {
   test("Release asks once, writes, updates the list and the menu count, and Undo restores it", async ({
     page,

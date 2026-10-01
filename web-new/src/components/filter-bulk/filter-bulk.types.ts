@@ -75,6 +75,8 @@ export type FilterBulkProps = ComponentProps<"div"> & {
 };
 
 export type FilterBulkToolbarProps = {
+  /** The "N versions" text at the toolbar's end; false when the page shows its counts elsewhere. Default true. */
+  showResultCount?: boolean;
   search: ReactNode;
   filters?: FilterTuple;
   moreFilters?: ReactNode;

@@ -103,23 +103,33 @@ export function FilterMulti({
   options,
   value,
   onValueChange,
+  badge = true,
 }: {
   label: string;
   options: readonly FilterOption[];
   value: readonly string[];
   onValueChange: (value: readonly string[]) => void;
+  /** The count beside the label; off where the toolbar's own width (200px per filter) has no room for it. */
+  badge?: boolean;
 }) {
   return (
     <div
       data-slot="activity-filter"
-      className="flex min-w-0 items-center gap-2"
+      className="flex min-w-0 items-center gap-2 whitespace-nowrap"
     >
-      <span className="text-small text-fg-muted" aria-hidden="true">
+      <span
+        className="shrink-0 text-small whitespace-nowrap text-fg-muted"
+        aria-hidden="true"
+      >
         {label}
       </span>
-      <CountBadge count={value.length} hideZero aria-hidden="true" />
+      {badge ? (
+        <CountBadge count={value.length} hideZero aria-hidden="true" />
+      ) : null}
+      {/* The root is w-full of a content-sized flex item, which collapses it: give it a width. */}
       <MultiSelect
         variant="filter"
+        className="w-32 min-w-24"
         aria-label={label}
         placeholder={t.anyValue}
         options={options.map((o) => ({ value: o.value, label: o.label }))}
