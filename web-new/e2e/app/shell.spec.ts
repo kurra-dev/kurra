@@ -61,7 +61,7 @@ test.describe("signed-in render", () => {
       Permissions: "/dashboard/access/rbac",
       Roles: "/dashboard/access/rbac/roles",
       Governance: "/dashboard/compliance/governance",
-      "Security advisories": "/dashboard/compliance/security",
+      "Security advisories": "/dashboard-new/compliance/security",
       Policies: "/dashboard/compliance/policies",
       Settings: "/dashboard/organization/settings",
       Tenants: "/dashboard/organization/tenants",

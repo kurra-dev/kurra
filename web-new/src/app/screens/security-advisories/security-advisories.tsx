@@ -1,0 +1,360 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+
+import { EmptyState } from "@/components/empty-state";
+import { Icon } from "@/components/icon";
+import { InlineAlert } from "@/components/inline-alert";
+import {
+  PageHeader,
+  PageHeaderDescription,
+  PageHeaderTitle,
+} from "@/components/page-header";
+import { Pagination, usePageSize } from "@/components/pagination";
+import { Table } from "@/components/table";
+import {
+  Toolbar,
+  ToolbarAction,
+  ToolbarFilter,
+  type AppliedFilter,
+} from "@/components/toolbar";
+import { useAnnounce } from "@/hooks";
+
+import { APIError } from "../../lib/api";
+import { useAuth } from "../../lib/auth";
+import { useAdvisories } from "../../lib/queries/advisories";
+import { useAdvisoryQuarantineVerdicts } from "../../lib/queries/package-detail";
+import { useEntitlements } from "../../lib/queries/shell";
+import { usePageTrail } from "../activity/activity-state";
+import { ecosystemLabel } from "../package-browser/ecosystem-map";
+import { advisoriesMessages as t } from "./advisories.messages";
+import {
+  SEVERITIES,
+  appliedFilterCount,
+  setSignature,
+  type AdvisoriesSearch,
+} from "./advisories-state";
+import { advisoryColumns } from "./columns";
+import { FilterSegments, FilterSelect, type FilterOption } from "./filters";
+import { RowDetail } from "./row-detail";
+import { rowId, rowLabel, severityLabel, toRows } from "./rows";
+
+export interface SecurityAdvisoriesProps {
+  /** The URL's params: filters, `after` and `limit`. */
+  search: AdvisoriesSearch;
+  /** Merge these into the URL (a key set to undefined is removed). The route pushes, so Back undoes a change. */
+  onSearchChange: (patch: Partial<AdvisoriesSearch>) => void;
+  /** Go to a page of this app (a package's detail). The route supplies the router; tests pass a spy. */
+  onOpenHref: (href: string) => void;
+}
+
+/** Ecosystems offered by the filter: npm has the data today; any other value in the URL or the rows stays choosable. */
+const KNOWN_ECOSYSTEMS = ["npm"];
+
+/**
+ * Compliance > Security advisories: every cached package version with a known advisory, as one ledger. Filter bar
+ * (ecosystem, minimum severity, Refresh) above a table with a row detail and cursor pagination. Plain props, not the
+ * router, so it tests without one; routes/_authenticated.compliance.security.tsx supplies them. See ./README.md.
+ */
+export function SecurityAdvisories({
+  search,
+  onSearchChange,
+  onOpenHref,
+}: SecurityAdvisoriesProps) {
+  const { me } = useAuth();
+  const tenantID = me.tenant.id;
+  const announce = useAnnounce();
+  const queryClient = useQueryClient();
+
+  // Before the header's own effect checks the title (PGH-05).
+  useLayoutEffect(() => {
+    const previous = document.title;
+    document.title = t.documentTitle;
+    return () => {
+      document.title = previous;
+    };
+  }, []);
+
+  const canRead = me.permissions.includes("governance:read");
+  const applied = appliedFilterCount(search);
+  const { pageSize, onPageSizeChange } = usePageSize({
+    tableId: "security-advisories",
+    personId: me.user_id,
+    urlValue: search.limit === undefined ? undefined : String(search.limit),
+  });
+  const sig = setSignature(search, pageSize);
+  const trail = usePageTrail(search.after, sig, pageSize);
+
+  const filters = {
+    ecosystem: search.ecosystem,
+    min_severity: search.min_severity,
+  };
+  const advisories = useAdvisories(
+    tenantID,
+    filters,
+    search.after,
+    pageSize,
+    canRead,
+  );
+  const entitlements = useEntitlements(me.organization.id);
+  const entitled = entitlements.data?.advisory_quarantine === true;
+  const verdicts = useAdvisoryQuarantineVerdicts(tenantID, canRead && entitled);
+
+  const forbidden =
+    !canRead ||
+    (advisories.error instanceof APIError && advisories.error.status === 403);
+
+  const rows = useMemo(
+    () => toRows(advisories.data?.data ?? []),
+    [advisories.data],
+  );
+  const byCoordinate = useMemo(
+    () => new Map((verdicts.data ?? []).map((v) => [rowId(v), v])),
+    [verdicts.data],
+  );
+  const columns = useMemo(
+    () => advisoryColumns(onOpenHref, (r) => byCoordinate.get(r.id)?.reasons),
+    [onOpenHref, byCoordinate],
+  );
+  const meta = advisories.data?.meta;
+
+  const ecosystemOptions: FilterOption[] = [
+    ...new Set([
+      ...KNOWN_ECOSYSTEMS,
+      ...(search.ecosystem ? [search.ecosystem] : []),
+      ...rows.map((r) => r.row.ecosystem),
+    ]),
+  ].map((value) => ({ value, label: ecosystemLabel(value) }));
+  const severityOptions: FilterOption[] = SEVERITIES.map((value) => ({
+    value,
+    label: severityLabel(value),
+  }));
+
+  const status = advisories.isError
+    ? "error"
+    : advisories.isPending
+      ? "loading"
+      : "ready";
+  const refreshing = advisories.isPlaceholderData;
+
+  // Announce the count once per distinct page; zero is announced by the empty state itself.
+  const lastAnnounced = useRef<unknown>(null);
+  useEffect(() => {
+    if (!advisories.data || advisories.isPlaceholderData) return;
+    if (lastAnnounced.current === advisories.data) return;
+    lastAnnounced.current = advisories.data;
+    if (advisories.data.data.length === 0) return;
+    announce(
+      t.resultAnnouncement(
+        advisories.data.data.length,
+        advisories.data.meta.has_more,
+      ),
+      { politeness: "polite", key: "advisories:count" },
+    );
+  });
+
+  // Every change of a filter or the page size starts again from the first page.
+  const change = (patch: Partial<AdvisoriesSearch>) =>
+    onSearchChange({ ...patch, after: undefined });
+  const clearAll = () =>
+    change({ ecosystem: undefined, min_severity: undefined });
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["security-advisories"] });
+    void queryClient.invalidateQueries({
+      queryKey: ["advisory-quarantine-verdicts"],
+    });
+    if (search.after) onSearchChange({ after: undefined });
+  };
+
+  const chips: AppliedFilter[] = [];
+  if (search.ecosystem)
+    chips.push({
+      id: "ecosystem",
+      label: t.chip(t.filterEcosystem, ecosystemLabel(search.ecosystem)),
+      onRemove: () => change({ ecosystem: undefined }),
+    });
+  if (search.min_severity)
+    chips.push({
+      id: "min_severity",
+      label: t.chip(t.filterSeverity, severityLabel(search.min_severity)),
+      onRemove: () => change({ min_severity: undefined }),
+    });
+
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const next =
+    meta?.has_more && meta.next_cursor ? { cursor: meta.next_cursor } : null;
+  const showPagination =
+    rows.length > 0 && (trail.previous !== null || next !== null);
+
+  return (
+    <div
+      data-slot="security-advisories"
+      className="flex min-w-0 flex-col gap-4"
+    >
+      <PageHeader variant="list" routeKey={t.routeKey}>
+        <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
+        <PageHeaderDescription>{t.description}</PageHeaderDescription>
+      </PageHeader>
+
+      {forbidden ? (
+        <EmptyState
+          variant="no-permission"
+          level={2}
+          title={t.noPermissionTitle}
+          description={t.noPermissionDescription}
+          action={{
+            label: t.noPermissionAction,
+            onSelect: () => undefined,
+            unavailable: { reason: t.noPermissionReason },
+          }}
+        />
+      ) : (
+        <>
+          <Toolbar
+            aria-label={t.filtersLabel}
+            density="compact"
+            sticky
+            status={status === "loading" ? "loading" : "ready"}
+            applied={chips}
+            onClearAll={clearAll}
+          >
+            <ToolbarFilter
+              id="ecosystem"
+              priority={1}
+              label={t.filterEcosystem}
+              value={search.ecosystem ?? null}
+              onValueChange={(v) =>
+                change({ ecosystem: typeof v === "string" ? v : undefined })
+              }
+            >
+              {({ value, onValueChange }) => (
+                <FilterSegments
+                  label={t.filterEcosystem}
+                  allLabel={t.allEcosystems}
+                  options={ecosystemOptions}
+                  value={typeof value === "string" ? value : undefined}
+                  onValueChange={(v) => onValueChange(v ?? null)}
+                />
+              )}
+            </ToolbarFilter>
+            <ToolbarFilter
+              id="min_severity"
+              priority={2}
+              label={t.filterSeverity}
+              value={search.min_severity ?? null}
+              onValueChange={(v) =>
+                change({
+                  min_severity: SEVERITIES.find((s) => s === v),
+                })
+              }
+            >
+              {({ value, onValueChange }) => (
+                <FilterSelect
+                  label={t.filterSeverity}
+                  allLabel={t.anySeverity}
+                  options={severityOptions}
+                  value={typeof value === "string" ? value : undefined}
+                  onValueChange={(v) => onValueChange(v ?? null)}
+                />
+              )}
+            </ToolbarFilter>
+            <ToolbarAction
+              priority={1}
+              action={{
+                id: "refresh",
+                label: t.refreshAction,
+                variant: "ghost",
+                leading: <Icon name="retry" size={16} />,
+                onSelect: refresh,
+              }}
+            />
+          </Toolbar>
+
+          {entitlements.data && !entitled ? (
+            <InlineAlert tone="info" title={t.decisionsLockedTitle}>
+              {t.decisionsLockedBody}
+            </InlineAlert>
+          ) : null}
+
+          <h2 className="sr-only">{t.resultsHeading}</h2>
+          <div ref={resultsRef} tabIndex={-1} className="min-w-0 outline-none">
+            <Table
+              variant="ledger"
+              aria-label={t.tableLabel}
+              columns={columns}
+              rows={rows}
+              getRowLabel={rowLabel}
+              renderDetail={(row) => (
+                <RowDetail
+                  row={row}
+                  onOpen={onOpenHref}
+                  lookup={{
+                    enabled: entitled,
+                    loading: verdicts.isPending,
+                    error: verdicts.isError,
+                    verdict: byCoordinate.get(row.id),
+                  }}
+                />
+              )}
+              {...(status === "error"
+                ? {
+                    status,
+                    error: {
+                      message: t.errorMessage,
+                      onRetry: () => void advisories.refetch(),
+                    },
+                  }
+                : { status })}
+              refreshing={refreshing}
+              pageSize={pageSize}
+              virtualize={false}
+              empty={
+                applied > 0
+                  ? {
+                      variant: "no-match",
+                      title: t.noMatchTitle,
+                      activeFilterCount: applied,
+                      onClearFilters: clearAll,
+                    }
+                  : {
+                      variant: "no-data",
+                      title: t.emptyTitle,
+                      description: t.emptyDescription,
+                    }
+              }
+              footer={
+                showPagination ? (
+                  <Pagination
+                    aria-label={t.rangeLabel}
+                    cursor={search.after ?? null}
+                    onCursorChange={(cursor) => {
+                      if (cursor !== null && cursor === next?.cursor)
+                        trail.advance(cursor);
+                      onSearchChange({ after: cursor ?? undefined });
+                    }}
+                    previous={trail.previous}
+                    next={next}
+                    pageSize={pageSize}
+                    onPageSizeChange={(size) => {
+                      onPageSizeChange(size);
+                      change({ limit: size });
+                    }}
+                    range={
+                      trail.firstRow === undefined
+                        ? undefined
+                        : {
+                            from: trail.firstRow,
+                            to: trail.firstRow + rows.length - 1,
+                          }
+                    }
+                    status={refreshing ? "loading" : "ready"}
+                    resultsTarget={resultsRef}
+                  />
+                ) : undefined
+              }
+            />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
