@@ -1,11 +1,26 @@
 // Policies queries. Endpoints follow web/src/lib/api.ts (api.organizations.settings, putSettings, tenants.putSettings).
-// A tenant's own (unmerged) settings come off the organization's tenant list: GET /tenants/{id}/settings answers with the
-// organization-merged view, and PUT replaces the tenant's own map, so writing a merged read back would copy the
-// organization's values into the tenant.
+// PUT replaces the tenant's own map, so writing a merged read back would copy the organization's values into the tenant.
+// The own (unmerged) map comes from GET /tenants/{id}/settings?include=own (settings:read), which answers
+// {effective, own}; a server that predates it answers the flat merged map, and the own map then comes off the
+// organization's tenant list (org_tenants:read), or is unknown (the form is read-only).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { APIError, request, unwrap } from "../api";
-import type { SettingsMap, TenantWithSettings } from "../types-policies";
+import type {
+  SettingsMap,
+  TenantSettingsView,
+  TenantWithSettings,
+} from "../types-policies";
+
+const isMap = (v: unknown): v is SettingsMap =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** `{effective, own}` from a new server; the flat merged map from an older one (own unknown). */
+export function normalizeTenantSettings(body: unknown): TenantSettingsView {
+  if (isMap(body) && isMap(body.effective) && isMap(body.own))
+    return { effective: body.effective, own: body.own };
+  return { effective: isMap(body) ? body : {}, own: undefined };
+}
 
 export const policyKeys = {
   orgSettings: (orgId: string) => ["policy-org-settings", orgId] as const,
@@ -27,7 +42,10 @@ export const policyApi = {
       `/api/v1/organizations/${orgId}/tenants`,
     ).then(unwrap),
   tenantSettings: (tenantId: string) =>
-    request<SettingsMap>("GET", `/api/v1/tenants/${tenantId}/settings`),
+    request<unknown>(
+      "GET",
+      `/api/v1/tenants/${tenantId}/settings?include=own`,
+    ).then(normalizeTenantSettings),
   putTenantSettings: (tenantId: string, settings: SettingsMap) =>
     request<void>("PUT", `/api/v1/tenants/${tenantId}/settings`, { settings }),
 };
@@ -56,8 +74,8 @@ export function useOrgPolicyTenants(orgId: string, enabled: boolean) {
   });
 }
 
-/** The tenant's settings as the API merges them. Used read-only when the unmerged map is not readable. */
-export function useTenantEffectiveSettings(tenantId: string, enabled: boolean) {
+/** The tenant's effective settings and, from a server that supports it, its own unmerged map. Needs settings:read. */
+export function useTenantSettings(tenantId: string, enabled: boolean) {
   return useQuery({
     queryKey: policyKeys.tenantSettings(tenantId),
     queryFn: () => policyApi.tenantSettings(tenantId),
@@ -77,6 +95,10 @@ export function usePutTenantPolicy(orgId: string, tenantId: string) {
         policyKeys.orgTenants(orgId),
         (rows) =>
           rows?.map((x) => (x.id === tenantId ? { ...x, settings } : x)),
+      );
+      queryClient.setQueryData<TenantSettingsView>(
+        policyKeys.tenantSettings(tenantId),
+        (view) => (view ? { ...view, own: settings } : view),
       );
       void queryClient.invalidateQueries({
         queryKey: policyKeys.tenantSettings(tenantId),

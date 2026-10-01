@@ -26,7 +26,7 @@ export interface VerdictLookup {
 
 /**
  * The expanded row: every field the list returns, plus (when the tenant is entitled to advisory quarantine) the
- * verdict's reasons and matched advisory ids. The advisories themselves (titles, links) are on the package page.
+ * verdict's reasons and matched advisory ids. The advisories (id, title, link; up to 10) come with the row.
  */
 export function RowDetail({
   row,
@@ -71,6 +71,37 @@ export function RowDetail({
           fallbackReason={t.fallbackReason(severityLabel(r.worst_severity))}
         />
       </DescriptionListItem>
+      {r.advisories && r.advisories.length > 0 ? (
+        <DescriptionListItem
+          term={t.detailAdvisories}
+          className="col-span-full"
+        >
+          <ul className="flex flex-col gap-1" data-slot="advisory-list">
+            {r.advisories.map((a) => (
+              <li key={a.id} className="min-w-0">
+                {a.url && /^https?:\/\//i.test(a.url) ? (
+                  <Link href={a.url} external>
+                    {t.advisoryLabel(a.id, a.title)}
+                  </Link>
+                ) : (
+                  <span>{t.advisoryLabel(a.id, a.title)}</span>
+                )}
+                {a.severity ? (
+                  <span className="text-fg-muted">
+                    {" "}
+                    ({severityLabel(a.severity)})
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {r.advisories.length < r.advisory_count ? (
+            <p className="text-small text-fg-muted">
+              {t.advisoryTruncated(r.advisories.length, r.advisory_count)}
+            </p>
+          ) : null}
+        </DescriptionListItem>
+      ) : null}
       {lookup.enabled && r.decision ? (
         <>
           <DescriptionListItem term={t.detailReasons} className="col-span-full">

@@ -39,6 +39,11 @@ export const advisoriesMessages = {
   detailCount: "Advisories on file",
   detailChecked: "Last checked",
   detailDecision: "Decision",
+  detailAdvisories: "Advisories",
+  advisoryLabel: (id: string, title: string | undefined) =>
+    title ? `${id}: ${title}` : id,
+  advisoryTruncated: (shown: number, total: number) =>
+    `Showing ${shown.toLocaleString()} of ${total.toLocaleString()} advisories. The package page lists them all.`,
   detailMatched: "Matched advisories",
   detailReasons: "Why",
   detailNoVerdict: "No automatic verdict is recorded for this version.",
@@ -53,6 +58,14 @@ export const advisoriesMessages = {
   filtersLabel: "Filter advisories",
   filterEcosystem: "Ecosystem",
   filterSeverity: "Minimum severity",
+  filterDecision: "Decision",
+  anyDecision: "Any decision",
+  decisionOptions: {
+    allow: "Allowed",
+    quarantine: "Quarantined",
+    block: "Blocked",
+    not_evaluated: "Not evaluated",
+  } as Record<string, string>,
   allEcosystems: "All ecosystems",
   anySeverity: "Any severity",
   refreshAction: "Refresh",
@@ -64,6 +77,8 @@ export const advisoriesMessages = {
   emptyDescription:
     "Nothing this tenant has cached currently has a known advisory on file.",
   noMatchTitle: "No cached version matches these filters",
+  matchingCount: (n: number) =>
+    plural(n, "matching advisory", "matching advisories"),
   resultAnnouncement: (count: number, more: boolean) =>
     `${plural(count, "version", "versions")}${more ? ", more available" : ""}`,
   rangeLabel: "Advisory pages",

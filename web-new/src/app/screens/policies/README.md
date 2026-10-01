@@ -20,9 +20,12 @@ surfaces only inside Organization > Tenants > tenant settings (`web/src/screens/
 
 Data and gates the old UI used, all kept:
 
-- Tenant read `GET /tenants/{t}/settings` (merged view; `settings:read`), tenant write `PUT` (replaces the tenant's own map;
-  `settings:write`; same tenant as the session only, `SameAdminTenant`); the tenant's own unmerged map comes from
-  `GET /organizations/{o}/tenants` (`org_tenants:read`). Org read/write `GET/PUT /organizations/{o}/settings`
+- Tenant read `GET /tenants/{t}/settings?include=own` (`settings:read`) answers `{effective, own}`: the merged view and the
+  tenant's own unmerged map, so a role with `settings:write` can edit without `org_tenants:read`. Without the parameter (the old
+  console) the answer is still the flat merged map; a 422 for any other `include` value. Servers that predate `include=own` ignore it
+  and answer the flat map: the page then falls back to the tenant's `settings` in `GET /organizations/{o}/tenants`
+  (`org_tenants:read`), and with neither the form is read-only (`normalizeTenantSettings` tells the shapes apart). Tenant write
+  `PUT` (replaces the tenant's own map; `settings:write`; same tenant as the session only, `SameAdminTenant`). Org read/write `GET/PUT /organizations/{o}/settings`
   (`org_settings:read/write`, owner role to write). Entitlement `advisory_quarantine` gates the vulnerability groups (old UI: a locked
   `EnterprisePanel` with an upsell); ecosystem access is ungated. PUT validates severity floors (422 with per-field messages) and
   audits (`tenant_settings.update`, `organization_settings.update`); an unlicensed build never evaluates the vulnerability keys.
@@ -57,7 +60,7 @@ discard, the unsaved-changes guard, reset with Undo and the comparison table com
   server's own message (422 details) in the form's alert, keeping the draft.
 - States: loading spinner, error alert with retry (one retry for 5xx, none for 4xx), no `settings:read` (no-permission empty state),
   no write permission (the whole form read-only with a reason), no entitlement (locked empty state replaces the vulnerability groups,
-  ecosystem access stays), org values hidden from the role (info alert), tenant raw map unreadable (read-only, never writes merged).
+  ecosystem access stays), org values hidden from the role (info alert), tenant raw map unreadable (older server and no `org_tenants:read`: read-only, never writes merged).
 - Dropped from the old page: the placeholder "Roadmap" banner (replaced by real content). Dropped from the old tenant settings: the
   live severity preview strip (the Quarantine and Block rows and their help carry the same meaning; revisit with a `verdict-pill`
   strip if wanted) and the raw JSON editor.

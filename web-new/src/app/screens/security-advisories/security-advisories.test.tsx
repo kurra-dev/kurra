@@ -48,6 +48,8 @@ interface World {
   fail?: number;
   entitled?: boolean;
   verdicts?: unknown[];
+  /** Answer like a server with `meta.total`; otherwise like an older one without it. */
+  total?: boolean;
 }
 
 function stubApi(world: World = {}) {
@@ -72,6 +74,7 @@ function stubApi(world: World = {}) {
       return json({
         data: rows.slice(from, to),
         meta: {
+          ...(world.total ? { total: rows.length } : {}),
           has_more: to < rows.length,
           ...(to < rows.length ? { next_cursor: `c${to}` } : {}),
         },
@@ -138,20 +141,27 @@ describe("validateAdvisoriesSearch", () => {
       validateAdvisoriesSearch({
         ecosystem: "npm",
         min_severity: "high",
+        decision: "not_evaluated",
         after: "c1",
         limit: "25",
       }),
     ).toEqual({
       ecosystem: "npm",
       min_severity: "high",
+      decision: "not_evaluated",
       after: "c1",
       limit: 25,
     });
     expect(
-      validateAdvisoriesSearch({ min_severity: "nope", limit: "-3" }),
+      validateAdvisoriesSearch({
+        min_severity: "nope",
+        decision: "maybe",
+        limit: "-3",
+      }),
     ).toEqual({
       ecosystem: undefined,
       min_severity: undefined,
+      decision: undefined,
       after: undefined,
       limit: undefined,
     });
@@ -260,6 +270,97 @@ describe("table", () => {
     const { container } = renderPage();
     await screen.findAllByText("Critical");
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("advisories, total and decision filter", () => {
+  const withAdvisories = row(0, {
+    advisory_count: 12,
+    advisories: [
+      {
+        id: "1099",
+        title: "Prototype pollution",
+        url: "https://github.com/advisories/GHSA-1",
+        severity: "critical",
+      },
+      { id: "1100", title: "No link here", severity: "low" },
+    ],
+  });
+
+  it("lists each advisory in the row detail, links open in a new tab, and notes a truncated list", async () => {
+    stubApi({ rows: [withAdvisories] });
+    const { user } = renderPage();
+    await user.click(
+      (await screen.findAllByRole("button", { name: /^Show details for/ }))[0]!,
+    );
+    const link = await screen.findByRole("link", {
+      name: /1099: Prototype pollution/,
+    });
+    expect(link.getAttribute("href")).toBe(
+      "https://github.com/advisories/GHSA-1",
+    );
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toContain("noopener");
+    expect(screen.getByText("1100: No link here")).toBeInTheDocument();
+    expect(screen.getByText(t.advisoryTruncated(2, 12))).toBeInTheDocument();
+  });
+
+  it("does not render a non-http advisory url as a link", async () => {
+    stubApi({
+      rows: [
+        row(0, {
+          advisories: [{ id: "7", title: "Bad", url: "javascript:alert(1)" }],
+        }),
+      ],
+    });
+    const { user } = renderPage();
+    await user.click(
+      (await screen.findAllByRole("button", { name: /^Show details for/ }))[0]!,
+    );
+    expect(await screen.findByText("7: Bad")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /7: Bad/ })).toBeNull();
+  });
+
+  it("shows the total when the server returns it and nothing when it does not", async () => {
+    stubApi({ total: true });
+    const first = renderPage();
+    expect(await screen.findByText(t.matchingCount(3))).toBeInTheDocument();
+    first.unmount();
+    stubApi({});
+    renderPage();
+    await screen.findAllByText("Critical");
+    expect(screen.queryByText(/matching advisor/)).toBeNull();
+  });
+
+  it("offers the Decision filter when entitled, sends it and writes it to the URL state", async () => {
+    const fn = stubApi({ entitled: true });
+    const changes: Partial<AdvisoriesSearch>[] = [];
+    const { user } = renderPage({ onChange: (p) => changes.push(p) });
+    await screen.findAllByText("Critical");
+    await user.click(
+      await screen.findByRole("combobox", { name: t.filterDecision }),
+    );
+    await user.click(await screen.findByRole("option", { name: "Blocked" }));
+    expect(changes.at(-1)).toEqual({ decision: "block", after: undefined });
+    await waitFor(() =>
+      expect(
+        calls(fn, "/security/advisories").some(
+          (u) => u.searchParams.get("decision") === "block",
+        ),
+      ).toBe(true),
+    );
+    expect(
+      screen.getByRole("button", { name: /Remove.*Decision: Blocked/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the Decision filter without advisory quarantine", async () => {
+    stubApi({ entitled: false });
+    renderPage();
+    await screen.findByText(t.decisionsLockedTitle);
+    expect(
+      screen.queryByRole("combobox", { name: t.filterDecision }),
+    ).toBeNull();
   });
 });
 
