@@ -22,6 +22,11 @@ export const innerClass = [
   "data-[disabled]:cursor-not-allowed data-[disabled]:border-dashed data-[disabled]:border-border-disabled data-[disabled]:bg-bg-disabled data-[disabled]:text-fg-disabled data-[disabled]:hover:border-border-disabled",
 ].join(" ");
 
+// display="summary": one flat line at the control height, whatever is selected.
+export const summaryInnerClass =
+  "h-control flex-nowrap overflow-hidden [padding-block:0] pointer-coarse:h-[calc(var(--control-h)+2px)]";
+export const summaryTriggerClass = "min-w-0 overflow-hidden";
+
 // Covers the box so a press between chips opens the popup; chips sit above it.
 export const triggerClass = [
   "absolute inset-0 flex items-center rounded-control border-0 bg-transparent p-0 ps-3 pe-8 text-start text-body text-fg-subtle outline-none cursor-pointer",

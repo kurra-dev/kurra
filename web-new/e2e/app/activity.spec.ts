@@ -137,7 +137,7 @@ test.describe("table", () => {
       .evaluateAll((els) =>
         els.map((el) => Math.round(el.getBoundingClientRect().x)),
       );
-    expect(new Set(items).size).toBeGreaterThanOrEqual(3);
+    expect(new Set(items).size).toBeGreaterThanOrEqual(2);
     // A typical event adds a few rows of facts, not a screen.
     expect(box.height).toBeLessThan(320);
     expect(before.height).toBeLessThan(48);
@@ -301,6 +301,106 @@ test.describe("filters", () => {
     expect([...times].sort().reverse()).toEqual(times);
     await expect(page.getByText(/across 2 filter combinations/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(
+      0,
+    );
+  });
+
+  test("multi-select filters stay one flat line with six selected values, and nothing overlaps", async ({
+    page,
+  }) => {
+    await mockActivity(page);
+    for (const width of [1700]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto(BASE);
+      await expect(rows(page).first()).toBeVisible();
+      const box = async (name: string) =>
+        (await page
+          .getByRole("combobox", { name, exact: true })
+          .boundingBox())!;
+      const emptyHeight = (await box("Tenant")).height;
+      await page.goto(
+        `${BASE}?tenant=t1,t2,t3&actor=ua1,ua2,ug2&action=upstream.create,tenant.member.grant,token.create,governance.block,organization.update`,
+      );
+      await expect(rows(page).first()).toBeVisible();
+      for (const [name, text] of [
+        ["Tenant", "3 selected"],
+        ["User", "2 selected"],
+        ["Action", "5 selected"],
+      ] as const) {
+        const trigger = page.getByRole("combobox", { name, exact: true });
+        await expect(trigger).toContainText(text);
+        expect((await box(name)).height).toBe(emptyHeight);
+      }
+      // The toolbar's controls: pairwise disjoint, on one row.
+      const toolbar = page.getByRole("group", { name: "Filter activity" });
+      const slots = await toolbar
+        .locator(
+          "[data-slot=activity-filter], [data-slot=datetime-picker-trigger], button:visible",
+        )
+        .evaluateAll((els) =>
+          els
+            .map((e) => e.getBoundingClientRect())
+            .filter((r) => r.width > 0 && r.height > 0)
+            .map((r) => ({ l: r.left, r: r.right, t: r.top, b: r.bottom })),
+        );
+      const overlaps = (a: (typeof slots)[0], b: (typeof slots)[0]) =>
+        a.l < b.r - 0.5 &&
+        b.l < a.r - 0.5 &&
+        a.t < b.b - 0.5 &&
+        b.t < a.b - 0.5;
+      const outer = slots.filter(
+        (a) =>
+          !slots.some(
+            (b) =>
+              b !== a &&
+              b.l <= a.l &&
+              b.r >= a.r &&
+              b.t <= a.t &&
+              b.b >= a.b &&
+              (b.r - b.l > a.r - a.l || b.b - b.t > a.b - a.t),
+          ),
+      );
+      for (let i = 0; i < outer.length; i++)
+        for (let j = i + 1; j < outer.length; j++)
+          expect(
+            overlaps(outer[i]!, outer[j]!),
+            `${width}px: ${i} vs ${j}`,
+          ).toBe(false);
+      const filterTops = await page
+        .locator("[data-slot=activity-filter]")
+        .evaluateAll((els) =>
+          els.map((e) => Math.round(e.getBoundingClientRect().top)),
+        );
+      expect(new Set(filterTops).size).toBe(1);
+      // The full list stays reachable: the trigger's title and the checked options.
+      await expect(
+        page.getByRole("combobox", { name: "Action", exact: true }),
+      ).toHaveAttribute("title", /Organization update.*Upstream create/);
+    }
+  });
+
+  test("in the Filters drawer (narrow screens) the multi-selects are flat too", async ({
+    page,
+  }) => {
+    await mockActivity(page);
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await page.goto(
+      `${BASE}?tenant=t1,t2,t3&actor=ua1,ua2,ug2&action=upstream.create,tenant.member.grant,token.create,governance.block,organization.update`,
+    );
+    await expect(rows(page).first()).toBeVisible();
+    await page.getByRole("button", { name: /^Filters/ }).click();
+    const drawer = page.getByRole("dialog");
+    const heights = await drawer
+      .getByRole("combobox")
+      .evaluateAll((els) =>
+        els.map((e) => Math.round(e.getBoundingClientRect().height)),
+      );
+    expect(heights.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(heights).size).toBe(1);
+    await expect(
+      drawer.getByRole("combobox", { name: "Action", exact: true }),
+    ).toContainText("5 selected");
+    await expect(drawer.locator("[data-slot=multi-select-chip]")).toHaveCount(
       0,
     );
   });

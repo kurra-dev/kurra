@@ -52,6 +52,12 @@ export type MultiSelectProps = Omit<
     name?: string;
     form?: string;
     placeholder?: string;
+    /**
+     * `chips` (default): the selection shows as removable chips inside the box, which grows. `summary`: the box
+     * keeps one flat control-height line and shows the placeholder (none), the label (one) or "N selected"
+     * (several), truncated; the full list is the trigger's title and the popup's checked items. For toolbar slots.
+     */
+    display?: "chips" | "summary";
     renderOption?: (
       option: MultiSelectOption,
       state: MultiSelectRenderState,

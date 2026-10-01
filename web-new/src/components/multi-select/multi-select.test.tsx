@@ -98,6 +98,56 @@ function withAnnounce(
   );
 }
 
+describe("MultiSelect display summary", () => {
+  const show = (value: string[]) =>
+    renderWithProviders(
+      <Scopes
+        options={FLAT}
+        display="summary"
+        placeholder="Any"
+        defaultValue={value}
+      />,
+    );
+
+  it("shows the placeholder when empty, the label for one and N selected for several, never chips", () => {
+    const { unmount } = show([]);
+    expect(trigger()).toHaveTextContent("Any");
+    expect(trigger()).not.toHaveAttribute("title");
+    unmount();
+    const one = show(["v1"]);
+    expect(trigger()).toHaveTextContent("Value 1");
+    one.unmount();
+    show(["v1", "v2", "v3", "v4", "v5", "v6"]);
+    expect(trigger()).toHaveTextContent("6 selected");
+    expect(trigger()).toHaveAttribute(
+      "title",
+      "Value 1, Value 2, Value 3, Value 4, Value 5, Value 6",
+    );
+    expect(
+      document.querySelector('[data-slot="multi-select-chips"]'),
+    ).toBeNull();
+    expect(
+      document.querySelector('[data-slot="multi-select-overflow"]'),
+    ).toBeNull();
+  });
+
+  it("keeps the selection checked in the popup", async () => {
+    const { user } = show(["v1", "v2"]);
+    await user.click(trigger());
+    expect(screen.getByRole("option", { name: "Value 1" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("the default display still renders chips", () => {
+    renderWithProviders(<Scopes options={FLAT} defaultValue={["v1", "v2"]} />);
+    expect(
+      document.querySelector('[data-slot="multi-select-chips"]'),
+    ).not.toBeNull();
+  });
+});
+
 describe("MultiSelect", () => {
   it("V1 [CC-12] ref reaches the root div and triggerRef the trigger button", () => {
     const ref = createRef<HTMLDivElement>();
