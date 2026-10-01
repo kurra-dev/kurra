@@ -25,6 +25,7 @@ package rbactest
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -185,7 +186,8 @@ type customRole struct {
 // item 8) without a real Postgres connection.
 type Store struct {
 	mu     sync.Mutex
-	custom map[string]customRole // by id
+	usage  map[string]rbac.RoleUsage // by role id, see SetUsage
+	custom map[string]customRole     // by id
 	nextID int
 }
 
@@ -263,6 +265,27 @@ func (s *Store) ListRoles(ctx context.Context, tenantID string) ([]rbac.Role, er
 	return out, nil
 }
 
+// SetUsage seeds the member/token counts RoleUsageCounts reports for
+// roleID (any tenant: the fixture has no memberships of its own).
+func (s *Store) SetUsage(roleID string, u rbac.RoleUsage) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.usage == nil {
+		s.usage = make(map[string]rbac.RoleUsage)
+	}
+	s.usage[roleID] = u
+}
+
+func (s *Store) RoleUsageCounts(ctx context.Context, tenantID string) (map[string]rbac.RoleUsage, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]rbac.RoleUsage, len(s.usage))
+	for k, v := range s.usage {
+		out[k] = v
+	}
+	return out, nil
+}
+
 func (s *Store) GetRole(ctx context.Context, id string) (rbac.Role, error) {
 	if _, ok := catalog[id]; ok {
 		return rbac.Role{ID: id, Name: id, IsSystem: true}, nil
@@ -278,7 +301,7 @@ func (s *Store) GetRole(ctx context.Context, id string) (rbac.Role, error) {
 // CreateRole mirrors the Postgres store's validation: reject a name
 // already used by a system role, or an unknown permission key.
 func (s *Store) CreateRole(ctx context.Context, tenantID, name, description string, permissionKeys []string) (rbac.Role, error) {
-	if _, ok := catalog[name]; ok {
+	if isSystemName(name) {
 		return rbac.Role{}, rbac.ErrDuplicateName
 	}
 	perms, err := validatePermissionKeys(permissionKeys)
@@ -289,7 +312,7 @@ func (s *Store) CreateRole(ctx context.Context, tenantID, name, description stri
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, cr := range s.custom {
-		if cr.role.TenantID != nil && *cr.role.TenantID == tenantID && cr.role.Name == name {
+		if cr.role.TenantID != nil && *cr.role.TenantID == tenantID && strings.EqualFold(cr.role.Name, name) {
 			return rbac.Role{}, rbac.ErrDuplicateName
 		}
 	}
@@ -323,12 +346,12 @@ func (s *Store) UpdateRole(ctx context.Context, id, name, description string, pe
 		return rbac.Role{}, rbac.ErrNotFound
 	}
 	if name != cr.role.Name {
-		if _, ok := catalog[name]; ok {
+		if isSystemName(name) {
 			return rbac.Role{}, rbac.ErrDuplicateName
 		}
 		for otherID, other := range s.custom {
 			if otherID != id && other.role.TenantID != nil && cr.role.TenantID != nil &&
-				*other.role.TenantID == *cr.role.TenantID && other.role.Name == name {
+				*other.role.TenantID == *cr.role.TenantID && strings.EqualFold(other.role.Name, name) {
 				return rbac.Role{}, rbac.ErrDuplicateName
 			}
 		}
@@ -357,6 +380,15 @@ func (s *Store) DeleteRole(ctx context.Context, id string) error {
 	}
 	delete(s.custom, id)
 	return nil
+}
+
+func isSystemName(name string) bool {
+	for n := range catalog {
+		if strings.EqualFold(n, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // validatePermissionKeys mirrors the Postgres store's

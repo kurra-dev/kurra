@@ -5655,7 +5655,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Every system role plus `tenant_id`'s own custom roles. Requires the `roles:read` permission.",
+                "description": "Every system role plus `tenant_id`'s own custom roles. Requires the `roles:read` permission.\nEach role carries `member_count` and `token_count` (this tenant's users and tokens holding it).",
                 "produces": [
                     "application/json"
                 ],
@@ -5743,19 +5743,19 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: custom roles not licensed for this organization",
+                        "description": "forbidden: custom roles not licensed; permission_escalation: grants permissions the caller does not hold (keys in details)",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "409": {
-                        "description": "conflict: a role with this name already exists for this tenant",
+                        "description": "conflict: name already used (case-insensitive) by a system role or another custom role of this tenant",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "422": {
-                        "description": "validation_error: missing name, or an unknown permission key",
+                        "description": "validation_error: empty or over-64-character name, or an unknown permission key",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -5876,7 +5876,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: custom roles not licensed for this organization",
+                        "description": "forbidden: custom roles not licensed; permission_escalation: adds permissions the caller does not hold (keys in details)",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -5888,13 +5888,13 @@
                         }
                     },
                     "409": {
-                        "description": "conflict: `role_id` is a system role (immutable), or the new name collides",
+                        "description": "conflict: `role_id` is a system role (immutable), or the new name collides (case-insensitive)",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "422": {
-                        "description": "validation_error: missing name, or an unknown permission key",
+                        "description": "validation_error: empty or over-64-character name, or an unknown permission key",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -11187,6 +11187,10 @@
                 "is_system": {
                     "type": "boolean"
                 },
+                "member_count": {
+                    "description": "MemberCount/TokenCount: this tenant's users and tokens holding the\nrole (the references that make a delete 409). Always present on\nlist and get; omitted on create/update responses (nil).",
+                    "type": "integer"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -11198,6 +11202,9 @@
                 },
                 "tenant_id": {
                     "type": "string"
+                },
+                "token_count": {
+                    "type": "integer"
                 },
                 "updated_at": {
                     "type": "string"

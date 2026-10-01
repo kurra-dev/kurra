@@ -144,6 +144,30 @@ func (s *Store) ListRoles(ctx context.Context, tenantID string) ([]rbac.Role, er
 	return out, nil
 }
 
+// RoleUsageCounts counts memberships and tokens per role for tenantID in a
+// single grouped query.
+func (s *Store) RoleUsageCounts(ctx context.Context, tenantID string) (map[string]rbac.RoleUsage, error) {
+	var rows []struct {
+		RoleID  string `bun:"role_id"`
+		Members int    `bun:"members"`
+		Tokens  int    `bun:"tokens"`
+	}
+	err := s.db.NewRaw(`SELECT role_id::text AS role_id, SUM(m)::int AS members, SUM(t)::int AS tokens
+FROM (
+  SELECT role_id, 1 AS m, 0 AS t FROM memberships WHERE tenant_id = ? AND role_id IS NOT NULL
+  UNION ALL
+  SELECT role_id, 0 AS m, 1 AS t FROM api_tokens WHERE tenant_id = ? AND role_id IS NOT NULL
+) u GROUP BY role_id`, tenantID, tenantID).Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]rbac.RoleUsage, len(rows))
+	for _, r := range rows {
+		out[r.RoleID] = rbac.RoleUsage{Members: r.Members, Tokens: r.Tokens}
+	}
+	return out, nil
+}
+
 func (s *Store) GetRole(ctx context.Context, id string) (rbac.Role, error) {
 	row := new(dbRole)
 	err := s.db.NewSelect().Model(row).Where("id = ?", id).Scan(ctx)
@@ -174,8 +198,7 @@ func (s *Store) CreateRole(ctx context.Context, tenantID, name, description stri
 		// checked here instead, so ResolveRoleForTenant's "which one did
 		// they mean" ambiguity (see its doc) never actually arises for a
 		// role created through this API.
-		exists, err := tx.NewSelect().Model((*dbRole)(nil)).
-			Where("tenant_id IS NULL").Where("name = ?", name).Exists(ctx)
+		exists, err := nameTaken(ctx, tx, tenantID, "", name)
 		if err != nil {
 			return err
 		}
@@ -235,8 +258,11 @@ func (s *Store) UpdateRole(ctx context.Context, id, name, description string, pe
 		}
 
 		if name != existing.Name {
-			exists, err := tx.NewSelect().Model((*dbRole)(nil)).
-				Where("tenant_id IS NULL").Where("name = ?", name).Exists(ctx)
+			tenantID := ""
+			if existing.TenantID != nil {
+				tenantID = *existing.TenantID
+			}
+			exists, err := nameTaken(ctx, tx, tenantID, id, name)
 			if err != nil {
 				return err
 			}
@@ -310,6 +336,20 @@ func (s *Store) DeleteRole(ctx context.Context, id string) error {
 		}
 		return nil
 	})
+}
+
+// nameTaken reports whether name (case-insensitively) is already a system
+// role or another custom role of tenantID (excludeID is the role being
+// renamed, "" on create). The roles_name_key index is case-sensitive, so
+// this is what enforces the case-insensitive rule.
+func nameTaken(ctx context.Context, tx bun.Tx, tenantID, excludeID, name string) (bool, error) {
+	q := tx.NewSelect().Model((*dbRole)(nil)).
+		Where("lower(name) = lower(?)", name).
+		Where("(tenant_id IS NULL OR tenant_id = ?)", tenantID)
+	if excludeID != "" {
+		q = q.Where("id <> ?", excludeID)
+	}
+	return q.Exists(ctx)
 }
 
 // isUniqueViolation reports whether err is a Postgres unique-violation

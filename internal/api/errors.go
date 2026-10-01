@@ -20,6 +20,12 @@ const (
 	CodeValidationError = "validation_error"
 	CodeRateLimited     = "rate_limited"
 	CodeInternalError   = "internal_error"
+	// CodePermissionEscalation is a 403 for a custom role write that would
+	// grant permissions the caller does not hold (the offending keys are
+	// listed in details). The one deliberate exception to "no
+	// per-endpoint codes": a client needs to tell it apart from a plain
+	// forbidden to point at the permission picker.
+	CodePermissionEscalation = "permission_escalation"
 )
 
 // FieldError names one field at fault in a validation_error response.

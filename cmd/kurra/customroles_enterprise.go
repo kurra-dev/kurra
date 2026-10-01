@@ -18,6 +18,6 @@ import (
 // See the OSS-tagged twin of this file.
 func newCustomRolesExtension(rbacStore rbac.Store, entitlementChecker entitlement.Checker) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 	return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-		customroles.RegisterAdminRoutes(admin, rbacStore, entitlementChecker)
+		customroles.RegisterAdminRoutes(admin, rbacStore, entitlementChecker, deps.Audit)
 	}
 }
