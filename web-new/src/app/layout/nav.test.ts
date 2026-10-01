@@ -72,6 +72,7 @@ describe("nav table", () => {
     expect(searchHref).toBe("/dashboard-new/packages");
     expect(NAV_ITEMS.filter((i) => i.implemented).map((i) => i.id)).toEqual([
       "compliance.advisories",
+      "compliance.policies",
       "organization.activity",
     ]);
   });

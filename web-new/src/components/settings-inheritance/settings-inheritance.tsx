@@ -383,6 +383,7 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
   const {
     level,
     title,
+    titleLevel = 1,
     compare,
     defaultCompare = false,
     onCompareChange,
@@ -609,7 +610,7 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
         />
         <FormLayoutHeader className={column}>
           <div className={headerCluster}>
-            <FormLayoutTitle level={1}>{title}</FormLayoutTitle>
+            <FormLayoutTitle level={titleLevel}>{title}</FormLayoutTitle>
             <Chip mono data-slot="settings-inheritance-scope">
               {scope}
             </Chip>

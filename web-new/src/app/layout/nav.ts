@@ -140,7 +140,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     section: "compliance",
     label: "Policies",
     path: "/compliance/policies",
-    implemented: false,
+    implemented: true,
     permission: "governance:read",
   },
   {
