@@ -28,6 +28,7 @@ import { usePageTrail } from "../activity/activity-state";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { advisoriesMessages as t } from "./advisories.messages";
 import {
+  DECISION_FILTERS,
   SEVERITIES,
   appliedFilterCount,
   setSignature,
@@ -87,6 +88,7 @@ export function SecurityAdvisories({
   const filters = {
     ecosystem: search.ecosystem,
     min_severity: search.min_severity,
+    decision: search.decision,
   };
   const advisories = useAdvisories(
     tenantID,
@@ -129,6 +131,13 @@ export function SecurityAdvisories({
     label: severityLabel(value),
   }));
 
+  const decisionOptions: FilterOption[] = DECISION_FILTERS.map((value) => ({
+    value,
+    label: t.decisionOptions[value] ?? value,
+  }));
+  // Without advisory quarantine no row has a decision, so the filter only appears once entitled (or already in the URL).
+  const showDecisionFilter = entitled || search.decision !== undefined;
+
   const status = advisories.isError
     ? "error"
     : advisories.isPending
@@ -156,7 +165,11 @@ export function SecurityAdvisories({
   const change = (patch: Partial<AdvisoriesSearch>) =>
     onSearchChange({ ...patch, after: undefined });
   const clearAll = () =>
-    change({ ecosystem: undefined, min_severity: undefined });
+    change({
+      ecosystem: undefined,
+      min_severity: undefined,
+      decision: undefined,
+    });
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["security-advisories"] });
     void queryClient.invalidateQueries({
@@ -177,6 +190,16 @@ export function SecurityAdvisories({
       id: "min_severity",
       label: t.chip(t.filterSeverity, severityLabel(search.min_severity)),
       onRemove: () => change({ min_severity: undefined }),
+    });
+
+  if (search.decision)
+    chips.push({
+      id: "decision",
+      label: t.chip(
+        t.filterDecision,
+        t.decisionOptions[search.decision] ?? search.decision,
+      ),
+      onRemove: () => change({ decision: undefined }),
     });
 
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -257,6 +280,27 @@ export function SecurityAdvisories({
                 />
               )}
             </ToolbarFilter>
+            {showDecisionFilter ? (
+              <ToolbarFilter
+                id="decision"
+                priority={3}
+                label={t.filterDecision}
+                value={search.decision ?? null}
+                onValueChange={(v) =>
+                  change({ decision: DECISION_FILTERS.find((d) => d === v) })
+                }
+              >
+                {({ value, onValueChange }) => (
+                  <FilterSelect
+                    label={t.filterDecision}
+                    allLabel={t.anyDecision}
+                    options={decisionOptions}
+                    value={typeof value === "string" ? value : undefined}
+                    onValueChange={(v) => onValueChange(v ?? null)}
+                  />
+                )}
+              </ToolbarFilter>
+            ) : null}
             <ToolbarAction
               priority={1}
               action={{
@@ -276,6 +320,14 @@ export function SecurityAdvisories({
           ) : null}
 
           <h2 className="sr-only">{t.resultsHeading}</h2>
+          {meta?.total !== undefined ? (
+            <p
+              data-slot="advisories-total"
+              className="text-small text-fg-muted"
+            >
+              {t.matchingCount(meta.total)}
+            </p>
+          ) : null}
           <div ref={resultsRef} tabIndex={-1} className="min-w-0 outline-none">
             <Table
               variant="ledger"
@@ -334,6 +386,7 @@ export function SecurityAdvisories({
                     previous={trail.previous}
                     next={next}
                     pageSize={pageSize}
+                    total={meta?.total}
                     onPageSizeChange={(size) => {
                       onPageSizeChange(size);
                       change({ limit: size });
