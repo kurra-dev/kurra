@@ -30,7 +30,7 @@ import {
   useOrgMembers,
   useOrgTenantList,
 } from "../../lib/queries/activity";
-import { streamsOf } from "../../lib/queries/activity";
+import { isMultiValue, multiOf } from "../../lib/queries/activity";
 import { useEntitlements } from "../../lib/queries/shell";
 import { formatLocalTimestamp } from "../../lib/time";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
@@ -478,10 +478,9 @@ export function Activity({
             open={exporting}
             onOpenChange={setExporting}
             orgID={orgID}
-            getFilters={() =>
-              streamsOf(resolveFilters(search, Date.now()))[0] ?? {}
-            }
-            filteredUnavailable={streamsOf(filters).length > 1}
+            getFilters={() => multiOf(resolveFilters(search, Date.now()))}
+            // Only an older server (the page had to be merged client side) cannot export several values.
+            filteredUnavailable={isMultiValue(filters) && merged !== undefined}
             periodLabel={
               period.kind === "preset"
                 ? periodText

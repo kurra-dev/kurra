@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { axe, renderWithProviders } from "@/test/render";
 
 import { AuthProvider } from "../../lib/auth";
+import { resetMultiFilterDetection } from "../../lib/queries/activity";
 import type { Me } from "../../lib/types";
 import type { OrgActivityEvent } from "../../lib/types-activity";
 import { Activity, type ActivityProps } from "./activity";
@@ -54,6 +55,8 @@ interface World {
   status?: number;
   audit_export?: boolean;
   exportStatus?: number;
+  /** An older server: ignores repeated params and sends no meta.multi_filter. */
+  legacy?: boolean;
 }
 
 const tenants = [
@@ -144,6 +147,7 @@ function stubApi(world: World = {}) {
           has_more: to < events.length,
           ...(to < events.length ? { next_cursor: `c${to}` } : {}),
           available_actions: ["tenant.member.grant", "upstream.create"],
+          ...(world.legacy ? {} : { multi_filter: true }),
         },
       });
     }
@@ -201,6 +205,7 @@ const calls = (fn: ReturnType<typeof stubApi>, suffix: string) =>
     .map(([u]) => new URL(u as string, "http://x"))
     .filter((u) => u.pathname.endsWith(suffix));
 
+beforeEach(resetMultiFilterDetection);
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -384,14 +389,9 @@ describe("filters", () => {
     );
   });
 
-  it("several values write a comma list, show a count and a chip each, and fetch one stream per value, merged newest first", async () => {
+  it("several values write a comma list, show a count and a chip each, and go out as one request with repeated params", async () => {
     const fn = stubApi({
-      events: [
-        event(0, { tenant_id: "t1" }),
-        event(1, { tenant_id: "t2" }),
-        event(2, { tenant_id: "t3" }),
-        event(3, { tenant_id: "t2" }),
-      ],
+      events: [event(0, { tenant_id: "t1" }), event(1, { tenant_id: "t2" })],
     });
     const onChange = vi.fn();
     const { user } = renderActivity({ onChange });
@@ -402,12 +402,19 @@ describe("filters", () => {
       actor: undefined,
       after: undefined,
     });
-    await waitFor(() => {
-      const sent = calls(fn, "/activity").map((u) =>
-        u.searchParams.get("tenant_id"),
-      );
-      expect(sent).toEqual(expect.arrayContaining(["t1", "t2"]));
-    });
+    await waitFor(() =>
+      expect(
+        calls(fn, "/activity").at(-1)?.searchParams.getAll("tenant_id"),
+      ).toEqual(["t1", "t2"]),
+    );
+    // One request for the pair, never one per value.
+    expect(
+      calls(fn, "/activity").filter(
+        (u) =>
+          u.searchParams.getAll("tenant_id").length === 1 &&
+          u.searchParams.get("tenant_id") !== null,
+      ).length,
+    ).toBe(0);
     const group = await screen.findByRole("group", { name: t.filtersLabel });
     expect(
       within(group).getByRole("button", {
@@ -428,14 +435,59 @@ describe("filters", () => {
     });
   });
 
-  it("a multi-value view says it cannot page, and export offers only all events", async () => {
-    stubApi({ events: Array.from({ length: 30 }, (_, i) => event(i)) });
+  it("a multi-value view pages by cursor like a single-value one and export offers the current filters", async () => {
+    const fn = stubApi({
+      events: Array.from({ length: 30 }, (_, i) => event(i)),
+    });
+    const onChange = vi.fn();
+    const { user } = renderActivity({
+      initial: {
+        tenant: "t1,t2",
+        actor: "ua1,ua2",
+        action: "upstream.create,tenant.member.grant",
+        limit: 25,
+      },
+      onChange,
+    });
+    await screen.findAllByText("Upstream create");
+    const q = calls(fn, "/activity")[0]!.searchParams;
+    expect(q.getAll("tenant_id")).toEqual(["t1", "t2"]);
+    expect(q.getAll("actor")).toEqual(["ua1", "ua2"]);
+    expect(q.getAll("action")).toEqual([
+      "upstream.create",
+      "tenant.member.grant",
+    ]);
+    expect(screen.queryByText(/Showing the newest/)).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Next page" }));
+    expect(onChange).toHaveBeenCalledWith({ after: "c25" });
+    await waitFor(() =>
+      expect(calls(fn, "/activity").at(-1)?.searchParams.get("cursor")).toBe(
+        "c25",
+      ),
+    );
+    await openExport(user);
+    const dialog = await screen.findByRole("dialog", { name: t.exportTitle });
+    expect(
+      within(dialog).getByRole("radio", {
+        name: new RegExp(t.exportScopeFiltered),
+      }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("an older server (no meta.multi_filter) falls back to one stream per value, merged, with no paging, and export offers only all events", async () => {
+    const fn = stubApi({
+      legacy: true,
+      events: Array.from({ length: 30 }, (_, i) => event(i)),
+    });
     const { user } = renderActivity({
       initial: { tenant: "t1,t2", limit: 25 },
     });
     expect(
       await screen.findByText(/Showing the newest 25 events/),
     ).toBeInTheDocument();
+    expect(
+      calls(fn, "/activity").map((u) => u.searchParams.get("tenant_id")),
+    ).toEqual(expect.arrayContaining(["t1", "t2"]));
     expect(
       screen.queryByRole("button", { name: "Next page" }),
     ).not.toBeInTheDocument();

@@ -14,7 +14,7 @@ import {
   validateActivitySearch,
 } from "./activity-state";
 
-import { streamsOf } from "../../lib/queries/activity";
+import { isMultiValue, multiOf, streamsOf } from "../../lib/queries/activity";
 
 describe("validateActivitySearch", () => {
   it("keeps known params, using the shared table names for the cursor and page size", () => {
@@ -176,5 +176,23 @@ describe("value lists and streams", () => {
       to: undefined,
     });
     expect(streamsOf({ tenant: [], actor: [], action: [] })).toHaveLength(1);
+  });
+});
+
+describe("multi-value request filters", () => {
+  it("multiOf sends one value as a string and several as a list", () => {
+    expect(
+      multiOf({ tenant: ["t1"], actor: [], action: ["a", "b"], from: "f" }),
+    ).toEqual({
+      tenant: "t1",
+      actor: undefined,
+      action: ["a", "b"],
+      from: "f",
+      to: undefined,
+    });
+    expect(isMultiValue({ tenant: ["t1"], actor: [], action: [] })).toBe(false);
+    expect(isMultiValue({ tenant: ["t1", "t2"], actor: [], action: [] })).toBe(
+      true,
+    );
   });
 });

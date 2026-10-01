@@ -88,6 +88,8 @@ export interface ActivityOptions {
   /** The export answers with this status. */
   exportStatus?: number;
   me?: unknown;
+  /** An older server: reads only the first value of a repeated filter and sends no meta.multi_filter. */
+  legacy?: boolean;
 }
 
 export interface Recorded {
@@ -153,11 +155,16 @@ export async function mockActivity(
             },
           });
         }
+        // IN semantics over repeated params; an older server reads only the first value.
+        const values = (k: string) =>
+          options.legacy ? q.getAll(k).slice(0, 1) : q.getAll(k);
+        const inSet = (k: string, v: string | undefined) =>
+          values(k).length === 0 || values(k).includes(v ?? "");
         const matches = all.filter(
           (e) =>
-            (!q.get("tenant_id") || e.tenant_id === q.get("tenant_id")) &&
-            (!q.get("actor") || e.actor === q.get("actor")) &&
-            (!q.get("action") || e.action === q.get("action")) &&
+            inSet("tenant_id", e.tenant_id) &&
+            inSet("actor", e.actor) &&
+            inSet("action", e.action) &&
             (!q.get("from") || e.created_at >= (q.get("from") as string)) &&
             (!q.get("to") || e.created_at <= (q.get("to") as string)),
         );
@@ -173,6 +180,7 @@ export async function mockActivity(
               available_actions: [
                 ...new Set(matches.map((e) => e.action)),
               ].sort(),
+              ...(options.legacy ? {} : { multi_filter: true }),
             },
           },
         });
