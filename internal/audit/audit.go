@@ -66,12 +66,38 @@ type Filter struct {
 	// actions.go for the known values a caller can filter by. Empty
 	// means every action.
 	Action string
+	// Actors/Actions are the multi-value counterparts of Actor/Action,
+	// with IN semantics: a row matches when its actor (action) is any
+	// listed value. Combined with the singular field (both are honoured,
+	// deduplicated) via ActorSet/ActionSet; empty means no narrowing.
+	Actors  []string
+	Actions []string
 	// From/To bound Event.CreatedAt (inclusive both ends). Zero value
 	// means unbounded on that side, same "zero means unset" convention
 	// Cursor/Limit already use here.
 	From, To time.Time
 	Cursor   string
 	Limit    int
+}
+
+// ActorSet returns Actor plus Actors, deduplicated, empty values dropped.
+// Empty result means no actor narrowing.
+func (f Filter) ActorSet() []string { return mergeSet(f.Actor, f.Actors) }
+
+// ActionSet is ActorSet's counterpart for Action/Actions.
+func (f Filter) ActionSet() []string { return mergeSet(f.Action, f.Actions) }
+
+func mergeSet(one string, many []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, v := range append([]string{one}, many...) {
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	return out
 }
 
 // Page is one page of Store.ListForTenant's results.

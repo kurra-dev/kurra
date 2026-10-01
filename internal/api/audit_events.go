@@ -112,8 +112,13 @@ func parseAuditListQuery(c *gin.Context) (audit.Filter, bool) {
 	filter := audit.Filter{
 		Cursor: c.Query("cursor"),
 		Limit:  limit,
-		Action: c.Query("action"),
-		Actor:  c.Query("actor"),
+	}
+	var ok bool
+	if filter.Actor, filter.Actors, ok = ParseMultiValueQuery(c, "actor"); !ok {
+		return audit.Filter{}, false
+	}
+	if filter.Action, filter.Actions, ok = ParseMultiValueQuery(c, "action"); !ok {
+		return audit.Filter{}, false
 	}
 	if raw := c.Query("from"); raw != "" {
 		from, err := time.Parse(time.RFC3339, raw)
@@ -132,6 +137,51 @@ func parseAuditListQuery(c *gin.Context) (audit.Filter, bool) {
 		filter.To = to
 	}
 	return filter, true
+}
+
+// maxMultiValues caps how many repeated values one filter param may carry.
+const maxMultiValues = 100
+
+// ParseMultiValueQuery reads a repeatable query param (?k=a&k=b, IN
+// semantics): empty values dropped, duplicates collapsed. A single value
+// comes back as one (the singular audit.Filter field, so single-value
+// requests behave exactly as before), two or more as many. Writes a 400
+// and returns ok=false past maxMultiValues. Comma lists are deliberately
+// not split: values (actors, tokens) may legitimately contain commas.
+func ParseMultiValueQuery(c *gin.Context, name string) (one string, many []string, ok bool) {
+	var vals []string
+	seen := map[string]bool{}
+	for _, v := range c.QueryArray(name) {
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		vals = append(vals, v)
+	}
+	if len(vals) > maxMultiValues {
+		WriteError(c, http.StatusBadRequest, CodeBadRequest, "too many "+name+" values")
+		return "", nil, false
+	}
+	switch len(vals) {
+	case 0:
+		return "", nil, true
+	case 1:
+		return vals[0], nil, true
+	}
+	return "", vals, true
+}
+
+// ParseTenantIDQuery returns the deduplicated repeated ?tenant_id= values
+// (nil when none), the shared parse for the org Activity list and export.
+func ParseTenantIDQuery(c *gin.Context) ([]string, bool) {
+	one, many, ok := ParseMultiValueQuery(c, "tenant_id")
+	if !ok {
+		return nil, false
+	}
+	if one != "" {
+		return []string{one}, true
+	}
+	return many, true
 }
 
 // @Summary		List an organization's durable, organization-scoped audit trail
@@ -210,34 +260,45 @@ type orgActivityMeta struct {
 	NextCursor       string   `json:"next_cursor,omitempty"`
 	HasMore          bool     `json:"has_more"`
 	AvailableActions []string `json:"available_actions"`
+	// MultiFilter is always true: this server honours repeated
+	// tenant_id/actor/action params (IN semantics). A client that sends
+	// them but doesn't see it knows it is talking to an older server.
+	MultiFilter bool `json:"multi_filter"`
 } //@name OrgActivityMeta
 
 // resolveOrgActivityScope turns the org-wide Activity feed's optional
-// ?tenant_id= filter into the (tenantIDs, includeOrgLevel) pair
+// repeatable ?tenant_id= filter into the (tenantIDs, includeOrgLevel) pair
 // audit.Store.ListForOrgTenants needs: every live tenant of orgID, with
 // organization-level events included, when unset; or exactly the named
-// tenant, with organization-level events excluded (they don't belong to
-// any tenant, so a tenant-scoped view wouldn't show them), when set.
+// exactly the named tenants (every one validated as belonging to orgID),
+// with organization-level events excluded (they don't belong to any
+// tenant, so a tenant-scoped view wouldn't show them), when set.
 // Writes its own 400/403/500 and returns ok=false on a malformed or
 // foreign tenant_id.
 func resolveOrgActivityScope(c *gin.Context, deps Deps, orgID string) (tenantIDs []string, includeOrgLevel bool, ok bool) {
 	ctx := c.Request.Context()
 
-	if tid := c.Query("tenant_id"); tid != "" {
-		tenant, err := deps.Tenancy.GetTenant(ctx, tid)
-		if errors.Is(err, tenancy.ErrNotFound) {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "tenant not found")
-			return nil, false, false
+	requested, ok := ParseTenantIDQuery(c)
+	if !ok {
+		return nil, false, false
+	}
+	if len(requested) > 0 {
+		for _, tid := range requested {
+			tenant, err := deps.Tenancy.GetTenant(ctx, tid)
+			if errors.Is(err, tenancy.ErrNotFound) {
+				WriteError(c, http.StatusBadRequest, CodeBadRequest, "tenant not found")
+				return nil, false, false
+			}
+			if err != nil {
+				WriteInternalError(c, err, "resolve activity tenant filter")
+				return nil, false, false
+			}
+			if tenant.OrganizationID != orgID {
+				WriteError(c, http.StatusForbidden, CodeForbidden, "tenant does not belong to this organization")
+				return nil, false, false
+			}
 		}
-		if err != nil {
-			WriteInternalError(c, err, "resolve activity tenant filter")
-			return nil, false, false
-		}
-		if tenant.OrganizationID != orgID {
-			WriteError(c, http.StatusForbidden, CodeForbidden, "tenant does not belong to this organization")
-			return nil, false, false
-		}
-		return []string{tid}, false, true
+		return requested, false, true
 	}
 
 	var ids []string
@@ -264,19 +325,22 @@ func resolveOrgActivityScope(c *gin.Context, deps Deps, orgID string) (tenantIDs
 // @Description	GET .../audit-events). Returns every tenant-scoped event across every live
 // @Description	tenant of the organization, plus the organization's own organization-scoped
 // @Description	events: the "everything relevant to this organization" view that
-// @Description	GET .../audit-events deliberately doesn't provide. Optionally narrowed to one
-// @Description	tenant (`tenant_id`) or one identity (actor), in which case organization-scoped
-// @Description	events are excluded when `tenant_id` is set (they belong to no single tenant).
-// @Description	Newest first.
+// @Description	GET .../audit-events deliberately doesn't provide. Optionally narrowed to
+// @Description	tenants (`tenant_id`), identities (`actor`) or actions (`action`); each may be
+// @Description	repeated (`?tenant_id=a&tenant_id=b`, IN semantics; max 100 values each, comma
+// @Description	lists are not split). Organization-scoped events are excluded when any
+// @Description	`tenant_id` is set (they belong to no single tenant). Ordered created_at DESC,
+// @Description	id DESC; `meta.next_cursor` is a (created_at, id) keyset cursor. `meta.multi_filter`
+// @Description	is true when the server supports repeated filters.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
 // @Param			org_id		path	string	true	"Organization ID"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a previous page's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size"
-// @Param			tenant_id	query	string	false	"Narrow to one tenant of this organization"
-// @Param			actor		query	string	false	"Narrow to one identity's events"
-// @Param			action		query	string	false	"Exact action value to filter to"
+// @Param			tenant_id	query	[]string	false	"Narrow to these tenants of this organization (repeatable)"	collectionFormat(multi)
+// @Param			actor		query	[]string	false	"Narrow to these identities' events (repeatable)"	collectionFormat(multi)
+// @Param			action		query	[]string	false	"Exact action values to filter to (repeatable)"	collectionFormat(multi)
 // @Param			from		query	string	false	"RFC3339 lower bound (inclusive) on created_at"
 // @Param			to			query	string	false	"RFC3339 upper bound (inclusive) on created_at"
 // @Success		200	{object}	object{data=[]auditEventRow,meta=orgActivityMeta}
@@ -340,7 +404,7 @@ func listOrgActivityHandler(deps Deps) gin.HandlerFunc {
 
 		c.JSON(http.StatusOK, gin.H{
 			"data": rows,
-			"meta": orgActivityMeta{NextCursor: page.NextCursor, HasMore: page.HasMore, AvailableActions: actions},
+			"meta": orgActivityMeta{NextCursor: page.NextCursor, HasMore: page.HasMore, AvailableActions: actions, MultiFilter: true},
 		})
 	}
 }

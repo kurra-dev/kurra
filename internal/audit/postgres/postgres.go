@@ -119,17 +119,14 @@ func (s *Store) Record(ctx context.Context, e audit.Event) error {
 	})
 }
 
-// applyFilter adds tenant_id plus every filter dimension ListForTenant and
-// ListDistinctActions share (Actor/Action/From/To) — Cursor is deliberately
-// NOT handled here, since ListDistinctActions ignores it entirely (it
-// answers "what actions exist", not a page of rows).
-func applyFilter(q *bun.SelectQuery, tenantID string, filter audit.Filter) *bun.SelectQuery {
-	q = q.Where("tenant_id = ?", tenantID)
-	if filter.Actor != "" {
-		q = q.Where("actor = ?", filter.Actor)
+// applyDims adds the Actor/Action (IN over the singular+multi sets) and
+// From/To dimensions every list/distinct query shares.
+func applyDims(q *bun.SelectQuery, filter audit.Filter) *bun.SelectQuery {
+	if actors := filter.ActorSet(); len(actors) > 0 {
+		q = q.Where("actor IN (?)", bun.List(actors))
 	}
-	if filter.Action != "" {
-		q = q.Where("action = ?", filter.Action)
+	if actions := filter.ActionSet(); len(actions) > 0 {
+		q = q.Where("action IN (?)", bun.List(actions))
 	}
 	if !filter.From.IsZero() {
 		q = q.Where("created_at >= ?", filter.From)
@@ -138,6 +135,15 @@ func applyFilter(q *bun.SelectQuery, tenantID string, filter audit.Filter) *bun.
 		q = q.Where("created_at <= ?", filter.To)
 	}
 	return q
+}
+
+// applyFilter adds tenant_id plus every filter dimension ListForTenant and
+// ListDistinctActions share (Actor/Action/From/To) — Cursor is deliberately
+// NOT handled here, since ListDistinctActions ignores it entirely (it
+// answers "what actions exist", not a page of rows).
+func applyFilter(q *bun.SelectQuery, tenantID string, filter audit.Filter) *bun.SelectQuery {
+	q = q.Where("tenant_id = ?", tenantID)
+	return applyDims(q, filter)
 }
 
 // ListForTenant implements audit.Store — see its doc on why a read
@@ -215,19 +221,7 @@ func (s *Store) ListForTenant(ctx context.Context, tenantID string, filter audit
 // stay reachable only through ListForTenant, one tenant at a time).
 func applyOrgFilter(q *bun.SelectQuery, orgID string, filter audit.Filter) *bun.SelectQuery {
 	q = q.Where("organization_id = ?", orgID).Where("tenant_id = ?", "")
-	if filter.Actor != "" {
-		q = q.Where("actor = ?", filter.Actor)
-	}
-	if filter.Action != "" {
-		q = q.Where("action = ?", filter.Action)
-	}
-	if !filter.From.IsZero() {
-		q = q.Where("created_at >= ?", filter.From)
-	}
-	if !filter.To.IsZero() {
-		q = q.Where("created_at <= ?", filter.To)
-	}
-	return q
+	return applyDims(q, filter)
 }
 
 // ListForOrganization implements audit.Store. Same keyset-cursor shape
@@ -287,7 +281,7 @@ func (s *Store) ListForOrganization(ctx context.Context, orgID string, filter au
 // just that one. Cursor/Limit are irrelevant here regardless — this
 // isn't a page of rows.
 func (s *Store) ListDistinctActions(ctx context.Context, tenantID string, filter audit.Filter) ([]string, error) {
-	filter.Action = ""
+	filter.Action, filter.Actions = "", nil
 	q := applyFilter(s.db.NewSelect().Model((*dbAuditEvent)(nil)), tenantID, filter)
 
 	var actions []string
@@ -314,19 +308,7 @@ func applyOrgTenantsFilter(q *bun.SelectQuery, orgID string, tenantIDs []string,
 	default:
 		q = q.Where("tenant_id IN (?)", bun.List(tenantIDs))
 	}
-	if filter.Actor != "" {
-		q = q.Where("actor = ?", filter.Actor)
-	}
-	if filter.Action != "" {
-		q = q.Where("action = ?", filter.Action)
-	}
-	if !filter.From.IsZero() {
-		q = q.Where("created_at >= ?", filter.From)
-	}
-	if !filter.To.IsZero() {
-		q = q.Where("created_at <= ?", filter.To)
-	}
-	return q
+	return applyDims(q, filter)
 }
 
 // ListForOrgTenants implements audit.Store — see that interface method's
@@ -383,7 +365,7 @@ func (s *Store) ListForOrgTenants(ctx context.Context, organizationID string, te
 // interface method's doc. Same "zero filter.Action first" reasoning as
 // ListDistinctActions.
 func (s *Store) ListDistinctActionsForOrgTenants(ctx context.Context, organizationID string, tenantIDs []string, includeOrgLevel bool, filter audit.Filter) ([]string, error) {
-	filter.Action = ""
+	filter.Action, filter.Actions = "", nil
 	q := applyOrgTenantsFilter(s.db.NewSelect().Model((*dbAuditEvent)(nil)), organizationID, tenantIDs, includeOrgLevel, filter)
 
 	var actions []string

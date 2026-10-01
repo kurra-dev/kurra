@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -509,6 +510,68 @@ func TestListOrgActivityHandler(t *testing.T) {
 		w := newOrgActivityRequest(deps, "org1", "", auth.Principal{OrganizationID: "org1"})
 		if w.Code != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want 500 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("repeated tenant_id, actor and action pass through with IN semantics", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+		w := newOrgActivityRequest(deps, "org1",
+			"tenant_id=t1&tenant_id=t2&tenant_id=t1&actor=u1&actor=u2&action=a&action=b&action=",
+			auth.Principal{OrganizationID: "org1"})
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		if store.gotIncludeOrgLevel || len(store.gotTenantIDs) != 2 || store.gotTenantIDs[0] != "t1" || store.gotTenantIDs[1] != "t2" {
+			t.Fatalf("tenants = %v org=%v, want [t1 t2] without org-level", store.gotTenantIDs, store.gotIncludeOrgLevel)
+		}
+		if got := store.gotFilter.ActorSet(); len(got) != 2 || got[0] != "u1" || got[1] != "u2" {
+			t.Fatalf("ActorSet = %v", got)
+		}
+		if got := store.gotFilter.ActionSet(); len(got) != 2 || got[0] != "a" || got[1] != "b" {
+			t.Fatalf("ActionSet = %v", got)
+		}
+		var body struct {
+			Meta orgActivityMeta `json:"meta"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		if !body.Meta.MultiFilter {
+			t.Fatalf("meta.multi_filter must be true")
+		}
+	})
+
+	t.Run("one foreign tenant among several is rejected before any store call", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+		w := newOrgActivityRequest(deps, "org1", "tenant_id=t1&tenant_id=t3", auth.Principal{OrganizationID: "org1"})
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", w.Code, w.Body.String())
+		}
+		if store.gotTenantIDs != nil {
+			t.Fatalf("store must not be called, got %v", store.gotTenantIDs)
+		}
+	})
+
+	t.Run("too many values is a 400", func(t *testing.T) {
+		store := &fakeAuditStore{}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+		q := ""
+		for i := 0; i <= maxMultiValues; i++ {
+			q += "actor=u" + strconv.Itoa(i) + "&"
+		}
+		w := newOrgActivityRequest(deps, "org1", q, auth.Principal{OrganizationID: "org1"})
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400", w.Code)
+		}
+	})
+
+	t.Run("an old-format cursor is passed to the store untouched", func(t *testing.T) {
+		store := &fakeAuditStore{}
+		deps := Deps{AuditStore: store, Tenancy: tenancyStore}
+		old := pagination.Encode(checkedAt.Format(time.RFC3339Nano), "00000000-0000-0000-0000-000000000001")
+		newOrgActivityRequest(deps, "org1", "cursor="+old, auth.Principal{OrganizationID: "org1"})
+		if store.gotFilter.Cursor != old {
+			t.Fatalf("cursor = %q, want %q", store.gotFilter.Cursor, old)
 		}
 	})
 
