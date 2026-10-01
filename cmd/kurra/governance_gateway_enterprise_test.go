@@ -85,6 +85,14 @@ func (f *governanceFakeStore) ListOverrides(ctx context.Context, tenantID string
 	return out, nil
 }
 
+func (f *governanceFakeStore) ListOverridesPage(ctx context.Context, tenantID string, flt artifactgovernance.ListFilter) (artifactgovernance.Page, error) {
+	panic("not used by the gateway tests")
+}
+
+func (f *governanceFakeStore) ApplyBatch(ctx context.Context, tenantID string, ops []artifactgovernance.BatchOp) ([]artifactgovernance.Override, error) {
+	panic("not used by the gateway tests")
+}
+
 func (f *governanceFakeStore) GetOverride(ctx context.Context, tenantID string, art registry.Artifact) (artifactgovernance.Override, bool, error) {
 	if o, ok := f.overrides[[3]string{art.Ecosystem, art.Name, art.Version}]; ok {
 		return o, true, nil
