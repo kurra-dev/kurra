@@ -3,6 +3,7 @@ package netguard
 import (
 	"context"
 	"errors"
+	"net"
 	"testing"
 )
 
@@ -152,5 +153,16 @@ func TestIsSafeHostPortForOrg_AndIsSafeURLForOrg(t *testing.T) {
 	}
 	if IsSafeURLForOrg(context.Background(), "org-1", "not a url at all") {
 		t.Error("want a malformed URL rejected regardless of resolver state")
+	}
+}
+
+func TestIsHardBlockedIP(t *testing.T) {
+	for ip, want := range map[string]bool{
+		"127.0.0.1": true, "169.254.169.254": true, "0.0.0.0": true, "::1": true,
+		"10.0.0.5": false, "192.168.65.254": false, "172.18.0.3": false, "8.8.8.8": false,
+	} {
+		if got := IsHardBlockedIP(net.ParseIP(ip)); got != want {
+			t.Errorf("IsHardBlockedIP(%s) = %v, want %v", ip, got, want)
+		}
 	}
 }

@@ -49,6 +49,8 @@ spec:
               value: {{ .Values.env.baseURL | quote }}
             - name: KURRA_S3_ENDPOINT
               value: {{ .Values.env.s3Endpoint | quote }}
+            - name: KURRA_S3_PUBLIC_ENDPOINT
+              value: {{ .Values.env.s3PublicEndpoint | quote }}
             - name: KURRA_S3_BUCKET
               value: {{ .Values.env.s3Bucket | quote }}
             - name: KURRA_S3_REGION

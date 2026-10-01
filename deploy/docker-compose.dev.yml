@@ -27,27 +27,14 @@ x-kurra-common-env: &kurra-common-env
   KURRA_METRICS_ADDR: ":9090"
   KURRA_RIVERUI_ADDR: ":8082"
   # Blob storage: rustfs — required, see cmd/kurra/main.go's
-  # cfg.S3Bucket check. host.docker.internal, not the compose service
-  # name "rustfs": Config.S3Endpoint is the one host used both for
-  # kurra's own direct S3 calls (made from inside this container) *and*
-  # embedded in every presigned URL an OCI blob GET/PUT 307s a real
-  # client to (internal/api/oci.go) — and that client is `docker pull`/
-  # `helm pull` itself, running outside the compose network entirely,
-  # same reasoning as cmd/devseed's devUpstreamHost. rustfs's port is
-  # published below for exactly this reason, same as the throwaway
-  # registry's.
-  #
-  # That redirected client also needs host.docker.internal to resolve.
-  # Docker Desktop (Mac/Windows) gives that to containers and its own VM
-  # (dockerd included, so `docker pull` itself is fine) but *not* to a
-  # plain process on the host, like `helm pull` or `terraform` — and
-  # native Linux Docker Engine (a Linux dev box, or CI's ubuntu-latest
-  # runners) doesn't resolve it anywhere at all, dockerd included. Hence
-  # both fixes: extra_hosts below (for kurra's own server-side calls,
-  # made from inside this container) *and* `make setup-dev`'s /etc/hosts
-  # mapping (for a real client on the host following the redirect back
-  # out, on every platform).
-  KURRA_S3_ENDPOINT: "http://host.docker.internal:9000"
+  # cfg.S3Bucket check. Two addresses, since kurra and a real client
+  # reach rustfs differently: KURRA_S3_ENDPOINT is what kurra itself
+  # dials from inside the compose network (the service name), and
+  # KURRA_S3_PUBLIC_ENDPOINT is what presigned URLs are signed against —
+  # `docker pull`/`helm pull`/the browser follow those from the host,
+  # where rustfs's published port is on localhost.
+  KURRA_S3_ENDPOINT: "http://rustfs:9000"
+  KURRA_S3_PUBLIC_ENDPOINT: "http://localhost:9000"
   KURRA_S3_BUCKET: "kurra-dev" # matches rustfs-init's `aws s3 mb` below
   KURRA_S3_REGION: "us-east-1"
   KURRA_S3_ACCESS_KEY_ID: "kurra"

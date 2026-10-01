@@ -64,6 +64,12 @@ type Config struct {
 	Endpoint       string // custom endpoint (rustfs); empty = real AWS
 	ForcePathStyle bool   // required for rustfs
 
+	// PublicEndpoint is what presigned URLs are signed against when
+	// clients reach the bucket at a different address than kurra does
+	// (kurra at http://rustfs:9000, a desktop at http://localhost:9000).
+	// Presigning is local — kurra never dials it. Empty means Endpoint.
+	PublicEndpoint string
+
 	AccessKeyID     string
 	SecretAccessKey string
 
@@ -85,6 +91,12 @@ type Config struct {
 	// legitimately names a literal netguard-blocked hostname in local
 	// dev/self-hosted deployments.
 	RestrictEndpointToSafeHosts bool
+
+	// AllowPrivateEndpoint, with RestrictEndpointToSafeHosts, relaxes the
+	// restriction to registry.NewPrivateAwareHTTPClient: RFC1918/ULA
+	// targets are allowed, loopback/link-local/metadata still are not.
+	// Set only for a bucket an org owner explicitly approved.
+	AllowPrivateEndpoint bool
 }
 
 // New returns a Store for the operator-level default backend.
@@ -99,7 +111,7 @@ func New(ctx context.Context, cfg Config) (*Store, error) {
 		}
 		provider = awsCfg.Credentials
 	}
-	return newStore(cfg.Bucket, cfg.Region, cfg.Endpoint, cfg.ForcePathStyle, provider, cfg.PresignTTL, cfg.RestrictEndpointToSafeHosts), nil
+	return newStore(cfg.Bucket, cfg.Region, cfg.Endpoint, cfg.ForcePathStyle, provider, cfg.PresignTTL, storeNetwork{restrict: cfg.RestrictEndpointToSafeHosts, allowPrivate: cfg.AllowPrivateEndpoint}, cfg.PublicEndpoint), nil
 }
 
 // AssumeRoleConfig is one tenant's cross-account bucket, reached by
@@ -132,10 +144,16 @@ func NewAssumeRole(cfg AssumeRoleConfig) *Store {
 	// there's no tenant-supplied host to restrict; see
 	// Config.RestrictEndpointToSafeHosts's doc for the case that does
 	// need it.
-	return newStore(cfg.Bucket, cfg.Region, "", cfg.ForcePathStyle, provider, cfg.PresignTTL, false)
+	return newStore(cfg.Bucket, cfg.Region, "", cfg.ForcePathStyle, provider, cfg.PresignTTL, storeNetwork{}, "")
 }
 
-func newStore(bucket, region, endpoint string, forcePathStyle bool, creds aws.CredentialsProvider, presignTTL time.Duration, restrictEndpointToSafeHosts bool) *Store {
+// storeNetwork is how newStore restricts the S3 client's outbound dials.
+type storeNetwork struct {
+	restrict     bool // route through the netguard safe client
+	allowPrivate bool // with restrict: permit RFC1918/ULA, still block loopback/metadata
+}
+
+func newStore(bucket, region, endpoint string, forcePathStyle bool, creds aws.CredentialsProvider, presignTTL time.Duration, network storeNetwork, publicEndpoint string) *Store {
 	if presignTTL <= 0 {
 		presignTTL = defaultPresignTTL
 	}
@@ -145,7 +163,7 @@ func newStore(bucket, region, endpoint string, forcePathStyle bool, creds aws.Cr
 		UsePathStyle: forcePathStyle,
 		BaseEndpoint: nilIfEmpty(endpoint),
 	}
-	if restrictEndpointToSafeHosts {
+	if network.restrict {
 		// Security-audit Finding 4 (2026-09-28): without this, the AWS
 		// SDK's default transport dials endpoint fresh, with no
 		// netguard involvement at all — validated only once, at
@@ -169,11 +187,20 @@ func newStore(bucket, region, endpoint string, forcePathStyle bool, creds aws.Cr
 		// backend shares this same constructor and must NOT get this
 		// restriction.
 		opts.HTTPClient = registry.NewUpstreamHTTPClient()
+		if network.allowPrivate {
+			opts.HTTPClient = registry.NewPrivateAwareHTTPClient()
+		}
 	}
 	client := awss3.New(opts)
+	presignSource := client
+	if publicEndpoint != "" && publicEndpoint != endpoint {
+		presignOpts := opts
+		presignOpts.BaseEndpoint = &publicEndpoint
+		presignSource = awss3.New(presignOpts)
+	}
 	return &Store{
 		client:        client,
-		presignClient: awss3.NewPresignClient(client),
+		presignClient: awss3.NewPresignClient(presignSource),
 		// manager.Uploader is deprecated in favor of
 		// feature/s3/transfermanager, but still fully supported — its
 		// automatic multipart-for-large-streams behavior is exactly what

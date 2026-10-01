@@ -246,13 +246,17 @@ func seedTenantBucket(ctx context.Context, database *bun.DB, cfg config.Config, 
 	}
 	bucketStore := bucketpg.New(database)
 	_, err := bucketStore.SetBucket(ctx, tenantID, bucket.SetBucketParams{
-		Bucket:          cfg.S3Bucket,
-		Region:          cfg.S3Region,
-		AuthMode:        bucket.AuthModeStatic,
-		Endpoint:        cfg.S3Endpoint,
-		ForcePathStyle:  cfg.S3ForcePathStyle,
-		AccessKeyID:     cfg.S3AccessKeyID,
-		SecretAccessKey: cfg.S3SecretAccessKey,
+		Bucket:         cfg.S3Bucket,
+		Region:         cfg.S3Region,
+		AuthMode:       bucket.AuthModeStatic,
+		Endpoint:       cfg.S3Endpoint,
+		PublicEndpoint: cfg.S3PublicEndpoint,
+		// Dev rustfs is a private compose address; seeded directly, so
+		// this stands in for the org-owner approval the API requires.
+		AllowPrivateEndpoint: true,
+		ForcePathStyle:       cfg.S3ForcePathStyle,
+		AccessKeyID:          cfg.S3AccessKeyID,
+		SecretAccessKey:      cfg.S3SecretAccessKey,
 	})
 	return err
 }

@@ -224,3 +224,42 @@ func OrgIDFromContext(ctx context.Context) string {
 func IsSafeHostContext(ctx context.Context, host string) bool {
 	return IsSafeHostForOrg(ctx, OrgIDFromContext(ctx), host)
 }
+
+// IsHardBlockedIP reports whether ip is never a legitimate outbound
+// target even when private addressing is approved (a bucket's
+// AllowPrivateEndpoint): loopback, link-local (including the
+// 169.254.169.254 cloud-metadata range), unspecified and multicast.
+// RFC1918/ULA private ranges are deliberately not blocked here.
+func IsHardBlockedIP(ip net.IP) bool {
+	return ip.IsLoopback() ||
+		ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() ||
+		ip.IsInterfaceLocalMulticast() ||
+		ip.IsMulticast() ||
+		ip.IsUnspecified()
+}
+
+// IsPrivateApprovableHost reports whether host (bare hostname or IP) may
+// be approved as a private endpoint: every address it resolves to must
+// clear IsHardBlockedIP, and "localhost" is refused by name. Like
+// IsSafeHost it fails open when DNS doesn't resolve yet; the dial-time
+// check in registry.NewPrivateAwareHTTPClient is what actually enforces.
+func IsPrivateApprovableHost(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if host == "" || host == "localhost" {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return !IsHardBlockedIP(ip)
+	}
+	ips, err := net.LookupIP(host)
+	if err != nil {
+		return true
+	}
+	for _, ip := range ips {
+		if IsHardBlockedIP(ip) {
+			return false
+		}
+	}
+	return true
+}

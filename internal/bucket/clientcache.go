@@ -27,6 +27,7 @@ var newStore = func(ctx context.Context, stsClient stscreds.AssumeRoleAPIClient,
 			Bucket:          b.Name,
 			Region:          b.Region,
 			Endpoint:        b.Endpoint,
+			PublicEndpoint:  b.PublicEndpoint,
 			ForcePathStyle:  b.ForcePathStyle,
 			AccessKeyID:     b.AccessKeyID,
 			SecretAccessKey: b.SecretAccessKey,
@@ -39,6 +40,10 @@ var newStore = func(ctx context.Context, stsClient stscreds.AssumeRoleAPIClient,
 			// (cmd/kurra/main.go's own s3store.New call), this endpoint
 			// is never trusted config.
 			RestrictEndpointToSafeHosts: true,
+			// An org owner approved a private endpoint for this bucket
+			// (internal/api/bucket.go) — loopback/link-local/metadata
+			// remain blocked. Bound to this store, not a shared list.
+			AllowPrivateEndpoint: b.AllowPrivateEndpoint,
 		})
 	default: // AuthModeAssumeRole
 		return s3store.NewAssumeRole(s3store.AssumeRoleConfig{
@@ -106,6 +111,6 @@ func (c *ClientCache) Get(ctx context.Context, tenantID string, b ResolvedBucket
 }
 
 func fingerprint(b ResolvedBucket) string {
-	return string(b.AuthMode) + "|" + b.Name + "|" + b.Region + "|" + b.Endpoint + "|" +
+	return string(b.AuthMode) + "|" + b.Name + "|" + b.Region + "|" + b.Endpoint + "|" + b.PublicEndpoint + "|" + fmt.Sprint(b.AllowPrivateEndpoint) + "|" +
 		b.RoleARN + "|" + b.ExternalID + "|" + b.AccessKeyID + "|" + b.SecretAccessKey
 }

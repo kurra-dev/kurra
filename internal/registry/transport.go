@@ -122,3 +122,40 @@ func safeDialContext(base func(ctx context.Context, network, addr string) (net.C
 		return base(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
 	}
 }
+
+// NewPrivateAwareHTTPClient is NewUpstreamHTTPClient for a bucket endpoint
+// an org owner approved as private (bucket.Bucket.AllowPrivateEndpoint):
+// same resolve-then-dial-the-validated-IP rebinding protection, but only
+// netguard.IsHardBlockedIP addresses are refused, so RFC1918/ULA targets
+// (a compose service, in-cluster S3) work. Redirects are refused.
+func NewPrivateAwareHTTPClient() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConnsPerHost = upstreamMaxIdleConnsPerHost
+	transport.MaxIdleConns = upstreamMaxIdleConns
+	base := (&net.Dialer{}).DialContext
+	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		if len(ips) == 0 {
+			return nil, fmt.Errorf("registry: no addresses found for %q", host)
+		}
+		for _, ipAddr := range ips {
+			if netguard.IsHardBlockedIP(ipAddr.IP) {
+				return nil, fmt.Errorf("registry: dial to %q (resolved %s) blocked: loopback/link-local/metadata addresses are never allowed", host, ipAddr.IP)
+			}
+		}
+		return base(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+	}
+	return &http.Client{
+		Transport: transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+}

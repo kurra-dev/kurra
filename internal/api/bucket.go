@@ -7,23 +7,28 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/bucket"
+	"github.com/kurra-dev/kurra/internal/netguard"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 type putBucketRequest struct {
-	Bucket          string          `json:"bucket"`
-	Region          string          `json:"region"`
-	AuthMode        bucket.AuthMode `json:"auth_mode"`
-	Endpoint        string          `json:"endpoint,omitempty"`          // AuthModeStatic; custom S3-compatible endpoint (MinIO/RustFS), blank = real AWS
-	ForcePathStyle  bool            `json:"force_path_style,omitempty"`  // AuthModeStatic; required by most self-hosted S3-compatible backends
-	RoleARN         string          `json:"role_arn,omitempty"`          // AuthModeAssumeRole; the tenant's own IAM role, created in their AWS account ahead of time
-	AccessKeyID     string          `json:"access_key_id,omitempty"`     // AuthModeStatic
-	SecretAccessKey string          `json:"secret_access_key,omitempty"` // AuthModeStatic; write-only, never returned, see bucketResponse
+	Bucket               string          `json:"bucket"`
+	Region               string          `json:"region"`
+	AuthMode             bucket.AuthMode `json:"auth_mode"`
+	Endpoint             string          `json:"endpoint,omitempty"`               // AuthModeStatic; custom S3-compatible endpoint (MinIO/RustFS), blank = real AWS
+	PublicEndpoint       string          `json:"public_endpoint,omitempty"`        // AuthModeStatic; host presigned URLs are signed against when clients reach the bucket differently than kurra does; blank = endpoint
+	AllowPrivateEndpoint bool            `json:"allow_private_endpoint,omitempty"` // AuthModeStatic; org owner only — permit endpoint to resolve to a private (RFC1918) address
+	ForcePathStyle       bool            `json:"force_path_style,omitempty"`       // AuthModeStatic; required by most self-hosted S3-compatible backends
+	RoleARN              string          `json:"role_arn,omitempty"`               // AuthModeAssumeRole; the tenant's own IAM role, created in their AWS account ahead of time
+	AccessKeyID          string          `json:"access_key_id,omitempty"`          // AuthModeStatic
+	SecretAccessKey      string          `json:"secret_access_key,omitempty"`      // AuthModeStatic; write-only, never returned, see bucketResponse
 } //@name SetBucketRequest
 
 // bucketResponse describes the tenant's configured S3-compatible bucket.
@@ -72,6 +77,10 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		if req.AllowPrivateEndpoint && !sameOrg(c, deps, PrincipalFrom(c).OrganizationID, tenancy.OrgRoleOwner) {
+			return
+		}
+
 		details := validatePutBucketRequest(c.Request.Context(), PrincipalFrom(c).OrganizationID, deps, req)
 		if len(details) > 0 {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError,
@@ -81,14 +90,16 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 
 		ctx := c.Request.Context()
 		b, err := deps.Buckets.SetBucket(ctx, tenantID, bucket.SetBucketParams{
-			Bucket:          req.Bucket,
-			Region:          req.Region,
-			AuthMode:        req.AuthMode,
-			Endpoint:        req.Endpoint,
-			ForcePathStyle:  req.ForcePathStyle,
-			RoleARN:         req.RoleARN,
-			AccessKeyID:     req.AccessKeyID,
-			SecretAccessKey: req.SecretAccessKey,
+			Bucket:               req.Bucket,
+			Region:               req.Region,
+			AuthMode:             req.AuthMode,
+			Endpoint:             req.Endpoint,
+			PublicEndpoint:       req.PublicEndpoint,
+			AllowPrivateEndpoint: req.AllowPrivateEndpoint,
+			ForcePathStyle:       req.ForcePathStyle,
+			RoleARN:              req.RoleARN,
+			AccessKeyID:          req.AccessKeyID,
+			SecretAccessKey:      req.SecretAccessKey,
 		})
 		if err != nil {
 			WriteInternalError(c, err, "set bucket")
@@ -143,9 +154,22 @@ func validatePutBucketRequest(ctx context.Context, orgID string, deps Deps, req 
 		// presigning) — same tenant-supplied-host SSRF exposure as OCI's
 		// upstream_host/apt's upstream_base, so it gets the same
 		// IsSafeUpstreamURL check they already have.
-		if req.Endpoint != "" && !IsSafeUpstreamURL(ctx, orgID, req.Endpoint) {
-			details = append(details, FieldError{Field: "endpoint", Message: "must be a public, resolvable http(s) URL — not loopback, link-local, or a private address"})
+		switch {
+		case req.Endpoint == "":
+		case req.AllowPrivateEndpoint:
+			// Owner-approved private endpoint: still never loopback,
+			// link-local or cloud-metadata, checked again at dial time.
+			if !isHTTPURL(req.Endpoint) || !privateApprovableURL(req.Endpoint) {
+				details = append(details, FieldError{Field: "endpoint", Message: "must be an http(s) URL that does not resolve to loopback, link-local, or metadata addresses"})
+			}
+		case !IsSafeUpstreamURL(ctx, orgID, req.Endpoint):
+			details = append(details, FieldError{Field: "endpoint", Message: "must be a public, resolvable http(s) URL — not loopback, link-local, or a private address (an organization owner can approve a private endpoint with allow_private_endpoint)"})
 		}
+		// Presigned URLs only — kurra never dials it, so no SSRF check.
+		if req.PublicEndpoint != "" && !isHTTPURL(req.PublicEndpoint) {
+			details = append(details, FieldError{Field: "public_endpoint", Message: "must be an http(s) URL"})
+		}
+
 	default:
 		details = append(details, FieldError{Field: "auth_mode", Message: "must be \"assume_role\" or \"static\""})
 	}
@@ -371,4 +395,14 @@ func bucketPolicyJSON(roleARN, bucketName string) string {
 	}
 	out, _ := json.MarshalIndent(doc, "", "  ")
 	return string(out)
+}
+
+func isHTTPURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
+}
+
+func privateApprovableURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && netguard.IsPrivateApprovableHost(u.Hostname())
 }

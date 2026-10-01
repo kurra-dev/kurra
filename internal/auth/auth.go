@@ -17,6 +17,13 @@ import (
 // tokenPrefix marks kurra tokens recognizably, like GitHub's "ghp_".
 const tokenPrefix = "cg_"
 
+// BootstrapTokenName is the fixed name cmd/kurra's bootstrap step gives
+// the one-time, unattributed admin token it mints on a fresh, empty
+// database. Also the signal instrumentedTokenStore's graduation check
+// looks for — a still-live token with this exact name and no
+// CreatedBy — to auto-revoke it the moment a real admin token exists.
+const BootstrapTokenName = "bootstrap-admin"
+
 // ErrInvalidToken is returned when a presented token doesn't match any
 // live (non-revoked) token.
 var ErrInvalidToken = errors.New("auth: invalid or revoked token")

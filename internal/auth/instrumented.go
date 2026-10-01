@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -55,6 +56,8 @@ func (s *instrumentedTokenStore) CreateToken(ctx context.Context, tenantID, name
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
+	} else {
+		s.maybeGraduateBootstrapToken(ctx, tenantID, token)
 	}
 	return token, err
 }
@@ -81,6 +84,8 @@ func (s *instrumentedTokenStore) CreateTokenWithExpiry(ctx context.Context, tena
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
+	} else {
+		s.maybeGraduateBootstrapToken(ctx, tenantID, token)
 	}
 	return token, err
 }
@@ -163,4 +168,66 @@ func (s *instrumentedTokenStore) LastUsedForUsers(ctx context.Context, tenantID 
 		span.SetStatus(codes.Error, err.Error())
 	}
 	return out, err
+}
+
+// maybeGraduateBootstrapToken auto-revokes tenantID's bootstrap-admin
+// token (see BootstrapTokenName's doc) the moment a real admin token
+// exists to take over — created is that just-minted token. Best-effort:
+// any failure here (lookup or revoke) is swallowed rather than surfaced,
+// since it must never turn a caller's successful CreateToken/
+// CreateTokenWithExpiry into a failed request over unrelated cleanup.
+// Runs on every admin-role token creation, but is a cheap single-page
+// no-op past the first time it actually finds and revokes something —
+// findLiveBootstrapToken keeps looking only for as long as a live
+// bootstrap-admin row keeps existing.
+//
+// Deliberately narrow: this only fires for a new *token*. An admin who
+// arrives solely through a membership grant (e.g. a GitHub OAuth invite,
+// see cmd/devseed's githubInviteLogin for the equivalent local-dev path)
+// never calls CreateToken, so that path doesn't graduate the bootstrap
+// token here — it's still bounded by that token's own expiry instead.
+func (s *instrumentedTokenStore) maybeGraduateBootstrapToken(ctx context.Context, tenantID string, created Token) {
+	if created.CreatedBy == "" || created.Role != tenancy.RoleAdmin {
+		return
+	}
+
+	bootstrapToken, found, err := s.findLiveBootstrapToken(ctx, tenantID)
+	if err != nil || !found {
+		return
+	}
+	if err := s.next.RevokeToken(ctx, tenantID, bootstrapToken.ID); err != nil {
+		return
+	}
+	if s.audit != nil {
+		_ = s.audit.Record(ctx, audit.Event{
+			Action:   audit.ActionTokenRevoke,
+			TenantID: tenantID,
+			Detail:   "bootstrap-admin token auto-revoked: a real, attributed admin token now exists for this tenant",
+		})
+	}
+}
+
+// findLiveBootstrapToken paginates tenantID's live tokens (ListTokens
+// already excludes revoked/expired ones) looking for the one named
+// BootstrapTokenName with no attributed user. No dedicated store method
+// for this exists, and deliberately isn't added — see TokenExpirer's own
+// doc on why a new required TokenStore method is avoided where an
+// existing one already suffices.
+func (s *instrumentedTokenStore) findLiveBootstrapToken(ctx context.Context, tenantID string) (Token, bool, error) {
+	cursor := ""
+	for {
+		page, err := s.next.ListTokens(ctx, tenantID, TokenListFilter{Limit: pagination.MaxLimit, Cursor: cursor})
+		if err != nil {
+			return Token{}, false, err
+		}
+		for _, t := range page.Records {
+			if t.Name == BootstrapTokenName && t.CreatedBy == "" {
+				return t, true, nil
+			}
+		}
+		if !page.HasMore {
+			return Token{}, false, nil
+		}
+		cursor = page.NextCursor
+	}
 }

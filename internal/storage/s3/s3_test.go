@@ -317,3 +317,46 @@ func TestStore_RestrictEndpointToSafeHosts_False_AllowsLoopback(t *testing.T) {
 		t.Fatalf("operator-level default backend must never be netguard-restricted, got: %v", err)
 	}
 }
+
+func TestStore_PresignGet_UsesPublicEndpoint(t *testing.T) {
+	s, err := New(context.Background(), Config{
+		Bucket:          "b",
+		Region:          "us-east-1",
+		Endpoint:        "http://rustfs:9000",
+		PublicEndpoint:  "http://localhost:9000",
+		ForcePathStyle:  true,
+		AccessKeyID:     "x",
+		SecretAccessKey: "y",
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	u, err := s.PresignGet(context.Background(), "k", time.Minute)
+	if err != nil {
+		t.Fatalf("PresignGet: %v", err)
+	}
+	if !strings.HasPrefix(u, "http://localhost:9000/b/k?") {
+		t.Fatalf("presigned URL should use the public endpoint, got %s", u)
+	}
+}
+
+// An owner-approved private endpoint still can't reach loopback.
+func TestStore_AllowPrivateEndpoint_StillBlocksLoopback(t *testing.T) {
+	s, err := New(context.Background(), Config{
+		Bucket:                      "b",
+		Region:                      "us-east-1",
+		Endpoint:                    "http://127.0.0.1:1/x",
+		ForcePathStyle:              true,
+		AccessKeyID:                 "x",
+		SecretAccessKey:             "y",
+		RestrictEndpointToSafeHosts: true,
+		AllowPrivateEndpoint:        true,
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	_, err = s.Exists(context.Background(), "k")
+	if err == nil || !strings.Contains(err.Error(), "blocked") {
+		t.Fatalf("expected a dial block, got: %v", err)
+	}
+}

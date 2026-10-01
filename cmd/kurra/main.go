@@ -127,6 +127,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"log/slog"
@@ -365,6 +366,7 @@ func main() {
 		Bucket:          cfg.S3Bucket,
 		Region:          cfg.S3Region,
 		Endpoint:        cfg.S3Endpoint,
+		PublicEndpoint:  cfg.S3PublicEndpoint,
 		ForcePathStyle:  cfg.S3ForcePathStyle,
 		AccessKeyID:     cfg.S3AccessKeyID,
 		SecretAccessKey: cfg.S3SecretAccessKey,
@@ -503,7 +505,7 @@ func main() {
 	// empty database, this is what creates the tenant that resolveDefaultTenant
 	// (cmd/kurra/github_auth.go) auto-defaults GitHub login to, so it has
 	// to exist before that lookup happens rather than after.
-	if err := bootstrap(ctx, orgStore, tenancyStore, tokenStore); err != nil {
+	if err := bootstrap(ctx, orgStore, tenancyStore, tokenStore, cfg.BootstrapTokenFile, cfg.BootstrapTokenTTL); err != nil {
 		log.Fatalf("bootstrap: %v", err)
 	}
 
@@ -1275,7 +1277,22 @@ const seededTenantSlug = "default"
 
 // bootstrap creates a default organization/tenant/admin token on first run
 // against an empty database. See the architecture doc.
-func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Store, tokenStore auth.TokenStore) error {
+//
+// The minted token is never logged — only its plaintext is written to
+// tokenFile (mode 0600, mirroring cmd/devseed's own tokenFilePath
+// convention), and it carries ttl as a hard expiry (via auth.TokenExpirer,
+// falling back to a never-expiring token if tokenStore doesn't implement
+// it — shouldn't happen for any real TokenStore, but bootstrap must not
+// fail outright over it). The TTL is a backstop, not the primary
+// lifecycle: internal/auth.instrumentedTokenStore's CreateToken/
+// CreateTokenWithExpiry auto-revoke this token the moment a real,
+// attributed admin token is created for the same tenant — see that
+// file's own doc. An admin who only ever arrives via a membership grant
+// (GitHub OAuth invite, never mints a token) doesn't trigger that
+// earlier path, so the TTL is what eventually closes this credential in
+// that case; see cmd/bootstrapreset for recovering if it lapses before a
+// real admin exists.
+func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Store, tokenStore auth.TokenStore, tokenFile string, ttl time.Duration) error {
 	count, err := tenancyStore.CountTenants(ctx)
 	if err != nil {
 		return err
@@ -1292,15 +1309,27 @@ func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Sto
 	if err != nil {
 		return err
 	}
-	token, err := tokenStore.CreateToken(ctx, tenant.ID, "bootstrap-admin", tenancy.RoleAdmin, "")
+
+	expiresAt := time.Now().Add(ttl)
+	var token auth.Token
+	if expirer, ok := tokenStore.(auth.TokenExpirer); ok {
+		token, err = expirer.CreateTokenWithExpiry(ctx, tenant.ID, auth.BootstrapTokenName, tenancy.RoleAdmin, "", expiresAt)
+	} else {
+		token, err = tokenStore.CreateToken(ctx, tenant.ID, auth.BootstrapTokenName, tenancy.RoleAdmin, "")
+	}
 	if err != nil {
 		return err
 	}
 
-	slog.Info("bootstrapped default organization/tenant — save this token, it will not be shown again",
+	if err := os.WriteFile(tokenFile, []byte(token.Plaintext), 0o600); err != nil {
+		return fmt.Errorf("bootstrap: write admin token to %s: %w", tokenFile, err)
+	}
+
+	slog.Info("bootstrapped default organization/tenant — one-time admin token written to disk, expires if unused",
 		"organization_id", organization.ID,
 		"tenant_id", tenant.ID,
-		"admin_token", token.Plaintext,
+		"token_file", tokenFile,
+		"expires_at", expiresAt,
 	)
 	return nil
 }
