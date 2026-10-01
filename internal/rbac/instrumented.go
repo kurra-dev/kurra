@@ -76,6 +76,12 @@ func (s *instrumentedStore) ListRoles(ctx context.Context, tenantID string) ([]R
 	return roles, s.end(span, err)
 }
 
+func (s *instrumentedStore) RoleUsageCounts(ctx context.Context, tenantID string) (map[string]RoleUsage, error) {
+	ctx, span := s.tracer.Start(ctx, "rbac.role_usage_counts", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
+	out, err := s.next.RoleUsageCounts(ctx, tenantID)
+	return out, s.end(span, err)
+}
+
 func (s *instrumentedStore) GetRole(ctx context.Context, id string) (Role, error) {
 	ctx, span := s.tracer.Start(ctx, "rbac.get_role", trace.WithAttributes(attribute.String("rbac.role_id", id)))
 	role, err := s.next.GetRole(ctx, id)

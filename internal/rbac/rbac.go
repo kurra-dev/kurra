@@ -91,6 +91,13 @@ type Role struct {
 	UpdatedAt   time.Time
 }
 
+// RoleUsage is how many of a tenant's memberships and tokens carry one
+// role — the same references that make DeleteRole fail with ErrRoleInUse.
+type RoleUsage struct {
+	Members int
+	Tokens  int
+}
+
 // Store resolves roles and their permission bundles, and (Phase 4) reads
 // and writes a tenant's own custom roles.
 type Store interface {
@@ -121,6 +128,11 @@ type Store interface {
 	// ListRoles returns every system role plus tenantID's own custom
 	// roles — backs GET /tenants/:tenant_id/roles.
 	ListRoles(ctx context.Context, tenantID string) ([]Role, error)
+	// RoleUsageCounts returns, keyed by role id, how many of tenantID's
+	// memberships and tokens (revoked ones included: the FK still blocks
+	// a delete) carry each role, in one query. Roles nobody holds are
+	// absent from the map.
+	RoleUsageCounts(ctx context.Context, tenantID string) (map[string]RoleUsage, error)
 	// GetRole looks up a role by id, system or custom, from any tenant.
 	// Callers must separately confirm the result is either a system role
 	// or belongs to the caller's own tenant before returning it to an API

@@ -118,6 +118,12 @@ different machine-readable code, so a client (or Kurra's own future
 billing UI) can distinguish "you can't do this" from "you can't do this
 _yet_, upgrade to."
 
+A custom-role write that would grant permissions the caller does not hold
+is a `403` with the dedicated `permission_escalation` code (one `details`
+entry per offending key: `field: "permissions"`, `message: "<key>"`), so a
+client can point at the permission picker rather than show a generic
+forbidden.
+
 ## 4. Error response body
 
 Every non-2xx response from an endpoint in scope returns this shape:
