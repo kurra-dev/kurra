@@ -129,6 +129,7 @@ export function FilterMulti({
       {/* The root is w-full of a content-sized flex item, which collapses it: give it a width. */}
       <MultiSelect
         variant="filter"
+        display="summary"
         className="w-32 min-w-24"
         aria-label={label}
         placeholder={t.anyValue}

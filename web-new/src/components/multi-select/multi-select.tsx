@@ -41,6 +41,8 @@ import {
   innerClass,
   multiSelectVariants,
   overflowClass,
+  summaryInnerClass,
+  summaryTriggerClass,
   triggerClass,
 } from "./multi-select.variants";
 
@@ -86,6 +88,7 @@ export function MultiSelect(props: MultiSelectProps) {
     name,
     form,
     placeholder,
+    display = "chips",
     renderOption,
     triggerRef,
     messages: messageOverrides,
@@ -298,8 +301,15 @@ export function MultiSelect(props: MultiSelectProps) {
   const flag = (on: boolean) => (on ? "" : undefined);
 
   const chips = options.filter((o) => selected.has(o.value));
-  const visibleChips = chips.slice(0, VISIBLE_WIDE);
+  const summary = display === "summary";
+  const visibleChips = summary ? [] : chips.slice(0, VISIBLE_WIDE);
   const count = chips.length;
+  const summaryText =
+    count === 0
+      ? placeholder
+      : count === 1
+        ? chips[0]!.label
+        : messages.selectedCount(count);
   const describedBy = field?.describedBy;
 
   const onChipKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -335,12 +345,26 @@ export function MultiSelect(props: MultiSelectProps) {
         aria-describedby={describedBy}
         disabled={disabled}
         {...attrs.attrs}
-        className={triggerClass}
+        title={
+          summary && count > 0
+            ? chips.map((o) => o.label).join(", ")
+            : undefined
+        }
+        className={cn(triggerClass, summary && summaryTriggerClass)}
         onClick={(event) => {
           if (attrs.block(event)) return;
         }}
       >
-        {count === 0 ? placeholder : null}
+        {summary ? (
+          <span
+            data-slot="multi-select-summary"
+            className={cn("min-w-0 truncate", count > 0 && "text-fg-default")}
+          >
+            {summaryText}
+          </span>
+        ) : count === 0 ? (
+          placeholder
+        ) : null}
       </button>
     </AnchoredOverlayTrigger>
   );
@@ -401,7 +425,7 @@ export function MultiSelect(props: MultiSelectProps) {
               data-state={expanded ? "open" : "closed"}
               data-invalid={flag(invalid)}
               data-disabled={flag(blocked)}
-              className={innerClass}
+              className={cn(innerClass, summary && summaryInnerClass)}
             >
               {attrs.reason ? (
                 <UnavailableTooltip reason={attrs.reason}>
@@ -410,7 +434,7 @@ export function MultiSelect(props: MultiSelectProps) {
               ) : (
                 triggerButton
               )}
-              {count > 0 ? (
+              {!summary && count > 0 ? (
                 <div
                   role="list"
                   data-slot="multi-select-chips"
@@ -438,7 +462,7 @@ export function MultiSelect(props: MultiSelectProps) {
                   ))}
                 </div>
               ) : null}
-              {count > VISIBLE_WIDE ? (
+              {!summary && count > VISIBLE_WIDE ? (
                 <button
                   type="button"
                   data-slot="multi-select-overflow"
@@ -456,7 +480,7 @@ export function MultiSelect(props: MultiSelectProps) {
                   {messages.overflowText(count - VISIBLE_WIDE)}
                 </button>
               ) : null}
-              {count > VISIBLE_NARROW ? (
+              {!summary && count > VISIBLE_NARROW ? (
                 <button
                   type="button"
                   data-slot="multi-select-overflow"
