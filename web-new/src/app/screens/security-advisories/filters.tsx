@@ -1,4 +1,3 @@
-import { SegmentedControl } from "@/components/segmented-control";
 import {
   Select,
   SelectContent,
@@ -13,15 +12,24 @@ export interface FilterOption {
 
 const ALL = "__all__";
 
-/** A single-value server filter: a label, then the shared select; the "all" choice clears it. */
+/**
+ * A single-value filter (the severity floor), drawn like the multi-selects of the toolbar (see FilterMulti in
+ * ../activity/filters.tsx): the label on one line that never shrinks, then a control of the same height and a fixed
+ * width that, with the label, fits the toolbar's 200px filter slot. The trigger is `w-full min-w-44` by default, which in a content-sized slot grows over the next control, so
+ * its width is set here. The "all" choice clears it.
+ */
 export function FilterSelect({
   label,
+  visibleLabel = label,
   allLabel,
   options,
   value,
   onValueChange,
 }: {
+  /** The accessible name of the control. */
   label: string;
+  /** What is drawn beside it, when the slot (200px at most) has no room for the full name. */
+  visibleLabel?: string;
   allLabel: string;
   options: readonly FilterOption[];
   value: string | undefined;
@@ -30,10 +38,13 @@ export function FilterSelect({
   return (
     <div
       data-slot="advisories-filter"
-      className="flex min-w-0 items-center gap-2"
+      className="flex min-w-0 items-center gap-2 whitespace-nowrap"
     >
-      <span className="text-small text-fg-muted" aria-hidden="true">
-        {label}
+      <span
+        className="shrink-0 text-small whitespace-nowrap text-fg-muted"
+        aria-hidden="true"
+      >
+        {visibleLabel}
       </span>
       <Select
         value={value ?? ALL}
@@ -41,7 +52,11 @@ export function FilterSelect({
           onValueChange(v === null || v === ALL ? undefined : v)
         }
       >
-        <SelectTrigger aria-label={label} placeholder={allLabel} />
+        <SelectTrigger
+          aria-label={label}
+          placeholder={allLabel}
+          className="w-28 min-w-24 max-w-28"
+        />
         <SelectContent>
           <SelectItem value={ALL}>{allLabel}</SelectItem>
           {options.map((o) => (
@@ -52,33 +67,5 @@ export function FilterSelect({
         </SelectContent>
       </Select>
     </div>
-  );
-}
-
-/**
- * The ecosystem filter: a segmented control (All, then each ecosystem), because only a few have advisory data
- * (SEG-01 holds 2 to 7; SEL-01 keeps a select for 5 or more choices).
- */
-export function FilterSegments({
-  label,
-  allLabel,
-  options,
-  value,
-  onValueChange,
-}: {
-  label: string;
-  allLabel: string;
-  options: readonly FilterOption[];
-  value: string | undefined;
-  onValueChange: (value: string | undefined) => void;
-}) {
-  const all = [{ value: ALL, label: allLabel }, ...options].slice(0, 7);
-  return (
-    <SegmentedControl
-      aria-label={label}
-      value={value ?? ALL}
-      onValueChange={(v) => onValueChange(v === ALL ? undefined : v)}
-      options={all as unknown as [(typeof all)[0], (typeof all)[0]]}
-    />
   );
 }

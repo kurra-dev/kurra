@@ -59,16 +59,17 @@ export const advisoriesMessages = {
   filterEcosystem: "Ecosystem",
   filterSeverity: "Minimum severity",
   filterDecision: "Decision",
-  anyDecision: "Any decision",
   decisionOptions: {
     allow: "Allowed",
     quarantine: "Quarantined",
     block: "Blocked",
     not_evaluated: "Not evaluated",
   } as Record<string, string>,
-  allEcosystems: "All ecosystems",
-  anySeverity: "Any severity",
+  filterSeverityShort: "Min. severity",
+  anySeverity: "Any",
   refreshAction: "Refresh",
+  singleValueNotice: (filters: string[]) =>
+    `This server filters by one value per filter, so only the first ${filters.join(" and ").toLowerCase()} value is applied. The list may include more than you chose.`,
   chip: (label: string, value: string) => `${label}: ${value}`,
 
   // States.
