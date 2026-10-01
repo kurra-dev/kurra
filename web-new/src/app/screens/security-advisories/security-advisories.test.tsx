@@ -298,21 +298,24 @@ describe("advisories, total and decision filter", () => {
     ],
   });
 
-  it("lists each advisory in the row detail, links open in a new tab, and notes a truncated list", async () => {
+  it("lists each advisory in a table in the row detail, links open in a new tab, and notes a truncated list", async () => {
     stubApi({ rows: [withAdvisories] });
     const { user } = renderPage();
     await user.click(
       (await screen.findAllByRole("button", { name: /^Show details for/ }))[0]!,
     );
-    const link = await screen.findByRole("link", {
-      name: /1099: Prototype pollution/,
+    const table = await screen.findByRole("table", {
+      name: t.advisoryTableLabel("@scope/left-pad@1.0.0"),
+    });
+    const link = within(table).getByRole("link", {
+      name: /Prototype pollution/,
     });
     expect(link.getAttribute("href")).toBe(
       "https://github.com/advisories/GHSA-1",
     );
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toContain("noopener");
-    expect(screen.getByText("1100: No link here")).toBeInTheDocument();
+    expect(within(table).getByText("No link here")).toBeInTheDocument();
     expect(screen.getByText(t.advisoryTruncated(2, 12))).toBeInTheDocument();
   });
 
@@ -328,8 +331,8 @@ describe("advisories, total and decision filter", () => {
     await user.click(
       (await screen.findAllByRole("button", { name: /^Show details for/ }))[0]!,
     );
-    expect(await screen.findByText("7: Bad")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /7: Bad/ })).toBeNull();
+    expect(await screen.findByText("Bad")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Bad/ })).toBeNull();
   });
 
   it("shows the total when the server returns it and nothing when it does not", async () => {
