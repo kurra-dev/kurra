@@ -17,6 +17,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -29,6 +30,28 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
+// maxRowAdvisories bounds the per-row advisories list; advisory_count
+// still reports the full number.
+const maxRowAdvisories = 10
+
+// Decision filter values: the three verdict decisions plus
+// decisionNotEvaluated, for rows without a decision (org not licensed,
+// or the governance check failed for that row).
+const decisionNotEvaluated = "not_evaluated"
+
+// maxDecisionScanRows bounds how many rows a decision-filtered request
+// reads: decisions are computed in Go (Blocklist.Check), not SQL, so
+// filtering means scanning.
+const maxDecisionScanRows = 5000
+
+// rowAdvisory is one advisory of a row, as cached from upstream.
+type rowAdvisory struct {
+	ID       string `json:"id"`
+	Title    string `json:"title,omitempty"`
+	URL      string `json:"url,omitempty"`
+	Severity string `json:"severity,omitempty"`
+} //@name SecurityAdvisoryItem
+
 // securityAdvisoryRow is one row of the security advisories list.
 // ecosystem is included explicitly, even though npm is the only
 // ecosystem with any advisory data today, so the shape stays consistent
@@ -39,6 +62,10 @@ type securityAdvisoryRow struct {
 	Version       string `json:"version"`
 	WorstSeverity string `json:"worst_severity"`
 	AdvisoryCount int    `json:"advisory_count"`
+	// Advisories lists up to 10 of the row's advisories (id, title, url,
+	// severity), worst severity first; advisory_count above the list
+	// length means it was truncated.
+	Advisories []rowAdvisory `json:"advisories"`
 	// CheckedAt is always present: every row returned here has actually
 	// been checked for advisories.
 	CheckedAt time.Time `json:"checked_at"`
@@ -51,18 +78,39 @@ type securityAdvisoryRow struct {
 	Decision *string `json:"decision,omitempty"`
 } //@name SecurityAdvisory
 
+// securityAdvisoryMeta is paginationMeta plus the optional total.
+type securityAdvisoryMeta struct {
+	NextCursor string `json:"next_cursor,omitempty"`
+	HasMore    bool   `json:"has_more"`
+	// Total counts every row matching the filters, independent of the
+	// cursor. Omitted when it could not be computed (a decision-filtered
+	// scan beyond 5000 rows).
+	Total *int `json:"total,omitempty"`
+} //@name SecurityAdvisoryMeta
+
+func validAdvisoryDecisionFilter(v string) bool {
+	switch v {
+	case "", "allow", "quarantine", "block", decisionNotEvaluated:
+		return true
+	}
+	return false
+}
+
 // @Summary		List this tenant's cached packages with known advisories
 // @Description	Requires the `security_manager` or `admin` role on `tenant_id`, the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.
+// @Description	The `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.
 // @Tags			security
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id		path	string	true	"Tenant ID"
 // @Param			ecosystem		query	string	false	"Filter by ecosystem (today, only \"npm\" has any data)"
 // @Param			min_severity	query	string	false	"Minimum severity floor: info|low|moderate|high|critical"
+// @Param			decision		query	string	false	"Filter by decision: allow|quarantine|block|not_evaluated (rows without a decision)"
 // @Param			cursor			query	string	false	"Opaque pagination cursor from a previous page's meta.next_cursor"
 // @Param			limit			query	int		false	"Page size"
-// @Success		200	{object}	object{data=[]securityAdvisoryRow,meta=paginationMeta}
+// @Success		200	{object}	object{data=[]securityAdvisoryRow,meta=securityAdvisoryMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: unknown decision value"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/security/advisories [get]
 func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
@@ -71,8 +119,15 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
+		decisionFilter := c.Query("decision")
+		if !validAdvisoryDecisionFilter(decisionFilter) {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid query parameter",
+				FieldError{Field: "decision", Message: "must be one of allow, quarantine, block, not_evaluated"})
+			return
+		}
 		if deps.Advisory == nil {
-			c.JSON(http.StatusOK, gin.H{"data": []securityAdvisoryRow{}, "meta": paginationMeta{}})
+			zero := 0
+			c.JSON(http.StatusOK, gin.H{"data": []securityAdvisoryRow{}, "meta": securityAdvisoryMeta{Total: &zero}})
 			return
 		}
 
@@ -82,10 +137,31 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 			MinSeverity: c.Query("min_severity"),
 			Cursor:      c.Query("cursor"),
 			Limit:       limit,
+			WithTotal:   true,
 		}
 
 		ctx := c.Request.Context()
-		page, err := deps.Advisory.Store.ListForTenant(ctx, tenantID, filter)
+		principal := PrincipalFrom(c)
+		licensed := decisionLicensedForOrg(ctx, deps, principal.OrganizationID)
+
+		var (
+			rows []securityAdvisoryRow
+			meta securityAdvisoryMeta
+			err  error
+		)
+		switch {
+		case decisionFilter == "":
+			rows, meta, err = listAdvisoryPage(ctx, deps, principal, tenantID, filter, licensed)
+		case !licensed && decisionFilter == decisionNotEvaluated:
+			// Every row lacks a decision: same as no filter.
+			rows, meta, err = listAdvisoryPage(ctx, deps, principal, tenantID, filter, licensed)
+		case !licensed:
+			// Nothing has a decision to match.
+			zero := 0
+			rows, meta = []securityAdvisoryRow{}, securityAdvisoryMeta{Total: &zero}
+		default:
+			rows, meta, err = listAdvisoryPageByDecision(ctx, deps, principal, tenantID, filter, decisionFilter)
+		}
 		if errors.Is(err, pagination.ErrInvalidCursor) {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
 			return
@@ -94,31 +170,157 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "list security advisories")
 			return
 		}
-
-		principal := PrincipalFrom(c)
-		licensed := decisionLicensedForOrg(ctx, deps, principal.OrganizationID)
-
-		rows := make([]securityAdvisoryRow, len(page.Rows))
-		for i, r := range page.Rows {
-			raw := advisory.ParseRawAdvisories(r.Entry.Advisories)
-			rows[i] = securityAdvisoryRow{
-				Ecosystem:     r.Ecosystem,
-				Name:          r.Name,
-				Version:       r.Version,
-				WorstSeverity: advisory.WorstSeverity(raw),
-				AdvisoryCount: len(raw),
-				CheckedAt:     r.Entry.CheckedAt,
-			}
-			if licensed {
-				rows[i].Decision = decisionForRow(ctx, deps, principal, r)
-			}
-		}
-
-		c.JSON(http.StatusOK, gin.H{
-			"data": rows,
-			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
-		})
+		c.JSON(http.StatusOK, gin.H{"data": rows, "meta": meta})
 	}
+}
+
+func buildAdvisoryRow(ctx context.Context, deps Deps, principal auth.Principal, r advisory.TenantAdvisoryRow, licensed bool) securityAdvisoryRow {
+	raw := advisory.ParseRawAdvisories(r.Entry.Advisories)
+	row := securityAdvisoryRow{
+		Ecosystem:     r.Ecosystem,
+		Name:          r.Name,
+		Version:       r.Version,
+		WorstSeverity: advisory.WorstSeverity(raw),
+		AdvisoryCount: len(raw),
+		Advisories:    rowAdvisories(raw),
+		CheckedAt:     r.Entry.CheckedAt,
+	}
+	if licensed {
+		row.Decision = decisionForRow(ctx, deps, principal, r)
+	}
+	return row
+}
+
+// rowAdvisories returns up to maxRowAdvisories advisories, most severe
+// first (stable, so ties keep upstream order).
+func rowAdvisories(raw []advisory.RawAdvisory) []rowAdvisory {
+	sorted := slices.Clone(raw)
+	slices.SortStableFunc(sorted, func(a, b advisory.RawAdvisory) int {
+		return advisory.SeverityRank(b.Severity) - advisory.SeverityRank(a.Severity)
+	})
+	if len(sorted) > maxRowAdvisories {
+		sorted = sorted[:maxRowAdvisories]
+	}
+	out := make([]rowAdvisory, len(sorted))
+	for i, a := range sorted {
+		out[i] = rowAdvisory{ID: a.ID.String(), Title: a.Title, URL: a.URL, Severity: a.Severity}
+	}
+	return out
+}
+
+func listAdvisoryPage(ctx context.Context, deps Deps, principal auth.Principal, tenantID string, filter advisory.TenantAdvisoryFilter, licensed bool) ([]securityAdvisoryRow, securityAdvisoryMeta, error) {
+	page, err := deps.Advisory.Store.ListForTenant(ctx, tenantID, filter)
+	if err != nil {
+		return nil, securityAdvisoryMeta{}, err
+	}
+	rows := make([]securityAdvisoryRow, len(page.Rows))
+	for i, r := range page.Rows {
+		rows[i] = buildAdvisoryRow(ctx, deps, principal, r, licensed)
+	}
+	return rows, securityAdvisoryMeta{NextCursor: page.NextCursor, HasMore: page.HasMore, Total: page.Total}, nil
+}
+
+func rowDecision(row securityAdvisoryRow) string {
+	if row.Decision == nil {
+		return decisionNotEvaluated
+	}
+	return *row.Decision
+}
+
+// listAdvisoryPageByDecision filters by decision, which only exists
+// after Blocklist.Check, so it walks the store's own keyset pages: the
+// requested page from the cursor (stopping at limit+1 matches), then a
+// scan from the start for meta.total. Decisions are memoized so no row
+// is checked twice. Both walks stop at maxDecisionScanRows.
+func listAdvisoryPageByDecision(ctx context.Context, deps Deps, principal auth.Principal, tenantID string, filter advisory.TenantAdvisoryFilter, want string) ([]securityAdvisoryRow, securityAdvisoryMeta, error) {
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+	memo := map[[3]string]securityAdvisoryRow{}
+
+	// walk calls visit for each row from cursor on; visit returns false to stop.
+	walk := func(cursor string, visit func(r advisory.TenantAdvisoryRow, row securityAdvisoryRow) bool) (exhausted bool, err error) {
+		f := filter
+		f.WithTotal = false
+		f.Limit = pagination.MaxLimit
+		f.Cursor = cursor
+		scanned := 0
+		for {
+			page, err := deps.Advisory.Store.ListForTenant(ctx, tenantID, f)
+			if err != nil {
+				return false, err
+			}
+			for _, r := range page.Rows {
+				key := [3]string{r.Ecosystem, r.Name, r.Version}
+				row, ok := memo[key]
+				if !ok {
+					row = buildAdvisoryRow(ctx, deps, principal, r, true)
+					memo[key] = row
+				}
+				scanned++
+				if !visit(r, row) {
+					return false, nil
+				}
+				if scanned >= maxDecisionScanRows {
+					return false, nil
+				}
+			}
+			if !page.HasMore || page.NextCursor == "" {
+				return true, nil
+			}
+			f.Cursor = page.NextCursor
+		}
+	}
+
+	var (
+		out        []securityAdvisoryRow
+		lastScan   advisory.TenantAdvisoryRow
+		hasMore    bool
+		nextCursor string
+	)
+	exhausted, err := walk(filter.Cursor, func(r advisory.TenantAdvisoryRow, row securityAdvisoryRow) bool {
+		if rowDecision(row) != want {
+			lastScan = r
+			return true
+		}
+		if len(out) == limit {
+			hasMore = true
+			return false
+		}
+		out = append(out, row)
+		lastScan = r
+		return true
+	})
+	if err != nil {
+		return nil, securityAdvisoryMeta{}, err
+	}
+	switch {
+	case hasMore && len(out) > 0:
+		last := out[len(out)-1]
+		nextCursor = pagination.Encode(last.Name, last.Version)
+	case !exhausted:
+		// Scan bound hit before the list ended: the page may be short;
+		// resume after the last row looked at.
+		hasMore = true
+		nextCursor = pagination.Encode(lastScan.Name, lastScan.Version)
+	}
+
+	meta := securityAdvisoryMeta{NextCursor: nextCursor, HasMore: hasMore}
+	total := 0
+	totalExhausted, err := walk("", func(_ advisory.TenantAdvisoryRow, row securityAdvisoryRow) bool {
+		if rowDecision(row) == want {
+			total++
+		}
+		return true
+	})
+	if err != nil {
+		return nil, securityAdvisoryMeta{}, err
+	}
+	if totalExhausted {
+		meta.Total = &total
+	}
+	if out == nil {
+		out = []securityAdvisoryRow{}
+	}
+	return out, meta, nil
 }
 
 // decisionLicensedForOrg reports whether orgID is licensed for
