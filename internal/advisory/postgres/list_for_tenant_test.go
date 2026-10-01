@@ -212,3 +212,39 @@ func TestStore_ListForTenant_Pagination(t *testing.T) {
 		t.Fatalf("paginated through %d rows, want %d (%v)", len(seen), len(names), seen)
 	}
 }
+
+func TestStore_ListForTenant_Total(t *testing.T) {
+	store, tenantID, seedCached := listForTenantFixture(t)
+	ctx := context.Background()
+	base := uniqueName(t)
+	for _, n := range []string{"-a", "-b", "-c"} {
+		if err := store.Set(ctx, advisory.EcosystemNPM, base+n, "1.0.0", json.RawMessage(`[{"id":1,"severity":"high"}]`), time.Now()); err != nil {
+			t.Fatalf("Set: %v", err)
+		}
+		seedCached(ctx, advisory.EcosystemNPM, base+n, "1.0.0")
+	}
+	// Cached but low severity: counted without a floor, not with one.
+	if err := store.Set(ctx, advisory.EcosystemNPM, base+"-low", "1.0.0", json.RawMessage(`[{"id":2,"severity":"low"}]`), time.Now()); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	seedCached(ctx, advisory.EcosystemNPM, base+"-low", "1.0.0")
+
+	page, err := store.ListForTenant(ctx, tenantID, advisory.TenantAdvisoryFilter{Limit: 1, WithTotal: true})
+	if err != nil {
+		t.Fatalf("ListForTenant: %v", err)
+	}
+	if page.Total == nil || *page.Total != 4 || len(page.Rows) != 1 {
+		t.Fatalf("total = %v rows = %d, want 4 and 1", page.Total, len(page.Rows))
+	}
+	page, err = store.ListForTenant(ctx, tenantID, advisory.TenantAdvisoryFilter{Limit: 1, WithTotal: true, MinSeverity: "high", Cursor: page.NextCursor})
+	if err != nil {
+		t.Fatalf("ListForTenant: %v", err)
+	}
+	if page.Total == nil || *page.Total != 3 {
+		t.Fatalf("filtered total = %v, want 3 regardless of cursor", page.Total)
+	}
+	page, _ = store.ListForTenant(ctx, tenantID, advisory.TenantAdvisoryFilter{})
+	if page.Total != nil {
+		t.Fatalf("total set without WithTotal")
+	}
+}

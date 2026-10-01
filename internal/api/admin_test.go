@@ -1860,3 +1860,64 @@ func (f *fakeListTokensStore) LastUsedForUsers(ctx context.Context, tenantID str
 func (f *fakeAdminSessionStore) LastSeenForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
 	return nil, nil
 }
+
+func TestGetTenantSettingsHandler_IncludeOwn(t *testing.T) {
+	deps := Deps{
+		Tenancy: &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+			"t1": {ID: "t1", OrganizationID: "org1", Settings: map[string]any{"fetch_mode": "direct", "a": "tenant"}},
+			"t2": {ID: "t2", OrganizationID: "org1"},
+		}},
+		Org: &fakeAdminOrgStore{organizations: map[string]org.Organization{
+			"org1": {ID: "org1", Settings: map[string]any{"a": "org", "org_only": true}},
+		}},
+	}
+	get := func(tenantID, query string) (int, map[string]any) {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/"+tenantID+"/settings"+query, nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: tenantID}}
+		c.Set(principalContextKey, auth.Principal{TenantID: tenantID})
+		getTenantSettingsHandler(deps)(c)
+		var body map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &body)
+		return rec.Code, body
+	}
+
+	t.Run("default shape stays the flat merged map", func(t *testing.T) {
+		code, body := get("t1", "")
+		if code != http.StatusOK || body["a"] != "org" || body["fetch_mode"] != "direct" || body["org_only"] != true {
+			t.Fatalf("unexpected merged body: %d %v", code, body)
+		}
+		if _, ok := body["own"]; ok {
+			t.Fatalf("own must be opt-in, got %v", body)
+		}
+	})
+	t.Run("include=own returns effective and the unmerged own map", func(t *testing.T) {
+		code, body := get("t1", "?include=own")
+		if code != http.StatusOK {
+			t.Fatalf("status = %d", code)
+		}
+		own, _ := body["own"].(map[string]any)
+		eff, _ := body["effective"].(map[string]any)
+		if own["a"] != "tenant" || own["fetch_mode"] != "direct" || len(own) != 2 {
+			t.Fatalf("own = %v, want only the tenant's own keys", own)
+		}
+		if eff["a"] != "org" || eff["org_only"] != true {
+			t.Fatalf("effective = %v", eff)
+		}
+	})
+	t.Run("own is an empty object, not null, for a tenant with no settings", func(t *testing.T) {
+		_, body := get("t2", "?include=own")
+		own, ok := body["own"].(map[string]any)
+		if !ok || len(own) != 0 {
+			t.Fatalf("own = %#v, want {}", body["own"])
+		}
+	})
+	t.Run("unknown include is a 422 validation_error", func(t *testing.T) {
+		code, body := get("t1", "?include=org")
+		errBody, _ := body["error"].(map[string]any)
+		if code != http.StatusUnprocessableEntity || errBody["code"] != CodeValidationError {
+			t.Fatalf("got %d %v", code, body)
+		}
+	})
+}

@@ -64,6 +64,9 @@ type TenantAdvisoryFilter struct {
 	MinSeverity string
 	Cursor      string
 	Limit       int
+	// WithTotal asks for TenantAdvisoryPage.Total: the count of rows
+	// matching Ecosystem/MinSeverity, independent of Cursor and Limit.
+	WithTotal bool
 }
 
 // TenantAdvisoryRow is one Store.ListForTenant result: one (ecosystem,
@@ -81,6 +84,9 @@ type TenantAdvisoryPage struct {
 	Rows       []TenantAdvisoryRow
 	NextCursor string
 	HasMore    bool
+	// Total is set only when the filter asked for it (WithTotal) and the
+	// implementation can supply it.
+	Total *int
 }
 
 // Store is the cache's persistence boundary — see the postgres
