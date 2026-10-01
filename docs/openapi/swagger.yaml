@@ -1381,6 +1381,13 @@ definitions:
     properties:
       has_more:
         type: boolean
+      multi_filter:
+        description: |-
+          MultiFilter is always true: this server honours repeated or
+          comma-separated ecosystem and decision params (IN semantics). A
+          client that sends several but doesn't see it is talking to an
+          older server, which reads only one value of each.
+        type: boolean
       next_cursor:
         type: string
       total:
@@ -6393,19 +6400,27 @@ paths:
         name: tenant_id
         required: true
         type: string
-      - description: Filter by ecosystem (today, only \
+      - collectionFormat: multi
+        description: Filter by ecosystem (today, only \"npm\" has any data); repeatable
+          or comma-separated (IN semantics, max 20 values)
         in: query
+        items:
+          type: string
         name: ecosystem
-        type: string
+        type: array
       - description: 'Minimum severity floor: info|low|moderate|high|critical'
         in: query
         name: min_severity
         type: string
-      - description: 'Filter by decision: allow|quarantine|block|not_evaluated (rows
-          without a decision)'
+      - collectionFormat: multi
+        description: 'Filter by decision: allow|quarantine|block|not_evaluated (rows
+          without a decision); repeatable or comma-separated (IN semantics, max 20
+          values)'
         in: query
+        items:
+          type: string
         name: decision
-        type: string
+        type: array
       - description: Opaque pagination cursor from a previous page's meta.next_cursor
         in: query
         name: cursor
@@ -6433,7 +6448,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: unknown decision value'
+          description: 'validation_error: names the field (ecosystem or decision)
+            and the bad value'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":

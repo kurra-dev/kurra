@@ -248,3 +248,42 @@ func TestStore_ListForTenant_Total(t *testing.T) {
 		t.Fatalf("total set without WithTotal")
 	}
 }
+
+func TestStore_ListForTenant_EcosystemsFilter(t *testing.T) {
+	store, tenantID, seedCached := listForTenantFixture(t)
+	ctx := context.Background()
+	base := uniqueName(t)
+	byEco := map[string]string{"npm": base + "-n", "pypi": base + "-p", "cargo": base + "-c"}
+	for eco, name := range byEco {
+		if err := store.Set(ctx, eco, name, "1.0.0", json.RawMessage(`[{"id":1,"severity":"high"}]`), time.Now()); err != nil {
+			t.Fatalf("Set %s: %v", eco, err)
+		}
+		seedCached(ctx, eco, name, "1.0.0")
+	}
+
+	list := func(f advisory.TenantAdvisoryFilter) (map[string]bool, *int) {
+		f.WithTotal = true
+		page, err := store.ListForTenant(ctx, tenantID, f)
+		if err != nil {
+			t.Fatalf("ListForTenant: %v", err)
+		}
+		got := map[string]bool{}
+		for _, r := range page.Rows {
+			got[r.Ecosystem] = true
+		}
+		return got, page.Total
+	}
+
+	got, total := list(advisory.TenantAdvisoryFilter{Ecosystems: []string{"npm", "pypi"}})
+	if !got["npm"] || !got["pypi"] || got["cargo"] || total == nil || *total != 2 {
+		t.Errorf("IN npm,pypi: got %v total %v", got, total)
+	}
+	got, _ = list(advisory.TenantAdvisoryFilter{Ecosystem: "cargo"})
+	if !got["cargo"] || len(got) != 1 {
+		t.Errorf("single cargo: got %v", got)
+	}
+	got, total = list(advisory.TenantAdvisoryFilter{Ecosystems: []string{"npm", "cargo", "pypi"}})
+	if len(got) != 3 || *total != 3 {
+		t.Errorf("all three: got %v total %v", got, total)
+	}
+}

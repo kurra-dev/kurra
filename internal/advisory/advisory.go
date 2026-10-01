@@ -58,6 +58,9 @@ type TenantAdvisoryFilter struct {
 	// has any data at all, but this filter and TenantAdvisoryRow both
 	// stay ecosystem-agnostic rather than hardcoding "npm").
 	Ecosystem string
+	// Ecosystems, when it has entries, narrows to any of them (IN
+	// semantics) and takes precedence over Ecosystem.
+	Ecosystems []string
 	// MinSeverity, when set, keeps only rows with at least one advisory
 	// ranked at or above this npm severity string ("info" | "low" |
 	// "moderate" | "high" | "critical") — see SeveritiesAtLeast.

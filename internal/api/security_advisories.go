@@ -17,8 +17,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -86,14 +88,72 @@ type securityAdvisoryMeta struct {
 	// cursor. Omitted when it could not be computed (a decision-filtered
 	// scan beyond 5000 rows).
 	Total *int `json:"total,omitempty"`
+	// MultiFilter is always true: this server honours repeated or
+	// comma-separated ecosystem and decision params (IN semantics). A
+	// client that sends several but doesn't see it is talking to an
+	// older server, which reads only one value of each.
+	MultiFilter bool `json:"multi_filter"`
 } //@name SecurityAdvisoryMeta
 
 func validAdvisoryDecisionFilter(v string) bool {
 	switch v {
-	case "", "allow", "quarantine", "block", decisionNotEvaluated:
+	case "allow", "quarantine", "block", decisionNotEvaluated:
 		return true
 	}
 	return false
+}
+
+// maxFilterValues caps how many values one multi-value filter may carry.
+const maxFilterValues = 20
+
+var ecosystemFilterPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+
+// advisoryQueryList reads a repeatable and/or comma-separated query
+// param (?k=a&k=b or ?k=a,b), trimmed, empty values dropped, duplicates
+// collapsed, order kept.
+func advisoryQueryList(c *gin.Context, key string) []string {
+	var out []string
+	for _, raw := range c.QueryArray(key) {
+		for _, v := range strings.Split(raw, ",") {
+			if v = strings.TrimSpace(v); v != "" && !slices.Contains(out, v) {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
+}
+
+// parseAdvisoryFilters reads the ecosystem and decision multi-value
+// filters. On a bad value it writes a 422 naming the field and the value
+// and returns ok=false.
+func parseAdvisoryFilters(c *gin.Context) (ecosystems, decisions []string, ok bool) {
+	ecosystems = advisoryQueryList(c, "ecosystem")
+	decisions = advisoryQueryList(c, "decision")
+	reject := func(field, msg string) {
+		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid query parameter",
+			FieldError{Field: field, Message: msg})
+	}
+	if len(ecosystems) > maxFilterValues {
+		reject("ecosystem", "at most "+strconv.Itoa(maxFilterValues)+" values")
+		return nil, nil, false
+	}
+	if len(decisions) > maxFilterValues {
+		reject("decision", "at most "+strconv.Itoa(maxFilterValues)+" values")
+		return nil, nil, false
+	}
+	for _, e := range ecosystems {
+		if !ecosystemFilterPattern.MatchString(e) {
+			reject("ecosystem", "invalid value "+strconv.Quote(e)+": must be lowercase letters, digits, - or _")
+			return nil, nil, false
+		}
+	}
+	for _, d := range decisions {
+		if !validAdvisoryDecisionFilter(d) {
+			reject("decision", "invalid value "+strconv.Quote(d)+": must be one of allow, quarantine, block, not_evaluated")
+			return nil, nil, false
+		}
+	}
+	return ecosystems, decisions, true
 }
 
 // @Summary		List this tenant's cached packages with known advisories
@@ -103,14 +163,14 @@ func validAdvisoryDecisionFilter(v string) bool {
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id		path	string	true	"Tenant ID"
-// @Param			ecosystem		query	string	false	"Filter by ecosystem (today, only \"npm\" has any data)"
+// @Param			ecosystem		query	[]string	false	"Filter by ecosystem (today, only \"npm\" has any data); repeatable or comma-separated (IN semantics, max 20 values)"	collectionFormat(multi)
 // @Param			min_severity	query	string	false	"Minimum severity floor: info|low|moderate|high|critical"
-// @Param			decision		query	string	false	"Filter by decision: allow|quarantine|block|not_evaluated (rows without a decision)"
+// @Param			decision		query	[]string	false	"Filter by decision: allow|quarantine|block|not_evaluated (rows without a decision); repeatable or comma-separated (IN semantics, max 20 values)"	collectionFormat(multi)
 // @Param			cursor			query	string	false	"Opaque pagination cursor from a previous page's meta.next_cursor"
 // @Param			limit			query	int		false	"Page size"
 // @Success		200	{object}	object{data=[]securityAdvisoryRow,meta=securityAdvisoryMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: unknown decision value"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: names the field (ecosystem or decision) and the bad value"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/security/advisories [get]
 func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
@@ -119,25 +179,31 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		decisionFilter := c.Query("decision")
-		if !validAdvisoryDecisionFilter(decisionFilter) {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid query parameter",
-				FieldError{Field: "decision", Message: "must be one of allow, quarantine, block, not_evaluated"})
+		ecosystems, decisionFilter, ok := parseAdvisoryFilters(c)
+		if !ok {
 			return
 		}
 		if deps.Advisory == nil {
 			zero := 0
-			c.JSON(http.StatusOK, gin.H{"data": []securityAdvisoryRow{}, "meta": securityAdvisoryMeta{Total: &zero}})
+			c.JSON(http.StatusOK, gin.H{"data": []securityAdvisoryRow{}, "meta": securityAdvisoryMeta{Total: &zero, MultiFilter: true}})
 			return
 		}
 
 		limit, _ := strconv.Atoi(c.Query("limit"))
 		filter := advisory.TenantAdvisoryFilter{
-			Ecosystem:   c.Query("ecosystem"),
 			MinSeverity: c.Query("min_severity"),
 			Cursor:      c.Query("cursor"),
 			Limit:       limit,
 			WithTotal:   true,
+		}
+		// One value stays the singular field, so single-value requests
+		// reach the store exactly as before.
+		switch len(ecosystems) {
+		case 0:
+		case 1:
+			filter.Ecosystem = ecosystems[0]
+		default:
+			filter.Ecosystems = ecosystems
 		}
 
 		ctx := c.Request.Context()
@@ -150,9 +216,9 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 			err  error
 		)
 		switch {
-		case decisionFilter == "":
+		case len(decisionFilter) == 0:
 			rows, meta, err = listAdvisoryPage(ctx, deps, principal, tenantID, filter, licensed)
-		case !licensed && decisionFilter == decisionNotEvaluated:
+		case !licensed && slices.Contains(decisionFilter, decisionNotEvaluated):
 			// Every row lacks a decision: same as no filter.
 			rows, meta, err = listAdvisoryPage(ctx, deps, principal, tenantID, filter, licensed)
 		case !licensed:
@@ -170,6 +236,7 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "list security advisories")
 			return
 		}
+		meta.MultiFilter = true
 		c.JSON(http.StatusOK, gin.H{"data": rows, "meta": meta})
 	}
 }
@@ -232,7 +299,7 @@ func rowDecision(row securityAdvisoryRow) string {
 // requested page from the cursor (stopping at limit+1 matches), then a
 // scan from the start for meta.total. Decisions are memoized so no row
 // is checked twice. Both walks stop at maxDecisionScanRows.
-func listAdvisoryPageByDecision(ctx context.Context, deps Deps, principal auth.Principal, tenantID string, filter advisory.TenantAdvisoryFilter, want string) ([]securityAdvisoryRow, securityAdvisoryMeta, error) {
+func listAdvisoryPageByDecision(ctx context.Context, deps Deps, principal auth.Principal, tenantID string, filter advisory.TenantAdvisoryFilter, want []string) ([]securityAdvisoryRow, securityAdvisoryMeta, error) {
 	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
 	memo := map[[3]string]securityAdvisoryRow{}
 
@@ -277,7 +344,7 @@ func listAdvisoryPageByDecision(ctx context.Context, deps Deps, principal auth.P
 		nextCursor string
 	)
 	exhausted, err := walk(filter.Cursor, func(r advisory.TenantAdvisoryRow, row securityAdvisoryRow) bool {
-		if rowDecision(row) != want {
+		if !slices.Contains(want, rowDecision(row)) {
 			lastScan = r
 			return true
 		}
@@ -306,7 +373,7 @@ func listAdvisoryPageByDecision(ctx context.Context, deps Deps, principal auth.P
 	meta := securityAdvisoryMeta{NextCursor: nextCursor, HasMore: hasMore}
 	total := 0
 	totalExhausted, err := walk("", func(_ advisory.TenantAdvisoryRow, row securityAdvisoryRow) bool {
-		if rowDecision(row) == want {
+		if slices.Contains(want, rowDecision(row)) {
 			total++
 		}
 		return true
