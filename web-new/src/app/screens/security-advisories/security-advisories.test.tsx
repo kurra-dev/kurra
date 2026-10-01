@@ -1,0 +1,327 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { axe, renderWithProviders } from "@/test/render";
+
+import { AuthProvider } from "../../lib/auth";
+import type { Me } from "../../lib/types";
+import type { SecurityAdvisoryRow } from "../../lib/types-advisories";
+import { advisoriesMessages as t } from "./advisories.messages";
+import {
+  validateAdvisoriesSearch,
+  type AdvisoriesSearch,
+} from "./advisories-state";
+import { SecurityAdvisories } from "./security-advisories";
+
+const me: Me = {
+  user_id: "u1",
+  role: "admin",
+  permissions: ["governance:read"],
+  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  organization: { id: "o1", name: "Acme" },
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+const row = (
+  i: number,
+  extra: Partial<SecurityAdvisoryRow> = {},
+): SecurityAdvisoryRow => ({
+  ecosystem: "npm",
+  name: i === 0 ? "@scope/left-pad" : `pkg-${i}`,
+  version: `1.${i}.0`,
+  worst_severity: i % 2 ? "high" : "critical",
+  advisory_count: i + 1,
+  checked_at: "2026-09-29T10:00:00Z",
+  ...extra,
+});
+
+interface World {
+  rows?: SecurityAdvisoryRow[];
+  status?: number;
+  fail?: number;
+  entitled?: boolean;
+  verdicts?: unknown[];
+}
+
+function stubApi(world: World = {}) {
+  let failures = world.fail ?? 0;
+  const rows = world.rows ?? Array.from({ length: 3 }, (_, i) => row(i));
+  const fn = vi.fn(async (input: string) => {
+    const url = new URL(input, "http://x");
+    const p = url.pathname;
+    if (p.endsWith("/security/advisories")) {
+      if (world.status)
+        return json(
+          { error: { code: "forbidden", message: "no" } },
+          world.status,
+        );
+      if (failures > 0) {
+        failures -= 1;
+        return json({ error: { code: "internal", message: "boom" } }, 500);
+      }
+      const limit = Number(url.searchParams.get("limit")) || 50;
+      const from = Number(url.searchParams.get("cursor")?.slice(1)) || 0;
+      const to = from + limit;
+      return json({
+        data: rows.slice(from, to),
+        meta: {
+          has_more: to < rows.length,
+          ...(to < rows.length ? { next_cursor: `c${to}` } : {}),
+        },
+      });
+    }
+    if (p.endsWith("/security/advisory-quarantine"))
+      return json({ data: world.verdicts ?? [] });
+    if (p.endsWith("/entitlements"))
+      return json({ advisory_quarantine: world.entitled ?? false });
+    return json({}, 404);
+  });
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+function Harness({
+  initial = {},
+  onChange,
+  onOpenHref,
+}: {
+  initial?: AdvisoriesSearch;
+  onChange?: (p: Partial<AdvisoriesSearch>) => void;
+  onOpenHref?: (href: string) => void;
+}) {
+  const [search, setSearch] = useState<AdvisoriesSearch>(initial);
+  return (
+    <SecurityAdvisories
+      search={search}
+      onOpenHref={onOpenHref ?? (() => undefined)}
+      onSearchChange={(patch) => {
+        onChange?.(patch);
+        setSearch((prev) => ({ ...prev, ...patch }));
+      }}
+    />
+  );
+}
+
+function renderPage(props: Parameters<typeof Harness>[0] = {}, m: Me = me) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderWithProviders(
+    <QueryClientProvider client={client}>
+      <AuthProvider me={m}>
+        <Harness {...props} />
+      </AuthProvider>
+    </QueryClientProvider>,
+    { toast: true },
+  );
+}
+
+const calls = (fn: ReturnType<typeof stubApi>, suffix: string) =>
+  fn.mock.calls
+    .map(([u]) => new URL(u as string, "http://x"))
+    .filter((u) => u.pathname.endsWith(suffix));
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("validateAdvisoriesSearch", () => {
+  it("keeps known values and drops malformed ones", () => {
+    expect(
+      validateAdvisoriesSearch({
+        ecosystem: "npm",
+        min_severity: "high",
+        after: "c1",
+        limit: "25",
+      }),
+    ).toEqual({
+      ecosystem: "npm",
+      min_severity: "high",
+      after: "c1",
+      limit: 25,
+    });
+    expect(
+      validateAdvisoriesSearch({ min_severity: "nope", limit: "-3" }),
+    ).toEqual({
+      ecosystem: undefined,
+      min_severity: undefined,
+      after: undefined,
+      limit: undefined,
+    });
+  });
+});
+
+describe("table", () => {
+  it("lists versions with severity, count, link to the package and Not evaluated without a decision", async () => {
+    const fn = stubApi();
+    renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    const link = await within(table).findByRole("link", {
+      name: t.openPackageLabel("@scope/left-pad@1.0.0"),
+    });
+    expect(link.getAttribute("href")).toBe(
+      "/dashboard-new/packages?ecosystem=npm&name=%40scope%2Fleft-pad&version=1.0.0",
+    );
+    expect(within(table).getAllByText("Critical").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText(t.notEvaluated)).toHaveLength(3);
+    expect(
+      calls(fn, "/security/advisories")[0]!.searchParams.get("limit"),
+    ).toBe("50");
+  });
+
+  it("a plain click on the package goes through onOpenHref", async () => {
+    stubApi();
+    const open = vi.fn();
+    const { user } = renderPage({ onOpenHref: open });
+    await user.click(
+      await screen.findByRole("link", {
+        name: t.openPackageLabel("@scope/left-pad@1.0.0"),
+      }),
+    );
+    expect(open).toHaveBeenCalledWith(
+      "/dashboard-new/packages?ecosystem=npm&name=%40scope%2Fleft-pad&version=1.0.0",
+    );
+  });
+
+  it("shows a verdict pill with the verdict's reasons when entitled", async () => {
+    stubApi({
+      entitled: true,
+      rows: [row(0, { decision: "quarantine" }), row(1, { decision: "allow" })],
+      verdicts: [
+        {
+          ecosystem: "npm",
+          name: "@scope/left-pad",
+          version: "1.0.0",
+          decision: "quarantine",
+          reasons: ["GHSA-aaaa-bbbb"],
+          matched_advisory_ids: ["GHSA-aaaa-bbbb"],
+          evaluated_at: "2026-09-29T10:00:00Z",
+        },
+      ],
+    });
+    const { user } = renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    expect(await within(table).findByText("Quarantined")).toBeInTheDocument();
+    expect(within(table).getByText("Allowed")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(table).getByText(/GHSA-aaaa-bbbb/)).toBeInTheDocument(),
+    );
+    await user.click(
+      (await screen.findAllByRole("button", { name: /^Show details for/ }))[0]!,
+    );
+    expect(await screen.findByText(t.detailMatched)).toBeInTheDocument();
+    expect(screen.queryByText(t.decisionsLockedTitle)).not.toBeInTheDocument();
+  });
+
+  it("says decisions are not shown when the plan has no advisory quarantine", async () => {
+    stubApi({ entitled: false });
+    renderPage();
+    expect(await screen.findByText(t.decisionsLockedTitle)).toBeInTheDocument();
+  });
+
+  it("shows the empty state, an error with Retry, and a forbidden state", async () => {
+    stubApi({ rows: [] });
+    const first = renderPage();
+    expect(await screen.findByText(t.emptyTitle)).toBeInTheDocument();
+    first.unmount();
+
+    const fn = stubApi({ fail: 2 });
+    const { user } = renderPage();
+    expect(
+      await screen.findByText(t.errorMessage, {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect((await screen.findAllByText("Critical")).length).toBeGreaterThan(0);
+    expect(calls(fn, "/security/advisories")).toHaveLength(3);
+  });
+
+  it("is unavailable without governance:read and does not call the API", async () => {
+    const fn = stubApi();
+    renderPage({}, { ...me, permissions: [] });
+    expect(await screen.findByText(t.noPermissionTitle)).toBeInTheDocument();
+    expect(calls(fn, "/security/advisories")).toHaveLength(0);
+  });
+
+  it("shows the forbidden state when the API answers 403", async () => {
+    stubApi({ status: 403 });
+    renderPage();
+    expect(await screen.findByText(t.noPermissionTitle)).toBeInTheDocument();
+  });
+
+  it("has no axe violations", async () => {
+    stubApi();
+    const { container } = renderPage();
+    await screen.findAllByText("Critical");
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("filters and paging", () => {
+  it("sends the URL's filters as server params and shows a chip that removes one", async () => {
+    const fn = stubApi();
+    const changes: Partial<AdvisoriesSearch>[] = [];
+    const { user } = renderPage({
+      initial: { ecosystem: "npm", min_severity: "high" },
+      onChange: (p) => changes.push(p),
+    });
+    await screen.findAllByText("Critical");
+    const q = calls(fn, "/security/advisories")[0]!.searchParams;
+    expect(q.get("ecosystem")).toBe("npm");
+    expect(q.get("min_severity")).toBe("high");
+    await user.click(
+      screen.getByRole("button", { name: /Remove.*Minimum severity: High/ }),
+    );
+    expect(changes.at(-1)).toEqual({
+      min_severity: undefined,
+      after: undefined,
+    });
+    await waitFor(() =>
+      expect(
+        calls(fn, "/security/advisories").some(
+          (u) => !u.searchParams.has("min_severity"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("writes the chosen minimum severity to the URL state and drops the cursor", async () => {
+    stubApi();
+    const changes: Partial<AdvisoriesSearch>[] = [];
+    const { user } = renderPage({ onChange: (p) => changes.push(p) });
+    await screen.findAllByText("Critical");
+    await user.click(screen.getByRole("combobox", { name: t.filterSeverity }));
+    await user.click(await screen.findByRole("option", { name: "Moderate" }));
+    expect(changes.at(-1)).toEqual({
+      min_severity: "moderate",
+      after: undefined,
+    });
+  });
+
+  it("pages with the cursor and writes it to the URL state", async () => {
+    const fn = stubApi({
+      rows: Array.from({ length: 30 }, (_, i) => row(i)),
+    });
+    const changes: Partial<AdvisoriesSearch>[] = [];
+    const { user } = renderPage({
+      initial: { limit: 25 },
+      onChange: (p) => changes.push(p),
+    });
+    await screen.findAllByText("Critical");
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(changes.at(-1)).toEqual({ after: "c25" });
+    await waitFor(() =>
+      expect(
+        calls(fn, "/security/advisories").some(
+          (u) => u.searchParams.get("cursor") === "c25",
+        ),
+      ).toBe(true),
+    );
+  });
+});

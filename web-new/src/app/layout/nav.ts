@@ -131,7 +131,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     section: "compliance",
     label: "Security advisories",
     path: "/compliance/security",
-    implemented: false,
+    implemented: true,
     permission: "governance:read",
     keywords: ["cve", "vulnerabilities"],
   },
