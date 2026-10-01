@@ -92,36 +92,7 @@ func (s *Store) Set(ctx context.Context, ecosystem, name, version string, adviso
 func (s *Store) ListForTenant(ctx context.Context, tenantID string, filter advisory.TenantAdvisoryFilter) (advisory.TenantAdvisoryPage, error) {
 	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
 
-	q := s.db.NewSelect().
-		Model((*dbAdvisoryCache)(nil)).
-		Where("jsonb_array_length(a.advisories) > 0").
-		// c.version = a.version alone would never match an npm row: npm
-		// never sets registry.Artifact.Version on the wire, so
-		// cached_artifacts.version is "" for every npm tarball (confirmed
-		// against a real cached row) — the real version only lives in
-		// c.path's filename (see advisory.VersionFromNPMTarballPath's
-		// doc). c.path LIKE '%-<version>.tgz' is that same check's SQL
-		// equivalent — safe combined with the exact name match just
-		// above (a same-named package's *other* version can share a
-		// version-string suffix, e.g. "1.0" inside "21.0", but not the
-		// "-1.0.tgz" tail with the hyphen included). Kept alongside the
-		// exact match (not instead of it) so a future ecosystem that
-		// does set a real version column still matches directly.
-		Where(`EXISTS (
-			SELECT 1 FROM cached_artifacts c
-			WHERE c.tenant_id = ? AND c.ecosystem = a.ecosystem AND c.name = a.package_name
-			AND (c.version = a.version OR c.path LIKE '%-' || a.version || '.tgz')
-		)`, tenantID)
-
-	if filter.Ecosystem != "" {
-		q = q.Where("a.ecosystem = ?", filter.Ecosystem)
-	}
-	if filter.MinSeverity != "" {
-		severities := advisory.SeveritiesAtLeast(filter.MinSeverity)
-		q = q.Where(`EXISTS (
-			SELECT 1 FROM jsonb_array_elements(a.advisories) elem WHERE elem->>'severity' = ANY(?)
-		)`, pgdialect.Array(severities))
-	}
+	q := s.tenantQuery(tenantID, filter)
 	if filter.Cursor != "" {
 		fields, err := pagination.Decode(filter.Cursor, 2)
 		if err != nil {
@@ -156,7 +127,51 @@ func (s *Store) ListForTenant(ctx context.Context, tenantID string, filter advis
 		last := rows[len(rows)-1]
 		page.NextCursor = pagination.Encode(last.PackageName, last.Version)
 	}
+	if filter.WithTotal {
+		n, err := s.tenantQuery(tenantID, filter).Count(ctx)
+		if err != nil {
+			return advisory.TenantAdvisoryPage{}, err
+		}
+		page.Total = &n
+	}
 	return page, nil
+}
+
+// tenantQuery is the tenant-scoped, ecosystem/severity-filtered base
+// select shared by the page read and the total count (no cursor, order
+// or limit).
+func (s *Store) tenantQuery(tenantID string, filter advisory.TenantAdvisoryFilter) *bun.SelectQuery {
+	q := s.db.NewSelect().
+		Model((*dbAdvisoryCache)(nil)).
+		Where("jsonb_array_length(a.advisories) > 0").
+		// c.version = a.version alone would never match an npm row: npm
+		// never sets registry.Artifact.Version on the wire, so
+		// cached_artifacts.version is "" for every npm tarball (confirmed
+		// against a real cached row) — the real version only lives in
+		// c.path's filename (see advisory.VersionFromNPMTarballPath's
+		// doc). c.path LIKE '%-<version>.tgz' is that same check's SQL
+		// equivalent — safe combined with the exact name match just
+		// above (a same-named package's *other* version can share a
+		// version-string suffix, e.g. "1.0" inside "21.0", but not the
+		// "-1.0.tgz" tail with the hyphen included). Kept alongside the
+		// exact match (not instead of it) so a future ecosystem that
+		// does set a real version column still matches directly.
+		Where(`EXISTS (
+			SELECT 1 FROM cached_artifacts c
+			WHERE c.tenant_id = ? AND c.ecosystem = a.ecosystem AND c.name = a.package_name
+			AND (c.version = a.version OR c.path LIKE '%-' || a.version || '.tgz')
+		)`, tenantID)
+
+	if filter.Ecosystem != "" {
+		q = q.Where("a.ecosystem = ?", filter.Ecosystem)
+	}
+	if filter.MinSeverity != "" {
+		severities := advisory.SeveritiesAtLeast(filter.MinSeverity)
+		q = q.Where(`EXISTS (
+			SELECT 1 FROM jsonb_array_elements(a.advisories) elem WHERE elem->>'severity' = ANY(?)
+		)`, pgdialect.Array(severities))
+	}
+	return q
 }
 
 var _ advisory.Store = (*Store)(nil)

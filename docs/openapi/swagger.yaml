@@ -1150,6 +1150,14 @@ definitions:
     type: object
   SecurityAdvisory:
     properties:
+      advisories:
+        description: |-
+          Advisories lists up to 10 of the row's advisories (id, title, url,
+          severity), worst severity first; advisory_count above the list
+          length means it was truncated.
+        items:
+          $ref: '#/definitions/SecurityAdvisoryItem'
+        type: array
       advisory_count:
         type: integer
       checked_at:
@@ -1174,6 +1182,30 @@ definitions:
         type: string
       worst_severity:
         type: string
+    type: object
+  SecurityAdvisoryItem:
+    properties:
+      id:
+        type: string
+      severity:
+        type: string
+      title:
+        type: string
+      url:
+        type: string
+    type: object
+  SecurityAdvisoryMeta:
+    properties:
+      has_more:
+        type: boolean
+      next_cursor:
+        type: string
+      total:
+        description: |-
+          Total counts every row matching the filters, independent of the
+          cursor. Omitted when it could not be computed (a decision-filtered
+          scan beyond 5000 rows).
+        type: integer
     type: object
   SelectOrganizationNewOrgRequest:
     properties:
@@ -1363,6 +1395,15 @@ definitions:
     - RoleMember
     - RoleReadOnly
     - RoleAuditor
+  TenantSettingsWithOwn:
+    properties:
+      effective:
+        additionalProperties: true
+        type: object
+      own:
+        additionalProperties: true
+        type: object
+    type: object
   TenantUser:
     properties:
       created_at:
@@ -5588,12 +5629,9 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/security/advisories:
     get:
-      description: Requires the `security_manager` or `admin` role on `tenant_id`,
-        the same permission GET .../security/advisory-quarantine uses. Returns every
-        (ecosystem, name, version) this tenant currently has cached that also has
-        one or more advisories on file; this data is available regardless of license
-        tier. decision is only populated when the organization is licensed for advisory
-        quarantine.
+      description: |-
+        Requires the `security_manager` or `admin` role on `tenant_id`, the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.
+        The `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.
       parameters:
       - description: Tenant ID
         in: path
@@ -5607,6 +5645,11 @@ paths:
       - description: 'Minimum severity floor: info|low|moderate|high|critical'
         in: query
         name: min_severity
+        type: string
+      - description: 'Filter by decision: allow|quarantine|block|not_evaluated (rows
+          without a decision)'
+        in: query
+        name: decision
         type: string
       - description: Opaque pagination cursor from a previous page's meta.next_cursor
         in: query
@@ -5628,10 +5671,14 @@ paths:
                   $ref: '#/definitions/SecurityAdvisory'
                 type: array
               meta:
-                $ref: '#/definitions/PaginationMeta'
+                $ref: '#/definitions/SecurityAdvisoryMeta'
             type: object
         "400":
           description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: unknown decision value'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -5729,11 +5776,18 @@ paths:
         Requires the `read_only` role on `tenant_id`. Returns the *effective* settings:
         the tenant's own settings merged with the organization's, with the
         organization's value winning per key on conflict.
+        With `include=own` the
+        response is instead `{"effective": {...}, "own": {...}}`, where `own` is the
+        tenant's own unmerged map (what PUT replaces); it never contains organization values.
       parameters:
       - description: Tenant ID
         in: path
         name: tenant_id
         required: true
+        type: string
+      - description: Set to `own` to also return the tenant's own unmerged settings
+        in: query
+        name: include
         type: string
       produces:
       - application/json
@@ -5743,6 +5797,10 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "422":
+          description: 'validation_error: unknown include value'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:

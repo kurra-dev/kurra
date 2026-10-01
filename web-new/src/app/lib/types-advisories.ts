@@ -5,6 +5,14 @@ export type AdvisorySeverity =
 
 export type AdvisoryDecision = "allow" | "block" | "quarantine";
 
+/** One advisory of a row (up to 10 per row, worst first). Absent on servers that predate the list. */
+export interface RowAdvisory {
+  id: string;
+  title?: string;
+  url?: string;
+  severity?: string;
+}
+
 // GET /api/v1/tenants/{tenant}/security/advisories -> {"data": SecurityAdvisoryRow[], "meta": AdvisoriesMeta}
 // (internal/api/security_advisories.go). `decision` is absent when the organization is not licensed for advisory
 // quarantine (or the build has no checker): "not evaluated", never a silent allow.
@@ -14,6 +22,8 @@ export interface SecurityAdvisoryRow {
   version: string;
   worst_severity: string;
   advisory_count: number;
+  /** Up to 10 advisories; `advisory_count` above its length means it was truncated. Older servers omit it. */
+  advisories?: RowAdvisory[];
   checked_at: string;
   decision?: AdvisoryDecision;
 }
@@ -21,6 +31,8 @@ export interface SecurityAdvisoryRow {
 export interface AdvisoriesMeta {
   next_cursor?: string;
   has_more: boolean;
+  /** Rows matching the filters, independent of the cursor. Older servers omit it; so does a decision-filtered scan past 5000 rows. */
+  total?: number;
 }
 
 export interface AdvisoriesPage {
@@ -32,4 +44,6 @@ export interface AdvisoriesPage {
 export interface AdvisoriesFilters {
   ecosystem?: string;
   min_severity?: string;
+  /** `allow`, `quarantine`, `block` or `not_evaluated`. An older server ignores it (the list stays unfiltered). */
+  decision?: string;
 }

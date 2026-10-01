@@ -6,8 +6,6 @@ import {
   SelectTrigger,
 } from "@/components/select";
 
-import { advisoriesMessages as t } from "./advisories.messages";
-
 export interface FilterOption {
   value: string;
   label: string;
@@ -43,7 +41,7 @@ export function FilterSelect({
           onValueChange(v === null || v === ALL ? undefined : v)
         }
       >
-        <SelectTrigger aria-label={label} placeholder={t.anySeverity} />
+        <SelectTrigger aria-label={label} placeholder={allLabel} />
         <SelectContent>
           <SelectItem value={ALL}>{allLabel}</SelectItem>
           {options.map((o) => (

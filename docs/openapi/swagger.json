@@ -5671,7 +5671,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `security_manager` or `admin` role on `tenant_id`, the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.",
+                "description": "Requires the `security_manager` or `admin` role on `tenant_id`, the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.\nThe `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.",
                 "produces": [
                     "application/json"
                 ],
@@ -5701,6 +5701,12 @@
                     },
                     {
                         "type": "string",
+                        "description": "Filter by decision: allow|quarantine|block|not_evaluated (rows without a decision)",
+                        "name": "decision",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "Opaque pagination cursor from a previous page's meta.next_cursor",
                         "name": "cursor",
                         "in": "query"
@@ -5725,13 +5731,19 @@
                                     }
                                 },
                                 "meta": {
-                                    "$ref": "#/definitions/PaginationMeta"
+                                    "$ref": "#/definitions/SecurityAdvisoryMeta"
                                 }
                             }
                         }
                     },
                     "400": {
                         "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: unknown decision value",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -5865,7 +5877,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `read_only` role on `tenant_id`. Returns the *effective* settings:\nthe tenant's own settings merged with the organization's, with the\norganization's value winning per key on conflict.",
+                "description": "Requires the `read_only` role on `tenant_id`. Returns the *effective* settings:\nthe tenant's own settings merged with the organization's, with the\norganization's value winning per key on conflict.\nWith `include=own` the\nresponse is instead `{\"effective\": {...}, \"own\": {...}}`, where `own` is the\ntenant's own unmerged map (what PUT replaces); it never contains organization values.",
                 "produces": [
                     "application/json"
                 ],
@@ -5880,6 +5892,12 @@
                         "name": "tenant_id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Set to `own` to also return the tenant's own unmerged settings",
+                        "name": "include",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -5888,6 +5906,12 @@
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: unknown include value",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "500": {
@@ -10348,17 +10372,6 @@
                 }
             }
         },
-        "MeTokenLifetime": {
-            "type": "object",
-            "properties": {
-                "default_days": {
-                    "type": "number"
-                },
-                "max_days": {
-                    "type": "number"
-                }
-            }
-        },
         "MeTenant": {
             "type": "object",
             "properties": {
@@ -10373,6 +10386,17 @@
                 },
                 "slug": {
                     "type": "string"
+                }
+            }
+        },
+        "MeTokenLifetime": {
+            "type": "object",
+            "properties": {
+                "default_days": {
+                    "type": "number"
+                },
+                "max_days": {
+                    "type": "number"
                 }
             }
         },
@@ -10904,6 +10928,13 @@
         "SecurityAdvisory": {
             "type": "object",
             "properties": {
+                "advisories": {
+                    "description": "Advisories lists up to 10 of the row's advisories (id, title, url,\nseverity), worst severity first; advisory_count above the list\nlength means it was truncated.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SecurityAdvisoryItem"
+                    }
+                },
                 "advisory_count": {
                     "type": "integer"
                 },
@@ -10926,6 +10957,38 @@
                 },
                 "worst_severity": {
                     "type": "string"
+                }
+            }
+        },
+        "SecurityAdvisoryItem": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "severity": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "SecurityAdvisoryMeta": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "next_cursor": {
+                    "type": "string"
+                },
+                "total": {
+                    "description": "Total counts every row matching the filters, independent of the\ncursor. Omitted when it could not be computed (a decision-filtered\nscan beyond 5000 rows).",
+                    "type": "integer"
                 }
             }
         },
@@ -11205,6 +11268,19 @@
                 "RoleReadOnly",
                 "RoleAuditor"
             ]
+        },
+        "TenantSettingsWithOwn": {
+            "type": "object",
+            "properties": {
+                "effective": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "own": {
+                    "type": "object",
+                    "additionalProperties": true
+                }
+            }
         },
         "TenantUser": {
             "type": "object",
