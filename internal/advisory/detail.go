@@ -48,12 +48,12 @@ func ParseRawAdvisories(raw json.RawMessage) []RawAdvisory {
 // severity column both key off.
 var severityOrder = []string{"info", "low", "moderate", "high", "critical"}
 
-// severityRank returns s's position in severityOrder (case-insensitive),
+// SeverityRank returns s's position in severityOrder (case-insensitive),
 // or -1 for an unrecognized/empty severity string — ranked below every
 // real severity, the same fail-safe direction
 // enterprise/advisoryquarantine/evaluate.go's npmAdvisorySeverity already
 // takes for unrecognized input.
-func severityRank(s string) int {
+func SeverityRank(s string) int {
 	for i, v := range severityOrder {
 		if strings.EqualFold(v, s) {
 			return i
@@ -70,10 +70,10 @@ func severityRank(s string) int {
 // unrecognized floor (including "") ranks below every real severity, so
 // every recognized severity qualifies.
 func SeveritiesAtLeast(floor string) []string {
-	min := severityRank(floor)
+	min := SeverityRank(floor)
 	out := make([]string, 0, len(severityOrder))
 	for _, s := range severityOrder {
-		if severityRank(s) >= min {
+		if SeverityRank(s) >= min {
 			out = append(out, s)
 		}
 	}
@@ -87,7 +87,7 @@ func SeveritiesAtLeast(floor string) []string {
 func WorstSeverity(advisories []RawAdvisory) string {
 	worst, worstRank := "", -1
 	for _, a := range advisories {
-		if r := severityRank(a.Severity); r > worstRank {
+		if r := SeverityRank(a.Severity); r > worstRank {
 			worst, worstRank = a.Severity, r
 		}
 	}

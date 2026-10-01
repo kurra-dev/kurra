@@ -1167,17 +1167,27 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// tenantSettingsWithOwn is GET /tenants/{id}/settings?include=own.
+type tenantSettingsWithOwn struct {
+	Effective map[string]any `json:"effective"`
+	Own       map[string]any `json:"own"`
+} //@name TenantSettingsWithOwn
+
 // getTenantSettingsHandler returns the tenant's effective settings.
 //
 // @Summary		Get tenant settings
 // @Description	Requires the `read_only` role on `tenant_id`. Returns the *effective* settings:
 // @Description	the tenant's own settings merged with the organization's, with the
-// @Description	organization's value winning per key on conflict.
+// @Description	organization's value winning per key on conflict. With `include=own` the
+// @Description	response is instead `{"effective": {...}, "own": {...}}`, where `own` is the
+// @Description	tenant's own unmerged map (what PUT replaces); it never contains organization values.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			include		query	string	false	"Set to `own` to also return the tenant's own unmerged settings"
 // @Success		200	{object}	map[string]interface{}
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: unknown include value"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/settings [get]
 func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
@@ -1187,12 +1197,36 @@ func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		effective, err := tenancy.EffectiveSettings(c.Request.Context(), deps.Tenancy, deps.Org, tenantID)
+		// The flat merged map stays the default shape (the old console
+		// reads it as-is); the own map is opt-in so no key is added to it.
+		include := c.Query("include")
+		if include != "" && include != "own" {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid query parameter",
+				FieldError{Field: "include", Message: "must be \"own\""})
+			return
+		}
+
+		ctx := c.Request.Context()
+		effective, err := tenancy.EffectiveSettings(ctx, deps.Tenancy, deps.Org, tenantID)
 		if err != nil {
 			WriteInternalError(c, err, "settings lookup")
 			return
 		}
-		c.JSON(http.StatusOK, effective)
+		if include == "" {
+			c.JSON(http.StatusOK, effective)
+			return
+		}
+
+		tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)
+		if err != nil {
+			WriteInternalError(c, err, "settings lookup")
+			return
+		}
+		own := tenant.Settings
+		if own == nil {
+			own = map[string]any{}
+		}
+		c.JSON(http.StatusOK, tenantSettingsWithOwn{Effective: effective, Own: own})
 	}
 }
 

@@ -30,7 +30,7 @@ import {
   useOrgPolicyTenants,
   usePutOrgPolicy,
   usePutTenantPolicy,
-  useTenantEffectiveSettings,
+  useTenantSettings,
 } from "../../lib/queries/policies";
 import { useEntitlements } from "../../lib/queries/shell";
 import type { SettingsMap } from "../../lib/types-policies";
@@ -110,20 +110,21 @@ export function Policies({
 
   const orgSettings = useOrgPolicySettings(orgID, canReadOrg);
   const tenants = useOrgPolicyTenants(orgID, canReadTenants);
-  const merged = useTenantEffectiveSettings(
-    tenantID,
-    canRead && !canReadTenants,
-  );
+  const tenantSettings = useTenantSettings(tenantID, canRead);
   const entitlements = useEntitlements(orgID);
   const putTenant = usePutTenantPolicy(orgID, tenantID);
   const putOrg = usePutOrgPolicy(orgID);
 
   const org: SettingsMap = orgSettings.data ?? {};
   const tenantRow = tenants.data?.find((x) => x.id === tenantID);
-  const rawKnown = tenantRow !== undefined;
+  // The server's own map first (settings:read is enough); else the tenant list's (org_tenants:read, older servers); else
+  // only the merged view is known and the form stays read-only.
+  const ownMap = tenantSettings.data?.own ?? tenantRow?.settings;
+  const rawKnown =
+    tenantSettings.data?.own !== undefined || tenantRow !== undefined;
   const own: SettingsMap = rawKnown
-    ? (tenantRow.settings ?? {})
-    : (merged.data ?? {});
+    ? (ownMap ?? {})
+    : (tenantSettings.data?.effective ?? {});
   const withSources = entitlements.data?.advisory_quarantine ?? true;
 
   const states = useMemo(
@@ -132,7 +133,7 @@ export function Policies({
         ? orgStates(org, tenants.data ?? [])
         : tenantStates(own, org),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [level, orgSettings.data, tenants.data, merged.data, tenantID],
+    [level, orgSettings.data, tenants.data, tenantSettings.data, tenantID],
   );
   const groups: SettingGroup[] = useMemo(
     () =>
@@ -149,7 +150,7 @@ export function Policies({
   const queries = [
     canReadOrg ? orgSettings : null,
     canReadTenants ? tenants : null,
-    canRead && !canReadTenants ? merged : null,
+    canRead ? tenantSettings : null,
   ].filter((q) => q !== null);
   const failed = queries.find(
     (q) => q.isError && !(q === orgSettings && forbidden(q.error)),

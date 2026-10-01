@@ -11,6 +11,7 @@ export interface AdvisoryRow {
   worst_severity: string;
   advisory_count: number;
   checked_at: string;
+  advisories?: { id: string; title: string; url: string; severity: string }[];
   decision?: "allow" | "block" | "quarantine";
 }
 
@@ -25,6 +26,12 @@ export const rows: AdvisoryRow[] = Array.from({ length: 60 }, (_, i) => ({
   worst_severity: SEVERITIES[i % SEVERITIES.length] as string,
   advisory_count: (i % 4) + 1,
   checked_at: checkedAt,
+  advisories: Array.from({ length: (i % 4) + 1 }, (_, k) => ({
+    id: String(1000 + i * 10 + k),
+    title: `Advisory ${i}-${k} in package-${i}`,
+    url: `https://github.com/advisories/GHSA-${i}-${k}`,
+    severity: SEVERITIES[i % SEVERITIES.length] as string,
+  })),
   ...(i % 3 === 0
     ? { decision: i % 6 === 0 ? ("quarantine" as const) : ("allow" as const) }
     : {}),
@@ -60,6 +67,8 @@ export interface AdvisoryOptions {
   status?: number;
   /** Fail this many list requests with a 500 first. */
   failures?: number;
+  /** Answer like a server that predates `advisories`, `total` and the `decision` filter. */
+  legacy?: boolean;
 }
 
 export interface Recorded {
@@ -104,18 +113,24 @@ export async function mockAdvisories(
         });
       }
       const floor = rank[q.get("min_severity") ?? ""] ?? -1;
+      const decision = options.legacy ? "" : (q.get("decision") ?? "");
       const matches = all.filter(
         (r) =>
           (!q.get("ecosystem") || r.ecosystem === q.get("ecosystem")) &&
-          (rank[r.worst_severity] ?? 0) >= floor,
+          (rank[r.worst_severity] ?? 0) >= floor &&
+          (!decision || (r.decision ?? "not_evaluated") === decision),
       );
       const limit = Number(q.get("limit")) || 50;
       const start = Number((q.get("cursor") ?? "c0").slice(1));
       const more = start + limit < matches.length;
+      const page = matches.slice(start, start + limit);
       return route.fulfill({
         json: {
-          data: matches.slice(start, start + limit),
+          data: options.legacy
+            ? page.map((r) => ({ ...r, advisories: undefined }))
+            : page,
           meta: {
+            ...(options.legacy ? {} : { total: matches.length }),
             has_more: more,
             ...(more ? { next_cursor: `c${start + limit}` } : {}),
           },

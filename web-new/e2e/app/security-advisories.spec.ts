@@ -87,6 +87,49 @@ test.describe("table", () => {
     await expect(detail).toContainText("GHSA-1-0-0");
   });
 
+  test("a row lists its advisories with links that open in a new tab", async ({
+    page,
+  }) => {
+    await mockAdvisories(page);
+    await page.goto(BASE);
+    await rows(page)
+      .first()
+      .getByRole("button", { name: /^Show details for/ })
+      .click();
+    const detail = page.locator("[data-slot=table-row-detail]").first();
+    const link = detail.getByRole("link", {
+      name: /Advisory 0-0 in package-0/,
+    });
+    await expect(link).toHaveAttribute(
+      "href",
+      "https://github.com/advisories/GHSA-0-0",
+    );
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+  });
+
+  test("shows the total of matching advisories", async ({ page }) => {
+    await mockAdvisories(page);
+    await page.goto(BASE);
+    await expect(page.getByText("60 matching advisories")).toBeVisible();
+  });
+
+  test("an older server without total or advisories still works", async ({
+    page,
+  }) => {
+    await mockAdvisories(page, { legacy: true });
+    await page.goto(BASE);
+    await expect(rows(page)).toHaveCount(50);
+    await expect(page.getByText(/matching advisories/)).toHaveCount(0);
+    await rows(page)
+      .first()
+      .getByRole("button", { name: /^Show details for/ })
+      .click();
+    await expect(
+      page.locator("[data-slot=table-row-detail]").first(),
+    ).toContainText("Open package");
+  });
+
   test("says decisions are not shown on a plan without advisory quarantine", async ({
     page,
   }) => {
@@ -114,6 +157,25 @@ test.describe("filters and paging", () => {
     await expect(rows(page).first()).toContainText("Critical");
     await expect(
       page.getByRole("button", { name: /Minimum severity: High/ }),
+    ).toBeVisible();
+  });
+
+  test("the decision filters server side, lives in the URL and updates the total", async ({
+    page,
+  }) => {
+    const rec = await mockAdvisories(page);
+    await page.goto(BASE);
+    await expect(rows(page).first()).toBeVisible();
+    await page.getByRole("combobox", { name: "Decision" }).click();
+    await page.getByRole("option", { name: "Quarantined" }).click();
+    await expect(page).toHaveURL(/decision=quarantine/);
+    await expect
+      .poll(() => rec.list.some((q) => q.get("decision") === "quarantine"))
+      .toBe(true);
+    await expect(page.getByText("10 matching advisories")).toBeVisible();
+    await expect(rows(page)).toHaveCount(10);
+    await expect(
+      page.getByRole("button", { name: /Decision: Quarantined/ }),
     ).toBeVisible();
   });
 

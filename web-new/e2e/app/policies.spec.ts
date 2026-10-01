@@ -189,6 +189,41 @@ test.describe("permissions", () => {
     );
   });
 
+  test("a role with settings:write but not org_tenants:read can edit, from the tenant's own map", async ({
+    page,
+  }) => {
+    const world = newWorld({ tenant: { keep: 1 } });
+    await mockPolicies(page, world, {
+      me: {
+        ...viewerMe,
+        permissions: ["governance:read", "settings:read", "settings:write"],
+      },
+    });
+    await page.goto(BASE);
+    const switchRow = row(page, "npm.enabled");
+    await switchRow.getByRole("button", { name: /^Override/ }).click();
+    await switchRow.getByRole("switch").click();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect.poll(() => world.puts.length).toBe(1);
+    expect(world.puts[0]?.body.settings.keep).toBe(1);
+  });
+
+  test("an older server without the own map keeps the form read-only for that role", async ({
+    page,
+  }) => {
+    await mockPolicies(page, newWorld(), {
+      me: {
+        ...viewerMe,
+        permissions: ["governance:read", "settings:read", "settings:write"],
+      },
+      legacy: true,
+    });
+    await page.goto(BASE);
+    await expect(
+      row(page, "eco.npm").getByRole("button", { name: /^Override/ }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
   test("a role without settings:read gets the permission state", async ({
     page,
   }) => {

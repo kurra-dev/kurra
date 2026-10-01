@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,7 +15,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -153,6 +157,173 @@ func TestListSecurityAdvisoriesHandler(t *testing.T) {
 		w := newRequest(deps, "")
 		if w.Code != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want 500 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+}
+
+// pagingAdvisoryStore is a keyset-paging advisory.Store over a fixed,
+// ordered row list, honoring Cursor/Limit/WithTotal like the Postgres one.
+type pagingAdvisoryStore struct {
+	fakeTenantAdvisoryStore
+	rows  []advisory.TenantAdvisoryRow
+	calls int
+}
+
+func (p *pagingAdvisoryStore) ListForTenant(_ context.Context, _ string, f advisory.TenantAdvisoryFilter) (advisory.TenantAdvisoryPage, error) {
+	p.calls++
+	start := 0
+	if f.Cursor != "" {
+		fields, err := pagination.Decode(f.Cursor, 2)
+		if err != nil {
+			return advisory.TenantAdvisoryPage{}, err
+		}
+		for i, r := range p.rows {
+			if r.Name == fields[0] && r.Version == fields[1] {
+				start = i + 1
+			}
+		}
+	}
+	limit := pagination.BoundLimit(f.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+	end := min(start+limit, len(p.rows))
+	page := advisory.TenantAdvisoryPage{Rows: p.rows[start:end], HasMore: end < len(p.rows)}
+	if page.HasMore {
+		last := p.rows[end-1]
+		page.NextCursor = pagination.Encode(last.Name, last.Version)
+	}
+	if f.WithTotal {
+		n := len(p.rows)
+		page.Total = &n
+	}
+	return page, nil
+}
+
+// decisionByName answers Blocklist.Check per package name.
+type decisionByName map[string]policy.Decision
+
+func (d decisionByName) Check(_ context.Context, _ auth.Principal, art registry.Artifact) (policy.Verdict, error) {
+	return policy.Verdict{Decision: d[art.Name]}, nil
+}
+
+func TestListSecurityAdvisoriesHandler_RowAdvisoriesTotalAndDecisionFilter(t *testing.T) {
+	mk := func(name, advisories string) advisory.TenantAdvisoryRow {
+		return advisory.TenantAdvisoryRow{Ecosystem: "npm", Name: name, Version: "1.0.0",
+			Entry: advisory.Entry{Advisories: json.RawMessage(advisories), CheckedAt: time.Now()}}
+	}
+	var many []string
+	for i := 0; i < 12; i++ {
+		many = append(many, `{"id":`+strconv.Itoa(100+i)+`,"title":"t","url":"https://x/`+strconv.Itoa(i)+`","severity":"low"}`)
+	}
+	rows := []advisory.TenantAdvisoryRow{
+		mk("a", `[{"id":1,"title":"Prototype pollution","url":"https://github.com/advisories/GHSA-1","severity":"moderate"},{"id":2,"title":"RCE","url":"https://github.com/advisories/GHSA-2","severity":"critical"}]`),
+		mk("b", `[{"id":3,"severity":"high"}]`),
+		mk("c", `[{"id":4,"severity":"low"}]`),
+		mk("d", `[`+strings.Join(many, ",")+`]`),
+		mk("e", `[{"id":5,"severity":"high"}]`),
+	}
+	decisions := decisionByName{"a": policy.Block, "b": policy.Allow, "c": policy.Block, "d": policy.Block, "e": policy.Quarantine}
+
+	run := func(store advisory.Store, licensed bool, query string) (int, struct {
+		Data []securityAdvisoryRow `json:"data"`
+		Meta securityAdvisoryMeta  `json:"meta"`
+	}) {
+		deps := Deps{
+			Advisory:    advisory.NewResolver(store, time.Hour, nil),
+			Blocklist:   decisions,
+			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureAdvisoryQuarantine: licensed}},
+		}
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/security/advisories?"+query, nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleSecurityManager})
+		listSecurityAdvisoriesHandler(deps)(c)
+		var body struct {
+			Data []securityAdvisoryRow `json:"data"`
+			Meta securityAdvisoryMeta  `json:"meta"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		return w.Code, body
+	}
+	names := func(rs []securityAdvisoryRow) string {
+		var out []string
+		for _, r := range rs {
+			out = append(out, r.Name)
+		}
+		return strings.Join(out, ",")
+	}
+
+	t.Run("rows carry advisories worst first, capped at 10, count intact", func(t *testing.T) {
+		_, body := run(&pagingAdvisoryStore{rows: rows}, false, "")
+		a := body.Data[0]
+		if len(a.Advisories) != 2 || a.Advisories[0].ID != "2" || a.Advisories[0].Title != "RCE" ||
+			a.Advisories[0].URL != "https://github.com/advisories/GHSA-2" || a.Advisories[0].Severity != "critical" {
+			t.Fatalf("advisories = %+v", a.Advisories)
+		}
+		d := body.Data[3]
+		if d.AdvisoryCount != 12 || len(d.Advisories) != maxRowAdvisories {
+			t.Fatalf("count=%d len=%d, want 12 and 10", d.AdvisoryCount, len(d.Advisories))
+		}
+	})
+
+	t.Run("total is independent of the page and of the cursor", func(t *testing.T) {
+		_, p1 := run(&pagingAdvisoryStore{rows: rows}, false, "limit=2")
+		if p1.Meta.Total == nil || *p1.Meta.Total != 5 || !p1.Meta.HasMore {
+			t.Fatalf("meta = %+v", p1.Meta)
+		}
+		_, p2 := run(&pagingAdvisoryStore{rows: rows}, false, "limit=2&cursor="+p1.Meta.NextCursor)
+		if p2.Meta.Total == nil || *p2.Meta.Total != 5 || names(p2.Data) != "c,d" {
+			t.Fatalf("page 2 = %s meta %+v", names(p2.Data), p2.Meta)
+		}
+	})
+
+	t.Run("total is omitted when the store gives none", func(t *testing.T) {
+		store := &fakeTenantAdvisoryStore{page: advisory.TenantAdvisoryPage{Rows: rows[:1]}}
+		_, body := run(store, false, "")
+		if body.Meta.Total != nil {
+			t.Fatalf("total = %v, want omitted", *body.Meta.Total)
+		}
+	})
+
+	t.Run("decision filter pages correctly and counts every match", func(t *testing.T) {
+		_, p1 := run(&pagingAdvisoryStore{rows: rows}, true, "decision=block&limit=2")
+		if names(p1.Data) != "a,c" || !p1.Meta.HasMore || p1.Meta.NextCursor == "" || p1.Meta.Total == nil || *p1.Meta.Total != 3 {
+			t.Fatalf("page 1 = %s meta %+v", names(p1.Data), p1.Meta)
+		}
+		_, p2 := run(&pagingAdvisoryStore{rows: rows}, true, "decision=block&limit=2&cursor="+p1.Meta.NextCursor)
+		if names(p2.Data) != "d" || p2.Meta.HasMore || p2.Meta.NextCursor != "" || *p2.Meta.Total != 3 {
+			t.Fatalf("page 2 = %s meta %+v", names(p2.Data), p2.Meta)
+		}
+	})
+
+	t.Run("decision filter with no match returns an empty array and total 0", func(t *testing.T) {
+		_, body := run(&pagingAdvisoryStore{rows: rows[:2]}, true, "decision=quarantine")
+		if body.Data == nil || len(body.Data) != 0 || body.Meta.Total == nil || *body.Meta.Total != 0 || body.Meta.HasMore {
+			t.Fatalf("body = %+v", body)
+		}
+	})
+
+	t.Run("unknown decision is a 422", func(t *testing.T) {
+		code, _ := run(&pagingAdvisoryStore{rows: rows}, true, "decision=none")
+		if code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d, want 422", code)
+		}
+	})
+
+	t.Run("unlicensed: not_evaluated matches every row, other values match none", func(t *testing.T) {
+		_, ne := run(&pagingAdvisoryStore{rows: rows}, false, "decision=not_evaluated&limit=3")
+		if names(ne.Data) != "a,b,c" || ne.Meta.Total == nil || *ne.Meta.Total != 5 {
+			t.Fatalf("not_evaluated = %s %+v", names(ne.Data), ne.Meta)
+		}
+		_, bl := run(&pagingAdvisoryStore{rows: rows}, false, "decision=block")
+		if len(bl.Data) != 0 || bl.Meta.Total == nil || *bl.Meta.Total != 0 {
+			t.Fatalf("block = %+v", bl)
+		}
+	})
+
+	t.Run("an invalid cursor under a decision filter is a 400", func(t *testing.T) {
+		code, _ := run(&pagingAdvisoryStore{rows: rows}, true, "decision=block&cursor=!!")
+		if code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400", code)
 		}
 	})
 }

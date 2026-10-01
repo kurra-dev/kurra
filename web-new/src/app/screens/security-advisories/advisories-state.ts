@@ -9,10 +9,19 @@ export const SEVERITIES = [
   "critical",
 ] as const;
 
-/** The URL's query params: the two server filters plus the table-wide `after` and `limit` (PGN-03). */
+/** The values the API's `decision` filter takes (`not_evaluated` is a row without a decision). */
+export const DECISION_FILTERS = [
+  "allow",
+  "quarantine",
+  "block",
+  "not_evaluated",
+] as const;
+
+/** The URL's query params: the three server filters plus the table-wide `after` and `limit` (PGN-03). */
 export interface AdvisoriesSearch {
   ecosystem?: string;
   min_severity?: (typeof SEVERITIES)[number];
+  decision?: (typeof DECISION_FILTERS)[number];
   after?: string;
   /** A number in the URL (`?limit=25`): a string would be written quoted. */
   limit?: number;
@@ -33,14 +42,15 @@ export function validateAdvisoriesSearch(
   return {
     ecosystem: text(search.ecosystem),
     min_severity: SEVERITIES.find((s) => s === search.min_severity),
+    decision: DECISION_FILTERS.find((d) => d === search.decision),
     after: text(search[PAGINATION_PARAMS.cursor]),
     limit: pageSizeParam(search[PAGINATION_PARAMS.pageSize]),
   };
 }
 
 export const appliedFilterCount = (s: AdvisoriesSearch) =>
-  (s.ecosystem ? 1 : 0) + (s.min_severity ? 1 : 0);
+  (s.ecosystem ? 1 : 0) + (s.min_severity ? 1 : 0) + (s.decision ? 1 : 0);
 
 /** What identifies a result set: any change starts again from the first page (PGN cursor reset). */
 export const setSignature = (s: AdvisoriesSearch, limit: number) =>
-  JSON.stringify([s.ecosystem, s.min_severity, limit]);
+  JSON.stringify([s.ecosystem, s.min_severity, s.decision, limit]);

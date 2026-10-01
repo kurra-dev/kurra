@@ -46,6 +46,8 @@ interface World {
   advisoryEntitled?: boolean;
   tenantsStatus?: number;
   putStatus?: number;
+  /** Answer `?include=own` like a current server ({effective, own}); otherwise like an older one (flat merged map). */
+  ownField?: boolean;
 }
 
 function stubApi(world: World = {}) {
@@ -117,7 +119,15 @@ function stubApi(world: World = {}) {
         state.tenant = JSON.parse(String(init?.body)).settings;
         return new Response(null, { status: 204 });
       }
-      return json(state.tenant);
+      if (
+        world.ownField &&
+        new URL(input, "http://x").searchParams.get("include") === "own"
+      )
+        return json({
+          effective: { ...state.tenant, ...state.org },
+          own: state.tenant,
+        });
+      return json({ ...state.tenant, ...state.org });
     }
     return json({}, 404);
   });
@@ -307,6 +317,60 @@ describe("Policies (tenant level)", () => {
     });
     expect(override.getAttribute("aria-disabled")).toBe("true");
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+  });
+
+  it("lets a role with settings:write but not org_tenants:read edit, from the server's own map", async () => {
+    const fn = stubApi({
+      ownField: true,
+      orgSettings: { npm_advisory_quarantine_severity: "moderate" },
+      tenantSettings: { keep: 1 },
+    });
+    const { user } = renderPolicies({
+      ...admin,
+      permissions: ["governance:read", "settings:read", "settings:write"],
+    });
+    await screen.findByRole("heading", { name: /npm advisories/ });
+    expect(
+      fn.mock.calls.some(
+        ([u]) => String(u) === "/api/v1/tenants/t1/settings?include=own",
+      ),
+    ).toBe(true);
+    expect(
+      fn.mock.calls.some(
+        ([u]) =>
+          new URL(String(u), "http://x").pathname ===
+          "/api/v1/organizations/o1/tenants",
+      ),
+    ).toBe(false);
+    const r = row("npm advisories: auto-quarantine");
+    await user.click(within(r).getByRole("button", { name: /Override/ }));
+    await user.click(within(r).getByRole("switch"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(puts(fn, "/api/v1/tenants/t1/settings")).toHaveLength(1),
+    );
+    // Only the tenant's own keys plus the edit: nothing inherited from the organization is copied in.
+    expect(puts(fn, "/api/v1/tenants/t1/settings")[0]).toEqual({
+      keep: 1,
+      npm_advisory_quarantine_enabled: true,
+      npm_advisory_quarantine_severity: "high",
+      npm_advisory_block_severity: "critical",
+    });
+  });
+
+  it("stays read-only on an older server when the raw map is not readable (no own field, no org_tenants:read)", async () => {
+    stubApi({ tenantSettings: { keep: 1 } });
+    renderPolicies({
+      ...admin,
+      permissions: ["governance:read", "settings:read", "settings:write"],
+    });
+    await screen.findByRole("heading", { name: /npm advisories/ });
+    expect(screen.getAllByText(/could not be read/).length).toBeGreaterThan(0);
+    expect(
+      within(row("Allow npm"))
+        .getByRole("button", { name: /Override/ })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
   });
 
   it("explains a missing settings:read instead of loading", async () => {
