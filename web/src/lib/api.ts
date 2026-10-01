@@ -14,6 +14,9 @@ import type {
   AdvisoryQuarantineVerdict,
   AllowlistEntry,
   AptUpstream,
+  KindedSlugUpstream,
+  KindedSlugEcosystem,
+  SlugUpstreamKind,
   ArtifactDetail,
   ArtifactDownload,
   ArtifactSummary,
@@ -422,6 +425,42 @@ export const api = {
       request<void>(
         "DELETE",
         `/api/v1/tenants/${tenantID}/apt-upstreams/${upstreamID}`,
+      ),
+
+    // Composer/RPM upstreams — same slug-addressed shape as apt, plus kind.
+    composerUpstreams: (tenantID: string) =>
+      request<{ data: KindedSlugUpstream[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/composer-upstreams`,
+      ).then(unwrap),
+    rpmUpstreams: (tenantID: string) =>
+      request<{ data: KindedSlugUpstream[] }>(
+        "GET",
+        `/api/v1/tenants/${tenantID}/rpm-upstreams`,
+      ).then(unwrap),
+    createSlugUpstream: (
+      tenantID: string,
+      ecosystem: KindedSlugEcosystem,
+      body: {
+        name: string;
+        slug: string;
+        upstream_base: string;
+        kind: SlugUpstreamKind;
+      },
+    ) =>
+      request<KindedSlugUpstream>(
+        "POST",
+        `/api/v1/tenants/${tenantID}/${ecosystem}-upstreams`,
+        body,
+      ),
+    deleteSlugUpstream: (
+      tenantID: string,
+      ecosystem: KindedSlugEcosystem,
+      upstreamID: string,
+    ) =>
+      request<void>(
+        "DELETE",
+        `/api/v1/tenants/${tenantID}/${ecosystem}-upstreams/${upstreamID}`,
       ),
 
     credentials: (tenantID: string) =>

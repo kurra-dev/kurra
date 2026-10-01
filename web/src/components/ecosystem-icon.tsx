@@ -1,4 +1,4 @@
-import { siNpm, siPypi, siNuget, siGo, siRust, siApachemaven, siDocker, siHelm, siDebian, siTerraform } from "simple-icons";
+import { siNpm, siPypi, siNuget, siGo, siRust, siApachemaven, siDocker, siHelm, siDebian, siTerraform, siComposer, siRedhat, siRubygems } from "simple-icons";
 
 import { cn } from "@/lib/utils";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
@@ -7,8 +7,8 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 // lowercase string the server sends (registry.Artifact.Ecosystem and
 // friends) — not every ecosystem has its own simple-icons entry (cargo
 // has no separate icon from the Rust language itself; apt has none
-// distinct from Debian, the distro whose package format it is), so
-// those two map to the closest real brand mark instead of nothing.
+// distinct from Debian, the distro whose package format it is; rpm
+// likewise maps to Red Hat), so those map to the closest real brand mark instead of nothing.
 const ECOSYSTEM_ICONS: Record<string, { path: string; title: string }> = {
   npm: siNpm,
   pypi: siPypi,
@@ -20,6 +20,9 @@ const ECOSYSTEM_ICONS: Record<string, { path: string; title: string }> = {
   helm: siHelm,
   apt: siDebian,
   terraform: siTerraform,
+  composer: siComposer,
+  rpm: siRedhat,
+  rubygems: siRubygems,
 };
 
 // EcosystemIcon renders ecosystem's real brand mark — currentColor, not

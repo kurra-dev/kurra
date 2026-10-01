@@ -7,6 +7,10 @@ import {
   useAptUpstreams,
   useDeleteAptUpstream,
 } from "@/lib/queries/apt-upstreams";
+import {
+  useSlugUpstreams,
+  useDeleteSlugUpstream,
+} from "@/lib/queries/slug-upstreams";
 import { useCredentials } from "@/lib/queries/credentials";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
@@ -50,8 +54,8 @@ function UpstreamHealthBadge({ health }: { health?: UpstreamHealth }) {
   );
 }
 
-// Docker/Helm hostname mirrors, plus Apt's own slug-addressed upstreams
-// below — every other ecosystem has one fixed public upstream, configured
+// Docker/Helm hostname mirrors, plus the slug-addressed Apt/Composer/RPM
+// upstreams below — every other ecosystem has one fixed public upstream, configured
 // via Credentials instead. See createUpstreamHandler's doc and the
 // frontend implementation plan's scope notes on this deliberate
 // wireframe deviation.
@@ -190,64 +194,103 @@ export function Upstreams() {
         tenantID={me.tenant.id}
         credentialByUpstreamID={credentialByUpstreamID}
       />
+      <ComposerUpstreamsSection
+        tenantID={me.tenant.id}
+        credentialByUpstreamID={credentialByUpstreamID}
+      />
+      <RpmUpstreamsSection
+        tenantID={me.tenant.id}
+        credentialByUpstreamID={credentialByUpstreamID}
+      />
     </div>
   );
 }
 
-// AptUpstreamsSection is its own table, not merged into the Docker/Helm
-// one above — apt_upstreams is a genuinely separate store/table
-// server-side (see AptUpstream's doc), with different columns (Slug +
-// Upstream base, not Hostname + Upstream host) and no shared "Health"
-// concept, so forcing one shared table would mean either fabricating
-// values for columns that don't apply, or a column set neither
-// ecosystem fits cleanly.
-function AptUpstreamsSection({
-  tenantID,
+type SlugUpstreamRow = {
+  id: string;
+  name: string;
+  slug: string;
+  upstream_base: string;
+  kind?: string;
+};
+
+type CredentialSummary = { scheme: string; username?: string };
+
+// Apt, Composer and RPM are each their own table/store server-side
+// (slug-addressed, not hostname-addressed — see AptUpstream's doc), so
+// they render as their own section rather than merging into the
+// Docker/Helm table above, which has hostname/health columns none of them
+// fit. The three sections share this one presentation: each wrapper owns
+// its ecosystem's hooks and passes the results in. Composer/RPM rows also
+// carry a kind (mirror/published), shown as an extra column.
+function SlugUpstreamsSection({
+  title,
+  noun,
+  description,
+  emptyDescription,
+  addTo,
+  addLabel,
+  showKind,
+  rows,
+  isLoading,
+  deleting,
+  onDelete,
   credentialByUpstreamID,
 }: {
-  tenantID: string;
-  credentialByUpstreamID: Map<string, { scheme: string; username?: string }>;
+  title: string;
+  noun: string;
+  description: string;
+  emptyDescription: string;
+  addTo:
+    | "/registry/upstreams/new-apt"
+    | "/registry/upstreams/new-composer"
+    | "/registry/upstreams/new-rpm";
+  addLabel: string;
+  showKind: boolean;
+  rows: SlugUpstreamRow[] | undefined;
+  isLoading: boolean;
+  deleting: boolean;
+  onDelete: (id: string, name: string) => void;
+  credentialByUpstreamID: Map<string, CredentialSummary>;
 }) {
-  const upstreams = useAptUpstreams(tenantID);
-  const deleteUpstream = useDeleteAptUpstream(tenantID);
-
   return (
     <div className="mt-8">
       <PageHeader
         level="panel"
-        title="APT Upstreams"
+        title={title}
         subtitle={
-          upstreams.data
-            ? `${upstreams.data.length} Debian/Ubuntu-style APT repositor${upstreams.data.length === 1 ? "y" : "ies"} mirrored`
-            : "Debian/Ubuntu-style APT repositories this tenant mirrors"
+          rows
+            ? `${rows.length} ${description}`
+            : description
         }
         action={
           <Button asChild variant="outline">
-            <Link to="/registry/upstreams/new-apt">+ Add APT Upstream</Link>
+            <Link to={addTo}>{addLabel}</Link>
           </Button>
         }
       />
 
-      {upstreams.isLoading && <Skeleton className="h-32 w-full" />}
+      {isLoading && <Skeleton className="h-32 w-full" />}
 
-      {upstreams.data && upstreams.data.length === 0 && (
+      {rows && rows.length === 0 && (
         <EmptyState
-          title="No APT upstreams configured yet"
-          description="Add one to mirror a Debian/Ubuntu-style repository: Debian and Ubuntu's own archives, or a private one."
+          title={`No ${noun} upstreams configured yet`}
+          description={emptyDescription}
           action={
             <Button asChild variant="outline" className="mt-1.5">
-              <Link to="/registry/upstreams/new-apt">+ Add APT Upstream</Link>
+              <Link to={addTo}>{addLabel}</Link>
             </Button>
           }
         />
       )}
 
-      {upstreams.data && upstreams.data.length > 0 && (
+      {rows && rows.length > 0 && (
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
               <TableHead>Slug</TableHead>
+              {showKind && <TableHead>Kind</TableHead>}
               <TableHead>Upstream base</TableHead>
               <TableHead>Credential</TableHead>
               <TableHead>
@@ -256,14 +299,20 @@ function AptUpstreamsSection({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {upstreams.data.map((up) => {
+            {rows.map((up) => {
               const cred = credentialByUpstreamID.get(up.id);
+              const published = up.kind === "published";
               return (
                 <TableRow key={up.id}>
                   <TableCell>{up.name}</TableCell>
                   <TableCell className="font-mono text-xs">{up.slug}</TableCell>
+                  {showKind && (
+                    <TableCell>
+                      <Badge variant="outline">{up.kind ?? "mirror"}</Badge>
+                    </TableCell>
+                  )}
                   <TableCell className="font-mono text-xs text-text-muted">
-                    {up.upstream_base}
+                    {published ? "—" : up.upstream_base}
                   </TableCell>
                   <TableCell className="text-text-muted">
                     {cred ? (
@@ -291,19 +340,11 @@ function AptUpstreamsSection({
                           Remove
                         </Button>
                       }
-                      title="Remove apt upstream"
+                      title={`Remove ${noun} upstream`}
                       description={`This permanently removes "${up.name}". Anything already cached from it stays, but new requests stop resolving through it.`}
                       confirmLabel="Remove"
-                      pending={deleteUpstream.isPending}
-                      onConfirm={() =>
-                        deleteUpstream.mutate(up.id, {
-                          onSuccess: () => toast.success(`Removed ${up.name}`),
-                          onError: (err) =>
-                            toast.error(
-                              `Couldn't remove upstream: ${(err as Error).message}`,
-                            ),
-                        })
-                      }
+                      pending={deleting}
+                      onConfirm={() => onDelete(up.id, up.name)}
                     />
                   </TableCell>
                 </TableRow>
@@ -313,5 +354,98 @@ function AptUpstreamsSection({
         </Table>
       )}
     </div>
+  );
+}
+
+function removeHandlers(mutate: (id: string, opts: {
+  onSuccess: () => void;
+  onError: (err: unknown) => void;
+}) => void) {
+  return (id: string, name: string) =>
+    mutate(id, {
+      onSuccess: () => toast.success(`Removed ${name}`),
+      onError: (err) =>
+        toast.error(`Couldn't remove upstream: ${(err as Error).message}`),
+    });
+}
+
+function AptUpstreamsSection({
+  tenantID,
+  credentialByUpstreamID,
+}: {
+  tenantID: string;
+  credentialByUpstreamID: Map<string, CredentialSummary>;
+}) {
+  const upstreams = useAptUpstreams(tenantID);
+  const del = useDeleteAptUpstream(tenantID);
+  return (
+    <SlugUpstreamsSection
+      title="APT Upstreams"
+      noun="apt"
+      description={`Debian/Ubuntu-style APT repositor${upstreams.data?.length === 1 ? "y" : "ies"} mirrored`}
+      emptyDescription="Add one to mirror a Debian/Ubuntu-style repository: Debian and Ubuntu's own archives, or a private one."
+      addTo="/registry/upstreams/new-apt"
+      addLabel="+ Add APT Upstream"
+      showKind={false}
+      rows={upstreams.data}
+      isLoading={upstreams.isLoading}
+      deleting={del.isPending}
+      onDelete={removeHandlers(del.mutate)}
+      credentialByUpstreamID={credentialByUpstreamID}
+    />
+  );
+}
+
+function ComposerUpstreamsSection({
+  tenantID,
+  credentialByUpstreamID,
+}: {
+  tenantID: string;
+  credentialByUpstreamID: Map<string, CredentialSummary>;
+}) {
+  const upstreams = useSlugUpstreams("composer", tenantID);
+  const del = useDeleteSlugUpstream("composer", tenantID);
+  return (
+    <SlugUpstreamsSection
+      title="Composer Upstreams"
+      noun="Composer"
+      description={`Composer repositor${upstreams.data?.length === 1 ? "y" : "ies"} configured`}
+      emptyDescription="Add one to mirror a Packagist-style Composer repository, or create a published one to host private packages."
+      addTo="/registry/upstreams/new-composer"
+      addLabel="+ Add Composer Upstream"
+      showKind
+      rows={upstreams.data}
+      isLoading={upstreams.isLoading}
+      deleting={del.isPending}
+      onDelete={removeHandlers(del.mutate)}
+      credentialByUpstreamID={credentialByUpstreamID}
+    />
+  );
+}
+
+function RpmUpstreamsSection({
+  tenantID,
+  credentialByUpstreamID,
+}: {
+  tenantID: string;
+  credentialByUpstreamID: Map<string, CredentialSummary>;
+}) {
+  const upstreams = useSlugUpstreams("rpm", tenantID);
+  const del = useDeleteSlugUpstream("rpm", tenantID);
+  return (
+    <SlugUpstreamsSection
+      title="RPM Upstreams"
+      noun="RPM"
+      description={`RPM/yum repositor${upstreams.data?.length === 1 ? "y" : "ies"} configured`}
+      emptyDescription="Add one to mirror an RPM/yum repository such as EPEL, or create a published one to host private packages."
+      addTo="/registry/upstreams/new-rpm"
+      addLabel="+ Add RPM Upstream"
+      showKind
+      rows={upstreams.data}
+      isLoading={upstreams.isLoading}
+      deleting={del.isPending}
+      onDelete={removeHandlers(del.mutate)}
+      credentialByUpstreamID={credentialByUpstreamID}
+    />
   );
 }
