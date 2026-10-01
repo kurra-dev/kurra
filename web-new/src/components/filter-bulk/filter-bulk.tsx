@@ -156,12 +156,13 @@ export function FilterBulk(props: FilterBulkProps) {
     count,
   };
   const mounted = useRef(true);
-  useEffect(
-    () => () => {
+  // StrictMode mounts, unmounts and mounts again: the flag must come back on, or every result is dropped.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
       mounted.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
   const busy = useRef(false);
   const focusPending = useRef(false);
   const viaDialog = useRef(false);

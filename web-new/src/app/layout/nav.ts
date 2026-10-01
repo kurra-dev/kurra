@@ -120,7 +120,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     section: "compliance",
     label: "Governance",
     path: "/compliance/governance",
-    implemented: false,
+    implemented: true,
     permission: "governance:read",
     entitlement: "artifact_governance",
     count: "governance",
