@@ -28,6 +28,8 @@ export type ConfirmDialogProps = {
   typed?: "auto" | "always";
   consequences?: readonly ReactNode[];
   clientImpact?: ReactNode;
+  /** Optional input(s) under the effect, e.g. a reason `Field`. The caller owns their state. */
+  fields?: ReactNode;
   error?: ReactNode;
   onConfirm: () => void | Promise<void>;
   onError?: (error: unknown) => void;

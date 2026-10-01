@@ -130,6 +130,7 @@ export function ConfirmPanel({
   typed,
   consequences,
   clientImpact,
+  fields,
   error,
   onConfirm,
   onError,
@@ -310,6 +311,7 @@ export function ConfirmPanel({
             </ul>
           ) : null}
         </div>
+        {fields}
         {isTyped ? (
           <Field>
             <FieldLabel className="wrap-anywhere">

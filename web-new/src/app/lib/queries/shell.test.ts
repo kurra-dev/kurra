@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { firstPageCount, shellCountQueries } from "./shell";
+import { firstPageCount, shellApi, shellCountQueries } from "./shell";
 
 const page = (n: number, more = false) => ({
   data: Array.from({ length: n }, (_, i) => ({ id: String(i) })),
@@ -50,7 +50,12 @@ describe("shellCountQueries", () => {
     expect(q.upstreams.queryKey).toEqual(["upstreams", "t1"]);
     expect(q.aptUpstreams.queryKey).toEqual(["apt-upstreams", "t1"]);
     expect(q.credentials.queryKey).toEqual(["credentials", "t1"]);
-    expect(q.governance.queryKey).toEqual(["governance-overrides", "t1"]);
+    // Under ["governance-overrides", tenant], so any governance write invalidates it (the count asks for the total only).
+    expect(q.governance.queryKey).toEqual([
+      "governance-overrides",
+      "t1",
+      "isolated-count",
+    ]);
     expect(q.tenants.queryKey).toEqual(["org-tenants", "o1"]);
   });
 
@@ -105,5 +110,37 @@ describe("shellCountQueries", () => {
         ),
       ),
     ).toEqual([]);
+  });
+});
+
+describe("shellApi.governanceIsolated", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answer = (body: unknown) => {
+    const fn = vi.fn<(url: string) => Promise<Response>>(
+      async () =>
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fn);
+    return fn;
+  };
+  const row = (decision: string) => ({ ecosystem: "npm", name: "x", decision });
+
+  it("asks for one row of the isolated decision and trusts meta.total", async () => {
+    const fn = answer({
+      data: [row("quarantine")],
+      meta: { total: 42, batch: true },
+    });
+    expect(await shellApi.governanceIsolated("t1")).toBe(42);
+    expect(String(fn.mock.calls[0]![0])).toBe(
+      "/api/v1/tenants/t1/artifacts/governance?decision=quarantine&limit=1",
+    );
+  });
+
+  it("falls back to counting the whole list from a server that ignores the params", async () => {
+    answer({ data: [row("quarantine"), row("block"), row("quarantine")] });
+    expect(await shellApi.governanceIsolated("t1")).toBe(2);
   });
 });

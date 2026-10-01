@@ -59,6 +59,10 @@ interface World {
   listStatus?: number;
   failWrites?: boolean;
   failList?: number;
+  /** A newer server: `meta.batch`, the batch route and the release reason. */
+  batch?: boolean;
+  /** The batch route answers with this error (all or nothing: nothing is applied). */
+  failBatch?: number;
 }
 
 function stubApi(world: World = {}) {
@@ -69,6 +73,35 @@ function stubApi(world: World = {}) {
     const method = init?.method ?? "GET";
     if (url.pathname.endsWith("/entitlements"))
       return json({ artifact_governance: world.licensed ?? true });
+    if (url.pathname.endsWith("/artifacts/governance/batch")) {
+      if (!world.batch)
+        return json(
+          { error: { code: "not_found", message: "not found" } },
+          404,
+        );
+      if (world.failBatch)
+        return json(
+          {
+            error: { code: "validation_error", message: "entry 1 is invalid" },
+          },
+          world.failBatch,
+        );
+      const { entries } = JSON.parse(String(init?.body)) as {
+        entries: (GovernanceOverride & { action: "set" | "clear" })[];
+      };
+      const same = (a: GovernanceOverride, b: GovernanceOverride) =>
+        a.ecosystem === b.ecosystem &&
+        a.name === b.name &&
+        (a.version ?? "") === (b.version ?? "");
+      for (const e of entries) {
+        list = list.filter((o) => !same(o, e));
+        if (e.action === "set")
+          list.push({ ...e, set_by: "ada", set_at: "2026-09-30T00:00:00Z" });
+      }
+      return json({
+        data: entries.map((_, index) => ({ index, status: "applied" })),
+      });
+    }
     if (url.pathname.endsWith("/artifacts/governance")) {
       if (method === "GET") {
         if (world.listStatus)
@@ -80,7 +113,14 @@ function stubApi(world: World = {}) {
           failList -= 1;
           return json({ error: { code: "internal", message: "boom" } }, 500);
         }
-        return json({ data: list });
+        return json(
+          world.batch
+            ? {
+                data: list,
+                meta: { total: list.length, has_more: false, batch: true },
+              }
+            : { data: list },
+        );
       }
       if (world.failWrites)
         return json(
@@ -122,8 +162,14 @@ const calls = (fn: ReturnType<typeof stubApi>, method: string) =>
   fn.mock.calls.filter(
     ([u, init]) =>
       String(u).includes("/artifacts/governance") &&
+      !String(u).includes("/governance/batch") &&
       ((init as RequestInit | undefined)?.method ?? "GET") === method,
   );
+
+const batchCalls = (fn: ReturnType<typeof stubApi>) =>
+  fn.mock.calls.filter(([u]) => String(u).includes("/governance/batch"));
+const bodyOf = (call: unknown[]) =>
+  JSON.parse(String((call[1] as RequestInit).body));
 
 function Harness({
   initial = {},
@@ -455,6 +501,226 @@ describe("actions", () => {
     await user.click(within(bar).getByRole("button", { name: t.bulkRelease }));
     expect(
       await screen.findByText(t.bulkFailed("database unavailable")),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("an older server (no meta, no batch route)", () => {
+  it("offers no Reason field and releases a selection with one call per row", async () => {
+    const fn = stubApi();
+    const { user } = renderPage();
+    const el = await table();
+    await user.click(
+      await within(el).findByRole("button", {
+        name: t.releaseName("left-pad"),
+      }),
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: t.releaseTitle,
+    });
+    expect(
+      within(dialog).queryByRole("textbox", { name: /Reason/ }),
+    ).toBeNull();
+    await user.click(
+      within(dialog).getByRole("button", { name: t.releaseConfirm }),
+    );
+    await waitFor(() => expect(calls(fn, "DELETE")).toHaveLength(1));
+    expect(
+      new URL(String(calls(fn, "DELETE")[0]![0]), "http://x").searchParams.has(
+        "reason",
+      ),
+    ).toBe(false);
+    expect(batchCalls(fn)).toHaveLength(0);
+  });
+});
+
+describe("a server with the batch route", () => {
+  it("records an optional reason on a single Release, and Undo sets the same decision and reason again", async () => {
+    const fn = stubApi({ batch: true });
+    const { user } = renderPage();
+    const el = await table();
+    await user.click(
+      await within(el).findByRole("button", {
+        name: t.releaseName("left-pad"),
+      }),
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: t.releaseTitle,
+    });
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /Reason/ }),
+      "false positive",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: t.releaseConfirm }),
+    );
+    await waitFor(() => expect(calls(fn, "DELETE")).toHaveLength(1));
+    const q = new URL(String(calls(fn, "DELETE")[0]![0]), "http://x")
+      .searchParams;
+    expect(q.get("reason")).toBe("false positive");
+    await user.click(
+      (await screen.findAllByRole("button", { name: "Undo" }))[0]!,
+    );
+    await waitFor(() => expect(calls(fn, "POST")).toHaveLength(1));
+    expect(bodyOf(calls(fn, "POST")[0]!)).toEqual({
+      ecosystem: "npm",
+      name: "left-pad",
+      decision: "quarantine",
+      reason: "left-pad looked wrong",
+    });
+  });
+
+  it("sends no reason when the field is left empty", async () => {
+    const fn = stubApi({ batch: true });
+    const { user } = renderPage();
+    const el = await table();
+    await user.click(
+      await within(el).findByRole("button", {
+        name: t.releaseName("left-pad"),
+      }),
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: t.releaseTitle,
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: t.releaseConfirm }),
+    );
+    await waitFor(() => expect(calls(fn, "DELETE")).toHaveLength(1));
+    expect(
+      new URL(String(calls(fn, "DELETE")[0]![0]), "http://x").searchParams.has(
+        "reason",
+      ),
+    ).toBe(false);
+  });
+
+  it("releases a selection in one atomic request with the reason, and Undo is one request too", async () => {
+    const fn = stubApi({ batch: true });
+    const { user } = renderPage();
+    const el = await table();
+    await within(el).findByText("left-pad");
+    await user.click(rowBox(el, "event-stream"));
+    await user.click(rowBox(el, "requests"));
+    const bar = await screen.findByRole("region", { name: "Bulk actions" });
+    await user.click(within(bar).getByRole("button", { name: t.bulkRelease }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      within(dialog).getByText(/Release 2 artifacts\?/),
+    ).toBeInTheDocument();
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /Reason/ }),
+      "reviewed",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: /^Release 2 artifacts$/ }),
+    );
+    await waitFor(() => expect(batchCalls(fn)).toHaveLength(1));
+    expect(bodyOf(batchCalls(fn)[0]!)).toEqual({
+      entries: [
+        {
+          action: "clear",
+          ecosystem: "npm",
+          name: "event-stream",
+          version: "3.3.6",
+          reason: "reviewed",
+        },
+        {
+          action: "clear",
+          ecosystem: "pypi",
+          name: "requests",
+          reason: "reviewed",
+        },
+      ],
+    });
+    expect(calls(fn, "DELETE")).toHaveLength(0);
+    expect(await screen.findAllByText(/Released 2 artifacts/)).not.toHaveLength(
+      0,
+    );
+    await user.click(screen.getAllByRole("button", { name: "Undo" })[0]!);
+    await waitFor(() => expect(batchCalls(fn)).toHaveLength(2));
+    const undo = bodyOf(batchCalls(fn)[1]!).entries;
+    expect(undo).toEqual([
+      {
+        action: "set",
+        ecosystem: "npm",
+        name: "event-stream",
+        version: "3.3.6",
+        decision: "quarantine",
+        reason: "event-stream looked wrong",
+      },
+      {
+        action: "set",
+        ecosystem: "pypi",
+        name: "requests",
+        decision: "quarantine",
+        reason: "requests looked wrong",
+      },
+    ]);
+  });
+
+  it("escalates a selection through the batch route without a confirmation", async () => {
+    const fn = stubApi({ batch: true });
+    const { user } = renderPage();
+    const el = await table();
+    await within(el).findByText("left-pad");
+    await user.click(rowBox(el, "left-pad"));
+    const bar = await screen.findByRole("region", { name: "Bulk actions" });
+    await user.click(within(bar).getByRole("button", { name: t.bulkEscalate }));
+    await waitFor(() => expect(batchCalls(fn)).toHaveLength(1));
+    expect(bodyOf(batchCalls(fn)[0]!).entries).toEqual([
+      {
+        action: "set",
+        ecosystem: "npm",
+        name: "left-pad",
+        decision: "block",
+        reason: "left-pad looked wrong",
+      },
+    ]);
+  });
+
+  it("is all or nothing: a rejected batch changes nothing and keeps the whole selection", async () => {
+    const fn = stubApi({ batch: true, failBatch: 422 });
+    const { user } = renderPage();
+    const el = await table();
+    await within(el).findByText("left-pad");
+    await user.click(rowBox(el, "event-stream"));
+    await user.click(rowBox(el, "requests"));
+    const bar = await screen.findByRole("region", { name: "Bulk actions" });
+    await user.click(within(bar).getByRole("button", { name: t.bulkEscalate }));
+    expect(
+      await screen.findByText(t.bulkBatchFailed("entry 1 is invalid")),
+    ).toBeInTheDocument();
+    expect(batchCalls(fn)).toHaveLength(1);
+    expect(calls(fn, "POST")).toHaveLength(0);
+    expect(screen.getByText(/2 selected/)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Isolated.*3/ })).toBeChecked();
+  });
+});
+
+describe("who set it", () => {
+  const people = [
+    row("left-pad", "quarantine", {
+      set_by: "u-ada",
+      set_by_id: "u-ada",
+      set_by_name: "ada@example.com",
+    }),
+    row("requests", "quarantine", {
+      ecosystem: "pypi",
+      set_by: "u-bob",
+      set_by_id: "u-bob",
+      set_by_name: "bob@example.com",
+    }),
+  ];
+
+  it("shows the display name and filters by the person's id", async () => {
+    stubApi({ overrides: people, batch: true });
+    const onChange = vi.fn();
+    renderPage({ initial: { by: "u-bob" }, onChange });
+    const el = await table();
+    await within(el).findByText("requests");
+    expect(names(el)).toEqual(["requests"]);
+    expect(within(el).getByText("bob@example.com")).toBeInTheDocument();
+    expect(
+      screen.getByText(t.chip(t.filterSetBy, "bob@example.com")),
     ).toBeInTheDocument();
   });
 });

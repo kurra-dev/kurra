@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { mockGovernance } from "./fixtures/governance";
+import { mockGovernance, overrides } from "./fixtures/governance";
 import {
   adminPermissions,
   entitlementsCore,
@@ -238,6 +238,165 @@ test.describe("actions", () => {
     await expect(rows(page)).toHaveCount(1);
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(rows(page)).toHaveCount(3);
+  });
+});
+
+test.describe("a newer server (filtered list, batch route, release reason)", () => {
+  test("the menu count is the server's total from a one-row request, and still follows a release", async ({
+    page,
+  }) => {
+    const rec = await openQueue(page, { batch: true });
+    await expect(rows(page)).toHaveCount(3);
+    await expect(
+      menu(page).getByRole("link", { name: "Governance, 3 need review" }),
+    ).toBeVisible();
+    expect(
+      rec.counts.map((q) => `${q.get("decision")}:${q.get("limit")}`),
+    ).toEqual(["quarantine:1"]);
+    await rows(page)
+      .filter({ hasText: "left-pad" })
+      .getByRole("button", { name: "Release left-pad" })
+      .click();
+    await page
+      .getByRole("alertdialog", { name: "Release artifact" })
+      .getByRole("button", { name: "Release", exact: true })
+      .click();
+    await expect(
+      menu(page).getByRole("link", { name: "Governance, 2 need review" }),
+    ).toBeVisible();
+  });
+
+  test("Release takes an optional reason that goes with the request, and Undo restores the old decision and reason", async ({
+    page,
+  }) => {
+    const rec = await openQueue(page, { batch: true });
+    await rows(page)
+      .filter({ hasText: "left-pad" })
+      .getByRole("button", { name: "Release left-pad" })
+      .click();
+    const dialog = page.getByRole("alertdialog", { name: "Release artifact" });
+    await dialog
+      .getByRole("textbox", { name: /Reason/ })
+      .fill("false positive");
+    await dialog.getByRole("button", { name: "Release", exact: true }).click();
+    await expect(toastMessage(page, "Released left-pad")).toBeVisible();
+    expect(rec.clears.at(0)?.get("reason")).toBe("false positive");
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(rows(page)).toHaveCount(3);
+    expect(rec.sets.at(-1)).toMatchObject({
+      name: "left-pad",
+      decision: "quarantine",
+      reason: "maintainer changed, under review",
+    });
+  });
+
+  test("a bulk Release confirms with a Reason and is one atomic request; Undo is one too", async ({
+    page,
+  }) => {
+    const rec = await openQueue(page, { batch: true });
+    await expect(rows(page)).toHaveCount(3);
+    await rows(page).nth(0).getByRole("checkbox").check();
+    await rows(page).nth(1).getByRole("checkbox").check();
+    await page
+      .getByRole("region", { name: "Bulk actions" })
+      .getByRole("button", { name: "Release" })
+      .click();
+    const dialog = page.getByRole("alertdialog", {
+      name: "Release 2 artifacts?",
+    });
+    await dialog.getByRole("textbox", { name: /Reason/ }).fill("reviewed");
+    await dialog.getByRole("button", { name: "Release 2 artifacts" }).click();
+    await expect(toastMessage(page, "Released 2 artifacts")).toBeVisible();
+    await expect(rows(page)).toHaveCount(1);
+    expect(rec.batches).toHaveLength(1);
+    expect(
+      rec.batches[0]!.entries.map((e) => [e.action, e.name, e.reason]),
+    ).toEqual([
+      ["clear", "event-stream", "reviewed"],
+      ["clear", "requests-oauth", "reviewed"],
+    ]);
+    expect(rec.clears).toHaveLength(0);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(rows(page)).toHaveCount(3);
+    expect(rec.batches).toHaveLength(2);
+    expect(
+      rec.batches[1]!.entries.every(
+        (e) => e.action === "set" && e.decision === "quarantine",
+      ),
+    ).toBe(true);
+  });
+
+  test("a rejected batch is all or nothing: the message says nothing was applied and the selection stays", async ({
+    page,
+  }) => {
+    const rec = await openQueue(page, { batch: true, failBatch: 422 });
+    await expect(rows(page)).toHaveCount(3);
+    await rows(page).nth(0).getByRole("checkbox").check();
+    await rows(page).nth(1).getByRole("checkbox").check();
+    await page
+      .getByRole("region", { name: "Bulk actions" })
+      .getByRole("button", { name: "Escalate" })
+      .click();
+    await expect(
+      page.getByText(/None of the changes were applied/).first(),
+    ).toBeVisible();
+    expect(rec.batches).toHaveLength(1);
+    await expect(rows(page)).toHaveCount(3);
+    await expect(
+      page.getByRole("region", { name: "Bulk actions" }),
+    ).toContainText("2 selected");
+  });
+
+  test("people are shown by name and filtered by id", async ({ page }) => {
+    await openQueue(
+      page,
+      {
+        batch: true,
+        overrides: overrides.map((o) =>
+          o.set_by
+            ? {
+                ...o,
+                set_by_id: `u-${o.set_by}`,
+                set_by: `u-${o.set_by}`,
+                set_by_name: `${o.set_by}@example.com`,
+              }
+            : o,
+        ),
+      },
+      `${BASE}?by=u-grace`,
+    );
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toContainText("grace@example.com");
+  });
+});
+
+test.describe("an older server (no meta, no batch route)", () => {
+  test("the menu counts the full list, Release has no Reason field, and a bulk Release is one call per row", async ({
+    page,
+  }) => {
+    const rec = await openQueue(page);
+    await expect(rows(page)).toHaveCount(3);
+    await expect(
+      menu(page).getByRole("link", { name: "Governance, 3 need review" }),
+    ).toBeVisible();
+    await rows(page)
+      .filter({ hasText: "left-pad" })
+      .getByRole("button", { name: "Release left-pad" })
+      .click();
+    const dialog = page.getByRole("alertdialog", { name: "Release artifact" });
+    await expect(dialog.getByRole("textbox")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await rows(page).nth(0).getByRole("checkbox").check();
+    await rows(page).nth(1).getByRole("checkbox").check();
+    await page
+      .getByRole("region", { name: "Bulk actions" })
+      .getByRole("button", { name: "Release" })
+      .click();
+    await expect(toastMessage(page, "Released 2 artifacts")).toBeVisible();
+    expect(rec.clears).toHaveLength(2);
+    expect(rec.clears.every((q) => !q.has("reason"))).toBe(true);
+    // The batch route is never probed: the list's meta is the only advertisement.
+    expect(rec.batchHits).toBe(0);
   });
 });
 

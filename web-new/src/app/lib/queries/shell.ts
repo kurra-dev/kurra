@@ -7,6 +7,7 @@ import type { ShellSectionId } from "@/components/shell";
 import type { Me } from "../types";
 import type {
   Entitlements,
+  GovernanceListMeta,
   GovernanceOverride,
   IdRow,
   ListMeta,
@@ -65,11 +66,26 @@ export const shellApi = {
       "GET",
       tenantPath(tenantId, `tokens${pageQuery(cursor)}`),
     ),
+  /** Every override of the tenant. `meta` is only there on a server with the filtered list (docs: GET .../governance). */
   governance: (tenantId: string) =>
-    request<{ data: GovernanceOverride[] }>(
+    request<{ data: GovernanceOverride[]; meta?: GovernanceListMeta }>(
       "GET",
       tenantPath(tenantId, "artifacts/governance"),
-    ).then(unwrap),
+    ),
+  /** The Isolated total for the menu: one cheap row plus `meta.total` where the server has it. */
+  governanceIsolated: async (tenantId: string): Promise<number> => {
+    const res = await request<{
+      data: GovernanceOverride[];
+      meta?: GovernanceListMeta;
+    }>(
+      "GET",
+      tenantPath(tenantId, "artifacts/governance?decision=quarantine&limit=1"),
+    );
+    // An older server ignores the params and sends the whole list: count it here.
+    return typeof res.meta?.total === "number"
+      ? res.meta.total
+      : res.data.filter((o) => o.decision === "quarantine").length;
+  },
   // Re-scopes the session cookie to another tenant; the caller then reloads.
   switchTenant: (tenantId: string) =>
     request<TenantSession>("POST", tenantPath(tenantId, "sessions")),
@@ -143,7 +159,7 @@ const base = { staleTime: COUNT_STALE, refetchOnWindowFocus: false } as const;
 
 /**
  * The count queries the menu needs now. Lists that pages already load (upstreams, credentials, governance,
- * organization tenants) reuse web/'s query keys and fetchers, so a page load and a count share one request;
+ * organization tenants) reuse web/'s query keys and fetchers, so a page load and a count share one request (Governance is the exception: its count asks the server for just the total);
  * Members and Tokens read one page of 200 and stay unknown when there is more, never following cursors.
  * A source is fetched only when its section is visible and the caller may read it (no 403 noise).
  */
@@ -191,8 +207,9 @@ export function shellCountQueries(
     },
     governance: {
       ...base,
-      queryKey: ["governance-overrides", tenantId] as const,
-      queryFn: () => shellApi.governance(tenantId),
+      // Under the overrides key's prefix, so every governance write (here or on a package page) refreshes it.
+      queryKey: ["governance-overrides", tenantId, "isolated-count"] as const,
+      queryFn: () => shellApi.governanceIsolated(tenantId),
       enabled: governanceOn,
     },
     tenants: {
@@ -232,8 +249,7 @@ export function useShellCounts(
     credentials: credentials.data?.length,
     members: known(members.data),
     tokens: known(tokens.data),
-    governance: governance.data?.filter((o) => o.decision === "quarantine")
-      .length,
+    governance: governance.data,
     tenants: tenants.data?.length,
   };
 }

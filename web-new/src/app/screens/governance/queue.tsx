@@ -18,12 +18,15 @@ import { useToast } from "@/components/toast";
 import { useAnnounce, useContainerWidth } from "@/hooks";
 
 import { APP_BASE } from "../../lib/paths";
-import { useGovernanceWrites } from "../../lib/queries/governance";
+import {
+  useGovernanceBatchSupport,
+  useGovernanceWrites,
+} from "../../lib/queries/governance";
 import type { GovernanceOverride } from "../../lib/types-shell";
 import { FilterMulti } from "../activity/filters";
 import { chosenLabel, type FilterOption } from "../activity/filter-options";
 import { ecosystemName } from "../package-detail/ecosystem";
-import { bulkActions, makePerform, reasonOf } from "./bulk";
+import { RELEASE_ID, bulkActions, makePerform, reasonOf } from "./bulk";
 import { governanceColumns } from "./columns";
 import { governanceMessages as t } from "./governance.messages";
 import {
@@ -34,12 +37,14 @@ import {
   isAutomated,
   joinList,
   lensOf,
+  setByKey,
+  setByLabel,
   splitList,
   type GovernanceSearch,
   type SortKey,
 } from "./governance-state";
 import { RowDetail } from "./row-detail";
-import { RowDialogs, type RowAction } from "./row-dialogs";
+import { ReasonField, RowDialogs, type RowAction } from "./row-dialogs";
 export interface QueueProps {
   search: GovernanceSearch;
   onSearchChange: (
@@ -56,6 +61,25 @@ export interface QueueProps {
   tenantName: string;
   /** An IANA zone name. */
   zone: string;
+}
+
+/** The Release confirmation's reason: its text is handed to `onChange` (a fresh, empty field per confirmation). */
+function BulkReason({ onChange }: { onChange: (v: string) => void }) {
+  const [value, setValue] = useState("");
+  useEffect(() => {
+    onChange("");
+    // Reset once per confirmation; `onChange` writes a ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <ReasonField
+      value={value}
+      onValueChange={(v) => {
+        setValue(v);
+        onChange(v);
+      }}
+    />
+  );
 }
 
 /** The search box commits to the URL after a pause (replacing the entry), so typing is not a step Back undoes. */
@@ -134,18 +158,22 @@ export function Queue({
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [all, search.eco]);
   const setByOptions: FilterOption[] = useMemo(() => {
-    const people = new Set<string>();
+    // Keyed by who set it (the id), labelled with their name where the server sends one.
+    const people = new Map<string, string>();
     let automated = false;
     for (const o of all ?? []) {
-      if (o.set_by) people.add(o.set_by);
+      const key = setByKey(o);
+      if (key) people.set(key, setByLabel(o) ?? key);
       else if (isAutomated(o)) automated = true;
     }
     for (const v of splitList(search.by)) {
       if (v === AUTOMATED) automated = true;
-      else people.add(v);
+      else if (!people.has(v)) people.set(v, v);
     }
     return [
-      ...[...people].sort().map((v) => ({ value: v, label: v })),
+      ...[...people]
+        .map(([value, label]) => ({ value, label }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
       ...(automated ? [{ value: AUTOMATED, label: t.automatedOption }] : []),
     ];
   }, [all, search.by]);
@@ -194,7 +222,14 @@ export function Queue({
     [zone, canWrite],
   );
 
-  const perform = useMemo(() => makePerform(rows, writes), [rows, writes]);
+  // The server advertises the batch route (and the release reason that came with it) in the list's meta.
+  const batch = useGovernanceBatchSupport(tenantID, status === "ready");
+  const bulkReason = useRef("");
+  const perform = useMemo(
+    () =>
+      makePerform(rows, writes, { batch, reason: () => bulkReason.current }),
+    [rows, writes, batch],
+  );
 
   const { ref: widthRef, width } = useContainerWidth("x-table");
   const narrow = width !== null && width < 720;
@@ -238,11 +273,16 @@ export function Queue({
         pageIds={rows.map((r) => r.id)}
         total={rows.length}
         resetKey={resetKey}
-        actions={bulkActions(lens)}
+        actions={bulkActions(lens, batch)}
         perform={perform}
         status={status}
         itemNoun={noun}
         filtersSummary={t.filtersSummary(lens, applied)}
+        confirmFields={(action) =>
+          action.id === RELEASE_ID && batch ? (
+            <BulkReason onChange={(v) => (bulkReason.current = v)} />
+          ) : null
+        }
         messages={{ skippedToast: t.bulkSkipped }}
         onUndone={() => undefined}
         onError={(e) => toast.error(t.undoFailed(reasonOf(e)))}
@@ -375,6 +415,7 @@ export function Queue({
         onClose={() => setActing(null)}
         writes={writes}
         tenantName={tenantName}
+        reasonSupported={batch}
       />
     </div>
   );

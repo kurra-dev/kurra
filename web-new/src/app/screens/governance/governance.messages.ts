@@ -110,6 +110,10 @@ export const governanceMessages = {
   bulkSkipped: (n: number) =>
     `${count(n, "was", "were")} skipped: automated decisions have no manual override`,
   bulkFailed: (why: string) => `Some changes failed: ${why}`,
+  bulkBatchFailed: (why: string) => `None of the changes were applied: ${why}`,
+  reasonLabel: "Reason",
+  reasonPlaceholder: "Why is this being released?",
+  reasonHelp: "Kept in the audit log with who released it. Optional.",
   filtersSummary: (lens: "quarantine" | "block", n: number) =>
     `${lens === "quarantine" ? "Isolated" : "Denylisted"}, ${count(n, "filter", "filters")}`,
   readOnlyHint:

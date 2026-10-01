@@ -57,8 +57,22 @@ export interface GovernanceOverride {
   version?: string;
   decision: GovernanceDecision;
   reason?: string;
+  /** The setter's user id (an older server sends only this, and it is the same value as `set_by_id`). */
   set_by?: string;
+  /** Additive, newer servers: who set it, as an id and a display name. Absent for an automated entry. */
+  set_by_id?: string;
+  set_by_name?: string;
   set_at: string;
+}
+
+/** `meta` of the governance list. A server without the filtered/paged list sends none of it (or no `meta` at all). */
+export interface GovernanceListMeta {
+  /** Rows matching the filters, whatever the cursor and limit. */
+  total?: number;
+  has_more?: boolean;
+  next_cursor?: string;
+  /** True when `POST .../artifacts/governance/batch` exists. */
+  batch?: boolean;
 }
 
 // POST /api/v1/tenants/{tenant}/sessions

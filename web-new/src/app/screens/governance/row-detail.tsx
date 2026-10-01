@@ -8,7 +8,11 @@ import { Timestamp } from "../../lib/timestamp";
 import { ecosystemName } from "../package-detail/ecosystem";
 import { packageHref } from "./columns";
 import { governanceMessages as t } from "./governance.messages";
-import { isAutomated, type GovernanceRow } from "./governance-state";
+import {
+  isAutomated,
+  setByLabel,
+  type GovernanceRow,
+} from "./governance-state";
 
 /** The expanded row: every field of the override whole (the reason is clipped in the table), and the way to the package. */
 export function RowDetail({ row, zone }: { row: GovernanceRow; zone: string }) {
@@ -31,7 +35,7 @@ export function RowDetail({ row, zone }: { row: GovernanceRow; zone: string }) {
         {isAutomated(row) ? t.sourceAutomated : t.sourceManual}
       </DescriptionListItem>
       <DescriptionListItem term={t.detailSetBy}>
-        {row.set_by || t.automated}
+        {setByLabel(row) || t.automated}
       </DescriptionListItem>
       <DescriptionListItem term={t.detailSetAt}>
         <Timestamp iso={row.set_at} timeZone={zone} />
