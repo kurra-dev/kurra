@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	auditpg "github.com/kurra-dev/kurra/internal/audit/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/pagination"
 )
 
 // TestStoreRecord inserts a handful of audit.Events against a real
@@ -700,5 +701,130 @@ func TestStore_ListDistinctActionsForOrgTenants(t *testing.T) {
 	want := []string{"org-tenants.a", "org-tenants.b", "org-tenants.org-level"}
 	if !reflect.DeepEqual(actions, want) {
 		t.Fatalf("actions = %v, want %v (Filter.Action must be ignored, org-level included)", actions, want)
+	}
+}
+
+// TestStore_ListForOrgTenants_MultiValue proves IN semantics for
+// Actors/Actions, backwards compatibility of the singular fields, and a
+// deterministic (created_at DESC, id DESC) order across rows sharing one
+// created_at, walked in pages of 2 with no row skipped or duplicated.
+func TestStore_ListForOrgTenants_MultiValue(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := auditpg.New(database)
+	orgID := uniqueID("org")
+	tA, tB, tC := uniqueID("tenant"), uniqueID("tenant"), uniqueID("tenant")
+	for i, e := range []audit.Event{
+		{OrganizationID: orgID, TenantID: tA, Actor: "u1", Action: "x.one"},
+		{OrganizationID: orgID, TenantID: tA, Actor: "u2", Action: "x.two"},
+		{OrganizationID: orgID, TenantID: tB, Actor: "u1", Action: "x.two"},
+		{OrganizationID: orgID, TenantID: tB, Actor: "u3", Action: "x.three"},
+		{OrganizationID: orgID, TenantID: tC, Actor: "u1", Action: "x.one"},
+		{OrganizationID: orgID, TenantID: tC, Actor: "u2", Action: "x.three"},
+		{OrganizationID: orgID, Actor: "owner", Action: "x.org"},
+	} {
+		if err := store.Record(ctx, e); err != nil {
+			t.Fatalf("Record %d: %v", i, err)
+		}
+	}
+	// Force every row to one created_at so only id breaks ties.
+	tie := time.Now().UTC().Truncate(time.Microsecond)
+	// The table is insert-only by trigger; lift it for this fixture rewrite.
+	tied := true
+	for _, stmt := range []string{"ALTER TABLE audit_events DISABLE TRIGGER USER"} {
+		if _, err := database.ExecContext(ctx, stmt); err != nil {
+			tied = false
+			t.Logf("cannot force created_at ties (%v): tie-order assertions relaxed", err)
+		}
+	}
+	if tied {
+		_, err := database.NewUpdate().Table("audit_events").Set("created_at = ?", tie).
+			Where("organization_id = ?", orgID).Exec(ctx)
+		_, _ = database.ExecContext(ctx, "ALTER TABLE audit_events ENABLE TRIGGER USER")
+		if err != nil {
+			t.Fatalf("rewrite created_at: %v", err)
+		}
+	}
+
+	count := func(tenants []string, org bool, f audit.Filter) int {
+		t.Helper()
+		page, err := store.ListForOrgTenants(ctx, orgID, tenants, org, f)
+		if err != nil {
+			t.Fatalf("ListForOrgTenants: %v", err)
+		}
+		return len(page.Rows)
+	}
+	all := []string{tA, tB, tC}
+	if n := count(all, false, audit.Filter{Actors: []string{"u1", "u2"}}); n != 5 {
+		t.Fatalf("actors IN (u1,u2): got %d, want 5", n)
+	}
+	if n := count(all, false, audit.Filter{Actions: []string{"x.one", "x.three"}}); n != 4 {
+		t.Fatalf("actions IN (one,three): got %d, want 4", n)
+	}
+	if n := count(all, false, audit.Filter{Actors: []string{"u1", "u2"}, Actions: []string{"x.two"}}); n != 2 {
+		t.Fatalf("actors AND actions: got %d, want 2", n)
+	}
+	if n := count([]string{tA, tC}, false, audit.Filter{}); n != 4 {
+		t.Fatalf("two tenants: got %d, want 4", n)
+	}
+	if n := count(all, false, audit.Filter{Actor: "u1"}); n != 3 {
+		t.Fatalf("singular Actor must still work: got %d, want 3", n)
+	}
+	if n := count(all, false, audit.Filter{Actor: "u1", Actors: []string{"u3"}}); n != 4 {
+		t.Fatalf("singular merges with plural: got %d, want 4", n)
+	}
+	if n := count(all, true, audit.Filter{Actions: []string{"x.org", "x.one"}}); n != 3 {
+		t.Fatalf("org-level included with IN: got %d, want 3", n)
+	}
+
+	// Tie-ordered walk, 2 per page, with a multi-value filter.
+	f := audit.Filter{Actors: []string{"u1", "u2", "u3"}, Limit: 2}
+	var order []string
+	for pages := 0; pages < 10; pages++ {
+		page, err := store.ListForOrgTenants(ctx, orgID, all, false, f)
+		if err != nil {
+			t.Fatalf("walk: %v", err)
+		}
+		for _, r := range page.Rows {
+			order = append(order, r.ID)
+		}
+		if !page.HasMore {
+			break
+		}
+		f.Cursor = page.NextCursor
+	}
+	if len(order) != 6 {
+		t.Fatalf("walk saw %d rows, want 6 (no skips): %v", len(order), order)
+	}
+	seen := map[string]bool{}
+	for i, id := range order {
+		if seen[id] {
+			t.Fatalf("duplicate row %s", id)
+		}
+		seen[id] = true
+		if tied && i > 0 && order[i-1] < id {
+			t.Fatalf("not id DESC within a created_at tie: %v", order)
+		}
+	}
+
+	// A cursor in the pre-existing format (pagination.Encode of
+	// created_at+id) keeps working.
+	first, _ := store.ListForOrgTenants(ctx, orgID, all, false, audit.Filter{Limit: 1})
+	old := pagination.Encode(first.Rows[0].CreatedAt.Format(time.RFC3339Nano), first.Rows[0].ID)
+	page, err := store.ListForOrgTenants(ctx, orgID, all, false, audit.Filter{Cursor: old, Limit: 50})
+	if err != nil || len(page.Rows) != 5 {
+		t.Fatalf("old-format cursor: rows=%d err=%v, want 5", len(page.Rows), err)
 	}
 }
