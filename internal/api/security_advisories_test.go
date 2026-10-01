@@ -327,3 +327,117 @@ func TestListSecurityAdvisoriesHandler_RowAdvisoriesTotalAndDecisionFilter(t *te
 		}
 	})
 }
+
+func TestListSecurityAdvisoriesHandler_MultiValueFilters(t *testing.T) {
+	mk := func(name string) advisory.TenantAdvisoryRow {
+		return advisory.TenantAdvisoryRow{Ecosystem: "npm", Name: name, Version: "1.0.0",
+			Entry: advisory.Entry{Advisories: json.RawMessage(`[{"id":1,"severity":"high"}]`), CheckedAt: time.Now()}}
+	}
+	rows := []advisory.TenantAdvisoryRow{mk("a"), mk("b"), mk("c"), mk("d")}
+	decisions := decisionByName{"a": policy.Block, "b": policy.Allow, "c": policy.Quarantine, "d": policy.Block}
+
+	run := func(store advisory.Store, licensed bool, query string) (*httptest.ResponseRecorder, struct {
+		Data []securityAdvisoryRow `json:"data"`
+		Meta securityAdvisoryMeta  `json:"meta"`
+	}) {
+		deps := Deps{
+			Advisory:    advisory.NewResolver(store, time.Hour, nil),
+			Blocklist:   decisions,
+			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureAdvisoryQuarantine: licensed}},
+		}
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/security/advisories?"+query, nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleSecurityManager})
+		listSecurityAdvisoriesHandler(deps)(c)
+		var body struct {
+			Data []securityAdvisoryRow `json:"data"`
+			Meta securityAdvisoryMeta  `json:"meta"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		return w, body
+	}
+	names := func(rs []securityAdvisoryRow) string {
+		var out []string
+		for _, r := range rs {
+			out = append(out, r.Name)
+		}
+		return strings.Join(out, ",")
+	}
+
+	t.Run("meta advertises multi_filter", func(t *testing.T) {
+		w, body := run(&pagingAdvisoryStore{rows: rows}, false, "")
+		if !body.Meta.MultiFilter || !strings.Contains(w.Body.String(), `"multi_filter":true`) {
+			t.Fatalf("body = %s", w.Body.String())
+		}
+	})
+
+	t.Run("repeated and comma-separated decisions are one IN set", func(t *testing.T) {
+		for _, q := range []string{"decision=block&decision=quarantine", "decision=block,quarantine", "decision=block,%20quarantine&decision=block"} {
+			_, body := run(&pagingAdvisoryStore{rows: rows}, true, q)
+			if names(body.Data) != "a,c,d" || body.Meta.Total == nil || *body.Meta.Total != 3 {
+				t.Fatalf("%s: rows = %s meta %+v", q, names(body.Data), body.Meta)
+			}
+		}
+	})
+
+	t.Run("a decision set pages and counts correctly", func(t *testing.T) {
+		store := &pagingAdvisoryStore{rows: rows}
+		_, p1 := run(store, true, "decision=block,quarantine&limit=2")
+		if names(p1.Data) != "a,c" || !p1.Meta.HasMore || *p1.Meta.Total != 3 {
+			t.Fatalf("page 1 = %s %+v", names(p1.Data), p1.Meta)
+		}
+		_, p2 := run(store, true, "decision=block,quarantine&limit=2&cursor="+p1.Meta.NextCursor)
+		if names(p2.Data) != "d" || p2.Meta.HasMore {
+			t.Fatalf("page 2 = %s %+v", names(p2.Data), p2.Meta)
+		}
+	})
+
+	t.Run("not_evaluated joins the set; unlicensed it matches every row", func(t *testing.T) {
+		_, body := run(&pagingAdvisoryStore{rows: rows}, false, "decision=block,not_evaluated")
+		if len(body.Data) != 4 {
+			t.Fatalf("rows = %s", names(body.Data))
+		}
+		_, none := run(&pagingAdvisoryStore{rows: rows}, false, "decision=block,allow")
+		if len(none.Data) != 0 || *none.Meta.Total != 0 {
+			t.Fatalf("rows = %s", names(none.Data))
+		}
+	})
+
+	t.Run("one ecosystem stays the singular store field, several use the list", func(t *testing.T) {
+		store := &fakeTenantAdvisoryStore{page: advisory.TenantAdvisoryPage{Rows: rows[:1]}}
+		run(store, false, "ecosystem=npm")
+		if store.gotFilter.Ecosystem != "npm" || len(store.gotFilter.Ecosystems) != 0 {
+			t.Fatalf("filter = %+v", store.gotFilter)
+		}
+		run(store, false, "ecosystem=npm&ecosystem=pypi,npm")
+		if store.gotFilter.Ecosystem != "" || strings.Join(store.gotFilter.Ecosystems, ",") != "npm,pypi" {
+			t.Fatalf("filter = %+v", store.gotFilter)
+		}
+	})
+
+	t.Run("a bad value is a 422 naming the field and the value", func(t *testing.T) {
+		for q, want := range map[string][2]string{
+			"decision=block,bogus": {"decision", `"bogus"`},
+			"ecosystem=npm,NPM%21": {"ecosystem", `"NPM!"`},
+		} {
+			w, _ := run(&pagingAdvisoryStore{rows: rows}, true, q)
+			if w.Code != http.StatusUnprocessableEntity ||
+				!strings.Contains(w.Body.String(), want[0]) || !strings.Contains(w.Body.String(), strings.ReplaceAll(want[1], `"`, `\"`)) {
+				t.Fatalf("%s: %d %s", q, w.Code, w.Body.String())
+			}
+		}
+	})
+
+	t.Run("more than the cap is a 422", func(t *testing.T) {
+		var parts []string
+		for i := 0; i < maxFilterValues+1; i++ {
+			parts = append(parts, "e"+strconv.Itoa(i))
+		}
+		w, _ := run(&pagingAdvisoryStore{rows: rows}, true, "ecosystem="+strings.Join(parts, ","))
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d", w.Code)
+		}
+	})
+}

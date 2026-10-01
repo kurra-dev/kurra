@@ -6447,8 +6447,12 @@
                         "required": true
                     },
                     {
-                        "type": "string",
-                        "description": "Filter by ecosystem (today, only \\",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Filter by ecosystem (today, only \\\"npm\\\" has any data); repeatable or comma-separated (IN semantics, max 20 values)",
                         "name": "ecosystem",
                         "in": "query"
                     },
@@ -6459,8 +6463,12 @@
                         "in": "query"
                     },
                     {
-                        "type": "string",
-                        "description": "Filter by decision: allow|quarantine|block|not_evaluated (rows without a decision)",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Filter by decision: allow|quarantine|block|not_evaluated (rows without a decision); repeatable or comma-separated (IN semantics, max 20 values)",
                         "name": "decision",
                         "in": "query"
                     },
@@ -6502,7 +6510,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: unknown decision value",
+                        "description": "validation_error: names the field (ecosystem or decision) and the bad value",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -12137,6 +12145,10 @@
             "type": "object",
             "properties": {
                 "has_more": {
+                    "type": "boolean"
+                },
+                "multi_filter": {
+                    "description": "MultiFilter is always true: this server honours repeated or\ncomma-separated ecosystem and decision params (IN semantics). A\nclient that sends several but doesn't see it is talking to an\nolder server, which reads only one value of each.",
                     "type": "boolean"
                 },
                 "next_cursor": {
