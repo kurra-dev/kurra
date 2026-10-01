@@ -59,7 +59,7 @@ test.describe("signed-in render", () => {
       Members: "/dashboard/access/users",
       Tokens: "/dashboard/access/tokens",
       Permissions: "/dashboard/access/rbac",
-      Roles: "/dashboard/access/rbac/roles",
+      Roles: "/dashboard-new/access/rbac/roles",
       Governance: "/dashboard-new/compliance/governance",
       "Security advisories": "/dashboard-new/compliance/security",
       Policies: "/dashboard-new/compliance/policies",

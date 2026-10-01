@@ -1,0 +1,116 @@
+import { Badge } from "@/components/badge";
+import { Button } from "@/components/button";
+import { EmptyState } from "@/components/empty-state";
+import { List, ListGroup, ListItem } from "@/components/list";
+import { SearchField } from "@/components/search-field";
+
+import type { MemberCounts } from "../../lib/queries/roles";
+import type { RoleRecord } from "../../lib/types-roles";
+import { matchesRole, sortRoles } from "./roles-model";
+import { rolesMessages as t } from "./roles.messages";
+import { useDraft } from "./use-draft";
+
+export interface RoleListProps {
+  roles: readonly RoleRecord[];
+  counts: MemberCounts | undefined;
+  query: string;
+  onQueryChange: (query: string) => void;
+  selectedId: string | undefined;
+  onSelect: (id: string) => void;
+  /** Offered in the empty custom group; absent when the person cannot write. */
+  onCreate?: () => void;
+}
+
+/** The master list: a search, then System roles and Custom roles as two groups with a tag and a one-line summary each. */
+export function RoleList({
+  roles,
+  counts,
+  query,
+  onQueryChange,
+  selectedId,
+  onSelect,
+  onCreate,
+}: RoleListProps) {
+  const [draft, setDraft] = useDraft(query);
+  const { system, custom } = sortRoles(roles);
+  const filter = (rows: RoleRecord[]) =>
+    rows.filter((r) => matchesRole(r, query));
+  const systemShown = filter(system);
+  const customShown = filter(custom);
+  const total = systemShown.length + customShown.length;
+  const searching = query.trim() !== "";
+
+  const row = (r: RoleRecord) => {
+    const members = counts?.byRole[r.name] ?? (counts ? 0 : undefined);
+    return (
+      <ListItem
+        key={r.id}
+        id={r.id}
+        secondary={[
+          t.permissionCount(r.permissions.length),
+          members === undefined
+            ? null
+            : t.memberCount(members, counts?.truncated === true && members > 0),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        onSelect={() => onSelect(r.id)}
+      >
+        <span className="flex items-center gap-2">
+          <span className="min-w-0 truncate">{r.name}</span>
+          <Badge>{r.is_system ? t.systemTag : t.customTag}</Badge>
+        </span>
+      </ListItem>
+    );
+  };
+
+  return (
+    <div data-slot="role-list" className="grid min-w-0 content-start gap-3">
+      <SearchField
+        aria-label={t.searchLabel}
+        placeholder={t.searchPlaceholder}
+        query={draft}
+        onQueryChange={setDraft}
+        onCommit={onQueryChange}
+        shortcut={false}
+        resultCount={searching ? total : null}
+      />
+      {total === 0 ? (
+        <EmptyState
+          variant="no-results"
+          size="sm"
+          level={2}
+          title={t.noRoleMatchTitle}
+          description={t.noRoleMatchDescription}
+          action={{ label: t.clearSearch, onSelect: () => onQueryChange("") }}
+        />
+      ) : (
+        <List
+          aria-label={t.listLabel}
+          selectionMode="single"
+          selected={selectedId ? [selectedId] : []}
+          onSelectedChange={(ids) => {
+            if (ids[0]) onSelect(ids[0]);
+          }}
+        >
+          {systemShown.length > 0 ? (
+            <ListGroup label={t.systemGroup}>{systemShown.map(row)}</ListGroup>
+          ) : null}
+          {customShown.length > 0 ? (
+            <ListGroup label={t.customGroup}>{customShown.map(row)}</ListGroup>
+          ) : null}
+        </List>
+      )}
+      {!searching && custom.length === 0 ? (
+        <p className="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted">
+          {t.noCustomRoles}
+          {onCreate ? (
+            <Button variant="ghost" onClick={onCreate}>
+              {t.noCustomRolesAction}
+            </Button>
+          ) : null}
+        </p>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,190 @@
+import { useMemo } from "react";
+
+import { Badge } from "@/components/badge";
+import { Button } from "@/components/button";
+import {
+  DescriptionList,
+  DescriptionListItem,
+} from "@/components/description-list";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/dropdown-menu";
+import { Icon } from "@/components/icon";
+import { IconButton } from "@/components/icon-button";
+import { InlineAlert } from "@/components/inline-alert";
+import {
+  Panel,
+  PanelActions,
+  PanelBody,
+  PanelDescription,
+  PanelHeader,
+  PanelTitle,
+} from "@/components/panel";
+
+import type { MemberCounts } from "../../lib/queries/roles";
+import { Timestamp } from "../../lib/timestamp";
+import type { PermissionInfo, RoleRecord } from "../../lib/types-roles";
+import { PermissionGroups } from "./permission-groups";
+import { filterGroups, groupGranted, SYSTEM_ROLE_BLURB } from "./roles-model";
+import { rolesMessages as t } from "./roles.messages";
+
+export interface RoleDetailProps {
+  role: RoleRecord;
+  catalog: readonly PermissionInfo[];
+  counts: MemberCounts | undefined;
+  /** False when the person cannot read users, so no count can be known. */
+  canCount: boolean;
+  canWrite: boolean;
+  zone: string;
+  /** The page's search: it narrows the permissions shown (when it matches none, the role matched by name and all show). */
+  query: string;
+  onClearQuery: () => void;
+  onEdit: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+}
+
+/** One role: what it is, who holds it, and every permission it grants grouped by resource. System roles are read-only. */
+export function RoleDetail({
+  role,
+  catalog,
+  counts,
+  canCount,
+  canWrite,
+  zone,
+  query,
+  onClearQuery,
+  onEdit,
+  onDuplicate,
+  onDelete,
+}: RoleDetailProps) {
+  const groups = useMemo(
+    () => groupGranted(role.permissions, catalog),
+    [role.permissions, catalog],
+  );
+  const matched = filterGroups(groups, query);
+  const filtering = query.trim() !== "" && matched.length > 0;
+  const shown = filtering ? matched : groups;
+  const members = canCount ? (counts?.byRole[role.name] ?? 0) : undefined;
+  const inUse = members !== undefined && members > 0;
+  const noWrite = (reason: string) => (canWrite ? undefined : { reason });
+  const blurb = role.is_system
+    ? (SYSTEM_ROLE_BLURB[role.name] ?? role.description)
+    : role.description;
+
+  return (
+    <Panel data-slot="role-detail">
+      <PanelHeader>
+        <PanelTitle>
+          <span className="flex flex-wrap items-center gap-2">
+            {role.name}
+            <Badge>{role.is_system ? t.systemTag : t.customTag}</Badge>
+          </span>
+        </PanelTitle>
+        {blurb ? <PanelDescription>{blurb}</PanelDescription> : null}
+        <PanelActions>
+          <Button
+            onClick={onDuplicate}
+            unavailable={noWrite(t.duplicateNoWrite)}
+          >
+            {t.duplicate}
+          </Button>
+          {role.is_system ? null : (
+            <Button onClick={onEdit} unavailable={noWrite(t.editNoWrite)}>
+              {t.edit}
+            </Button>
+          )}
+          {role.is_system ? null : (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton variant="secondary" aria-label={t.moreActions}>
+                  <Icon name="more" size={16} />
+                </IconButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  variant="danger"
+                  textValue={t.delete}
+                  unavailable={
+                    !canWrite
+                      ? { reason: t.deleteNoWrite }
+                      : inUse
+                        ? { reason: t.deleteInUse(members) }
+                        : undefined
+                  }
+                  onSelect={onDelete}
+                >
+                  {t.delete}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </PanelActions>
+      </PanelHeader>
+      <PanelBody>
+        <div className="grid gap-5">
+          {role.is_system ? (
+            <InlineAlert tone="info">{t.systemNote}</InlineAlert>
+          ) : null}
+          <DescriptionList>
+            <DescriptionListItem term={t.members}>
+              {members === undefined
+                ? t.membersUnknown
+                : t.memberCount(
+                    members,
+                    counts?.truncated === true && members > 0,
+                  )}
+            </DescriptionListItem>
+            {role.is_system ? null : (
+              <DescriptionListItem term={t.updated}>
+                <Timestamp iso={role.updated_at} timeZone={zone} />
+              </DescriptionListItem>
+            )}
+            {role.is_system ? null : (
+              <DescriptionListItem term={t.created}>
+                <Timestamp iso={role.created_at} timeZone={zone} />
+              </DescriptionListItem>
+            )}
+          </DescriptionList>
+          {role.is_system ? null : (
+            <p className="m-0 text-small text-fg-muted">{t.tokensNote}</p>
+          )}
+          <section
+            aria-labelledby="role-permissions-heading"
+            className="grid gap-3"
+          >
+            <h3
+              id="role-permissions-heading"
+              className="m-0 text-body-strong text-fg-default"
+            >
+              {t.permissionsHeading}{" "}
+              <span className="text-small text-fg-muted tabular-nums">
+                {t.grantedCount(role.permissions.length, catalog.length)}
+              </span>
+            </h3>
+            {role.permissions.length === 0 ? (
+              <p className="m-0 text-small text-fg-muted">{t.noPermissions}</p>
+            ) : (
+              <>
+                {filtering ? (
+                  <p className="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted">
+                    {t.permissionsFiltered(
+                      matched.reduce((n, g) => n + g.items.length, 0),
+                    )}
+                    <Button variant="ghost" onClick={onClearQuery}>
+                      {t.clearSearch}
+                    </Button>
+                  </p>
+                ) : null}
+                <PermissionGroups groups={shown} />
+              </>
+            )}
+          </section>
+        </div>
+      </PanelBody>
+    </Panel>
+  );
+}

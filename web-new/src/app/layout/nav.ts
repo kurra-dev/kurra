@@ -112,7 +112,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     section: "access",
     label: "Roles",
     path: "/access/rbac/roles",
-    implemented: false,
+    implemented: true,
     entitlement: "custom_roles",
   },
   {
