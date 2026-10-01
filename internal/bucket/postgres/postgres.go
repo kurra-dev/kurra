@@ -23,6 +23,8 @@ type dbBucket struct {
 	AuthMode                  string    `bun:"auth_mode,notnull"`
 	Endpoint                  string    `bun:"endpoint,notnull"`
 	ForcePathStyle            bool      `bun:"force_path_style,notnull"`
+	PublicEndpoint            string    `bun:"public_endpoint,notnull"`
+	AllowPrivateEndpoint      bool      `bun:"allow_private_endpoint,notnull"`
 	RoleARN                   *string   `bun:"role_arn"`
 	ExternalID                *string   `bun:"external_id"`
 	AccessKeyID               string    `bun:"access_key_id,notnull"`
@@ -32,16 +34,18 @@ type dbBucket struct {
 
 func (b dbBucket) toDomain() bucket.Bucket {
 	return bucket.Bucket{
-		TenantID:       b.TenantID,
-		Name:           b.Bucket,
-		Region:         b.Region,
-		AuthMode:       bucket.AuthMode(b.AuthMode),
-		Endpoint:       b.Endpoint,
-		ForcePathStyle: b.ForcePathStyle,
-		RoleARN:        strVal(b.RoleARN),
-		ExternalID:     strVal(b.ExternalID),
-		AccessKeyID:    b.AccessKeyID,
-		CreatedAt:      b.CreatedAt,
+		TenantID:             b.TenantID,
+		Name:                 b.Bucket,
+		Region:               b.Region,
+		AuthMode:             bucket.AuthMode(b.AuthMode),
+		Endpoint:             b.Endpoint,
+		ForcePathStyle:       b.ForcePathStyle,
+		PublicEndpoint:       b.PublicEndpoint,
+		AllowPrivateEndpoint: b.AllowPrivateEndpoint,
+		RoleARN:              strVal(b.RoleARN),
+		ExternalID:           strVal(b.ExternalID),
+		AccessKeyID:          b.AccessKeyID,
+		CreatedAt:            b.CreatedAt,
 	}
 }
 
@@ -84,13 +88,15 @@ func New(database *bun.DB) *Store {
 
 func (s *Store) SetBucket(ctx context.Context, tenantID string, params bucket.SetBucketParams) (bucket.Bucket, error) {
 	row := &dbBucket{
-		TenantID:       tenantID,
-		Bucket:         params.Bucket,
-		Region:         params.Region,
-		AuthMode:       string(params.AuthMode),
-		Endpoint:       params.Endpoint,
-		ForcePathStyle: params.ForcePathStyle,
-		AccessKeyID:    params.AccessKeyID,
+		TenantID:             tenantID,
+		Bucket:               params.Bucket,
+		Region:               params.Region,
+		AuthMode:             string(params.AuthMode),
+		Endpoint:             params.Endpoint,
+		ForcePathStyle:       params.ForcePathStyle,
+		PublicEndpoint:       params.PublicEndpoint,
+		AllowPrivateEndpoint: params.AllowPrivateEndpoint,
+		AccessKeyID:          params.AccessKeyID,
 	}
 
 	switch params.AuthMode {
@@ -123,6 +129,8 @@ func (s *Store) SetBucket(ctx context.Context, tenantID string, params bucket.Se
 		Set("auth_mode = EXCLUDED.auth_mode").
 		Set("endpoint = EXCLUDED.endpoint").
 		Set("force_path_style = EXCLUDED.force_path_style").
+		Set("public_endpoint = EXCLUDED.public_endpoint").
+		Set("allow_private_endpoint = EXCLUDED.allow_private_endpoint").
 		Set("role_arn = EXCLUDED.role_arn").
 		Set("access_key_id = EXCLUDED.access_key_id").
 		Set("secret_access_key_ciphertext = EXCLUDED.secret_access_key_ciphertext")

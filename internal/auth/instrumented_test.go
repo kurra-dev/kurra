@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strconv"
 	"testing"
 	"time"
 
@@ -86,6 +87,122 @@ type expiringFakeTokenStore struct {
 
 func (s *expiringFakeTokenStore) CreateTokenWithExpiry(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt time.Time) (Token, error) {
 	return Token{TenantID: tenantID, Name: name, Role: role, ExpiresAt: &expiresAt}, nil
+}
+
+// graduationFakeTokenStore is a small stateful in-memory TokenStore —
+// unlike fakeTokenStore above, ListTokens/RevokeToken/CreateToken here
+// actually track state, since TestNewInstrumentedTokenStore_
+// BootstrapGraduation needs a live token to disappear from ListTokens
+// once maybeGraduateBootstrapToken revokes it.
+type graduationFakeTokenStore struct {
+	tokens  []Token
+	nextID  int
+	revoked map[string]bool
+}
+
+func (s *graduationFakeTokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (Token, error) {
+	s.nextID++
+	id := "tok" + strconv.Itoa(s.nextID)
+	token := Token{ID: id, TenantID: tenantID, Name: name, Role: role, CreatedBy: createdBy}
+	s.tokens = append(s.tokens, token)
+	return token, nil
+}
+
+func (s *graduationFakeTokenStore) VerifyToken(ctx context.Context, plaintext string) (Principal, error) {
+	return Principal{}, ErrInvalidToken
+}
+
+func (s *graduationFakeTokenStore) RevokeToken(ctx context.Context, tenantID, id string) error {
+	if s.revoked == nil {
+		s.revoked = make(map[string]bool)
+	}
+	s.revoked[id] = true
+	return nil
+}
+
+func (s *graduationFakeTokenStore) ListTokens(ctx context.Context, tenantID string, filter TokenListFilter) (TokenPage, error) {
+	var live []Token
+	for _, t := range s.tokens {
+		if t.TenantID == tenantID && !s.revoked[t.ID] {
+			live = append(live, t)
+		}
+	}
+	return TokenPage{Records: live}, nil
+}
+
+func (s *graduationFakeTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	return nil, nil
+}
+
+// TestNewInstrumentedTokenStore_BootstrapGraduation asserts the exact
+// scenario BootstrapTokenName/maybeGraduateBootstrapToken exist for: a
+// tenant's unattributed bootstrap-admin token gets auto-revoked (and an
+// audit event recorded) the moment a real, attributed admin token is
+// created for that same tenant — but never for a non-admin token, and
+// never for a different tenant's bootstrap token.
+func TestNewInstrumentedTokenStore_BootstrapGraduation(t *testing.T) {
+	tp := sdktrace.NewTracerProvider()
+	defer func() { _ = tp.Shutdown(context.Background()) }()
+	ctx := context.Background()
+
+	next := &graduationFakeTokenStore{}
+	auditStore := &recordingAuditStore{}
+	auditLogger := audit.NewLogger(slog.New(slog.NewTextHandler(io.Discard, nil)), auditStore)
+	store := NewInstrumentedTokenStore(next, tp, auditLogger)
+
+	bootstrapT1, err := next.CreateToken(ctx, "t1", BootstrapTokenName, tenancy.RoleAdmin, "")
+	if err != nil {
+		t.Fatalf("seed bootstrap token for t1: %v", err)
+	}
+	bootstrapT2, err := next.CreateToken(ctx, "t2", BootstrapTokenName, tenancy.RoleAdmin, "")
+	if err != nil {
+		t.Fatalf("seed bootstrap token for t2: %v", err)
+	}
+
+	// A non-admin attributed token must never trigger graduation.
+	if _, err := store.CreateToken(ctx, "t1", "ci", tenancy.RoleMember, "user-1"); err != nil {
+		t.Fatalf("CreateToken (member): %v", err)
+	}
+	if page, _ := next.ListTokens(ctx, "t1", TokenListFilter{}); len(page.Records) != 2 {
+		t.Fatalf("t1 tokens after member token = %d, want 2 (bootstrap untouched)", len(page.Records))
+	}
+
+	// The real trigger: an attributed admin token for t1.
+	if _, err := store.CreateToken(ctx, "t1", "real-admin", tenancy.RoleAdmin, "user-1"); err != nil {
+		t.Fatalf("CreateToken (admin): %v", err)
+	}
+
+	page, err := next.ListTokens(ctx, "t1", TokenListFilter{})
+	if err != nil {
+		t.Fatalf("ListTokens t1: %v", err)
+	}
+	for _, tok := range page.Records {
+		if tok.ID == bootstrapT1.ID {
+			t.Fatalf("t1's bootstrap token is still live after a real admin token was created")
+		}
+	}
+
+	// t2's bootstrap token must be completely unaffected.
+	page2, err := next.ListTokens(ctx, "t2", TokenListFilter{})
+	if err != nil {
+		t.Fatalf("ListTokens t2: %v", err)
+	}
+	if len(page2.Records) != 1 || page2.Records[0].ID != bootstrapT2.ID {
+		t.Fatalf("t2 tokens = %+v, want only its untouched bootstrap token", page2.Records)
+	}
+
+	if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionTokenRevoke || auditStore.events[0].TenantID != "t1" {
+		t.Fatalf("audit events = %+v, want exactly one token.revoke for t1", auditStore.events)
+	}
+
+	// Idempotent: creating a second real admin token afterward must not
+	// error or record a second revoke — there's nothing left to graduate.
+	if _, err := store.CreateToken(ctx, "t1", "another-admin", tenancy.RoleAdmin, "user-2"); err != nil {
+		t.Fatalf("CreateToken (second admin): %v", err)
+	}
+	if len(auditStore.events) != 1 {
+		t.Fatalf("audit events after second admin token = %d, want still 1", len(auditStore.events))
+	}
 }
 
 func TestNewInstrumentedTokenStore_PassThrough(t *testing.T) {

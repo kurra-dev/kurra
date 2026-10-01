@@ -22,3 +22,7 @@ tests/nuget/obj/
 tests/terraform/.terraform/
 tests/terraform/.terraform.lock.hcl
 tests/terraform/credentials.tfrc.json
+
+# Bootstrap admin token (secret) and vite temp config bundles
+bootstrap-admin-token
+vite.config.ts.timestamp-*

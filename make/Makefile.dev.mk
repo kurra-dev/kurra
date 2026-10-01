@@ -1,8 +1,12 @@
 ##@ Development
 
 .PHONY: run
-run: ## Run the API server locally (prints a one-time admin token on first run). Reads .env if present — see .env.example
+run: ## Run the API server locally (writes a one-time admin token to KURRA_BOOTSTRAP_TOKEN_FILE on first run, default ./bootstrap-admin-token). Reads .env if present — see .env.example
 	@if [ -f .env ]; then set -a; . ./.env; set +a; fi; go run ./cmd/kurra
+
+.PHONY: bootstrap-reset
+bootstrap-reset: ## Mint a fresh bootstrap-admin token if the original was lost, expired, or revoked (refuses if a real admin already exists — pass force=1 to override)
+	@if [ -f .env ]; then set -a; . ./.env; set +a; fi; go run ./cmd/bootstrapreset $(if $(force),--force) $(if $(tenant-slug),--tenant-slug=$(tenant-slug))
 
 .PHONY: dev-db
 dev-db: ## Start local PostgreSQL (docker compose)

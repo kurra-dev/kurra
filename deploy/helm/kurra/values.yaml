@@ -224,6 +224,10 @@ env:
   # credentials for this endpoint live under secrets.s3AccessKeyID/
   # s3SecretAccessKey above, not here.
   s3Endpoint: ""
+  # Host presigned URLs are signed against when clients reach S3 at a
+  # different address than the pod does (in-cluster service vs ingress).
+  # Empty = s3Endpoint.
+  s3PublicEndpoint: ""
   s3Bucket: ""
   s3Region: "us-east-1"
   s3ForcePathStyle: false

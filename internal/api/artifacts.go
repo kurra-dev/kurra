@@ -66,9 +66,9 @@ func notAvailableReason(ecosystem string) string {
 		return "This is a self-published artifact, not proxied from a public registry — signature verification isn't available for it yet."
 	}
 	if display, ok := registryDisplayName[ecosystem]; ok {
-		return fmt.Sprintf("%s doesn't publish a per-package signature kurra can verify — nothing to check for this proxied artifact.", display)
+		return fmt.Sprintf("%s doesn't publish a per-package signature kurra can verify, nothing to check for this proxied artifact.", display)
 	}
-	return "This upstream doesn't publish a signature kurra can verify — nothing to check for this proxied artifact."
+	return "This upstream doesn't publish a signature kurra can verify, nothing to check for this proxied artifact."
 }
 
 type notAvailable struct {

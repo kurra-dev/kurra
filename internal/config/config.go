@@ -28,6 +28,18 @@ type Config struct {
 	TLSCertFile string
 	TLSKeyFile  string
 
+	// BootstrapTokenFile is where cmd/kurra's bootstrap step writes the
+	// plaintext of the one-time admin token it mints on a fresh, empty
+	// database — never logged, only written here (mode 0600), mirroring
+	// cmd/devseed's own tokenFilePath convention. BootstrapTokenTTL bounds
+	// how long that token stays valid before VerifyToken starts treating
+	// it as invalid, same as any other TokenExpirer-minted token — see
+	// cmd/kurra/main.go's bootstrap doc for the full lifecycle (this TTL
+	// is a backstop; the common case is superseded sooner, the moment a
+	// real attributed admin token is created).
+	BootstrapTokenFile string
+	BootstrapTokenTTL  time.Duration
+
 	// OCIAddr, if set, starts a second, TLS-independent listener serving
 	// only the OCI distribution-spec API (api.NewHostRouter with no
 	// non-OCI fallback) — always plain HTTP, regardless of
@@ -99,7 +111,11 @@ type Config struct {
 	// static credentials — leave them unset for anything but rustfs or a
 	// static-credential deployment. S3ForcePathStyle is required for
 	// rustfs.
-	S3Endpoint        string
+	S3Endpoint string
+	// S3PublicEndpoint is what presigned URLs are signed against when
+	// clients reach S3 at a different address than kurra does. Empty =
+	// S3Endpoint.
+	S3PublicEndpoint  string
 	S3Bucket          string
 	S3Region          string
 	S3AccessKeyID     string
@@ -365,6 +381,9 @@ func Load() Config {
 		UpstreamRateLimit: getEnvFloat("KURRA_UPSTREAM_RATE_LIMIT", 5.0),
 		UpstreamRateBurst: getEnvInt("KURRA_UPSTREAM_RATE_BURST", 10),
 
+		BootstrapTokenFile: getEnv("KURRA_BOOTSTRAP_TOKEN_FILE", "./bootstrap-admin-token"),
+		BootstrapTokenTTL:  getEnvDuration("KURRA_BOOTSTRAP_TOKEN_TTL", 24*time.Hour),
+
 		CredentialEncryptionKey: getEnv("KURRA_CREDENTIAL_ENCRYPTION_KEY", ""),
 
 		// Fallback-only defaults — see TenantRateLimit's doc comment.
@@ -375,6 +394,7 @@ func Load() Config {
 		TenantConcurrencyLimit: getEnvInt("KURRA_TENANT_CONCURRENCY_LIMIT", 20),
 
 		S3Endpoint:        getEnv("KURRA_S3_ENDPOINT", ""),
+		S3PublicEndpoint:  getEnv("KURRA_S3_PUBLIC_ENDPOINT", ""),
 		S3Bucket:          getEnv("KURRA_S3_BUCKET", ""),
 		S3Region:          getEnv("KURRA_S3_REGION", "us-east-1"),
 		S3AccessKeyID:     getEnv("KURRA_S3_ACCESS_KEY_ID", ""),

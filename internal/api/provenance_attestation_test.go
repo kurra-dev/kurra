@@ -188,19 +188,19 @@ func TestAttestationsForDetail_NotAvailableReason(t *testing.T) {
 			name:       "npm names its real public registry",
 			ecosystem:  "npm",
 			wantKind:   attestationKindNotAvailable,
-			wantReason: "npm's registry doesn't publish a per-package signature kurra can verify — nothing to check for this proxied artifact.",
+			wantReason: "npm's registry doesn't publish a per-package signature kurra can verify, nothing to check for this proxied artifact.",
 		},
 		{
 			name:       "pypi names its real public registry",
 			ecosystem:  "pypi",
 			wantKind:   attestationKindNotAvailable,
-			wantReason: "PyPI doesn't publish a per-package signature kurra can verify — nothing to check for this proxied artifact.",
+			wantReason: "PyPI doesn't publish a per-package signature kurra can verify, nothing to check for this proxied artifact.",
 		},
 		{
 			name:       "docker has no single registry to name — tenant-configured upstream",
 			ecosystem:  "docker",
 			wantKind:   attestationKindNotAvailable,
-			wantReason: "This upstream doesn't publish a signature kurra can verify — nothing to check for this proxied artifact.",
+			wantReason: "This upstream doesn't publish a signature kurra can verify, nothing to check for this proxied artifact.",
 		},
 		{
 			name:       "npm-published isn't proxied at all",
