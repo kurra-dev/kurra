@@ -71,6 +71,7 @@ describe("nav table", () => {
     // Search and Activity are the destinations in the new app today.
     expect(searchHref).toBe("/dashboard-new/packages");
     expect(NAV_ITEMS.filter((i) => i.implemented).map((i) => i.id)).toEqual([
+      "governance",
       "compliance.advisories",
       "compliance.policies",
       "organization.activity",

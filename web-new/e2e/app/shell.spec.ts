@@ -60,7 +60,7 @@ test.describe("signed-in render", () => {
       Tokens: "/dashboard/access/tokens",
       Permissions: "/dashboard/access/rbac",
       Roles: "/dashboard/access/rbac/roles",
-      Governance: "/dashboard/compliance/governance",
+      Governance: "/dashboard-new/compliance/governance",
       "Security advisories": "/dashboard-new/compliance/security",
       Policies: "/dashboard-new/compliance/policies",
       Settings: "/dashboard/organization/settings",
@@ -163,7 +163,7 @@ test.describe("gating", () => {
     // Still a link to the page (which shows the locked state).
     await expect(
       nav.getByRole("link", { name: "Governance, locked" }),
-    ).toHaveAttribute("href", "/dashboard/compliance/governance");
+    ).toHaveAttribute("href", "/dashboard-new/compliance/governance");
     // Unlocked items carry no lock.
     await expect(
       nav.getByRole("link", { name: "Members" }),
@@ -434,7 +434,7 @@ test.describe("keyboard", () => {
       .getByRole("option", { name: /Governance/ })
       .first()
       .click();
-    await page.waitForURL("**/dashboard/compliance/governance");
+    await page.waitForURL("**/dashboard-new/compliance/governance");
   });
 
   test("the top-bar Search trigger opens the palette; typing offers the Search page for the query", async ({
