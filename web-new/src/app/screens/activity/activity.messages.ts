@@ -102,7 +102,7 @@ export const activityMessages = {
       ? `${period}.`
       : `${period}, and ${plural(others, "other filter", "other filters")}.`,
   exportMultiReason:
-    "The export takes one value per filter. Narrow each filter to one value, or export all events.",
+    "This server's export takes one value per filter. Narrow each filter to one value, or export all events.",
   exportScopeAll: "All events in this organization",
   exportScopeAllHelp: "Ignores the period and every other filter on this page.",
   exportCancel: "Cancel",

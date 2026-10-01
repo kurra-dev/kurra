@@ -19,6 +19,8 @@ export interface OrgActivityMeta {
   has_more: boolean;
   /** The actions present in the current tenant/from/to scope (not narrowed by `action`), sorted. */
   available_actions: string[];
+  /** True when the server honours repeated tenant_id/actor/action params. Absent on an older server. */
+  multi_filter?: boolean;
 }
 
 export interface OrgActivityPage {
@@ -39,12 +41,21 @@ export interface OrgMember {
   tenants: OrgMemberTenant[];
 }
 
-/** The server-side filters of the feed, in the wire's names (`tenant_id` is `tenant` in the URL). */
+/** The server-side filters of the feed as the URL holds them (`tenant_id` is `tenant`; a list is a comma list). */
 export interface ActivityFilters {
   tenant?: string;
   actor?: string;
   action?: string;
   /** RFC 3339 instants, inclusive. */
+  from?: string;
+  to?: string;
+}
+
+/** The same as one request carries them: a list is sent as repeated params and needs `meta.multi_filter`. */
+export interface ActivityRequestFilters {
+  tenant?: string | string[];
+  actor?: string | string[];
+  action?: string | string[];
   from?: string;
   to?: string;
 }

@@ -26,8 +26,9 @@ Organization tab strip and hid the filters and export in a card.
 
 `GET /organizations/{org}/activity` (`internal/api/audit_events.go`, `listOrgActivityHandler`): every tenant-scoped event
 of every live tenant plus the organization's own events, newest first, cursor paged. Query: `cursor`, `limit`,
-`tenant_id`, `actor`, `action`, `from`, `to` (RFC 3339, inclusive). `meta`: `has_more`, `next_cursor`,
-`available_actions` (the actions present in the current tenant/from/to scope, not narrowed by `action`; feeds the Action
+`tenant_id`, `actor`, `action` (each repeatable: `tenant_id=a&tenant_id=b`, IN semantics, at most 100 values), `from`, `to` (RFC 3339, inclusive).
+Order is `created_at DESC, id DESC` with a `(created_at, id)` keyset cursor. `meta`: `has_more`, `next_cursor`, `multi_filter` (true when the
+server honours repeated filters), `available_actions` (the actions present in the current tenant/from/to scope, not narrowed by `action`; feeds the Action
 filter). An event has only `actor`, `action`, `artifact`, `detail`, `tenant_id`, `organization_id`, `created_at`.
 
 Names come from two more calls: `GET /organizations/{org}/tenants` (tenant id to name) and `GET /organizations/{org}/members`
@@ -75,22 +76,22 @@ value is its own chip (`Tenant: data-eng`) that removes just that value; Clear a
   account, or drops them. A person with accounts in several tenants is one account per filter value (an API limit).
 - **Action**: `available_actions`, readable, searchable by the raw code.
 
-### API limit: one value per filter
+### Multiple values per filter
 
-`GET /organizations/{org}/activity` and `/activity/export` read a single `tenant_id`, `actor` and `action` (`parseAuditListQuery` and
-`resolveOrgActivityScope` use `c.Query`). So a multi-value selection is not sent as a list. What the page does, and its limits:
+A selection of several values is one request with repeated params (`tenant_id=t1&tenant_id=t2&actor=...&action=...`), so the page pages
+exactly like a single-value view: the server cursor, Next, Previous and the page trail, with a defined order for events sharing a timestamp.
+"Events matching the current filters" exports with the same repeated params (`enterprise/auditexport`, same parsing and ordering).
+Every `tenant_id` is validated as belonging to the organization (403 otherwise; 400 for an unknown one).
 
-- **Fetch:** one request per combination (the product of the selected lists, at most 24; more is refused as an error), in parallel, each with the
-  page size; the results are merged newest first (`created_at`) and cut to one page.
-- **No paging in a merged view.** A server cursor belongs to one stream and cannot resume from the middle of a merged page, so the merged view has
-  no Next and no cursor, and an info notice says it shows the newest N events across the streams and that older events need one value per filter.
-  Ties in `created_at` have no defined order (no id to break them).
-- **Export:** the endpoint takes one value per filter, so "Events matching the current filters" is unavailable (with the reason) while any filter has
-  more than one value; "All events" still works. Splitting into several files was rejected: the files would not be one ordered evidence file.
+**Older servers.** A server that predates this ignores repeated params and answers for the first value only. The page detects that from the
+response: `meta.multi_filter` is absent, so the first multi-value response is discarded and the old behaviour runs (`fetchMerged` in
+`lib/queries/activity.ts`; the result is remembered for the session):
 
-Backend change needed to remove all three limits: accept repeated params (`tenant_id=a&tenant_id=b`, `actor=`, `action=`) with IN semantics on
-`audit.Filter` (`ListForOrgTenants` already takes a tenant list), order by `created_at DESC, id DESC` with a keyset cursor that includes the id,
-and the same parsing in `enterprise/auditexport` (`parseExportQuery`).
+- one request per combination (the product of the selected lists, at most 24; more is an error), merged newest first and cut to one page;
+- no Next and no cursor, and an info notice says it shows the newest N events across the streams (ties in `created_at` have no defined order);
+- "Events matching the current filters" is unavailable (with the reason) while any filter has several values; "All events" still works.
+
+A single-value request needs no detection and is identical on both.
 
 - **Period**: the range picker. The default is the last 24 hours and the control says so ("Last 24 hours"); it is not an applied
   filter (no chip, no URL param, not counted). Presets write `period`; a custom range writes `from` and `to`, always UTC instants,
@@ -108,10 +109,10 @@ There is no free-text search: the API has no `q`. The `query-input` was not used
 
 ## Export
 
-`GET /organizations/{org}/activity/export?format=ndjson|csv&tenant_id&actor&action&from&to` (`enterprise/auditexport`):
+`GET /organizations/{org}/activity/export?format=ndjson|csv&tenant_id&actor&action&from&to` (the three repeatable) (`enterprise/auditexport`):
 streams every matching event; `cursor` and `limit` are ignored. It needs the `audit_export` entitlement (an enterprise
 capability; viewing the feed is OSS). The Export action opens a dialog: **Format** (NDJSON default, CSV) and **Events to
-include** (the current filters, or all events; the first is disabled with a reason when nothing is filtered). Like web/,
+include** (the current filters, or all events; the first is disabled with a reason on an older server when a filter has several values). Like web/,
 the file is fetched with the session cookie (`credentials: "include"`), buffered as a blob and saved through a temporary
 link, named from `Content-Disposition`.
 

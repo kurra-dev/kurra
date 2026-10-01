@@ -18,7 +18,10 @@ import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
 import { activityApi } from "../../lib/queries/activity";
-import type { ActivityFilters, ExportFormat } from "../../lib/types-activity";
+import type {
+  ActivityRequestFilters,
+  ExportFormat,
+} from "../../lib/types-activity";
 import { activityMessages as t } from "./activity.messages";
 import { downloadFile } from "./download";
 
@@ -43,8 +46,8 @@ export function ExportDialog({
   onOpenChange: (open: boolean) => void;
   orgID: string;
   /** The filters as of the click: a relative period is resolved then, not when the page loaded. */
-  getFilters: () => ActivityFilters;
-  /** More than one value in a filter: the export endpoint takes one per filter, so that scope is not offered. */
+  getFilters: () => ActivityRequestFilters;
+  /** An older server (no `meta.multi_filter`) takes one value per filter, so the filtered scope is not offered for several. */
   filteredUnavailable: boolean;
   /** The period in words ("Last 24 hours"), for the scope line. */
   periodLabel: string;

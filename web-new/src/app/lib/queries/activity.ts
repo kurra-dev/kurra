@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { APIError, request, unwrap } from "../api";
 import type {
-  ActivityFilters,
+  ActivityRequestFilters,
   ActivityScope,
   ExportFormat,
   OrgActivityPage,
@@ -21,14 +21,16 @@ export const retryActivity = (failureCount: number, error: unknown) =>
 function queryString(params: object): string {
   const q = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") q.set(key, String(value));
+    if (Array.isArray(value)) {
+      for (const v of value) if (v !== "") q.append(key, String(v));
+    } else if (value !== undefined && value !== "") q.set(key, String(value));
   }
   const qs = q.toString();
   return qs ? `?${qs}` : "";
 }
 
 /** The wire's names: the URL says `tenant`, the API says `tenant_id`. */
-const wire = (f: ActivityFilters) => ({
+const wire = (f: ActivityRequestFilters) => ({
   tenant_id: f.tenant,
   actor: f.actor,
   action: f.action,
@@ -39,7 +41,7 @@ const wire = (f: ActivityFilters) => ({
 export const activityApi = {
   activity: (
     orgID: string,
-    filters: ActivityFilters,
+    filters: ActivityRequestFilters,
     page: { cursor?: string; limit?: number },
   ) =>
     request<OrgActivityPage>(
@@ -52,12 +54,29 @@ export const activityApi = {
       `/api/v1/organizations/${orgID}/members`,
     ).then(unwrap),
   /** enterprise/auditexport: streams every event matching the filters; cursor and limit are ignored server side. */
-  exportURL: (orgID: string, filters: ActivityFilters, format: ExportFormat) =>
+  exportURL: (
+    orgID: string,
+    filters: ActivityRequestFilters,
+    format: ExportFormat,
+  ) =>
     `/api/v1/organizations/${orgID}/activity/export${queryString({ ...wire(filters), format })}`,
 };
 
-/** The API takes one value per filter, so a multi-value scope is the product of its lists (one request each). */
-export function streamsOf(scope: ActivityScope): ActivityFilters[] {
+/** The scope as request filters: a list for more than one value, so it goes out as repeated params. */
+export function multiOf(scope: ActivityScope): ActivityRequestFilters {
+  const pick = (l: string[]) =>
+    l.length === 0 ? undefined : l.length === 1 ? l[0] : l;
+  return {
+    tenant: pick(scope.tenant),
+    actor: pick(scope.actor),
+    action: pick(scope.action),
+    from: scope.from,
+    to: scope.to,
+  };
+}
+
+/** Fallback for a server without `meta.multi_filter`: one stream per combination of the selected values. */
+export function streamsOf(scope: ActivityScope): ActivityRequestFilters[] {
   const one = (l: string[]) => (l.length > 0 ? l : [undefined]);
   return one(scope.tenant).flatMap((tenant) =>
     one(scope.actor).flatMap((actor) =>
@@ -72,23 +91,33 @@ export function streamsOf(scope: ActivityScope): ActivityFilters[] {
   );
 }
 
-/** Beyond this many requests a multi-value view is refused rather than fanned out. */
+/** More than one value in some filter. */
+export const isMultiValue = (scope: ActivityScope) =>
+  scope.tenant.length > 1 || scope.actor.length > 1 || scope.action.length > 1;
+
+/** Beyond this many requests the fallback refuses a multi-value view rather than fanning out. */
 export const MAX_STREAMS = 24;
 
-/** More than one value in a filter: the API cannot do it, so the page is merged from one request per stream. */
+/** Set only by the fallback: the page was merged client side from `streams` requests (no cursor, no paging). */
 export interface MergedActivityPage extends OrgActivityPage {
   merged?: { streams: number; truncated: boolean };
 }
 
-async function fetchScope(
+/**
+ * What the server was last seen to support, learned from the first multi-value response (`meta.multi_filter`).
+ * An older server ignores repeated params and answers for the first value only, so its page must not be used.
+ */
+let serverMultiFilter: boolean | undefined;
+export const resetMultiFilterDetection = () => {
+  serverMultiFilter = undefined;
+};
+
+async function fetchMerged(
   orgID: string,
   scope: ActivityScope,
-  cursor: string | undefined,
   limit: number,
 ): Promise<MergedActivityPage> {
   const streams = streamsOf(scope);
-  if (streams.length === 1)
-    return activityApi.activity(orgID, streams[0]!, { cursor, limit });
   if (streams.length > MAX_STREAMS)
     throw new APIError(400, "too_many_filters", "Too many filter combinations");
   const pages = await Promise.all(
@@ -114,6 +143,28 @@ async function fetchScope(
       truncated: anyMore || all.length > limit,
     },
   };
+}
+
+async function fetchScope(
+  orgID: string,
+  scope: ActivityScope,
+  cursor: string | undefined,
+  limit: number,
+): Promise<MergedActivityPage> {
+  if (!isMultiValue(scope))
+    return activityApi.activity(orgID, multiOf(scope), { cursor, limit });
+  if (serverMultiFilter !== false) {
+    const page = await activityApi.activity(orgID, multiOf(scope), {
+      cursor,
+      limit,
+    });
+    if (page.meta.multi_filter === true) {
+      serverMultiFilter = true;
+      return page;
+    }
+    serverMultiFilter = false;
+  }
+  return fetchMerged(orgID, scope, limit);
 }
 
 export const activityKey = (

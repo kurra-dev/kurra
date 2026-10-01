@@ -242,7 +242,7 @@ test.describe("filters", () => {
     await expect(chip(page, "Tenant: data-eng")).toHaveCount(0);
   });
 
-  test("several tenants write a comma list, get a chip each, and are merged newest first with a paging note", async ({
+  test("several tenants write a comma list, get a chip each, and load as one request, newest first", async ({
     page,
   }) => {
     const rec = await mockActivity(page);
@@ -252,7 +252,42 @@ test.describe("filters", () => {
     await expect(page).toHaveURL(/tenant=t1(%2C|,)t2/);
     await expect(chip(page, "Tenant: platform-team")).toBeVisible();
     await expect(chip(page, "Tenant: data-eng")).toBeVisible();
-    // One request per selected value (the API takes one), merged by time.
+    // One request carrying both values as repeated params, not one per value.
+    await expect
+      .poll(() =>
+        rec.activity.some((q) => q.getAll("tenant_id").join() === "t1,t2"),
+      )
+      .toBe(true);
+    expect(
+      rec.activity.some(
+        (q) =>
+          q.getAll("tenant_id").length === 1 && q.get("tenant_id") === "t2",
+      ),
+    ).toBe(false);
+    const times = await rows(page)
+      .locator("time")
+      .evaluateAll((els) => els.map((e) => e.getAttribute("datetime")!));
+    expect([...times].sort().reverse()).toEqual(times);
+    await expect(page.getByText(/filter combinations/)).toHaveCount(0);
+    // Two of three tenants hold 40 of the 59 tenant events: normal Next and Previous.
+    await expect(range(page, "Showing 1 to 25")).toBeVisible();
+    await page.getByRole("button", { name: "Next page" }).click();
+    await expect(page).toHaveURL(/after=c25/);
+    await expect(range(page, "End of results")).toBeVisible();
+    await page.getByRole("button", { name: "Previous page" }).click();
+    await expect(range(page, "Showing 1 to 25")).toBeVisible();
+    await chip(page, "Tenant: data-eng").click();
+    await expect(page).toHaveURL(/tenant=t1(&|$)/);
+  });
+
+  test("an older server (no meta.multi_filter) falls back to merged streams with a paging note", async ({
+    page,
+  }) => {
+    const rec = await mockActivity(page, { legacy: true });
+    await page.goto(`${BASE}?limit=25`);
+    await expect(rows(page).first()).toBeVisible();
+    await pick(page, "Tenant", "platform-team", "data-eng");
+    await expect(page).toHaveURL(/tenant=t1(%2C|,)t2/);
     await expect
       .poll(() =>
         [...new Set(rec.activity.map((q) => q.get("tenant_id")))]
@@ -265,8 +300,9 @@ test.describe("filters", () => {
       .evaluateAll((els) => els.map((e) => e.getAttribute("datetime")!));
     expect([...times].sort().reverse()).toEqual(times);
     await expect(page.getByText(/across 2 filter combinations/)).toBeVisible();
-    await chip(page, "Tenant: data-eng").click();
-    await expect(page).toHaveURL(/tenant=t1(&|$)/);
+    await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(
+      0,
+    );
   });
 
   test("action and user filters combine into the request", async ({ page }) => {
@@ -523,6 +559,38 @@ test.describe("export", () => {
       }),
     ).toBeVisible();
     await expect(dialog).toBeHidden();
+  });
+
+  test("exports the current filters with several values as repeated params", async ({
+    page,
+  }) => {
+    const rec = await mockActivity(page);
+    await page.goto(`${BASE}?tenant=t1,t2&action=token.create,upstream.create`);
+    await expect(rows(page).first()).toBeVisible();
+    const dialog = await openExport(page);
+    await expect(
+      dialog.getByRole("radio", { name: /matching the current filters/ }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+    const download = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Download" }).click();
+    await download;
+    expect(rec.exports[0]?.getAll("tenant_id")).toEqual(["t1", "t2"]);
+    expect(rec.exports[0]?.getAll("action")).toEqual([
+      "token.create",
+      "upstream.create",
+    ]);
+  });
+
+  test("an older server cannot export several values: only all events is offered", async ({
+    page,
+  }) => {
+    await mockActivity(page, { legacy: true });
+    await page.goto(`${BASE}?tenant=t1,t2`);
+    await expect(rows(page).first()).toBeVisible();
+    const dialog = await openExport(page);
+    await expect(
+      dialog.getByRole("radio", { name: /matching the current filters/ }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
 
   test("can export every event, ignoring the filters", async ({ page }) => {
