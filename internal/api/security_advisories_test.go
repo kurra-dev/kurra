@@ -441,3 +441,44 @@ func TestListSecurityAdvisoriesHandler_MultiValueFilters(t *testing.T) {
 		}
 	})
 }
+
+func TestListSecurityAdvisoriesHandler_AdvisoryDetails(t *testing.T) {
+	full := `[{"id":1096482,"url":"https://github.com/advisories/GHSA-wc9g-mqfw-jrwm","title":"XSS","severity":"moderate",` +
+		`"vulnerable_versions":">=1.0.0 <1.11.1","cwe":["CWE-79"],` +
+		`"cvss":{"score":6.1,"vectorString":"CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"},"aliases":["CVE-2024-0001"],` +
+		`"published":"2024-03-05T10:00:00Z"}]`
+	old := `[{"id":2,"url":"https://example.test/a","title":"old","severity":"low"}]`
+	rows := []advisory.TenantAdvisoryRow{
+		{Ecosystem: "npm", Name: "express", Version: "1.0.0", Entry: advisory.Entry{Advisories: json.RawMessage(full), CheckedAt: time.Now()}},
+		{Ecosystem: "npm", Name: "old", Version: "1.0.0", Entry: advisory.Entry{Advisories: json.RawMessage(old), CheckedAt: time.Now()}},
+	}
+	deps := Deps{Advisory: advisory.NewResolver(&pagingAdvisoryStore{rows: rows}, time.Hour, nil)}
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/security/advisories", nil)
+	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleSecurityManager})
+	listSecurityAdvisoriesHandler(deps)(c)
+
+	var body struct {
+		Data []securityAdvisoryRow `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || len(body.Data) != 2 {
+		t.Fatalf("body = %s (%v)", w.Body.String(), err)
+	}
+	a := body.Data[0].Advisories[0]
+	if a.VulnerableVersions != ">=1.0.0 <1.11.1" || strings.Join(a.CWEs, ",") != "CWE-79" ||
+		strings.Join(a.Aliases, ",") != "GHSA-wc9g-mqfw-jrwm,CVE-2024-0001" || a.Published != "2024-03-05T10:00:00Z" ||
+		a.CVSS == nil || a.CVSS.Version != "3.1" || a.CVSS.Score == nil || *a.CVSS.Score != 6.1 ||
+		a.CVSS.Vector != "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N" {
+		t.Fatalf("advisory = %+v", a)
+	}
+	// A row cached before these fields existed carries none of them, and none are invented.
+	o := body.Data[1].Advisories[0]
+	if o.CVSS != nil || o.VulnerableVersions != "" || len(o.CWEs) != 0 || len(o.Aliases) != 0 {
+		t.Fatalf("old advisory = %+v", o)
+	}
+	if strings.Contains(w.Body.String(), `"cvss":null`) || strings.Contains(w.Body.String(), `"cwes":null`) {
+		t.Fatalf("absent fields must be omitted: %s", w.Body.String())
+	}
+}

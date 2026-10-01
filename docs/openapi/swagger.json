@@ -12124,10 +12124,56 @@
                 }
             }
         },
+        "SecurityAdvisoryCVSS": {
+            "type": "object",
+            "properties": {
+                "score": {
+                    "type": "number"
+                },
+                "vector": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
         "SecurityAdvisoryItem": {
             "type": "object",
             "properties": {
+                "aliases": {
+                    "description": "Aliases are the other ids the advisory is known by: the GHSA id\nfrom its github.com/advisories URL and any CVE ids the source gave.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "cvss": {
+                    "description": "CVSS carries the vector (the source of truth) and the score when\nthe source gave one; clients compute a v3 score from the vector.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/SecurityAdvisoryCVSS"
+                        }
+                    ]
+                },
+                "cwes": {
+                    "description": "CWEs are the advisory's weakness ids (\"CWE-79\").",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "id": {
+                    "type": "string"
+                },
+                "modified": {
+                    "type": "string"
+                },
+                "patched_versions": {
+                    "type": "string"
+                },
+                "published": {
+                    "description": "Published and Modified are RFC 3339 UTC, present only when the\nsource gave them (npm's bulk feed does not).",
                     "type": "string"
                 },
                 "severity": {
@@ -12137,6 +12183,10 @@
                     "type": "string"
                 },
                 "url": {
+                    "type": "string"
+                },
+                "vulnerable_versions": {
+                    "description": "VulnerableVersions is the affected range as the source wrote it\n(npm semver, e.g. \"\u003e=1.0.0 \u003c1.11.1\"); PatchedVersions the fixed\nrange when the source gives one (npm's bulk feed does not).",
                     "type": "string"
                 }
             }
