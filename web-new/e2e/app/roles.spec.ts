@@ -116,7 +116,9 @@ test.describe("create, edit, delete", () => {
     await expect(page.getByText(/Compared with member/)).toBeVisible();
     await page.getByLabel(/^Name/).fill("Member plus");
     await page
-      .getByRole("checkbox", { name: "Select every Tokens permission shown" })
+      .getByRole("button", {
+        name: "Select every Identity & access permission shown",
+      })
       .click();
     await expect(page.getByText(/2 added/)).toBeVisible();
     await expect(page.getByText("Unsaved changes")).toBeVisible();
@@ -151,7 +153,7 @@ test.describe("create, edit, delete", () => {
     await page.getByLabel(/^Name/).fill("Admin");
     await page.getByRole("button", { name: "Create role" }).click();
     await expect(
-      page.getByText(/A role with this name already exists/).first(),
+      page.getByText(/Another role already uses this name/).first(),
     ).toBeVisible();
     expect(world.posts).toHaveLength(0);
   });
@@ -210,6 +212,202 @@ test.describe("create, edit, delete", () => {
     ).toBeVisible();
     expect(world.deletes).toEqual(["c-spare"]);
     await expect(page.getByRole("option", { name: /Spare/ })).toHaveCount(0);
+  });
+});
+
+test.describe("newer server: counts and error mapping", () => {
+  test("shows member and token counts from the server and blocks Delete with the reason", async ({
+    page,
+  }) => {
+    const world = newWorld({
+      serverCounts: {
+        member: { members: 2, tokens: 0 },
+        "Deploy bot": { members: 0, tokens: 3 },
+      },
+    });
+    await mockRoles(page, world);
+    await page.goto(`${BASE}?role=c-bot`);
+    await expect(detail(page).getByText("3 tokens")).toBeVisible();
+    await page.getByRole("button", { name: "More actions" }).click();
+    const item = page.getByRole("menuitem", { name: "Delete role" });
+    await expect(item).toHaveAttribute("aria-disabled", "true");
+    await item.hover();
+    await expect(page.getByText(/3 tokens hold this role/)).toBeVisible();
+    await page.keyboard.press("Escape");
+    // A role nobody holds can still be deleted.
+    await page.getByRole("option", { name: /Spare/ }).click();
+    await page.getByRole("button", { name: "More actions" }).click();
+    await expect(
+      page.getByRole("menuitem", { name: "Delete role" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("an older server (no counts) keeps the client-side member count and the token caveat", async ({
+    page,
+  }) => {
+    await mockRoles(page, newWorld());
+    await page.goto(`${BASE}?role=c-bot`);
+    await expect(page.getByRole("option", { name: /^member/ })).toContainText(
+      "2 members",
+    );
+    await expect(
+      detail(page).getByText(/Tokens that use this role are not counted/),
+    ).toBeVisible();
+  });
+
+  test("a 403 permission_escalation is shown on the picker; a name 409 on the name field", async ({
+    page,
+  }) => {
+    const world = newWorld({
+      postError: {
+        status: 403,
+        code: "permission_escalation",
+        message: "you cannot grant permissions you do not hold yourself",
+        details: [{ field: "permissions", message: "tokens:write" }],
+      },
+    });
+    await mockRoles(page, world);
+    await page.goto(`${BASE}?form=new`);
+    await page.getByLabel(/^Name/).fill("Release");
+    await page.getByRole("checkbox", { name: /tokens:write/ }).click();
+    await page.getByRole("button", { name: "Create role" }).click();
+    const picker = page.locator('[data-slot="role-form-permissions"], form');
+    await expect(
+      picker.getByText(/The server refused tokens:write/),
+    ).toBeVisible();
+    await expectNoAxeViolations(page);
+    await page.getByRole("checkbox", { name: /tokens:write/ }).click();
+    await expect(page.getByText(/The server refused/)).toHaveCount(0);
+
+    world.postError = {
+      status: 409,
+      code: "conflict",
+      message: "a role with this name already exists",
+      details: [{ field: "name", message: "already used" }],
+    };
+    await page.getByRole("button", { name: "Create role" }).click();
+    await expect(page.getByLabel(/^Name/)).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    await expect(
+      page.getByText(/Another role already uses this name/).first(),
+    ).toBeVisible();
+  });
+});
+
+test.describe("permission picker layout", () => {
+  const rect = async (loc: ReturnType<Page["locator"]>) => {
+    const box = await loc.boundingBox();
+    if (!box) throw new Error("not rendered");
+    return box;
+  };
+
+  for (const width of [1440, 900, 390]) {
+    test(`the filter's search icon sits inside the field, centred, at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockRoles(page, newWorld());
+      await page.goto(`${BASE}?form=new`);
+      const input = page.getByRole("searchbox", { name: "Filter the catalog" });
+      const box = page.locator(
+        '[data-slot="permission-picker"] [data-slot="text-input"]',
+      );
+      const icon = box.locator("svg").first();
+      await expect(icon).toBeVisible();
+      const b = await rect(box);
+      const i = await rect(icon);
+      const t = await rect(input);
+      expect(i.x).toBeGreaterThanOrEqual(b.x + 1);
+      expect(i.x + i.width).toBeLessThanOrEqual(b.x + b.width - 1);
+      expect(i.y).toBeGreaterThanOrEqual(b.y + 1);
+      expect(i.y + i.height).toBeLessThanOrEqual(b.y + b.height - 1);
+      expect(
+        Math.abs(i.y + i.height / 2 - (b.y + b.height / 2)),
+      ).toBeLessThanOrEqual(1.5);
+      // The typed text starts after the icon and has room to its start.
+      expect(t.x).toBeGreaterThanOrEqual(i.x + i.width);
+    });
+  }
+
+  test("the icon stays inside, on the start side, in a right-to-left page", async ({
+    page,
+  }) => {
+    await mockRoles(page, newWorld());
+    await page.goto(`${BASE}?form=new`);
+    await page.evaluate(() => {
+      document.documentElement.dir = "rtl";
+    });
+    const box = page.locator(
+      '[data-slot="permission-picker"] [data-slot="text-input"]',
+    );
+    const b = await rect(box);
+    const i = await rect(box.locator("svg").first());
+    expect(i.x).toBeGreaterThanOrEqual(b.x + 1);
+    expect(i.x + i.width).toBeLessThanOrEqual(b.x + b.width - 1);
+    expect(i.x + i.width / 2).toBeGreaterThan(b.x + b.width / 2);
+    expect(
+      Math.abs(i.y + i.height / 2 - (b.y + b.height / 2)),
+    ).toBeLessThanOrEqual(1.5);
+  });
+
+  test("groups are cards with the title on the border, two columns when wide and one when narrow", async ({
+    page,
+  }) => {
+    await mockRoles(page, newWorld());
+    await page.goto(`${BASE}?form=new`);
+    const group = page.getByRole("group", { name: /^Upstreams & credentials/ });
+    await expect(group).toBeVisible();
+    const g = await rect(group);
+    const legend = await rect(group.locator("legend"));
+    // The legend straddles the card's top edge.
+    expect(legend.y).toBeLessThanOrEqual(g.y + 1);
+    expect(legend.y + legend.height).toBeGreaterThanOrEqual(g.y);
+    await expect(
+      page.getByRole("group", { name: /^Identity & access/ }),
+    ).toBeVisible();
+    const rows = group.locator("li");
+    const a = await rect(rows.nth(0));
+    const b = await rect(rows.nth(1));
+    expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+    expect(b.x).toBeGreaterThan(a.x + a.width / 2);
+    // The group select sits on the legend line, at the end.
+    const select = group.getByRole("button", { name: /Select every/ });
+    const s = await rect(select);
+    expect(s.x).toBeGreaterThan(g.x + g.width / 2);
+    expect(
+      Math.abs(s.y + s.height / 2 - (legend.y + legend.height / 2)),
+    ).toBeLessThan(2.5);
+
+    await page.setViewportSize({ width: 390, height: 900 });
+    const a2 = await rect(rows.nth(0));
+    const b2 = await rect(rows.nth(1));
+    expect(Math.abs(a2.x - b2.x)).toBeLessThan(2);
+    expect(b2.y).toBeGreaterThan(a2.y);
+  });
+
+  test.describe("touch", () => {
+    test.use({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 390, height: 844 },
+    });
+    test("every row is at least 44px tall and nothing scrolls sideways", async ({
+      page,
+    }) => {
+      await mockRoles(page, newWorld());
+      await page.goto(`${BASE}?form=new`);
+      const rows = page.locator('[data-slot="permission-picker"] li');
+      const first = await rect(rows.first());
+      expect(first.height).toBeGreaterThanOrEqual(44);
+      const overflow = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
   });
 });
 

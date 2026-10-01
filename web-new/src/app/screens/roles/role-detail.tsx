@@ -28,7 +28,13 @@ import type { MemberCounts } from "../../lib/queries/roles";
 import { Timestamp } from "../../lib/timestamp";
 import type { PermissionInfo, RoleRecord } from "../../lib/types-roles";
 import { PermissionGroups } from "./permission-groups";
-import { filterGroups, groupGranted, SYSTEM_ROLE_BLURB } from "./roles-model";
+import {
+  filterGroups,
+  groupGranted,
+  isInUse,
+  roleUsage,
+  SYSTEM_ROLE_BLURB,
+} from "./roles-model";
 import { rolesMessages as t } from "./roles.messages";
 
 export interface RoleDetailProps {
@@ -68,8 +74,9 @@ export function RoleDetail({
   const matched = filterGroups(groups, query);
   const filtering = query.trim() !== "" && matched.length > 0;
   const shown = filtering ? matched : groups;
-  const members = canCount ? (counts?.byRole[role.name] ?? 0) : undefined;
-  const inUse = members !== undefined && members > 0;
+  const usage = roleUsage(role, counts, canCount);
+  const { members, tokens } = usage;
+  const inUse = isInUse(usage);
   const noWrite = (reason: string) => (canWrite ? undefined : { reason });
   const blurb = role.is_system
     ? (SYSTEM_ROLE_BLURB[role.name] ?? role.description)
@@ -112,7 +119,7 @@ export function RoleDetail({
                     !canWrite
                       ? { reason: t.deleteNoWrite }
                       : inUse
-                        ? { reason: t.deleteInUse(members) }
+                        ? { reason: t.deleteInUse(members ?? 0, tokens ?? 0) }
                         : undefined
                   }
                   onSelect={onDelete}
@@ -133,11 +140,13 @@ export function RoleDetail({
             <DescriptionListItem term={t.members}>
               {members === undefined
                 ? t.membersUnknown
-                : t.memberCount(
-                    members,
-                    counts?.truncated === true && members > 0,
-                  )}
+                : t.memberCount(members, usage.atLeast)}
             </DescriptionListItem>
+            {tokens === undefined ? null : (
+              <DescriptionListItem term={t.tokens}>
+                {t.tokenCount(tokens)}
+              </DescriptionListItem>
+            )}
             {role.is_system ? null : (
               <DescriptionListItem term={t.updated}>
                 <Timestamp iso={role.updated_at} timeZone={zone} />
@@ -149,7 +158,7 @@ export function RoleDetail({
               </DescriptionListItem>
             )}
           </DescriptionList>
-          {role.is_system ? null : (
+          {role.is_system || tokens !== undefined ? null : (
             <p className="m-0 text-small text-fg-muted">{t.tokensNote}</p>
           )}
           <section

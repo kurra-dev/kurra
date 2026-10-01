@@ -50,6 +50,8 @@ export interface RoleRow {
   permissions: string[];
   created_at: string;
   updated_at: string;
+  member_count?: number;
+  token_count?: number;
 }
 
 const role = (
@@ -103,6 +105,15 @@ export interface RolesWorld {
   posts: unknown[];
   puts: { id: string; body: unknown }[];
   deletes: string[];
+  /** A newer server: role name -> counts carried on every role of the list (absent: an older server). */
+  serverCounts?: Record<string, { members: number; tokens: number }>;
+  /** Answer the next POST with this error instead of creating. */
+  postError?: {
+    status: number;
+    code: string;
+    message: string;
+    details?: { field: string; message: string }[];
+  };
 }
 
 export const newWorld = (init: Partial<RolesWorld> = {}): RolesWorld => ({
@@ -145,6 +156,10 @@ export async function mockRoles(
       if (req.method() === "POST") {
         const body = req.postDataJSON() as Partial<RoleRow>;
         world.posts.push(body);
+        if (world.postError) {
+          const { status, ...error } = world.postError;
+          return route.fulfill({ status, json: { error } });
+        }
         const created: RoleRow = {
           id: "c-new",
           tenant_id: "t1",
@@ -171,7 +186,18 @@ export async function mockRoles(
         world.roles = world.roles.filter((r) => r.id !== id);
         return route.fulfill({ status: 204 });
       }
-      return route.fulfill({ json: { data: world.roles } });
+      const counts = world.serverCounts;
+      return route.fulfill({
+        json: {
+          data: counts
+            ? world.roles.map((r) => ({
+                ...r,
+                member_count: counts[r.name]?.members ?? 0,
+                token_count: counts[r.name]?.tokens ?? 0,
+              }))
+            : world.roles,
+        },
+      });
     },
   );
 }

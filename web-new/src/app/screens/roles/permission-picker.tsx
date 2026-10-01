@@ -1,9 +1,11 @@
-import { useId, useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 
-import { Checkbox, getGroupCheckedState } from "@/components/checkbox";
+import { Button } from "@/components/button";
+import { Checkbox } from "@/components/checkbox";
 import { EmptyState } from "@/components/empty-state";
+import { FormLayoutLegend, FormLayoutSection } from "@/components/form-layout";
 import { Icon } from "@/components/icon";
-import { TextInput } from "@/components/text-input";
+import { TextInput, TextInputAdornment } from "@/components/text-input";
 
 import { filterGroups, type PermissionGroup } from "./roles-model";
 import { rolesMessages as t } from "./roles.messages";
@@ -24,9 +26,10 @@ const stopSubmit = (e: KeyboardEvent<HTMLDivElement>) => {
 };
 
 /**
- * The permission picker: the catalog grouped by resource, a filter, and a select-all per group (over the rows the filter
- * leaves visible). Every key is a named checkbox, so the form's own dirty tracking sees each change. Rows the filter hides
- * stay mounted (hidden), so they still submit and still count.
+ * The permission picker: the catalog in compact group cards (a bordered fieldset whose legend sits on the top border, the
+ * old console's layout), a filter, and a select-all per group over the rows the filter leaves visible. Every key is a named
+ * checkbox, so the form's own dirty tracking sees each change. Rows the filter hides stay mounted (hidden), so they still
+ * submit and still count.
  */
 export function PermissionPicker({
   groups,
@@ -48,7 +51,7 @@ export function PermissionPicker({
   return (
     <div
       data-slot="permission-picker"
-      className="grid gap-3"
+      className="grid gap-4"
       onKeyDown={stopSubmit}
       role="presentation"
     >
@@ -58,7 +61,13 @@ export function PermissionPicker({
         placeholder={t.permissionsFilterPlaceholder}
         autoComplete="off"
         inputMode="search"
-        leading={<Icon name="search" size={16} />}
+        className="gap-2 ps-3 pe-3 text-fg-muted"
+        inputClassName="px-0"
+        leading={
+          <TextInputAdornment bleed>
+            <Icon name="search" size={16} />
+          </TextInputAdornment>
+        }
         value={query}
         onValueChange={setQuery}
       />
@@ -107,30 +116,36 @@ function Group({
   onToggleGroup: (on: boolean) => void;
   onToggle: (key: string, on: boolean) => void;
 }) {
-  const id = useId();
   const picked = group.items.filter((i) => selected.has(i.key)).length;
   const pickedShown = visibleKeys.filter((k) => selected.has(k)).length;
+  const allShown = visibleKeys.length > 0 && pickedShown === visibleKeys.length;
   return (
-    <section
-      aria-labelledby={id}
+    <FormLayoutSection
       hidden={visibleKeys.length === 0}
       data-resource={group.resource}
-      className="grid gap-1 rounded-control border border-border-default p-3"
+      className="relative gap-0 rounded-control border border-solid border-border-default px-3 pb-2 pt-0"
     >
-      <div className="flex items-center gap-3">
-        <Checkbox
-          checked={getGroupCheckedState(pickedShown, visibleKeys.length)}
-          onCheckedChange={onToggleGroup}
-          aria-label={t.groupSelect(group.label)}
-        />
-        <h2 id={id} className="m-0 flex-1 text-body-strong text-fg-default">
-          {group.label}
-        </h2>
-        <span className="text-small text-fg-muted tabular-nums">
+      <FormLayoutLegend className="mb-0 h-6 px-1.5 leading-6 text-body-strong">
+        {group.label}
+        <span className="ms-2 text-small font-normal text-fg-muted tabular-nums">
           {t.groupSummary(picked, group.items.length)}
         </span>
-      </div>
-      <ul className="m-0 grid list-none gap-0.5 p-0 pl-7">
+      </FormLayoutLegend>
+      <Button
+        type="button"
+        variant="ghost"
+        data-slot="group-select"
+        aria-label={
+          allShown
+            ? t.groupClearLabel(group.label)
+            : t.groupSelectLabel(group.label)
+        }
+        onClick={() => onToggleGroup(!allShown)}
+        className="absolute end-3 -top-3 h-6 min-w-0 -translate-y-1/2 bg-bg-surface px-1.5 text-small after:absolute after:-inset-x-1 after:-inset-y-1 after:content-[''] pointer-coarse:after:-inset-y-3"
+      >
+        {allShown ? t.groupClear : t.groupSelect}
+      </Button>
+      <ul className="m-0 grid list-none gap-x-4 gap-y-0 p-0 @min-[640px]/vp:grid-cols-2">
         {group.items.map((item) => (
           <li key={item.key} hidden={!visibleKeys.includes(item.key)}>
             <Checkbox
@@ -144,11 +159,11 @@ function Group({
                   : item.description
               }
             >
-              <code className="text-mono">{item.key}</code>
+              <code className="text-mono font-semibold">{item.key}</code>
             </Checkbox>
           </li>
         ))}
       </ul>
-    </section>
+    </FormLayoutSection>
   );
 }
