@@ -114,14 +114,61 @@ test.describe("table", () => {
       .click();
     const detail = page.locator("[data-slot=table-row-detail]").first();
     const link = detail.getByRole("link", {
-      name: /Advisory 0-0 in package-0/,
+      name: /Cross-site Scripting in Express/,
     });
     await expect(link).toHaveAttribute(
       "href",
-      "https://github.com/advisories/GHSA-0-0",
+      "https://github.com/advisories/GHSA-wc9g-mqfw-jrwm",
     );
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", /noopener/);
+  });
+
+  test("the advisories are a table: ids with aliases, name, severity, affected versions; a toggle opens the CVSS breakdown", async ({
+    page,
+  }) => {
+    await mockAdvisories(page);
+    await page.goto(BASE);
+    await rows(page)
+      .first()
+      .getByRole("button", { name: /^Show details for/ })
+      .click();
+    const adv = page.getByRole("table", {
+      name: "Advisories of @scope/left-pad@1.0.0",
+    });
+    const row = adv.locator("[data-slot=advisory-row]").first();
+    await expect(
+      row.getByRole("link", { name: /GHSA-wc9g-mqfw-jrwm/ }),
+    ).toHaveAttribute(
+      "href",
+      "https://github.com/advisories/GHSA-wc9g-mqfw-jrwm",
+    );
+    await expect(
+      row.getByRole("link", { name: /CVE-2024-29041/ }),
+    ).toHaveAttribute(
+      "href",
+      "https://nvd.nist.gov/vuln/detail/CVE-2024-29041",
+    );
+    await expect(row).toContainText(">= 1.0.0, < 1.11.1");
+    await expect(row).toContainText("Fixed in 1.11.1");
+    const toggle = row.getByRole("button", { name: /details of/ });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.focus();
+    await expect(toggle).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const panel = adv.locator("[data-slot=advisory-detail]");
+    await expect(panel).toContainText("6.1");
+    await expect(panel).toContainText("Medium");
+    await expect(panel.getByLabel("Metrics")).toContainText("Attack vector");
+    await expect(panel.getByLabel("Metrics")).toContainText("Network");
+    await expect(panel).toContainText(
+      "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+    );
+    await expect(
+      panel.getByRole("button", { name: "Copy CVSS vector" }),
+    ).toBeVisible();
+    await expect(panel).toContainText("CWE-79");
   });
 
   test("shows the total of matching advisories", async ({ page }) => {
@@ -384,6 +431,21 @@ for (const mode of ["light", "dark"] as const) {
       await expect(
         page.locator("[data-slot=table-row-detail]").first(),
       ).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+
+    test("an advisory's CVSS breakdown open in an expanded row", async ({
+      page,
+    }) => {
+      await theme(page, mode);
+      await mockAdvisories(page);
+      await page.goto(BASE);
+      await rows(page)
+        .first()
+        .getByRole("button", { name: /^Show details for/ })
+        .click();
+      await page.getByRole("button", { name: /^Show details of/ }).click();
+      await expect(page.locator("[data-slot=advisory-detail]")).toBeVisible();
       await expectNoAxeViolations(page);
     });
 

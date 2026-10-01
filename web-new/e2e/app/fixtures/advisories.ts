@@ -11,12 +11,42 @@ export interface AdvisoryRow {
   worst_severity: string;
   advisory_count: number;
   checked_at: string;
-  advisories?: { id: string; title: string; url: string; severity: string }[];
+  advisories?: {
+    id: string;
+    title: string;
+    url: string;
+    severity: string;
+    aliases?: string[];
+    vulnerable_versions?: string;
+    patched_versions?: string;
+    cvss?: { version?: string; vector?: string; score?: number };
+    cwes?: string[];
+    published?: string;
+    modified?: string;
+  }[];
   decision?: "allow" | "block" | "quarantine";
 }
 
 const SEVERITIES = ["critical", "high", "moderate", "low", "info"];
 const checkedAt = "2026-09-29T10:00:00Z";
+
+/** Shaped like GHSA-wc9g-mqfw-jrwm as this API returns it (npm's cached advisory plus the derived fields). */
+export const ghsaWc9g = {
+  id: "1096482",
+  title: "Cross-site Scripting in Express",
+  url: "https://github.com/advisories/GHSA-wc9g-mqfw-jrwm",
+  severity: "critical",
+  aliases: ["GHSA-wc9g-mqfw-jrwm", "CVE-2024-29041"],
+  vulnerable_versions: ">=1.0.0 <1.11.1",
+  cwes: ["CWE-79"],
+  cvss: {
+    version: "3.1",
+    vector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+    score: 6.1,
+  },
+  published: "2024-03-25T21:12:00Z",
+  modified: "2024-04-10T08:00:00Z",
+};
 
 /** 60 cached versions, worst first: the severity cycles, every third one has a decision. */
 export const rows: AdvisoryRow[] = Array.from({ length: 60 }, (_, i) => ({
@@ -26,12 +56,15 @@ export const rows: AdvisoryRow[] = Array.from({ length: 60 }, (_, i) => ({
   worst_severity: SEVERITIES[i % SEVERITIES.length] as string,
   advisory_count: (i % 4) + 1,
   checked_at: checkedAt,
-  advisories: Array.from({ length: (i % 4) + 1 }, (_, k) => ({
-    id: String(1000 + i * 10 + k),
-    title: `Advisory ${i}-${k} in package-${i}`,
-    url: `https://github.com/advisories/GHSA-${i}-${k}`,
-    severity: SEVERITIES[i % SEVERITIES.length] as string,
-  })),
+  advisories:
+    i === 0
+      ? [ghsaWc9g]
+      : Array.from({ length: (i % 4) + 1 }, (_, k) => ({
+          id: String(1000 + i * 10 + k),
+          title: `Advisory ${i}-${k} in package-${i}`,
+          url: `https://github.com/advisories/GHSA-${i}-${k}`,
+          severity: SEVERITIES[i % SEVERITIES.length] as string,
+        })),
   ...(i % 3 === 0
     ? { decision: i % 6 === 0 ? ("quarantine" as const) : ("allow" as const) }
     : {}),

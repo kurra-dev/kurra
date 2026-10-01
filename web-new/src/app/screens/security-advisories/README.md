@@ -119,3 +119,36 @@ requests, `meta.total`, the 5000-row scan bound for decisions and old cursors ar
 the capability. The UI sends repeated params and feature-detects it on the first multi-value response: against an older server
 (no `meta.multi_filter`) it re-requests with the first value of each filter and shows an info notice that only the first value is
 applied (`singleValueOnly` on the page, `lib/queries/advisories.ts`).
+
+## Advisory table and CVSS breakdown (row detail)
+
+The row detail lists the row's advisories (up to 10, the API's cap; the note "Showing N of M" stays when cut) as a table, one row per
+advisory: **ID** (the GHSA id first, then CVE and other aliases, each linking to its page: GHSA on github.com/advisories, CVE on the
+NVD, opening in a new tab; npm's numeric id only when nothing else names the advisory), **Advisory** (the title, linked to the advisory
+URL, new tab, `noopener`, external mark), **Severity** (a word), **Affected versions** (`>= 1.0.0, < 1.11.1`, with "Fixed in 1.11.1"
+under it). A chevron toggle (`aria-expanded`, `aria-controls`, name "Show details of <id>") opens that advisory's detail under its
+row: the CVSS base score with its rating word, the eight metrics (Attack vector, Attack complexity, Privileges required, User
+interaction, Scope, Confidentiality, Integrity, Availability) each with its value in words and a small segment bar (decoration,
+`aria-hidden`; the word carries the meaning), the vector with a copy button, affected and fixed versions, weaknesses (CWE) and
+the published and updated dates (`Timestamp` format `date`). Under 42rem of container the Affected versions column hides; the open
+detail always has it.
+
+Spec deviation, by owner request: TBL-16 forbids a table in a Table row detail (a dev warning `A table inside a Table row detail`
+shows in the console). The advisory table is a plain semantic `<table>` (not the `table` component) with no card; it is the one
+deliberate exception.
+
+CVSS: `lib/cvss.ts` is a pure v3.0/v3.1 parser and base-score calculator (FIRST.org formulas, Roundup, scope-changed weights, rating
+bands None/Low/Medium/High/Critical). A score the API gives is shown as is ("Score from the advisory"); with only a vector the score
+is calculated ("Calculated from the vector"). A v2 or v4 vector shows as given, with any score, and no breakdown. With no CVSS only
+the severity shows.
+
+### Data provenance and degradation
+
+`internal/advisory` caches upstream npm advisories untouched (`advisory_cache.advisories` is the JSON array npm's advisories/bulk
+returned), so everything below was already persisted; the API previously just dropped it when building `advisories[]`. No ingest
+change, and no refresh is needed for rows cached from npm's bulk feed. Per advisory the API now adds, all optional and omitted when
+the source did not give them: `aliases` (GHSA id read from the URL, plus any source `aliases`), `vulnerable_versions` (npm semver as
+written), `patched_versions` (npm's bulk feed does not send it, so the UI derives "Fixed in" from a single `<X` upper bound),
+`cvss {version, vector, score}` (version from the vector prefix), `cwes`, `published`, `modified` (npm's bulk feed sends no dates, so
+they show only if a source gives them). The OSV store (`internal/osv`) is separate and does not feed this list (npm only).
+Older servers return none of these fields: the table still shows ID, title, severity; the open detail shows what is present.

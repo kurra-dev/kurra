@@ -11,6 +11,25 @@ export interface RowAdvisory {
   title?: string;
   url?: string;
   severity?: string;
+  /** Other ids: the GHSA id from the URL and any CVE ids the source gave. Optional on every server. */
+  aliases?: string[];
+  /** The affected range as the source wrote it (npm semver, `>=1.0.0 <1.11.1`). */
+  vulnerable_versions?: string;
+  /** The fixed range, when the source gives one (npm's bulk feed does not). */
+  patched_versions?: string;
+  /** The vector is the source of truth; the score only when the source gave one. */
+  cvss?: AdvisoryCvss;
+  cwes?: string[];
+  /** RFC 3339 UTC, only when the source gave them. */
+  published?: string;
+  modified?: string;
+}
+
+export interface AdvisoryCvss {
+  /** "2.0", "3.0", "3.1" or "4.0". */
+  version?: string;
+  vector?: string;
+  score?: number;
 }
 
 // GET /api/v1/tenants/{tenant}/security/advisories -> {"data": SecurityAdvisoryRow[], "meta": AdvisoriesMeta}
