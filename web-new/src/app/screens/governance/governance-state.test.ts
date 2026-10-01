@@ -7,6 +7,8 @@ import {
   effectiveSort,
   isAutomated,
   lensOf,
+  setByKey,
+  setByLabel,
   validateGovernanceSearch,
 } from "./governance-state";
 
@@ -115,6 +117,23 @@ describe("applyFilters", () => {
     expect(
       applyFilters(all, { sort: "name", dir: "asc" }).map((r) => r.name),
     ).toEqual(["a-pkg", "b-pkg"]);
+  });
+
+  it("identifies the setter by id and shows the name where the server sends one", () => {
+    const named = o("n", "quarantine", {
+      set_by: "u1",
+      set_by_id: "u1",
+      set_by_name: "ada@example.com",
+    });
+    expect(setByKey(named)).toBe("u1");
+    expect(setByLabel(named)).toBe("ada@example.com");
+    expect(setByLabel(o("old", "quarantine", { set_by: "u2" }))).toBe("u2");
+    expect(applyFilters([named], { by: "u1" })).toHaveLength(1);
+    expect(applyFilters([named], { by: "u9" })).toHaveLength(0);
+    expect(applyFilters([named], { q: "ada@" })).toHaveLength(1);
+    expect(isAutomated(o("x", "block", { set_by: "", set_by_id: "" }))).toBe(
+      true,
+    );
   });
 
   it("calls a denylist entry nobody set automated", () => {

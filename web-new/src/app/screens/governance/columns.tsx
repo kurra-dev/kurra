@@ -8,7 +8,11 @@ import { APP_BASE } from "../../lib/paths";
 import { Timestamp } from "../../lib/timestamp";
 import { ecosystemName, tileProps } from "../package-detail/ecosystem";
 import { governanceMessages as t } from "./governance.messages";
-import { isAutomated, type GovernanceRow } from "./governance-state";
+import {
+  isAutomated,
+  setByLabel,
+  type GovernanceRow,
+} from "./governance-state";
 
 /** Where the package is read: the Search page's detail for this ecosystem, name and (when set) version. */
 export function packageHref(r: GovernanceRow): string {
@@ -85,7 +89,7 @@ export function governanceColumns({
       header: t.colSetBy,
       priority: 2,
       minWidth: 140,
-      cell: (r) => r.set_by || t.automated,
+      cell: (r) => setByLabel(r) || t.automated,
     },
     {
       id: "set-at",

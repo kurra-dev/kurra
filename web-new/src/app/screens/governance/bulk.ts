@@ -4,7 +4,11 @@ import type {
   FilterBulkAction,
 } from "@/components/filter-bulk";
 
-import type { OverrideInput, OverrideRef } from "../../lib/queries/governance";
+import type {
+  BatchEntry,
+  OverrideInput,
+  OverrideRef,
+} from "../../lib/queries/governance";
 import { governanceMessages as t } from "./governance.messages";
 import { isAutomated, type GovernanceRow, type Lens } from "./governance-state";
 
@@ -12,7 +16,11 @@ export const RELEASE_ID = "release";
 export const ESCALATE_ID = "escalate";
 
 /** The bulk actions of a lens: Release everywhere; Escalate only for the isolated queue (a denylist entry is already final). */
-export function bulkActions(lens: Lens): readonly FilterBulkAction[] {
+export function bulkActions(
+  lens: Lens,
+  /** The server records a release reason: Release then confirms, with a Reason field. */
+  reasonSupported = false,
+): readonly FilterBulkAction[] {
   const release: FilterBulkAction = {
     id: RELEASE_ID,
     label: t.bulkRelease,
@@ -21,6 +29,7 @@ export function bulkActions(lens: Lens): readonly FilterBulkAction[] {
     variant: "secondary",
     pinned: true,
     effect: t.bulkReleaseEffect,
+    ...(reasonSupported ? { confirm: true } : {}),
   };
   if (lens === "block") return [release];
   return [
@@ -39,8 +48,17 @@ export function bulkActions(lens: Lens): readonly FilterBulkAction[] {
 
 export interface BulkWrites {
   set: (body: OverrideInput) => Promise<unknown>;
-  clear: (ref: OverrideRef) => Promise<unknown>;
+  clear: (ref: OverrideRef & { reason?: string }) => Promise<unknown>;
+  /** All or nothing (the server's batch route); only called when the server advertises it. */
+  batch: (entries: readonly BatchEntry[]) => Promise<unknown>;
   refresh: () => Promise<unknown>;
+}
+
+export interface BulkOptions {
+  /** The server has the batch route: one atomic request instead of one call per row. */
+  batch?: boolean;
+  /** The reason typed in the Release confirmation (read when the action runs); empty or absent means none. */
+  reason?: () => string;
 }
 
 const refOf = (r: GovernanceRow): OverrideRef => ({
@@ -62,7 +80,7 @@ const escalateOf = (r: GovernanceRow): OverrideInput => ({
 const reasonOf = (e: unknown) =>
   e instanceof Error && e.message ? e.message : "Try again.";
 
-/** Runs `step` for every row, a few at a time (the API has no batch route); resolves with the ids that failed. */
+/** Runs `step` for every row, a few at a time (a server without the batch route); resolves with the rows that failed. */
 async function runAll(
   rows: readonly GovernanceRow[],
   step: (row: GovernanceRow) => Promise<unknown>,
@@ -94,6 +112,7 @@ async function runAll(
 export function makePerform(
   rows: readonly GovernanceRow[],
   writes: BulkWrites,
+  options: BulkOptions = {},
 ) {
   const byId = new Map(rows.map((r) => [r.id, r]));
   return async (
@@ -112,16 +131,49 @@ export function makePerform(
     const skipped = ids.length - eligible.length;
     if (eligible.length === 0) return { status: "unchanged", skipped };
 
+    const reason = options.reason?.().trim() || undefined;
+    const inverse = (r: GovernanceRow): OverrideInput =>
+      release ? restoreOf(r) : { ...restoreOf(r), decision: "quarantine" };
+
+    if (options.batch) {
+      // One transaction: every row changed or none did, so a failure keeps the whole selection for Retry.
+      try {
+        await writes.batch(
+          eligible.map((r): BatchEntry =>
+            release
+              ? { action: "clear", ...refOf(r), reason }
+              : { action: "set", ...escalateOf(r) },
+          ),
+        );
+      } catch (e) {
+        return {
+          status: "failed",
+          changed: 0,
+          failedIds: eligible.map((r) => r.id),
+          error: t.bulkBatchFailed(reasonOf(e)),
+        };
+      }
+      await writes.refresh();
+      const undo = async () => {
+        try {
+          await writes.batch(
+            eligible.map((r): BatchEntry => ({ action: "set", ...inverse(r) })),
+          );
+        } finally {
+          await writes.refresh();
+        }
+      };
+      return { status: "applied", changed: eligible.length, skipped, undo };
+    }
+
     const { done, failed, error } = await runAll(eligible, (r) =>
-      release ? writes.clear(refOf(r)) : writes.set(escalateOf(r)),
+      release
+        ? writes.clear({ ...refOf(r), reason })
+        : writes.set(escalateOf(r)),
     );
     await writes.refresh();
     const undo = async () => {
-      const back = await runAll(done, (r) =>
-        release
-          ? writes.set(restoreOf(r))
-          : writes.set({ ...restoreOf(r), decision: "quarantine" }),
-      );
+      const back = await runAll(done, (r) => writes.set(inverse(r)));
       await writes.refresh();
       if (back.failed.length > 0) throw back.error;
     };

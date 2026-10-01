@@ -91,6 +91,7 @@ export function FilterBulk(props: FilterBulkProps) {
     onError,
     unavailable,
     confirmThreshold = BULK_CONFIRM_THRESHOLD,
+    confirmFields,
     itemNoun,
     filtersSummary,
     messages: messagesProp,
@@ -267,7 +268,10 @@ export function FilterBulk(props: FilterBulkProps) {
     (action: FilterBulkAction) => {
       const l = latest.current;
       if (l.unavailable || busy.current) return;
-      if (l.selection.mode === "all-matching" && l.total > l.threshold) {
+      if (
+        action.confirm ||
+        (l.selection.mode === "all-matching" && l.total > l.threshold)
+      ) {
         viaDialog.current = true;
         setConfirming(action);
         return;
@@ -385,15 +389,16 @@ export function FilterBulk(props: FilterBulkProps) {
           onOpenChange={(open) => {
             if (!open) setConfirming(null);
           }}
-          title={messages.confirmTitle(conf.label, total, itemNoun)}
+          title={messages.confirmTitle(conf.label, count, itemNoun)}
           effect={conf.effect}
           scope={filtersSummary}
-          confirmLabel={messages.confirmLabel(conf.label, total, itemNoun)}
+          confirmLabel={messages.confirmLabel(conf.label, count, itemNoun)}
           target={{
             kind: "single",
-            name: `${conf.label} ${formatCount(total)} ${nounFor(total, itemNoun)}`,
+            name: `${conf.label} ${formatCount(count)} ${nounFor(count, itemNoun)}`,
           }}
           impact={ONE_CLICK_IMPACT}
+          fields={confirmFields?.(conf)}
           messages={{ cancelLabel: messages.cancelLabel }}
           onCloseAutoFocus={(event) => {
             viaDialog.current = false;

@@ -14,6 +14,8 @@ export type FilterBulkAction = {
   variant: "secondary" | "danger";
   pinned?: boolean;
   effect: ReactNode;
+  /** Always confirm, whatever the count (an action that takes a reason in `confirmFields`). */
+  confirm?: boolean;
 };
 
 export type BulkResult =
@@ -65,6 +67,8 @@ export type FilterBulkProps = ComponentProps<"div"> & {
   onError?: (error: unknown) => void;
   unavailable?: { reason: ReactNode };
   confirmThreshold?: number;
+  /** Extra input(s) in an action's confirmation (a reason, say); the caller keeps their value for `perform`. */
+  confirmFields?: (action: FilterBulkAction) => ReactNode;
   itemNoun: { one: string; other: string };
   filtersSummary: ReactNode;
   messages?: Partial<FilterBulkMessages>;

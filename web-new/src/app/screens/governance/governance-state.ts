@@ -66,9 +66,16 @@ export const toRow = (o: GovernanceOverride): GovernanceRow => ({
   id: rowId(o),
 });
 
+/** Who set it, as the filter and the filter chips know them: the user id (a newer server's `set_by_id`, else `set_by`). */
+export const setByKey = (o: GovernanceOverride): string | undefined =>
+  o.set_by_id || o.set_by || undefined;
+/** Who set it, as a person reads it: the display name where the server sends one, else the id. */
+export const setByLabel = (o: GovernanceOverride): string | undefined =>
+  o.set_by_name || setByKey(o);
+
 /** A denylist entry nobody set came from an automated check (an advisory match): there is no manual override to clear. */
 export const isAutomated = (o: GovernanceOverride): boolean =>
-  o.decision === "block" && !o.set_by;
+  o.decision === "block" && !setByKey(o);
 
 /** The sort the table shows: the URL's, else oldest first for the review queue and newest first for the denylist. */
 export function effectiveSort(s: GovernanceSearch): {
@@ -97,11 +104,16 @@ export function applyFilters(
       (o) =>
         o.decision === lens &&
         (eco.length === 0 || eco.includes(o.ecosystem)) &&
-        (by.length === 0 || by.includes(o.set_by || AUTOMATED)) &&
+        (by.length === 0 || by.includes(setByKey(o) || AUTOMATED)) &&
         (q === "" ||
-          [o.name, o.version, o.reason, o.set_by, o.ecosystem].some((f) =>
-            f?.toLowerCase().includes(q),
-          )),
+          [
+            o.name,
+            o.version,
+            o.reason,
+            o.set_by_name,
+            o.set_by_id ?? o.set_by,
+            o.ecosystem,
+          ].some((f) => f?.toLowerCase().includes(q))),
     )
     .map(toRow)
     .sort((a, b) => {

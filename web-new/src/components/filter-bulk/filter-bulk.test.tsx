@@ -649,3 +649,31 @@ describe("FilterBulk", () => {
     errors.mockClear();
   });
 });
+
+describe("confirm and confirmFields", () => {
+  it("an action with `confirm` asks even for a few ids, names the selected count, and shows its fields", async () => {
+    const perform = vi.fn(async () => applied());
+    const r = renderWithProviders(
+      <Host
+        defaultSelection={three}
+        actions={[{ ...ACTIONS[0]!, confirm: true }]}
+        confirmFields={() => <input aria-label="Reason" />}
+        perform={perform}
+      />,
+    );
+    await r.user.click(button(ACTIONS[0]!.label));
+    const dialog = await screen.findByRole("alertdialog", {
+      name: `${ACTIONS[0]!.label} 3 versions?`,
+    });
+    expect(
+      within(dialog).getByRole("textbox", { name: "Reason" }),
+    ).toBeVisible();
+    expect(perform).not.toHaveBeenCalled();
+    await r.user.click(
+      within(dialog).getByRole("button", {
+        name: `${ACTIONS[0]!.label} 3 versions`,
+      }),
+    );
+    await waitFor(() => expect(perform).toHaveBeenCalledTimes(1));
+  });
+});

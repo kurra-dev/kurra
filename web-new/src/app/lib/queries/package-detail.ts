@@ -134,7 +134,13 @@ export const detailApi = {
     ),
   clearGovernance: (
     tenantID: string,
-    params: { ecosystem: string; name: string; version?: string },
+    params: {
+      ecosystem: string;
+      name: string;
+      version?: string;
+      /** Why it is released, kept in the audit log; an older server ignores it. */
+      reason?: string;
+    },
   ) =>
     request<void>(
       "DELETE",

@@ -11,6 +11,8 @@ export interface Override {
   decision: "quarantine" | "block";
   reason?: string;
   set_by?: string;
+  set_by_id?: string;
+  set_by_name?: string;
   set_at: string;
 }
 
@@ -67,12 +69,27 @@ export interface GovernanceOptions extends ApiFixture {
   listStatus?: number;
   /** Every write answers 500. */
   failWrites?: boolean;
+  /**
+   * A newer server: the list sends `meta` (total, batch) and honours `decision` and `limit`, the batch route exists, and
+   * a release takes a reason. Without it the mock is an older server: a bare `{data}` list, no batch route (404).
+   */
+  batch?: boolean;
+  /** The batch route answers with this status and applies nothing. */
+  failBatch?: number;
 }
 
 export interface Recorded {
   lists: number;
+  /** The GETs that carried a `limit` (the menu's count request). */
+  counts: URLSearchParams[];
   sets: Override[];
   clears: URLSearchParams[];
+  /** Bodies posted to the batch route. */
+  batches: {
+    entries: (Override & { action: "set" | "clear"; reason?: string })[];
+  }[];
+  /** Hits on the batch route, including ones that 404 on an older server. */
+  batchHits: number;
 }
 
 export async function mockGovernance(
@@ -80,9 +97,51 @@ export async function mockGovernance(
   options: GovernanceOptions = {},
 ): Promise<Recorded> {
   let list = [...(options.overrides ?? overrides)];
-  const recorded: Recorded = { lists: 0, sets: [], clears: [] };
+  const recorded: Recorded = {
+    lists: 0,
+    counts: [],
+    sets: [],
+    clears: [],
+    batches: [],
+    batchHits: 0,
+  };
   await mockShell(page, options);
   const key = (o: Override) => `${o.ecosystem}/${o.name}@${o.version ?? ""}`;
+  await page.route(
+    (url) => url.pathname.endsWith("/artifacts/governance/batch"),
+    async (route) => {
+      recorded.batchHits += 1;
+      if (!options.batch) {
+        return route.fulfill({
+          status: 404,
+          json: { error: { code: "not_found", message: "not found" } },
+        });
+      }
+      const body = route.request().postDataJSON() as Recorded["batches"][0];
+      recorded.batches.push(body);
+      if (options.failBatch) {
+        return route.fulfill({
+          status: options.failBatch,
+          json: {
+            error: {
+              code: "validation_error",
+              message: "one or more entries are invalid; nothing was applied",
+            },
+          },
+        });
+      }
+      for (const e of body.entries) {
+        list = list.filter((o) => key(o) !== key(e));
+        if (e.action === "set")
+          list.push({ ...e, set_by: "ada", set_at: at(0) });
+      }
+      return route.fulfill({
+        json: {
+          data: body.entries.map((_, index) => ({ index, status: "applied" })),
+        },
+      });
+    },
+  );
   await page.route(
     (url) => url.pathname.endsWith("/artifacts/governance"),
     async (route) => {
@@ -96,7 +155,25 @@ export async function mockGovernance(
             json: { error: { code: "forbidden", message: "no" } },
           });
         }
-        return route.fulfill({ json: { data: list } });
+        if (!options.batch) return route.fulfill({ json: { data: list } });
+        const q = new URL(req.url()).searchParams;
+        if (q.has("limit")) recorded.counts.push(q);
+        const decisions = (q.get("decision") ?? "").split(",").filter(Boolean);
+        const matching = list.filter(
+          (o) => decisions.length === 0 || decisions.includes(o.decision),
+        );
+        const limit = Number(q.get("limit") ?? 0);
+        const data = limit > 0 ? matching.slice(0, limit) : matching;
+        return route.fulfill({
+          json: {
+            data,
+            meta: {
+              total: matching.length,
+              has_more: data.length < matching.length,
+              batch: true,
+            },
+          },
+        });
       }
       if (options.failWrites) {
         return route.fulfill({
