@@ -63,7 +63,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     section: "registry",
     label: "Upstreams",
     path: "/registry/upstreams",
-    implemented: false,
+    implemented: true,
     count: "upstreams",
   },
   {

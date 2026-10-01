@@ -1,7 +1,8 @@
+import { APP_BASE } from "../../lib/paths";
 import type { ArtifactUpstream } from "../../lib/types-package-detail";
 
-/** The old dashboard's upstreams page (no per-upstream route exists there). Point at the new page once ported. */
-export const UPSTREAMS_CONFIG_URL = "/dashboard/registry/upstreams";
+/** This app's Registry > Upstreams page; an upstream's own link opens its drawer over the list (`?upstream=<id>`). */
+export const UPSTREAMS_CONFIG_URL = `${APP_BASE}/registry/upstreams`;
 /** Where a custom npm upstream (a tenant setting, no upstream row) is configured: the old dashboard's tenant page. */
 export const tenantSettingsUrl = (tenantId: string) =>
   `/dashboard/organization/tenants/${encodeURIComponent(tenantId)}`;
@@ -87,7 +88,9 @@ export function upstreamConfigUrl(
   tenantId: string,
 ): string | undefined {
   if (!upstream || upstream.well_known) return undefined;
-  return upstream.id ? UPSTREAMS_CONFIG_URL : tenantSettingsUrl(tenantId);
+  return upstream.id
+    ? `${UPSTREAMS_CONFIG_URL}?upstream=${encodeURIComponent(upstream.id)}`
+    : tenantSettingsUrl(tenantId);
 }
 
 /** "npm Registry (registry.npmjs.org)"; the host is dropped when it just repeats the name. */

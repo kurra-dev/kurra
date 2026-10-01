@@ -61,9 +61,9 @@ describe("nav table", () => {
   });
 
   it("links to the same path under /dashboard/ until an item is implemented (Activity is)", () => {
-    const upstreams = NAV_ITEMS.find((i) => i.id === "registry.upstreams");
-    expect(upstreams && hrefFor(upstreams)).toBe(
-      "/dashboard/registry/upstreams",
+    const credentials = NAV_ITEMS.find((i) => i.id === "registry.credentials");
+    expect(credentials && hrefFor(credentials)).toBe(
+      "/dashboard/registry/credentials",
     );
     expect(hrefFor({ path: "/registry/upstreams", implemented: true })).toBe(
       "/dashboard-new/registry/upstreams",
@@ -71,6 +71,7 @@ describe("nav table", () => {
     // Search and Activity are the destinations in the new app today.
     expect(searchHref).toBe("/dashboard-new/packages");
     expect(NAV_ITEMS.filter((i) => i.implemented).map((i) => i.id)).toEqual([
+      "registry.upstreams",
       "access.roles",
       "governance",
       "compliance.advisories",

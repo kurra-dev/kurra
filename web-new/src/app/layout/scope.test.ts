@@ -109,7 +109,7 @@ describe("landingAfterSwitch (SHL-16)", () => {
   it("falls back to another section, then Search", () => {
     expect(
       landingAfterSwitch({ ...base, permissions: [], currentId: "governance" }),
-    ).toBe("/dashboard/registry/upstreams");
+    ).toBe("/dashboard-new/registry/upstreams");
   });
   it("keeps Search (and unknown pages) where they are", () => {
     expect(

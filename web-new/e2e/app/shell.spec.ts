@@ -54,7 +54,7 @@ test.describe("signed-in render", () => {
       ).toBeVisible();
     }
     const expected: Record<string, string> = {
-      Upstreams: "/dashboard/registry/upstreams",
+      Upstreams: "/dashboard-new/registry/upstreams",
       Credentials: "/dashboard/registry/credentials",
       Members: "/dashboard/access/users",
       Tokens: "/dashboard/access/tokens",
@@ -237,11 +237,11 @@ test.describe("navigation", () => {
   }) => {
     await open(page);
     await menu(page)
-      .getByRole("link", { name: /^Upstreams/ })
+      .getByRole("link", { name: /^Credentials/ })
       .click();
-    await page.waitForURL("**/dashboard/registry/upstreams");
+    await page.waitForURL("**/dashboard/registry/credentials");
     await expect(page.locator("#old")).toHaveText(
-      "/dashboard/registry/upstreams",
+      "/dashboard/registry/credentials",
     );
   });
 
@@ -265,7 +265,7 @@ test.describe("navigation", () => {
     await open(page);
     await page.keyboard.press("g");
     await page.keyboard.press("r");
-    await page.waitForURL("**/dashboard/registry/upstreams");
+    await page.waitForURL("**/dashboard-new/registry/upstreams");
   });
 });
 
