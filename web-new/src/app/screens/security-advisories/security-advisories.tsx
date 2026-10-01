@@ -24,7 +24,8 @@ import { useAuth } from "../../lib/auth";
 import { useAdvisories } from "../../lib/queries/advisories";
 import { useAdvisoryQuarantineVerdicts } from "../../lib/queries/package-detail";
 import { useEntitlements } from "../../lib/queries/shell";
-import { usePageTrail } from "../activity/activity-state";
+import { joinList, splitList, usePageTrail } from "../activity/activity-state";
+import { FilterMulti } from "../activity/filters";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { advisoriesMessages as t } from "./advisories.messages";
 import {
@@ -35,7 +36,7 @@ import {
   type AdvisoriesSearch,
 } from "./advisories-state";
 import { advisoryColumns } from "./columns";
-import { FilterSegments, FilterSelect, type FilterOption } from "./filters";
+import { FilterSelect, type FilterOption } from "./filters";
 import { RowDetail } from "./row-detail";
 import { rowId, rowLabel, severityLabel, toRows } from "./rows";
 
@@ -50,6 +51,9 @@ export interface SecurityAdvisoriesProps {
 
 /** Ecosystems offered by the filter: npm has the data today; any other value in the URL or the rows stays choosable. */
 const KNOWN_ECOSYSTEMS = ["npm"];
+
+const asList = (v: unknown): string[] =>
+  Array.isArray(v) ? [...v] : typeof v === "string" && v ? [v] : [];
 
 /**
  * Compliance > Security advisories: every cached package version with a known advisory, as one ledger. Filter bar
@@ -85,10 +89,12 @@ export function SecurityAdvisories({
   const sig = setSignature(search, pageSize);
   const trail = usePageTrail(search.after, sig, pageSize);
 
+  const ecosystems = splitList(search.ecosystem);
+  const decisions = splitList(search.decision);
   const filters = {
-    ecosystem: search.ecosystem,
+    ecosystem: ecosystems,
     min_severity: search.min_severity,
-    decision: search.decision,
+    decision: decisions,
   };
   const advisories = useAdvisories(
     tenantID,
@@ -122,7 +128,7 @@ export function SecurityAdvisories({
   const ecosystemOptions: FilterOption[] = [
     ...new Set([
       ...KNOWN_ECOSYSTEMS,
-      ...(search.ecosystem ? [search.ecosystem] : []),
+      ...ecosystems,
       ...rows.map((r) => r.row.ecosystem),
     ]),
   ].map((value) => ({ value, label: ecosystemLabel(value) }));
@@ -136,7 +142,7 @@ export function SecurityAdvisories({
     label: t.decisionOptions[value] ?? value,
   }));
   // Without advisory quarantine no row has a decision, so the filter only appears once entitled (or already in the URL).
-  const showDecisionFilter = entitled || search.decision !== undefined;
+  const showDecisionFilter = entitled || decisions.length > 0;
 
   const status = advisories.isError
     ? "error"
@@ -178,12 +184,14 @@ export function SecurityAdvisories({
     if (search.after) onSearchChange({ after: undefined });
   };
 
+  // One chip per selected value: each removes just that value.
   const chips: AppliedFilter[] = [];
-  if (search.ecosystem)
+  for (const v of ecosystems)
     chips.push({
-      id: "ecosystem",
-      label: t.chip(t.filterEcosystem, ecosystemLabel(search.ecosystem)),
-      onRemove: () => change({ ecosystem: undefined }),
+      id: `ecosystem:${v}`,
+      label: t.chip(t.filterEcosystem, ecosystemLabel(v)),
+      onRemove: () =>
+        change({ ecosystem: joinList(ecosystems.filter((x) => x !== v)) }),
     });
   if (search.min_severity)
     chips.push({
@@ -191,15 +199,12 @@ export function SecurityAdvisories({
       label: t.chip(t.filterSeverity, severityLabel(search.min_severity)),
       onRemove: () => change({ min_severity: undefined }),
     });
-
-  if (search.decision)
+  for (const v of decisions)
     chips.push({
-      id: "decision",
-      label: t.chip(
-        t.filterDecision,
-        t.decisionOptions[search.decision] ?? search.decision,
-      ),
-      onRemove: () => change({ decision: undefined }),
+      id: `decision:${v}`,
+      label: t.chip(t.filterDecision, t.decisionOptions[v] ?? v),
+      onRemove: () =>
+        change({ decision: joinList(decisions.filter((x) => x !== v)) }),
     });
 
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -244,18 +249,16 @@ export function SecurityAdvisories({
               id="ecosystem"
               priority={1}
               label={t.filterEcosystem}
-              value={search.ecosystem ?? null}
-              onValueChange={(v) =>
-                change({ ecosystem: typeof v === "string" ? v : undefined })
-              }
+              value={ecosystems}
+              onValueChange={(v) => change({ ecosystem: joinList(asList(v)) })}
             >
               {({ value, onValueChange }) => (
-                <FilterSegments
+                <FilterMulti
                   label={t.filterEcosystem}
-                  allLabel={t.allEcosystems}
+                  badge={false}
                   options={ecosystemOptions}
-                  value={typeof value === "string" ? value : undefined}
-                  onValueChange={(v) => onValueChange(v ?? null)}
+                  value={asList(value)}
+                  onValueChange={onValueChange}
                 />
               )}
             </ToolbarFilter>
@@ -273,6 +276,7 @@ export function SecurityAdvisories({
               {({ value, onValueChange }) => (
                 <FilterSelect
                   label={t.filterSeverity}
+                  visibleLabel={t.filterSeverityShort}
                   allLabel={t.anySeverity}
                   options={severityOptions}
                   value={typeof value === "string" ? value : undefined}
@@ -285,18 +289,24 @@ export function SecurityAdvisories({
                 id="decision"
                 priority={3}
                 label={t.filterDecision}
-                value={search.decision ?? null}
+                value={decisions}
                 onValueChange={(v) =>
-                  change({ decision: DECISION_FILTERS.find((d) => d === v) })
+                  change({
+                    decision: joinList(
+                      asList(v).filter((d) =>
+                        (DECISION_FILTERS as readonly string[]).includes(d),
+                      ),
+                    ),
+                  })
                 }
               >
                 {({ value, onValueChange }) => (
-                  <FilterSelect
+                  <FilterMulti
                     label={t.filterDecision}
-                    allLabel={t.anyDecision}
+                    badge={false}
                     options={decisionOptions}
-                    value={typeof value === "string" ? value : undefined}
-                    onValueChange={(v) => onValueChange(v ?? null)}
+                    value={asList(value)}
+                    onValueChange={onValueChange}
                   />
                 )}
               </ToolbarFilter>
@@ -312,6 +322,16 @@ export function SecurityAdvisories({
               }}
             />
           </Toolbar>
+
+          {advisories.data?.singleValueOnly?.length ? (
+            <InlineAlert tone="info">
+              {t.singleValueNotice(
+                advisories.data.singleValueOnly.map((f) =>
+                  f === "ecosystem" ? t.filterEcosystem : t.filterDecision,
+                ),
+              )}
+            </InlineAlert>
+          ) : null}
 
           {entitlements.data && !entitled ? (
             <InlineAlert tone="info" title={t.decisionsLockedTitle}>

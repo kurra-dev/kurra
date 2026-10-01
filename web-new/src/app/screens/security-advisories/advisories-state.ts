@@ -1,5 +1,7 @@
 import { PAGINATION_PARAMS } from "@/components/pagination";
 
+import { joinList, splitList } from "../activity/activity-state";
+
 /** The severities the API's `min_severity` floor takes, lowest first. */
 export const SEVERITIES = [
   "info",
@@ -19,9 +21,11 @@ export const DECISION_FILTERS = [
 
 /** The URL's query params: the three server filters plus the table-wide `after` and `limit` (PGN-03). */
 export interface AdvisoriesSearch {
+  /** A comma list (`npm,pypi`); a single value is the old link and still works. */
   ecosystem?: string;
   min_severity?: (typeof SEVERITIES)[number];
-  decision?: (typeof DECISION_FILTERS)[number];
+  /** A comma list of DECISION_FILTERS values. */
+  decision?: string;
   after?: string;
   /** A number in the URL (`?limit=25`): a string would be written quoted. */
   limit?: number;
@@ -40,16 +44,26 @@ export function validateAdvisoriesSearch(
   search: Record<string, unknown>,
 ): AdvisoriesSearch {
   return {
-    ecosystem: text(search.ecosystem),
+    ecosystem: joinList(
+      splitList(text(search.ecosystem)).filter((e) =>
+        /^[a-z0-9][a-z0-9_-]*$/.test(e),
+      ),
+    ),
     min_severity: SEVERITIES.find((s) => s === search.min_severity),
-    decision: DECISION_FILTERS.find((d) => d === search.decision),
+    decision: joinList(
+      splitList(text(search.decision)).filter((d) =>
+        (DECISION_FILTERS as readonly string[]).includes(d),
+      ),
+    ),
     after: text(search[PAGINATION_PARAMS.cursor]),
     limit: pageSizeParam(search[PAGINATION_PARAMS.pageSize]),
   };
 }
 
 export const appliedFilterCount = (s: AdvisoriesSearch) =>
-  (s.ecosystem ? 1 : 0) + (s.min_severity ? 1 : 0) + (s.decision ? 1 : 0);
+  splitList(s.ecosystem).length +
+  (s.min_severity ? 1 : 0) +
+  splitList(s.decision).length;
 
 /** What identifies a result set: any change starts again from the first page (PGN cursor reset). */
 export const setSignature = (s: AdvisoriesSearch, limit: number) =>

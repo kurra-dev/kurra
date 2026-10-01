@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { axe, renderWithProviders } from "@/test/render";
 
+import { resetMultiFilterDetection } from "../../lib/queries/advisories";
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
 import type { SecurityAdvisoryRow } from "../../lib/types-advisories";
@@ -50,6 +51,8 @@ interface World {
   verdicts?: unknown[];
   /** Answer like a server with `meta.total`; otherwise like an older one without it. */
   total?: boolean;
+  /** Answer like a server that reads repeated filters (`meta.multi_filter`); false is an older one. Default true. */
+  multi?: boolean;
 }
 
 function stubApi(world: World = {}) {
@@ -75,6 +78,7 @@ function stubApi(world: World = {}) {
         data: rows.slice(from, to),
         meta: {
           ...(world.total ? { total: rows.length } : {}),
+          ...(world.multi === false ? {} : { multi_filter: true }),
           has_more: to < rows.length,
           ...(to < rows.length ? { next_cursor: `c${to}` } : {}),
         },
@@ -132,11 +136,18 @@ const calls = (fn: ReturnType<typeof stubApi>, suffix: string) =>
     .filter((u) => u.pathname.endsWith(suffix));
 
 afterEach(() => {
+  resetMultiFilterDetection();
   vi.unstubAllGlobals();
 });
 
 describe("validateAdvisoriesSearch", () => {
-  it("keeps known values and drops malformed ones", () => {
+  it("reads comma lists, keeps known values and drops malformed ones", () => {
+    expect(
+      validateAdvisoriesSearch({
+        ecosystem: "npm,PyPI!,pypi",
+        decision: "block,maybe,allow,block",
+      }),
+    ).toMatchObject({ ecosystem: "npm,pypi", decision: "block,allow" });
     expect(
       validateAdvisoriesSearch({
         ecosystem: "npm",
@@ -332,15 +343,26 @@ describe("advisories, total and decision filter", () => {
     expect(screen.queryByText(/matching advisor/)).toBeNull();
   });
 
+  // The shared multi-select applies when its popup closes (MSL-06).
+  async function pick(
+    user: ReturnType<typeof renderPage>["user"],
+    filter: string,
+    ...labels: string[]
+  ) {
+    await user.click(await screen.findByRole("combobox", { name: filter }));
+    for (const label of labels) {
+      const options = await screen.findAllByRole("option");
+      await user.click(options.find((o) => o.textContent?.includes(label))!);
+    }
+    await user.keyboard("{Escape}");
+  }
+
   it("offers the Decision filter when entitled, sends it and writes it to the URL state", async () => {
     const fn = stubApi({ entitled: true });
     const changes: Partial<AdvisoriesSearch>[] = [];
     const { user } = renderPage({ onChange: (p) => changes.push(p) });
     await screen.findAllByText("Critical");
-    await user.click(
-      await screen.findByRole("combobox", { name: t.filterDecision }),
-    );
-    await user.click(await screen.findByRole("option", { name: "Blocked" }));
+    await pick(user, t.filterDecision, "Blocked");
     expect(changes.at(-1)).toEqual({ decision: "block", after: undefined });
     await waitFor(() =>
       expect(
@@ -352,6 +374,58 @@ describe("advisories, total and decision filter", () => {
     expect(
       screen.getByRole("button", { name: /Remove.*Decision: Blocked/ }),
     ).toBeInTheDocument();
+  });
+
+  it("combines several decisions and ecosystems: repeated params, one chip per value, a chip removes one value", async () => {
+    const fn = stubApi({ entitled: true });
+    const changes: Partial<AdvisoriesSearch>[] = [];
+    const { user } = renderPage({
+      initial: { ecosystem: "npm,pypi" },
+      onChange: (p) => changes.push(p),
+    });
+    await screen.findAllByText("Critical");
+    await pick(user, t.filterDecision, "Blocked", "Not evaluated");
+    expect(changes.at(-1)).toEqual({
+      decision: "block,not_evaluated",
+      after: undefined,
+    });
+    await waitFor(() => {
+      const u = calls(fn, "/security/advisories").at(-1)!;
+      expect(u.searchParams.getAll("decision")).toEqual([
+        "block",
+        "not_evaluated",
+      ]);
+      expect(u.searchParams.getAll("ecosystem")).toEqual(["npm", "pypi"]);
+    });
+    for (const chip of [
+      /Remove.*Ecosystem: npm/,
+      /Remove.*Ecosystem: PyPI/,
+      /Remove.*Decision: Blocked/,
+      /Remove.*Decision: Not evaluated/,
+    ])
+      expect(screen.getByRole("button", { name: chip })).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: /Remove.*Decision: Blocked/ }),
+    );
+    expect(changes.at(-1)).toEqual({
+      decision: "not_evaluated",
+      after: undefined,
+    });
+    expect(screen.queryByText(t.singleValueNotice(["Ecosystem"]))).toBeNull();
+  });
+
+  it("an older server (no multi_filter) gets the first value of each filter and the page says so", async () => {
+    const fn = stubApi({ entitled: true, multi: false });
+    renderPage({ initial: { ecosystem: "npm,pypi", decision: "block,allow" } });
+    expect(
+      await screen.findByText(t.singleValueNotice(["Ecosystem", "Decision"])),
+    ).toBeInTheDocument();
+    const urls = calls(fn, "/security/advisories");
+    // The first try carries every value; the retry only the first of each.
+    expect(urls[0]!.searchParams.getAll("ecosystem")).toEqual(["npm", "pypi"]);
+    const last = urls.at(-1)!;
+    expect(last.searchParams.getAll("ecosystem")).toEqual(["npm"]);
+    expect(last.searchParams.getAll("decision")).toEqual(["block"]);
   });
 
   it("hides the Decision filter without advisory quarantine", async () => {

@@ -41,7 +41,7 @@ with a row detail and a pagination footer (range "x to y of N" with the total). 
 | Element    | Component                                                                                                |
 | ---------- | -------------------------------------------------------------------------------------------------------- |
 | Header     | `page-header` (list variant)                                                                             |
-| Filter bar | `toolbar` (sticky), `segmented-control` for Ecosystem (few values), `select` for Minimum severity and Decision, chips |
+| Filter bar | `toolbar` (sticky): `FilterMulti` for Ecosystem and Decision, `select` for Min. severity, chips, Refresh |
 | Table      | `table` variant `ledger`, `renderDetail` for the row detail                                              |
 | Decision   | `verdict-pill` (Allowed, Quarantined, Blocked), plain "Not evaluated" without a decision                 |
 | Severity   | `badge` outline with the word (G-10 reserves verdict colours: no colour, the word carries it)            |
@@ -56,6 +56,8 @@ Ordered by what a reviewer scans: **Package** (`name@version`, mono, a real link
 **Worst severity**, **Advisories** (numeric), **Decision**, **Last checked** (priority 3). A quarantine or block always shows a
 reason (VerdictPill requires one): the verdict's own reasons when the enterprise verdict list is loaded, else "<Severity> severity
 advisory on file".
+
+Package name: the link is mono, regular weight (not the identity variant's bold), underlined on hover and focus.
 
 Row detail: every list field, the row's advisories (id and title, a link to the advisory in a new tab with the external-link
 mark and `rel="noopener noreferrer"` when its url is http or https, severity; a note when the list was cut at 10), the decision
@@ -86,3 +88,34 @@ page size change drops `after`. Malformed values are dropped by `validateSearch`
 ## Tests
 
 `security-advisories.test.tsx` (mocked API), `e2e/app/security-advisories.spec.ts` (port 5362; axe light and dark).
+
+## Filters (combinations)
+
+Ecosystem and Decision are multi-selects (`FilterMulti` from `../activity/filters.tsx`, the shared `multi-select` with
+`display="summary"`, `badge={false}` because a toolbar filter slot is 200px at most): pick combinations (IN semantics). Decision
+offers Allowed, Quarantined, Blocked and Not evaluated (only when the organization has advisory quarantine, or one is in the
+URL). Ecosystem offers what the API has data for (npm, plus any value in the URL or the page). Minimum severity is a floor, one
+value by nature: a single select (`FilterSelect` in `filters.tsx`) with the same label style, height and a fixed width. Its drawn
+label is "Min. severity" (the slot has no room for the full name); the accessible name and the chip say "Minimum severity". Each
+selected value is its own chip; Clear all clears every filter.
+
+URL: `ecosystem` and `decision` are comma lists (`ecosystem=npm,pypi&decision=block,quarantine`); `min_severity` is one value.
+
+### Cause of the overlap (fixed)
+
+The severity `select` trigger is `w-full min-w-44` (176px) by default and the label had no `whitespace-nowrap`/`shrink-0`, inside
+a toolbar slot that is content-sized and capped at 200px (`--toolbar-filter-max`). The label wrapped to two lines ("Minimum" /
+"severity") and label plus a 176px control overflowed the slot into the next control, covering the "Decision" label. The
+ecosystem segmented control had a different height and style. Now every filter is `label (shrink-0, one line) + control (fixed
+width, same height)`, and the e2e measures it (labels one line and not covered, equal control heights, no overlap, at 1700, 1440
+and 1000 wide, with several values selected).
+
+## API contract (open repo)
+
+`GET /tenants/{t}/security/advisories` accepts `ecosystem` and `decision` repeated (`?decision=block&decision=quarantine`) or
+comma-separated (`?decision=block,quarantine`), IN semantics, at most 20 values each. A bad value is a 422 naming the field and
+the value (decision: allow, quarantine, block, not_evaluated; ecosystem: lowercase letters, digits, `-`, `_`). Single-value
+requests, `meta.total`, the 5000-row scan bound for decisions and old cursors are unchanged. `meta.multi_filter: true` advertises
+the capability. The UI sends repeated params and feature-detects it on the first multi-value response: against an older server
+(no `meta.multi_filter`) it re-requests with the first value of each filter and shows an info notice that only the first value is
+applied (`singleValueOnly` on the page, `lib/queries/advisories.ts`).

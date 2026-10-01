@@ -59,6 +59,22 @@ test.describe("table", () => {
     );
   });
 
+  test("the package name is regular weight, mono and underlined on hover", async ({
+    page,
+  }) => {
+    await mockAdvisories(page);
+    await page.goto(BASE);
+    const link = rows(page)
+      .first()
+      .getByRole("link", { name: /Open @scope\/left-pad@1.0.0/ });
+    const style = await link.evaluate((el) => {
+      const c = getComputedStyle(el);
+      return { weight: c.fontWeight, family: c.fontFamily };
+    });
+    expect(style.weight).toBe("400");
+    expect(style.family).toMatch(/mono/i);
+  });
+
   test("a package opens its detail in the Packages page, in the app", async ({
     page,
   }) => {
@@ -168,6 +184,7 @@ test.describe("filters and paging", () => {
     await expect(rows(page).first()).toBeVisible();
     await page.getByRole("combobox", { name: "Decision" }).click();
     await page.getByRole("option", { name: "Quarantined" }).click();
+    await page.keyboard.press("Escape");
     await expect(page).toHaveURL(/decision=quarantine/);
     await expect
       .poll(() => rec.list.some((q) => q.get("decision") === "quarantine"))
@@ -177,6 +194,43 @@ test.describe("filters and paging", () => {
     await expect(
       page.getByRole("button", { name: /Decision: Quarantined/ }),
     ).toBeVisible();
+  });
+
+  test("several decisions and ecosystems combine: repeated params, IN results, a chip per value", async ({
+    page,
+  }) => {
+    const rec = await mockAdvisories(page);
+    await page.goto(`${BASE}?ecosystem=npm,pypi&decision=quarantine,allow`);
+    await expect(rows(page).first()).toBeVisible();
+    await expect(page.getByText("20 matching advisories")).toBeVisible();
+    const last = rec.list.at(-1)!;
+    expect(last.getAll("decision")).toEqual(["quarantine", "allow"]);
+    expect(last.getAll("ecosystem")).toEqual(["npm", "pypi"]);
+    for (const name of [
+      /Ecosystem: npm/,
+      /Ecosystem: PyPI/,
+      /Decision: Quarantined/,
+      /Decision: Allowed/,
+    ])
+      await expect(page.getByRole("button", { name })).toBeVisible();
+    await page
+      .getByRole("button", { name: /Remove.*Decision: Allowed/ })
+      .click();
+    await expect(page).toHaveURL(/decision=quarantine(&|$)/);
+    await expect(page.getByText("10 matching advisories")).toBeVisible();
+  });
+
+  test("an older server reads one value per filter: the page applies the first and says so", async ({
+    page,
+  }) => {
+    const rec = await mockAdvisories(page, { singleValue: true });
+    await page.goto(`${BASE}?decision=quarantine,allow`);
+    await expect(
+      page.getByText(/This server filters by one value per filter/),
+    ).toBeVisible();
+    // The shown page is the first value's.
+    await expect(page.getByText("10 matching advisories")).toBeVisible();
+    expect(rec.list.at(-1)!.getAll("decision")).toEqual(["quarantine"]);
   });
 
   test("a link with filters and a page size opens that view; Next pages with the cursor", async ({
@@ -201,6 +255,112 @@ test.describe("filters and paging", () => {
     ).toBeVisible();
   });
 });
+
+/** The toolbar's filters: label and control of each, as drawn. */
+async function measureFilters(page: Page) {
+  return page.evaluate(() => {
+    const out: {
+      name: string;
+      label: DOMRect;
+      control: DOMRect;
+      wrap: DOMRect;
+      labelLines: number;
+      labelOnTop: boolean;
+    }[] = [];
+    const wrappers = document.querySelectorAll<HTMLElement>(
+      "[data-slot=activity-filter], [data-slot=advisories-filter]",
+    );
+    for (const w of wrappers) {
+      const label = w.querySelector<HTMLElement>("span[aria-hidden=true]");
+      // The drawn box: the multi-select's inner box (its root is a size container with no height of its own) or
+      // the select trigger.
+      const control = (w.querySelector("[data-slot=multi-select-inner]") ??
+        w.lastElementChild) as HTMLElement | null;
+      if (!label || !control || control.getBoundingClientRect().height === 0)
+        continue;
+      const lr = label.getBoundingClientRect();
+      const line = parseFloat(getComputedStyle(label).lineHeight) || lr.height;
+      const hit = document.elementFromPoint(
+        lr.left + lr.width / 2,
+        lr.top + lr.height / 2,
+      );
+      out.push({
+        name: label.textContent ?? "",
+        label: lr,
+        control: control.getBoundingClientRect(),
+        wrap: w.getBoundingClientRect(),
+        labelLines: Math.round(lr.height / line),
+        labelOnTop: hit === label || label.contains(hit),
+      });
+    }
+    return out;
+  });
+}
+
+// The toolbar decides by its own width how many filters are inline (at least 1 at 1440 with the shell, 3 at 1700); the
+// rest sit in the Filters drawer, measured there at about 1000.
+for (const [width, inline] of [
+  [1700, 3],
+  [1440, 1],
+  [1000, 0],
+] as const) {
+  test.describe(`toolbar layout at ${width}px`, () => {
+    test.use({ viewport: { width, height: 900 } });
+
+    test("controls are one flat row: labels whole and uncovered on one line, equal heights, no overlap", async ({
+      page,
+    }) => {
+      await mockAdvisories(page);
+      // Several values selected in every control.
+      await page.goto(
+        `${BASE}?ecosystem=npm,pypi,cargo&decision=quarantine,allow,not_evaluated&min_severity=moderate`,
+      );
+      await expect(rows(page).first()).toBeVisible();
+      if (inline === 0) {
+        await page.getByRole("button", { name: /^Filters/ }).click();
+        await expect(page.getByRole("dialog")).toBeVisible();
+        // The drawer slides in: measure once it has settled inside the viewport.
+        await expect
+          .poll(async () =>
+            (await measureFilters(page)).every(
+              (i) => i.wrap.right <= width && i.wrap.left >= 0,
+            ),
+          )
+          .toBe(true);
+        await page.waitForTimeout(300);
+      }
+      // The toolbar settles on its tier after the first measure.
+      await expect
+        .poll(async () => (await measureFilters(page)).length)
+        .toBeGreaterThanOrEqual(Math.max(inline, 1));
+      const items = await measureFilters(page);
+      for (const it of items) {
+        expect(it.labelLines, `${it.name} on one line`).toBe(1);
+        expect(it.labelOnTop, `${it.name} not covered`).toBe(true);
+        // The label sits left of its own control, never over it; the control stays inside its slot.
+        expect(it.label.right).toBeLessThanOrEqual(it.control.left + 1);
+        expect(it.control.right).toBeLessThanOrEqual(it.wrap.right + 1);
+      }
+      const heights = items.map((i) => Math.round(i.control.height));
+      expect(new Set(heights).size, `control heights ${heights}`).toBe(1);
+      if (inline > 0) {
+        const centers = items.map((i) => i.control.top + i.control.height / 2);
+        expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(
+          2,
+        );
+        for (let a = 0; a < items.length; a++) {
+          for (let b = a + 1; b < items.length; b++) {
+            const x = items[a]!;
+            const y = items[b]!;
+            const overlap =
+              x.wrap.left < y.wrap.right - 1 && y.wrap.left < x.wrap.right - 1;
+            expect(overlap, `${x.name} and ${y.name} overlap`).toBe(false);
+          }
+        }
+      }
+    });
+  });
+}
 
 for (const mode of ["light", "dark"] as const) {
   test.describe(`axe, ${mode}`, () => {

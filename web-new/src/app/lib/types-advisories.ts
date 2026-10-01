@@ -33,17 +33,22 @@ export interface AdvisoriesMeta {
   has_more: boolean;
   /** Rows matching the filters, independent of the cursor. Older servers omit it; so does a decision-filtered scan past 5000 rows. */
   total?: number;
+  /** True when the server reads several `ecosystem` and `decision` values (IN). Absent on an older server. */
+  multi_filter?: boolean;
 }
 
 export interface AdvisoriesPage {
   data: SecurityAdvisoryRow[];
   meta: AdvisoriesMeta;
+  /** Set client side by an older server's fallback: the filters whose extra values were not sent. */
+  singleValueOnly?: ("ecosystem" | "decision")[];
 }
 
 /** The server-side filters, in the wire's names. */
 export interface AdvisoriesFilters {
-  ecosystem?: string;
+  /** Several values go out as repeated params (IN). */
+  ecosystem?: string[];
   min_severity?: string;
   /** `allow`, `quarantine`, `block` or `not_evaluated`. An older server ignores it (the list stays unfiltered). */
-  decision?: string;
+  decision?: string[];
 }

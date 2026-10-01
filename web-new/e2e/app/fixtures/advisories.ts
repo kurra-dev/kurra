@@ -69,6 +69,8 @@ export interface AdvisoryOptions {
   failures?: number;
   /** Answer like a server that predates `advisories`, `total` and the `decision` filter. */
   legacy?: boolean;
+  /** Answer like a server that reads one value per filter (the first) and sends no `meta.multi_filter`. */
+  singleValue?: boolean;
 }
 
 export interface Recorded {
@@ -113,12 +115,24 @@ export async function mockAdvisories(
         });
       }
       const floor = rank[q.get("min_severity") ?? ""] ?? -1;
-      const decision = options.legacy ? "" : (q.get("decision") ?? "");
+      const multi = !options.legacy && !options.singleValue;
+      // Repeated or comma-separated, like the real server; an older one reads the first value only.
+      const values = (key: string) => {
+        const all = q
+          .getAll(key)
+          .flatMap((v) => v.split(","))
+          .map((v) => v.trim())
+          .filter(Boolean);
+        return multi ? all : all.slice(0, 1);
+      };
+      const ecosystems = values("ecosystem");
+      const decisions = options.legacy ? [] : values("decision");
       const matches = all.filter(
         (r) =>
-          (!q.get("ecosystem") || r.ecosystem === q.get("ecosystem")) &&
+          (ecosystems.length === 0 || ecosystems.includes(r.ecosystem)) &&
           (rank[r.worst_severity] ?? 0) >= floor &&
-          (!decision || (r.decision ?? "not_evaluated") === decision),
+          (decisions.length === 0 ||
+            decisions.includes(r.decision ?? "not_evaluated")),
       );
       const limit = Number(q.get("limit")) || 50;
       const start = Number((q.get("cursor") ?? "c0").slice(1));
@@ -131,6 +145,7 @@ export async function mockAdvisories(
             : page,
           meta: {
             ...(options.legacy ? {} : { total: matches.length }),
+            ...(multi ? { multi_filter: true } : {}),
             has_more: more,
             ...(more ? { next_cursor: `c${start + limit}` } : {}),
           },
