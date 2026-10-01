@@ -43,7 +43,7 @@ export const overflowClass =
   "relative inline-flex h-[var(--target-min)] cursor-pointer items-center rounded-control border-0 bg-transparent pad-chip text-small text-fg-muted hover:bg-bg-subtle hover:text-fg-default focus-ring pointer-coarse:h-[var(--target-touch)] disabled:cursor-not-allowed aria-disabled:cursor-not-allowed";
 
 export const chevronClass =
-  "pointer-events-none absolute end-[calc(var(--space-2)+2px)] top-2 inline-flex text-fg-muted transition-[rotate] duration-fast motion-reduce:transition-none in-data-[state=open]:rotate-180";
+  "pointer-events-none absolute end-[calc(var(--space-2)+2px)] top-1/2 -mt-2 inline-flex text-fg-muted transition-[rotate] duration-fast motion-reduce:transition-none in-data-[state=open]:rotate-180";
 
 // Width equals the box, at least 240px, at most the popover width (contract 5.2).
 export const contentClass =

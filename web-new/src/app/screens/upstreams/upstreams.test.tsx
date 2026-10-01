@@ -310,8 +310,12 @@ describe("Upstreams: list", () => {
     expect(hub).toHaveTextContent("hub.acme.test");
     expect(hub).toHaveTextContent("registry-1.docker.io");
     await waitFor(() => expect(hub).toHaveTextContent("Basic, ci-bot"));
-    expect(hub).toHaveTextContent("Healthy");
-    expect(rowOf(t, "Charts")).toHaveTextContent("No traffic yet");
+    expect(
+      within(hub).getAllByText(/^Healthy: 98 of 100/)[0],
+    ).toBeInTheDocument();
+    expect(
+      within(rowOf(t, "Charts")).getAllByText("No traffic yet")[0],
+    ).toBeInTheDocument();
     const deb = rowOf(t, "Debian");
     expect(deb).toHaveTextContent("/apt/debian/");
     expect(deb).toHaveTextContent("deb.debian.org/debian");
@@ -342,6 +346,26 @@ describe("Upstreams: list", () => {
     });
     expect(built).toHaveTextContent("registry.npmjs.org");
     await waitFor(() => expect(built).toHaveTextContent("Bearer"));
+  });
+
+  it("keeps the built-in registries whole while a filter or search narrows the ledger", async () => {
+    stubApi();
+    renderPage(admin, { eco: "helm", q: "chart" });
+    const built = await screen.findByRole("table", {
+      name: "Built-in registries",
+    });
+    expect(within(built).getAllByRole("row")).toHaveLength(8);
+    await waitFor(async () => expect(await rowNames()).toEqual(["Charts"]));
+  });
+
+  it("bounds both tables, each its own scroll region", async () => {
+    stubApi();
+    renderPage();
+    await table();
+    await screen.findByRole("table", { name: "Built-in registries" });
+    expect(
+      document.querySelectorAll('[data-slot="table"][data-scroll=self]').length,
+    ).toBe(2);
   });
 
   it("hides the credential column's values without credentials:read", async () => {
@@ -832,11 +856,17 @@ describe("Upstreams: delete", () => {
     );
     expect(dialog).toHaveTextContent("hub.acme.test");
     expect(dialog).toHaveTextContent("kept, not purged");
+    expect(dialog).not.toHaveTextContent("Name matches");
     const confirm = within(dialog).getByRole("button", {
       name: "Delete upstream",
     });
     expect(confirm).toHaveAttribute("aria-disabled", "true");
     await user.type(within(dialog).getByRole("textbox"), "Docker Hub");
+    // Typing the name enables the button; no status line appears next to the field.
+    expect(
+      within(dialog).getByRole("button", { name: "Delete upstream" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+    expect(dialog).not.toHaveTextContent("Name matches");
     await user.click(
       within(dialog).getByRole("button", { name: "Delete upstream" }),
     );

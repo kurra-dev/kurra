@@ -334,3 +334,133 @@ test.describe("states", () => {
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   });
 });
+
+const box = async (loc: import("@playwright/test").Locator) => {
+  const b = await loc.boundingBox();
+  if (!b) throw new Error("not visible");
+  return b;
+};
+
+test.describe("layout", () => {
+  test("the ecosystem filter's chevron is vertically centred in its trigger", async ({
+    page,
+  }) => {
+    await mockUpstreams(page, newWorld());
+    await page.goto(BASE);
+    await expect(rowFor(page, "Docker Hub")).toBeVisible();
+    const gap = await page.evaluate(() => {
+      const icon = document.querySelector('[data-slot="multi-select-icon"]');
+      const host = icon?.parentElement;
+      if (!icon || !host) return null;
+      const i = icon.getBoundingClientRect();
+      const h = host.getBoundingClientRect();
+      return i.y + i.height / 2 - (h.y + h.height / 2);
+    });
+    expect(gap).not.toBeNull();
+    expect(Math.abs(gap ?? 99)).toBeLessThanOrEqual(1);
+  });
+
+  test("the status column is an icon per row, never clipped, with the words in its name and tooltip", async ({
+    page,
+  }) => {
+    await mockUpstreams(page, newWorld());
+    await page.goto(BASE);
+    const hub = rowFor(page, "Docker Hub");
+    const icon = hub.locator('[data-slot="health-icon"]');
+    await expect(hub).toContainText("Healthy: 98 of 100");
+    await expect(rowFor(page, "Charts")).toContainText("Degraded: 6 of 10");
+    await expect(
+      ledger(page).getByRole("columnheader", { name: "Status" }),
+    ).toBeAttached();
+    const clipped = await icon.evaluate((el) => {
+      const cell = el.closest("[role=cell]") as HTMLElement;
+      const a = el.getBoundingClientRect();
+      const c = cell.getBoundingClientRect();
+      return (
+        a.left < c.left - 1 ||
+        a.right > c.right + 1 ||
+        cell.scrollWidth > cell.clientWidth + 1
+      );
+    });
+    expect(clipped).toBe(false);
+    await icon.hover();
+    await expect(page.getByRole("tooltip")).toContainText("Healthy: 98 of 100");
+  });
+
+  test("the ledger header stays at the top of its own region while the table and the page scroll, and no row draws over it", async ({
+    page,
+  }) => {
+    const world = newWorld();
+    for (let i = 0; i < 80; i++)
+      world.lists.upstreams.push({
+        id: `bulk-${i}`,
+        tenant_id: "t1",
+        name: `bulk-${String(i).padStart(2, "0")}`,
+        hostname: `bulk-${i}.acme.test`,
+        upstream_host: "quay.io",
+        ecosystem: "docker",
+        created_at: "2026-03-01T10:00:00Z",
+      });
+    await mockUpstreams(page, world);
+    await page.goto(BASE);
+    await expect(rowFor(page, "Docker Hub")).toBeVisible();
+    const scroller = page
+      .locator('[data-slot="table-scroll"][data-scroll="self"]')
+      .first();
+    const header = ledger(page).locator("thead");
+    const check = async () => {
+      const s = await box(scroller);
+      const h = await box(header);
+      expect(Math.abs(h.y - s.y)).toBeLessThanOrEqual(1);
+      const covered = await header.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          r.x + r.width / 2,
+          r.y + r.height / 2,
+        );
+        return !!hit && el.contains(hit);
+      });
+      expect(covered).toBe(true);
+    };
+    await check();
+    await scroller.evaluate((el) => {
+      el.scrollTop = 600;
+    });
+    await page.waitForTimeout(200);
+    await check();
+    await page.mouse.move(700, 800);
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(300);
+    await check();
+    // Two tables, two own regions: the built-in registries do not stack under the ledger's header.
+    await expect(
+      page.locator('[data-slot="table-scroll"][data-scroll="self"]'),
+    ).toHaveCount(2);
+  });
+});
+
+test("the built-in registries stay whole while the ledger is filtered", async ({
+  page,
+}) => {
+  await mockUpstreams(page, newWorld());
+  await page.goto(`${BASE}?eco=helm&q=chart`);
+  await expect(ledger(page).getByRole("row")).toHaveCount(2);
+  await expect(
+    page.getByRole("table", { name: "Built-in registries" }).getByRole("row"),
+  ).toHaveCount(8);
+});
+
+test("the delete confirmation shows no match status; typing the name only enables the button", async ({
+  page,
+}) => {
+  await mockUpstreams(page, newWorld());
+  await page.goto(BASE);
+  await page.getByRole("button", { name: "Actions for Debian" }).click();
+  await page.getByRole("menuitem", { name: "Delete upstream" }).click();
+  const dialog = page.getByRole("alertdialog");
+  const confirm = dialog.getByRole("button", { name: "Delete upstream" });
+  await expect(confirm).toHaveAttribute("aria-disabled", "true");
+  await dialog.getByRole("textbox").fill("Debian");
+  await expect(confirm).not.toHaveAttribute("aria-disabled", "true");
+  await expect(dialog).not.toContainText("Name matches");
+});

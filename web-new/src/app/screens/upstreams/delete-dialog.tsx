@@ -74,6 +74,7 @@ export function DeleteUpstreamDialog({
       confirmLabel={t.deleteConfirm}
       target={{ kind: "single", name: row.name }}
       typed="always"
+      showMatchStatus={false}
       impact={{
         tenantCount: 1,
         cachedItemCount: 0,

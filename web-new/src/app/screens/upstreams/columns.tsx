@@ -17,11 +17,12 @@ import type {
   UpstreamCredential,
   UpstreamRow,
 } from "../../lib/types-upstreams";
-import { HealthPill } from "./health-pill";
+import { HealthIcon } from "./health-pill";
 import { tileProps } from "../package-detail/ecosystem";
 import {
   credentialLabel,
   healthLabel,
+  healthText,
   shortTarget,
   upstreamHref,
   usesHostname,
@@ -55,10 +56,12 @@ export function upstreamColumns({
       header: t.colHealth,
       kind: "status",
       priority: 1,
-      statusLabel: (r) => healthLabel(r.health),
+      width: 56,
+      statusLabel: (r) =>
+        r.health ? healthText(r.health) : healthLabel(r.health),
       cell: (r) =>
         r.health ? (
-          <HealthPill health={r.health} />
+          <HealthIcon health={r.health} />
         ) : (
           <span className="text-fg-subtle">
             {EMPTY_VALUE}
