@@ -5629,16 +5629,9 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/security/advisories:
     get:
-      description: Requires the `security_manager` or `admin` role on `tenant_id`,
-        the same permission GET .../security/advisory-quarantine uses. Returns every
-        (ecosystem, name, version) this tenant currently has cached that also has
-        one or more advisories on file; this data is available regardless of license
-        tier. decision is only populated when the organization is licensed for advisory
-        quarantine.
-        The `decision` filter is evaluated in Go per row (not SQL), so it reads at
-        most 5000 rows per request; paging stays correct (a page may be short only
-        when that bound is hit, with has_more true) and meta.total is omitted past
-        the bound. Without the filter meta.total is always present.
+      description: |-
+        Requires the `security_manager` or `admin` role on `tenant_id`, the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.
+        The `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.
       parameters:
       - description: Tenant ID
         in: path
