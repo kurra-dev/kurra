@@ -16,6 +16,12 @@ export interface RoleRecord {
   permissions: string[];
   created_at: string;
   updated_at: string;
+  /**
+   * This tenant's users and tokens holding the role, for every role on list and get. Absent from an older server (and from a
+   * create or update response): the page then counts members client side and cannot count tokens.
+   */
+  member_count?: number;
+  token_count?: number;
 }
 
 /** The body of POST and PUT (a full replace). */

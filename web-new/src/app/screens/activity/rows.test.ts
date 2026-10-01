@@ -41,6 +41,9 @@ describe("formatAuditAction", () => {
     expect(formatAuditAction("tenant.member.grant")).toBe(
       "Tenant member grant",
     );
+    expect(formatAuditAction("tenant.role.create")).toBe("Tenant role create");
+    expect(formatAuditAction("tenant.role.update")).toBe("Tenant role update");
+    expect(formatAuditAction("tenant.role.delete")).toBe("Tenant role delete");
     expect(formatAuditAction("org_settings.update")).toBe(
       "Org settings update",
     );

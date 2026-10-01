@@ -8,6 +8,7 @@ import {
   type NavigationBlocker,
 } from "@/components/create-edit-form";
 import { FieldDescription, FieldLabel } from "@/components/field";
+import { FormLayoutLegend, FormLayoutSection } from "@/components/form-layout";
 import { InlineAlert } from "@/components/inline-alert";
 import {
   Select,
@@ -66,6 +67,32 @@ const reasonOf = (error: unknown) =>
       ? error.message
       : "Try again.";
 
+const isEscalation = (error: unknown): error is APIError =>
+  error instanceof APIError &&
+  error.status === 403 &&
+  error.code === "permission_escalation";
+
+/** A 409 (name taken) or a 422 naming `name` belongs on the name field, in the client's own wording. */
+function nameField(error: unknown): Record<string, string> | undefined {
+  if (!(error instanceof APIError)) return undefined;
+  if (
+    error.status === 409 &&
+    (error.details ?? []).some((d) => d.field === "name")
+  )
+    return { name: t.nameTaken };
+  if (error.status === 409 && !error.details) return { name: t.nameTaken };
+  if (error.status === 422) {
+    const d = error.details?.find((x) => x.field === "name");
+    if (d)
+      return {
+        name: /at most/.test(d.message)
+          ? t.nameTooLong(NAME_MAX)
+          : t.nameRequired,
+      };
+  }
+  return undefined;
+}
+
 /**
  * Create, duplicate and edit a custom role on a page of its own (CEF-01, DRW-10: this form has far more than five controls).
  * The name and description are fields; the permissions are a grouped, filterable picker whose changes are summarised
@@ -97,6 +124,12 @@ export function RoleForm({
     mode === "edit" ? permissionsOf(role) : permissionsOf(template),
   );
   const [selected, setSelected] = useState<ReadonlySet<string>>(base);
+  /** Keys the server refused as above the caller's own permissions (403 permission_escalation), until the next change. */
+  const [escalated, setEscalated] = useState<readonly string[]>([]);
+  const changeSelected = (next: Set<string>) => {
+    setEscalated([]);
+    setSelected(next);
+  };
 
   const baseName =
     mode === "edit"
@@ -120,6 +153,7 @@ export function RoleForm({
     const from = roles.find((r) => r.id === next);
     const keys = permissionsOf(from);
     setBase(keys);
+    setEscalated([]);
     setSelected(keys);
   };
 
@@ -134,6 +168,7 @@ export function RoleForm({
       ...(description ? { description } : {}),
       permissions: [...selected].filter((k) => assignable.has(k)).sort(),
     };
+    setEscalated([]);
     try {
       const result = await onSave(body);
       saved.current = result;
@@ -145,15 +180,19 @@ export function RoleForm({
             : t.created_toast(result.name),
       };
     } catch (error) {
-      const field =
-        error instanceof APIError
-          ? error.status === 409
-            ? { name: t.nameTaken }
-            : undefined
-          : undefined;
+      if (isEscalation(error)) {
+        const keys = (error.details ?? [])
+          .filter((d) => d.field === "permissions")
+          .map((d) => d.message);
+        setEscalated(keys);
+        return { ok: false, error: { message: t.escalationSummary } };
+      }
       return {
         ok: false,
-        error: { message: t.saveFailed(reasonOf(error)), fields: field },
+        error: {
+          message: t.saveFailed(reasonOf(error)),
+          fields: nameField(error),
+        },
       };
     }
   };
@@ -237,10 +276,8 @@ export function RoleForm({
         </CreateEditField>
       ) : null}
 
-      <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0">
-        <legend className="mb-1 p-0 text-body-strong text-fg-default">
-          {t.pickerLegend}
-        </legend>
+      <FormLayoutSection>
+        <FormLayoutLegend className="mb-0">{t.pickerLegend}</FormLayoutLegend>
         <p data-slot="role-diff" className="m-0 text-small text-fg-muted">
           <span className="tabular-nums">
             {t.selectedSummary(selected.size, assignable.size)}
@@ -270,13 +307,18 @@ export function RoleForm({
         {beyond.length > 0 ? (
           <InlineAlert tone="warning">{t.beyondYours(beyond)}</InlineAlert>
         ) : null}
+        {escalated.length > 0 ? (
+          <InlineAlert tone="error" insertion="dynamic">
+            <strong>{t.escalationTitle}.</strong> {t.escalationBody(escalated)}
+          </InlineAlert>
+        ) : null}
         <PermissionPicker
           groups={groups}
           selected={selected}
-          onChange={setSelected}
+          onChange={changeSelected}
           notHeld={notHeld}
         />
-      </fieldset>
+      </FormLayoutSection>
     </CreateEditPage>
   );
 }

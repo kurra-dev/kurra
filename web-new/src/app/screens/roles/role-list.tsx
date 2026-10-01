@@ -6,7 +6,7 @@ import { SearchField } from "@/components/search-field";
 
 import type { MemberCounts } from "../../lib/queries/roles";
 import type { RoleRecord } from "../../lib/types-roles";
-import { matchesRole, sortRoles } from "./roles-model";
+import { matchesRole, roleUsage, sortRoles } from "./roles-model";
 import { rolesMessages as t } from "./roles.messages";
 import { useDraft } from "./use-draft";
 
@@ -41,16 +41,14 @@ export function RoleList({
   const searching = query.trim() !== "";
 
   const row = (r: RoleRecord) => {
-    const members = counts?.byRole[r.name] ?? (counts ? 0 : undefined);
+    const { members, atLeast } = roleUsage(r, counts, true);
     return (
       <ListItem
         key={r.id}
         id={r.id}
         secondary={[
           t.permissionCount(r.permissions.length),
-          members === undefined
-            ? null
-            : t.memberCount(members, counts?.truncated === true && members > 0),
+          members === undefined ? null : t.memberCount(members, atLeast),
         ]
           .filter(Boolean)
           .join(" · ")}

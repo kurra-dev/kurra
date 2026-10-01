@@ -86,32 +86,111 @@ export interface PermissionItem {
   description: string;
 }
 export interface PermissionGroup {
+  /** The curated group id, or the key's resource for a key no curated group claims. */
   resource: string;
   label: string;
   items: PermissionItem[];
 }
 
+/**
+ * The curated groups the old console's role form used (web/src/lib/permission-groups.ts), in its order, widened to the keys
+ * the catalog has since gained. A key claimed by none falls back to a group of its own resource, listed after these.
+ */
+const CURATED: ReadonlyArray<{
+  id: string;
+  label: string;
+  resources: readonly string[];
+}> = [
+  {
+    id: "identity",
+    label: "Identity & access",
+    resources: ["users", "sessions", "tokens", "roles"],
+  },
+  {
+    id: "upstreams",
+    label: "Upstreams & credentials",
+    resources: ["upstreams", "credentials", "upstream_access"],
+  },
+  {
+    id: "artifacts",
+    label: "Artifacts & publishing",
+    resources: [
+      "artifacts",
+      "oci_images",
+      "oci",
+      "npm",
+      "maven",
+      "nuget",
+      "cargo",
+      "pypi",
+      "rubygems",
+      "go_modules",
+      "terraform_modules",
+      "composer_packages",
+      "rpm_packages",
+      "bucket",
+    ],
+  },
+  {
+    id: "governance",
+    label: "Governance & SBOM",
+    resources: ["governance", "sbom", "provenance", "license_policy", "audit"],
+  },
+  {
+    id: "helm",
+    label: "Helm registries",
+    resources: ["helm_registries"],
+  },
+  {
+    id: "organization",
+    label: "Organization",
+    resources: ["usage", "settings"],
+  },
+];
+
+const curatedOf = (resource: string) =>
+  CURATED.findIndex((g) => g.resources.includes(resource));
+
 function build(items: PermissionItem[]): PermissionGroup[] {
   const groups = new Map<string, PermissionGroup>();
   for (const item of items) {
     const resource = resourceOf(item.key);
-    const group = groups.get(resource) ?? {
-      resource,
-      label: resourceLabel(resource),
+    const c = curatedOf(resource);
+    const id = c === -1 ? resource : CURATED[c]!.id;
+    const group = groups.get(id) ?? {
+      resource: id,
+      label: c === -1 ? resourceLabel(resource) : CURATED[c]!.label,
       items: [],
     };
     group.items.push(item);
-    groups.set(resource, group);
+    groups.set(id, group);
   }
+  const order = (g: PermissionGroup) =>
+    CURATED.findIndex((c) => c.id === g.resource);
+  // Within a curated group the old order holds: by resource as listed above, then read before write (alphabetical).
+  const within = (c: number, item: PermissionItem) =>
+    c === -1 ? 0 : CURATED[c]!.resources.indexOf(resourceOf(item.key));
   return [...groups.values()]
-    .map((g) => ({
-      ...g,
-      items: g.items.sort((a, b) => a.key.localeCompare(b.key)),
-    }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+    .map((g) => {
+      const c = order(g);
+      return {
+        ...g,
+        items: g.items.sort(
+          (a, b) => within(c, a) - within(c, b) || a.key.localeCompare(b.key),
+        ),
+      };
+    })
+    .sort((a, b) => {
+      const ia = order(a);
+      const ib = order(b);
+      if (ia !== -1 || ib !== -1) {
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      }
+      return a.label.localeCompare(b.label);
+    });
 }
 
-/** The assignable catalog (organization-scoped keys left out) grouped by resource. */
+/** The assignable catalog (organization-scoped keys left out) in the curated groups. */
 export function groupCatalog(
   catalog: readonly PermissionInfo[],
 ): PermissionGroup[] {
@@ -126,7 +205,7 @@ export function groupCatalog(
   );
 }
 
-/** Only what a role holds, grouped by resource. A key the catalog does not know still shows, without a description. */
+/** Only what a role holds, in the same groups. A key the catalog does not know still shows, without a description. */
 export function groupGranted(
   granted: readonly string[],
   catalog: readonly PermissionInfo[],
@@ -196,7 +275,7 @@ export function writesWithoutRead(
 export const NAME_MAX = 64;
 
 export type NameProblem = "required" | "too-long" | "taken";
-/** `taken` compares case-insensitively with every visible role (the server's own check is case-sensitive). */
+/** The server's rule: trimmed, non-empty, at most 64 characters, unique case-insensitively among every visible role. */
 export function validateName(
   name: string,
   roles: readonly RoleRecord[],
@@ -204,7 +283,7 @@ export function validateName(
 ): NameProblem | null {
   const trimmed = name.trim();
   if (!trimmed) return "required";
-  if (trimmed.length > NAME_MAX) return "too-long";
+  if ([...trimmed].length > NAME_MAX) return "too-long";
   const lower = trimmed.toLowerCase();
   if (roles.some((r) => r.id !== ownId && r.name.toLowerCase() === lower))
     return "taken";
@@ -242,3 +321,47 @@ export function matchesRole(role: RoleRecord, query: string): boolean {
     role.permissions.some((k) => k.toLowerCase().includes(q))
   );
 }
+
+export interface RoleUsage {
+  /** Undefined when no count is known (an older server and no `users:read`, or the count is still loading). */
+  members: number | undefined;
+  /** True when the number is a lower bound (the client-side count stopped at its page limit). */
+  atLeast: boolean;
+  /** Only a server that sends `token_count` can say; undefined on an older one. */
+  tokens: number | undefined;
+}
+
+/**
+ * Who holds a role. The server's `member_count` and `token_count` win when present (feature detection: an older server omits
+ * them); otherwise members come from the client-side count of the user list and tokens are unknown.
+ */
+export function roleUsage(
+  role: RoleRecord,
+  counts: { byRole: Record<string, number>; truncated: boolean } | undefined,
+  canCount: boolean,
+): RoleUsage {
+  if (typeof role.member_count === "number") {
+    return {
+      members: role.member_count,
+      atLeast: false,
+      tokens: role.token_count,
+    };
+  }
+  if (!canCount || !counts) {
+    return { members: undefined, atLeast: false, tokens: undefined };
+  }
+  const members = counts.byRole[role.name] ?? 0;
+  return {
+    members,
+    atLeast: counts.truncated && members > 0,
+    tokens: undefined,
+  };
+}
+
+/** Deleting is refused (409) while any member or token holds the role. */
+export const isInUse = (u: RoleUsage): boolean =>
+  (u.members ?? 0) > 0 || (u.tokens ?? 0) > 0;
+
+/** True when the server sent counts on any role: the client-side member read is then not needed. */
+export const hasServerCounts = (roles: readonly RoleRecord[] | undefined) =>
+  !!roles?.some((r) => typeof r.member_count === "number");

@@ -88,10 +88,25 @@ interface World {
   members?: Record<string, number>;
   deleteStatus?: number;
   postStatus?: number;
+  /** A newer server: role name -> counts the roles endpoints carry themselves. */
+  serverCounts?: Record<string, { members: number; tokens: number }>;
+  /** A full error body for POST (overrides postStatus). */
+  postError?: {
+    status: number;
+    code: string;
+    message: string;
+    details?: { field: string; message: string }[];
+  };
 }
 
 function stubApi(world: World = {}) {
   const roles = [...(world.roles ?? ROLES)];
+  const withCounts = (r: RoleRecord): RoleRecord => {
+    const c = world.serverCounts
+      ? (world.serverCounts[r.name] ?? { members: 0, tokens: 0 })
+      : undefined;
+    return c ? { ...r, member_count: c.members, token_count: c.tokens } : r;
+  };
   const fn = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, "http://x");
     const p = url.pathname;
@@ -107,6 +122,17 @@ function stubApi(world: World = {}) {
     }
     if (p === "/api/v1/tenants/t1/roles") {
       if (method === "POST") {
+        if (world.postError)
+          return json(
+            {
+              error: {
+                code: world.postError.code,
+                message: world.postError.message,
+                details: world.postError.details,
+              },
+            },
+            world.postError.status,
+          );
         if (world.postStatus)
           return json(
             {
@@ -127,7 +153,7 @@ function stubApi(world: World = {}) {
           { error: { code: "internal", message: "boom" } },
           world.rolesStatus,
         );
-      return json({ data: roles });
+      return json({ data: roles.map(withCounts) });
     }
     const m = p.match(/^\/api\/v1\/tenants\/t1\/roles\/(.+)$/);
     if (m) {
@@ -407,14 +433,14 @@ describe("Roles: create, duplicate, edit", () => {
       within(dialog).getByRole("button", { name: "Create role" }),
     );
     expect(
-      (await within(dialog).findAllByText(/already exists/)).length,
+      (await within(dialog).findAllByText(/already uses this name/)).length,
     ).toBeGreaterThan(0);
 
     await user.clear(within(dialog).getByLabelText(/^Name/));
     await user.type(within(dialog).getByLabelText(/^Name/), "Release");
     await user.click(
-      within(dialog).getByRole("checkbox", {
-        name: "Select every Upstreams permission shown",
+      within(dialog).getByRole("button", {
+        name: "Select every Upstreams & credentials permission shown",
       }),
     );
     expect(within(dialog).getByText(/2 of 4 selected/)).toBeInTheDocument();
@@ -589,7 +615,7 @@ describe("Roles: create, duplicate, edit", () => {
       within(dialog).getByRole("button", { name: "Create role" }),
     );
     expect(
-      (await within(dialog).findAllByText(/already exists/)).length,
+      (await within(dialog).findAllByText(/already uses this name/)).length,
     ).toBeGreaterThan(0);
     expect(
       screen.getByRole("heading", { level: 1, name: /Create custom role/ }),
@@ -650,6 +676,185 @@ describe("Roles: delete", () => {
     expect(
       await within(dialog).findByText(/Someone still holds this role/),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Roles: server counts (newer server)", () => {
+  it("shows member and token counts from the roles response and reads no user list", async () => {
+    const fn = stubApi({
+      serverCounts: {
+        "Deploy bot": { members: 2, tokens: 5 },
+        admin: { members: 1, tokens: 0 },
+      },
+    });
+    renderRoles(admin, { role: "r-bot" });
+    expect(await screen.findByText("5 tokens")).toBeInTheDocument();
+    expect(
+      screen.getByText("2 members", { selector: "dd, dd *" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Tokens that use this role are not counted/),
+    ).toBeNull();
+    expect(calls(fn, "GET", "/api/v1/tenants/t1/users")).toHaveLength(0);
+  });
+
+  it("makes Delete unavailable with the reason when only tokens hold the role", async () => {
+    stubApi({ serverCounts: { "Deploy bot": { members: 0, tokens: 2 } } });
+    const { user } = renderRoles(admin, { role: "r-bot" });
+    await screen.findByText("2 tokens");
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    const item = await screen.findByRole("menuitem", { name: "Delete role" });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    await user.hover(item);
+    expect(
+      await screen.findByText(/2 tokens hold this role/),
+    ).toBeInTheDocument();
+  });
+
+  it("an older server still gets the client-side member count and the token caveat", async () => {
+    stubApi({ members: { "Deploy bot": 2 } });
+    renderRoles(admin, { role: "r-bot" });
+    await waitFor(() =>
+      expect(screen.getByText("2 members")).toBeInTheDocument(),
+    );
+    expect(
+      screen.getByText(/Tokens that use this role are not counted/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Roles: server errors on save", () => {
+  async function fillAndSave(
+    user: ReturnType<typeof renderRoles>["user"],
+    name: string,
+  ) {
+    await option(/admin/);
+    await user.click(screen.getByRole("button", { name: "Create role" }));
+    const form = await formPage(/Create custom role/);
+    await user.type(within(form).getByLabelText(/^Name/), name);
+    await user.click(
+      within(form).getByRole("checkbox", { name: /tokens:write/ }),
+    );
+    await user.click(within(form).getByRole("button", { name: "Create role" }));
+    return form;
+  }
+
+  it("maps 403 permission_escalation to an alert on the picker listing the keys, cleared by the next change", async () => {
+    stubApi({
+      postError: {
+        status: 403,
+        code: "permission_escalation",
+        message: "you cannot grant permissions you do not hold yourself",
+        details: [{ field: "permissions", message: "tokens:write" }],
+      },
+    });
+    const { user } = renderRoles();
+    const form = await fillAndSave(user, "Release");
+    const alert = await within(form).findByText(
+      /The server refused tokens:write/,
+    );
+    expect(alert).toBeInTheDocument();
+    expect(
+      form.querySelector('[data-slot="permission-picker"]'),
+    ).not.toBeNull();
+    await user.click(
+      within(form).getByRole("checkbox", { name: /tokens:write/ }),
+    );
+    expect(within(form).queryByText(/The server refused/)).toBeNull();
+  });
+
+  it("maps a 409 on the name to the name field", async () => {
+    stubApi({
+      postError: {
+        status: 409,
+        code: "conflict",
+        message: "a role with this name already exists",
+        details: [{ field: "name", message: "already used" }],
+      },
+    });
+    const { user } = renderRoles();
+    const form = await fillAndSave(user, "Release");
+    expect(
+      (await within(form).findAllByText(/already uses this name/)).length,
+    ).toBeGreaterThan(0);
+    expect(within(form).getByLabelText(/^Name/)).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+  });
+
+  it("maps a 422 on the name to the name field", async () => {
+    stubApi({
+      postError: {
+        status: 422,
+        code: "validation_error",
+        message: "name must be at most 64 characters",
+        details: [{ field: "name", message: "must be at most 64 characters" }],
+      },
+    });
+    const { user } = renderRoles();
+    const form = await fillAndSave(user, "Release");
+    expect(
+      (await within(form).findAllByText("Name must be at most 64 characters."))
+        .length,
+    ).toBeGreaterThan(0);
+  });
+});
+
+describe("Roles: permission picker layout", () => {
+  it("draws each group as a fieldset with the old group title as its legend, key in mono and a description under it", async () => {
+    stubApi();
+    const { user } = renderRoles();
+    await option(/admin/);
+    await user.click(screen.getByRole("button", { name: "Create role" }));
+    const form = await formPage(/Create custom role/);
+    const group = within(form).getByRole("group", {
+      name: /^Upstreams & credentials/,
+    });
+    expect(group.tagName).toBe("FIELDSET");
+    expect(group.querySelector("legend")).toHaveTextContent("0 of 2");
+    const first = within(group).getByRole("checkbox", {
+      name: /upstreams:read/,
+    });
+    expect(first).toBeInTheDocument();
+    expect(group.querySelector("code")).toHaveClass("font-semibold");
+    // Groups come in the old console's order.
+    const titles = [
+      ...form.querySelectorAll('[data-slot="permission-picker"] legend'),
+    ].map((l) => l.firstChild?.textContent);
+    expect(titles).toEqual([
+      "Identity & access",
+      "Upstreams & credentials",
+      "Artifacts & publishing",
+    ]);
+  });
+
+  it("select all becomes Clear once every shown row is picked, and the count follows", async () => {
+    stubApi();
+    const { user } = renderRoles();
+    await option(/admin/);
+    await user.click(screen.getByRole("button", { name: "Create role" }));
+    const form = await formPage(/Create custom role/);
+    const group = within(form).getByRole("group", {
+      name: /^Upstreams & credentials/,
+    });
+    await user.click(
+      within(group).getByRole("button", { name: /Select every/ }),
+    );
+    expect(group.querySelector("legend")).toHaveTextContent("2 of 2");
+    await user.click(
+      within(group).getByRole("button", { name: /Clear every/ }),
+    );
+    expect(group.querySelector("legend")).toHaveTextContent("0 of 2");
+  });
+
+  it("has no axe violations on the form page", async () => {
+    stubApi();
+    const { user, container } = renderRoles();
+    await option(/admin/);
+    await user.click(screen.getByRole("button", { name: "Create role" }));
+    await formPage(/Create custom role/);
+    expect(await axe(container)).toHaveNoViolations();
   });
 });
 

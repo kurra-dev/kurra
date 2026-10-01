@@ -63,14 +63,23 @@ export const rolesMessages = {
   duplicateNoWrite: "Duplicating a role needs the `roles:write` permission.",
   delete: "Delete role",
   deleteNoWrite: "Deleting a role needs the `roles:write` permission.",
-  deleteInUse: (n: number) =>
-    `${count(n, "member has", "members have")} this role. Reassign them first.`,
+  deleteInUse: (members: number, tokens: number) => {
+    const who = [
+      members > 0 ? count(members, "member", "members") : null,
+      tokens > 0 ? count(tokens, "token", "tokens") : null,
+    ]
+      .filter(Boolean)
+      .join(" and ");
+    return `${who} hold${members + tokens === 1 ? "s" : ""} this role. Reassign ${members + tokens === 1 ? "it" : "them"} first.`;
+  },
   moreActions: "More actions",
   updated: "Updated",
   created: "Created",
   members: "Members",
   membersUnknown: "Not shown: viewing members needs `users:read`.",
   membersLink: "View members",
+  tokens: "Tokens",
+  tokenCount: (n: number) => count(n, "token", "tokens"),
   tokensNote: "Tokens that use this role are not counted here.",
   noPermissions: "This role grants nothing.",
   permissionsHeading: "Permissions",
@@ -107,13 +116,17 @@ export const rolesMessages = {
   startFromSystem: "System roles",
   startFromCustom: "Custom roles",
   nameRequired: "Enter a name for the role.",
-  nameTooLong: (max: number) => `Use ${max} characters or fewer.`,
-  nameTaken: "A role with this name already exists. Choose another name.",
+  nameTooLong: (max: number) => `Name must be at most ${max} characters.`,
+  nameTaken:
+    "Another role already uses this name (names are not case-sensitive, and a system role's name cannot be reused).",
   pickerLegend: "Permissions",
   pickerFilterLabel: "Filter the catalog",
   selectedSummary: (n: number, total: number) =>
     `${n.toLocaleString()} of ${total.toLocaleString()} selected`,
-  groupSelect: (label: string) => `Select every ${label} permission shown`,
+  groupSelect: "Select all",
+  groupSelectLabel: (label: string) => `Select every ${label} permission shown`,
+  groupClear: "Clear",
+  groupClearLabel: (label: string) => `Clear every ${label} permission shown`,
   groupSummary: (selected: number, total: number) =>
     `${selected.toLocaleString()} of ${total.toLocaleString()}`,
   diffAgainstSaved: "Compared with the saved role",
@@ -125,6 +138,11 @@ export const rolesMessages = {
     `Grants ${keys.join(", ")} without the matching read permission. The role can change what it cannot see.`,
   beyondYours: (keys: readonly string[]) =>
     `You do not hold ${keys.join(", ")} yourself. The server allows granting it; check this is intended.`,
+  escalationTitle: "You cannot grant what you do not hold",
+  escalationBody: (keys: readonly string[]) =>
+    `The server refused ${keys.join(", ")}. Deselect ${keys.length === 1 ? "it" : "them"}, or ask someone who holds ${keys.length === 1 ? "it" : "them"} to save this role.`,
+  escalationSummary:
+    "Some selected permissions are above your own. See the permissions list.",
   saveFailed: (reason: string) => `The role could not be saved. ${reason}`,
   created_toast: (name: string) => `Created role ${name}`,
   saved_toast: (name: string) => `Saved role ${name}`,

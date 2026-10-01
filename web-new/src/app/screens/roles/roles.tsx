@@ -33,7 +33,7 @@ import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { RoleDetail } from "./role-detail";
 import { RoleForm } from "./role-form";
 import { RoleList } from "./role-list";
-import { sortRoles } from "./roles-model";
+import { hasServerCounts, sortRoles } from "./roles-model";
 import type { RolesSearch } from "./roles-state";
 import { rolesMessages as t } from "./roles.messages";
 
@@ -75,7 +75,12 @@ export function Roles({
   const active = canRead && licensed;
   const roles = useTenantRoles(tenantID, active);
   const catalog = usePermissionCatalog(active);
-  const counts = useRoleMemberCounts(tenantID, active && canCount);
+  // The client-side member read is only the fallback for a server that sends no counts of its own.
+  const serverCounts = hasServerCounts(roles.data);
+  const counts = useRoleMemberCounts(
+    tenantID,
+    active && canCount && roles.isSuccess && !serverCounts,
+  );
   const create = useCreateRole(tenantID);
   const update = useUpdateRole(tenantID);
   const remove = useDeleteRole(tenantID);
@@ -233,7 +238,7 @@ export function Roles({
             role={selected}
             catalog={catalog.data}
             counts={counts.data}
-            canCount={canCount && !counts.isError}
+            canCount={(canCount && !counts.isError) || serverCounts}
             canWrite={canWrite}
             zone={resolveZone(zone)}
             query={search.q ?? ""}

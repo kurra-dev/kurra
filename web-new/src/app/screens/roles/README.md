@@ -71,8 +71,9 @@ A master list beside a detail pane (master-detail), and a separate full page for
   read-only view with a note ("duplicate it as a custom role"): no Edit or Delete is drawn for it (not disabled controls that only fail).
 - **Form page** (`create-edit-form`, page container): name, description, **Start from** (blank, any system role or custom role, so
   "duplicate" is the same form arrived at from the detail pane with `from=<id>`), then the **permission picker**: a filter, and every
-  assignable permission grouped by resource with a select-all per group (acts on the rows the filter leaves visible, shows a mixed state)
-  and "x of y" per group. A summary line gives "N of M selected" and the **difference** against the saved role (edit) or the starting role
+  assignable permission in compact group cards (the old console's group titles and order; a bordered fieldset with the title as its legend
+  on the top border, a two-column grid of keys with their descriptions) with a "Select all" / "Clear" button per group (acts on the rows the
+  filter leaves visible) and "x of y" on the legend line. A summary line gives "N of M selected" and the **difference** against the saved role (edit) or the starting role
   (create): "3 added, 1 removed". Two advisories (not blockers, as the API allows both): a `write` without its `read`, and permissions the
   person does not hold themselves. A sticky action bar carries Cancel and the primary; leaving with edits asks first (also for Back or a
   link, through the router blocker); an edit with no changes has the primary unavailable ("No changes to save").
@@ -95,9 +96,8 @@ plain search input, the page has the one `SearchField`), CFM and DCF (destructiv
 
 Kept: system and custom distinction, read-only system roles, Start from, catalog-driven picker (nothing offered the API refuses), delete
 blocked while in use, entitlement and permission gating, immutable-role handling. Changed: two tables and two form routes became one
-workspace and one form page; three-key summaries became full grouped permissions; picker groups come from the key's resource instead of a
-hand-kept table (a new catalog key appears by itself); organization-scoped keys follow the server list; "Edit" for a system role is
-not drawn. Added: duplicate, diff against the starting role, member counts, search over permissions, unsaved guard, advisories.
+workspace and one form page; three-key summaries became full grouped permissions; picker groups are the old console's curated groups, widened to today's keys, with a fallback group per resource (a new catalog key appears by itself); organization-scoped keys follow the server list; "Edit" for a system role is
+not drawn. Added: duplicate, diff against the starting role, member and token counts (server `member_count` and `token_count`; client-side members on an older server), the server's escalation and name errors on the picker and the name field, search over permissions, unsaved guard, advisories.
 Dropped: the per-key Enterprise badges (the catalog carries no tier, and a client copy goes stale; the whole page is licensed), the
 "preview" upsell strip, the three-key summary.
 

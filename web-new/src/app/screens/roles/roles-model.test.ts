@@ -6,7 +6,10 @@ import {
   filterGroups,
   groupCatalog,
   groupGranted,
+  hasServerCounts,
+  isInUse,
   matchesRole,
+  roleUsage,
   resourceLabel,
   sortRoles,
   validateName,
@@ -37,18 +40,33 @@ const role = (over: Partial<RoleRecord>): RoleRecord => ({
 });
 
 describe("groupCatalog", () => {
-  it("groups by resource, sorts, and leaves organization-scoped keys out", () => {
-    const groups = groupCatalog(catalog);
-    expect(groups.map((g) => g.label)).toEqual([
-      "Artifacts",
-      "Helm registries",
-      "Upstreams",
+  it("uses the old console's group titles and order, then a group per resource, and leaves organization-scoped keys out", () => {
+    const groups = groupCatalog([
+      ...catalog,
+      p("users:write"),
+      p("npm:publish"),
+      p("mystery:read"),
     ]);
-    expect(groups[2]?.items.map((i) => i.key)).toEqual([
+    expect(groups.map((g) => g.label)).toEqual([
+      "Identity & access",
+      "Upstreams & credentials",
+      "Artifacts & publishing",
+      "Helm registries",
+      "Mystery",
+    ]);
+    expect(groups[1]?.items.map((i) => i.key)).toEqual([
       "upstreams:read",
       "upstreams:write",
     ]);
-    expect(groups[1]?.items[0]?.action).toBe("charts:write");
+    // Within a curated group: by resource in the old order, then by key.
+    expect(groups[2]?.items.map((i) => i.key)).toEqual([
+      "artifacts:read",
+      "npm:publish",
+    ]);
+    expect(groups[3]?.items[0]?.action).toBe("charts:write");
+    expect(groups.flatMap((g) => g.items.map((i) => i.key))).not.toContain(
+      "org_settings:write",
+    );
   });
 
   it("labels a resource it does not know from its key", () => {
@@ -61,6 +79,7 @@ describe("groupGranted", () => {
   it("shows only what the role holds, and keeps a key the catalog lacks", () => {
     const groups = groupGranted(["artifacts:read", "mystery:read"], catalog);
     expect(groups.map((g) => g.resource)).toEqual(["artifacts", "mystery"]);
+    expect(groups[0]?.label).toBe("Artifacts & publishing");
     expect(groups[1]?.items[0]?.description).toBe("");
   });
 });
@@ -73,7 +92,7 @@ describe("filterGroups", () => {
     expect(filterGroups(groups, "helm")[0]?.items).toHaveLength(1);
   });
   it("a group-name match keeps the whole group; blank keeps everything", () => {
-    expect(filterGroups(groups, "upstreams")[0]?.items).toHaveLength(2);
+    expect(filterGroups(groups, "credentials")[0]?.items).toHaveLength(2);
     expect(filterGroups(groups, "  ")).toHaveLength(3);
     expect(filterGroups(groups, "nothing like this")).toEqual([]);
   });
@@ -119,6 +138,10 @@ describe("validateName", () => {
     expect(validateName("deploy BOT", roles)).toBe("taken");
     expect(validateName("Release", roles)).toBeNull();
   });
+  it("counts characters, not UTF-16 units, like the server", () => {
+    expect(validateName("😀".repeat(64), roles)).toBeNull();
+    expect(validateName("😀".repeat(65), roles)).toBe("too-long");
+  });
   it("lets a role keep its own name", () => {
     expect(validateName("Deploy bot", roles, "d")).toBeNull();
   });
@@ -140,5 +163,41 @@ describe("sortRoles and matchesRole", () => {
     expect(matchesRole(rows[3]!, "releases")).toBe(true);
     expect(matchesRole(rows[2]!, "full tenant")).toBe(true);
     expect(matchesRole(rows[0]!, "alpha")).toBe(false);
+  });
+});
+
+describe("roleUsage", () => {
+  const bot = role({ name: "bot", id: "b" });
+  const counts = { byRole: { bot: 4 }, truncated: true };
+  it("prefers the server's counts, tokens included", () => {
+    const u = roleUsage(
+      { ...bot, member_count: 1, token_count: 2 },
+      counts,
+      true,
+    );
+    expect(u).toEqual({ members: 1, atLeast: false, tokens: 2 });
+    expect(isInUse(u)).toBe(true);
+    expect(
+      isInUse(
+        roleUsage(
+          { ...bot, member_count: 0, token_count: 0 },
+          undefined,
+          false,
+        ),
+      ),
+    ).toBe(false);
+  });
+  it("falls back to the client-side member count, with no token count", () => {
+    expect(roleUsage(bot, counts, true)).toEqual({
+      members: 4,
+      atLeast: true,
+      tokens: undefined,
+    });
+    expect(roleUsage(bot, undefined, true).members).toBeUndefined();
+    expect(roleUsage(bot, counts, false).members).toBeUndefined();
+  });
+  it("detects a server that sends counts", () => {
+    expect(hasServerCounts([bot])).toBe(false);
+    expect(hasServerCounts([{ ...bot, member_count: 0 }])).toBe(true);
   });
 });
