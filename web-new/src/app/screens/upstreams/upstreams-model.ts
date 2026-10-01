@@ -255,3 +255,18 @@ export const healthLabel = (h: UpstreamHealth | undefined) =>
         : h.status === "down"
           ? t.healthDown
           : t.healthUnknown;
+
+/** The words behind the glyph: the state and, with traffic, the rate it comes from. */
+export function healthText(health: UpstreamHealth): string {
+  const label =
+    health.status === "ok"
+      ? t.healthOk
+      : health.status === "degraded"
+        ? t.healthDegraded
+        : health.status === "down"
+          ? t.healthDown
+          : t.healthUnknown;
+  if (health.status === "unknown") return label;
+  const total = health.successes + health.failures;
+  return `${label}: ${t.healthDetail(health.successes, total, Math.round(health.window_secs / 60))}`;
+}

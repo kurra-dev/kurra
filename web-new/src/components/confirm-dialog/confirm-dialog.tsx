@@ -128,6 +128,7 @@ export function ConfirmPanel({
   target,
   impact,
   typed,
+  showMatchStatus = true,
   consequences,
   clientImpact,
   fields,
@@ -333,7 +334,7 @@ export function ConfirmPanel({
           </Field>
         ) : null}
         {isTyped ? (
-          matched ? (
+          matched && showMatchStatus ? (
             <p data-slot="confirm-dialog-match" className={matchClass}>
               <Icon name="check" size={16} />
               {m.matchStatus}

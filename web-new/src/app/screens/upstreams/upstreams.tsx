@@ -275,11 +275,8 @@ export function Upstreams({
     settled &&
     data.failed.length === 0;
 
-  const builtIn = DEFAULT_BUILT_IN.filter(
-    (b) =>
-      (eco.length === 0 || eco.includes(b.ecosystem)) &&
-      matchesQueryBuiltIn(b, search.q),
-  ).map((b) => ({ id: b.ecosystem, ...b }));
+  // Reference information, not filtered data: always every registry. A filter only marks the ones it matches.
+  const builtIn = DEFAULT_BUILT_IN.map((b) => ({ id: b.ecosystem, ...b }));
 
   const entitled = entitlements.data;
   const allowlistHref =
@@ -424,7 +421,8 @@ export function Upstreams({
               }
             : { status })}
           refreshing={data.isFetching && !data.isPending}
-          virtualize={false}
+          scroll="self"
+          className="max-h-[36rem] isolate"
           empty={empty}
         />
 
@@ -516,15 +514,3 @@ export function Upstreams({
 
 const usesHostnameRow = (r: UpstreamRow) =>
   r.ecosystem === "docker" || r.ecosystem === "helm";
-
-const matchesQueryBuiltIn = (
-  b: { ecosystem: string; host: string },
-  q: string | undefined,
-) => {
-  const needle = q?.trim().toLowerCase();
-  if (!needle) return true;
-  return (
-    b.host.toLowerCase().includes(needle) ||
-    ecosystemName(b.ecosystem).toLowerCase().includes(needle)
-  );
-};

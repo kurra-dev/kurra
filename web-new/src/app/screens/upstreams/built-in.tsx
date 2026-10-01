@@ -83,6 +83,8 @@ export function BuiltInRegistries({
         columns={columns}
         rows={rows}
         getRowLabel={(r) => t.builtInLabel(ecosystemName(r.ecosystem))}
+        scroll="self"
+        className="isolate"
         virtualize={false}
       />
     </section>

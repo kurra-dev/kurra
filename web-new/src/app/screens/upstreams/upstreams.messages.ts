@@ -32,7 +32,7 @@ export const upstreamsMessages = {
   tableLabel: "Upstreams",
   resultsHeading: "Upstreams",
   rowLabel: (name: string, ecosystem: string) => `${name}, ${ecosystem}`,
-  colHealth: "Health",
+  colHealth: "Status",
   colName: "Name",
   colEcosystem: "Ecosystem",
   colAddress: "Clients use",
