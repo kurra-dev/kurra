@@ -59,3 +59,11 @@ export function fixedIn(a: RowAdvisory): string | undefined {
   );
   return upper.length === 1 ? upper[0]![2] : undefined;
 }
+
+/** The MITRE page for a weakness id: `CWE-459` or `459` gives its definition; `NVD-CWE-Other` and the like have none. */
+export function cweUrl(id: string): string | undefined {
+  const m = /^(?:CWE-)?(\d+)$/i.exec(id.trim());
+  return m
+    ? `https://cwe.mitre.org/data/definitions/${Number(m[1])}.html`
+    : undefined;
+}

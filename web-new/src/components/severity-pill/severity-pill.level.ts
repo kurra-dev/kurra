@@ -21,16 +21,6 @@ export function severityLevel(input: string | null | undefined): SeverityLevel {
   return ALIASES[key] ?? "unknown";
 }
 
-/** 0 to 4: how many of the glyph's bars are filled (info and unknown draw none). */
-export const SEVERITY_BARS: Record<SeverityLevel, number> = {
-  unknown: 0,
-  info: 0,
-  low: 1,
-  moderate: 2,
-  high: 3,
-  critical: 4,
-};
-
 /** Ordering for sorting and comparing, lowest first; unknown ranks below info. */
 export const SEVERITY_RANK: Record<SeverityLevel, number> = {
   unknown: -1,

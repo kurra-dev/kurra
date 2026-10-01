@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { severityLevel, SEVERITY_BARS } from "./severity-pill.level";
+import { severityLevel } from "./severity-pill.level";
 import {
   defaultSeverityMessages,
   type SeverityPillMessages,
@@ -22,38 +22,9 @@ export type SeverityPillProps = Omit<
   };
 };
 
-/** Four ascending bars, filled up to the level: a shape cue that is not colour (G-12). Decoration, the word is the name. */
-function Bars({ filled }: { filled: number }) {
-  return (
-    <svg
-      viewBox="0 0 12 12"
-      width="12"
-      height="12"
-      aria-hidden="true"
-      focusable="false"
-      data-slot="severity-pill-glyph"
-      className="shrink-0"
-    >
-      {[0, 1, 2, 3].map((i) => (
-        <rect
-          key={i}
-          x={0.5 + i * 3}
-          y={9 - i * 2.5 - 1}
-          width="2"
-          height={3 + i * 2.5}
-          rx="0.5"
-          fill={i < filled ? "currentColor" : "none"}
-          stroke="currentColor"
-          strokeWidth="1"
-        />
-      ))}
-    </svg>
-  );
-}
-
 /**
  * The severity of an advisory or a vulnerability, with its own colour scale (`--severity-*`) that never reuses the
- * verdict hues. Always the word, a bar glyph and a coloured border and tint; a shape (rounded rectangle, not the
+ * verdict hues. Always the word, with a coloured border and tint; a shape (rounded rectangle, not the
  * verdict pill's round) keeps it apart from Allowed, Quarantined and Blocked. One component for every page.
  */
 export function SeverityPill({
@@ -75,7 +46,6 @@ export function SeverityPill({
       data-severity={level}
       className={cn(severityPillVariants({ level }), className)}
     >
-      <Bars filled={SEVERITY_BARS[level]} />
       {text}
     </span>
   );
