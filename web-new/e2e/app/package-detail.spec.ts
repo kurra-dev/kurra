@@ -46,6 +46,17 @@ test.describe("ecosystem branches", () => {
     await expect(
       pane(page).getByRole("link", { name: /Details: Command injection/ }),
     ).toHaveAttribute("href", /^https:\/\/github\.com\/advisories\//);
+    // Severity is the shared coloured pill: the word, a level, and a colour of its own.
+    const high = pane(page).locator(
+      "[data-slot=severity-pill][data-severity=high]",
+    );
+    await expect(high).toHaveText("High");
+    await expect(
+      pane(page).locator("[data-slot=severity-pill][data-severity=moderate]"),
+    ).toHaveText("Moderate");
+    expect(
+      await high.evaluate((el) => getComputedStyle(el).backgroundColor),
+    ).not.toBe("rgba(0, 0, 0, 0)");
   });
 
   test("npm: the version is the semver, the filename is the path", async ({

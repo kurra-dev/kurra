@@ -1,4 +1,4 @@
-import { Badge } from "@/components/badge";
+import { SeverityPill } from "@/components/severity-pill";
 import { Link } from "@/components/link";
 import type { TableColumn } from "@/components/table";
 
@@ -76,9 +76,7 @@ export function advisoryColumns(
       header: t.colSeverity,
       priority: 1,
       minWidth: 130,
-      cell: (r) => (
-        <Badge variant="outline">{severityLabel(r.row.worst_severity)}</Badge>
-      ),
+      cell: (r) => <SeverityPill severity={r.row.worst_severity} />,
     },
     {
       id: "count",

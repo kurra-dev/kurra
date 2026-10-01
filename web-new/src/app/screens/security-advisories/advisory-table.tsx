@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 
-import { Badge } from "@/components/badge";
+import { SeverityPill } from "@/components/severity-pill";
 import { Icon } from "@/components/icon";
 import { IconButton } from "@/components/icon-button";
 import { Link } from "@/components/link";
@@ -9,7 +9,6 @@ import type { RowAdvisory } from "../../lib/types-advisories";
 import { advisoriesMessages as t } from "./advisories.messages";
 import { advisoryIds, fixedIn, formatRange } from "./advisory-fields";
 import { AdvisoryDetail } from "./cvss-breakdown";
-import { severityLabel } from "./rows";
 
 const isHttp = (url: string | undefined): url is string =>
   !!url && /^https?:\/\//i.test(url);
@@ -90,7 +89,7 @@ function Row({
         </td>
         <td className="py-2 pe-3 whitespace-nowrap">
           {a.severity ? (
-            <Badge variant="outline">{severityLabel(a.severity)}</Badge>
+            <SeverityPill severity={a.severity} />
           ) : (
             <span className="text-fg-muted">{t.advNoRange}</span>
           )}

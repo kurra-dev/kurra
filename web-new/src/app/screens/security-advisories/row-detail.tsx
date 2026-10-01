@@ -3,6 +3,7 @@ import {
   DescriptionListItem,
 } from "@/components/description-list";
 import { Link } from "@/components/link";
+import { SeverityPill } from "@/components/severity-pill";
 
 import type { AdvisoryQuarantineVerdict } from "../../lib/types-package-detail";
 import { Timestamp } from "../../lib/timestamp";
@@ -58,7 +59,7 @@ export function RowDetail({
           {ecosystemLabel(r.ecosystem)}
         </DescriptionListItem>
         <DescriptionListItem term={t.detailSeverity}>
-          {severityLabel(r.worst_severity)}
+          <SeverityPill severity={r.worst_severity} />
         </DescriptionListItem>
         <DescriptionListItem term={t.detailCount}>
           {r.advisory_count.toLocaleString()}

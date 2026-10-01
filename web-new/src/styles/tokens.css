@@ -15,6 +15,12 @@
   --verdict-quarantine:#8A5200; --verdict-quarantine-bg:#EFE7DB;
   --verdict-block:#B42323;      --verdict-block-bg:#F8E9E9;
   --verdict-scan:#3F495A;       --verdict-scan-bg:#E9ECF1;
+  /* advisory severity (AMENDMENT: a scale of its own, never the verdict hues; see the handoff notes). Text 4.5:1 on its own tint, border 3:1 on the surface. */
+  --severity-info:#4F5A6C; --severity-info-bg:#EEF0F4; --severity-info-bd:#8791A3;
+  --severity-low:#1B5AC0; --severity-low-bg:#E6EEFB; --severity-low-bd:#3F78D6;
+  --severity-moderate:#665100; --severity-moderate-bg:#F4EFC8; --severity-moderate-bd:#A88A00;
+  --severity-high:#9C3608; --severity-high-bg:#FBE8DA; --severity-high-bd:#D9622B;
+  --severity-critical:#9A1155; --severity-critical-bg:#F8E3EE; --severity-critical-bd:#C2307F;
   /* diff */
   --diff-add-bg:#E8F1EC; --diff-remove-bg:#F9EDED;
   /* ADDITIONS: color */
@@ -46,6 +52,11 @@
     --verdict-quarantine:#F5B944; --verdict-quarantine-bg:#352F23;
     --verdict-block:#FF7B72;      --verdict-block-bg:#37252B;
     --verdict-scan:#B4BCCB;       --verdict-scan-bg:#232A37;
+    --severity-info:#B4BCCB; --severity-info-bg:#232A37; --severity-info-bd:#66718A;
+    --severity-low:#8CB8FF; --severity-low-bg:#182A44; --severity-low-bd:#5E93E8;
+    --severity-moderate:#E6D45C; --severity-moderate-bg:#312D14; --severity-moderate-bd:#B29E2A;
+    --severity-high:#FFA66B; --severity-high-bg:#3A2615; --severity-high-bd:#E07B38;
+    --severity-critical:#FF85BE; --severity-critical-bg:#3B1B2C; --severity-critical-bd:#E0539A;
     --diff-add-bg:#122A25; --diff-remove-bg:#2D1D21;
     --danger-solid:#FF7B72; --on-danger:#2A0A08; --danger-solid-hover:#FF9A93;   /* 8.99:1 with --on-danger */
     --scrim:rgba(0,0,0,.64);
@@ -74,6 +85,11 @@
   --verdict-quarantine:#F5B944; --verdict-quarantine-bg:#352F23;
   --verdict-block:#FF7B72;      --verdict-block-bg:#37252B;
   --verdict-scan:#B4BCCB;       --verdict-scan-bg:#232A37;
+  --severity-info:#B4BCCB; --severity-info-bg:#232A37; --severity-info-bd:#66718A;
+  --severity-low:#8CB8FF; --severity-low-bg:#182A44; --severity-low-bd:#5E93E8;
+  --severity-moderate:#E6D45C; --severity-moderate-bg:#312D14; --severity-moderate-bd:#B29E2A;
+  --severity-high:#FFA66B; --severity-high-bg:#3A2615; --severity-high-bd:#E07B38;
+  --severity-critical:#FF85BE; --severity-critical-bg:#3B1B2C; --severity-critical-bd:#E0539A;
   --diff-add-bg:#122A25; --diff-remove-bg:#2D1D21;
   --danger-solid:#FF7B72; --on-danger:#2A0A08; --danger-solid-hover:#FF9A93;   /* 8.99:1 with --on-danger */
   --scrim:rgba(0,0,0,.64);
@@ -196,6 +212,11 @@
     --brand:Highlight; --brand-hover:Highlight; --brand-tint:Canvas; --brand-row:Canvas; --on-brand:HighlightText;
     --verdict-allow:CanvasText; --verdict-quarantine:CanvasText; --verdict-block:CanvasText; --verdict-scan:CanvasText;
     --verdict-allow-bg:Canvas; --verdict-quarantine-bg:Canvas; --verdict-block-bg:Canvas; --verdict-scan-bg:Canvas;
+    --severity-info:CanvasText; --severity-info-bg:Canvas; --severity-info-bd:CanvasText;
+    --severity-low:CanvasText; --severity-low-bg:Canvas; --severity-low-bd:CanvasText;
+    --severity-moderate:CanvasText; --severity-moderate-bg:Canvas; --severity-moderate-bd:CanvasText;
+    --severity-high:CanvasText; --severity-high-bg:Canvas; --severity-high-bd:CanvasText;
+    --severity-critical:CanvasText; --severity-critical-bg:Canvas; --severity-critical-bd:CanvasText;
     --danger-solid:ButtonText; --on-danger:ButtonFace; --danger-solid-hover:ButtonText;
     --fg-disabled:GrayText; --bg-disabled:Canvas; --border-disabled:GrayText;
     --tooltip-bg:Canvas; --tooltip-fg:CanvasText;
