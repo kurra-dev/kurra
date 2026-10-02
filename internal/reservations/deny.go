@@ -119,7 +119,8 @@ func NewDenier(rs Store, eh EverHostedStore, opts ...DenierOption) *Denier {
 // check before serving from cache. On error the caller should fail closed
 // (refuse) rather than serve a name that might be hosted here.
 //
-// The npm mirror calls it; the other ecosystems' mirror handlers do not yet.
+// The npm, PyPI and Cargo mirrors call it; the other ecosystems' mirror
+// handlers do not yet.
 func (d *Denier) MirrorDenied(ctx context.Context, tenantID, ecosystem, name string, addressing registries.Addressing) (Denial, error) {
 	norm := NormalizeName(ecosystem, name)
 	ignore := ignoresEverHosted(ecosystem, addressing)

@@ -3,7 +3,8 @@ package api
 import (
 	"bytes"
 	"encoding/json"
-	"io"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -11,12 +12,11 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/cargo"
+	cargoreg "github.com/kurra-dev/kurra/internal/registry/cargo"
 )
-
-var cargoIndexUpstream = "https://index.crates.io" // var so tests can point it at a fake upstream
 
 // withCargoAuth requires a token as cargo's raw Authorization header value
 // — see cargoAuthToken for why this isn't bearerToken.
@@ -91,7 +91,8 @@ func requireHostedCargo(c *gin.Context, deps Deps) bool {
 
 // cargoHandler serves the read side of the Cargo registry protocol for the
 // resolved registry: a hosted registry answers from what was published to it
-// (a miss is a 404, never a fetch from upstream); a mirror proxies index.crates.io.
+// (a miss is a 404, never a fetch from upstream); a mirror proxies the sparse
+// index of its own upstream and caches the crates it announces.
 //
 // @Summary		Cargo sparse registry protocol
 // @Description	https://doc.rust-lang.org/cargo/reference/registry-index.html. path
@@ -99,16 +100,23 @@ func requireHostedCargo(c *gin.Context, deps Deps) bool {
 // @Description	(.crate download), "api/v1/crates/{crate}/owners" or a sparse-index file path.
 // @Description	On a hosted registry config.json is generated (dl and api under the registry's own
 // @Description	URL, auth-required true), the index is built from the crates published to it and a
-// @Description	crate it does not have is a 404 that never reaches crates.io. On a mirror config.json
-// @Description	is the upstream's with dl and api rewritten to the registry's URL, downloads are
-// @Description	cache-through and index files are live-proxied.
+// @Description	crate it does not have is a 404 that never reaches an upstream. On a mirror
+// @Description	config.json is the upstream's with dl and api rewritten to the registry's URL (the
+// @Description	token cargo sends is never directed at the upstream), downloads are cache-through
+// @Description	from the location the upstream's config.json announces (the registry's credential
+// @Description	is sent to the index host only) and verified against the index checksum, and index
+// @Description	files are live-proxied and served stale when the upstream is down. A crate name
+// @Description	reserved by a hosted registry, or ever published to one, is a 403 with a plain-text
+// @Description	reason on index and download requests, also when a copy is cached. A mirror takes
+// @Description	no writes.
 // @Tags			cargo
 // @Security		BearerAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Param			path	path	string	true	"config.json, a download path, an owners path, or a sparse-index path"
 // @Success		200	{object}	object	"config.json document, .crate bytes, or an index file"
+// @Failure		403	{string}	string	"crate name reserved by a hosted registry"
 // @Failure		404	{object}	object	"{errors: [{detail}]}: unknown registry, crate or path"
-// @Failure		502	{string}	string	"upstream unavailable"
+// @Failure		502	{string}	string	"upstream unavailable, or its credential could not be resolved"
 // @Router			/cargo/{slug}/{path} [get]
 func cargoHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -126,7 +134,7 @@ func cargoHandler(deps Deps) gin.HandlerFunc {
 				c.JSON(http.StatusOK, cargoHostedConfig(registryURL))
 				return
 			}
-			cargoConfigHandler(c, registryURL)
+			cargoConfigHandler(c, deps, reg, registryURL)
 			return
 		}
 		if crate, version, ok := cargoParseDownloadPath(path); ok {
@@ -134,19 +142,7 @@ func cargoHandler(deps Deps) gin.HandlerFunc {
 				deps.CargoHosted.ServeDownload(c, reg, crate, version)
 				return
 			}
-			art := registry.Artifact{
-				Ecosystem: "cargo",
-				Name:      crate,
-				Version:   version,
-				Path:      crate + "-" + version + ".crate",
-			}
-			cksum, ok := cargoExpectedCksum(c, deps, art)
-			if !ok {
-				c.String(http.StatusBadGateway, "upstream unavailable")
-				return
-			}
-			art.ExpectedSHA256 = cksum
-			serveArtifact(c, deps, art)
+			serveCargoMirrorDownload(c, deps, reg, crate, version)
 			return
 		}
 		if crate, ok := cargoParseOwnersPath(path); ok {
@@ -290,39 +286,106 @@ func cargoParseDownloadPath(path string) (crate, version string, ok bool) {
 // later index/download request to this registry (every kurra route requires
 // one regardless of what upstream crates.io itself demands). "api" always
 // points at kurra: cargo sends the token to whatever host it names.
-func cargoConfigHandler(c *gin.Context, registryURL string) {
-	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, cargoIndexUpstream+"/config.json", nil)
-	if err != nil {
-		c.String(http.StatusInternalServerError, "bad upstream request")
+//
+// The upstream's config.json comes through the gateway like an index file: with
+// the registry's credential, inside the upstream's rate limit, and served stale
+// when the upstream is down. One that cannot be read or rewritten is a 502,
+// never the upstream's own document (its "dl" and "api" would send cargo, and
+// the token, straight to the upstream).
+func cargoConfigHandler(c *gin.Context, deps Deps, reg registries.Registry, registryURL string) {
+	principal := PrincipalFrom(c)
+	art := cargoMirrorArtifact(reg, "")
+	art.Path = cargoreg.ConfigPath
+	if !checkEcosystemEnabled(c, deps, principal, art) {
 		return
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		c.String(http.StatusBadGateway, "upstream unavailable")
+	adapter, ok := cargoMirrorAdapter(deps, reg)
+	if !ok {
+		cargoError(c, http.StatusBadGateway, "mirror has no upstream")
 		return
 	}
-	defer func() { _ = resp.Body.Close() }()
+	res, ok := cargoMirrorMetadata(c, principal, deps, art, adapter)
+	if !ok {
+		return
+	}
+	if res.StatusCode != http.StatusOK {
+		slog.WarnContext(c.Request.Context(), "cargo upstream config.json unusable", "status", res.StatusCode)
+		cargoError(c, http.StatusBadGateway, "upstream config.json unavailable")
+		return
+	}
 
-	if resp.StatusCode != http.StatusOK {
-		c.AbortWithStatus(resp.StatusCode)
-		_, _ = io.Copy(c.Writer, resp.Body) // best-effort relay of the upstream error body — the client already has the real status code
-		return
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		c.String(http.StatusBadGateway, "upstream read failed")
-		return
-	}
-
-	rewritten, ok := rewriteOrFail(c, "cargo", body, func(b []byte) ([]byte, error) {
+	rewritten, ok := rewriteOrFail(c, "cargo", res.Body, func(b []byte) ([]byte, error) {
 		return rewriteCargoConfig(b, registryURL)
 	})
 	if !ok {
 		return
 	}
-
+	setStaleHeaders(c, res)
 	c.Data(http.StatusOK, "application/json", rewritten)
+}
+
+// cargoMirrorArtifact is the artifact a mirror fetches name's index file
+// through: scoped to the registry for the cache key and carrying the
+// registry's own upstream credential.
+func cargoMirrorArtifact(reg registries.Registry, name string) registry.Artifact {
+	return registry.Artifact{
+		Ecosystem:            "cargo",
+		Name:                 name,
+		RegistryID:           reg.ID,
+		UpstreamCredentialID: reg.UpstreamCredentialID,
+	}
+}
+
+// cargoMirrorAdapter builds the adapter for reg's own sparse index. The URL
+// was validated when the registry was written and again at dial time by the
+// upstream HTTP client.
+func cargoMirrorAdapter(deps Deps, reg registries.Registry) (*cargoreg.Adapter, bool) {
+	if cargoreg.NormalizeIndexURL(reg.UpstreamURL) == "" {
+		return nil, false
+	}
+	return cargoreg.NewForUpstream(reg.UpstreamURL, deps.UpstreamHTTPClient), true
+}
+
+// cargoMirrorMetadata fetches an index file or config.json through the
+// gateway. On failure (no response at all, including an unresolvable
+// credential) it has answered 502 in cargo's error shape and returns false.
+func cargoMirrorMetadata(c *gin.Context, principal auth.Principal, deps Deps, art registry.Artifact, adapter *cargoreg.Adapter) (cache.MetadataResponse, bool) {
+	res, err := deps.Gateway.FetchMetadataLiveStale(c.Request.Context(), principal, art, adapter)
+	if err != nil {
+		if errors.Is(err, cache.ErrCredentialUnavailable) {
+			logCredentialUnavailable(c, art, err)
+			cargoError(c, http.StatusBadGateway, "upstream credential unavailable")
+			return res, false
+		}
+		slog.WarnContext(c.Request.Context(), "cargo upstream fetch failed", "name", art.Name, "path", art.Path, "err", err)
+		cargoError(c, http.StatusBadGateway, "upstream unavailable")
+		return res, false
+	}
+	return res, true
+}
+
+// checkCargoMirrorDenied refuses (the denial's status, plain text: cargo
+// prints the body of a failed index or download request) a crate the tenant's
+// hosted registries reserve or have ever hosted, and reports whether the
+// request may continue. It runs before any cache or upstream access, so a copy
+// cached earlier, or a stale index file, is not served either. A failed lookup
+// refuses too (502): a name that might be hosted here is not worth serving.
+// The reason does not say which registry or tenant reserved the name.
+func checkCargoMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, name string) bool {
+	if deps.MirrorDenier == nil {
+		return true
+	}
+	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.Cargo, name, reg.Addressing)
+	if err != nil {
+		slog.WarnContext(c.Request.Context(), "cargo mirror deny lookup failed", "name", name, "err", err)
+		c.String(http.StatusBadGateway, "could not check whether this crate name is reserved")
+		return false
+	}
+	if den.Denied {
+		c.String(den.Status, "crate %q is reserved by a hosted registry and is not served by mirror registries", name)
+		return false
+	}
+	return true
 }
 
 // rewriteCargoConfig points "dl" and "api" at the registry (registryURL is its
@@ -340,26 +403,101 @@ func rewriteCargoConfig(body []byte, registryURL string) ([]byte, error) {
 	return json.Marshal(doc)
 }
 
-// cargoExpectedCksum returns the sparse-index cksum a not-yet-cached .crate
-// must hash to, or "" when there is nothing to verify against
-// (already cached, no line or no cksum for the version). ok is false when
-// the index can't be fetched: unverifiable bytes are refused, not cached.
-func cargoExpectedCksum(c *gin.Context, deps Deps, art registry.Artifact) (cksum string, ok bool) {
-	ctx := c.Request.Context()
+// serveCargoMirrorDownload serves a .crate through the cache. A crate that is
+// not cached yet is fetched from the location the upstream's config.json
+// announces for it (the index host's credential goes only to that host) and
+// stored only if its sha256 is the index's cksum. A crate the upstream does
+// not have is a 404.
+func serveCargoMirrorDownload(c *gin.Context, deps Deps, reg registries.Registry, crate, version string) {
+	if !cargoreg.ValidName(crate) || !cargoreg.ValidVersion(version) {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
 	principal := PrincipalFrom(c)
-	if cached, err := deps.Gateway.ExistsDirect(ctx, principal, art); err != nil || cached {
-		return "", true // a hit is served as-is; a storage error surfaces in the fetch
+	if !checkCargoMirrorDenied(c, deps, principal, reg, crate) {
+		return
 	}
-	adapter, found := deps.Registry.Adapter("cargo")
-	if !found {
-		return "", true // the fetch reports the unknown ecosystem
+	adapter, ok := cargoMirrorAdapter(deps, reg)
+	if !ok {
+		c.String(http.StatusBadGateway, "mirror has no upstream")
+		return
 	}
-	status, body, _, err := deps.Gateway.FetchMetadataLive(ctx, principal, registry.Artifact{Ecosystem: "cargo", Name: art.Name}, adapter)
-	if err != nil || status != http.StatusOK {
-		slog.WarnContext(ctx, "cargo index fetch for cksum failed", "name", art.Name, "status", status, "err", err)
-		return "", false
+
+	art := cargoMirrorArtifact(reg, crate)
+	art.Version = version
+	art.Path = crate + "-" + version + ".crate"
+	// The object lives under the registry's own prefix, so removing the
+	// registry removes it.
+	art.StorageKey = registries.StoragePrefix(reg.ID) + registry.Artifact{Ecosystem: art.Ecosystem, Name: crate, Version: version, Path: art.Path}.CacheKey()
+
+	ctx := c.Request.Context()
+	if !checkEcosystemEnabled(c, deps, principal, art) {
+		return
 	}
-	return cargoIndexCksum(body, art.Version), true
+	// A hit is served as-is; a storage error surfaces in the fetch.
+	if cached, err := deps.Gateway.ExistsDirect(ctx, principal, art); err == nil && !cached {
+		cksum, dl, ok := cargoMirrorDownloadSource(c, deps, principal, reg, adapter, crate, version)
+		if !ok {
+			return
+		}
+		art.ExpectedSHA256 = cksum
+		adapter = adapter.WithDownload(dl)
+	}
+	serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound, http.StatusGone)
+}
+
+// cargoMirrorDownloadSource finds what a not-yet-cached crate is fetched
+// with: the index's cksum for the version ("" when the index has none) and
+// the upstream's download location. ok is false when either cannot be had; the
+// response has been written. Unverifiable bytes are refused, not cached.
+func cargoMirrorDownloadSource(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, adapter *cargoreg.Adapter, crate, version string) (cksum, dl string, ok bool) {
+	ctx := c.Request.Context()
+	idx, ok := cargoMirrorMetadata(c, principal, deps, cargoMirrorArtifact(reg, crate), adapter)
+	if !ok {
+		return "", "", false
+	}
+	switch idx.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound, http.StatusGone:
+		c.String(http.StatusNotFound, "not found")
+		return "", "", false
+	default:
+		slog.WarnContext(ctx, "cargo index fetch for cksum failed", "name", crate, "status", idx.StatusCode)
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return "", "", false
+	}
+	cksum = cargoIndexCksum(idx.Body, version)
+
+	cfgArt := cargoMirrorArtifact(reg, "")
+	cfgArt.Path = cargoreg.ConfigPath
+	cfg, ok := cargoMirrorMetadata(c, principal, deps, cfgArt, adapter)
+	if !ok {
+		return "", "", false
+	}
+	dl, err := cargoUpstreamDownload(cfg)
+	if err != nil {
+		slog.WarnContext(ctx, "cargo upstream config.json unusable for downloads", "status", cfg.StatusCode, "err", err)
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return "", "", false
+	}
+	return cksum, dl, true
+}
+
+// cargoUpstreamDownload reads the "dl" of an upstream config.json response.
+func cargoUpstreamDownload(cfg cache.MetadataResponse) (string, error) {
+	if cfg.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("config.json status %d", cfg.StatusCode)
+	}
+	var doc struct {
+		DL string `json:"dl"`
+	}
+	if err := json.Unmarshal(cfg.Body, &doc); err != nil {
+		return "", err
+	}
+	if doc.DL == "" {
+		return "", errors.New("config.json has no dl")
+	}
+	return doc.DL, nil
 }
 
 // cargoIndexCksum scans index lines (one JSON object each) for version's
@@ -378,49 +516,62 @@ func cargoIndexCksum(body []byte, version string) string {
 	return cksum
 }
 
-// cargoIndexHandler live-proxies a per-crate sparse-index file through
-// cache.Gateway.FetchMetadataLive — credentialed, rate-limited against the
-// same per-upstream budget as a .crate download, coalesced, and
-// reputation-checked, same as every other ecosystem's metadata path (see
-// the gateway standardisation plan). Treated as mutable — new
-// versions get appended over time — same reasoning as npm's package doc:
-// never cached. Index lines carry no upstream URLs (verified against real
-// index.crates.io data), so there's nothing to rewrite. path is already
-// trimmed of its leading slash — see cargoHandler's dispatch.
+// cargoIndexHandler answers a per-crate sparse-index file. A mirror
+// live-proxies its upstream's file through cache.Gateway.FetchMetadataLiveStale:
+// credentialed, rate-limited against the upstream's own budget, coalesced,
+// reputation-checked and served stale when the upstream is down. Index lines
+// carry no upstream URLs, so there is nothing to rewrite. path is already
+// trimmed of its leading slash.
 func cargoIndexHandler(c *gin.Context, deps Deps, path string) {
 	segments := strings.Split(path, "/")
 	name := segments[len(segments)-1]
-	if name == "" || cargo.IndexPath(name) != path {
+	if name == "" || cargoreg.IndexPath(name) != path {
 		c.AbortWithStatus(http.StatusNotFound)
 		return
 	}
 
-	principal := PrincipalFrom(c)
-
 	// A hosted registry answers from the crates published to it, never from
 	// the mirror's live proxy; cargoHandler has checked deps.CargoHosted.
-	if reg := RegistryFrom(c); reg.Kind == registries.KindHosted {
+	reg := RegistryFrom(c)
+	if reg.Kind == registries.KindHosted {
 		deps.CargoHosted.ServeIndex(c, reg, name)
 		return
 	}
+	if !cargoreg.ValidName(name) {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
 
-	art := registry.Artifact{Ecosystem: "cargo", Name: name}
+	principal := PrincipalFrom(c)
+	if !checkCargoMirrorDenied(c, deps, principal, reg, name) {
+		return
+	}
+	art := cargoMirrorArtifact(reg, name)
+	if !checkEcosystemEnabled(c, deps, principal, art) {
+		return
+	}
 	if !checkReputationGate(c, deps, principal, art) {
 		return
 	}
-
-	adapter, ok := deps.Registry.Adapter("cargo")
+	adapter, ok := cargoMirrorAdapter(deps, reg)
 	if !ok {
-		c.String(http.StatusNotFound, "unknown ecosystem")
+		c.String(http.StatusBadGateway, "mirror has no upstream")
 		return
 	}
 
-	statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
-	if err != nil {
-		slog.WarnContext(c.Request.Context(), "cargo index fetch failed", "name", name, "err", err)
-		c.String(http.StatusBadGateway, "upstream unavailable")
+	res, ok := cargoMirrorMetadata(c, principal, deps, art, adapter)
+	if !ok {
 		return
 	}
-
-	c.Data(statusCode, contentType, body)
+	switch res.StatusCode {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		// The upstream refused kurra's credential; relaying that would tell
+		// cargo its own token is bad.
+		slog.ErrorContext(c.Request.Context(), "cargo upstream refused the index request", "name", name, "tenant_id", principal.TenantID, "status", res.StatusCode)
+		c.String(http.StatusBadGateway, "upstream refused the request")
+		return
+	case http.StatusOK:
+		setStaleHeaders(c, res)
+	}
+	c.Data(res.StatusCode, res.ContentType, res.Body)
 }

@@ -9,15 +9,15 @@ very first request is unauthenticated.
 sequenceDiagram
     participant Cargo as cargo CLI
     participant CG as kurra
-    participant Up as index.crates.io
+    participant Up as the mirror's upstream index
 
-    Cargo->>CG: GET /cargo/crates/config.json (no Authorization)
+    Cargo->>CG: GET /cargo/crates-io/config.json (no Authorization)
     CG-->>Cargo: 401 (every kurra route requires a token, unconditionally)
     Note over Cargo: RFC 3139 — retries once, now with Authorization
 
-    Cargo->>CG: GET /cargo/crates/config.json (Authorization: <token>)
-    CG->>CG: resolve slug "crates" to a mirror registry
-    CG->>Up: GET /config.json (always anonymous)
+    Cargo->>CG: GET /cargo/crates-io/config.json (Authorization: <token>)
+    CG->>CG: resolve slug "crates-io" to a mirror registry
+    CG->>Up: GET /config.json (the registry's credential, if it has one)
     Up-->>CG: {"dl": "...", "api": "...", ...}
     CG->>CG: rewrite dl and api -> the registry's URL; force auth-required: true
     CG-->>Cargo: 200 rewritten config
@@ -34,25 +34,25 @@ sequenceDiagram
     participant Cargo as cargo CLI
     participant CG as kurra
     participant GW as cache.Gateway
-    participant Idx as index.crates.io
-    participant Cdn as static.crates.io
+    participant Idx as upstream index host
+    participant Cdn as download host from config.json
 
-    Cargo->>CG: GET /cargo/crates/li/bc/libc (Authorization: <token>)
-    CG->>Idx: GET /li/bc/libc
+    Cargo->>CG: GET /cargo/crates-io/li/bc/libc (Authorization: <token>)
+    CG->>CG: reserved-name check (403 before any cache or upstream access)
+    CG->>Idx: GET /li/bc/libc (registry credential, if any)
     Idx-->>CG: newline-delimited JSON, one line per version (no URLs to rewrite)
-    CG-->>Cargo: 200 (proxied verbatim)
+    CG-->>Cargo: 200 (proxied verbatim; the last good copy, marked stale, if the upstream is down)
 
-    Cargo->>CG: GET /cargo/crates/api/v1/crates/libc/0.2.169/download
-    CG->>GW: FetchWithMode(artifact)
+    Cargo->>CG: GET /cargo/crates-io/api/v1/crates/libc/0.2.169/download
+    CG->>CG: reserved-name check
     alt cache hit
-        GW-->>CG: bytes from storage
+        CG->>GW: serve from <registry-id>/... in storage
     else cache miss
-        opt tenant credential configured for ecosystem "cargo"
-            GW->>GW: attach credential.Resolved (raw scheme)
-        end
-        GW->>Cdn: GET /libc/0.2.169/download
+        CG->>Idx: index file (for the cksum) and /config.json (for dl)
+        CG->>GW: FetchWithAdapterAndMode(artifact)
+        GW->>Cdn: GET dl location (credential only if it is the index's origin)
         Cdn-->>GW: .crate bytes
-        GW->>GW: write to storage
+        GW->>GW: verify sha256 = cksum, write to storage
     end
     CG-->>Cargo: 200 .crate bytes
     CG->>CG: record usage

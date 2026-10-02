@@ -52,6 +52,10 @@ share one object.
 A permanent tombstone on the canonical crate name and version
 (`internal/tombstones`) refuses publishing a removed version again.
 
-Cached mirror `.crate` bytes live in `storage.Store`, keyed by
+Cached mirror `.crate` bytes live in `storage.Store` under the registry's
+storage prefix (`<registry-id>/`), keyed by
 `registry.Artifact{Ecosystem:"cargo", Name:<crate>, Version:<version>,
-Path:<crate>-<version>.crate}.CacheKey()`.
+Path:<crate>-<version>.crate}.CacheKey()`, so removing the registry removes
+its cache. Index files and `config.json` are held only in the gateway's
+in-memory metadata cache, keyed by tenant and registry id, as the stale
+fallback.

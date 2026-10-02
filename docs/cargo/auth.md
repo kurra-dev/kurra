@@ -31,9 +31,14 @@ configured `KURRA_BASE_URL`.
 
 ## Outbound credential
 
-A tenant can configure an outbound credential for the `cargo` ecosystem
-(`Scheme:"raw"`, matching kurra's own inbound convention) so
-kurra's fetch to `static.crates.io` is authenticated. Attached on the cached
-`.crate` download and on the sparse-index file (`FetchMetadataLive`); only
-`config.json` is always anonymous. If a configured credential cannot be
-resolved, the fetch fails with 502 rather than falling back to anonymous.
+A mirror registry can reference a shared upstream credential
+(`upstream_credential_id`). With the `raw` scheme it is sent as an
+unprefixed `Authorization: <token>` header, the way cargo itself sends it;
+`bearer` and `basic` work for upstreams that want them. It is attached to
+`config.json`, to sparse-index files and to the `.crate` download, but only
+to requests for the index host's own origin: a download location on another
+host (as crates.io's CDN is) never receives it. A mirror with no credential
+fetches anonymously and sends no `Authorization` header at all, not even the
+client's own token. If a configured credential cannot be resolved (deleted,
+another tenant's, a decrypt failure), the request fails with 502 and nothing
+is sent upstream; it does not fall back to anonymous.

@@ -11094,7 +11094,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "https://doc.rust-lang.org/cargo/reference/registry-index.html. path\ncaptures the whole remaining path: \"config.json\", \"api/v1/crates/{crate}/{version}/download\"\n(.crate download), \"api/v1/crates/{crate}/owners\" or a sparse-index file path.\nOn a hosted registry config.json is generated (dl and api under the registry's own\nURL, auth-required true), the index is built from the crates published to it and a\ncrate it does not have is a 404 that never reaches crates.io. On a mirror config.json\nis the upstream's with dl and api rewritten to the registry's URL, downloads are\ncache-through and index files are live-proxied.",
+                "description": "https://doc.rust-lang.org/cargo/reference/registry-index.html. path\ncaptures the whole remaining path: \"config.json\", \"api/v1/crates/{crate}/{version}/download\"\n(.crate download), \"api/v1/crates/{crate}/owners\" or a sparse-index file path.\nOn a hosted registry config.json is generated (dl and api under the registry's own\nURL, auth-required true), the index is built from the crates published to it and a\ncrate it does not have is a 404 that never reaches an upstream. On a mirror\nconfig.json is the upstream's with dl and api rewritten to the registry's URL (the\ntoken cargo sends is never directed at the upstream), downloads are cache-through\nfrom the location the upstream's config.json announces (the registry's credential\nis sent to the index host only) and verified against the index checksum, and index\nfiles are live-proxied and served stale when the upstream is down. A crate name\nreserved by a hosted registry, or ever published to one, is a 403 with a plain-text\nreason on index and download requests, also when a copy is cached. A mirror takes\nno writes.",
                 "tags": [
                     "cargo"
                 ],
@@ -11122,6 +11122,12 @@
                             "type": "object"
                         }
                     },
+                    "403": {
+                        "description": "crate name reserved by a hosted registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
                         "description": "{errors: [{detail}]}: unknown registry, crate or path",
                         "schema": {
@@ -11129,7 +11135,7 @@
                         }
                     },
                     "502": {
-                        "description": "upstream unavailable",
+                        "description": "upstream unavailable, or its credential could not be resolved",
                         "schema": {
                             "type": "string"
                         }

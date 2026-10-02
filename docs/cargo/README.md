@@ -5,10 +5,10 @@ each with a slug, and every Cargo URL is `/cargo/<slug>/...`: point the
 client at `sparse+https://<kurra>/cargo/<slug>/` (the sparse registry
 protocol, [Cargo's registry
 index](https://doc.rust-lang.org/cargo/reference/registry-index.html)). A
-registry is either a **mirror**, a pull-through cache in front of
-`index.crates.io` (index) and `static.crates.io` (download CDN), or
-**hosted**, where the tenant publishes its own crates and kurra is the
-origin. Every tenant starts with a mirror whose slug is `crates`. An unknown
+registry is either a **mirror**, a pull-through cache in front of the sparse
+index its upstream URL names, or **hosted**, where the tenant publishes its
+own crates and kurra is the origin. Every tenant starts with a mirror of
+crates.io whose slug is `crates-io`. An unknown
 or removed slug is a 404, and the slug is only looked up among the calling
 token's own tenant's registries. Errors are in Cargo's JSON shape
 (`{"errors":[{"detail":"..."}]}`), which `cargo` prints.
@@ -34,20 +34,65 @@ endpoints. Hosted crates are stored by `internal/cargopackage`.
 
 ## Mirror registries
 
-A mirror serves the public crates.io through the registry's prefix.
-`GET /cargo/<slug>/config.json` live-proxies the upstream's root config with
-`dl` and `api` rewritten to the registry's own URL
+A mirror works from its own registry row: the `upstream_url` is the base URL
+of the upstream's sparse index (a leading `sparse+` and a trailing slash are
+ignored; the seeded mirror's is `https://index.crates.io`) and the optional
+`upstream_credential_id` names the shared upstream credential it fetches
+with. Nothing is read from a per-ecosystem setting, so two mirrors of one
+tenant with different upstreams and credentials are independent: each has
+its own cache entries, its own rate-limit and back-off bucket (keyed by the
+upstream's host) and its own stored crates.
+
+`GET /cargo/<slug>/config.json` fetches the upstream's `config.json` through
+the same gateway path as an index file (credentialed, rate limited,
+coalesced, conditional, and served stale when the upstream is down) and
+rewrites it: `dl` and `api` always point at the registry's own URL
 (`<base URL>/cargo/<slug>/api/v1/crates` and `<base URL>/cargo/<slug>`; the
 base URL is the configured `KURRA_BASE_URL`, never the request's `Host`
-header) and `auth-required` forced to `true` (see [auth.md](auth.md)). A
-per-crate sparse-index file (e.g. `GET /cargo/<slug>/li/bc/libc`) is
-live-proxied, treated as mutable the same way npm's package doc is.
-`GET /cargo/<slug>/api/v1/crates/{crate}/{version}/download` is cache-through:
-a not-yet-cached `.crate` is verified against its index line's `cksum`
-(sha256) before it is stored or served, and a mismatch is 502 with nothing
-cached. The mirror still uses the built-in crates.io upstream and its
-existing cache keys. Same coalescing, fetch-mode and credential support every
-fixed-upstream ecosystem gets.
+header) and `auth-required` is forced to `true` (see [auth.md](auth.md)).
+Cargo sends its token to whatever host `api` names, so it is never left
+pointing at the upstream. A document that cannot be read or rewritten is a
+502, never the upstream's own.
+
+A per-crate sparse-index file (e.g. `GET /cargo/<slug>/li/bc/libc`) is
+live-proxied from the upstream's index and treated as mutable. When the
+upstream is unreachable or throttling, the last good copy is served with
+`Warning: 110`, `Age` and `X-Kurra-Stale: true`. A missing crate (404, 410)
+is relayed as it is; a 401 or 403 from the upstream is a 502, so cargo does
+not conclude that its own token is bad.
+
+`GET /cargo/<slug>/api/v1/crates/{crate}/{version}/download` is cache-through.
+A not-yet-cached crate is fetched from the location the upstream's
+`config.json` announces in `dl`, honouring its markers (`{crate}`,
+`{version}`, `{prefix}`, `{lowerprefix}`, `{sha256-checksum}`; without any,
+`/{crate}/{version}/download` is appended). Its sha256 must equal the index
+line's `cksum` before it is stored or served; a mismatch is a 502 with
+nothing cached. The crate is stored under the registry's own storage prefix,
+so removing the registry removes its cache. The registry's credential is sent
+as a raw `Authorization` header to the index host, and to the download host
+only when that is the same origin; a CDN named by the upstream never sees it.
+The upstream's download host is reached through the same dial-time address
+check (and the organisation's private-network allowlist) as the index.
+
+Crate names and versions from a request are checked before they are put into
+a URL or a storage key (names: ASCII letters, digits, `-`, `_`; versions:
+semantic-version characters), and a request that fails the check is a 404.
+
+### Reserved names
+
+Before any cache or upstream access, a mirror asks whether the tenant's
+hosted registries reserve the crate name or have ever published it. `-` and
+`_` and case are folded for the comparison, so cargo's probe of the
+alternate spelling is caught. A reserved name is a 403 with a plain-text
+reason on index and download requests, also when a copy is cached or a stale
+index file exists; the reason does not say which registry or tenant holds the
+name. Cargo treats a 403 on an index file as a hard error and prints the body,
+so a build that depends on a reserved name stops with that message instead of
+falling back to another source. A failed lookup is a 502. `config.json` names
+no crate and is not affected. Note that a hosted crate's dependency declared
+with the crates.io index URL as its `registry` is fetched by consumers
+directly from crates.io unless their `[source.crates-io]` is replaced with a
+kurra mirror, in which case this check applies.
 
 ## Hosted registries
 
@@ -130,8 +175,10 @@ owner and the mutations always report success without persisting anything.
 
 ## Current features
 
-- Mirror: `config.json` live-proxy and rewrite, per-crate sparse-index
-  live-proxy, cache-through `.crate` download with `cksum` verification.
+- Mirror: per-registry upstream and credential, `config.json` rewrite,
+  per-crate sparse-index live-proxy with stale serving, cache-through `.crate`
+  download from the announced location with `cksum` verification, and the
+  reserved-name check.
 - Raw-`Authorization`-header inbound auth (`withCargoAuth`), matching RFC 3139
   and the Cargo Book.
 - The `auth-required: true` + 401-then-retry bootstrap real `cargo` clients
@@ -153,13 +200,11 @@ automatically yet.
 
 ## Missing features / known gaps
 
-- The sparse-index file goes through `cache.Gateway.FetchMetadataLive`
-  (credentialed, rate-limited, coalesced, conditional requests). A mirror's
-  `config.json` does not: it is fetched with a plain `http.DefaultClient` call,
-  so it is anonymous, outside the per-upstream rate limit, and has no coalescing
-  or conditional requests.
-- A mirror uses the single built-in crates.io upstream pair; its registry
-  row's `upstream_url` and credential are not read.
+- A mirror's index files are not served from a time-to-live cache: each
+  request revalidates with the upstream (a conditional request, so a 304 is
+  cheap) and the cached copy is used only as the stale fallback. Cargo's
+  `If-None-Match` is not answered with a 304 by kurra.
+- A mirror answers cargo's `search` with a 404.
 - Hosted registries have no removal, retention, reservation or strict-mode
   controls, and the index carries no ETag. A publish whose process dies
   between the claim and the write leaves a pending row that nothing cleans

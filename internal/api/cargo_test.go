@@ -91,13 +91,13 @@ func TestCargoConfigHandler_RewriteFailureIs502(t *testing.T) {
 		_, _ = w.Write([]byte(`{"dl":"https://static.crates.io/crates","api":"https://crates.io"`))
 	}))
 	defer upstream.Close()
-	prev := cargoIndexUpstream
-	cargoIndexUpstream = upstream.URL
-	defer func() { cargoIndexUpstream = prev }()
+	reg := registry.NewManager()
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New())}
 
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/cargo/crates/config.json", nil))
-	cargoConfigHandler(c, "http://kurra.example/cargo/crates")
+	withTestPrincipal(c)
+	cargoConfigHandler(c, deps, registries.Registry{ID: "r1", TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, UpstreamURL: upstream.URL}, "http://kurra.example/cargo/crates")
 
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502; body = %q", rec.Code, rec.Body.String())
@@ -171,9 +171,6 @@ func newCargoRouterEnv(t *testing.T) *cargoRouterEnv {
 		}
 	}))
 	t.Cleanup(env.upstream.Close)
-	prev := cargoIndexUpstream
-	cargoIndexUpstream = env.upstream.URL
-	t.Cleanup(func() { cargoIndexUpstream = prev })
 
 	store := newFakeRegistryStore()
 	for _, r := range []registries.Registry{
@@ -185,7 +182,7 @@ func newCargoRouterEnv(t *testing.T) *cargoRouterEnv {
 		}
 	}
 	reg := registry.NewManager()
-	reg.Register(&cargoreg.Adapter{Upstream: env.upstream.URL, IndexUpstream: env.upstream.URL, Client: env.upstream.Client()})
+	reg.Register(cargoreg.New())
 	env.deps = Deps{
 		Registry: reg,
 		Gateway:  cache.New(reg, memstore.New()),
