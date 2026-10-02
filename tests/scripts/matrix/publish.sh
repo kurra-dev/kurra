@@ -47,7 +47,17 @@ printf '{"name":"%s","version":"1.0.0","main":"index.js"}' "$NPM" >"$WORK/npm/pk
 echo 'module.exports = 1' >"$WORK/npm/pkg/index.js"
 printf '{"name":"%s","version":"1.0.0"}' "$NPM_BIG" >"$WORK/npm/big/package.json"
 cp "$WORK/big.bin" "$WORK/npm/big/blob.bin"
-printf 'registry=%s/npm/\n//localhost:8080/npm/:_authToken=%s\n' "$MX_BASE" "$MX_TOKEN" >"$WORK/npm/.npmrc"
+# Each run publishes to a hosted npm registry of its own, removed at exit.
+NPM_SLUG="mx-npm-r${RUNID}"
+NPM_REG_ID="$(mx_api -X POST -d "{\"ecosystem\":\"npm\",\"kind\":\"hosted\",\"slug\":\"${NPM_SLUG}\"}" \
+  "/api/v1/tenants/${MX_TENANT_ID}/registries" | jq -r '.id // empty')"
+if [ -z "$NPM_REG_ID" ]; then
+  echo "could not create the hosted npm registry ${NPM_SLUG} (needs the enterprise stack)" >&2
+  exit 2
+fi
+mx_on_exit "mx_api -o /dev/null -X DELETE /api/v1/tenants/${MX_TENANT_ID}/registries/${NPM_REG_ID}"
+NPM_URL="${MX_BASE}/npm/${NPM_SLUG}"
+printf 'registry=%s/\n//localhost:8080/npm/%s/:_authToken=%s\n' "$NPM_URL" "$NPM_SLUG" "$MX_TOKEN" >"$WORK/npm/.npmrc"
 
 # npm_run CMD...: run npm (via sh -c "<CMD>") in the node image with /work mounted.
 npm_run() {
@@ -82,7 +92,7 @@ owner_put_wire() {
   got="$(mx_curl -o /dev/null -w '%{http_code}' -X PUT -H "Authorization: Bearer ${MX_TOKEN}" \
     -H 'Content-Type: application/json' \
     -d "{\"_id\":\"${NPM}\",\"_rev\":\"1-x\",\"maintainers\":[{\"name\":\"someone\",\"email\":\"s@example.com\"}]}" \
-    "${MX_BASE}/npm/${NPM}/-rev/1-x")"
+    "${NPM_URL}/${NPM}/-rev/1-x")"
   case "$got" in 2??) echo "metadata-only -rev PUT answered ${got}"; return 1 ;; esac
   same_tarball
 }
@@ -91,7 +101,7 @@ mx_check "npm: the metadata-only -rev PUT of owner add is refused and removes no
 mx_check_fails "npm publish of a ~2 MiB package is rejected with 413" 'E413|413|too large|Payload' \
   npm_run "cd big && npm publish"
 mx_check "npm: the rejected oversize package was not stored (404)" \
-  mx_status 404 -H "Authorization: Bearer ${MX_TOKEN}" "${MX_BASE}/npm/${NPM_BIG}"
+  mx_status 404 -H "Authorization: Bearer ${MX_TOKEN}" "${NPM_URL}/${NPM_BIG}"
 
 # ----------------------------------------------------------------- pypi
 PYNAME="kurra-matrix-r${RUNID}"

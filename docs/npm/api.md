@@ -4,16 +4,27 @@
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/npm/{pkg}` | `pkg` with no `/-/` segment: a tenant's own published packument if one exists by this name, else the mirror's metadata document (live-proxied, `dist.tarball` rewritten to kurra). |
-| `GET` | `/npm/{pkg}/-/{file}` | `pkg` containing `/-/`: the tarball: from a tenant's own published package if one exists, else cache-through via `cache.Gateway`. |
-| `GET` | `/npm/-/package/{pkg}/dist-tags` | `npm dist-tag ls`: the package's dist-tags map. Published packages only. |
-| `PUT` | `/npm/{pkg}` | `npm publish` (payload has a new `_attachments` tarball) or `npm deprecate` (it doesn't; see README.md's unpublish-protocol section). |
-| `PUT` | `/npm/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag add`: body is the target version as a bare JSON string, e.g. `"1.0.0"`. |
-| `DELETE` | `/npm/{pkg}/-rev/{rev}` | `npm unpublish {pkg}` (whole package) or the last-remaining-version case of `npm unpublish {pkg}@{version}`. See README.md. `rev` isn't validated (`npmFakeRev`). |
-| `DELETE` | `/npm/{pkg}/-/{file}/-rev/{rev}` | The tarball-attachment DELETE npm CLI sends as part of unpublish: always acknowledged, never looked up (the version is already gone by the time this arrives). |
-| `DELETE` | `/npm/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag rm`. |
-| `POST` | `/npm/-/npm/v1/security/advisories/bulk` | `npm audit`'s bulk advisory lookup: live-proxied, no cache yet. |
-| `POST` | `/npm/-/npm/v1/security/audits/quick` | `npm audit`'s quick audit: live-proxied, no cache yet. |
+Every path is under `/npm/{slug}/`, where `slug` names one of the calling
+token's tenant's npm registries. An unknown or removed slug is a 404
+`{"error": "registry not found"}`. A hosted registry answers from what was
+published to it (a miss is a 404, never a fetch from a public registry); a
+mirror registry proxies its upstream and cannot be written to (PUT and
+DELETE answer 405).
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/npm/{slug}/{pkg}` | `pkg` with no `/-/` segment: the packument. Hosted: built from the registry's own packages. Mirror: the upstream's metadata document (live-proxied, `dist.tarball` rewritten to `<base URL>/npm/{slug}/...`). |
+| `GET` | `/npm/{slug}/{pkg}/-/{file}` | `pkg` containing `/-/`: the tarball. Hosted: from the registry's storage prefix. Mirror: cache-through via `cache.Gateway`. |
+| `GET` | `/npm/{slug}/-/package/{pkg}/dist-tags` | `npm dist-tag ls`: the package's dist-tags map. Hosted registries only. |
+| `PUT` | `/npm/{slug}/{pkg}` | `npm publish` (payload has a new `_attachments` tarball) or `npm deprecate` (it doesn't; see README.md's unpublish-protocol section). Hosted only. |
+| `PUT` | `/npm/{slug}/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag add`: body is the target version as a bare JSON string, e.g. `"1.0.0"`. |
+| `DELETE` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}` (whole package) or the last-remaining-version case of `npm unpublish {pkg}@{version}`. See README.md. `rev` isn't validated (`npmFakeRev`). |
+| `DELETE` | `/npm/{slug}/{pkg}/-/{file}/-rev/{rev}` | The tarball-attachment DELETE npm CLI sends as part of unpublish: always acknowledged, never looked up (the version is already gone by the time this arrives). |
+| `DELETE` | `/npm/{slug}/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag rm`. |
+| `POST` | `/npm/{slug}/-/npm/v1/security/advisories/bulk` | `npm audit`'s bulk advisory lookup, through the shared advisory cache or live-proxied. Names hosted in the tenant are removed before anything leaves kurra. |
+| `POST` | `/npm/{slug}/-/npm/v1/security/audits/quick` | `npm audit`'s quick audit, same handling. |
+
+Errors on these routes use npm's `{"error": "..."}` body.
 
 `pkg` captures the whole remaining path (gin `*pkg` wildcard): it's not
 a single path segment, since a scoped package name (`@scope/name`)
@@ -24,9 +35,9 @@ segment, distinct from what follows. `url.PathUnescape` recovers it
 server-side. A bare `GET .../{pkg}` packument fetch has nothing after it,
 so it never needs this.
 
-Every write route requires `tenancy.RoleMember` or higher
-(`requireRole`): npm's read path stays gated purely by token validity,
-matching every other ecosystem's fetch path.
+Every PUT and DELETE route requires the `npm:publish` permission, checked
+when the registry is resolved: npm's read path (and `npm audit`'s POST) stay
+gated purely by token validity, matching every other ecosystem's fetch path.
 
 ## Admin API (shared, not npm-specific)
 
@@ -51,7 +62,9 @@ per-tenant knobs npm has:
 |---|---|---|
 | `GET` | `/api/v1/tenants/{tenant_id}/security/advisory-quarantine` | Lists the tenant's current auto-quarantine/block verdicts (`enterprise/advisoryquarantine`): why a version is held back. Gated `governance:read` (the same permission `enterprise/artifactgovernance`'s manual-override list uses). Enterprise-only. |
 
-No npm-specific admin routes exist beyond this: a tenant's published
-packages have no separate CRUD surface; they're managed entirely through
-the `/npm/` protocol routes above, the same way a tenant manages them on
+The registries themselves (create a hosted registry, list, remove) are
+managed through the shared registries admin API,
+`/api/v1/tenants/{tenant_id}/registries`. A registry's published packages
+have no separate CRUD surface; they're managed entirely through the
+`/npm/{slug}/` protocol routes above, the same way a tenant manages them on
 a real npm registry.

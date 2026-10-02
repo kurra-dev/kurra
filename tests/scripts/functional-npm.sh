@@ -39,7 +39,7 @@ NPM_CONFIG_STRICT_SSL=false npm install # cache miss — fetched from registry.n
 
 echo "3. Asserting cache hit via Kurra"
 assert_status 200 -H "Authorization: Bearer ${KURRA_TOKEN}" \
-  "${KURRA_BASE_URL}/npm/left-pad/-/left-pad-1.3.0.tgz" # cache hit
+  "${KURRA_BASE_URL}/npm/npmjs/left-pad/-/left-pad-1.3.0.tgz" # cache hit
 
 assert_cache_hit npm
 

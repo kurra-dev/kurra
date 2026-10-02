@@ -66,7 +66,7 @@ that only speak HTTP Basic, as the Basic auth password) against every
 other route:
 
 ```sh
-curl -H "Authorization: Bearer <token>" http://localhost:8080/npm/left-pad
+curl -H "Authorization: Bearer <token>" http://localhost:8080/npm/npmjs/left-pad
 ```
 
 Or sign in to the web console at `http://localhost:8080/dashboard/` with

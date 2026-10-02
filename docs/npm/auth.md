@@ -3,14 +3,15 @@
 `withNpmAuth` requires `Authorization: Bearer <kurra-token>`: npm's
 own `_authToken` convention (what `.npmrc`'s `//registry/:_authToken=`
 sends). Verified live against a real `npm install`/`npm publish`. The
-read path (metadata + tarball, mirror or published) is gated purely by
+read path (metadata + tarball, mirror or hosted) is gated purely by
 token validity, matching every other ecosystem's fetch path. The write
 path, `npm publish`/`unpublish`/`deprecate`/`dist-tag`
-(`internal/npmhosted`), additionally requires
-`tenancy.RoleMember` or higher (`requireRole`, registered per-route in
-`router.go`, unlike OCI push's manual `ociRequirePush` check: npm's
-PUT/DELETE are their own routes, not a single wildcard shared with GET
-the way OCI's is, so ordinary per-route middleware works here).
+(`internal/npmhosted`), additionally requires the `npm:publish`
+permission. After authentication, `api.ResolveRegistry` maps the `slug` in
+`/npm/{slug}/...` to one of the token's own tenant's registries (an unknown
+or removed slug is a 404, the same for another tenant's slug) and checks the
+permission the method needs: `npm:publish` for PUT and DELETE, none for GET,
+and none beyond the token for the `npm audit` POST, which only reads.
 
 ## Outbound credential
 
@@ -24,16 +25,16 @@ on both the cached tarball path (`cache.Gateway`'s `fetchUpstream`, via
 (`FetchMetadataLive`, via `registry.MetadataAdapter`). Both resolve a
 tenant's credential the same way (`Gateway.resolveCredential`), falling
 back to anonymous on any lookup error or if none is configured. Only ever
-applies to the mirror: a tenant's own published packages
+applies to the mirror: a hosted registry's packages
 (`internal/npmpackage`) have no upstream to authenticate against.
 
-## Publish's own tenant scoping
+## Publish's own scoping
 
 There's no separate "who can publish to this package name" concept
-beyond RBAC role: any `RoleMember`+ token for a tenant can publish,
-unpublish, deprecate, or retag *any* package name under that tenant.
-Tenant isolation itself is real (`internal/npmpackage.Store` scopes every
-call by `tenantID`, and `serveNpmMetadata`/`serveNpmTarball` never look
-at another tenant's published rows), but there's no per-package
-ownership/ACL within one tenant the way npm's real `access` command
+beyond the `npm:publish` permission: any token holding it can publish,
+unpublish, deprecate, or retag *any* package name in any hosted registry of
+its tenant. Tenant and registry isolation are real (`internal/npmpackage.Store`
+scopes every call by tenant and registry id, and the hosted handlers never
+look at another registry's rows), but there's no per-package
+ownership/ACL within one registry the way npm's real `access` command
 provides for team-scoped packages. See README.md's gaps list.
