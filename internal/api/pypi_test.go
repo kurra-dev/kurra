@@ -59,6 +59,34 @@ func TestPypiSimpleHandler_LiveProxiedAndRewritten(t *testing.T) {
 	}
 }
 
+// TestPypiSimpleHandler_RewriteFailureIs502 checks that an index kurra
+// can't rewrite is a 502, never the raw upstream body (UP-PYPI-02).
+func TestPypiSimpleHandler_RewriteFailureIs502(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<html><a href="https://files.pythonhosted.org/packages/left-pad-1.0.0.tar.gz">left-pad-1.0.0.tar.gz</a></html>`))
+	}))
+	defer upstream.Close()
+
+	adapter := &pypireg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}}
+
+	req := httptest.NewRequest(http.MethodGet, "/pypi/simple/left-pad/", nil)
+	rec := httptest.NewRecorder()
+	c := newTestContext(rec, req)
+	c.Params = gin.Params{{Key: "name", Value: "left-pad"}}
+	withTestPrincipal(c)
+	callHandler(c, pypiSimpleHandler(deps))
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502; body = %q", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "files.pythonhosted.org") {
+		t.Fatalf("response leaked the upstream URL: %s", rec.Body.String())
+	}
+}
+
 func TestPypiSimpleHandler_UsesConfiguredCredential(t *testing.T) {
 	var gotUser, gotPass string
 	var gotOK bool

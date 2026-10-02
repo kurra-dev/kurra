@@ -96,9 +96,11 @@ func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		rewritten, err := rewritePypiFileURLs(body, c, name)
-		if err != nil {
-			rewritten = body
+		rewritten, ok := rewriteOrFail(c, "pypi", body, func(b []byte) ([]byte, error) {
+			return rewritePypiFileURLs(b, c, name)
+		})
+		if !ok {
+			return
 		}
 
 		c.Data(http.StatusOK, "application/vnd.pypi.simple.v1+json", rewritten)
