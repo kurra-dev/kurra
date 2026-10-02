@@ -1,0 +1,43 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"github.com/uptrace/bun/dialect/pgdialect"
+
+	"github.com/kurra-dev/kurra/internal/reservations"
+)
+
+// zeroUUID stands in for "no registry to exclude".
+const zeroUUID = "00000000-0000-0000-0000-000000000000"
+
+// FindHostedName implements rubygemspackage.Store.
+func (s *Store) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	if len(globs) == 0 {
+		return reservations.HostedName{}, false, nil
+	}
+	if excludeRegistryID == "" {
+		excludeRegistryID = zeroUUID
+	}
+	patterns := make([]string, len(globs))
+	for i, g := range globs {
+		patterns[i] = reservations.LikePattern(g)
+	}
+	var found reservations.HostedName
+	err := s.db.NewRaw(`SELECT p.tenant_id, p.registry_id, p.name_key FROM rubygems_packages p
+			JOIN tenants t ON t.id = p.tenant_id
+			WHERE t.organization_id = (SELECT organization_id FROM tenants WHERE id = ?)
+			AND p.registry_id <> ? AND p.name_key LIKE ANY (?)
+			AND EXISTS (SELECT 1 FROM rubygems_package_versions v WHERE v.package_id = p.id AND v.state <> 'purged')
+			ORDER BY p.created_at LIMIT 1`, tenantID, excludeRegistryID, pgdialect.Array(patterns)).
+		Scan(ctx, &found.TenantID, &found.RegistryID, &found.Name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reservations.HostedName{}, false, nil
+	}
+	if err != nil {
+		return reservations.HostedName{}, false, err
+	}
+	return found, true, nil
+}

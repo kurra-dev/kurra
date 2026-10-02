@@ -816,9 +816,10 @@ func main() {
 	shadowOverrideStore := reservationspg.NewOverrides(database)
 	guardrail := &reservations.Guardrail{
 		Probers: map[string]reservations.Prober{
-			registries.NPM:   &npmhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
-			registries.PyPI:  &pypihosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
-			registries.Cargo: &cargohosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+			registries.NPM:      &npmhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+			registries.PyPI:     &pypihosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+			registries.Cargo:    &cargohosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+			registries.RubyGems: &rubygemshosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 		},
 		Overrides:  shadowOverrideStore,
 		EverHosted: everHostedStore,
@@ -957,9 +958,13 @@ func main() {
 		Usage:        usageStore,
 		Entitlement:  entitlementChecker,
 		Governance:   hosted.NewDefault(auditLogger, usageStore, nil),
+		Reservations: reservationStore,
+		EverHosted:   mirrorDenier,
+		Guardrail:    guardrail,
 		MaxPushBytes: cfg.PublishLimits.RubyGems,
 	}
 	everHostedPurgeCheck[registries.RubyGems] = rubygemsHosted
+	hostedNameFinders[registries.RubyGems] = rubygemsHosted
 	extendRubyGemsRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		rubygemsHosted.RegisterRoutes(admin, d.Registries)
 	}
