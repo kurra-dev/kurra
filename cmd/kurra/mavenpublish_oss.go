@@ -15,7 +15,8 @@ import (
 // newMavenPublishExtension is nil in the OSS build — deploying a
 // tenant's own Maven artifacts is an enterprise-only capability. See the
 // enterprise-tagged twin of this file and api.MavenPublishExtension's
-// doc.
-func newMavenPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, provenanceIngester any) (api.MavenPublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+// doc. maxDeployBytes is accepted (and ignored) only to keep this twin's
+// signature matching the enterprise build's.
+func newMavenPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, provenanceIngester any, maxDeployBytes int64) (api.MavenPublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	return nil, nil
 }
