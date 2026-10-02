@@ -200,6 +200,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	rpmupstreampg "github.com/kurra-dev/kurra/internal/rpmupstream/postgres"
+	"github.com/kurra-dev/kurra/internal/rubygemshosted"
+	rubygemspackagepg "github.com/kurra-dev/kurra/internal/rubygemspackage/postgres"
 	"github.com/kurra-dev/kurra/internal/session"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -927,11 +929,15 @@ func main() {
 	// shape as Composer.
 	rpmPublish, extendRPMRoutes := newRPMPublishExtension(database, rpmUpstreamStore, gateway, usageStore, entitlementChecker)
 
-	// Pushing a tenant's own gems is likewise enterprise-only — nil in the
-	// OSS build. See newRubyGemsPublishExtension's twins and
-	// api.RubyGemsPublishExtension's doc. `gem push` is a real client
-	// protocol, so (like Cargo) there are no admin routes to extend.
-	rubygemsPublish := newRubyGemsPublishExtension(database, gateway, usageStore, entitlementChecker)
+	// A tenant's own pushed gems. Pushes check the hosted-registry
+	// entitlement per request. `gem push` is a real client protocol, so
+	// there are no admin routes to extend.
+	rubygemsHosted := &rubygemshosted.Handler{
+		Store:       rubygemspackagepg.New(database),
+		Gateway:     gateway,
+		Usage:       usageStore,
+		Entitlement: entitlementChecker,
+	}
 
 	// entitlementChecker (what this deployment is actually licensed for)
 	// was already resolved and verified at the very top of main — see the
@@ -1239,7 +1245,7 @@ func main() {
 		TerraformModulePublish: terraformModulePublish,
 		ComposerPublish:        composerPublish,
 		RPMPublish:             rpmPublish,
-		RubyGemsPublish:        rubygemsPublish,
+		RubyGemsHosted:         rubygemsHosted,
 		GitHubAuth:             githubAuth,
 		Sessions:               sessionStore,
 		Audit:                  auditLogger,

@@ -16,10 +16,11 @@ was accepted. See `tests/rubygems/README.md`.
 
 The fetch routes (`versions`, `info`, `gems`) need only token validity.
 The publish routes add two gates, in order: `RequirePermission(rubygems:publish)`
-(granted to the built-in `admin` and `member` roles by migration) and an
-entitlement check for `FeaturePrivateRegistry` on the caller's
-organization (403 `private RubyGems publishing is not licensed for this
-organization` otherwise).
+(granted to the built-in `admin` and `member` roles by migration) and, for
+`gem push` only, an entitlement check for `FeatureHostedRegistry` on the
+caller's organization (403 `hosted RubyGems publishing is not licensed for
+this organization` otherwise). Yank and unyank, like every read, stay
+available when the license lapses.
 
 ## Outbound credential
 

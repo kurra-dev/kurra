@@ -10,7 +10,7 @@ Cached `.gem` bytes live in `storage.Store`, keyed by
 `registry.Artifact{Ecosystem:"rubygems", Path:<filename>}.CacheKey()`
 (no Name/Version: the filename is not parsed).
 
-## Self-hosted publish (enterprise-only)
+## Self-hosted publish
 
 Fixed upstream, so rows are scoped by tenant alone: no `upstream_id`.
 

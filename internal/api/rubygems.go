@@ -73,8 +73,8 @@ func rubygemsVersionsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		if statusCode == http.StatusOK && deps.RubyGemsPublish != nil {
-			merged, err := deps.RubyGemsPublish.AppendPublishedVersionLines(c.Request.Context(), principal, body)
+		if statusCode == http.StatusOK && deps.RubyGemsHosted != nil {
+			merged, err := deps.RubyGemsHosted.AppendPublishedVersionLines(c.Request.Context(), principal, body)
 			if err != nil {
 				slog.WarnContext(c.Request.Context(), "rubygems merge published versions failed", "err", err)
 			} else {
@@ -111,10 +111,10 @@ func rubygemsInfoHandler(deps Deps) gin.HandlerFunc {
 
 		principal := PrincipalFrom(c)
 
-		// Try a tenant's own pushed gem first (an enterprise-only
-		// capability — see RubyGemsPublishExtension), falling through to
-		// the rubygems.org mirror if nothing's been pushed by this name.
-		if deps.RubyGemsPublish != nil && deps.RubyGemsPublish.ServeInfo(c, principal, name) {
+		// Try a tenant's own pushed gem first (Deps.RubyGemsHosted),
+		// falling through to the rubygems.org mirror if nothing's been
+		// pushed by this name.
+		if deps.RubyGemsHosted != nil && deps.RubyGemsHosted.ServeInfo(c, principal, name) {
 			return
 		}
 
@@ -231,7 +231,7 @@ func rubygemsGemFileHandler(deps Deps) gin.HandlerFunc {
 		filename := c.Param("filename")
 
 		// Try a tenant's own pushed gem first — see rubygemsInfoHandler.
-		if deps.RubyGemsPublish != nil && deps.RubyGemsPublish.ServeGemFile(c, PrincipalFrom(c), filename) {
+		if deps.RubyGemsHosted != nil && deps.RubyGemsHosted.ServeGemFile(c, PrincipalFrom(c), filename) {
 			return
 		}
 

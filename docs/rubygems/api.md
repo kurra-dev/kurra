@@ -14,15 +14,16 @@ See auth.md.
 
 No `Range` support on any of these.
 
-## Publish (enterprise-only, `make dev-up-ee`)
+## Publish
 
-Registered only when `Deps.RubyGemsPublish` is non-nil. All three need
-the `rubygems:publish` permission and the private-registry entitlement.
+All three need the `rubygems:publish` permission. Only `gem push` also
+needs the hosted-registry entitlement; yank and unyank work for a lapsed
+organization.
 
 | Method | Path | Body / params | Success | Errors |
 |---|---|---|---|---|
 | POST | `/rubygems/api/v1/gems` | raw `.gem` bytes (real `gem push --host`) | 200 `Successfully registered gem: <name> (<version>)` | 400 invalid gem, 403 not licensed, 409 `Repushing of gem versions is not allowed.`, 413 over 100 MiB |
-| DELETE | `/rubygems/api/v1/gems/yank` | form params `gem_name`, `version`, optional `platform` | 200 `Successfully updated gem: ...` | 400 missing params, 404 no such version, 403 not licensed |
+| DELETE | `/rubygems/api/v1/gems/yank` | form params `gem_name`, `version`, optional `platform` | 200 `Successfully updated gem: ...` | 400 missing params, 404 no such version |
 | PUT | `/rubygems/api/v1/gems/unyank` | same params | 200 | same |
 
 The unyank endpoint is documented and implemented, but current `gem` has

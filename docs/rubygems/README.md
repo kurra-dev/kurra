@@ -21,14 +21,14 @@ platform suffix can contain hyphens (`x86_64-linux`,
 `registry.Artifact.Path` alone already identifies the file.
 
 A tenant can also use kurra as the *origin* for its own gems: an
-**enterprise-only capability** (`api.Deps.RubyGemsPublish`), same split
-Cargo's publish support makes. `info/{name}` and `.gem` downloads check
+part of the open-source build (`api.Deps.RubyGemsHosted`, implemented in
+`internal/rubygemshosted`); `gem push` needs the hosted-registry
+entitlement, reads and yank do not. `info/{name}` and `.gem` downloads check
 a tenant's own pushed gem first and fall through to the mirror if
 nothing has been pushed by that name. The global `versions` file can't
 be shadow-checked per name, so it is merge-appended instead (see
 [flows.md](flows.md)). `gem push`, `gem yank` and `gem yank --undo` are
-real. `api.RubyGemsPublishExtension` is the extension-point seam this
-plugs into.
+real.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -46,9 +46,9 @@ plugs into.
   `Authorization` header (`gem push`/`yank`, RubyGems' API-key convention).
 - Per-tenant outbound credential, so a private gem source can be
   authenticated.
-- **Enterprise-only:** self-hosted publish: a tenant's own gems, kurra
-  as origin rather than a mirror, including `push`/`yank`/`unyank`. See
-  `enterprise/rubygemspublish`.
+- Self-hosted publish: a tenant's own gems, kurra as origin rather than
+  a mirror, including `push`/`yank`/`unyank`. See
+  `internal/rubygemshosted`.
 
 ## SLSA/in-toto build provenance
 

@@ -39,19 +39,19 @@ sequenceDiagram
 
 No `Range` handling and no URL rewriting anywhere in this flow.
 
-## Publish (enterprise-only)
+## Publish
 
 ```mermaid
 sequenceDiagram
     participant Gem as gem push
     participant CG as kurra
-    participant Ext as rubygemspublish
+    participant Ext as rubygemshosted
     participant St as Store + blob storage
 
     Gem->>CG: POST /rubygems/api/v1/gems (raw .gem body)
     CG->>CG: auth, rubygems:publish
     CG->>Ext: HandlePush
-    Ext->>Ext: entitlement (private_registry)
+    Ext->>Ext: entitlement (hosted_registry)
     Ext->>Ext: untar .gem; metadata.gz via yaml.v3 (name, version, platform, runtime deps, ruby version)
     Ext->>Ext: sha256 of the body, computed here
     Ext->>St: store .gem blob, then insert version row
@@ -81,7 +81,7 @@ sequenceDiagram
     participant Gem as bundler
     participant CG as kurra
     participant Up as rubygems.org
-    participant Ext as rubygemspublish
+    participant Ext as rubygemshosted
 
     Gem->>CG: GET /rubygems/versions
     CG->>Up: live-proxy versions
