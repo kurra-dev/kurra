@@ -160,6 +160,7 @@ import (
 	bucketpg "github.com/kurra-dev/kurra/internal/bucket/postgres"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/cargohosted"
+	"github.com/kurra-dev/kurra/internal/cargopackage"
 	cargopackagepg "github.com/kurra-dev/kurra/internal/cargopackage/postgres"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	composerupstreampg "github.com/kurra-dev/kurra/internal/composerupstream/postgres"
@@ -690,10 +691,12 @@ func main() {
 
 	// Purges removed registries once their retention period ends. No
 	// entitlement check: it must keep running under a license lapse.
-	// Purging a registry also deletes its hosted npm and PyPI rows (hooks).
+	// Purging a registry also deletes its hosted npm, PyPI and Cargo rows
+	// (hooks).
 	npmPackages := npmpackagepg.New(database)
 	pypiPackages := pypipackagepg.New(database)
-	registryPurgeHooks := []registries.PurgeHook{npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages)}
+	cargoPackages := cargopackagepg.New(database)
+	registryPurgeHooks := []registries.PurgeHook{npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages), cargopackage.NewPurgeHook(cargoPackages)}
 	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
 	if err != nil {
 		log.Fatalf("wire registry retention: %v", err)
@@ -836,7 +839,7 @@ func main() {
 	// A tenant's own published Cargo crates. Publishing checks the
 	// hosted-registry entitlement per request.
 	cargoHosted := &cargohosted.Handler{
-		Store:           cargopackagepg.New(database),
+		Store:           cargoPackages,
 		Gateway:         gateway,
 		Usage:           usageStore,
 		Entitlement:     entitlementChecker,

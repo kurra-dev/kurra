@@ -1,44 +1,58 @@
-// Package postgres is the PostgreSQL implementation of
-// cargopackage.Store, built on bun (github.com/uptrace/bun). Mirrors
-// internal/npmpackage/postgres's shape.
+// Package postgres is the PostgreSQL implementation of cargopackage.Store,
+// built on bun (github.com/uptrace/bun).
 package postgres
 
 import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/driver/pgdriver"
 
 	"github.com/kurra-dev/kurra/internal/cargopackage"
+	"github.com/kurra-dev/kurra/internal/registries"
+	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
 type dbPackage struct {
 	bun.BaseModel `bun:"table:cargo_packages,alias:p"`
 
-	ID        string    `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
-	TenantID  string    `bun:"tenant_id,notnull"`
-	Name      string    `bun:"name,notnull"`
-	CreatedAt time.Time `bun:"created_at,notnull,default:now()"`
-	UpdatedAt time.Time `bun:"updated_at,notnull,default:now()"`
+	ID         string    `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	TenantID   string    `bun:"tenant_id,notnull"`
+	RegistryID string    `bun:"registry_id,notnull"`
+	Name       string    `bun:"name,notnull"`
+	NameKey    string    `bun:"name_key,notnull"`
+	CreatedAt  time.Time `bun:"created_at,notnull,default:now()"`
+	UpdatedAt  time.Time `bun:"updated_at,notnull,default:now()"`
 }
 
 func (p dbPackage) toDomain() cargopackage.Package {
-	return cargopackage.Package{ID: p.ID, TenantID: p.TenantID, Name: p.Name, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
+	return cargopackage.Package{
+		ID: p.ID, TenantID: p.TenantID, RegistryID: p.RegistryID, Name: p.Name,
+		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+	}
 }
 
 type dbVersion struct {
 	bun.BaseModel `bun:"table:cargo_package_versions,alias:v"`
 
 	ID            string         `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	TenantID      string         `bun:"tenant_id,notnull"`
+	RegistryID    string         `bun:"registry_id,notnull"`
 	PackageID     string         `bun:"package_id,notnull"`
 	Version       string         `bun:"version,notnull"`
+	VersionKey    string         `bun:"version_key,notnull"`
 	Metadata      map[string]any `bun:"metadata,type:jsonb"`
 	ContentDigest string         `bun:"content_digest,notnull"`
 	SizeBytes     int64          `bun:"size_bytes,notnull"`
 	Yanked        bool           `bun:"yanked,notnull"`
+	PublishedBy   string         `bun:"published_by,notnull"`
+	State         string         `bun:"state,notnull,default:'ready'"`
+	PendingSince  *time.Time     `bun:"pending_since"`
+	RemovedAt     *time.Time     `bun:"removed_at"`
+	RemovedBy     string         `bun:"removed_by,notnull"`
 	CreatedAt     time.Time      `bun:"created_at,notnull,default:now()"`
 }
 
@@ -46,10 +60,16 @@ func (v dbVersion) toDomain() cargopackage.Version {
 	return cargopackage.Version{
 		ID:            v.ID,
 		Version:       v.Version,
+		VersionKey:    v.VersionKey,
 		Metadata:      v.Metadata,
 		ContentDigest: v.ContentDigest,
 		SizeBytes:     v.SizeBytes,
 		Yanked:        v.Yanked,
+		PublishedBy:   v.PublishedBy,
+		State:         v.State,
+		PendingSince:  v.PendingSince,
+		RemovedAt:     v.RemovedAt,
+		RemovedBy:     v.RemovedBy,
 		CreatedAt:     v.CreatedAt,
 	}
 }
@@ -65,56 +85,85 @@ func New(database *bun.DB) *Store {
 	return &Store{db: database}
 }
 
-func (s *Store) GetPackage(ctx context.Context, tenantID, name string) (cargopackage.Package, error) {
+func (s *Store) getPackageRow(ctx context.Context, tenantID, registryID, name string) (*dbPackage, error) {
 	row := new(dbPackage)
 	err := s.db.NewSelect().Model(row).
 		Where("tenant_id = ?", tenantID).
-		Where("name = ?", name).
+		Where("registry_id = ?", registryID).
+		Where("name_key = ?", cargopackage.NameKey(name)).
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
-		return cargopackage.Package{}, cargopackage.ErrNotFound
+		return nil, cargopackage.ErrNotFound
 	}
+	if err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
+func (s *Store) GetPackage(ctx context.Context, tenantID, registryID, name string) (cargopackage.Package, error) {
+	row, err := s.getPackageRow(ctx, tenantID, registryID, name)
 	if err != nil {
 		return cargopackage.Package{}, err
 	}
 	return row.toDomain(), nil
 }
 
-// PublishVersion find-or-creates the package row, inserts v, then runs
-// store before commit — see cargopackage.Store. ON CONFLICT DO NOTHING
-// makes concurrent first publishes wait for each other instead of failing,
-// and a unique violation on the version insert is translated to
-// ErrVersionExists.
-func (s *Store) PublishVersion(ctx context.Context, tenantID, name string, v cargopackage.Version, store func(ctx context.Context) error) (cargopackage.Package, cargopackage.Version, error) {
+// lockPackage selects the crate row for update inside tx, so writes to one
+// crate serialize.
+func lockPackage(ctx context.Context, tx bun.Tx, tenantID, registryID, name string, row *dbPackage) error {
+	err := tx.NewSelect().Model(row).
+		Where("tenant_id = ?", tenantID).
+		Where("registry_id = ?", registryID).
+		Where("name_key = ?", cargopackage.NameKey(name)).
+		For("UPDATE").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return cargopackage.ErrNotFound
+	}
+	return err
+}
+
+// PublishVersion find-or-creates the crate row, inserts v as a pending claim,
+// runs store with no transaction open and turns the claim ready — see
+// cargopackage.Store.
+func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, name string, v cargopackage.Version, store func(ctx context.Context) error) (cargopackage.Package, cargopackage.Version, error) {
+	claim, err := s.claimVersion(ctx, tenantID, registryID, name, v)
+	if err != nil {
+		return cargopackage.Package{}, cargopackage.Version{}, err
+	}
+	if err := store(ctx); err != nil {
+		s.abandonClaim(context.WithoutCancel(ctx), claim)
+		return cargopackage.Package{}, cargopackage.Version{}, err
+	}
+
 	var pkgRow dbPackage
 	var verRow dbVersion
-
-	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		newPkg := dbPackage{TenantID: tenantID, Name: name}
-		if _, err := tx.NewInsert().Model(&newPkg).On("CONFLICT (tenant_id, name) DO NOTHING").Exec(ctx); err != nil {
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkgRow); err != nil {
 			return err
 		}
-		if err := tx.NewSelect().Model(&pkgRow).
-			Where("tenant_id = ?", tenantID).
-			Where("name = ?", name).
-			Scan(ctx); err != nil {
+		res, err := tx.NewUpdate().Model(&verRow).
+			Set("state = ?", cargopackage.StateReady).
+			Set("pending_since = NULL").
+			Where("id = ?", claim.ID).
+			Where("state = ?", cargopackage.StatePending).
+			Returning("*").
+			Exec(ctx)
+		if err != nil {
 			return err
 		}
-
-		verRow = dbVersion{
-			PackageID:     pkgRow.ID,
-			Version:       v.Version,
-			Metadata:      v.Metadata,
-			ContentDigest: v.ContentDigest,
-			SizeBytes:     v.SizeBytes,
-		}
-		if _, err := tx.NewInsert().Model(&verRow).Returning("*").Exec(ctx); err != nil {
-			if isUniqueViolation(err) {
-				return cargopackage.ErrVersionExists
-			}
+		if n, err := res.RowsAffected(); err != nil {
 			return err
+		} else if n == 0 {
+			return cargopackage.ErrClaimLost
 		}
-		return store(ctx)
+		_, err = tx.NewUpdate().Model(&pkgRow).
+			Set("updated_at = now()").
+			Where("id = ?", pkgRow.ID).
+			Returning("*").
+			Exec(ctx)
+		return err
 	})
 	if err != nil {
 		return cargopackage.Package{}, cargopackage.Version{}, err
@@ -122,16 +171,113 @@ func (s *Store) PublishVersion(ctx context.Context, tenantID, name string, v car
 	return pkgRow.toDomain(), verRow.toDomain(), nil
 }
 
-func (s *Store) GetVersion(ctx context.Context, tenantID, name, version string) (cargopackage.Version, error) {
-	pkg, err := s.GetPackage(ctx, tenantID, name)
+// claimVersion is the first step of PublishVersion: find-or-create the crate
+// row and insert v as pending, in one short transaction. ON CONFLICT DO
+// NOTHING makes concurrent first publishes wait for each other instead of
+// failing, and a conflict on the version insert means another publish holds
+// the claim or the version exists in some state.
+func (s *Store) claimVersion(ctx context.Context, tenantID, registryID, name string, v cargopackage.Version) (claim dbVersion, err error) {
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		newPkg := dbPackage{TenantID: tenantID, RegistryID: registryID, Name: name, NameKey: cargopackage.NameKey(name)}
+		if _, err := tx.NewInsert().Model(&newPkg).On("CONFLICT (registry_id, name_key) DO NOTHING").Exec(ctx); err != nil {
+			return err
+		}
+		var pkgRow dbPackage
+		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkgRow); err != nil {
+			return err
+		}
+		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.Cargo, name, v.Version)
+		if err != nil {
+			return err
+		}
+		if tombstoned {
+			return cargopackage.ErrVersionRemoved
+		}
+
+		if v.Metadata == nil {
+			v.Metadata = map[string]any{}
+		}
+		now := time.Now()
+		claim = dbVersion{
+			TenantID:      tenantID,
+			RegistryID:    registryID,
+			PackageID:     pkgRow.ID,
+			Version:       v.Version,
+			VersionKey:    v.VersionKey,
+			Metadata:      v.Metadata,
+			ContentDigest: v.ContentDigest,
+			SizeBytes:     v.SizeBytes,
+			PublishedBy:   v.PublishedBy,
+			State:         cargopackage.StatePending,
+			PendingSince:  &now,
+		}
+		inserted, err := tx.NewInsert().Model(&claim).On("CONFLICT DO NOTHING").Returning("*").Exec(ctx)
+		if err != nil {
+			return err
+		}
+		n, err := inserted.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			return nil
+		}
+		var state string
+		err = tx.NewSelect().Model((*dbVersion)(nil)).Column("state").
+			Where("package_id = ?", pkgRow.ID).
+			Where("version_key = ? OR version = ?", v.VersionKey, v.Version).
+			Limit(1).Scan(ctx, &state)
+		switch {
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			return err
+		case state == cargopackage.StatePending:
+			return cargopackage.ErrVersionPending
+		case state == cargopackage.StateRemoved, state == cargopackage.StatePurged:
+			return cargopackage.ErrVersionRemoved
+		}
+		return cargopackage.ErrVersionExists
+	})
+	return claim, err
+}
+
+// abandonClaim deletes the pending row of a publish whose .crate could not be
+// written, and the crate row too when it has no other version, so a failed
+// first publish does not leave the name owned.
+func (s *Store) abandonClaim(ctx context.Context, claim dbVersion) {
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var pkgRow dbPackage
+		err := tx.NewSelect().Model(&pkgRow).Where("id = ?", claim.PackageID).For("UPDATE").Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.NewDelete().Model((*dbVersion)(nil)).
+			Where("id = ?", claim.ID).Where("state = ?", cargopackage.StatePending).Exec(ctx); err != nil {
+			return err
+		}
+		_, err = tx.NewDelete().Model((*dbPackage)(nil)).
+			Where("id = ?", claim.PackageID).
+			Where("NOT EXISTS (SELECT 1 FROM cargo_package_versions WHERE package_id = ?)", claim.PackageID).
+			Exec(ctx)
+		return err
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "cargo publish: abandon claim failed", "version_id", claim.ID, "err", err)
+	}
+}
+
+func (s *Store) GetVersion(ctx context.Context, tenantID, registryID, name, version string) (cargopackage.Version, error) {
+	pkg, err := s.getPackageRow(ctx, tenantID, registryID, name)
 	if err != nil {
 		return cargopackage.Version{}, err
 	}
-
 	row := new(dbVersion)
 	err = s.db.NewSelect().Model(row).
 		Where("package_id = ?", pkg.ID).
 		Where("version = ?", version).
+		Where("state = ?", cargopackage.StateReady).
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return cargopackage.Version{}, cargopackage.ErrNotFound
@@ -142,54 +288,62 @@ func (s *Store) GetVersion(ctx context.Context, tenantID, name, version string) 
 	return row.toDomain(), nil
 }
 
-func (s *Store) ListVersions(ctx context.Context, tenantID, name string) ([]cargopackage.Version, error) {
-	pkg, err := s.GetPackage(ctx, tenantID, name)
+func (s *Store) ListVersions(ctx context.Context, tenantID, registryID, name string) (cargopackage.Package, []cargopackage.Version, error) {
+	pkg, err := s.getPackageRow(ctx, tenantID, registryID, name)
 	if err != nil {
-		return nil, err
+		return cargopackage.Package{}, nil, err
 	}
-
 	var rows []dbVersion
-	if err := s.db.NewSelect().Model(&rows).Where("package_id = ?", pkg.ID).Order("created_at").Scan(ctx); err != nil {
-		return nil, err
+	if err := s.db.NewSelect().Model(&rows).
+		Where("package_id = ?", pkg.ID).
+		Where("state = ?", cargopackage.StateReady).
+		Order("created_at", "id").Scan(ctx); err != nil {
+		return cargopackage.Package{}, nil, err
+	}
+	if len(rows) == 0 {
+		return cargopackage.Package{}, nil, cargopackage.ErrNotFound
 	}
 	out := make([]cargopackage.Version, len(rows))
 	for i, r := range rows {
 		out[i] = r.toDomain()
 	}
-	return out, nil
+	return pkg.toDomain(), out, nil
 }
 
-func (s *Store) SetYanked(ctx context.Context, tenantID, name, version string, yanked bool) (cargopackage.Version, error) {
-	pkg, err := s.GetPackage(ctx, tenantID, name)
+func (s *Store) SetYanked(ctx context.Context, tenantID, registryID, name, version string, yanked bool) (cargopackage.Version, error) {
+	pkg, err := s.getPackageRow(ctx, tenantID, registryID, name)
 	if err != nil {
 		return cargopackage.Version{}, err
 	}
-
 	row := new(dbVersion)
 	res, err := s.db.NewUpdate().Model(row).
 		Set("yanked = ?", yanked).
 		Where("package_id = ?", pkg.ID).
 		Where("version = ?", version).
+		Where("state = ?", cargopackage.StateReady).
 		Returning("*").
 		Exec(ctx)
 	if err != nil {
 		return cargopackage.Version{}, err
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
+	if n, err := res.RowsAffected(); err != nil {
 		return cargopackage.Version{}, err
-	}
-	if n == 0 {
+	} else if n == 0 {
 		return cargopackage.Version{}, cargopackage.ErrNotFound
 	}
 	return row.toDomain(), nil
 }
 
-// isUniqueViolation reports whether err is a Postgres unique-violation
-// (SQLSTATE 23505).
-func isUniqueViolation(err error) bool {
-	var pgErr pgdriver.Error
-	return errors.As(err, &pgErr) && pgErr.Field('C') == "23505"
+func (s *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error) {
+	res, err := s.db.NewDelete().Model((*dbPackage)(nil)).
+		Where("tenant_id = ?", tenantID).
+		Where("registry_id = ?", registryID).
+		Exec(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
 }
 
 var _ cargopackage.Store = (*Store)(nil)

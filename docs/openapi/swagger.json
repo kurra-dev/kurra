@@ -10835,18 +10835,27 @@
                 }
             }
         },
-        "/cargo/api/v1/crates/new": {
+        "/cargo/{slug}/api/v1/crates/new": {
             "put": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "\u003cu32 LE metadata length\u003e\u003cmetadata JSON\u003e\u003cu32 LE .crate length\u003e\u003c.crate bytes\u003e.",
+                "description": "\u003cu32 LE metadata length\u003e\u003cmetadata JSON\u003e\u003cu32 LE .crate length\u003e\u003c.crate bytes\u003e.\nThe crate name must be one crates.io accepts (ASCII letters, digits, '-' and\n'_', a letter first, at most 64 characters, not reserved) and the version a\nsemantic version. '-' and '_' are the same character and case is folded when\ncomparing names, so Foo_Bar and foo-bar are one crate. Publishing a version again,\nin any spelling that differs only by build metadata, answers 409. The hosted-registry\nlicense is required; a mirror answers 405.",
                 "tags": [
                     "cargo"
                 ],
                 "summary": "cargo publish",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "{warnings: {...}}",
@@ -10855,7 +10864,7 @@
                         }
                     },
                     "400": {
-                        "description": "{errors: [{detail}]}",
+                        "description": "{errors: [{detail}]}: invalid payload, name or version",
                         "schema": {
                             "type": "object"
                         }
@@ -10866,8 +10875,26 @@
                             "type": "object"
                         }
                     },
+                    "404": {
+                        "description": "{errors: [{detail}]}: unknown registry",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "405": {
+                        "description": "{errors: [{detail}]}: the registry is a mirror",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
                     "409": {
-                        "description": "{errors: [{detail}]}: version already published",
+                        "description": "{errors: [{detail}]}: version already published, or removed earlier, or being published",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "413": {
+                        "description": "{errors: [{detail}]}: crate or metadata too large",
                         "schema": {
                             "type": "object"
                         }
@@ -10875,7 +10902,7 @@
                 }
             }
         },
-        "/cargo/api/v1/crates/{crate}/owners": {
+        "/cargo/{slug}/api/v1/crates/{crate}/owners": {
             "get": {
                 "security": [
                     {
@@ -10887,6 +10914,13 @@
                 ],
                 "summary": "cargo owner --list",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "type": "string",
                         "description": "Crate name",
@@ -10917,6 +10951,13 @@
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
                         "description": "Crate name",
                         "name": "crate",
                         "in": "path",
@@ -10933,7 +10974,7 @@
                 }
             }
         },
-        "/cargo/api/v1/crates/{crate}/{version}/unyank": {
+        "/cargo/{slug}/api/v1/crates/{crate}/{version}/unyank": {
             "put": {
                 "security": [
                     {
@@ -10947,6 +10988,13 @@
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
                         "description": "Crate name",
                         "name": "crate",
                         "in": "path",
@@ -10966,17 +11014,30 @@
                         "schema": {
                             "type": "object"
                         }
+                    },
+                    "404": {
+                        "description": "{errors: [{detail}]}: unknown registry or version",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "405": {
+                        "description": "{errors: [{detail}]}: the registry is a mirror",
+                        "schema": {
+                            "type": "object"
+                        }
                     }
                 }
             }
         },
-        "/cargo/api/v1/crates/{crate}/{version}/yank": {
+        "/cargo/{slug}/api/v1/crates/{crate}/{version}/yank": {
             "delete": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
+                "description": "Marks a version yanked: it stays downloadable and listed in the index with\nyanked set, so existing lockfiles keep building. Not gated by the license.",
                 "tags": [
                     "cargo"
                 ],
@@ -10984,6 +11045,13 @@
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
                         "description": "Crate name",
                         "name": "crate",
                         "in": "path",
@@ -11003,18 +11071,30 @@
                         "schema": {
                             "type": "object"
                         }
+                    },
+                    "404": {
+                        "description": "{errors: [{detail}]}: unknown registry or version",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "405": {
+                        "description": "{errors: [{detail}]}: the registry is a mirror",
+                        "schema": {
+                            "type": "object"
+                        }
                     }
                 }
             }
         },
-        "/cargo/{path}": {
+        "/cargo/{slug}/{path}": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "https://doc.rust-lang.org/cargo/reference/registry-index.html. path\ncaptures the whole remaining path: \"config.json\" (live-proxied root\nconfig), \"api/v1/crates/{crate}/{version}/download\" (cache-through\n.crate download), or a sparse-index file path (live-proxied, mutable).",
+                "description": "https://doc.rust-lang.org/cargo/reference/registry-index.html. path\ncaptures the whole remaining path: \"config.json\", \"api/v1/crates/{crate}/{version}/download\"\n(.crate download), \"api/v1/crates/{crate}/owners\" or a sparse-index file path.\nOn a hosted registry config.json is generated (dl and api under the registry's own\nURL, auth-required true), the index is built from the crates published to it and a\ncrate it does not have is a 404 that never reaches crates.io. On a mirror config.json\nis the upstream's with dl and api rewritten to the registry's URL, downloads are\ncache-through and index files are live-proxied.",
                 "tags": [
                     "cargo"
                 ],
@@ -11022,7 +11102,14 @@
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "config.json, a download path, or a sparse-index path",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "config.json, a download path, an owners path, or a sparse-index path",
                         "name": "path",
                         "in": "path",
                         "required": true
@@ -11036,9 +11123,9 @@
                         }
                     },
                     "404": {
-                        "description": "unknown index path",
+                        "description": "{errors: [{detail}]}: unknown registry, crate or path",
                         "schema": {
-                            "type": "string"
+                            "type": "object"
                         }
                     },
                     "502": {

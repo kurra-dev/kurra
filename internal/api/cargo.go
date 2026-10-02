@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/cargo"
 )
@@ -40,42 +41,97 @@ func cargoAuthToken(r *http.Request) (string, bool) {
 	return token, token != ""
 }
 
-// cargoHandler serves every cargo route under one catch-all: gin's route
-// tree, unlike stdlib's ServeMux, won't let a catch-all ("*path") share a
-// parent node with a static sibling route at all (see gomod.go's doc
-// comment for a related but different net/http.ServeMux-vs-gin routing
-// difference) — and cargo genuinely needs three different shapes directly
-// under /cargo/: its own config.json, a fixed download route, and an
-// arbitrary-depth sparse index. So they're dispatched here instead of as
-// separate registrations. Wire as:
+// cargoError writes an error in Cargo's own registry-API envelope
+// (`{"errors":[{"detail":"..."}]}`), the shape cargo parses to show its user a
+// real message.
+func cargoError(c *gin.Context, status int, detail string) {
+	c.JSON(status, gin.H{"errors": []gin.H{{"detail": detail}}})
+}
+
+// registerCargoRoutes mounts the Cargo registry protocol under
+// /cargo/<slug>/: every request is authenticated with cargo's raw token, then
+// resolved to one of the tenant's Cargo registries (404 for an unknown or
+// removed slug), then served by that registry's kind. Errors are in cargo's
+// JSON envelope. Nothing is registered without Deps.RegistryResolver.
 //
-//	engine.GET("/cargo/*path", withCargoAuth(deps.Tokens), cargoHandler(deps))
+// One wildcard route per method, because gin won't let a catch-all share a
+// parent with static siblings and cargo needs three shapes directly under the
+// registry: config.json, a fixed download route and an arbitrary-depth sparse
+// index (see cargoHandler).
+func registerCargoRoutes(engine *gin.Engine, deps Deps) {
+	if deps.RegistryResolver == nil {
+		return
+	}
+	asCargo := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { cargoError(c, status, message) })
+	cargo := engine.Group("/cargo/:slug",
+		withCargoAuth(deps.Tokens, deps.PermissionResolver),
+		ResolveRegistry(deps.RegistryResolver, registries.Cargo, "slug", asCargo),
+		TenantRateLimit(deps))
+	// The registry root itself is a route too, so a request for a path of the
+	// earlier unprefixed scheme (/cargo/config.json) is answered by the slug
+	// lookup, not redirected to a trailing-slash path.
+	cargo.GET("", cargoHandler(deps))
+	cargo.GET("/*path", cargoHandler(deps))
+	// ResolveRegistry has already checked the cargo:publish permission for
+	// these; the hosted-registry license is checked per publish inside the
+	// handler.
+	cargo.PUT("/*path", cargoWriteHandler(deps))
+	cargo.DELETE("/*path", cargoDeleteHandler(deps))
+}
+
+// requireHostedCargo reports whether the resolved registry is a hosted Cargo
+// registry this build can serve writes for; otherwise it has answered 405.
+func requireHostedCargo(c *gin.Context, deps Deps) bool {
+	if RegistryFrom(c).Kind != registries.KindHosted || deps.CargoHosted == nil {
+		cargoError(c, http.StatusMethodNotAllowed, "this registry is a mirror and cannot be published to")
+		return false
+	}
+	return true
+}
+
+// cargoHandler serves the read side of the Cargo registry protocol for the
+// resolved registry: a hosted registry answers from what was published to it
+// (a miss is a 404, never a fetch from upstream); a mirror proxies index.crates.io.
 //
 // @Summary		Cargo sparse registry protocol
 // @Description	https://doc.rust-lang.org/cargo/reference/registry-index.html. path
-// @Description	captures the whole remaining path: "config.json" (live-proxied root
-// @Description	config), "api/v1/crates/{crate}/{version}/download" (cache-through
-// @Description	.crate download), or a sparse-index file path (live-proxied, mutable).
+// @Description	captures the whole remaining path: "config.json", "api/v1/crates/{crate}/{version}/download"
+// @Description	(.crate download), "api/v1/crates/{crate}/owners" or a sparse-index file path.
+// @Description	On a hosted registry config.json is generated (dl and api under the registry's own
+// @Description	URL, auth-required true), the index is built from the crates published to it and a
+// @Description	crate it does not have is a 404 that never reaches crates.io. On a mirror config.json
+// @Description	is the upstream's with dl and api rewritten to the registry's URL, downloads are
+// @Description	cache-through and index files are live-proxied.
 // @Tags			cargo
 // @Security		BearerAuth
-// @Param			path	path	string	true	"config.json, a download path, or a sparse-index path"
+// @Param			slug	path	string	true	"Registry slug"
+// @Param			path	path	string	true	"config.json, a download path, an owners path, or a sparse-index path"
 // @Success		200	{object}	object	"config.json document, .crate bytes, or an index file"
-// @Failure		404	{string}	string	"unknown index path"
+// @Failure		404	{object}	object	"{errors: [{detail}]}: unknown registry, crate or path"
 // @Failure		502	{string}	string	"upstream unavailable"
-// @Router			/cargo/{path} [get]
+// @Router			/cargo/{slug}/{path} [get]
 func cargoHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := strings.TrimPrefix(c.Param("path"), "/")
+		reg := RegistryFrom(c)
+		hosted := reg.Kind == registries.KindHosted
+		if hosted && deps.CargoHosted == nil {
+			cargoError(c, http.StatusNotFound, "not found")
+			return
+		}
+		registryURL := RegistryPublicURL(c, deps.BaseURL, reg)
 
 		if path == "config.json" {
-			cargoConfigHandler(c)
+			if hosted {
+				c.JSON(http.StatusOK, cargoHostedConfig(registryURL))
+				return
+			}
+			cargoConfigHandler(c, registryURL)
 			return
 		}
 		if crate, version, ok := cargoParseDownloadPath(path); ok {
-			// Try a tenant's own published crate first (see
-			// CargoHosted), falling through to the mirror only if
-			// nothing's been published by this exact (crate, version).
-			if deps.CargoHosted != nil && deps.CargoHosted.ServeDownload(c, PrincipalFrom(c), crate, version) {
+			if hosted {
+				deps.CargoHosted.ServeDownload(c, reg, crate, version)
 				return
 			}
 			art := registry.Artifact{
@@ -94,23 +150,38 @@ func cargoHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if crate, ok := cargoParseOwnersPath(path); ok {
-			if deps.CargoHosted != nil {
+			if hosted {
 				deps.CargoHosted.HandleOwnersGet(c, crate)
 				return
 			}
-			c.String(http.StatusNotFound, "unknown ecosystem")
+			cargoError(c, http.StatusNotFound, "not found")
 			return
 		}
 		cargoIndexHandler(c, deps, path)
 	}
 }
 
-// cargoWriteHandler dispatches every PUT under /cargo/*path — `cargo
-// publish` (api/v1/crates/new) and `cargo unyank`/`cargo owner --add`
-// (the other two write actions cargo's protocol sends as a PUT) — only
-// ever registered when deps.CargoHosted is non-nil (see router.go).
+// cargoHostedConfig is the sparse index's config.json of a hosted registry.
+// "auth-required" makes cargo send its token on every request, as every kurra
+// route needs one. "api" always names kurra: cargo sends the token to
+// whatever host it names.
+func cargoHostedConfig(registryURL string) gin.H {
+	return gin.H{
+		"dl":            registryURL + "/api/v1/crates",
+		"api":           registryURL,
+		"auth-required": true,
+	}
+}
+
+// cargoWriteHandler dispatches every PUT under /cargo/<slug>/*path — `cargo
+// publish` (api/v1/crates/new) and `cargo unyank`/`cargo owner --add` (the
+// other two write actions cargo's protocol sends as a PUT). Only a hosted
+// registry takes writes.
 func cargoWriteHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if !requireHostedCargo(c, deps) {
+			return
+		}
 		path := strings.TrimPrefix(c.Param("path"), "/")
 
 		if path == "api/v1/crates/new" {
@@ -125,16 +196,19 @@ func cargoWriteHandler(deps Deps) gin.HandlerFunc {
 			deps.CargoHosted.HandleOwnersMutate(c, crate)
 			return
 		}
-		c.String(http.StatusNotFound, "unknown cargo write path")
+		cargoError(c, http.StatusNotFound, "unknown cargo write path")
 	}
 }
 
-// cargoDeleteHandler dispatches every DELETE under /cargo/*path —
+// cargoDeleteHandler dispatches every DELETE under /cargo/<slug>/*path —
 // `cargo yank` (api/v1/crates/{crate}/{version}/yank) and `cargo owner
-// --remove` (api/v1/crates/{crate}/owners) — only ever registered when
-// deps.CargoHosted is non-nil (see router.go).
+// --remove` (api/v1/crates/{crate}/owners). Only a hosted registry takes
+// writes.
 func cargoDeleteHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if !requireHostedCargo(c, deps) {
+			return
+		}
 		path := strings.TrimPrefix(c.Param("path"), "/")
 
 		if crate, version, ok := cargoParseYankPath(path, "yank"); ok {
@@ -145,7 +219,7 @@ func cargoDeleteHandler(deps Deps) gin.HandlerFunc {
 			deps.CargoHosted.HandleOwnersMutate(c, crate)
 			return
 		}
-		c.String(http.StatusNotFound, "unknown cargo write path")
+		cargoError(c, http.StatusNotFound, "unknown cargo write path")
 	}
 }
 
@@ -209,14 +283,14 @@ func cargoParseDownloadPath(path string) (crate, version string, ok bool) {
 	return crate, version, true
 }
 
-// cargoConfigHandler proxies the sparse index's root config.json, live —
-// same reasoning as every other ecosystem's metadata. "dl" is rewritten to
-// kurra's own download route; "auth-required" is forced to true so
-// cargo keeps sending its token on every later index/download request to
-// this registry (every kurra route requires one regardless of what
-// upstream crates.io itself demands). "api" always points at kurra:
-// cargo sends the token to whatever host it names.
-func cargoConfigHandler(c *gin.Context) {
+// cargoConfigHandler proxies the sparse index's root config.json of a mirror,
+// live — same reasoning as every other ecosystem's metadata. "dl" is rewritten
+// to the registry's own download route (registryURL is its public URL);
+// "auth-required" is forced to true so cargo keeps sending its token on every
+// later index/download request to this registry (every kurra route requires
+// one regardless of what upstream crates.io itself demands). "api" always
+// points at kurra: cargo sends the token to whatever host it names.
+func cargoConfigHandler(c *gin.Context, registryURL string) {
 	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, cargoIndexUpstream+"/config.json", nil)
 	if err != nil {
 		c.String(http.StatusInternalServerError, "bad upstream request")
@@ -242,7 +316,7 @@ func cargoConfigHandler(c *gin.Context) {
 	}
 
 	rewritten, ok := rewriteOrFail(c, "cargo", body, func(b []byte) ([]byte, error) {
-		return rewriteCargoConfig(b, c)
+		return rewriteCargoConfig(b, registryURL)
 	})
 	if !ok {
 		return
@@ -251,17 +325,17 @@ func cargoConfigHandler(c *gin.Context) {
 	c.Data(http.StatusOK, "application/json", rewritten)
 }
 
-// rewriteCargoConfig points "dl" and "api" at kurra and forces
-// "auth-required" — see cargoConfigHandler.
-func rewriteCargoConfig(body []byte, c *gin.Context) ([]byte, error) {
+// rewriteCargoConfig points "dl" and "api" at the registry (registryURL is its
+// public URL) and forces "auth-required" — see cargoConfigHandler.
+func rewriteCargoConfig(body []byte, registryURL string) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, err
 	}
 
-	doc["dl"] = SelfBaseURL(c) + "/cargo/api/v1/crates"
+	doc["dl"] = registryURL + "/api/v1/crates"
 	doc["auth-required"] = true
-	doc["api"] = SelfBaseURL(c) + "/cargo"
+	doc["api"] = registryURL
 
 	return json.Marshal(doc)
 }
@@ -323,12 +397,10 @@ func cargoIndexHandler(c *gin.Context, deps Deps, path string) {
 
 	principal := PrincipalFrom(c)
 
-	// Try a tenant's own published crate first (see CargoHosted), falling
-	// through to the mirror only if nothing's been published by this name.
-	// Server-built from Store rows, so this bypasses the mirror's
-	// live-proxy/cache entirely for a tenant-published crate — same split
-	// every other ecosystem's publish support makes.
-	if deps.CargoHosted != nil && deps.CargoHosted.ServeIndex(c, principal, name) {
+	// A hosted registry answers from the crates published to it, never from
+	// the mirror's live proxy; cargoHandler has checked deps.CargoHosted.
+	if reg := RegistryFrom(c); reg.Kind == registries.KindHosted {
+		deps.CargoHosted.ServeIndex(c, reg, name)
 		return
 	}
 

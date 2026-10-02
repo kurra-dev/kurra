@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	cargoreg "github.com/kurra-dev/kurra/internal/registry/cargo"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -45,6 +46,9 @@ func getCargoCrate(deps Deps) *httptest.ResponseRecorder {
 	c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/cargo/api/v1/crates/foo/1.0.0/download", nil))
 	c.Params = gin.Params{{Key: "path", Value: "/api/v1/crates/foo/1.0.0/download"}}
 	withTestPrincipal(c)
+	c.Set(registryContextKey, registries.Registry{
+		TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: "crates", Addressing: registries.AddressingPath,
+	})
 	callHandler(c, cargoHandler(deps))
 	return rec
 }
