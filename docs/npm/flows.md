@@ -98,4 +98,7 @@ sequenceDiagram
 
 Unpublish is not this simple a round trip. See README.md's "Write
 classification" section for the different shapes npm CLI actually sends and
-how each is told apart, and how a stale or ambiguous one is refused.
+how each is told apart, and how a stale or ambiguous one is refused. An
+unpublish is a soft removal (README.md's "Removal, restore and purge"): a
+client with a warm npm cache can still install a pinned version from its
+cache by the lockfile's integrity, but a clean machine gets a 404.
