@@ -197,3 +197,118 @@ func TestPypiFileHandler_RejectsPathTraversal(t *testing.T) {
 		})
 	}
 }
+
+// pypiNameTestDeps wires a pypi adapter whose index and file hosts both
+// point at a fake upstream that counts every request it receives.
+func pypiNameTestDeps(t *testing.T) (Deps, *int) {
+	t.Helper()
+	calls := new(int)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*calls++
+		w.Write([]byte(`{"files":[]}`))
+	}))
+	t.Cleanup(upstream.Close)
+
+	adapter := &pypireg.Adapter{Upstream: upstream.URL, IndexUpstream: upstream.URL, Client: upstream.Client()}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+	return Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}}, calls
+}
+
+// TestPypiSimpleHandler_RejectsInvalidProjectName covers UP-PYPI-03: a
+// name that is not a valid normalized PEP 503 project name is a 404 and
+// never reaches the upstream URL or a cache key.
+func TestPypiSimpleHandler_RejectsInvalidProjectName(t *testing.T) {
+	deps, calls := pypiNameTestDeps(t)
+	for _, name := range []string{
+		"..", ".", "../../etc/passwd", "foo/bar", "foo/../bar",
+		"foo\x00bar", "foo?x=1", "foo#frag", "foo bar", "foo%2fbar",
+		"-foo", "foo-", "_", "naïve",
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/pypi/simple/x/", nil)
+			rec := httptest.NewRecorder()
+			c := newTestContext(rec, req)
+			c.Params = gin.Params{{Key: "name", Value: name}}
+			withTestPrincipal(c)
+			callHandler(c, pypiSimpleHandler(deps))
+
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+			}
+		})
+	}
+	if *calls != 0 {
+		t.Fatalf("expected no upstream request, got %d", *calls)
+	}
+}
+
+// TestPypiSimpleHandler_RedirectsNonNormalizedName checks PEP 503's
+// "MAY redirect unnormalized URLs to the canonical normalized URL".
+func TestPypiSimpleHandler_RedirectsNonNormalizedName(t *testing.T) {
+	deps, calls := pypiNameTestDeps(t)
+	for _, name := range []string{"Foo_Bar", "foo..bar", "FOO.bar", "foo-_-bar"} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/pypi/simple/"+name+"/", nil)
+			rec := httptest.NewRecorder()
+			c := newTestContext(rec, req)
+			c.Params = gin.Params{{Key: "name", Value: name}}
+			withTestPrincipal(c)
+			callHandler(c, pypiSimpleHandler(deps))
+
+			if rec.Code != http.StatusMovedPermanently {
+				t.Fatalf("status = %d, want 301 (body: %s)", rec.Code, rec.Body.String())
+			}
+			if loc := rec.Header().Get("Location"); loc != "/pypi/simple/foo-bar/" {
+				t.Fatalf("Location = %q, want /pypi/simple/foo-bar/", loc)
+			}
+		})
+	}
+	if *calls != 0 {
+		t.Fatalf("expected no upstream request, got %d", *calls)
+	}
+}
+
+// TestPypiSimpleHandler_EcosystemDisabled checks the index route honours
+// the tenant's disabled-ecosystem setting like the file route does.
+func TestPypiSimpleHandler_EcosystemDisabled(t *testing.T) {
+	deps, calls := pypiNameTestDeps(t)
+	deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{"disabled_ecosystems": []any{"pypi"}}}
+
+	req := httptest.NewRequest(http.MethodGet, "/pypi/simple/left-pad/", nil)
+	rec := httptest.NewRecorder()
+	c := newTestContext(rec, req)
+	c.Params = gin.Params{{Key: "name", Value: "left-pad"}}
+	withTestPrincipal(c)
+	callHandler(c, pypiSimpleHandler(deps))
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if *calls != 0 {
+		t.Fatalf("expected no upstream request, got %d", *calls)
+	}
+}
+
+// TestPypiFileHandler_RejectsInvalidProjectName applies the same name
+// grammar to the file route's :name, which keys the deny list and cache.
+func TestPypiFileHandler_RejectsInvalidProjectName(t *testing.T) {
+	deps, calls := pypiNameTestDeps(t)
+	for _, name := range []string{"foo/bar", "foo\x00bar", "foo?x=1", "foo#frag", "-foo", "naïve"} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/pypi/files/x/packages/aa/bb/foo-1.0.tar.gz", nil)
+			rec := httptest.NewRecorder()
+			c := newTestContext(rec, req)
+			c.Params = gin.Params{{Key: "name", Value: name}, {Key: "path", Value: "/packages/aa/bb/foo-1.0.tar.gz"}}
+			withTestPrincipal(c)
+			callHandler(c, pypiFileHandler(deps))
+
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+			}
+		})
+	}
+	if *calls != 0 {
+		t.Fatalf("expected no upstream request, got %d", *calls)
+	}
+}

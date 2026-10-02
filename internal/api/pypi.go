@@ -30,6 +30,19 @@ func pypiNormalizeName(name string) string {
 	return pypiPep503NonAlnum.ReplaceAllString(strings.ToLower(name), "-")
 }
 
+// pypiNormalizedNamePattern is a valid project name after PEP 503
+// normalization: the PEP 508 name grammar
+// (https://peps.python.org/pep-0508/#names) lowercased with every
+// separator run collapsed to "-".
+var pypiNormalizedNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+
+// pypiValidNormalizedName returns name's PEP 503 normalized form and
+// whether that form is a valid project name.
+func pypiValidNormalizedName(name string) (string, bool) {
+	normalized := pypiNormalizeName(name)
+	return normalized, pypiNormalizedNamePattern.MatchString(normalized)
+}
+
 // pypiFilesUpstream is the real upstream file CDN — rewritePypiFileURLs
 // matches simple-index file urls against it to rewrite them at kurra's
 // own /pypi/files/ route. The index host itself (pypi.org) lives on
@@ -61,7 +74,18 @@ func withPypiAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.Hand
 // @Router			/pypi/simple/{name}/ [get]
 func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		name := c.Param("name")
+		raw := c.Param("name")
+		name, ok := pypiValidNormalizedName(raw)
+		if !ok {
+			c.String(http.StatusNotFound, "not found")
+			return
+		}
+		if raw != name {
+			// PEP 503: a repository MAY redirect unnormalized URLs to the
+			// canonical normalized URL.
+			c.Redirect(http.StatusMovedPermanently, "/pypi/simple/"+name+"/")
+			return
+		}
 
 		principal := PrincipalFrom(c)
 
@@ -69,11 +93,14 @@ func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 		// capability — see PyPIPublishExtension), falling through to
 		// the pypi.org mirror only if nothing's been uploaded by this
 		// (PEP 503-normalized) name.
-		if deps.PyPIPublish != nil && deps.PyPIPublish.ServeSimpleIndex(c, principal, pypiNormalizeName(name)) {
+		if deps.PyPIPublish != nil && deps.PyPIPublish.ServeSimpleIndex(c, principal, name) {
 			return
 		}
 
 		art := registry.Artifact{Ecosystem: "pypi", Name: name}
+		if !checkEcosystemEnabled(c, deps, principal, art) {
+			return
+		}
 		if !checkReputationGate(c, deps, principal, art) {
 			return
 		}
@@ -151,16 +178,21 @@ func rewritePypiFileURLs(body []byte, c *gin.Context, name string) ([]byte, erro
 // @Router			/pypi/files/{name}/{path} [get]
 func pypiFileHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		name := c.Param("name")
+		raw := c.Param("name")
 		path := strings.TrimPrefix(c.Param("path"), "/")
-		if strings.Contains(name, "..") || strings.Contains(path, "..") {
+		if strings.Contains(raw, "..") || strings.Contains(path, "..") {
 			c.String(http.StatusBadRequest, "invalid pypi file path")
+			return
+		}
+		name, ok := pypiValidNormalizedName(raw)
+		if !ok {
+			c.String(http.StatusNotFound, "not found")
 			return
 		}
 
 		// Try a tenant's own uploaded file first — see
 		// pypiSimpleHandler's identical fallthrough above.
-		if deps.PyPIPublish != nil && deps.PyPIPublish.ServeFile(c, PrincipalFrom(c), pypiNormalizeName(name), path) {
+		if deps.PyPIPublish != nil && deps.PyPIPublish.ServeFile(c, PrincipalFrom(c), name, path) {
 			return
 		}
 
