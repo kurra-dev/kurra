@@ -35,6 +35,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/rpmupstream"
 	"github.com/kurra-dev/kurra/internal/session"
+	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
@@ -355,7 +356,11 @@ type Deps struct {
 	// Registries backs the registries admin API (internal/registries).
 	// Nil leaves those routes unable to serve; cmd/kurra always wires it.
 	Registries registries.Store
-	Usage      usage.Store
+	// RegistryContent resolves the blob store holding a tenant's registry
+	// content, for purging a removed registry. Nil makes purge fail with
+	// 501, as does a store without storage.PrefixStore.
+	RegistryContent func(ctx context.Context, tenantID string) (storage.Store, error)
+	Usage           usage.Store
 
 	// Catalog backs artifact search/inspect (internal/api/artifacts.go) —
 	// nil until cmd/kurra wires a postgres-backed catalog.Store, in which
@@ -1158,6 +1163,10 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/registries/:registry_id", RequireAdminPermission(rbac.PermissionUpstreamsRead), getRegistryHandler(deps))
 	tenants.PATCH("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), updateRegistryHandler(deps))
 	tenants.DELETE("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), deleteRegistryHandler(deps))
+	// Gin cannot route a ":restore" suffix after a path parameter, so the
+	// lifecycle actions are sub-resources.
+	tenants.POST("/registries/:registry_id/restore", RequireAdminPermission(rbac.PermissionRegistriesAdmin), restoreRegistryHandler(deps))
+	tenants.POST("/registries/:registry_id/purge", RequireAdminPermission(rbac.PermissionRegistriesHardDelete), purgeRegistryHandler(deps))
 
 	// Search/inspect what's actually cached — see internal/api/artifacts.go
 	// and internal/catalog. /artifacts groups by package (one row per

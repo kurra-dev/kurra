@@ -59,7 +59,15 @@ func (s *Store) Create(ctx context.Context, r registries.Registry) (registries.R
 		r.Hostname = host
 	}
 
+	if r.RetentionDays == 0 {
+		r.RetentionDays = registries.DefaultRetentionDays
+	}
+	if err := registries.ValidateRetentionDays(r.RetentionDays); err != nil {
+		return registries.Registry{}, err
+	}
+
 	row := &dbRegistry{
+		RetentionDays:        r.RetentionDays,
 		TenantID:             r.TenantID,
 		Ecosystem:            r.Ecosystem,
 		Kind:                 string(r.Kind),
@@ -205,10 +213,16 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u registries.Up
 				row.UpstreamCredentialID = strPtr(*u.UpstreamCredentialID)
 			}
 		}
+		if u.RetentionDays != nil {
+			if err := registries.ValidateRetentionDays(*u.RetentionDays); err != nil {
+				return err
+			}
+			row.RetentionDays = *u.RetentionDays
+		}
 		row.UpdatedAt = time.Now()
 
 		if _, err := tx.NewUpdate().Model(row).
-			Column("display_name", "settings", "upstream_url", "upstream_credential_id", "updated_at").
+			Column("display_name", "settings", "upstream_url", "upstream_credential_id", "retention_days", "updated_at").
 			WherePK().Returning("*").Exec(ctx); err != nil {
 			if isPgError(err, "23503") {
 				return fmt.Errorf("%w: unknown upstream credential", registries.ErrInvalid)
@@ -240,6 +254,69 @@ func (s *Store) Remove(ctx context.Context, tenantID, id string) (registries.Reg
 		return registries.Registry{}, registries.ErrState
 	}
 	return row.toDomain(), nil
+}
+
+func (s *Store) Restore(ctx context.Context, tenantID, id string, now time.Time) (registries.Registry, error) {
+	var out registries.Registry
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		row := new(dbRegistry)
+		err := tx.NewSelect().Model(row).
+			Where("id = ? AND tenant_id = ?", id, tenantID).For("UPDATE").Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return registries.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if row.State != string(registries.StateRemoved) {
+			return registries.ErrState
+		}
+		if registries.PastRetention(row.toDomain(), now) {
+			return registries.ErrRetentionExpired
+		}
+		row.State = string(registries.StateActive)
+		row.DeletedAt = nil
+		row.UpdatedAt = time.Now()
+		if _, err := tx.NewUpdate().Model(row).
+			Column("state", "deleted_at", "updated_at").WherePK().Returning("*").Exec(ctx); err != nil {
+			return err
+		}
+		out = row.toDomain()
+		return nil
+	})
+	return out, err
+}
+
+func (s *Store) MarkPurged(ctx context.Context, tenantID, id string) (registries.Registry, error) {
+	var out registries.Registry
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		row := new(dbRegistry)
+		err := tx.NewSelect().Model(row).
+			Where("id = ? AND tenant_id = ?", id, tenantID).For("UPDATE").Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return registries.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		switch registries.State(row.State) {
+		case registries.StatePurged:
+			out = row.toDomain()
+			return nil
+		case registries.StateRemoved:
+		default:
+			return registries.ErrState
+		}
+		now := time.Now()
+		row.State, row.PurgedAt, row.UpdatedAt = string(registries.StatePurged), &now, now
+		if _, err := tx.NewUpdate().Model(row).
+			Column("state", "purged_at", "updated_at").WherePK().Returning("*").Exec(ctx); err != nil {
+			return err
+		}
+		out = row.toDomain()
+		return nil
+	})
+	return out, err
 }
 
 func isPgError(err error, code string) bool {

@@ -5838,7 +5838,8 @@
                     {
                         "enum": [
                             "active",
-                            "removed"
+                            "removed",
+                            "purged"
                         ],
                         "type": "string",
                         "description": "Lifecycle state (default active)",
@@ -5902,7 +5903,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. A mirror needs an\n`upstream_url` (checked against the private-network rules) and may reference an\n`upstream_credential_id`; a hosted registry has neither and needs a license that\nincludes hosted registries. The slug is immutable and never reused, even after\nthe registry is removed.",
+                "description": "Requires the `registries:admin` permission on `tenant_id`. A mirror needs an\n`upstream_url` (checked against the private-network rules) and may reference an\n`upstream_credential_id`; a hosted registry has neither and needs a license that\nincludes hosted registries. The slug is immutable and never reused, even after\nthe registry is removed. `retention_days` (1 to 3650, default 30) is how long it\nstays restorable after removal.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6152,6 +6153,142 @@
                     },
                     "422": {
                         "description": "validation_error: immutable field sent, no fields given, or an invalid value",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/purge": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: deletes\nevery object under the registry's storage prefix and marks it purged. The registry\nmust be removed first (an active one is a 409). Purging an already purged registry\nrepeats the content delete, so a purge that failed part-way can be retried. Allowed\nwhatever the license state. Fails with 501 when the tenant's storage backend cannot\ndelete by prefix.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Purge a removed registry's content",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/Registry"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is still active",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented: storage cannot delete by prefix",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/restore": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Only a removed registry\nwithin its retention period can be restored; an active one is a 409, and so is one\nwhose retention has ended or that was purged. Allowed whatever the license state.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Restore a removed registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/Registry"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: not removed, retention ended, or purged",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -12010,6 +12147,10 @@
                     "description": "\"mirror\" | \"hosted\"",
                     "type": "string"
                 },
+                "retention_days": {
+                    "description": "RetentionDays is how long the registry stays restorable after it is\nremoved (1 to 3650, default 30).",
+                    "type": "integer"
+                },
                 "settings": {
                     "description": "Settings is kind- and ecosystem-specific.",
                     "type": "object",
@@ -13054,6 +13195,7 @@
                     "type": "string"
                 },
                 "deleted_at": {
+                    "description": "DeletedAt is when the registry was removed; set while removed or\npurged, cleared by a restore.",
                     "type": "string"
                 },
                 "display_name": {
@@ -13071,6 +13213,13 @@
                 },
                 "kind": {
                     "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_registries.Kind"
+                },
+                "purged_at": {
+                    "type": "string"
+                },
+                "retention_days": {
+                    "description": "RetentionDays is how long a removed registry stays restorable.",
+                    "type": "integer"
                 },
                 "settings": {
                     "type": "object",
@@ -13629,6 +13778,10 @@
                 "display_name": {
                     "type": "string"
                 },
+                "retention_days": {
+                    "description": "RetentionDays changes the restore window (1 to 3650).",
+                    "type": "integer"
+                },
                 "settings": {
                     "description": "Settings replaces the settings object.",
                     "type": "object",
@@ -13947,11 +14100,13 @@
             "type": "string",
             "enum": [
                 "active",
-                "removed"
+                "removed",
+                "purged"
             ],
             "x-enum-varnames": [
                 "StateActive",
-                "StateRemoved"
+                "StateRemoved",
+                "StatePurged"
             ]
         }
     },

@@ -20,6 +20,10 @@ const (
 	CodeValidationError = "validation_error"
 	CodeRateLimited     = "rate_limited"
 	CodeInternalError   = "internal_error"
+	// CodeNotImplemented is a 501 for an operation this deployment's
+	// configuration cannot perform (e.g. a storage backend without the
+	// capability it needs).
+	CodeNotImplemented = "not_implemented"
 	// CodePermissionEscalation is a 403 for a custom role write that would
 	// grant permissions the caller does not hold (the offending keys are
 	// listed in details). The one deliberate exception to "no

@@ -22,10 +22,12 @@ type dbRegistry struct {
 	Settings             map[string]any `bun:"settings,type:jsonb,notnull"`
 	UpstreamURL          *string        `bun:"upstream_url"`
 	UpstreamCredentialID *string        `bun:"upstream_credential_id,type:uuid"`
+	RetentionDays        int            `bun:"retention_days,notnull,default:30"`
 	State                string         `bun:"state,notnull,default:'active'"`
 	CreatedAt            time.Time      `bun:"created_at,notnull,default:now()"`
 	UpdatedAt            time.Time      `bun:"updated_at,notnull,default:now()"`
 	DeletedAt            *time.Time     `bun:"deleted_at"`
+	PurgedAt             *time.Time     `bun:"purged_at"`
 }
 
 func (r dbRegistry) toDomain() registries.Registry {
@@ -41,10 +43,12 @@ func (r dbRegistry) toDomain() registries.Registry {
 		Settings:             r.Settings,
 		UpstreamURL:          strVal(r.UpstreamURL),
 		UpstreamCredentialID: strVal(r.UpstreamCredentialID),
+		RetentionDays:        r.RetentionDays,
 		State:                registries.State(r.State),
 		CreatedAt:            r.CreatedAt,
 		UpdatedAt:            r.UpdatedAt,
 		DeletedAt:            r.DeletedAt,
+		PurgedAt:             r.PurgedAt,
 	}
 }
 

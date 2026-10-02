@@ -7,6 +7,7 @@ package registries
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -49,9 +50,21 @@ type State string
 
 const (
 	StateActive State = "active"
-	// StateRemoved is a soft delete: the registry serves nothing. The row
-	// stays so the slug is never reused.
+	// StateRemoved is a soft delete: the registry serves nothing and can be
+	// restored until its retention period ends. The row stays so the slug
+	// is never reused.
 	StateRemoved State = "removed"
+	// StatePurged means the content is gone for good; the row remains for
+	// the same reason.
+	StatePurged State = "purged"
+)
+
+// Retention period bounds, in days. A new registry that does not set one
+// gets DefaultRetentionDays.
+const (
+	DefaultRetentionDays = 30
+	MinRetentionDays     = 1
+	MaxRetentionDays     = 3650
 )
 
 // Addressing is how clients reach a registry.
@@ -119,12 +132,48 @@ type Registry struct {
 	// UpstreamCredentialID optionally names the credential a mirror
 	// authenticates upstream with: an internal/upstreamcred credential of
 	// the same tenant.
-	UpstreamCredentialID string     `json:"upstream_credential_id,omitempty"`
-	State                State      `json:"state"`
-	CreatedAt            time.Time  `json:"created_at"`
-	UpdatedAt            time.Time  `json:"updated_at"`
-	DeletedAt            *time.Time `json:"deleted_at,omitempty"`
+	UpstreamCredentialID string `json:"upstream_credential_id,omitempty"`
+	// RetentionDays is how long a removed registry stays restorable.
+	RetentionDays int       `json:"retention_days"`
+	State         State     `json:"state"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+	// DeletedAt is when the registry was removed; set while removed or
+	// purged, cleared by a restore.
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+	PurgedAt  *time.Time `json:"purged_at,omitempty"`
 } //@name Registry
+
+// StoragePrefix is the key prefix under which a registry keeps all of its
+// objects in its tenant's bucket. Deleting a registry's content is a delete
+// of this prefix.
+func StoragePrefix(registryID string) string { return registryID + "/" }
+
+// ValidateRetentionDays reports whether d is an allowed retention period.
+func ValidateRetentionDays(d int) error {
+	if d < MinRetentionDays || d > MaxRetentionDays {
+		return fmt.Errorf("%w: retention_days must be between %d and %d", ErrInvalid, MinRetentionDays, MaxRetentionDays)
+	}
+	return nil
+}
+
+// RetentionEnd is when a removed registry stops being restorable: its
+// removal time plus its retention period. It is the zero time for a
+// registry that is not removed.
+func RetentionEnd(r Registry) time.Time {
+	if r.State != StateRemoved || r.DeletedAt == nil {
+		return time.Time{}
+	}
+	return r.DeletedAt.AddDate(0, 0, r.RetentionDays)
+}
+
+// PastRetention reports whether r is a removed registry whose retention
+// period has ended at now: it can no longer be restored and is due to be
+// purged. Active and purged registries are never past retention.
+func PastRetention(r Registry, now time.Time) bool {
+	end := RetentionEnd(r)
+	return !end.IsZero() && !now.Before(end)
+}
 
 // ErrNotFound is returned when no live registry matches.
 var ErrNotFound = errors.New("registries: not found")
@@ -144,6 +193,10 @@ var ErrAddressingChange = errors.New("registries: settings would change the regi
 // ErrState is returned when a lifecycle change does not apply to the
 // registry's current state (removing a removed registry, ...).
 var ErrState = errors.New("registries: registry is in the wrong state for this change")
+
+// ErrRetentionExpired is returned by Restore when the registry's retention
+// period has ended.
+var ErrRetentionExpired = errors.New("registries: retention period has ended")
 
 // ListFilter narrows List. Limit <= 0 means the default page size. An
 // empty State lists active registries only.
@@ -170,6 +223,7 @@ type Update struct {
 	// UpstreamURL applies to mirrors only.
 	UpstreamURL          *string
 	UpstreamCredentialID *string
+	RetentionDays        *int
 }
 
 // Store persists registries. Every tenant-scoped method takes the tenant id
@@ -199,4 +253,14 @@ type Store interface {
 	// Remove soft-deletes an active registry: state becomes removed and
 	// the row (and its slug) is kept. ErrState if it is not active.
 	Remove(ctx context.Context, tenantID, id string) (Registry, error)
+
+	// Restore makes a removed registry active again. ErrState if it is not
+	// removed; ErrRetentionExpired if now is past its retention period.
+	Restore(ctx context.Context, tenantID, id string, now time.Time) (Registry, error)
+
+	// MarkPurged records that a registry's content is being deleted for
+	// good: removed becomes purged, which also blocks Restore. It is
+	// idempotent for an already purged registry, so a purge whose content
+	// delete failed can be retried. ErrState if the registry is active.
+	MarkPurged(ctx context.Context, tenantID, id string) (Registry, error)
 }

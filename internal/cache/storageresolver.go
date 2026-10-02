@@ -56,3 +56,9 @@ func (g *Gateway) storageFor(ctx context.Context, tenantID string) (storage.Stor
 	}
 	return store, nil
 }
+
+// TenantStorage is storageFor for callers outside the request path, such
+// as deleting a registry's content.
+func (g *Gateway) TenantStorage(ctx context.Context, tenantID string) (storage.Store, error) {
+	return g.storageFor(ctx, tenantID)
+}

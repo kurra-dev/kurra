@@ -1027,6 +1027,7 @@ func main() {
 		Credentials:           credentialStore,
 		UpstreamCredentials:   upstreamcredpg.New(database),
 		Registries:            registriespg.New(database, registryBaseDomain),
+		RegistryContent:       gateway.TenantStorage,
 		Usage:                 usageStore,
 		Catalog:               catalogStore,
 		OCIImages:             ociImageStore,

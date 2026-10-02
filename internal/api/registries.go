@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
@@ -38,6 +40,9 @@ type createRegistryRequest struct {
 	UpstreamURL string `json:"upstream_url"`
 	// UpstreamCredentialID names an upstream credential of this tenant.
 	UpstreamCredentialID string `json:"upstream_credential_id"`
+	// RetentionDays is how long the registry stays restorable after it is
+	// removed (1 to 3650, default 30).
+	RetentionDays *int `json:"retention_days"`
 } //@name CreateRegistryRequest
 
 // updateRegistryRequest changes only the fields present. Slug, ecosystem,
@@ -51,6 +56,8 @@ type updateRegistryRequest struct {
 	// UpstreamCredentialID changes the credential reference; an empty
 	// string detaches it.
 	UpstreamCredentialID *string `json:"upstream_credential_id"`
+	// RetentionDays changes the restore window (1 to 3650).
+	RetentionDays *int `json:"retention_days"`
 } //@name UpdateRegistryRequest
 
 func validationFailure(c *gin.Context, field, message string) {
@@ -67,6 +74,8 @@ func writeRegistryError(c *gin.Context, err error, what string) {
 	case errors.Is(err, registries.ErrConflict):
 		WriteError(c, http.StatusConflict, CodeConflict, "a registry with this slug already exists or was removed; slugs are never reused",
 			FieldError{Field: "slug", Message: "already in use"})
+	case errors.Is(err, registries.ErrRetentionExpired):
+		WriteError(c, http.StatusConflict, CodeConflict, "the retention period for this registry has ended; it can no longer be restored")
 	case errors.Is(err, registries.ErrState):
 		WriteError(c, http.StatusConflict, CodeConflict, "registry is not in a state that allows this change")
 	case errors.Is(err, registries.ErrInvalidSlug):
@@ -142,6 +151,14 @@ func checkDisplayName(c *gin.Context, name string) bool {
 	return true
 }
 
+func checkRetentionDays(c *gin.Context, days int) bool {
+	if err := registries.ValidateRetentionDays(days); err != nil {
+		validationFailure(c, "retention_days", "must be between "+strconv.Itoa(registries.MinRetentionDays)+" and "+strconv.Itoa(registries.MaxRetentionDays))
+		return false
+	}
+	return true
+}
+
 // createRegistryHandler creates a mirror or hosted registry.
 //
 // @Summary		Create a registry
@@ -149,7 +166,8 @@ func checkDisplayName(c *gin.Context, name string) bool {
 // @Description	`upstream_url` (checked against the private-network rules) and may reference an
 // @Description	`upstream_credential_id`; a hosted registry has neither and needs a license that
 // @Description	includes hosted registries. The slug is immutable and never reused, even after
-// @Description	the registry is removed.
+// @Description	the registry is removed. `retention_days` (1 to 3650, default 30) is how long it
+// @Description	stays restorable after removal.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -197,6 +215,13 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		if !checkDisplayName(c, req.DisplayName) {
 			return
 		}
+		retentionDays := 0 // the store applies the default
+		if req.RetentionDays != nil {
+			if !checkRetentionDays(c, *req.RetentionDays) {
+				return
+			}
+			retentionDays = *req.RetentionDays
+		}
 		switch kind {
 		case registries.KindMirror:
 			if !checkUpstreamURL(c, req.UpstreamURL) {
@@ -217,7 +242,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 
 		created, err := deps.Registries.Create(c.Request.Context(), registries.Registry{
 			TenantID: tenantID, Ecosystem: req.Ecosystem, Kind: kind, Slug: req.Slug,
-			DisplayName: req.DisplayName, Settings: req.Settings,
+			DisplayName: req.DisplayName, Settings: req.Settings, RetentionDays: retentionDays,
 			UpstreamURL: req.UpstreamURL, UpstreamCredentialID: req.UpstreamCredentialID,
 		})
 		if err != nil {
@@ -260,7 +285,7 @@ func requireHostedLicense(c *gin.Context, deps Deps) bool {
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	false	"Only this ecosystem"
 // @Param			kind		query	string	false	"Only this kind"	Enums(mirror, hosted)
-// @Param			state		query	string	false	"Lifecycle state (default active)"	Enums(active, removed)
+// @Param			state		query	string	false	"Lifecycle state (default active)"	Enums(active, removed, purged)
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]registries.Registry,meta=paginationMeta}
@@ -286,8 +311,10 @@ func listRegistriesHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "kind must be mirror or hosted")
 			return
 		}
-		if filter.State != "" && filter.State != registries.StateActive && filter.State != registries.StateRemoved {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "state must be active or removed")
+		switch filter.State {
+		case "", registries.StateActive, registries.StateRemoved, registries.StatePurged:
+		default:
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "state must be active, removed or purged")
 			return
 		}
 		filter.Limit, _ = strconv.Atoi(c.Query("limit"))
@@ -380,7 +407,11 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if req.DisplayName == nil && req.Settings == nil && req.UpstreamURL == nil && req.UpstreamCredentialID == nil {
+		if req.RetentionDays != nil && !checkRetentionDays(c, *req.RetentionDays) {
+			return
+		}
+		if req.DisplayName == nil && req.Settings == nil && req.UpstreamURL == nil &&
+			req.UpstreamCredentialID == nil && req.RetentionDays == nil {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "no fields to update",
 				FieldError{Field: "body", Message: "must contain at least one field to change"})
 			return
@@ -394,6 +425,7 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		}
 		u := registries.Update{
 			Settings: req.Settings, UpstreamURL: req.UpstreamURL, UpstreamCredentialID: req.UpstreamCredentialID,
+			RetentionDays: req.RetentionDays,
 		}
 		if req.DisplayName != nil {
 			name := strings.TrimSpace(*req.DisplayName)
@@ -439,6 +471,9 @@ func changedFields(req updateRegistryRequest) string {
 	if req.UpstreamCredentialID != nil {
 		fields = append(fields, "upstream_credential_id")
 	}
+	if req.RetentionDays != nil {
+		fields = append(fields, "retention_days")
+	}
 	return " changed=" + strings.Join(fields, ",")
 }
 
@@ -478,4 +513,120 @@ func deleteRegistryHandler(deps Deps) gin.HandlerFunc {
 		recordRegistryAudit(c, deps, audit.ActionRegistryDelete, removed, "")
 		c.AbortWithStatus(http.StatusNoContent)
 	}
+}
+
+// restoreRegistryHandler brings a removed registry back.
+//
+// @Summary		Restore a removed registry
+// @Description	Requires the `registries:admin` permission on `tenant_id`. Only a removed registry
+// @Description	within its retention period can be restored; an active one is a 409, and so is one
+// @Description	whose retention has ended or that was purged. Allowed whatever the license state.
+// @Tags			registries
+// @Produce		json
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			registry_id	path	string	true	"Registry ID"
+// @Success		200	{object}	registries.Registry
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: not removed, retention ended, or purged"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/restore [post]
+func restoreRegistryHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		restored, err := deps.Registries.Restore(c.Request.Context(), tenantID, c.Param("registry_id"), time.Now())
+		if err != nil {
+			writeRegistryError(c, err, "restore registry")
+			return
+		}
+		recordRegistryAudit(c, deps, audit.ActionRegistryRestore, restored, "")
+		c.JSON(http.StatusOK, restored)
+	}
+}
+
+// purgeRegistryHandler permanently deletes a removed registry's content.
+//
+// @Summary		Purge a removed registry's content
+// @Description	Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: deletes
+// @Description	every object under the registry's storage prefix and marks it purged. The registry
+// @Description	must be removed first (an active one is a 409). Purging an already purged registry
+// @Description	repeats the content delete, so a purge that failed part-way can be retried. Allowed
+// @Description	whatever the license state. Fails with 501 when the tenant's storage backend cannot
+// @Description	delete by prefix.
+// @Tags			registries
+// @Produce		json
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			registry_id	path	string	true	"Registry ID"
+// @Success		200	{object}	registries.Registry
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: the registry is still active"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Failure		501	{object}	ErrorEnvelope	"not_implemented: storage cannot delete by prefix"
+// @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/purge [post]
+func purgeRegistryHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		ctx := c.Request.Context()
+		current, err := deps.Registries.GetAny(ctx, tenantID, c.Param("registry_id"))
+		if err != nil {
+			writeRegistryError(c, err, "purge registry")
+			return
+		}
+		if current.State == registries.StateActive {
+			WriteError(c, http.StatusConflict, CodeConflict, "registry is still active; remove it before purging its content")
+			return
+		}
+
+		// Check the storage can do the job before changing any state.
+		prefixes, ok := registryPrefixStore(c, deps, tenantID)
+		if !ok {
+			return
+		}
+		// Mark first: once purged a registry cannot be restored, so the
+		// content delete cannot race a restore.
+		purged, err := deps.Registries.MarkPurged(ctx, tenantID, current.ID)
+		if err != nil {
+			writeRegistryError(c, err, "purge registry")
+			return
+		}
+		deleted, err := prefixes.DeletePrefix(ctx, registries.StoragePrefix(purged.ID))
+		if err != nil {
+			WriteInternalError(c, err, "delete registry content")
+			return
+		}
+		recordRegistryAudit(c, deps, audit.ActionRegistryPurge, purged, " deleted_objects="+strconv.Itoa(deleted))
+		c.JSON(http.StatusOK, purged)
+	}
+}
+
+// registryPrefixStore finds the tenant's blob store and its prefix-delete
+// capability, writing the error response and returning false if it cannot.
+func registryPrefixStore(c *gin.Context, deps Deps, tenantID string) (storage.PrefixStore, bool) {
+	notImplemented := func() {
+		WriteError(c, http.StatusNotImplemented, CodeNotImplemented, "this deployment's storage cannot delete a registry's content by prefix")
+	}
+	if deps.RegistryContent == nil {
+		notImplemented()
+		return nil, false
+	}
+	store, err := deps.RegistryContent(c.Request.Context(), tenantID)
+	if err != nil {
+		WriteInternalError(c, err, "resolve registry storage")
+		return nil, false
+	}
+	prefixes, ok := store.(storage.PrefixStore)
+	if !ok {
+		notImplemented()
+		return nil, false
+	}
+	return prefixes, true
 }

@@ -20,6 +20,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/storage"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
@@ -64,6 +66,9 @@ func (f *fakeRegistryStore) Create(_ context.Context, r registries.Registry) (re
 	}
 	if r.Settings == nil {
 		r.Settings = map[string]any{}
+	}
+	if r.RetentionDays == 0 {
+		r.RetentionDays = registries.DefaultRetentionDays
 	}
 	r.State = registries.StateActive
 	r.CreatedAt = time.Now()
@@ -158,6 +163,9 @@ func (f *fakeRegistryStore) Update(_ context.Context, tenantID, id string, u reg
 	if u.UpstreamCredentialID != nil {
 		r.UpstreamCredentialID = *u.UpstreamCredentialID
 	}
+	if u.RetentionDays != nil {
+		r.RetentionDays = *u.RetentionDays
+	}
 	r.UpdatedAt = time.Now()
 	f.rows[id] = r
 	return r, nil
@@ -180,6 +188,58 @@ func (f *fakeRegistryStore) Remove(_ context.Context, tenantID, id string) (regi
 	r.State, r.DeletedAt, r.UpdatedAt = registries.StateRemoved, &now, now
 	f.rows[id] = r
 	return r, nil
+}
+
+func (f *fakeRegistryStore) Restore(_ context.Context, tenantID, id string, now time.Time) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failWith != nil {
+		return registries.Registry{}, f.failWith
+	}
+	r, err := f.find(tenantID, id, false)
+	if err != nil {
+		return registries.Registry{}, err
+	}
+	if r.State != registries.StateRemoved {
+		return registries.Registry{}, registries.ErrState
+	}
+	if registries.PastRetention(r, now) {
+		return registries.Registry{}, registries.ErrRetentionExpired
+	}
+	r.State, r.DeletedAt = registries.StateActive, nil
+	f.rows[id] = r
+	return r, nil
+}
+
+func (f *fakeRegistryStore) MarkPurged(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failWith != nil {
+		return registries.Registry{}, f.failWith
+	}
+	r, err := f.find(tenantID, id, false)
+	if err != nil {
+		return registries.Registry{}, err
+	}
+	switch r.State {
+	case registries.StateActive:
+		return registries.Registry{}, registries.ErrState
+	case registries.StateRemoved:
+		now := time.Now()
+		r.State, r.PurgedAt = registries.StatePurged, &now
+		f.rows[id] = r
+	}
+	return r, nil
+}
+
+// ageRemoval pretends the registry was removed d ago.
+func (f *fakeRegistryStore) ageRemoval(id string, d time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r := f.rows[id]
+	past := time.Now().Add(-d)
+	r.DeletedAt = &past
+	f.rows[id] = r
 }
 
 var _ registries.Store = (*fakeRegistryStore)(nil)
@@ -208,6 +268,28 @@ type registryEnv struct {
 	creds  *fakeUpstreamCredStore
 	ent    *fakeEntitlement
 	audit  *recordingAuditStore
+	// content is the tenant blob store purge deletes from. A test can swap
+	// in a store without the prefix seam or one that fails.
+	content    storage.Store
+	contentErr error
+}
+
+func (e *registryEnv) contentStore() (storage.Store, error) {
+	return e.content, e.contentErr
+}
+
+// noPrefixStore hides the PrefixStore methods of the store it wraps.
+type noPrefixStore struct{ storage.Store }
+
+// failingPrefixStore fails DeletePrefix after counting the call.
+type failingPrefixStore struct {
+	*memstore.Store
+	calls *int
+}
+
+func (f failingPrefixStore) DeletePrefix(context.Context, string) (int, error) {
+	*f.calls++
+	return 0, errors.New("s3 unavailable")
 }
 
 // newRegistryEnv wires the real router with one token per role for tenant
@@ -221,19 +303,35 @@ func newRegistryEnv(t *testing.T) *registryEnv {
 	}
 	tokens.tokens["tok-admin-t2"] = auth.Principal{TenantID: "t2", OrganizationID: "o1", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), UserID: "u-t2"}
 
+	// Custom roles that split registries:admin from registries:hard_delete.
+	rbacStore := rbactest.NewStore()
+	for token, perms := range map[string][]string{
+		"tok-admin-no-purge": {"registries:admin", "upstreams:read"},
+		"tok-purge-only":     {"registries:hard_delete", "upstreams:read"},
+	} {
+		role, err := rbacStore.CreateRole(t.Context(), "t1", token, "", perms)
+		if err != nil {
+			t.Fatalf("CreateRole: %v", err)
+		}
+		tokens.tokens[token] = auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: role.ID, UserID: "u-" + token}
+	}
+
 	e := &registryEnv{
 		store: newFakeRegistryStore(), creds: newFakeUpstreamCredStore(),
-		ent: &fakeEntitlement{licensed: true},
+		ent: &fakeEntitlement{licensed: true}, content: memstore.New(),
 	}
 	auditLogger, auditStore := newRecordingAudit()
 	e.audit = auditStore
 	e.router = NewRouter(Deps{
 		Tokens:              tokens,
-		PermissionResolver:  NewPermissionResolver(rbactest.NewStore(), nil),
+		PermissionResolver:  NewPermissionResolver(rbacStore, nil),
 		Registries:          e.store,
 		UpstreamCredentials: e.creds,
 		Entitlement:         e.ent,
 		Audit:               auditLogger,
+		RegistryContent: func(context.Context, string) (storage.Store, error) {
+			return e.contentStore()
+		},
 
 		RateLimitTokens:             ratelimit.NewTokenBucket(),
 		RateLimitConcurrency:        ratelimit.NewConcurrencyLimiter(),
@@ -625,7 +723,7 @@ func TestRegistries_ListFilters(t *testing.T) {
 			t.Errorf("list %q = %d, want %d", q, got, want)
 		}
 	}
-	for _, q := range []string{"?ecosystem=oci", "?kind=virtual", "?state=purged", "?cursor=bad"} {
+	for _, q := range []string{"?ecosystem=oci", "?kind=virtual", "?state=bogus", "?cursor=bad"} {
 		if rec := e.do(http.MethodGet, registriesPath+q, "tok-admin", nil); rec.Code != http.StatusBadRequest {
 			t.Errorf("list %q: %d, want 400", q, rec.Code)
 		}
