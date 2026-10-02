@@ -118,6 +118,39 @@ func TestGatewayPopulateFromBytes_IdempotentWhenAlreadyPopulated(t *testing.T) {
 	}
 }
 
+// PutFromBytes is for a caller holding a DB claim: an existing blob is an
+// orphan and must be replaced, with the catalog re-recorded for the new bytes.
+func TestGatewayPutFromBytes_OverwritesExistingKey(t *testing.T) {
+	store := memstore.New()
+	gw := New(registry.NewManager(), store)
+	recorder := &fakeCatalogRecorder{}
+	gw.Catalog = recorder
+
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm-published", Name: "left-pad", Path: "left-pad-1.0.0.tgz"}
+
+	if err := gw.PopulateFromBytes(context.Background(), principal, art, []byte("orphan")); err != nil {
+		t.Fatalf("PopulateFromBytes: %v", err)
+	}
+	if err := gw.PutFromBytes(context.Background(), principal, art, []byte("claimed")); err != nil {
+		t.Fatalf("PutFromBytes: %v", err)
+	}
+
+	rc, err := store.Get(context.Background(), storageKey(principal, art))
+	if err != nil {
+		t.Fatalf("store.Get: %v", err)
+	}
+	defer rc.Close()
+	got, _ := io.ReadAll(rc)
+	if string(got) != "claimed" {
+		t.Fatalf("stored body = %q, want %q", got, "claimed")
+	}
+	want := sha256.Sum256([]byte("claimed"))
+	if recorder.calls != 2 || recorder.sha256 != hex.EncodeToString(want[:]) {
+		t.Fatalf("RecordCache calls = %d, sha256 = %q, want 2 calls ending with the new bytes' digest", recorder.calls, recorder.sha256)
+	}
+}
+
 func TestGatewayPopulateFromBytes_NilCatalogStillWritesStorage(t *testing.T) {
 	store := memstore.New()
 	gw := New(registry.NewManager(), store) // Catalog left nil — OSS default
