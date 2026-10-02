@@ -3,8 +3,10 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -21,6 +23,15 @@ import (
 // internal/registry/terraform's archive downloads, under its own
 // "terraform-archive" purpose).
 const composerDistURLPurpose = "composer-dist"
+
+// composerAdvisoryPath is the repo-relative route kurra serves Composer's
+// security-advisory API on — see composerServeAdvisories.
+const composerAdvisoryPath = "api/security-advisories"
+
+const (
+	composerAdvisoryMaxRequest  = 1 << 20
+	composerAdvisoryMaxResponse = 16 << 20
+)
 
 // withComposerAuth requires a token as the HTTP Basic password —
 // Composer's own auth.json "http-basic": {host: {username, password}}
@@ -86,6 +97,11 @@ func composerHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		if c.Request.Method != http.MethodGet && rest != composerAdvisoryPath {
+			c.String(http.StatusNotFound, "unknown composer route")
+			return
+		}
+
 		principal := PrincipalFrom(c)
 
 		// dist/{token} needs no upstream lookup at all: the token itself
@@ -127,6 +143,8 @@ func composerHandler(deps Deps) gin.HandlerFunc {
 			composerProxyPackagesRoot(c, deps, adapter, up, slug)
 		case strings.HasPrefix(rest, "p2/") && strings.HasSuffix(rest, ".json"):
 			composerProxyP2(c, deps, adapter, up, slug, rest, principal.TenantID)
+		case rest == composerAdvisoryPath:
+			composerServeAdvisories(c, deps, adapter, up)
 		default:
 			c.String(http.StatusNotFound, "unknown composer route")
 		}
@@ -159,6 +177,136 @@ func composerProxyPackagesRoot(c *gin.Context, deps Deps, adapter registry.Adapt
 		rewritten = body
 	}
 	c.Data(http.StatusOK, "application/json", rewritten)
+}
+
+// composerServeAdvisories serves Composer's security-advisory API
+// (packages[] by GET or form POST) in place of the upstream's own
+// api-url, which rewriteComposerPackagesRoot points here: Composer sends
+// every required name to that URL, so the tenant's hosted names are
+// dropped (answered with no advisories) before the rest are POSTed to
+// the upstream's advertised api-url (UP-CP-14).
+func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistry.Adapter, up composerupstream.Upstream) {
+	ctx := c.Request.Context()
+	principal := PrincipalFrom(c)
+
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, composerAdvisoryMaxRequest)
+	if err := c.Request.ParseForm(); err != nil {
+		c.String(http.StatusBadRequest, "invalid advisory request")
+		return
+	}
+	seen := make(map[string]bool)
+	var names []string
+	for key, values := range c.Request.Form {
+		if key != "packages" && !strings.HasPrefix(key, "packages[") {
+			continue
+		}
+		for _, name := range values {
+			if name != "" && !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+
+	if deps.ComposerPublish != nil && len(names) > 0 {
+		hosted, err := deps.ComposerPublish.HostedNames(ctx, principal.TenantID, names)
+		if err != nil {
+			slog.WarnContext(ctx, "composer advisory hosted-name lookup failed", "err", err)
+			c.String(http.StatusBadGateway, "upstream unavailable")
+			return
+		}
+		kept := names[:0]
+		for _, name := range names {
+			if !hosted[name] {
+				kept = append(kept, name)
+			}
+		}
+		names = kept
+	}
+	if len(names) == 0 {
+		c.JSON(http.StatusOK, gin.H{"advisories": gin.H{}})
+		return
+	}
+
+	apiURL, ok := composerUpstreamAdvisoryURL(c, deps, adapter, up)
+	if !ok {
+		return
+	}
+	if apiURL == "" {
+		c.JSON(http.StatusOK, gin.H{"advisories": gin.H{}})
+		return
+	}
+
+	art := registry.Artifact{Ecosystem: "composer", UpstreamID: up.ID, Path: composerAdvisoryPath}
+	if err := deps.Gateway.WaitUpstream(ctx, art, adapter); err != nil {
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return
+	}
+	form := url.Values{"packages[]": names}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	// The api-url can name another host; the registry credential only
+	// goes to the registry's own host.
+	if req.URL.Host == adapter.UpstreamHost() {
+		if cred := deps.Gateway.ResolveCredential(ctx, principal, art); cred != nil {
+			registry.ApplyCredential(req, *cred)
+		}
+	}
+	resp, err := adapter.Client.Do(req)
+	if err != nil {
+		slog.WarnContext(ctx, "composer advisory fetch failed", "err", err)
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, composerAdvisoryMaxResponse+1))
+	if err != nil || resp.StatusCode != http.StatusOK || len(body) > composerAdvisoryMaxResponse || !json.Valid(body) {
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return
+	}
+	c.Data(http.StatusOK, "application/json", body)
+}
+
+// composerUpstreamAdvisoryURL reads the upstream packages.json's
+// security-advisories api-url, resolved against the upstream base. ""
+// means the upstream advertises none; ok=false means a response was
+// already written.
+func composerUpstreamAdvisoryURL(c *gin.Context, deps Deps, adapter *composerregistry.Adapter, up composerupstream.Upstream) (apiURL string, ok bool) {
+	ctx := c.Request.Context()
+	art := registry.Artifact{Ecosystem: "composer", UpstreamID: up.ID, Path: "packages.json"}
+	statusCode, body, _, err := deps.Gateway.FetchMetadataLive(ctx, PrincipalFrom(c), art, adapter)
+	if err != nil || statusCode != http.StatusOK {
+		slog.WarnContext(ctx, "composer packages.json fetch for advisories failed", "status", statusCode, "err", err)
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return "", false
+	}
+	var doc struct {
+		SecurityAdvisories struct {
+			APIURL string `json:"api-url"`
+		} `json:"security-advisories"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return "", false
+	}
+	if doc.SecurityAdvisories.APIURL == "" {
+		return "", true
+	}
+	base, err := url.Parse(strings.TrimSuffix(up.UpstreamBase, "/") + "/packages.json")
+	if err != nil {
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return "", false
+	}
+	resolved, err := base.Parse(doc.SecurityAdvisories.APIURL)
+	if err != nil || (resolved.Scheme != "http" && resolved.Scheme != "https") {
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return "", false
+	}
+	return resolved.String(), true
 }
 
 // composerProxyP2 live-proxies a p2/{vendor}/{package}[~dev].json
@@ -252,6 +400,12 @@ func rewriteComposerPackagesRoot(body []byte, c *gin.Context, slug string) ([]by
 	delete(doc, "providers-url")
 	delete(doc, "provider-includes")
 	delete(doc, "providers-lazy-url")
+	// Composer POSTs every required name to api-url (UP-CP-14).
+	if sa, ok := doc["security-advisories"].(map[string]any); ok {
+		if _, ok := sa["api-url"]; ok {
+			sa["api-url"] = SelfBaseURL(c) + "/composer/" + slug + "/" + composerAdvisoryPath + "/"
+		}
+	}
 
 	return json.Marshal(doc)
 }

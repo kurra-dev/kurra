@@ -185,6 +185,10 @@ type TerraformModulePublishExtension interface {
 // unknown package/version.
 type ComposerPublishExtension interface {
 	ServePath(c *gin.Context, principal auth.Principal, upstreamID, slug, repoRelativePath string) (served bool)
+	// HostedNames reports which of names ("vendor/name") tenantID hosts
+	// in any published upstream, so the advisory API never forwards
+	// them (UP-CP-14).
+	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)
 }
 
 // RPMPublishExtension optionally serves a tenant's own published RPM
@@ -881,6 +885,8 @@ func NewRouter(deps Deps) http.Handler {
 	// either), dispatched the same way: one wildcard route, split
 	// internally by sub-path.
 	engine.GET("/composer/*path", withComposerAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), composerHandler(deps))
+	// POST is only the security-advisory API (composerAdvisoryPath).
+	engine.POST("/composer/*path", withComposerAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), composerHandler(deps))
 
 	// RPM/yum — see rpm.go's rpmHandler doc. Same per-tenant-multi-upstream
 	// shape as apt/composer above (a yum/dnf repository baseurl has no
