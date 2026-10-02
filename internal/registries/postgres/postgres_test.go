@@ -511,6 +511,42 @@ func TestRestoreAndPurgeLifecycle(t *testing.T) {
 }
 
 // The store has no slug update path; the database must also refuse one.
+func TestFindIncludesRemovedRows(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	tenantID := e.tenant(t)
+
+	p, err := e.store.Create(ctx, mirror(tenantID, registries.NPM, uniq("find")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := e.store.Create(ctx, hostMirror(tenantID, registries.Docker, uniq("findhost")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{p.ID, h.ID} {
+		if _, err := e.store.Remove(ctx, tenantID, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := e.store.FindBySlug(ctx, tenantID, registries.NPM, p.Slug)
+	if err != nil || got.ID != p.ID || got.State != registries.StateRemoved {
+		t.Fatalf("FindBySlug removed: %+v, %v", got, err)
+	}
+	got, err = e.store.FindByHostname(ctx, h.Hostname)
+	if err != nil || got.ID != h.ID || got.State != registries.StateRemoved {
+		t.Fatalf("FindByHostname removed: %+v, %v", got, err)
+	}
+	if _, err := e.store.GetBySlug(ctx, tenantID, registries.NPM, p.Slug); !errors.Is(err, registries.ErrNotFound) {
+		t.Errorf("GetBySlug still hides removed rows: got %v", err)
+	}
+	other := e.tenant(t)
+	if _, err := e.store.FindBySlug(ctx, other, registries.NPM, p.Slug); !errors.Is(err, registries.ErrNotFound) {
+		t.Errorf("FindBySlug crossed tenants: got %v", err)
+	}
+}
+
 func TestIdentityColumnsImmutableInDB(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()

@@ -105,6 +105,14 @@ func (s *Store) GetByHostname(ctx context.Context, hostname string) (registries.
 	return s.one(ctx, "addressing = 'hostname' AND hostname = ?", hostname)
 }
 
+func (s *Store) FindBySlug(ctx context.Context, tenantID, ecosystem, slug string) (registries.Registry, error) {
+	return s.find(ctx, false, "tenant_id = ? AND ecosystem = ? AND slug = ?", tenantID, ecosystem, slug)
+}
+
+func (s *Store) FindByHostname(ctx context.Context, hostname string) (registries.Registry, error) {
+	return s.find(ctx, false, "addressing = 'hostname' AND hostname = ?", hostname)
+}
+
 func (s *Store) GetAny(ctx context.Context, tenantID, id string) (registries.Registry, error) {
 	return s.find(ctx, false, "id = ? AND tenant_id = ?", id, tenantID)
 }

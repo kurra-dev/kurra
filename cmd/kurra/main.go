@@ -464,6 +464,9 @@ func main() {
 		log.Fatalf("KURRA_REGISTRY_BASE_DOMAIN: %v", err)
 	}
 
+	registryStore := registriespg.New(database, registryBaseDomain)
+	registryResolver := registries.NewResolver(registryStore)
+
 	api.SetAllowPrivateUpstreams(cfg.AllowPrivateUpstreams)
 	if cfg.AllowPrivateUpstreams {
 		slog.Warn("KURRA_ALLOW_PRIVATE_UPSTREAMS is set — tenant-configured upstream hosts " +
@@ -1026,7 +1029,8 @@ func main() {
 		RPMUpstreams:          rpmUpstreamStore,
 		Credentials:           credentialStore,
 		UpstreamCredentials:   upstreamcredpg.New(database),
-		Registries:            registriespg.New(database, registryBaseDomain),
+		Registries:            registryStore,
+		RegistryInvalidator:   registryResolver,
 		RegistryContent:       gateway.TenantStorage,
 		Usage:                 usageStore,
 		Catalog:               catalogStore,

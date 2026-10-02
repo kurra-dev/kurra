@@ -247,6 +247,12 @@ type Store interface {
 	// tenants, for host-based request routing.
 	GetByHostname(ctx context.Context, hostname string) (Registry, error)
 
+	// FindBySlug and FindByHostname are GetBySlug and GetByHostname for
+	// the Resolver: they also return removed and purged rows, so it can
+	// tell a removed registry from an unknown one.
+	FindBySlug(ctx context.Context, tenantID, ecosystem, slug string) (Registry, error)
+	FindByHostname(ctx context.Context, hostname string) (Registry, error)
+
 	List(ctx context.Context, tenantID string, filter ListFilter) (Page, error)
 	Update(ctx context.Context, tenantID, id string, u Update) (Registry, error)
 
