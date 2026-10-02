@@ -6090,7 +6090,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Only the fields present\nchange. `slug`, `ecosystem`, `kind` and `addressing` are immutable and a 422 if sent.\nA removed registry is a 404.",
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Only the fields present\nchange. `slug`, `ecosystem`, `kind` and `addressing` are immutable and a 422 if sent.\nA removed registry is a 404. `strict_mode` is for hosted registries only and needs\na license that includes hosted registries.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6140,7 +6140,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "description": "forbidden: tenant mismatch or insufficient permission; quota_exceeded: strict_mode needs a license that includes hosted registries",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -6230,6 +6230,232 @@
                     },
                     "501": {
                         "description": "not_implemented: storage cannot delete by prefix",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/reservations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Includes the registry's\nstrict mode setting so the effect of the reservations is visible.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "List a hosted registry's reservations",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/Reservation"
+                                    }
+                                },
+                                "strict_mode": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: the registry is not hosted",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id` and a license that includes\nhosted registries. Reservations are unique across the organization: a pattern that\noverlaps another reservation of the same ecosystem, in any registry of any tenant of\nthe organization, is a 409 (for example `@acme` and `@acme/foo`, or `com.acme` and\n`com.acme.billing`, but not `com.acme` and `com.acmecorp`). The 409 names the\nconflicting reservation only when it belongs to this tenant. Only hosted registries\nhave reservations.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Reserve a name on a hosted registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Reservation",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AddReservationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/Reservation"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission; quota_exceeded: the license does not include hosted registries",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: overlaps an existing reservation, or the registry is removed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid pattern, or the registry is not hosted",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/reservations/{reservation_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Works whatever the\nlicense state and the registry's state, so a removed registry's names can be\nreleased. Removing a reservation does not delete anything already published; the\never-hosted record keeps blocking mirrors for names that were published.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Remove a reservation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Reservation ID",
+                        "name": "reservation_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -11324,6 +11550,15 @@
                 }
             }
         },
+        "AddReservationRequest": {
+            "type": "object",
+            "properties": {
+                "pattern": {
+                    "description": "Pattern is what to reserve, in the registry's ecosystem's unit: an\nnpm scope (@acme), a Maven groupId prefix (com.acme), a NuGet id\nprefix, a Composer vendor, a Terraform namespace, a Go module-path\nprefix, an OCI repository-name prefix, a Helm chart-name prefix, or a\nname or glob (acme-*) for apt, rpm, PyPI, Cargo and RubyGems.",
+                    "type": "string"
+                }
+            }
+        },
         "AddUpstreamAllowlistEntryRequest": {
             "type": "object",
             "properties": {
@@ -13231,6 +13466,10 @@
                 "state": {
                     "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_registries.State"
                 },
+                "strict_mode": {
+                    "description": "StrictMode is set for hosted registries only (nil for mirrors): when\ntrue, only publishes of names a reservation of this registry covers\nare accepted. Create defaults it to true.",
+                    "type": "boolean"
+                },
                 "tenant_id": {
                     "type": "string"
                 },
@@ -13271,6 +13510,36 @@
                 },
                 "status": {
                     "description": "\"evaluated\" | \"not_available\" | \"error\"",
+                    "type": "string"
+                }
+            }
+        },
+        "Reservation": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "normalized_pattern": {
+                    "type": "string"
+                },
+                "pattern": {
+                    "description": "Pattern is what the admin entered; NormalizedPattern is the form that\nis stored, compared and matched.",
+                    "type": "string"
+                },
+                "registry_id": {
+                    "type": "string"
+                },
+                "tenant_id": {
                     "type": "string"
                 }
             }
@@ -13786,6 +14055,10 @@
                     "description": "Settings replaces the settings object.",
                     "type": "object",
                     "additionalProperties": {}
+                },
+                "strict_mode": {
+                    "description": "StrictMode turns strict mode on or off for a hosted registry. On is\nthe default: only names a reservation of the registry covers can be\npublished. Needs a license that includes hosted registries.",
+                    "type": "boolean"
                 },
                 "upstream_credential_id": {
                     "description": "UpstreamCredentialID changes the credential reference; an empty\nstring detaches it.",

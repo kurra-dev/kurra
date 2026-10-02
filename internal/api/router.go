@@ -33,6 +33,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/rpmupstream"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -360,6 +361,9 @@ type Deps struct {
 	// changes, so the request-resolution cache (registries.Resolver) never
 	// serves a stale row. Nil is fine when nothing caches.
 	RegistryInvalidator registries.Invalidator
+	// Reservations backs the per-registry name reservation routes
+	// (internal/reservations).
+	Reservations reservations.Store
 	// RegistryContent resolves the blob store holding a tenant's registry
 	// content, for purging a removed registry. Nil makes purge fail with
 	// 501, as does a store without storage.PrefixStore.
@@ -1171,6 +1175,10 @@ func NewRouter(deps Deps) http.Handler {
 	// lifecycle actions are sub-resources.
 	tenants.POST("/registries/:registry_id/restore", RequireAdminPermission(rbac.PermissionRegistriesAdmin), restoreRegistryHandler(deps))
 	tenants.POST("/registries/:registry_id/purge", RequireAdminPermission(rbac.PermissionRegistriesHardDelete), purgeRegistryHandler(deps))
+	// Reserved names of a hosted registry, unique across the organization.
+	tenants.GET("/registries/:registry_id/reservations", RequireAdminPermission(rbac.PermissionRegistriesAdmin), listReservationsHandler(deps))
+	tenants.POST("/registries/:registry_id/reservations", RequireAdminPermission(rbac.PermissionRegistriesAdmin), addReservationHandler(deps))
+	tenants.DELETE("/registries/:registry_id/reservations/:reservation_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), removeReservationHandler(deps))
 
 	// Search/inspect what's actually cached — see internal/api/artifacts.go
 	// and internal/catalog. /artifacts groups by package (one row per

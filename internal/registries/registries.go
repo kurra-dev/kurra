@@ -134,10 +134,14 @@ type Registry struct {
 	// the same tenant.
 	UpstreamCredentialID string `json:"upstream_credential_id,omitempty"`
 	// RetentionDays is how long a removed registry stays restorable.
-	RetentionDays int       `json:"retention_days"`
-	State         State     `json:"state"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	RetentionDays int `json:"retention_days"`
+	// StrictMode is set for hosted registries only (nil for mirrors): when
+	// true, only publishes of names a reservation of this registry covers
+	// are accepted. Create defaults it to true.
+	StrictMode *bool     `json:"strict_mode,omitempty"`
+	State      State     `json:"state"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 	// DeletedAt is when the registry was removed; set while removed or
 	// purged, cleared by a restore.
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
@@ -224,6 +228,8 @@ type Update struct {
 	UpstreamURL          *string
 	UpstreamCredentialID *string
 	RetentionDays        *int
+	// StrictMode applies to hosted registries only.
+	StrictMode *bool
 }
 
 // Store persists registries. Every tenant-scoped method takes the tenant id

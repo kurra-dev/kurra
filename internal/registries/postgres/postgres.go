@@ -66,7 +66,19 @@ func (s *Store) Create(ctx context.Context, r registries.Registry) (registries.R
 		return registries.Registry{}, err
 	}
 
+	// Strict mode starts on for a hosted registry and does not exist for a
+	// mirror.
+	var strict *bool
+	if r.Kind == registries.KindHosted {
+		on := true
+		if r.StrictMode != nil {
+			on = *r.StrictMode
+		}
+		strict = &on
+	}
+
 	row := &dbRegistry{
+		StrictMode:           strict,
 		RetentionDays:        r.RetentionDays,
 		TenantID:             r.TenantID,
 		Ecosystem:            r.Ecosystem,
@@ -227,10 +239,16 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u registries.Up
 			}
 			row.RetentionDays = *u.RetentionDays
 		}
+		if u.StrictMode != nil {
+			if row.Kind != string(registries.KindHosted) {
+				return fmt.Errorf("%w: strict mode applies to hosted registries only", registries.ErrInvalid)
+			}
+			row.StrictMode = u.StrictMode
+		}
 		row.UpdatedAt = time.Now()
 
 		if _, err := tx.NewUpdate().Model(row).
-			Column("display_name", "settings", "upstream_url", "upstream_credential_id", "retention_days", "updated_at").
+			Column("display_name", "settings", "upstream_url", "upstream_credential_id", "retention_days", "strict_mode", "updated_at").
 			WherePK().Returning("*").Exec(ctx); err != nil {
 			if isPgError(err, "23503") {
 				return fmt.Errorf("%w: unknown upstream credential", registries.ErrInvalid)

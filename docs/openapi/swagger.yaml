@@ -7,6 +7,17 @@ definitions:
       user_id:
         type: string
     type: object
+  AddReservationRequest:
+    properties:
+      pattern:
+        description: |-
+          Pattern is what to reserve, in the registry's ecosystem's unit: an
+          npm scope (@acme), a Maven groupId prefix (com.acme), a NuGet id
+          prefix, a Composer vendor, a Terraform namespace, a Go module-path
+          prefix, an OCI repository-name prefix, a Helm chart-name prefix, or a
+          name or glob (acme-*) for apt, rpm, PyPI, Cargo and RubyGems.
+        type: string
+    type: object
   AddUpstreamAllowlistEntryRequest:
     properties:
       cidr:
@@ -1439,6 +1450,12 @@ definitions:
         type: string
       state:
         $ref: '#/definitions/github_com_kurra-dev_kurra_internal_registries.State'
+      strict_mode:
+        description: |-
+          StrictMode is set for hosted registries only (nil for mirrors): when
+          true, only publishes of names a reservation of this registry covers
+          are accepted. Create defaults it to true.
+        type: boolean
       tenant_id:
         type: string
       updated_at:
@@ -1472,6 +1489,28 @@ definitions:
         type: string
       status:
         description: '"evaluated" | "not_available" | "error"'
+        type: string
+    type: object
+  Reservation:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      ecosystem:
+        type: string
+      id:
+        type: string
+      normalized_pattern:
+        type: string
+      pattern:
+        description: |-
+          Pattern is what the admin entered; NormalizedPattern is the form that
+          is stored, compared and matched.
+        type: string
+      registry_id:
+        type: string
+      tenant_id:
         type: string
     type: object
   SbomDownloadResponse:
@@ -1848,6 +1887,12 @@ definitions:
         additionalProperties: {}
         description: Settings replaces the settings object.
         type: object
+      strict_mode:
+        description: |-
+          StrictMode turns strict mode on or off for a hosted registry. On is
+          the default: only names a reservation of the registry covers can be
+          published. Needs a license that includes hosted registries.
+        type: boolean
       upstream_credential_id:
         description: |-
           UpstreamCredentialID changes the credential reference; an empty
@@ -6462,7 +6507,8 @@ paths:
       description: |-
         Requires the `registries:admin` permission on `tenant_id`. Only the fields present
         change. `slug`, `ecosystem`, `kind` and `addressing` are immutable and a 422 if sent.
-        A removed registry is a 404.
+        A removed registry is a 404. `strict_mode` is for hosted registries only and needs
+        a license that includes hosted registries.
       parameters:
       - description: Tenant ID
         in: path
@@ -6492,7 +6538,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: tenant mismatch or insufficient permission'
+          description: 'forbidden: tenant mismatch or insufficient permission; quota_exceeded:
+            strict_mode needs a license that includes hosted registries'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -6563,6 +6610,169 @@ paths:
       security:
       - BearerAuth: []
       summary: Purge a removed registry's content
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/reservations:
+    get:
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Includes the registry's
+        strict mode setting so the effect of the reservations is visible.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/Reservation'
+                type: array
+              strict_mode:
+                type: boolean
+            type: object
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: the registry is not hosted'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List a hosted registry's reservations
+      tags:
+      - registries
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id` and a license that includes
+        hosted registries. Reservations are unique across the organization: a pattern that
+        overlaps another reservation of the same ecosystem, in any registry of any tenant of
+        the organization, is a 409 (for example `@acme` and `@acme/foo`, or `com.acme` and
+        `com.acme.billing`, but not `com.acme` and `com.acmecorp`). The 409 names the
+        conflicting reservation only when it belongs to this tenant. Only hosted registries
+        have reservations.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Reservation
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AddReservationRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/Reservation'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission; quota_exceeded:
+            the license does not include hosted registries'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: overlaps an existing reservation, or the registry
+            is removed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid pattern, or the registry is not
+            hosted'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Reserve a name on a hosted registry
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/reservations/{reservation_id}:
+    delete:
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Works whatever the
+        license state and the registry's state, so a removed registry's names can be
+        released. Removing a reservation does not delete anything already published; the
+        ever-hosted record keeps blocking mirrors for names that were published.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Reservation ID
+        in: path
+        name: reservation_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a reservation
       tags:
       - registries
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/restore:

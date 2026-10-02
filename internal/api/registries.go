@@ -58,6 +58,10 @@ type updateRegistryRequest struct {
 	UpstreamCredentialID *string `json:"upstream_credential_id"`
 	// RetentionDays changes the restore window (1 to 3650).
 	RetentionDays *int `json:"retention_days"`
+	// StrictMode turns strict mode on or off for a hosted registry. On is
+	// the default: only names a reservation of the registry covers can be
+	// published. Needs a license that includes hosted registries.
+	StrictMode *bool `json:"strict_mode"`
 } //@name UpdateRegistryRequest
 
 func validationFailure(c *gin.Context, field, message string) {
@@ -377,7 +381,8 @@ func getRegistryHandler(deps Deps) gin.HandlerFunc {
 // @Summary		Update a registry
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Only the fields present
 // @Description	change. `slug`, `ecosystem`, `kind` and `addressing` are immutable and a 422 if sent.
-// @Description	A removed registry is a 404.
+// @Description	A removed registry is a 404. `strict_mode` is for hosted registries only and needs
+// @Description	a license that includes hosted registries.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -387,7 +392,7 @@ func getRegistryHandler(deps Deps) gin.HandlerFunc {
 // @Param			body		body	updateRegistryRequest	true	"Fields to change"
 // @Success		200	{object}	registries.Registry
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: strict_mode needs a license that includes hosted registries"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: immutable field sent, no fields given, or an invalid value"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
@@ -419,7 +424,7 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if req.DisplayName == nil && req.Settings == nil && req.UpstreamURL == nil &&
-			req.UpstreamCredentialID == nil && req.RetentionDays == nil {
+			req.UpstreamCredentialID == nil && req.RetentionDays == nil && req.StrictMode == nil {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "no fields to update",
 				FieldError{Field: "body", Message: "must contain at least one field to change"})
 			return
@@ -433,7 +438,16 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		}
 		u := registries.Update{
 			Settings: req.Settings, UpstreamURL: req.UpstreamURL, UpstreamCredentialID: req.UpstreamCredentialID,
-			RetentionDays: req.RetentionDays,
+			RetentionDays: req.RetentionDays, StrictMode: req.StrictMode,
+		}
+		if req.StrictMode != nil {
+			if current.Kind != registries.KindHosted {
+				validationFailure(c, "strict_mode", "applies to hosted registries only")
+				return
+			}
+			if !requireHostedLicense(c, deps) {
+				return
+			}
 		}
 		if req.DisplayName != nil {
 			name := strings.TrimSpace(*req.DisplayName)
@@ -461,6 +475,9 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		}
 		invalidateRegistry(deps, updated)
 		recordRegistryAudit(c, deps, audit.ActionRegistryUpdate, updated, changedFields(req))
+		if req.StrictMode != nil {
+			recordRegistryAudit(c, deps, audit.ActionRegistryStrictMode, updated, " strict_mode="+strconv.FormatBool(*req.StrictMode))
+		}
 		c.JSON(http.StatusOK, updated)
 	}
 }
@@ -482,6 +499,9 @@ func changedFields(req updateRegistryRequest) string {
 	}
 	if req.RetentionDays != nil {
 		fields = append(fields, "retention_days")
+	}
+	if req.StrictMode != nil {
+		fields = append(fields, "strict_mode")
 	}
 	return " changed=" + strings.Join(fields, ",")
 }
