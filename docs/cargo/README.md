@@ -175,12 +175,15 @@ storage recovers. A crash between the steps leaves a pending row, which reads
 never see.
 
 Responses, all in Cargo's error shape: `200` with `{"warnings": {...}}`; `400`
-for an invalid payload, name or version; `403` when not licensed or the token
-lacks `cargo:publish`; `404` for an unknown registry; `405` on a mirror; `409`
+for an invalid payload, name or version; `403` when not licensed, the token
+lacks `cargo:publish`, or the registry is in strict mode and no reservation
+covers the name; `404` for an unknown registry; `405` on a mirror; `409`
 when the version (or another spelling of it) is already published
 ("crate version 1.0.0 is already uploaded"), when another publish of it is in
-progress (with `Retry-After`), or when it was removed earlier and can never be
-published again; `413` over the size limit; `424` when the tenant has no
+progress (with `Retry-After`), when it was removed earlier and can never be
+published again, or when a mirror of the tenant already serves the crate and no
+override exists (see [Namespace and trust](#namespace-and-trust)); `413` over
+the size limit; `424` when the tenant has no
 storage bucket configured. A real `cargo publish` pre-checks the index and
 never sends a duplicate itself, so the `409` is for other clients and races.
 
@@ -273,6 +276,117 @@ of its content; the tombstones stay.
 The ever-hosted release check asks whether every version of a name is
 purged, across the tenant's hosted Cargo registries.
 
+### Namespace and trust
+
+Cargo has no namespaces, so a hosted registry reserves exact crate names (or
+globs such as `acme-*`) instead. `-` and `_` are one character and case is
+folded, so a reservation of `Foo_Bar` covers `foo-bar`, `FOO_BAR` and every
+other spelling. Reservations are unique across the organisation: no two hosted
+registries of one organisation may reserve overlapping names. They are managed
+with the shared reservation routes (see [api.md](api.md#namespace-admin-api)).
+
+**Strict mode.** It is on by default for a hosted registry: a publish whose
+crate name no reservation of the registry covers is refused with `403`, and
+turning it off (`PATCH` the registry with `"strict_mode": false`, which needs
+the license) admits every name. The check runs after the whole publish body
+has been read, so cargo is still listening when the answer arrives. Cargo
+prints the registry's message:
+
+```
+error: failed to publish kurra-ns-demo v0.1.0 to registry at http://127.0.0.1:62308/cargo/main
+
+Caused by:
+  the remote server responded with an error (status 403 Forbidden): no reservation of this registry covers the crate "kurra-ns-demo", and the registry is in strict mode: a user with the registries:admin permission must reserve the name on the registry, or turn strict mode off. Nothing was published.
+```
+
+**The ever-hosted record.** Once a version is stored, the crate's name is
+written to the tenant's ever-hosted record, and the tenant's Cargo mirrors
+answer `403` for that name from then on: its index file and its downloads,
+copies cached earlier included (see [Reserved names](#reserved-names)). The
+record is written after the version is ready, not as part of its claim: it is
+another store, and a failed publish must not leave a name behind. Recording is
+idempotent and is tried three times; if it still fails the publish stands (the
+crate is already served) and `ever_hosted.record_failed` is audited, and the
+next publish of the name, a refused duplicate included, records it. The same
+name in two hosted registries of a tenant is held once, against the registry
+that published it first.
+
+**The public-name guardrail.** Publishing, or reserving, a name that a mirror
+already serves would make every mirror of the tenant refuse that public crate,
+which is rarely intended. So before the first publish of a name that is not
+yet in the ever-hosted record, and before an exact-name reservation, kurra
+asks the sparse index of every Cargo mirror of the tenant for the crate's
+index file (`GET <index>/<prefix>/<name>`, for example `se/rd/serde`) with the
+mirror's own credential, through the same SSRF-guarded client, per-upstream
+rate limit and backoff as a mirror fetch, with a 5 second limit and a bounded
+read. An index lists a crate in the spelling it was published with and `-` and
+`_` are the same character, so each spelling is asked for (every combination
+for up to three separators, otherwise the all-hyphen and the all-underscore
+one). Mirrors that share an upstream and a credential are asked once.
+
+- The index file exists (`200`): the publish is refused with `409`, naming the
+  mirror and the override needed:
+
+  ```
+  Caused by:
+    the remote server responded with an error (status 409 Conflict): the name "kurra-ns-demo" is already public: the mirror crates serves it, and a hosted registry would make every mirror of this tenant refuse it; a user with the registries:admin permission must record a shadow_public_override for the name first. Nothing was published.
+  ```
+
+- `404`, `410` or `451` from every upstream: the name is not public and the
+  publish goes ahead.
+- An upstream that cannot answer (an error, a timeout, a throttling window,
+  any other status): kurra's own records of the mirror decide, which are an
+  index file it fetched earlier (held in memory) or a `.crate` it cached. A
+  record refuses like a found name (the message says the cache holds a
+  record); with no record the publish **fails open**, goes ahead and audits
+  `guardrail.probe_unavailable`.
+- A glob reservation is not probed, since there is no exact name to ask for;
+  it only warns (`guardrail.public_prefix`) that the mirrors will refuse
+  everything it covers.
+
+A user with `registries:admin` accepts the shadowing with
+`PUT /api/v1/tenants/{tenant_id}/shadow-overrides` (or
+`"shadow_public_override": true` on the exact-name reservation): it records who
+and when, is audited, is per tenant and name, and a name with an override is
+not probed. Once such a crate is published the mirrors refuse the public one.
+
+**Releasing a name.** `DELETE .../ever-hosted?ecosystem=cargo&name=<crate>`
+removes a name from the record so the mirrors may serve the public crate again,
+when every version of it is purged in every hosted registry of the tenant (or
+with `confirm=true`). It is audited and works under a lapsed license. A
+reservation that still covers the name keeps the mirrors refusing it.
+
+**Dependencies.** A publish whose dependencies are taken from crates.io (the
+`registry` field cargo writes for them is the crates.io index URL) is checked
+against the same deny list: a dependency whose name a hosted registry of the
+organisation reserves or has hosted is reported in `warnings.other` of the
+response, which cargo prints as a warning, because a build that resolves it
+through the tenant's crates.io mirror would be refused. The publish itself is
+not affected.
+
+**License lapse.** A lapsed hosted-registry license blocks publishing, adding
+a reservation, changing strict mode and recording an override. Removal,
+restore, purge, yank and unyank, releasing a name and removing an override keep
+working, and reading is never gated.
+
+What cargo prints when a build asks the tenant's mirror for a name the tenant
+hosts (the mirror's `403` carries the reason):
+
+```
+error: failed to get `kurra-ns-demo` as a dependency of package `consumer v0.1.0`
+
+Caused by:
+  failed to load source for dependency `kurra-ns-demo`
+
+Caused by:
+  unable to update registry `kurra`
+
+Caused by:
+  failed to get successful HTTP response from `http://127.0.0.1:62590/cargo/crates/ku/rr/kurra-ns-demo` (127.0.0.1), got 403
+  body:
+  crate "kurra-ns-demo" is reserved by a hosted registry and is not served by mirror registries
+```
+
 ### Pending claims
 
 A publish that dies between its claim and its finish leaves a `pending`
@@ -308,7 +422,9 @@ are recorded as `hosted.delete` (with `via=admin`), `hosted.restore` and
 - Hosted registries: `cargo publish`, yank, unyank and a generated sparse
   index, verified against a real `cargo` client (publish, resolve, build
   including a renamed dependency behind a `dep:` feature, yank and unyank),
-  admin removal with restore and purge, and the pending-claim reaper.
+  admin removal with restore and purge, the pending-claim reaper, strict
+  mode, the ever-hosted record that feeds the mirrors' deny list, the
+  public-name guardrail with admin overrides, and release of names.
 
 ## SLSA/in-toto build provenance
 
@@ -328,6 +444,11 @@ automatically yet.
   cheap) and the cached copy is used only as the stale fallback. kurra's
   own 304 to cargo saves the transfer, not the upstream round trip.
 - A mirror's `cargo search` is an empty result; hosted registries answer 501.
-- Hosted registries have no reservation or strict-mode controls yet.
+- The public-name check asks each spelling of a name for up to three `-`/`_`
+  positions; a crate with more separators is asked in its all-hyphen and
+  all-underscore spellings only, so an upstream crate spelled with a mix of the
+  two is not found by it.
+- A dependency warning covers crates.io dependencies only; a dependency on
+  another registry is not checked.
 - A removal does not reach builds whose cargo cache already holds the crate.
 - `cargo owner --add`/`--remove` is refused (501) on hosted registries.
