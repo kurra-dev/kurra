@@ -1,10 +1,11 @@
 SET statement_timeout = 0;
 
--- A tenant's own published gems (enterprise/rubygemspackage). Fixed
+-- A tenant's own published gems (internal/rubygemspackage). Fixed
 -- upstream (rubygems.org), so unlike composer/rpm there's no upstream_id:
 -- published gems are scoped by tenant alone and shadow/merge into the one
--- public mirror.
-CREATE TABLE rubygems_packages (
+-- public mirror. IF NOT EXISTS keeps databases that already have the tables
+-- working.
+CREATE TABLE IF NOT EXISTS rubygems_packages (
     id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     name       text NOT NULL,
@@ -12,7 +13,7 @@ CREATE TABLE rubygems_packages (
     UNIQUE (tenant_id, name)
 );
 
-CREATE TABLE rubygems_package_versions (
+CREATE TABLE IF NOT EXISTS rubygems_package_versions (
     id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     package_id     uuid NOT NULL REFERENCES rubygems_packages(id) ON DELETE CASCADE,
     version        text NOT NULL,

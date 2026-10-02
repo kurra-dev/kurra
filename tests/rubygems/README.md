@@ -56,12 +56,11 @@ curl -sk -u "x:$KURRA_TOKEN" https://localhost:8080/rubygems/versions | head -5
 curl -sk -H "Authorization: $KURRA_TOKEN" https://localhost:8080/rubygems/info/rake | head -5
 ```
 
-## Publish flow (enterprise-only, `make dev-up-ee`)
+## Publish flow
 
-Self-hosted publish, a tenant's own gems with kurra as *origin*, is
-gated behind `entitlement.FeaturePrivateRegistry` and the
-`rubygems:publish` permission. `make dev-up`'s OSS build never has it;
-bring up `make dev-up-ee` instead.
+Self-hosted publish, a tenant's own gems with kurra as *origin*, needs the
+`rubygems:publish` permission and, for `gem push`, the
+`entitlement.FeatureHostedRegistry` license.
 
 Real `gem` and bundler drive this (unique version per run; the script
 builds the gem with `gem build`). The API key is the kurra token in
@@ -92,7 +91,7 @@ Curl equivalents (raw `.gem` body; the repo ships a prebuilt one, `kurra-test`
 1.0.0, dep `rake >= 12.0, < 14`):
 
 ```sh
-GEM=enterprise/rubygemspublish/testdata/kurra-test-1.0.0.gem
+GEM=internal/rubygemshosted/testdata/kurra-test-1.0.0.gem
 
 curl -sk -w "\n%{http_code}\n" -X POST -H "Authorization: $KURRA_TOKEN" \
   --data-binary @$GEM https://localhost:8080/rubygems/api/v1/gems

@@ -229,10 +229,11 @@ type RPMPublishExtension interface {
 	ServePath(c *gin.Context, principal auth.Principal, upstreamID, slug, repoRelativePath string) (served bool)
 }
 
-// RubyGemsPublishExtension optionally serves a tenant's own pushed gems
-// alongside the rubygems.org mirror — see Deps.RubyGemsPublish's doc.
-// ServeInfo/ServeGemFile are ordinary name-keyed shadow-checks (false =
-// fall through to the mirror) like CargoPublishExtension's. The compact
+// RubyGemsHosted serves a tenant's own pushed gems alongside the
+// rubygems.org mirror — see Deps.RubyGemsHosted's doc. The implementation
+// (internal/rubygemshosted) imports this package, so the router reaches it
+// through this interface. ServeInfo/ServeGemFile are ordinary name-keyed
+// shadow-checks (false = fall through to the mirror). The compact
 // index's `versions` document is different: it's one global, gem-agnostic
 // file, so it can't be shadow-checked per name —
 // AppendPublishedVersionLines instead composes the tenant's gems into the
@@ -240,7 +241,7 @@ type RPMPublishExtension interface {
 // tenant published) and returns the merged document. HandlePush/
 // HandleYank/HandleUnyank are `gem yank` and its inverse (no current `gem` client calls unyank)
 // (yank params arrive form-encoded, possibly in a DELETE body).
-type RubyGemsPublishExtension interface {
+type RubyGemsHosted interface {
 	AppendPublishedVersionLines(ctx context.Context, principal auth.Principal, body []byte) ([]byte, error)
 	ServeInfo(c *gin.Context, principal auth.Principal, gemName string) (served bool)
 	ServeGemFile(c *gin.Context, principal auth.Principal, filename string) (served bool)
@@ -586,12 +587,11 @@ type Deps struct {
 	// "Extending kurra" section.
 	ComposerPublish ComposerPublishExtension
 
-	// RubyGemsPublish optionally serves a tenant's own pushed gems. Nil
-	// (the default) means every /rubygems/ request is the rubygems.org
-	// mirror and push/yank routes aren't registered at all. A real
-	// implementation is an enterprise-only capability — see
-	// RubyGemsPublishExtension's doc.
-	RubyGemsPublish RubyGemsPublishExtension
+	// RubyGemsHosted serves a tenant's own pushed gems alongside the
+	// rubygems.org mirror. cmd/kurra always sets it; when nil (router tests
+	// that don't exercise pushes) every /rubygems/ request is the mirror
+	// and the push/yank routes aren't registered.
+	RubyGemsHosted RubyGemsHosted
 
 	// RPMPublish optionally serves a tenant's own published RPM
 	// upstreams (rows with Kind=="published") — same nil-default posture
@@ -873,14 +873,13 @@ func NewRouter(deps Deps) http.Handler {
 	rubygemsGroup.GET("/versions", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), rubygemsVersionsHandler(deps))
 	rubygemsGroup.GET("/info/:name", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), rubygemsInfoHandler(deps))
 	rubygemsGroup.GET("/gems/:filename", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), rubygemsGemFileHandler(deps))
-	// `gem push`/`gem yank` back a tenant's own gems — an enterprise-only
-	// capability (see RubyGemsPublishExtension), so only registered when
-	// deps.RubyGemsPublish is non-nil, gated by rubygems:publish like
-	// every other publish route.
-	if deps.RubyGemsPublish != nil {
-		rubygemsGroup.POST("/api/v1/gems", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionRubyGemsPublish), deps.RubyGemsPublish.HandlePush)
-		rubygemsGroup.DELETE("/api/v1/gems/yank", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionRubyGemsPublish), deps.RubyGemsPublish.HandleYank)
-		rubygemsGroup.PUT("/api/v1/gems/unyank", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionRubyGemsPublish), deps.RubyGemsPublish.HandleUnyank)
+	// `gem push`/`gem yank` back a tenant's own gems, gated by
+	// rubygems:publish like every other publish route; the hosted-registry
+	// license is checked per push inside the handler.
+	if deps.RubyGemsHosted != nil {
+		rubygemsGroup.POST("/api/v1/gems", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionRubyGemsPublish), deps.RubyGemsHosted.HandlePush)
+		rubygemsGroup.DELETE("/api/v1/gems/yank", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionRubyGemsPublish), deps.RubyGemsHosted.HandleYank)
+		rubygemsGroup.PUT("/api/v1/gems/unyank", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionRubyGemsPublish), deps.RubyGemsHosted.HandleUnyank)
 	}
 
 	// Go modules — see gomod.go's doc comment.
