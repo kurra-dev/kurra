@@ -79,7 +79,8 @@ extension-point seam this plugs into.
   multipart field `rpm`, permission `rpm_packages:write` (`admin` and
   `member`). See [api.md](api.md).
 - The `.rpm` header is parsed at upload with
-  `github.com/cavaliergopher/rpm` (name, epoch, version, release, arch,
+  `github.com/sassoftware/go-rpmutils` behind kurra's size pre-check and
+  panic recovery (name, epoch, version, release, arch,
   summary, description, license, build time, installed size, provides,
   requires). Nothing but the file itself is taken from the request.
   `rpmlib(...)` pseudo-requires are filtered out.

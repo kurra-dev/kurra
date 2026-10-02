@@ -6187,7 +6187,7 @@
                         }
                     },
                     "400": {
-                        "description": "bad_request: invalid rpm file",
+                        "description": "bad_request: missing rpm form field",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -6205,7 +6205,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: upstream is not a published upstream",
+                        "description": "validation_error: upstream is not a published upstream, or invalid rpm file",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }

@@ -27,10 +27,10 @@ the file's own header; the SHA-256 and size are computed server-side.
 | Status | When |
 |---|---|
 | `201` `{"ok":true}` | stored |
-| `400` `bad_request` | missing `rpm` field, unreadable, or not a parseable RPM (or header lacks name/version/release/arch) |
+| `400` `bad_request` | missing or unreadable `rpm` field |
 | `403` `forbidden` | organization's license lacks `FeaturePrivateRegistry`, or the token lacks `rpm_packages:write` |
 | `409` `conflict` | this exact NEVRA is already published for this upstream (immutable) |
-| `422` `validation_error` | `upstreamID` doesn't exist for this tenant, or isn't `kind:"published"` |
+| `422` `validation_error` | `upstreamID` doesn't exist for this tenant, or isn't `kind:"published"`; or the file is not a valid RPM (malformed or hostile header, header lacks name/version/release/arch) |
 
 ## Wire protocol
 
