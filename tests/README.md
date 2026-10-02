@@ -66,6 +66,7 @@ test-clients` or one with `make test-clients-<name>`; `make help` lists them.
 | `test-clients-smoke` | curl | harness self-check |
 | `test-clients-maven` | Maven 3.9, Gradle 8 | 401 carries `WWW-Authenticate: Basic`; both clients resolve with credentials only (UP-MVN-02); wrong password rejected; absent artifact is 404 so Gradle falls through (UP-MVN-01; skipped if Central throttles Go clients) |
 | `test-clients-nuget` | dotnet 8 SDK | 401 carries a Basic challenge; Basic and `X-NuGet-ApiKey` accepted; service index has no `RepositorySignatures`; `dotnet nuget push` publishes, a duplicate is 409 and keeps the original; `dotnet restore` with NuGet.Config credentials works, wrong password fails (UP-NUGET-01/05) |
+| `test-clients-go` | go (golang image) | Basic credentials via `~/.netrc` (`machine localhost:8080`) and via a `GOAUTH` command (Basic and Bearer); wrong password rejected; with `GOPROXY=<kurra>,<file proxy>` a module absent upstream is 404/410 and go falls through (UP-GO-01/03; the fall-through asks proxy.golang.org about one nonexistent path) |
 
 ## Prerequisites
 
