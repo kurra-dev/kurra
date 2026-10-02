@@ -48,7 +48,9 @@ const (
 type State string
 
 const (
-	StateActive  State = "active"
+	StateActive State = "active"
+	// StateRemoved is a soft delete: the registry serves nothing. The row
+	// stays so the slug is never reused.
 	StateRemoved State = "removed"
 )
 
@@ -101,28 +103,28 @@ func AddressingFor(ecosystem string, settings map[string]any) (Addressing, bool)
 // ecosystem, kind, addressing, slug, hostname) never change after creation;
 // lockfiles record the registry's URL.
 type Registry struct {
-	ID          string
-	TenantID    string
-	Ecosystem   string
-	Kind        Kind
-	Addressing  Addressing
-	Slug        string
-	DisplayName string
+	ID          string     `json:"id"`
+	TenantID    string     `json:"tenant_id"`
+	Ecosystem   string     `json:"ecosystem"`
+	Kind        Kind       `json:"kind"`
+	Addressing  Addressing `json:"addressing"`
+	Slug        string     `json:"slug"`
+	DisplayName string     `json:"display_name"`
 	// Hostname is the full public host for hostname-addressed registries,
 	// empty otherwise. Create derives it from the slug and base domain.
-	Hostname string
-	Settings map[string]any
+	Hostname string         `json:"hostname,omitempty"`
+	Settings map[string]any `json:"settings"`
 	// UpstreamURL is set for mirrors only.
-	UpstreamURL string
+	UpstreamURL string `json:"upstream_url,omitempty"`
 	// UpstreamCredentialID optionally names the credential a mirror
 	// authenticates upstream with: an internal/upstreamcred credential of
 	// the same tenant.
-	UpstreamCredentialID string
-	State                State
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
-	DeletedAt            *time.Time
-}
+	UpstreamCredentialID string     `json:"upstream_credential_id,omitempty"`
+	State                State      `json:"state"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
+	DeletedAt            *time.Time `json:"deleted_at,omitempty"`
+} //@name Registry
 
 // ErrNotFound is returned when no live registry matches.
 var ErrNotFound = errors.New("registries: not found")
@@ -139,10 +141,16 @@ var ErrInvalid = errors.New("registries: invalid registry")
 // how the registry is addressed.
 var ErrAddressingChange = errors.New("registries: settings would change the registry's addressing")
 
-// ListFilter narrows List. Limit <= 0 means the default page size.
+// ErrState is returned when a lifecycle change does not apply to the
+// registry's current state (removing a removed registry, ...).
+var ErrState = errors.New("registries: registry is in the wrong state for this change")
+
+// ListFilter narrows List. Limit <= 0 means the default page size. An
+// empty State lists active registries only.
 type ListFilter struct {
 	Ecosystem string
 	Kind      Kind
+	State     State
 	Cursor    string
 	Limit     int
 }
@@ -174,7 +182,11 @@ type Store interface {
 	// domain gets ErrBaseDomainNotConfigured.
 	Create(ctx context.Context, r Registry) (Registry, error)
 
+	// Get and GetBySlug find live (not removed) registries only, which is
+	// what request resolution needs. GetAny also finds removed ones, for
+	// the admin API.
 	Get(ctx context.Context, tenantID, id string) (Registry, error)
+	GetAny(ctx context.Context, tenantID, id string) (Registry, error)
 	GetBySlug(ctx context.Context, tenantID, ecosystem, slug string) (Registry, error)
 
 	// GetByHostname resolves a hostname-addressed registry across all
@@ -183,4 +195,8 @@ type Store interface {
 
 	List(ctx context.Context, tenantID string, filter ListFilter) (Page, error)
 	Update(ctx context.Context, tenantID, id string, u Update) (Registry, error)
+
+	// Remove soft-deletes an active registry: state becomes removed and
+	// the row (and its slug) is kept. ErrState if it is not active.
+	Remove(ctx context.Context, tenantID, id string) (Registry, error)
 }

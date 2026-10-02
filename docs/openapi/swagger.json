@@ -5796,6 +5796,375 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/registries": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `upstreams:read` permission on `tenant_id`, the permission that gates\nlisting a tenant's upstreams. Lists active registries unless `state` says otherwise.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "List registries",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only this ecosystem",
+                        "name": "ecosystem",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "mirror",
+                            "hosted"
+                        ],
+                        "type": "string",
+                        "description": "Only this kind",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "active",
+                            "removed"
+                        ],
+                        "type": "string",
+                        "description": "Lifecycle state (default active)",
+                        "name": "state",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/Registry"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/PaginationMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor or filter",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. A mirror needs an\n`upstream_url` (checked against the private-network rules) and may reference an\n`upstream_credential_id`; a hosted registry has neither and needs a license that\nincludes hosted registries. The slug is immutable and never reused, even after\nthe registry is removed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Create a registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Registry",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CreateRegistryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/Registry"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission; quota_exceeded: the license does not include hosted registries",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: slug already used",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: bad slug, ecosystem, kind or upstream, or an unknown credential",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `upstreams:read` permission on `tenant_id`.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Get a registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/Registry"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft delete: the registry\nstops serving at once but the row is kept, so its slug is never reused.\nRemoving an already removed registry is a no-op. Allowed for hosted registries\nwhatever the license state.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Remove a registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Only the fields present\nchange. `slug`, `ecosystem`, `kind` and `addressing` are immutable and a 422 if sent.\nA removed registry is a 404.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Update a registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/UpdateRegistryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/Registry"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: immutable field sent, no fields given, or an invalid value",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/roles": {
             "get": {
                 "security": [
@@ -11627,6 +11996,38 @@
                 }
             }
         },
+        "CreateRegistryRequest": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "description": "defaults to the slug",
+                    "type": "string"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "\"mirror\" | \"hosted\"",
+                    "type": "string"
+                },
+                "settings": {
+                    "description": "Settings is kind- and ecosystem-specific.",
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "upstream_credential_id": {
+                    "description": "UpstreamCredentialID names an upstream credential of this tenant.",
+                    "type": "string"
+                },
+                "upstream_url": {
+                    "description": "UpstreamURL is required for a mirror and not allowed for a hosted registry.",
+                    "type": "string"
+                }
+            }
+        },
         "CreateSsoConnectionRequest": {
             "type": "object",
             "properties": {
@@ -12643,6 +13044,60 @@
                 }
             }
         },
+        "Registry": {
+            "type": "object",
+            "properties": {
+                "addressing": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_registries.Addressing"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "deleted_at": {
+                    "type": "string"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "hostname": {
+                    "description": "Hostname is the full public host for hostname-addressed registries,\nempty otherwise. Create derives it from the slug and base domain.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_registries.Kind"
+                },
+                "settings": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_registries.State"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "upstream_credential_id": {
+                    "description": "UpstreamCredentialID optionally names the credential a mirror\nauthenticates upstream with: an internal/upstreamcred credential of\nthe same tenant.",
+                    "type": "string"
+                },
+                "upstream_url": {
+                    "description": "UpstreamURL is set for mirrors only.",
+                    "type": "string"
+                }
+            }
+        },
         "ReputationStatus": {
             "type": "object",
             "properties": {
@@ -13168,6 +13623,27 @@
                 }
             }
         },
+        "UpdateRegistryRequest": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                },
+                "settings": {
+                    "description": "Settings replaces the settings object.",
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "upstream_credential_id": {
+                    "description": "UpstreamCredentialID changes the credential reference; an empty\nstring detaches it.",
+                    "type": "string"
+                },
+                "upstream_url": {
+                    "description": "UpstreamURL changes a mirror's upstream.",
+                    "type": "string"
+                }
+            }
+        },
         "UpdateTenantRequest": {
             "type": "object",
             "properties": {
@@ -13444,6 +13920,39 @@
                     "type": "string"
                 }
             }
+        },
+        "github_com_kurra-dev_kurra_internal_registries.Addressing": {
+            "type": "string",
+            "enum": [
+                "path",
+                "hostname"
+            ],
+            "x-enum-varnames": [
+                "AddressingPath",
+                "AddressingHostname"
+            ]
+        },
+        "github_com_kurra-dev_kurra_internal_registries.Kind": {
+            "type": "string",
+            "enum": [
+                "mirror",
+                "hosted"
+            ],
+            "x-enum-varnames": [
+                "KindMirror",
+                "KindHosted"
+            ]
+        },
+        "github_com_kurra-dev_kurra_internal_registries.State": {
+            "type": "string",
+            "enum": [
+                "active",
+                "removed"
+            ],
+            "x-enum-varnames": [
+                "StateActive",
+                "StateRemoved"
+            ]
         }
     },
     "securityDefinitions": {
