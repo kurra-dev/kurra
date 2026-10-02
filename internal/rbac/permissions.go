@@ -72,12 +72,8 @@ const (
 	// protocol at all — a private repo is just a document Satis/private
 	// Packagist regenerates from stored packages — so, like
 	// PermissionGoModulesWrite/PermissionTerraformModulesWrite, this
-	// follows the ordinary admin-API resource:action naming convention.
-	// Unlike those two module-registry ecosystems, this gates a specific
-	// tenant-configured upstream row (one marked Kind=="published" — see
-	// internal/composerupstream.Upstream's doc), not the ecosystem as a
-	// whole, since a tenant can have several Composer upstreams and only
-	// some may be self-hosted.
+	// follows the ordinary admin-API resource:action naming convention. It
+	// gates uploads to a hosted Composer registry.
 	PermissionComposerPackagesWrite Permission = "composer_packages:write"
 	// PermissionRPMPackagesWrite gates the admin-API upload endpoint for
 	// a tenant's own published RPM packages (enterprise/rpmpublish) —

@@ -191,29 +191,20 @@ type TerraformModulePublishExtension interface {
 	ServeArchive(c *gin.Context, principal auth.Principal, namespace, name, system, version string) (served bool)
 }
 
-// ComposerHosted serves a tenant's own published Composer repository — see
+// ComposerHosted serves the Composer registries of kind hosted — see
 // Deps.ComposerHosted's doc. The implementation (internal/composerhosted)
 // imports this package, so the router reaches it through this interface.
-// Unlike the shadow-checked hosted types above, which fall through to a
-// fixed public mirror when nothing's been published, Composer (like apt/rpm) has no
-// single fixed mirror at all — a tenant's composerupstream.Upstream row
-// carries its own Kind ("mirror" | "published") — so composerHandler
-// dispatches every request for a Kind=="published" row unconditionally
-// to ServePath instead, with no mirror left to fall through to for that
-// specific row. ServePath itself fans out across that one upstream's
-// packages.json/p2/.../files/... paths (repoRelativePath is exactly
-// composerHandler's own "rest" value) rather than exposing three
-// separate Serve* methods, since there's a single admin resource (one
-// upstream row) behind all three, not three independently-shadow-checked
-// ones. served reports whether repoRelativePath matched a recognized
-// shape at all — false means composerHandler writes a generic 404;
-// ServePath writes its own 404 directly for a recognized shape naming an
-// unknown package/version.
+// ServePath answers for the resolved registry reg from what was uploaded to
+// it, a miss being a 404 and never a fall-through to a mirror. It fans out
+// across packages.json, p2/.../ and files/... (repoRelativePath is the path
+// after the registry's slug) rather than exposing three Serve* methods, and
+// reports whether repoRelativePath matched a recognized shape at all: false
+// means composerHandler writes a generic 404, while ServePath writes its own
+// 404 for a recognized shape naming an unknown package or version.
 type ComposerHosted interface {
-	ServePath(c *gin.Context, principal auth.Principal, upstreamID, slug, repoRelativePath string) (served bool)
-	// HostedNames reports which of names ("vendor/name") tenantID hosts
-	// in any published upstream, so the advisory API never forwards
-	// them.
+	ServePath(c *gin.Context, reg registries.Registry, repoRelativePath string) (served bool)
+	// HostedNames reports which of names ("vendor/name") tenantID hosts in
+	// any of its registries, so the advisory API never forwards them.
 	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)
 }
 
@@ -578,11 +569,9 @@ type Deps struct {
 	// doc and the architecture doc's "Extending kurra" section.
 	TerraformModulePublish TerraformModulePublishExtension
 
-	// ComposerHosted serves a tenant's own published Composer upstreams
-	// (rows with Kind=="published" — see composerupstream.Upstream.Kind's
-	// doc). cmd/kurra always sets it; when nil (router tests that don't
-	// exercise published rows) a "published" row answers 404 instead of
-	// being served as a mirror.
+	// ComposerHosted serves the Composer registries of kind hosted under
+	// /composer/<slug>/. cmd/kurra always sets it; when nil (router tests
+	// that don't exercise hosted registries) a hosted registry answers 404.
 	ComposerHosted ComposerHosted
 
 	// RubyGemsHosted serves the RubyGems registries of kind hosted under
@@ -904,14 +893,9 @@ func NewRouter(deps Deps) http.Handler {
 	// the apt ecosystem design's non-goals.
 	engine.GET("/apt/*path", withAptAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), aptHandler(deps))
 
-	// Composer — see composer.go's composerHandler doc. Same
-	// per-tenant-multi-upstream shape as apt immediately above (a
-	// Composer repository URL has no forced-addressing constraint
-	// either), dispatched the same way: one wildcard route, split
-	// internally by sub-path.
-	engine.GET("/composer/*path", withComposerAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), composerHandler(deps))
-	// POST is only the security-advisory API (composerAdvisoryPath).
-	engine.POST("/composer/*path", withComposerAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), composerHandler(deps))
+	// Composer — registry-addressed under /composer/<slug>/; see
+	// registerComposerRoutes.
+	registerComposerRoutes(engine, deps)
 
 	// RPM/yum — see rpm.go's rpmHandler doc. Same per-tenant-multi-upstream
 	// shape as apt/composer above (a yum/dnf repository baseurl has no

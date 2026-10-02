@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,7 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/composerupstream"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	composerregistry "github.com/kurra-dev/kurra/internal/registry/composer"
 )
@@ -51,119 +50,145 @@ func withComposerAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.
 	return withToken(tokens, resolver, basicPasswordToken)
 }
 
-// composerHandler serves a tenant-configured Composer repository: the
-// first path segment is the upstream's slug (see
-// internal/composerupstream), the rest is either packages.json, a
-// p2/{vendor}/{package}[~dev].json provider document (Packagist's
-// "provider v2" protocol — the only one this handler implements; v1's
-// providers-url/provider-includes are stripped from packages.json, see
-// rewriteComposerPackagesRoot), or an opaque dist/{token} download this
-// handler itself minted while rewriting a p2 document's dist.url fields.
-// A resolved upstream with Kind=="published" (see
-// composerupstream.Upstream.Kind's doc) skips all of that and dispatches
-// unconditionally to Deps.ComposerHosted.ServePath instead — there's no
-// mirror to proxy for that row at all. dist/{token} is dispatched before
-// any upstream lookup since the token alone (not a slug) already
-// identifies exactly what to fetch — see composerServeDist's doc; a
-// published upstream's own stored files are served under a different
-// path shape (ServePath's own "files/..." case), not through this token
-// mechanism. See docs/composer/README.md.
+// registerComposerRoutes mounts the Composer repository protocol under
+// /composer/<slug>/: every request is authenticated with the HTTP Basic
+// password, then resolved to one of the tenant's Composer registries (404 for
+// an unknown or removed slug), then served by that registry's kind. Errors are
+// plain text. Nothing is registered without Deps.RegistryResolver.
+//
+// The POST route is Composer's security-advisory API, which only reads, so
+// it needs the read permission like a GET.
+func registerComposerRoutes(engine *gin.Engine, deps Deps) {
+	if deps.RegistryResolver == nil {
+		return
+	}
+	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
+	g := engine.Group("/composer/:slug",
+		withComposerAuth(deps.Tokens, deps.PermissionResolver),
+		ResolveRegistry(deps.RegistryResolver, registries.Composer, "slug", asText, AsReadRequest()),
+		TenantRateLimit(deps))
+	// The registry root is a route too, so a request without a path is
+	// answered by the slug lookup instead of a trailing-slash redirect.
+	g.GET("", composerHandler(deps))
+	g.GET("/*path", composerHandler(deps))
+	g.POST("/*path", composerHandler(deps))
+}
+
+// composerHandler serves the Composer repository protocol of the resolved
+// registry: the path after the slug is either packages.json, a
+// p2/{vendor}/{package}[~dev].json provider document (Packagist's "provider
+// v2" protocol — the only one this handler implements; v1's
+// providers-url/provider-includes are stripped from a mirror's packages.json,
+// see rewriteComposerPackagesRoot), or, on a mirror, an opaque dist/{token}
+// download this handler itself minted while rewriting a p2 document's
+// dist.url fields.
+//
+// A hosted registry answers from the packages uploaded to it, a miss is a 404
+// and never reaches an upstream, and its stored zips are served under
+// files/... instead of through the token mechanism. A mirror proxies its
+// upstream. See docs/composer/README.md.
 //
 // @Summary		Composer repository protocol
-// @Description	path is "{upstream_slug}/{rest}": packages.json and
-// @Description	p2/{vendor}/{package}[~dev].json are live-proxied, mutable, and never
-// @Description	cached, with every dist.url rewritten to this route's own dist/{token}
-// @Description	download; dist/{token} is cache-through, decoding the signed token to
-// @Description	recover the real (often third-party — GitHub/GitLab, not Packagist
-// @Description	itself) dist URL.
+// @Description	path is the part after the registry slug: packages.json and
+// @Description	p2/{vendor}/{package}[~dev].json. A hosted registry answers from its
+// @Description	uploaded packages (p2 documents with version_normalized and dist URLs
+// @Description	under its own prefix, zips under files/{vendor}/{package}/{version}.zip),
+// @Description	and a package or version it does not have is a 404 that never reaches
+// @Description	an upstream. A mirror live-proxies packages.json and the p2 documents
+// @Description	(mutable, never cached) with every dist.url rewritten to its own
+// @Description	dist/{token} download; dist/{token} is cache-through, decoding the signed
+// @Description	token to recover the real (often third-party, GitHub/GitLab) dist URL.
 // @Tags			composer
 // @Security		BasicAuth
-// @Param			path	path	string	true	"{upstream_slug}/{rest}"
-// @Success		200	{object}	object	"packages.json/p2 JSON, or the requested dist archive"
+// @Param			slug	path	string	true	"Registry slug"
+// @Param			path	path	string	true	"packages.json, a p2 document, a files path, or dist/{token}"
+// @Success		200	{object}	object	"packages.json/p2 JSON, or the requested archive"
 // @Failure		400	{string}	string	"invalid composer path"
-// @Failure		404	{string}	string	"unknown composer upstream, or unrecognized route"
-// @Failure		502	{string}	string	"upstream unavailable"
-// @Router			/composer/{path} [get]
+// @Failure		404	{string}	string	"unknown registry, package, version or route"
+// @Failure		502	{string}	string	"upstream or storage unavailable"
+// @Router			/composer/{slug}/{path} [get]
 func composerHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		raw := strings.Trim(c.Param("path"), "/")
-		if raw == "" || strings.Contains(raw, "..") {
+		rest := strings.Trim(c.Param("path"), "/")
+		if strings.Contains(rest, "..") {
 			c.String(http.StatusBadRequest, "invalid composer path")
 			return
 		}
-		slug, rest, ok := strings.Cut(raw, "/")
-		if !ok || slug == "" || rest == "" {
-			c.String(http.StatusBadRequest, "invalid composer path")
-			return
-		}
-
 		if c.Request.Method != http.MethodGet && rest != composerAdvisoryPath {
 			c.String(http.StatusNotFound, "unknown composer route")
 			return
 		}
 
+		reg := RegistryFrom(c)
 		principal := PrincipalFrom(c)
-
-		// dist/{token} needs no upstream lookup at all: the token itself
-		// carries the real (already resolved, possibly third-party) URL
-		// — see composerServeDist's doc.
-		if rest == "dist" || strings.HasPrefix(rest, "dist/") {
-			composerServeDist(c, deps, principal, rest)
-			return
-		}
-
-		up, err := deps.ComposerUpstreams.GetUpstreamBySlug(c.Request.Context(), principal.TenantID, slug)
-		if errors.Is(err, composerupstream.ErrNotFound) {
-			c.String(http.StatusNotFound, "unknown composer upstream")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "composer upstream lookup")
-			return
-		}
-
-		if up.Kind == composerupstream.KindPublished {
-			if deps.ComposerHosted == nil || !deps.ComposerHosted.ServePath(c, principal, up.ID, slug, rest) {
+		if reg.Kind == registries.KindHosted {
+			if c.Request.Method != http.MethodGet || deps.ComposerHosted == nil || !deps.ComposerHosted.ServePath(c, reg, rest) {
 				c.String(http.StatusNotFound, "unknown composer route")
 			}
 			return
 		}
 
-		adapter := composerregistry.New(up.UpstreamBase)
+		// A registry row carries its upstream URL; the URL was validated when
+		// the registry was written and again at dial time by the upstream
+		// HTTP client.
+		if reg.UpstreamURL == "" {
+			c.String(http.StatusBadGateway, "upstream unavailable")
+			return
+		}
+
+		// dist/{token} needs no repository lookup: the token itself carries
+		// the real (already resolved, possibly third-party) URL — see
+		// composerServeDist's doc.
+		if rest == "dist" || strings.HasPrefix(rest, "dist/") {
+			composerServeDist(c, deps, reg, principal, rest)
+			return
+		}
+
+		adapter := composerregistry.New(reg.UpstreamURL)
 		// Built per request, unlike every centrally-registered ecosystem
-		// (cmd/kurra sets Client on those directly) — see apt.go's
-		// aptHandler's identical comment and
-		// the 2026-09-22 performance audit Finding 2.
+		// (cmd/kurra sets Client on those directly).
 		if deps.UpstreamHTTPClient != nil {
 			adapter.Client = deps.UpstreamHTTPClient
 		}
 
 		switch {
 		case rest == "packages.json":
-			composerProxyPackagesRoot(c, deps, adapter, up, slug)
+			composerProxyPackagesRoot(c, deps, adapter, reg)
 		case strings.HasPrefix(rest, "p2/") && strings.HasSuffix(rest, ".json"):
-			composerProxyP2(c, deps, adapter, up, slug, rest, principal.TenantID)
+			composerProxyP2(c, deps, adapter, reg, rest)
 		case rest == composerAdvisoryPath:
-			composerServeAdvisories(c, deps, adapter, up)
+			composerServeAdvisories(c, deps, adapter, reg)
 		default:
 			c.String(http.StatusNotFound, "unknown composer route")
 		}
 	}
 }
 
+// composerMirrorArtifact is the artifact a mirror fetches path through:
+// scoped to the registry for the cache key and carrying the registry's own
+// upstream credential.
+func composerMirrorArtifact(reg registries.Registry, path string) registry.Artifact {
+	return registry.Artifact{
+		Ecosystem:            "composer",
+		Path:                 path,
+		RegistryID:           reg.ID,
+		UpstreamCredentialID: reg.UpstreamCredentialID,
+	}
+}
+
 // composerProxyPackagesRoot live-proxies a repo's root packages.json
 // through cache.Gateway.FetchMetadataLive, then rewrites it to point at
 // this handler's own p2 route — see rewriteComposerPackagesRoot.
-func composerProxyPackagesRoot(c *gin.Context, deps Deps, adapter registry.Adapter, up composerupstream.Upstream, slug string) {
+func composerProxyPackagesRoot(c *gin.Context, deps Deps, adapter registry.Adapter, reg registries.Registry) {
 	principal := PrincipalFrom(c)
-	art := registry.Artifact{Ecosystem: "composer", UpstreamID: up.ID, Path: "packages.json"}
+	art := composerMirrorArtifact(reg, "packages.json")
 	if !checkReputationGate(c, deps, principal, art) {
 		return
 	}
 
 	statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
 	if err != nil {
-		slog.WarnContext(c.Request.Context(), "composer packages.json fetch failed", "slug", slug, "err", err)
+		slog.WarnContext(c.Request.Context(), "composer packages.json fetch failed", "registry", reg.Slug, "err", err)
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
@@ -173,7 +198,7 @@ func composerProxyPackagesRoot(c *gin.Context, deps Deps, adapter registry.Adapt
 	}
 
 	rewritten, ok := rewriteOrFail(c, "composer", body, func(b []byte) ([]byte, error) {
-		return rewriteComposerPackagesRoot(b, c, slug)
+		return rewriteComposerPackagesRoot(b, RegistryPublicURL(c, deps.BaseURL, reg))
 	})
 	if !ok {
 		return
@@ -187,7 +212,7 @@ func composerProxyPackagesRoot(c *gin.Context, deps Deps, adapter registry.Adapt
 // every required name to that URL, so the tenant's hosted names are
 // dropped (answered with no advisories) before the rest are POSTed to
 // the upstream's advertised api-url.
-func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistry.Adapter, up composerupstream.Upstream) {
+func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistry.Adapter, reg registries.Registry) {
 	ctx := c.Request.Context()
 	principal := PrincipalFrom(c)
 
@@ -230,7 +255,7 @@ func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistr
 		return
 	}
 
-	apiURL, ok := composerUpstreamAdvisoryURL(c, deps, adapter, up)
+	apiURL, ok := composerUpstreamAdvisoryURL(c, deps, adapter, reg)
 	if !ok {
 		return
 	}
@@ -239,7 +264,7 @@ func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistr
 		return
 	}
 
-	art := registry.Artifact{Ecosystem: "composer", UpstreamID: up.ID, Path: composerAdvisoryPath}
+	art := composerMirrorArtifact(reg, composerAdvisoryPath)
 	if err := deps.Gateway.WaitUpstream(ctx, principal, art, adapter); err != nil {
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
@@ -283,9 +308,9 @@ func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistr
 // security-advisories api-url, resolved against the upstream base. ""
 // means the upstream advertises none; ok=false means a response was
 // already written.
-func composerUpstreamAdvisoryURL(c *gin.Context, deps Deps, adapter *composerregistry.Adapter, up composerupstream.Upstream) (apiURL string, ok bool) {
+func composerUpstreamAdvisoryURL(c *gin.Context, deps Deps, adapter *composerregistry.Adapter, reg registries.Registry) (apiURL string, ok bool) {
 	ctx := c.Request.Context()
-	art := registry.Artifact{Ecosystem: "composer", UpstreamID: up.ID, Path: "packages.json"}
+	art := composerMirrorArtifact(reg, "packages.json")
 	statusCode, body, _, err := deps.Gateway.FetchMetadataLive(ctx, PrincipalFrom(c), art, adapter)
 	if err != nil || statusCode != http.StatusOK {
 		slog.WarnContext(ctx, "composer packages.json fetch for advisories failed", "status", statusCode, "err", err)
@@ -304,7 +329,7 @@ func composerUpstreamAdvisoryURL(c *gin.Context, deps Deps, adapter *composerreg
 	if doc.SecurityAdvisories.APIURL == "" {
 		return "", true
 	}
-	base, err := url.Parse(strings.TrimSuffix(up.UpstreamBase, "/") + "/packages.json")
+	base, err := url.Parse(strings.TrimSuffix(reg.UpstreamURL, "/") + "/packages.json")
 	if err != nil {
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return "", false
@@ -320,9 +345,9 @@ func composerUpstreamAdvisoryURL(c *gin.Context, deps Deps, adapter *composerreg
 // composerProxyP2 live-proxies a p2/{vendor}/{package}[~dev].json
 // provider document, then rewrites every dist.url it contains — see
 // rewriteComposerP2DistURLs.
-func composerProxyP2(c *gin.Context, deps Deps, adapter registry.Adapter, up composerupstream.Upstream, slug, path, tenantID string) {
+func composerProxyP2(c *gin.Context, deps Deps, adapter registry.Adapter, reg registries.Registry, path string) {
 	principal := PrincipalFrom(c)
-	art := registry.Artifact{Ecosystem: "composer", UpstreamID: up.ID, Path: path}
+	art := composerMirrorArtifact(reg, path)
 	if !checkReputationGate(c, deps, principal, art) {
 		return
 	}
@@ -339,7 +364,7 @@ func composerProxyP2(c *gin.Context, deps Deps, adapter registry.Adapter, up com
 	}
 
 	rewritten, ok := rewriteOrFail(c, "composer", body, func(b []byte) ([]byte, error) {
-		return rewriteComposerP2DistURLs(b, c, slug, tenantID)
+		return rewriteComposerP2DistURLs(b, RegistryPublicURL(c, deps.BaseURL, reg), principal.TenantID)
 	})
 	if !ok {
 		return
@@ -349,12 +374,10 @@ func composerProxyP2(c *gin.Context, deps Deps, adapter registry.Adapter, up com
 
 // composerServeDist decodes the opaque dist/{token} download route
 // rewriteComposerP2DistURLs minted, recovers the real (already-resolved,
-// possibly third-party) dist URL, and serves it through the cache.
-// UpstreamID is deliberately left empty on the constructed Artifact — the
-// token's URL is already fully qualified and globally unique, unlike a
-// repo-relative metadata path (packages.json/p2/...), which needs
-// UpstreamID to disambiguate between different tenant-configured
-// upstreams that might otherwise collide at the same relative path.
+// possibly third-party) dist URL, and serves it through the cache. The
+// artifact is scoped to the registry for its cache key but carries no
+// credential: the registry's own upstream credential must never go to the
+// third-party host a dist URL names.
 //
 // The token's own embedded tenantID is cross-checked against the
 // request's authenticated principal — belt and suspenders against a
@@ -364,7 +387,7 @@ func composerProxyP2(c *gin.Context, deps Deps, adapter registry.Adapter, up com
 // this route sits under withComposerAuth like every other composer
 // route, so an ordinary principal already exists to check against — see
 // withComposerAuth's doc on why that's safe to require here.
-func composerServeDist(c *gin.Context, deps Deps, principal auth.Principal, rest string) {
+func composerServeDist(c *gin.Context, deps Deps, reg registries.Registry, principal auth.Principal, rest string) {
 	token := strings.TrimPrefix(rest, "dist/")
 	if token == "" {
 		c.String(http.StatusBadRequest, "invalid composer path")
@@ -389,7 +412,7 @@ func composerServeDist(c *gin.Context, deps Deps, principal auth.Principal, rest
 		adapter.Client = deps.UpstreamHTTPClient
 	}
 
-	serveArtifactWithAdapter(c, deps, registry.Artifact{Ecosystem: "composer", Path: upstreamURL}, adapter)
+	serveArtifactWithAdapter(c, deps, registry.Artifact{Ecosystem: "composer", Path: upstreamURL, RegistryID: reg.ID}, adapter)
 }
 
 // rewriteComposerPackagesRoot points a repo's root packages.json's
@@ -400,20 +423,20 @@ func composerServeDist(c *gin.Context, deps Deps, principal auth.Principal, rest
 // metadata-url; only ancient (Composer 1.x) clients fall back to those,
 // a documented, deliberate v1 gap (same "documented, deliberate gaps"
 // posture as internal/registry/apt's own doc).
-func rewriteComposerPackagesRoot(body []byte, c *gin.Context, slug string) ([]byte, error) {
+func rewriteComposerPackagesRoot(body []byte, registryURL string) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, err
 	}
 
-	doc["metadata-url"] = SelfBaseURL(c) + "/composer/" + slug + "/p2/%package%.json"
+	doc["metadata-url"] = registryURL + "/p2/%package%.json"
 	delete(doc, "providers-url")
 	delete(doc, "provider-includes")
 	delete(doc, "providers-lazy-url")
 	// Composer POSTs every required name to api-url.
 	if sa, ok := doc["security-advisories"].(map[string]any); ok {
 		if _, ok := sa["api-url"]; ok {
-			sa["api-url"] = SelfBaseURL(c) + "/composer/" + slug + "/" + composerAdvisoryPath + "/"
+			sa["api-url"] = registryURL + "/" + composerAdvisoryPath + "/"
 		}
 	}
 
@@ -428,13 +451,13 @@ func rewriteComposerPackagesRoot(body []byte, c *gin.Context, slug string) ([]by
 // assuming a fixed {"packages": {name: [...]}} shape, since a p2
 // response may be Packagist's "minified" composer/2.0 variant.
 // Verified with a real `composer install` against Packagist's psr/log.
-func rewriteComposerP2DistURLs(body []byte, c *gin.Context, slug, tenantID string) ([]byte, error) {
+func rewriteComposerP2DistURLs(body []byte, registryURL, tenantID string) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, err
 	}
 
-	base := SelfBaseURL(c) + "/composer/" + slug + "/dist/"
+	base := registryURL + "/dist/"
 	rewriteComposerDistURLsIn(doc, base, tenantID)
 
 	return json.Marshal(doc)
