@@ -825,6 +825,7 @@ func main() {
 			registries.PyPI:     &pypihosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 			registries.Cargo:    &cargohosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 			registries.RubyGems: &rubygemshosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+			registries.Go:       &gomodhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 		},
 		Overrides:  shadowOverrideStore,
 		EverHosted: everHostedStore,
@@ -931,9 +932,13 @@ func main() {
 		Usage:          usageStore,
 		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
 		Entitlement:    entitlementChecker,
+		Reservations:   reservationStore,
+		EverHosted:     mirrorDenier,
+		Guardrail:      guardrail,
 		MaxUploadBytes: cfg.PublishLimits.Go,
 	}
 	everHostedPurgeCheck[registries.Go] = goModuleHosted
+	hostedNameFinders[registries.Go] = goModuleHosted
 	extendGoModuleRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		goModuleHosted.RegisterRoutes(admin, d.Registries)
 	}
