@@ -20,8 +20,9 @@ import (
 // fakeHostedNpmPublish is an NpmHosted whose only behavior is
 // HostedNames: names in hosted are the tenant's own packages.
 type fakeHostedNpmPublish struct {
-	hosted map[string]bool
-	err    error
+	NpmAdmin // unused: the admin side is exercised in registry_npm_test.go
+	hosted   map[string]bool
+	err      error
 }
 
 func (fakeHostedNpmPublish) ServeTarball(*gin.Context, registries.Registry, string, string) {}

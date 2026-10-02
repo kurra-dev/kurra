@@ -620,6 +620,7 @@ func purgeRegistryHandler(deps Deps) gin.HandlerFunc {
 			Store:       deps.Registries,
 			Content:     deps.RegistryContent,
 			Invalidator: deps.RegistryInvalidator,
+			Hooks:       deps.RegistryPurgeHooks,
 		}
 		purged, deleted, err := purger.Purge(ctx, current)
 		if errors.Is(err, registries.ErrContentUnsupported) {

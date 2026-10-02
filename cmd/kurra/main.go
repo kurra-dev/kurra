@@ -169,6 +169,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
+	"github.com/kurra-dev/kurra/internal/npmpackage"
 	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/observability"
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
@@ -684,7 +685,10 @@ func main() {
 
 	// Purges removed registries once their retention period ends. No
 	// entitlement check: it must keep running under a license lapse.
-	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	// Purging a registry also deletes its hosted npm rows (hooks).
+	npmPackages := npmpackagepg.New(database)
+	registryPurgeHooks := []registries.PurgeHook{npmpackage.NewPurgeHook(npmPackages)}
+	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
 	if err != nil {
 		log.Fatalf("wire registry retention: %v", err)
 	}
@@ -693,6 +697,20 @@ func main() {
 		defer cancel()
 		if err := stopRegistryRetention(stopCtx); err != nil {
 			slog.Error("registry retention job queue client stop timed out", "err", err)
+		}
+	}()
+
+	// Removes pending hosted-npm versions that crashed publishes left
+	// behind. No entitlement check.
+	stopNpmReaper, err := newNpmReaperExtension(ctx, jobqueuePool, npmPackages, gateway.TenantStorage, auditLogger, cfg.NpmPendingGrace, cfg.NpmReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire npm pending reaper: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopNpmReaper(stopCtx); err != nil {
+			slog.Error("npm pending reaper job queue client stop timed out", "err", err)
 		}
 	}()
 
@@ -749,7 +767,7 @@ func main() {
 	// ingester is wired.
 	npmHosted := &npmhosted.Handler{
 		BaseURL:         publicBaseURL,
-		Store:           npmpackagepg.New(database),
+		Store:           npmPackages,
 		Gateway:         gateway,
 		Usage:           usageStore,
 		Entitlement:     entitlementChecker,
@@ -1097,6 +1115,7 @@ func main() {
 		SigningKeys:           signingkeyspg.New(database),
 		Tombstones:            tombstonespg.New(database),
 		RegistryContent:       gateway.TenantStorage,
+		RegistryPurgeHooks:    registryPurgeHooks,
 		Usage:                 usageStore,
 		Catalog:               catalogStore,
 		OCIImages:             ociImageStore,

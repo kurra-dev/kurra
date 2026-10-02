@@ -66,6 +66,8 @@ func (e *Handler) HandlePublish(c *gin.Context) { e.handleWrite(c) }
 // @Summary		npm unpublish package / dist-tag rm
 // @Description	DELETE /{pkg}/-rev/{rev}: unpublish the whole package at the current
 // @Description	revision (needs the npm:unpublish permission; 409 on a stale revision).
+// @Description	Unpublishing is a soft removal: nothing is served at once, tarballs are
+// @Description	kept until purged, and the same versions can never be published again.
 // @Description	DELETE .../-/{file}/-rev/{rev}: acknowledge a removed version's tarball (needs
 // @Description	npm:unpublish; removes nothing). DELETE /-/package/{pkg}/dist-tags/{tag}:
 // @Description	npm dist-tag rm.
@@ -107,12 +109,15 @@ type writeCall struct {
 	version   string
 }
 
-func (w *writeCall) actor() string {
-	if w.principal.UserID != "" {
-		return w.principal.UserID
+func (w *writeCall) actor() string { return principalActor(w.principal) }
+
+// principalActor is the audit actor of an authenticated principal.
+func principalActor(p auth.Principal) string {
+	if p.UserID != "" {
+		return p.UserID
 	}
-	if w.principal.TokenID != "" {
-		return "token:" + w.principal.TokenID
+	if p.TokenID != "" {
+		return "token:" + p.TokenID
 	}
 	return ""
 }
@@ -120,17 +125,22 @@ func (w *writeCall) actor() string {
 // report records ev through the governance seam; an audit failure is logged,
 // it cannot undo the write that already happened.
 func (w *writeCall) report(ev hosted.Event) {
-	if w.h.Governance == nil {
-		return
-	}
-	ev.Registry = w.reg
-	ev.Actor = w.actor()
-	ev.OrganizationID = w.principal.OrganizationID
 	if ev.Name == "" {
 		ev.Name = w.name
 	}
-	if err := w.h.Governance.Report(context.WithoutCancel(w.c.Request.Context()), ev); err != nil {
-		slog.WarnContext(w.c.Request.Context(), "npm hosted audit record failed", "operation", string(w.op), "name", ev.Name, "err", err)
+	w.h.reportEvent(w.c.Request.Context(), w.reg, w.principal, ev, string(w.op))
+}
+
+// reportEvent is report for any caller of the handler's writes.
+func (e *Handler) reportEvent(ctx context.Context, reg registries.Registry, p auth.Principal, ev hosted.Event, operation string) {
+	if e.Governance == nil {
+		return
+	}
+	ev.Registry = reg
+	ev.Actor = principalActor(p)
+	ev.OrganizationID = p.OrganizationID
+	if err := e.Governance.Report(context.WithoutCancel(ctx), ev); err != nil {
+		slog.WarnContext(ctx, "npm hosted audit record failed", "operation", operation, "name", ev.Name, "err", err)
 	}
 }
 
@@ -455,7 +465,7 @@ func (w *writeCall) publish(payload putDocument) {
 	}
 	delete(manifest, "dist")
 
-	art := tarballArtifact(reg, name, npmTarballFilename(name, versionStr))
+	art := tarballArtifact(reg, name, versionStr)
 
 	v := npmpackage.Version{
 		Version:       versionStr,
@@ -467,11 +477,11 @@ func (w *writeCall) publish(payload putDocument) {
 		Integrity:     "sha512-" + base64.StdEncoding.EncodeToString(sum512[:]),
 		SizeBytes:     int64(len(tarballBytes)),
 	}
-	// The version row is the claim: the tarball is written
-	// only once it's held, so a duplicate gets 409 before touching storage
-	// and nothing here ever deletes a key another publish owns.
-	// PutFromBytes overwrites any orphan of an earlier failed attempt and
-	// records the catalog row the console's package-detail page reads.
+	// The pending version row is the claim: the tarball is written only once
+	// it's held, so a duplicate gets 409 before touching storage and nothing
+	// here ever deletes a key another publish owns. PutFromBytes overwrites
+	// any orphan of an earlier failed attempt and records the catalog row the
+	// console's package-detail page reads.
 	storeTarball := func(ctx context.Context) error {
 		return e.Gateway.PutFromBytes(ctx, w.principal, art, tarballBytes)
 	}
@@ -485,6 +495,12 @@ func (w *writeCall) publish(payload putDocument) {
 	switch {
 	case errors.Is(err, npmpackage.ErrVersionExists):
 		w.fail(http.StatusConflict, hosted.OutcomeConflict, "cannot publish over the previously published version")
+		return
+	case errors.Is(err, npmpackage.ErrVersionRemoved):
+		w.fail(http.StatusConflict, hosted.OutcomeConflict, fmt.Sprintf("version %s of %s was removed and cannot be published again; publish a new version", versionStr, name))
+		return
+	case errors.Is(err, npmpackage.ErrClaimLost):
+		w.fail(http.StatusConflict, hosted.OutcomeConflict, "the publish took too long and was abandoned; nothing was published, run it again")
 		return
 	case errors.Is(err, npmpackage.ErrInvalidDistTag):
 		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "a dist-tag points at a version that is not published")
@@ -617,7 +633,9 @@ func (w *writeCall) unpublishVersion(route writeRoute, doc putDocument) {
 	}
 
 	version := removed[0]
-	after, err := e.Store.UnpublishVersion(ctx, reg.TenantID, reg.ID, name, version, rev, doc.DistTags)
+	after, _, err := e.Store.RemoveVersion(ctx, reg.TenantID, reg.ID, name, version, npmpackage.Removal{
+		By: w.actor(), Reason: "unpublished with npm unpublish", Rev: rev, DistTags: doc.DistTags,
+	})
 	switch {
 	case errors.Is(err, npmpackage.ErrRevConflict):
 		w.conflict()
@@ -632,13 +650,13 @@ func (w *writeCall) unpublishVersion(route writeRoute, doc putDocument) {
 		w.internalError("unpublish", err)
 		return
 	}
-	w.deleteTarball(version)
-	w.report(hosted.Event{Kind: hosted.EventDelete, Version: version, Outcome: hosted.OutcomeSuccess, Detail: "scope=version"})
+	w.report(hosted.Event{Kind: hosted.EventDelete, Version: version, Outcome: hosted.OutcomeSuccess, Detail: "scope=version state=removed"})
 	w.ok(after)
 }
 
-// unpublishPackage handles DELETE {pkg}/-rev/{rev}: every version and the
-// package go, provided the revision is the current one.
+// unpublishPackage handles DELETE {pkg}/-rev/{rev}: every version is
+// soft-removed, provided the revision is the current one. The package row
+// stays so the name remains the registry's.
 func (w *writeCall) unpublishPackage(route writeRoute) {
 	e, ctx := w.h, w.c.Request.Context()
 	reg, name := w.reg, w.name
@@ -659,12 +677,10 @@ func (w *writeCall) unpublishPackage(route writeRoute) {
 		w.conflict()
 		return
 	}
-	versions, err := e.Store.ListVersions(ctx, reg.TenantID, reg.ID, name)
-	if err != nil {
-		w.internalError("unpublish", err)
-		return
-	}
-	switch err := e.Store.UnpublishPackage(ctx, reg.TenantID, reg.ID, name, rev); {
+	_, versions, err := e.Store.RemovePackage(ctx, reg.TenantID, reg.ID, name, npmpackage.Removal{
+		By: w.actor(), Reason: "unpublished with npm unpublish", Rev: rev,
+	})
+	switch {
 	case errors.Is(err, npmpackage.ErrRevConflict):
 		w.conflict()
 		return
@@ -677,11 +693,10 @@ func (w *writeCall) unpublishPackage(route writeRoute) {
 	}
 	names := make([]string, 0, len(versions))
 	for _, v := range versions {
-		w.deleteTarball(v.Version)
 		names = append(names, v.Version)
 	}
 	slices.Sort(names)
-	w.report(hosted.Event{Kind: hosted.EventDelete, Outcome: hosted.OutcomeSuccess, Detail: "scope=package versions=" + strconv.Quote(strings.Join(names, ","))})
+	w.report(hosted.Event{Kind: hosted.EventDelete, Outcome: hosted.OutcomeSuccess, Detail: "scope=package state=removed versions=" + strconv.Quote(strings.Join(names, ","))})
 	w.c.JSON(http.StatusOK, gin.H{"ok": true, "id": name})
 }
 
@@ -692,13 +707,6 @@ func (w *writeCall) unpublishPackage(route writeRoute) {
 func (w *writeCall) unpublishTarball() {
 	w.report(hosted.Event{Kind: hosted.EventChange, Action: audit.ActionHostedUnpublishAck, Outcome: hosted.OutcomeSuccess, Detail: "removed=none"})
 	w.c.JSON(http.StatusOK, gin.H{"ok": true})
-}
-
-func (w *writeCall) deleteTarball(version string) {
-	art := tarballArtifact(w.reg, w.name, npmTarballFilename(w.name, version))
-	if err := w.h.Gateway.DeleteDirect(w.c.Request.Context(), w.principal, art); err != nil {
-		slog.WarnContext(w.c.Request.Context(), "npm unpublish: delete tarball failed", "name", w.name, "version", version, "err", err)
-	}
 }
 
 // addDistTag handles `npm dist-tag add`: the body is the target version as a

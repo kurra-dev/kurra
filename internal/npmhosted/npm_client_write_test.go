@@ -3,8 +3,10 @@ package npmhosted_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -155,5 +157,112 @@ func realNpmWrites(t *testing.T, env *npmEnv) {
 	}
 	if published < 8 || removed < 4 || refused < 6 {
 		t.Fatalf("audit events: %d publishes, %d removals, %d refusals; expected at least 8, 4 and 6", published, removed, refused)
+	}
+}
+
+// The real npm client against removal: after `npm unpublish` a lockfile that
+// pins the version fails to install with a 404, an administrator's restore
+// makes the same lockfile install again, and a purge ends it for good (the
+// version can be neither restored nor published again).
+func TestRealNpmClient_Removal_FakeStore(t *testing.T) {
+	realNpmRemoval(t, newNpmEnv(t))
+}
+
+func TestRealNpmClient_Removal_Postgres(t *testing.T) {
+	realNpmRemoval(t, newPostgresNpmEnv(t))
+}
+
+func realNpmRemoval(t *testing.T, env *npmEnv) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("skipped with -short")
+	}
+	if _, err := exec.LookPath("npm"); err != nil {
+		t.Skip("npm is not installed")
+	}
+
+	var handler atomic.Pointer[http.Handler]
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*handler.Load()).ServeHTTP(w, r) }))
+	defer srv.Close()
+	env.deps.BaseURL = srv.URL
+	env.deps.NpmHosted.(*npmhosted.Handler).BaseURL = srv.URL
+	router := api.NewRouter(env.deps)
+	var h http.Handler = router
+	handler.Store(&h)
+
+	root := t.TempDir()
+	hostPort := strings.TrimPrefix(srv.URL, "http://")
+	rc := filepath.Join(root, "npmrc")
+	writeFile(t, rc, "registry="+srv.URL+"/npm/"+hostedSlug+"/\n//"+hostPort+"/npm/"+hostedSlug+"/:_authToken="+tokenAdmin+"\n")
+	client := &npmClient{t: t, home: filepath.Join(root, "home"), rc: rc}
+
+	pkgDir := filepath.Join(root, "pkg")
+	publish := func(version string) (string, error) {
+		writeFile(t, filepath.Join(pkgDir, "package.json"), `{"name":"@acme/widget","version":"`+version+`","main":"index.js"}`)
+		writeFile(t, filepath.Join(pkgDir, "index.js"), "module.exports = '"+version+"'\n")
+		return client.run(pkgDir, "publish", "--access", "public")
+	}
+	for _, v := range []string{"1.0.0", "1.1.0"} {
+		if out, err := publish(v); err != nil {
+			t.Fatalf("publish %s: %v\n%s", v, err, out)
+		}
+	}
+
+	// A project whose lockfile pins 1.1.0.
+	app := filepath.Join(root, "app")
+	writeFile(t, filepath.Join(app, "package.json"), `{"name":"app","version":"1.0.0","dependencies":{"@acme/widget":"1.1.0"}}`)
+	client.mustRun(app, "install")
+	// Every install runs with an empty npm cache, like a CI machine: a warm
+	// cache would serve the tarball by its lockfile integrity without asking
+	// the registry at all.
+	installs := 0
+	install := func() (string, error) {
+		if err := os.RemoveAll(filepath.Join(app, "node_modules")); err != nil {
+			t.Fatal(err)
+		}
+		installs++
+		ci := &npmClient{t: t, home: filepath.Join(root, "ci-home-"+strconv.Itoa(installs)), rc: rc}
+		return ci.run(app, "ci")
+	}
+	if out, err := install(); err != nil {
+		t.Fatalf("npm ci before the unpublish: %v\n%s", err, out)
+	}
+
+	// npm unpublish reports success; the pinned install now fails with a 404.
+	out := client.mustRun(root, "unpublish", "@acme/widget@1.1.0", "--force")
+	if !strings.Contains(out, "@acme/widget@1.1.0") {
+		t.Fatalf("npm unpublish output = %q", out)
+	}
+	if out, err := install(); err == nil || !strings.Contains(out, "404") {
+		t.Fatalf("npm ci of an unpublished pinned version: err=%v\n%s", err, out)
+	}
+	if out := client.mustRun(root, "view", "@acme/widget", "dist-tags.latest"); !strings.Contains(out, "1.0.0") {
+		t.Fatalf("latest after the unpublish = %q", out)
+	}
+	// The same version cannot be published again.
+	if out, err := publish("1.1.0"); err == nil || !strings.Contains(out, "removed") {
+		t.Fatalf("npm publish of a removed version: err=%v\n%s", err, out)
+	}
+
+	// An administrator restores it: the same lockfile installs again.
+	mustAdmin(t, env.admin(router, tokenAdmin, "restore", map[string]string{"name": "@acme/widget", "version": "1.1.0"}), "ready")
+	if out, err := install(); err != nil {
+		t.Fatalf("npm ci after the restore: %v\n%s", err, out)
+	}
+	if out := client.mustRun(root, "view", "@acme/widget", "dist-tags.latest"); !strings.Contains(out, "1.1.0") {
+		t.Fatalf("latest after the restore = %q", out)
+	}
+
+	// Remove and purge: gone for good.
+	client.mustRun(root, "unpublish", "@acme/widget@1.1.0", "--force")
+	mustAdmin(t, env.admin(router, tokenAdmin, "purge", map[string]string{"name": "@acme/widget", "version": "1.1.0"}), "purged")
+	if out, err := install(); err == nil || !strings.Contains(out, "404") {
+		t.Fatalf("npm ci of a purged version: err=%v\n%s", err, out)
+	}
+	if rec := env.admin(router, tokenAdmin, "restore", map[string]string{"name": "@acme/widget", "version": "1.1.0"}); rec.Code != http.StatusConflict {
+		t.Fatalf("restore of a purged version: status = %d", rec.Code)
+	}
+	if out, err := publish("1.1.0"); err == nil {
+		t.Fatalf("npm publish of a purged version succeeded:\n%s", out)
 	}
 }

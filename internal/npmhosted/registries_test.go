@@ -121,8 +121,8 @@ func TestHostedRegistries_SameNameInTwoRegistriesIsIndependent(t *testing.T) {
 	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "cg_test", nil); rec.Code != http.StatusOK || rec.Body.String() != "bytes-in-main" {
 		t.Fatalf("main lost its package: %d %q", rec.Code, rec.Body.String())
 	}
-	if _, err := env.packages.GetPackage(t.Context(), "t1", other.ID, "left-pad"); err == nil {
-		t.Fatal("unpublished package row still exists in other")
+	if _, err := env.packages.GetVersion(t.Context(), "t1", other.ID, "left-pad", "1.0.0"); err == nil {
+		t.Fatal("unpublished version is still ready in other")
 	}
 }
 
@@ -385,7 +385,7 @@ func TestHostedRegistries_ScopedUnpublish(t *testing.T) {
 	if rec := doNpmRequest(router, http.MethodDelete, "/npm/main/@acme/widget/-rev/"+currentRev(t, router, "@acme/widget"), tokenAdmin, nil); rec.Code != http.StatusOK {
 		t.Fatalf("scoped whole-package DELETE: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if _, err := env.packages.GetPackage(t.Context(), "t1", hostedID, "@acme/widget"); err == nil {
-		t.Fatal("package still exists after its last version was unpublished")
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/@acme%2fwidget", "cg_test", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("packument after its last version was unpublished: status = %d, want 404", rec.Code)
 	}
 }
