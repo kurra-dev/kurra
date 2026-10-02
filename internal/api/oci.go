@@ -430,7 +430,12 @@ func ociMirrorRefusesWrite(method string, kind OCIKind) bool {
 func OCIRequirePush(c *gin.Context) bool {
 	principal := PrincipalFrom(c)
 	if !HasPermission(principal, rbac.PermissionOCIPush) {
-		c.String(http.StatusForbidden, "insufficient permission")
+		// OCI distribution-spec error body (DENIED), so helm/oras/docker
+		// print the reason instead of an opaque 403.
+		c.JSON(http.StatusForbidden, gin.H{"errors": []gin.H{{
+			"code":    "DENIED",
+			"message": "insufficient permission: this token cannot push",
+		}}})
 		return false
 	}
 	return true
