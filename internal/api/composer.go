@@ -172,9 +172,11 @@ func composerProxyPackagesRoot(c *gin.Context, deps Deps, adapter registry.Adapt
 		return
 	}
 
-	rewritten, err := rewriteComposerPackagesRoot(body, c, slug)
-	if err != nil {
-		rewritten = body
+	rewritten, ok := rewriteOrFail(c, "composer", body, func(b []byte) ([]byte, error) {
+		return rewriteComposerPackagesRoot(b, c, slug)
+	})
+	if !ok {
+		return
 	}
 	c.Data(http.StatusOK, "application/json", rewritten)
 }
@@ -330,9 +332,11 @@ func composerProxyP2(c *gin.Context, deps Deps, adapter registry.Adapter, up com
 		return
 	}
 
-	rewritten, err := rewriteComposerP2DistURLs(body, c, slug, tenantID)
-	if err != nil {
-		rewritten = body
+	rewritten, ok := rewriteOrFail(c, "composer", body, func(b []byte) ([]byte, error) {
+		return rewriteComposerP2DistURLs(b, c, slug, tenantID)
+	})
+	if !ok {
+		return
 	}
 	c.Data(http.StatusOK, "application/json", rewritten)
 }
