@@ -14,7 +14,8 @@ import (
 // newNuGetPublishExtension is nil in the OSS build — pushing a tenant's
 // own NuGet packages is an enterprise-only capability. See the
 // enterprise-tagged twin of this file and api.NuGetPublishExtension's
-// doc.
-func newNuGetPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker) api.NuGetPublishExtension {
+// doc. maxPushBytes is accepted (and ignored) only to keep this twin's
+// signature matching the enterprise build's.
+func newNuGetPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, maxPushBytes int64) api.NuGetPublishExtension {
 	return nil
 }

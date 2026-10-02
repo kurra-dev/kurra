@@ -21,12 +21,14 @@ import (
 // (entitlement.FeaturePrivateRegistry, gating only the push/delete write
 // path) that decides per-organization, not this constructor. Unlike
 // Maven, NuGet's own wire protocol has a real delete, so there's no
-// separate admin-route registration needed here.
-func newNuGetPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker) api.NuGetPublishExtension {
+// separate admin-route registration needed here. maxPushBytes is
+// config.PublishLimits.NuGet.
+func newNuGetPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, maxPushBytes int64) api.NuGetPublishExtension {
 	return &nugetpublish.Extension{
-		Store:       nugetpackagepg.New(database),
-		Gateway:     gateway,
-		Usage:       usageStore,
-		Entitlement: entitlementChecker,
+		Store:        nugetpackagepg.New(database),
+		Gateway:      gateway,
+		Usage:        usageStore,
+		Entitlement:  entitlementChecker,
+		MaxPushBytes: maxPushBytes,
 	}
 }

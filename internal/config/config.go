@@ -361,14 +361,15 @@ type Config struct {
 }
 
 // PublishLimits holds each ecosystem's largest accepted artifact in bytes
-// (decoded npm tarball, PyPI file, .crate, Maven file). Handlers add their
-// own framing allowance on top for the request body and answer 413 past
-// either.
+// (decoded npm tarball, PyPI file, .crate, Maven file, .nupkg). Handlers
+// add their own framing allowance on top for the request body and answer
+// 413 past either.
 type PublishLimits struct {
 	Npm   int64
 	PyPI  int64
 	Cargo int64
 	Maven int64
+	NuGet int64
 }
 
 const (
@@ -386,6 +387,9 @@ const (
 	// https://central.sonatype.org/publish/publish-portal-upload/); Central
 	// documents no per-file limit (UNVERIFIED).
 	DefaultMavenMaxDeployBytes int64 = 1 << 30
+	// DefaultNuGetMaxPushBytes matches nuget.org ("NuGet.org allows packages
+	// up to 250MB", https://learn.microsoft.com/en-us/nuget/nuget-org/nuget-org-faq).
+	DefaultNuGetMaxPushBytes int64 = 250 << 20
 )
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -429,6 +433,7 @@ func Load() Config {
 			PyPI:  getEnvBytes("KURRA_PYPI_MAX_UPLOAD_BYTES", DefaultPyPIMaxUploadBytes),
 			Cargo: getEnvBytes("KURRA_CARGO_MAX_PUBLISH_BYTES", DefaultCargoMaxPublishBytes),
 			Maven: getEnvBytes("KURRA_MAVEN_MAX_DEPLOY_BYTES", DefaultMavenMaxDeployBytes),
+			NuGet: getEnvBytes("KURRA_NUGET_MAX_PUSH_BYTES", DefaultNuGetMaxPushBytes),
 		},
 
 		S3Endpoint:        getEnv("KURRA_S3_ENDPOINT", ""),
