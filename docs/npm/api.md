@@ -21,10 +21,14 @@ if the mirror cached it earlier.
 | `GET` | `/npm/{slug}/{name}/{version}` | Mirror: one version's document from the upstream (top-level `dist.tarball` rewritten). Any other path shape is a 404. |
 | `GET` | `/npm/{slug}/{pkg}/-/{file}` | `pkg` containing `/-/`: the tarball. Hosted: from the registry's storage prefix. Mirror: cache-through via `cache.Gateway`, stored under the registry's own prefix. |
 | `GET` | `/npm/{slug}/-/package/{pkg}/dist-tags` | `npm dist-tag ls`: the package's dist-tags map. Hosted registries only. |
-| `PUT` | `/npm/{slug}/{pkg}` | `npm publish` (payload has a new `_attachments` tarball) or `npm deprecate` (it doesn't; see README.md's unpublish-protocol section). Hosted only. |
+| `GET` | `/npm/{slug}/{pkg}?write=true` | The full packument with `_rev` whatever `Accept` says; what `npm unpublish`, `deprecate` and `owner` read before they write. |
+| `PUT` | `/npm/{slug}/{pkg}` | `npm publish` (body has `_attachments`; `201`) or `npm deprecate` (body has `versions` and the packument's current `_rev`, no attachment; compare-and-swap, `409` if stale). Body with `users` (`npm star`) is `501`. Hosted only; see README.md's "Write classification". |
+| `PUT` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}@{version}` with other versions left: the packument minus exactly that version, at the current `rev` (`409` for a stale `rev`, for more or fewer than one missing version, or for a version the registry doesn't have; needs `npm:unpublish`). A body with only `maintainers` (`npm owner add/rm`) or `users` is `501` and changes nothing. |
 | `PUT` | `/npm/{slug}/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag add`: body is the target version as a bare JSON string, e.g. `"1.0.0"`. |
-| `DELETE` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}` (whole package) or the last-remaining-version case of `npm unpublish {pkg}@{version}`. See README.md. `rev` isn't validated (`npmFakeRev`). |
-| `DELETE` | `/npm/{slug}/{pkg}/-/{file}/-rev/{rev}` | The tarball-attachment DELETE npm CLI sends as part of unpublish: always acknowledged, never looked up (the version is already gone by the time this arrives). |
+| `DELETE` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}` (whole package) at the current `rev` (`409` if stale; needs `npm:unpublish`). |
+| `DELETE` | `/npm/{slug}/{pkg}/-/{file}/-rev/{rev}` | The tarball-attachment DELETE npm CLI sends as part of a version unpublish: acknowledged, removes nothing (the version is already gone by the time this arrives); needs `npm:unpublish`. Only the `/-/{file}/-rev/{rev}` tail is read, since npm may cut the prefix by the wrong length. |
+| `GET` | `/npm/{slug}/-/user/org.couchdb.user:{name}` | The first request of `npm owner add/rm`: `400` with the not-supported message (hosted only). |
+| `POST` | `/npm/{slug}/-/package/{pkg}/access`, `/npm/{slug}/-/stage/package/{pkg}`; `PUT`/`DELETE` `/npm/{slug}/-/team/...` | `npm access`, `npm stage`: `501`, nothing changed (needs a write permission, hosted only). |
 | `DELETE` | `/npm/{slug}/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag rm`. |
 | `POST` | `/npm/{slug}/-/npm/v1/security/advisories/bulk` | `npm audit`'s bulk advisory lookup, through the shared advisory cache (a mirror of `registry.npmjs.org`) or live-proxied to the mirror's own upstream with its credential. Names hosted in the tenant, reserved by a hosted registry or ever published are removed before anything leaves kurra and get no advisories; a hosted registry answers `{}` locally. |
 | `POST` | `/npm/{slug}/-/npm/v1/security/audits/quick` | `npm audit`'s quick audit, same handling (the root project's name is removed too when reserved). |
@@ -40,9 +44,13 @@ segment, distinct from what follows. `url.PathUnescape` recovers it
 server-side. A bare `GET .../{pkg}` packument fetch has nothing after it,
 so it never needs this.
 
-Every PUT and DELETE route requires the `npm:publish` permission, checked
-when the registry is resolved: npm's read path (and `npm audit`'s POST) stay
-gated purely by token validity, matching every other ecosystem's fetch path.
+Publish, deprecate and dist-tag writes require `npm:publish`; unpublishing a
+version or a package, and the tarball acknowledgement, require
+`npm:unpublish`. The hosted handler checks the permission after classifying
+the request (see README.md's "Write classification"), answering `403` with a
+JSON `error` that names the missing permission. npm's read path (and
+`npm audit`'s POST) stay gated purely by token validity, matching every other
+ecosystem's fetch path.
 
 ## Admin API (shared, not npm-specific)
 

@@ -96,7 +96,6 @@ sequenceDiagram
     CG-->>Npm: 200 packument
 ```
 
-Unpublish is not this simple a round trip. See README.md's "npm's own
-unpublish wire protocol" section for the two different real shapes npm
-CLI actually sends, reverse-engineered against a live client
-(`npm_publish_livecli_test.go`).
+Unpublish is not this simple a round trip. See README.md's "Write
+classification" section for the different shapes npm CLI actually sends and
+how each is told apart, and how a stale or ambiguous one is refused.

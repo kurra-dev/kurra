@@ -163,11 +163,16 @@ not fall back to another registry.
   actually stored, never trusted from the publish payload's own claims,
   same "verify, don't trust" posture as OCI manifest push's
   referenced-blob check.
-- Gated by the `npm:publish` permission on the PUT/DELETE routes (checked
-  when the registry is resolved): npm's read path stays gated purely by
-  token validity like every other ecosystem, but writing a registry's
-  packages is a write action like OCI push, not a read. `npm audit`'s POST
-  needs only a valid token. Publish, deprecate and dist-tag
+- Writes are classified before they are acted on (see "Write
+  classification" below) and each class needs its own permission: publish,
+  deprecate and dist-tag add/rm need `npm:publish`; unpublishing a version
+  or a whole package, and the tarball acknowledgement that follows a
+  version unpublish, need `npm:unpublish`, which `npm:publish` does not
+  imply (a CI token that publishes cannot remove). A missing permission is
+  a `403` with a JSON `error` naming it, never a `404`, because npm treats
+  a 404 on unpublish as success and prints it. Reads stay gated purely by
+  token validity like every other ecosystem, and `npm audit`'s POST needs
+  only a valid token. Publish, deprecate and dist-tag
   add/rm additionally need the hosted-registry license
   (`entitlement.FeatureHostedRegistry`); without it they answer 403
   `{"error": ..., "code": "quota_exceeded"}`. Reads, tarball downloads
@@ -175,9 +180,10 @@ not fall back to another registry.
   serving and can still remove what it published.
 - `internal/npmhosted`'s own test suite covers publish/duplicate/
   read-only/tenant-isolation/dist-tags/deprecate/unpublish/lapsed-license against real
-  HTTP requests through `api.NewRouter`. npm's undocumented unpublish
-  wire protocol (below) was originally reverse-engineered against a real
-  `npm` CLI.
+  HTTP requests through `api.NewRouter`, and drives a real `npm` client
+  (publish, deprecate, dist-tag, owner, unpublish with and without the
+  `npm:unpublish` permission) against the in-memory and the Postgres store
+  when `npm` is installed.
 
 ### SLSA/in-toto build provenance: enterprise-only
 
@@ -338,42 +344,85 @@ same never-seen version at the same moment each independently call
 correctness bug (the same already happens today for concurrent live
 `npm audit` calls from different tenants).
 
-## npm's own unpublish wire protocol (as verified live)
+## Write classification
 
-`npm unpublish <pkg>@<version>` does **not** send a single predictable
-request shape, verified against real npm 11:
+npm sends several different commands to the same URL shapes, and none of the
+write wire formats is documented by npm; they come from the npm 11 client
+source and from watching the real client. A hosted registry therefore
+classifies every write by method, path and the shape of the body, never by
+the URL alone (`internal/npmhosted/dispatch.go`). The path is read from the
+escaped request path, so a scoped name is the same package whether the
+client sends `@scope%2fname` or `@scope/name`.
 
-- If it's the package's **last remaining version**: `DELETE
-  {pkg}/-rev/{rev}` (the whole-package form, path has no version segment
-  even though only one version existed).
-- If **other versions remain**: `PUT {pkg}/-rev/{rev}` with the full
-  packument minus the removed version(s), the same shape
-  `HandlePublish` also uses for `npm deprecate`, disambiguated by
-  path (a `/-rev/` suffix means unpublish; a bare package name with no
-  new `_attachments` means deprecate). npm CLI has already repointed
-  dist-tags like `latest` away from the removed version client-side by
-  the time this arrives. `unpublishViaPublishPayload` reapplies whatever
-  `dist-tags` the payload carries.
-- Either way, npm CLI **also** sends `DELETE
-  {pkg}/-/{tarball-filename}/-rev/{rev}` against the removed version's
-  own tarball attachment path, as a follow-up. The version (and its
-  tarball) are already gone by the time this arrives: kurra just
-  acknowledges it (`isNpmUnpublishAttachmentPath`).
+| Request | Body | Command | Result |
+|---|---|---|---|
+| `PUT {pkg}` | has `_attachments` | `npm publish` | `201` |
+| `PUT {pkg}` | `versions` and `_rev`, no attachment | `npm deprecate` | `200`, only each version's `deprecated` is applied |
+| `PUT {pkg}/-rev/{rev}` | `versions` | `npm unpublish {pkg}@{version}` with other versions left | `200` when exactly one version is missing |
+| `PUT {pkg}/-rev/{rev}` | only `_id`, `_rev`, `maintainers` | `npm owner add/rm` | `501`, nothing changed |
+| `PUT {pkg}` or `{pkg}/-rev/{rev}` | has `users` | `npm star/unstar` | `501`, nothing changed |
+| `DELETE {pkg}/-rev/{rev}` | none | `npm unpublish {pkg}` | `200` |
+| `DELETE .../-/{file}/-rev/{rev}` | none | follow-up of a version unpublish | `200`, removes nothing |
+| `POST -/package/{pkg}/access`, `PUT/DELETE -/team/...`, `POST -/stage/package/{pkg}` | any | `npm access`, `npm stage` | `501`, nothing changed |
+| `PUT/DELETE -/package/{pkg}/dist-tags/{tag}` | JSON version string | `npm dist-tag add/rm` | `200` |
 
-None of this is documented anywhere in npm's own registry API docs; it
-was reverse-engineered by observing a real client, before this moved into
-`internal/npmhosted`.
+The 501 answers carry a JSON `error` saying the command is not supported,
+because a fake success would make npm report a change that did not happen.
+(The owner PUT used to be read as "unpublish every version that is not in
+the body", which removed everything; it now changes nothing.) `npm owner add`
+first looks the user up with `GET -/user/org.couchdb.user:{name}`; that
+request is answered `400` with the same message, since npm retries a `5xx`
+for over a minute before printing it. npm also retries a `501` to a `PUT` or
+`DELETE` (`npm star`, `npm access grant`), so those print their message
+after about 70 seconds.
+
+### Revisions
+
+The packument's `_rev` is `<revision>-<digest>`: the package's stored
+revision, bumped in the same transaction by every write (publish, deprecate,
+dist-tag change, unpublish), and a digest of the package id and revision.
+Only the number is compared. `GET {pkg}?write=true` always returns the full
+document with `_rev`, whatever `Accept` says (npm sends the abbreviated one
+there). The writes that carry a `_rev` are compare-and-swap: deprecate (the
+packument's `_rev`), the unpublish `PUT` and the whole-package `DELETE` (the
+revision in the path). A stale one is a `409` with a JSON `error` and nothing
+changes; a malformed one, or a deprecate without one, is a `400`. A publish
+carries no `_rev` and is never refused for one, but it bumps the revision, so
+an unpublish prepared before it is stale.
+
+### Unpublishing one version
+
+`npm unpublish {pkg}@{version}` reads the packument with `?write=true`, PUTs
+it back to `{pkg}/-rev/{rev}` minus the version (and with `latest` and other
+dist-tags already repointed), reads it again and sends `DELETE
+{pkg}/-/{file}/-rev/{rev}` for the tarball (with a prefix that npm may cut by
+the wrong length when its default registry has a different path, so only the
+`/-/{file}/-rev/{rev}` tail is read). The server compares the body with what
+it holds and removes the version only when exactly one version is missing and
+the body lists no version the registry does not have; otherwise it answers
+`409` and changes nothing. The version, its tarball and the dist-tag changes
+go in one transaction (the blob is deleted after it commits). The tarball
+`DELETE` is acknowledged without removing anything. Whole-package unpublish
+of the last remaining version is the `DELETE {pkg}/-rev/{rev}` form.
+
+### Audit
+
+Every hosted write is recorded through `internal/hosted` (the governance
+seam) with the registry id, package, version, actor and an `outcome`
+(`success`, `refused`, `conflict`, `unsupported`, `failed`): `hosted.publish`,
+`hosted.deprecate`, `hosted.dist_tag`, `hosted.delete` (version or whole
+package), `hosted.unpublish_ack`, and `hosted.refused` for an attempt that
+changed nothing (owner, star, access, stage, missing permission, stale
+revision, license).
 
 ## Missing features / known gaps
 
-- Scoped-package `access` controls (`npm access`) aren't implemented:
-  every published package is visible to any token for its tenant, there's
-  no separate private/public/team-restricted state.
-- `internal/npmpackage`'s `Store.PublishVersion`/dist-tag writes aren't wrapped in any
-  additional integrity check beyond the DB's own unique constraints: a
-  concurrent `npm dist-tag add` for two different tags on the same
-  package is safe (`SetDistTag`'s transaction), but there's no
-  equivalent of npm's real `_rev` optimistic-concurrency check (see
-  `npmFakeRev`'s doc comment): a lost-update race between two
-  simultaneous `npm deprecate` calls on the same version is possible,
-  just not something real npm tooling normally triggers.
+- Scoped-package `access` controls (`npm access`), owners (`npm owner`) and
+  stars (`npm star`) aren't implemented and answer 501 (see "Write
+  classification"): every published package is visible to any token for its
+  tenant, there's no separate private/public/team-restricted state.
+  `npm star` and `npm access list` also fail earlier, on `GET -/whoami`,
+  which hosted registries don't serve.
+- `dist-tag add/rm` carries no `_rev` and is not compare-and-swap; two
+  concurrent tag changes are serialized by the package row lock and both
+  apply, bumping the revision once each.
