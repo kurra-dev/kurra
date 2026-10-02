@@ -7,11 +7,11 @@ from its uploaded modules; a mirror from its upstream.
 
 | Method | Path | Mirror | Hosted |
 |---|---|---|---|
-| `GET` | `/go/{slug}/{module}/@latest` | live-proxied, never stored, served stale if the upstream is down | highest release of the ready versions |
-| `GET` | `/go/{slug}/{module}/@v/list` | live-proxied version list, same | ready versions in semver order |
-| `GET` | `/go/{slug}/{module}/@v/{version}.info` | cached, immutable once published | from the database |
-| `GET` | `/go/{slug}/{module}/@v/{version}.mod` | cached | from the database |
-| `GET` | `/go/{slug}/{module}/@v/{version}.zip` | cached | streamed from storage |
+| `GET`, `HEAD` | `/go/{slug}/{module}/@latest` | live-proxied, never stored, served stale if the upstream is down (no `HEAD`) | highest release, else prerelease, else newest pseudo-version |
+| `GET`, `HEAD` | `/go/{slug}/{module}/@v/list` | live-proxied version list, same | ready tagged versions in semver order, retracted ones included |
+| `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.info` | cached, immutable once published | from the database |
+| `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.mod` | cached | from the database |
+| `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.zip` | cached | streamed from storage; `Range` supported |
 | `GET` | `/go/{slug}/sumdb/{name}/supported`, `latest`, `lookup/{module}@{version}`, `tile/...` | `sum.golang.org` and `sum.golang.google.cn` proxied, no credential sent | `404` |
 
 `{module}` captures the entire remaining path (gin `*module` wildcard), already
@@ -26,21 +26,30 @@ route above (also for cached content), and anything else the upstream does,
 including refusing kurra's credential, or a credential that cannot be resolved,
 is a `502`. `golang.org/toolchain` is never refused.
 
-On a hosted registry a module or version it does not have is a `404`, a lookup
-failure or a storage failure a `502`.
+On a hosted registry a module or version it does not have is a `404` (so is a
+branch or commit query, with a message saying that only uploaded versions are
+served), a lookup failure or a storage failure a `502`. Every hosted response
+has a strong `ETag` and `Cache-Control: private, no-cache`; `If-None-Match` and
+`If-Modified-Since` answer `304`, `HEAD` answers the headers of the `GET`, and a
+zip honours `Range` and `If-Range` (`206`, `416`). A `POST`, `PUT`, `PATCH` or
+`DELETE` is a `405` (`Allow: GET, HEAD`) on a hosted registry and `Allow: GET`
+on a mirror; a `HEAD` on a mirror is a `405`. A `401` carries
+`WWW-Authenticate: Basic realm="kurra"`.
 
 ## Admin API
 
 `POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules`:
 multipart form with `module` (the unescaped module path), `version` (canonical,
-e.g. `v1.0.0`) and `zip` (the module source zip). Needs the `go_modules:write`
-permission and the hosted-registry license. Responses use the shared error
-envelope:
+e.g. `v1.0.0`) and `zip` (the module source zip), and optionally `time` (an RFC
+3339 commit time) and `allow_pseudo` (`true` to accept a pseudo-version). Needs
+the `go_modules:write` permission and the hosted-registry license. Every
+attempt is audited, refused ones with the reason. Responses use the shared
+error envelope:
 
 | Status | When |
 |---|---|
 | `201` | `{"ok": true, "module": ..., "version": ...}` |
-| `400` | invalid module path, version or zip (the message names the reason); malformed multipart |
+| `400` | invalid module path, version, time or zip (the message names the reason); a pseudo-version without `allow_pseudo`; malformed multipart |
 | `403` | tenant mismatch, missing permission, or the organization is not licensed for hosted registries |
 | `404` | the registry does not exist, is not a Go registry, or was removed |
 | `409` | the version exists, was removed earlier, or another upload of it is in progress (`Retry-After`); or the registry is a mirror |

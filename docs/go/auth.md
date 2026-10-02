@@ -3,7 +3,8 @@
 Every `/go/{slug}/...` request needs a kurra token, sent as `Authorization:
 Bearer <token>` (what `GOAUTH` can supply) or as HTTP Basic with the token as
 the password and any user name (what `go` sends for a `~/.netrc` entry). A
-missing or wrong token is a `401`. The token must belong to the tenant that
+missing or wrong token is a `401` with `WWW-Authenticate: Basic realm="kurra"`,
+the challenge that makes `go` send its netrc credentials. The token must belong to the tenant that
 owns the registry: another tenant's token finds no registry (`404`). Reading
 needs no further permission.
 

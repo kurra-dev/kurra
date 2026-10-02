@@ -110,16 +110,87 @@ The `.info` and `.mod` documents come from the database; the zip is streamed
 from storage. A storage failure on a download is a `502`, never a `404` that
 `go` would answer by asking the next proxy.
 
-Served from `/go/<slug>/`:
+Optional form fields: `time`, an RFC 3339 commit time (reported as the `Time`
+of the version's `.info`), and `allow_pseudo=true`. Without it a
+[pseudo-version](https://go.dev/ref/mod#pseudo-versions) is refused (`400`):
+a module proxy does not list them, so a hosted registry takes tagged versions.
 
-- `{module}/@v/list`: the ready versions, one per line, in semantic version
-  order.
-- `{module}/@latest`: the highest release by semver precedence, or the highest
-  prerelease if there is no release (`golang.org/x/mod/semver`; proxy.golang.org's
-  own selection is more involved).
-- `{module}/@v/{version}.info`: `{"Version", "Time"}`; `Time` is the upload
-  time, since kurra has no commit time to report.
+Every upload attempt is audited, accepted or refused (a missing permission, no
+license, an invalid module or zip, a duplicate), with the registry, module and
+version it named; the permission is checked inside the handler so that a
+refusal is recorded too.
+
+Served from `/go/<slug>/` as specified by the [GOPROXY
+protocol](https://go.dev/ref/mod#goproxy-protocol):
+
+- `{module}/@v/list`: the tagged versions (releases and prereleases) of the
+  module, one per line, in semantic version order. Pseudo-versions are left
+  out, as the protocol asks. A module that has only pseudo-versions answers an
+  empty list.
+- `{module}/@latest`: the version the go command should use when the list has
+  no suitable version: the highest release by semver precedence, else the
+  highest prerelease, else the most recent pseudo-version by its time
+  (`golang.org/x/mod/semver`; proxy.golang.org's own selection is more
+  involved).
+- `{module}/@v/{version}.info`: `{"Version", "Time"}`; `Time` is the commit
+  time given at upload, else the time the upload finished.
 - `{module}/@v/{version}.mod` and `.zip`.
+
+Every response carries a strong `ETag` (the SHA-256 of the document, and for a
+zip the SHA-256 of the zip), `Cache-Control: private, no-cache` and, for a
+version's files, `Last-Modified`. A conditional request (`If-None-Match`,
+`If-Modified-Since`) answers `304`, and `HEAD` and `Range` requests work on
+every route. The go command itself sends none of these, but proxies and tools
+in front of kurra do. The content is a tenant's own, so it is never `public`:
+a shared cache must not hand one tenant's module to another, and `no-cache`
+makes an administrator's removal effective on the next request. A zip's `HEAD`
+and `304` are answered from the database; a `Range` request is answered from a
+temporary copy of the zip, because storage streams whole objects only.
+
+Reads are metered as requests with the bytes served (a `HEAD` or `304` serves
+none and is not counted).
+
+The protocol is read-only. A `POST`, `PUT`, `PATCH` or `DELETE` to a
+`/go/<slug>/` route is a `405` with `Allow: GET, HEAD`, naming the upload
+endpoint, and changes nothing; on a hosted registry the attempt is audited as an
+unsupported operation. `HEAD` on a mirror is a `405`, since a mirror streams
+from its upstream and has no validators of its own.
+
+A `401` carries `WWW-Authenticate: Basic realm="kurra"`. The go command sends
+its netrc credentials after such a challenge and hands the challenge to a
+`GOAUTH` command; kurra also accepts `Authorization: Bearer`, which is what a
+`GOAUTH` header provider sends.
+
+### Retracted and deprecated versions
+
+A module author withdraws a version with a
+[`retract` directive](https://go.dev/ref/mod#go-mod-file-retract) or marks the
+module with a [`Deprecated:` comment](https://go.dev/ref/mod#go-mod-file-module-deprecation)
+in its go.mod. The go command reads those from the go.mod it fetches and does
+the filtering itself, so kurra does neither: a retracted version stays in
+`@v/list`, and its `.info`, `.mod` and `.zip` keep serving, because "retracted
+versions should remain available ... on module proxies to ensure that builds
+that depend on them are not broken". `go list -m -versions` then hides the
+version unless `-retracted` is given, `go get` does not choose it, and a build
+that pins it still downloads it. These are flags only: nothing is removed,
+tombstoned or gated by the license. (An administrator's removal is a different
+thing, which makes a version a `404`; removing the version that carries a
+`retract` or `Deprecated:` also drops the retraction from `@latest`, so
+publish a successor that carries it first.)
+
+### Queries other than versions
+
+The protocol allows `.info` to answer branch names and commit hashes
+(`@v/master.info`), which is how `go get module@main` finds a pseudo-version.
+A hosted registry serves only the versions uploaded to it, so these are a `404`
+whose message says so. A team that depends on a branch or commit keeps
+`GOPRIVATE` pointing direct to version control for that module, or publishes a
+tag; there is no registry kind that builds modules from version control. A
+module path can also be pointed at a registry with a
+[`go-import` meta tag using the `mod` scheme](https://go.dev/ref/mod#vcs-find),
+which instructs the go command to download the module using the GOPROXY
+protocol. One `GOPROXY` environment belongs to one tenant (see above), so
+there is no per-tenant alias for a module path.
 
 Module paths in the URL are in the wire's escaped form (an uppercase letter is
 `!` and its lower-case letter, in versions too: `v1.0.0-RC1` is
@@ -226,8 +297,9 @@ still works against a hosted module; nothing populates it automatically.
   database, so a client lists its path in `GONOSUMDB` and relies on `go.sum`.
 - A mirror serves branch and commit queries (`@v/master.info`) from the
   cache like any version, so the answer for a moving name can be out of date.
-- The `.info` `Time` of a hosted module is the upload time, and `@latest` is
-  the approximation described above.
+- The `.info` `Time` of a hosted module is the upload time unless the uploader
+  gave a commit time, and `@latest` is the approximation described above.
+- A hosted registry answers no branch or commit queries (see above).
 - No removal, restore or purge of a hosted version yet. A hosted upload does
   not yet enforce strict mode or add the module to the ever-hosted record, so
   a mirror's deny list currently works from explicit reservations alone.
