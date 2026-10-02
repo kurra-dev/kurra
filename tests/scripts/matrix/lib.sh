@@ -21,21 +21,49 @@ set -euo pipefail
 MX_ROOT="$(git rev-parse --show-toplevel)"
 MX_RUN="$(date +%s)-$$"
 MX_NS="kurra-matrix-ns-${MX_RUN}"
-MX_BASE="${KURRA_BASE_URL:-https://localhost:8080}"
+# MX_STACK=isolated (default): the stack tests/scripts/matrix/stack.sh builds
+# from the committed tree (API :18080). MX_STACK=dev: the running dev stack
+# (API :8080), which may be older than the branch under test.
+MX_STACK="${MX_STACK:-isolated}"
+MX_STATE="${MX_STATE:-${TMPDIR:-/tmp}/kurra-matrix}"
+if [ "$MX_STACK" = dev ]; then
+  MX_HOST_API=8080
+  MX_HOST_OCI=8081
+  MX_TOKEN_FILE="${MX_ROOT}/.dev-admin-token"
+else
+  MX_HOST_API="${MX_PORT_API:-18080}"
+  MX_HOST_OCI="${MX_PORT_OCI:-18081}"
+  MX_TOKEN_FILE="${MX_STATE}/admin-token"
+fi
+# Inside client containers kurra is always https://localhost:8080 (the
+# holder forwards it); MX_HOST_BASE is the same server seen from the host.
+MX_BASE="https://localhost:8080"
+MX_HOST_BASE="https://localhost:${MX_HOST_API}"
 MX_PASS=0
 MX_FAIL=0
 MX_ARGS=()
 MX_CLEANUP=()
 MX_TOKEN_ID=""
 
-KURRA_ADMIN_TOKEN="${KURRA_TOKEN:-$(cat "${MX_ROOT}/.dev-admin-token" 2>/dev/null || true)}"
+KURRA_ADMIN_TOKEN="$(cat "$MX_TOKEN_FILE" 2>/dev/null || true)"
 if [ -z "$KURRA_ADMIN_TOKEN" ]; then
-  echo "no KURRA_TOKEN and no .dev-admin-token: is the dev stack seeded?" >&2
+  echo "no admin token at ${MX_TOKEN_FILE}: run 'make test-clients-stack-up' (or MX_STACK=dev with make dev-up-ee)" >&2
   exit 2
 fi
 
+# mx_api CURL_ARGS... PATH: admin API call from the host; the last argument
+# is the path (starting with /api/).
 mx_api() {
-  curl -sk -H "Authorization: Bearer ${KURRA_ADMIN_TOKEN}" -H 'Content-Type: application/json' "$@"
+  local args=("$@") path
+  path="${args[${#args[@]} - 1]}"
+  unset 'args[${#args[@]}-1]'
+  curl -sk -H "Authorization: Bearer ${KURRA_ADMIN_TOKEN}" -H 'Content-Type: application/json' \
+    "${args[@]+"${args[@]}"}" "${MX_HOST_BASE}${path}"
+}
+
+# mx_curl ARGS...: curl inside the holder's namespace, trusting the dev cert.
+mx_curl() {
+  docker exec "$MX_CURL_CT" curl -sS --cacert /kurra-cert.pem "$@"
 }
 
 # mx_on_exit registers a shell command run (best effort, newest first) at exit.
@@ -54,7 +82,7 @@ mx_cleanup() {
   done
   if [ -n "$MX_TOKEN_ID" ]; then
     mx_api -o /dev/null -X DELETE \
-      "${MX_BASE}/api/v1/tenants/${MX_TENANT_ID}/tokens/${MX_TOKEN_ID}" || true
+      "/api/v1/tenants/${MX_TENANT_ID}/tokens/${MX_TOKEN_ID}" || true
   fi
 }
 
@@ -63,15 +91,15 @@ mx_cleanup() {
 mx_init() {
   trap mx_cleanup EXIT
   local me
-  me="$(mx_api "${MX_BASE}/api/v1/me")"
+  me="$(mx_api /api/v1/me)"
   MX_TENANT_ID="$(printf '%s' "$me" | jq -r '.tenant.id // empty')"
   if [ -z "$MX_TENANT_ID" ]; then
-    echo "dev stack not reachable at ${MX_BASE} (or admin token stale): run make dev-up" >&2
+    echo "stack not reachable at ${MX_HOST_BASE} (or admin token stale): make test-clients-stack-up" >&2
     exit 2
   fi
   local tok
   tok="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-${MX_RUN}\",\"role\":\"admin\"}" \
-    "${MX_BASE}/api/v1/tenants/${MX_TENANT_ID}/tokens")"
+    "/api/v1/tenants/${MX_TENANT_ID}/tokens")"
   MX_TOKEN="$(printf '%s' "$tok" | jq -r '.plaintext // empty')"
   MX_TOKEN_ID="$(printf '%s' "$tok" | jq -r '.id // empty')"
   if [ -z "$MX_TOKEN" ]; then
@@ -82,17 +110,24 @@ mx_init() {
 
   docker run -d --name "$MX_NS" --label "kurra-matrix=${MX_RUN}" \
     --add-host host.docker.internal:host-gateway --entrypoint sh alpine/socat -c '
-      for p in 8080 8081 9000; do
-        socat TCP-LISTEN:$p,fork,reuseaddr TCP:host.docker.internal:$p &
-      done
+      socat TCP-LISTEN:8080,fork,reuseaddr TCP:host.docker.internal:'"${MX_HOST_API}"' &
+      socat TCP-LISTEN:8081,fork,reuseaddr TCP:host.docker.internal:'"${MX_HOST_OCI}"' &
+      socat TCP-LISTEN:9000,fork,reuseaddr TCP:host.docker.internal:9000 &
       wait' >/dev/null
   local i
   for i in 1 2 3 4 5 6 7 8 9 10; do
-    docker exec "$MX_NS" sh -c 'nc -z 127.0.0.1 8080' 2>/dev/null && return 0
+    docker exec "$MX_NS" sh -c 'nc -z 127.0.0.1 8080' 2>/dev/null && break
     sleep 0.5
   done
-  echo "namespace holder never came up" >&2
-  exit 2
+  mx_pull curlimages/curl:latest
+  MX_CURL_CT="kurra-matrix-curl-${MX_RUN}"
+  docker run -d --name "$MX_CURL_CT" --label "kurra-matrix=${MX_RUN}" \
+    --network "container:${MX_NS}" -v "${MX_ROOT}/deploy/dev-tls/cert.pem:/kurra-cert.pem:ro" \
+    --entrypoint sleep curlimages/curl:latest 3600 >/dev/null
+  mx_curl -o /dev/null --fail "${MX_BASE}/healthz" || {
+    echo "stack not reachable from the namespace holder" >&2
+    exit 2
+  }
 }
 
 # mx_client NAME IMAGE CMD...: run CMD in IMAGE inside the holder's
@@ -135,12 +170,12 @@ mx_finish() {
   [ "$MX_FAIL" -eq 0 ]
 }
 
-# mx_status EXPECTED CURL_ARGS...: assert an HTTP status from the host
-# (-k: the dev cert is self-signed; real clients elsewhere trust it).
+# mx_status EXPECTED CURL_ARGS...: assert an HTTP status (curl runs in the
+# namespace, dev cert verified).
 mx_status() {
   local expected="$1" got
   shift
-  got="$(curl -sk -o /dev/null -w '%{http_code}' "$@")"
+  got="$(mx_curl -o /dev/null -w '%{http_code}' "$@")"
   if [ "$got" != "$expected" ]; then
     echo "expected HTTP ${expected}, got ${got} for: $*"
     return 1
@@ -151,7 +186,7 @@ mx_status() {
 mx_header() {
   local name="$1"
   shift
-  curl -sk -D - -o /dev/null "$@" | awk -v n="$(printf '%s' "$name" | tr 'A-Z' 'a-z')" \
+  mx_curl -D - -o /dev/null "$@" | awk -v n="$(printf '%s' "$name" | tr 'A-Z' 'a-z')" \
     'BEGIN{FS=": "} tolower($1)==n {sub(/\r$/,"",$2); print $2}'
 }
 

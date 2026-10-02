@@ -37,15 +37,24 @@ cover Phase 0 regressions that `curl` cannot prove (client challenge
 behaviour, HEAD, archive URLs, publish semantics). Run all with `make
 test-clients` or one with `make test-clients-<name>`; `make help` lists them.
 
-- Needs the dev stack up (`make dev-up-ee` for the hosted-publish checks;
-  the matrix never starts, resets or restarts it) and Docker.
+- Needs Docker, the dev TLS cert and dev license (`make dev-up-ee` once
+  creates them) and the dev stack's rustfs on `:9000` (blob storage). By
+  default `make test-clients` builds an **isolated** enterprise stack from
+  the committed tree ([`stack.sh`](scripts/matrix/stack.sh): `kurra-matrix-kurra`
+  on `:18080`/`:18081` with its own `kurra-matrix-pg` and a throwaway
+  `kurra-matrix-registry`), runs the matrix, and removes the stack. The
+  dev stack is never started, reset or restarted. `make
+  test-clients-stack-up` keeps the stack for running single targets
+  (`make test-clients-<name>`; `make test-clients-stack-down` removes it).
+  `MX_STACK=dev make test-clients-run` runs against the already-running dev
+  stack instead (its image may predate the commits under test).
 - [`scripts/matrix/lib.sh`](scripts/matrix/lib.sh) is the harness: it mints
-  a throwaway admin token on the dev tenant (revoked at exit), starts a
+  a throwaway admin token on the stack's tenant (revoked at exit), starts a
   `kurra-matrix-ns-*` socat container forwarding `localhost:8080/8081/9000`
-  to `host.docker.internal`, and runs each client in that network namespace
-  so `https://localhost:8080` validates against `deploy/dev-tls/cert.pem`
-  (no verification skipped). Everything it creates is named `kurra-matrix-*`,
-  labelled, and removed on exit.
+  to the stack and rustfs via `host.docker.internal`, and runs each client in
+  that network namespace so `https://localhost:8080` validates against
+  `deploy/dev-tls/cert.pem` (no verification skipped). Everything it
+  creates is named `kurra-matrix-*`, labelled, and removed on exit.
 - Mirror checks that need real package bytes pull a tiny public package
   through the dev stack's mirror (the only external traffic besides image
   pulls); each script says which.

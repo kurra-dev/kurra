@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# Isolated kurra stack for the real-client matrix: `stack.sh up|down|status`.
+#
+# Builds the enterprise dev image from the COMMITTED tree (git archive of
+# HEAD plus the enterprise submodule HEAD), so the matrix tests the
+# commits on the branch rather than whatever image `make dev-up-ee` last
+# built, and runs it as kurra-matrix-kurra with its own postgres
+# (kurra-matrix-pg) and a throwaway OCI registry (kurra-matrix-registry).
+# The shared dev stack is never touched; only its rustfs (:9000) is reused
+# as blob storage. Ports: API/TLS 18080, OCI 18081.
+#
+# State (admin token, build rev) lives in $MX_STATE (default
+# ${TMPDIR:-/tmp}/kurra-matrix), mode 0700.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
+
+ROOT="$(pwd)"
+MX_STATE="${MX_STATE:-${TMPDIR:-/tmp}/kurra-matrix}"
+IMAGE="kurra-matrix-ee:dev"
+NET="kurra-matrix-net"
+PG="kurra-matrix-pg"
+APP="kurra-matrix-kurra"
+REG="kurra-matrix-registry"
+API_PORT="${MX_PORT_API:-18080}"
+OCI_PORT="${MX_PORT_OCI:-18081}"
+REG_PORT="${MX_PORT_REGISTRY:-15001}"
+
+api() {
+  curl -sk -H "Authorization: Bearer $(cat "${MX_STATE}/admin-token")" -H 'Content-Type: application/json' "$@"
+}
+
+build_image() {
+  local rev
+  rev="$(git rev-parse HEAD):$(git -C enterprise rev-parse HEAD)"
+  if [ "$(docker image inspect -f '{{index .Config.Labels "kurra-matrix.rev"}}' "$IMAGE" 2>/dev/null || true)" = "$rev" ]; then
+    echo "image ${IMAGE} already built for ${rev}"
+    return
+  fi
+  local ctx
+  ctx="$(mktemp -d)"
+  trap 'rm -rf "$ctx"' RETURN
+  git archive HEAD | tar -x -C "$ctx"
+  mkdir -p "$ctx/enterprise"
+  git -C enterprise archive HEAD | tar -x -C "$ctx/enterprise"
+  echo "building ${IMAGE} for ${rev}"
+  docker build -q -f deploy/Dockerfile -t "$IMAGE" \
+    --label "kurra-matrix.rev=${rev}" \
+    --build-arg "GO_BUILD_TAGS=enterprise devlicense" \
+    --build-arg "GO_LDFLAGS=-X github.com/kurra-dev/kurra/enterprise/license.devPublicKeyBase64=$(cat deploy/dev-license/public.key)" \
+    "$ctx" >/dev/null
+}
+
+up() {
+  if [ ! -f deploy/dev-license/license ] || [ ! -f deploy/dev-tls/cert.pem ]; then
+    echo "missing deploy/dev-license or deploy/dev-tls: run make dev-up-ee once" >&2
+    exit 2
+  fi
+  build_image
+  down quiet
+  mkdir -p "$MX_STATE"
+  chmod 700 "$MX_STATE"
+
+  docker network create "$NET" >/dev/null
+  docker run -d --name "$PG" --network "$NET" --label kurra-matrix=stack \
+    -e POSTGRES_USER=kurra -e POSTGRES_PASSWORD=kurra -e POSTGRES_DB=kurra postgres:16 >/dev/null
+  docker run -d --name "$REG" --label kurra-matrix=stack -p "${REG_PORT}:5000" registry:2 >/dev/null
+  local i
+  for i in $(seq 1 40); do
+    docker exec "$PG" pg_isready -U kurra >/dev/null 2>&1 && break
+    sleep 0.5
+  done
+
+  # Same settings as deploy/docker-compose.dev.yml's kurra-ee service.
+  docker run -d --name "$APP" --network "$NET" --label kurra-matrix=stack \
+    --add-host host.docker.internal:host-gateway \
+    -p "${API_PORT}:8080" -p "${OCI_PORT}:8081" \
+    -v "${ROOT}/deploy/dev-tls:/certs:ro" -v "${ROOT}/deploy/dev-license:/dev-license:ro" \
+    -e KURRA_ADDR=:8080 -e KURRA_OCI_ADDR=:8081 \
+    -e "KURRA_DATABASE_URL=postgres://kurra:kurra@${PG}:5432/kurra?sslmode=disable" \
+    -e KURRA_TLS_CERT_FILE=/certs/cert.pem -e KURRA_TLS_KEY_FILE=/certs/key.pem \
+    -e KURRA_BASE_URL=https://localhost:8080 \
+    -e KURRA_S3_ENDPOINT=http://host.docker.internal:9000 -e KURRA_S3_PUBLIC_ENDPOINT=http://localhost:9000 \
+    -e KURRA_S3_BUCKET=kurra-dev -e KURRA_S3_REGION=us-east-1 \
+    -e KURRA_S3_ACCESS_KEY_ID=kurra -e KURRA_S3_SECRET_ACCESS_KEY=kurra123 -e KURRA_S3_FORCE_PATH_STYLE=true \
+    -e KURRA_CREDENTIAL_ENCRYPTION_KEY=kurra-dev-local-only-never-use-in-prod \
+    -e KURRA_TENANT_BUCKETS_REQUIRED=true \
+    -e KURRA_LICENSE_FILE=/dev-license/license \
+    -e KURRA_BOOTSTRAP_TOKEN_FILE=/tmp/bootstrap-token \
+    "$IMAGE" >/dev/null
+
+  for i in $(seq 1 60); do
+    curl -sk -o /dev/null --fail "https://localhost:${API_PORT}/healthz" && break
+    sleep 1
+  done
+  curl -sk -o /dev/null --fail "https://localhost:${API_PORT}/healthz" || {
+    docker logs "$APP" 2>&1 | tail -20 >&2
+    echo "kurra-matrix-kurra did not come up" >&2
+    exit 1
+  }
+  docker exec "$APP" cat /tmp/bootstrap-token >"${MX_STATE}/admin-token"
+  chmod 600 "${MX_STATE}/admin-token"
+
+  local tenant
+  tenant="$(api "https://localhost:${API_PORT}/api/v1/me" | jq -r .tenant.id)"
+  # Hosted publish needs a tenant bucket (424 otherwise); same rustfs the
+  # dev stack's seeded tenant uses.
+  api -X PUT -o /dev/null -w 'bucket: %{http_code}\n' \
+    -d '{"bucket":"kurra-dev","region":"us-east-1","auth_mode":"static","endpoint":"http://host.docker.internal:9000","public_endpoint":"http://localhost:9000","force_path_style":true,"allow_private_endpoint":true,"access_key_id":"kurra","secret_access_key":"kurra123"}' \
+    "https://localhost:${API_PORT}/api/v1/tenants/${tenant}/bucket"
+
+  # Throwaway OCI mirror upstream (hostname localhost, same shape as the
+  # dev stack's local-dev-registry) with a hello-world image to pull.
+  # Inserted directly into this stack's own database, like cmd/devseed:
+  # the API refuses private upstream hosts without an org allowlist entry.
+  docker exec "$PG" psql -U kurra -d kurra -q -c \
+    "insert into oci_upstreams (tenant_id, name, hostname, upstream_host, ecosystem) values ('${tenant}', 'matrix-registry', 'localhost', 'host.docker.internal:${REG_PORT}', 'docker')"
+  docker pull -q hello-world:latest >/dev/null
+  docker tag hello-world:latest "localhost:${REG_PORT}/library/hello-world:latest"
+  docker push -q "localhost:${REG_PORT}/library/hello-world:latest" >/dev/null
+  docker rmi "localhost:${REG_PORT}/library/hello-world:latest" >/dev/null
+  echo "matrix stack up: https://localhost:${API_PORT} (oci :${OCI_PORT})"
+}
+
+down() {
+  local c
+  for c in "$APP" "$PG" "$REG"; do
+    docker rm -f "$c" >/dev/null 2>&1 || true
+  done
+  docker network rm "$NET" >/dev/null 2>&1 || true
+  rm -f "${MX_STATE}/admin-token" 2>/dev/null || true
+  [ "${1:-}" = quiet ] || echo "matrix stack down"
+}
+
+case "${1:-}" in
+  up) up ;;
+  down) down ;;
+  status)
+    curl -sk -o /dev/null --fail "https://localhost:${API_PORT}/healthz" && echo "up" || { echo "down"; exit 1; }
+    ;;
+  *)
+    echo "usage: $0 up|down|status" >&2
+    exit 2
+    ;;
+esac
