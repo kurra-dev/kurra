@@ -19,6 +19,7 @@ erDiagram
         uuid registry_id FK
         text name "as the first publish spelled it; the index names the crate by it"
         text name_key "lowercase, _ read as -; unique per registry"
+        bigint revision "bumped by every publish and every yank or unyank that changes a flag; the index ETag derives from it"
     }
     CARGO_PACKAGE_VERSIONS {
         uuid id PK
@@ -34,6 +35,7 @@ erDiagram
         text published_by
         text state "pending / ready / removed / purged"
         timestamptz pending_since
+        timestamptz published_at "when the version became ready: the index pubtime"
         timestamptz removed_at
         text removed_by
     }

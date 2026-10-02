@@ -55,7 +55,10 @@ pointing at the upstream. A document that cannot be read or rewritten is a
 502, never the upstream's own.
 
 A per-crate sparse-index file (e.g. `GET /cargo/<slug>/li/bc/libc`) is
-live-proxied from the upstream's index and treated as mutable. When the
+live-proxied from the upstream's index and treated as mutable. The response
+carries an `ETag` computed from its bytes and `Cache-Control: private,
+no-cache`, so the `If-None-Match` cargo sends to revalidate its cached copy is
+answered `304` (the upstream is still asked on each request). When the
 upstream is unreachable or throttling, the last good copy is served with
 `Warning: 110`, `Age` and `X-Kurra-Stale: true`. A missing crate (404, 410)
 is relayed as it is; a 401 or 403 from the upstream is a 502, so cargo does
@@ -77,6 +80,10 @@ check (and the organisation's private-network allowlist) as the index.
 Crate names and versions from a request are checked before they are put into
 a URL or a storage key (names: ASCII letters, digits, `-`, `_`; versions:
 semantic-version characters), and a request that fails the check is a 404.
+
+`GET /cargo/<slug>/api/v1/crates?q=` (`cargo search`) answers an empty result
+(`{"crates":[],"meta":{"total":0}}`): kurra does not proxy the upstream's
+search. A mirror answers `HEAD` with 405 rather than fetching the object.
 
 ### Reserved names
 
@@ -125,6 +132,22 @@ publish; downloads and publishes accept any spelling. Versions must be
 semantic versions, and two spellings that differ only in build metadata
 (`1.0.0+a`, `1.0.0+b`) are one version.
 
+Each index line follows the [index JSON
+schema](https://doc.rust-lang.org/cargo/reference/registry-index.html#json-schema):
+`v` is 1, or 2 when the crate has features using the `dep:` or `?/` syntax,
+which then sit in `features2` (and the rest in `features`) so cargo older than
+1.60 skips the entry instead of misreading it. `pubtime` is the RFC 3339 time
+the version was published; it is not changed by yank or unyank. `rust_version`
+is carried when the crate declares one.
+
+The index file has an `ETag` (derived from the crate's revision, which every
+publish and every yank or unyank that changes a flag increments, so a yank of
+an already-yanked version changes nothing), a `Last-Modified`, and
+`Cache-Control: private, no-cache`. A request whose `If-None-Match` or
+`If-Modified-Since` still matches is answered `304` after reading only the
+crate row, which is what cargo does to revalidate its cache. A crate that
+does not exist has no validators.
+
 ### Publish
 
 `PUT /cargo/<slug>/api/v1/crates/new`, the body framed as `<u32 LE metadata
@@ -161,17 +184,38 @@ never sends a duplicate itself, so the `409` is for other clients and races.
 ### Download
 
 `GET /cargo/<slug>/api/v1/crates/{crate}/{version}/download` serves a ready
-version's bytes with its `Content-Length`. A yanked version stays
-downloadable (that is what yanking means). A miss is a 404; a storage failure
-is a 502 or 424, never a 404 that looks like a removal.
+version's bytes with its `Content-Length`, a strong `ETag` (the sha256, equal
+to the index `cksum`), `Last-Modified` and `Accept-Ranges: bytes`. A matching
+`If-None-Match` is a `304`, `HEAD` answers the headers, and a `Range` request
+is answered `206` (served from a temporary copy, since storage streams whole
+objects). A yanked version stays downloadable (that is what yanking means). A
+miss is a 404; a storage failure is a 502 or 424, never a 404 that looks like
+a removal. Downloads are metered as hosted reads through the governance seam;
+a HEAD or a 304 serves no bytes and is not counted.
 
-### Yank, unyank, owners
+### Yank, unyank, owners, search
 
 `DELETE .../{crate}/{version}/yank` and `PUT .../{crate}/{version}/unyank` flip
-the version's `yanked` flag, a real state transition shown in the index line.
-`cargo owner` is a documented no-op: kurra has no per-crate ownership model
-separate from tenant RBAC, so `GET .../owners` reports the tenant as the sole
-owner and the mutations always report success without persisting anything.
+the version's `yanked` flag, shown in the index line. The version stays
+downloadable and listed, nothing is removed or purged, and it is reversible at
+any time; cargo's resolver skips a yanked version for new resolutions and
+still builds a lockfile that pins it. Both need `cargo:publish`, are not
+license-gated, and answer `{"ok":true}` (also when the flag already had that
+value; the audit line says `changed=false`). An unknown crate or version is a
+404 with the message "no such published version".
+
+`cargo owner --list` reports the tenant as the sole owner of a crate the
+registry has (404 otherwise). `cargo owner --add`/`--remove` answer 501 and
+change nothing: who may publish is managed with kurra's roles, not per crate.
+`cargo search` against a hosted registry answers 501 ("search is not
+supported by hosted registries"); cargo prints the message.
+
+### Audit and metering
+
+Every write goes through the governance seam: a publish, a yank, an unyank
+and every refused attempt (missing `cargo:publish`, no license, invalid name
+or payload, duplicate version, unknown version, owner change) is recorded with
+the registry, crate, version, actor and outcome.
 
 ## Current features
 
@@ -202,12 +246,11 @@ automatically yet.
 
 - A mirror's index files are not served from a time-to-live cache: each
   request revalidates with the upstream (a conditional request, so a 304 is
-  cheap) and the cached copy is used only as the stale fallback. Cargo's
-  `If-None-Match` is not answered with a 304 by kurra.
-- A mirror answers cargo's `search` with a 404.
+  cheap) and the cached copy is used only as the stale fallback. kurra's
+  own 304 to cargo saves the transfer, not the upstream round trip.
+- A mirror's `cargo search` is an empty result; hosted registries answer 501.
 - Hosted registries have no removal, retention, reservation or strict-mode
-  controls, and the index carries no ETag. A publish whose process dies
-  between the claim and the write leaves a pending row that nothing cleans
-  up, which keeps that version from being published again.
-- `cargo owner --add`/`--remove` is a no-op (see above).
-- Search (`GET /api/v1/crates?q=`) is not implemented (404).
+  controls. A publish whose process dies between the claim and the write
+  leaves a pending row that nothing cleans up, which keeps that version from
+  being published again.
+- `cargo owner --add`/`--remove` is refused (501) on hosted registries.
