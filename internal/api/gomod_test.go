@@ -169,6 +169,40 @@ func TestGoModHandler_UnrecognizedSuffix404s(t *testing.T) {
 // path-traversal fix (Finding 10, the 2026-09-22 security audit):
 // module legitimately contains "/" (a real module path), so only ".."
 // is rejected — both module and version flow into a storage key.
+// TestGoModHandler_UpstreamNotFoundPassthrough pins UP-GO-01: an upstream
+// 404/410 on .info/.mod/.zip is relayed (GOPROXY=a,b falls through only
+// on those), while any other upstream failure stays 502.
+func TestGoModHandler_UpstreamNotFoundPassthrough(t *testing.T) {
+	for _, tc := range []struct{ upstream, want int }{
+		{http.StatusNotFound, http.StatusNotFound},
+		{http.StatusGone, http.StatusGone},
+		{http.StatusInternalServerError, http.StatusBadGateway},
+		{http.StatusForbidden, http.StatusBadGateway},
+	} {
+		t.Run(http.StatusText(tc.upstream), func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.upstream)
+			}))
+			defer upstream.Close()
+			reg := registry.NewManager()
+			reg.Register(&gomodreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()})
+			handler := goModHandler(Deps{Gateway: cache.New(reg, memstore.New()), Usage: gomodFakeUsageStore{}})
+
+			for _, file := range []string{"v1.0.0.info", "v1.0.0.mod", "v1.0.0.zip"} {
+				req := httptest.NewRequest(http.MethodGet, "/go/example.com/m/@v/"+file, nil)
+				rec := httptest.NewRecorder()
+				c := newTestContext(rec, req)
+				c.Params = gin.Params{{Key: "module", Value: "/example.com/m/@v/" + file}}
+				withTestPrincipal(c)
+				callHandler(c, handler)
+				if rec.Code != tc.want {
+					t.Fatalf("%s: status = %d, want %d", file, rec.Code, tc.want)
+				}
+			}
+		})
+	}
+}
+
 func TestGoModHandler_RejectsPathTraversal(t *testing.T) {
 	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: gomodFakeUsageStore{}}
 	handler := goModHandler(deps)

@@ -130,12 +130,13 @@ func mavenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		serveArtifact(c, deps, registry.Artifact{
+		// Maven and Gradle probe optional files and repositories (UP-MVN-01).
+		serveArtifactRelaying(c, deps, registry.Artifact{
 			Ecosystem: "maven",
 			Name:      name,
 			Version:   version,
 			Path:      path,
-		})
+		}, http.StatusNotFound)
 	}
 }
 

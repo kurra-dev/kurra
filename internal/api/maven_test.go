@@ -245,6 +245,38 @@ func TestMavenHandler_ArtifactCachedThroughGateway(t *testing.T) {
 	}
 }
 
+// TestMavenHandler_UpstreamNotFoundPassthrough pins UP-MVN-01: an upstream
+// 404 on a file is a 404 (Maven/Gradle probe optional files and repos),
+// while other upstream failures stay 502.
+func TestMavenHandler_UpstreamNotFoundPassthrough(t *testing.T) {
+	for _, tc := range []struct{ upstream, want int }{
+		{http.StatusNotFound, http.StatusNotFound},
+		{http.StatusInternalServerError, http.StatusBadGateway},
+		{http.StatusForbidden, http.StatusBadGateway},
+	} {
+		t.Run(http.StatusText(tc.upstream), func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.upstream)
+			}))
+			defer upstream.Close()
+			reg := registry.NewManager()
+			reg.Register(&mavenreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()})
+			handler := mavenHandler(Deps{Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}})
+
+			const path = "com/acme/lib/1.0/lib-1.0.jar"
+			req := httptest.NewRequest(http.MethodGet, "/maven/"+path, nil)
+			rec := httptest.NewRecorder()
+			c := newTestContext(rec, req)
+			c.Params = gin.Params{{Key: "path", Value: "/" + path}}
+			withTestPrincipal(c)
+			callHandler(c, handler)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.want)
+			}
+		})
+	}
+}
+
 func TestMavenHandler_RejectsPathTraversal(t *testing.T) {
 	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: fakeUsageStore{}}
 	handler := mavenHandler(deps)

@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,12 @@ import (
 // (see cache.ResolveFetchMode) is honored — cache_first (the default) or
 // direct.
 func serveArtifact(c *gin.Context, deps Deps, art registry.Artifact) {
+	serveArtifactRelaying(c, deps, art)
+}
+
+// serveArtifactRelaying is serveArtifact, answering the upstream statuses
+// in relay as themselves (see handleFetchError).
+func serveArtifactRelaying(c *gin.Context, deps Deps, art registry.Artifact, relay ...int) {
 	principal := PrincipalFrom(c)
 	if !checkEcosystemEnabled(c, deps, principal, art) {
 		return
@@ -31,7 +38,7 @@ func serveArtifact(c *gin.Context, deps Deps, art registry.Artifact) {
 	}
 
 	rc, hit, err := deps.Gateway.FetchWithMode(c.Request.Context(), principal, art)
-	if !handleFetchError(c, deps, art, err) {
+	if !handleFetchError(c, deps, art, err, relay...) {
 		return
 	}
 	defer func() { _ = rc.Close() }()
@@ -215,9 +222,17 @@ func recordHealthFailure(c *gin.Context, deps Deps, principal auth.Principal, ar
 // reports whether the caller should keep going (err was nil). Shared by
 // serveArtifact/serveArtifactWithAdapter (and internal/api/oci.go's own
 // call sites) since all map the same set of cache errors the same way.
-func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err error) bool {
+//
+// relay lists upstream statuses answered as themselves instead of 502
+// (UP-GO-01, UP-MVN-01): not a health failure, never cached.
+func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err error, relay ...int) bool {
 	if err == nil {
 		return true
+	}
+	var relayed *registry.ErrUpstreamStatus
+	if errors.As(err, &relayed) && slices.Contains(relay, relayed.StatusCode) {
+		c.String(relayed.StatusCode, http.StatusText(relayed.StatusCode))
+		return false
 	}
 	if errors.Is(err, cache.ErrUnknownEcosystem) {
 		c.String(http.StatusNotFound, "unknown ecosystem")
