@@ -70,6 +70,11 @@ func (f *fakeRegistryStore) Create(_ context.Context, r registries.Registry) (re
 	if r.RetentionDays == 0 {
 		r.RetentionDays = registries.DefaultRetentionDays
 	}
+	for _, o := range f.rows {
+		if r.SeedKey != "" && o.TenantID == r.TenantID && o.SeedKey == r.SeedKey {
+			return registries.Registry{}, registries.ErrConflict
+		}
+	}
 	r.StrictMode = nil
 	if r.Kind == registries.KindHosted {
 		on := true
@@ -137,6 +142,21 @@ func (f *fakeRegistryStore) FindByHostname(_ context.Context, hostname string) (
 		}
 	}
 	return registries.Registry{}, registries.ErrNotFound
+}
+
+func (f *fakeRegistryStore) ListSeedKeys(_ context.Context, tenantID string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failWith != nil {
+		return nil, f.failWith
+	}
+	var keys []string
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.SeedKey != "" {
+			keys = append(keys, r.SeedKey)
+		}
+	}
+	return keys, nil
 }
 
 func (f *fakeRegistryStore) List(_ context.Context, tenantID string, filter registries.ListFilter) (registries.Page, error) {

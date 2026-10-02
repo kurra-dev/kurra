@@ -244,6 +244,10 @@ type Handler struct {
 	// sso.Handler.Tracer. Wired from cmd/kurra/github_auth.go as
 	// internal/observability.Providers.TracerProvider.Tracer(...).
 	Tracer trace.Tracer
+
+	// SeedRegistries, if set, gives a tenant created by self-signup its
+	// default mirror registries. Best-effort: it logs its own failures.
+	SeedRegistries func(ctx context.Context, tenantID string)
 }
 
 // tracer returns h.Tracer, or a genuine no-op tracer if it was never set

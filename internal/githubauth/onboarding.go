@@ -117,6 +117,9 @@ func (h *Handler) CompleteOnboarding(ctx context.Context, t OnboardingToken, org
 	if err != nil {
 		return "", "", fmt.Errorf("create tenant: %w", err)
 	}
+	if h.SeedRegistries != nil {
+		h.SeedRegistries(ctx, tenant.ID)
+	}
 
 	user, err := h.Tenancy.CreateUser(ctx, organization.ID, t.Email)
 	if err != nil {
