@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -335,7 +336,7 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 			ociProxyGetAuthenticated(c, deps, adapter, ecosystem, upstreamID, parsed.Repo, "tags/list")
 
 		case OCIKindManifests:
-			if c.Request.Method != http.MethodGet {
+			if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
 				c.AbortWithStatus(http.StatusNotFound)
 				return
 			}
@@ -378,7 +379,7 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 			// storage key (CacheKey never strips "..") exactly the same
 			// way. See the OCIKindManifests case's comment above for why
 			// this now matches OCIUploadFinalizeHandler's push-side check.
-			if c.Request.Method != http.MethodGet {
+			if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
 				c.AbortWithStatus(http.StatusNotFound)
 				return
 			}
@@ -489,7 +490,9 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 		Path:       "blobs/" + parsed.Ref,
 		UpstreamID: upstreamID,
 	}
-	if url, ok, err := deps.Gateway.PresignGet(c.Request.Context(), principal, art, deps.PresignTTL); err == nil && ok {
+	head := c.Request.Method == http.MethodHead
+	// A presigned URL is signed for GET, so a HEAD never redirects to one.
+	if url, ok, err := deps.Gateway.PresignGet(c.Request.Context(), principal, art, deps.PresignTTL); err == nil && ok && !head {
 		c.Header("Location", url)
 		c.AbortWithStatus(http.StatusTemporaryRedirect)
 		// PresignGet only succeeds when art already exists in storage (see
@@ -519,6 +522,22 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 
 	served := false
 	var n int64
+	if head {
+		// Fills the cache like a GET would (the client pulls the blob next).
+		n, err = io.Copy(io.Discard, rc)
+		if err != nil {
+			slog.WarnContext(ctx, "blob head read failed", "ecosystem", ecosystem, "name", parsed.Repo, "err", err)
+			c.Status(http.StatusBadGateway)
+			c.Writer.WriteHeaderNow()
+			return
+		}
+		c.Header("Content-Type", "application/octet-stream")
+		c.Header("Docker-Content-Digest", parsed.Ref)
+		c.Header("Content-Length", strconv.FormatInt(n, 10))
+		c.Status(http.StatusOK)
+		c.Writer.WriteHeaderNow()
+		return
+	}
 	if !hit {
 		if body, buffered := maybeRecordOCIConfigMetadata(ctx, deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref, rc); buffered {
 			c.Data(http.StatusOK, "", body)
@@ -708,7 +727,7 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 		c.Header("Content-Type", mt)
 	}
 	c.Header("Docker-Content-Digest", parsed.Ref)
-	c.Data(http.StatusOK, "", body)
+	ociWriteBody(c, http.StatusOK, "", body)
 
 	// Response already written — see postResponseContext's doc for why
 	// this can't reuse c.Request.Context() below.
@@ -1051,9 +1070,7 @@ func relayOCIResponse(c *gin.Context, resp *http.Response, limit int64) []byte {
 		}}})
 		return nil
 	}
-	if digest := resp.Header.Get("Docker-Content-Digest"); digest != "" {
-		c.Header("Docker-Content-Digest", digest)
-	}
+	digest := resp.Header.Get("Docker-Content-Digest")
 
 	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, limit)
 	if err != nil {
@@ -1061,6 +1078,28 @@ func relayOCIResponse(c *gin.Context, resp *http.Response, limit int64) []byte {
 		c.String(http.StatusBadGateway, "upstream read failed")
 		return nil
 	}
-	c.Data(resp.StatusCode, resp.Header.Get("Content-Type"), body)
+	if digest == "" && c.Request.Method == http.MethodHead && resp.StatusCode == http.StatusOK && strings.Contains(c.Request.URL.Path, "/manifests/") {
+		sum := sha256.Sum256(body)
+		digest = "sha256:" + hex.EncodeToString(sum[:])
+	}
+	if digest != "" {
+		c.Header("Docker-Content-Digest", digest)
+	}
+	ociWriteBody(c, resp.StatusCode, resp.Header.Get("Content-Type"), body)
 	return body
+}
+
+// ociWriteBody is c.Data, except HEAD gets the headers (with the Content-Length
+// the GET would carry) and no body (UP-OCI-01).
+func ociWriteBody(c *gin.Context, status int, contentType string, body []byte) {
+	if c.Request.Method != http.MethodHead {
+		c.Data(status, contentType, body)
+		return
+	}
+	if contentType != "" {
+		c.Header("Content-Type", contentType)
+	}
+	c.Header("Content-Length", strconv.Itoa(len(body)))
+	c.Status(status)
+	c.Writer.WriteHeaderNow()
 }
