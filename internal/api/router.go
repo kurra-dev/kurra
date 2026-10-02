@@ -162,9 +162,12 @@ type PyPIHosted interface {
 // extensions; escapedVersion is the version as it appears in the URL). Both
 // answer for the resolved registry reg from what was uploaded to it, a miss
 // being a 404 and never a fall-through to the proxy.golang.org mirror.
+// ServeUnsupported answers a write method sent to a GOPROXY route: 405, and
+// the refused attempt is audited.
 type GoModuleHosted interface {
 	ServeMeta(c *gin.Context, reg registries.Registry, escapedModule, metaPath string)
 	ServeContent(c *gin.Context, reg registries.Registry, escapedModule, escapedVersion, ext string)
+	ServeUnsupported(c *gin.Context, reg registries.Registry)
 }
 
 // TerraformModulePublishExtension optionally serves a tenant's own

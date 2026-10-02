@@ -14,7 +14,9 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -23,9 +25,11 @@ import (
 	"golang.org/x/mod/zip"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -47,9 +51,43 @@ func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 		return
 	}
 	modules := admin.Group("/tenants/:tenant_id/registries/:registry_id/go-modules")
-	modules.POST("",
-		api.RequireAdminPermission(rbac.PermissionGoModulesWrite),
-		e.uploadHandler(regs))
+	// The go_modules:write check is in the handler, so a refused attempt is
+	// audited with the registry it named.
+	modules.POST("", e.uploadHandler(regs))
+}
+
+// uploadCall is one upload request: it audits every refusal, so no attempt
+// goes unrecorded.
+type uploadCall struct {
+	h         *Handler
+	c         *gin.Context
+	reg       registries.Registry
+	principal auth.Principal
+	// name and version are what the request named, once they have been read.
+	name, version string
+}
+
+// refuse answers with the admin API's error shape and audits the attempt as
+// having changed nothing.
+func (u *uploadCall) refuse(status int, code, outcome, message string) {
+	api.WriteError(u.c, status, code, message)
+	u.h.report(u.c.Request.Context(), u.reg, u.principal, hosted.Event{
+		Kind:    hosted.EventRefused,
+		Name:    u.name,
+		Version: u.version,
+		Outcome: outcome,
+		Detail:  "operation=\"upload\" status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(message),
+	})
+}
+
+// invalid refuses a request whose content is not acceptable.
+func (u *uploadCall) invalid(message string) {
+	u.refuse(http.StatusBadRequest, api.CodeBadRequest, hosted.OutcomeRefused, message)
+}
+
+// conflict refuses a request that clashes with what the registry holds.
+func (u *uploadCall) conflict(message string) {
+	u.refuse(http.StatusConflict, api.CodeConflict, hosted.OutcomeConflict, message)
 }
 
 // goFormAllowance bounds the upload's "module" and "version" fields and the
@@ -108,20 +146,24 @@ func (z *spooledZip) spool(r io.Reader) error {
 // the "zip" file.
 type moduleUpload struct {
 	modulePath, version string
-	zip                 spooledZip
+	// commitTime and allowPseudo are the optional "time" and "allow_pseudo"
+	// fields, as sent.
+	commitTime, allowPseudo string
+	zip                     spooledZip
 }
 
 // readModuleUpload streams the multipart body, writing the "zip" file to a
 // temporary file as it arrives (at most maxZip bytes) and holding at most
 // goFormAllowance for everything else. Writes 413 (or 400) and returns false
 // when it can't. The caller closes up.zip, also after a failure.
-func readModuleUpload(c *gin.Context, maxZip int64, up *moduleUpload) bool {
+func readModuleUpload(u *uploadCall, maxZip int64, up *moduleUpload) bool {
+	c := u.c
 	tooLarge := func() bool {
-		api.WriteError(c, http.StatusRequestEntityTooLarge, api.CodeBadRequest, fmt.Sprintf("module zip too large: limit is %d bytes", maxZip))
+		u.refuse(http.StatusRequestEntityTooLarge, api.CodeBadRequest, hosted.OutcomeRefused, fmt.Sprintf("module zip too large: limit is %d bytes", maxZip))
 		return false
 	}
 	badRequest := func(err error) bool {
-		api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf("invalid multipart upload: %v", err))
+		u.invalid(fmt.Sprintf("invalid multipart upload: %v", err))
 		return false
 	}
 	bodyLimit := maxZip + goFormAllowance
@@ -174,6 +216,10 @@ func readModuleUpload(c *gin.Context, maxZip int64, up *moduleUpload) bool {
 			up.modulePath = string(data)
 		case part.FormName() == "version" && up.version == "":
 			up.version = string(data)
+		case part.FormName() == "time" && up.commitTime == "":
+			up.commitTime = string(data)
+		case part.FormName() == "allow_pseudo" && up.allowPseudo == "":
+			up.allowPseudo = string(data)
 		}
 	}
 }
@@ -207,11 +253,16 @@ func hostedGoRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry,
 }
 
 // @Summary		Upload a Go module to a hosted registry
-// @Description	Requires the `admin` role on `tenant_id`, and a license that includes hosted
-// @Description	registries for the organization. Multipart form: "module" (the module path,
+// @Description	Requires the `go_modules:write` permission on `tenant_id`, and a license that
+// @Description	includes hosted registries for the organization. Every attempt, refused ones
+// @Description	included, is audited. Multipart form: "module" (the module path,
 // @Description	unescaped, e.g. "example.com/acme/foo"), "version" (canonical, e.g. "v1.0.0" or
 // @Description	"v2.0.0+incompatible"), "zip" (the module source zip, following the standard Go
-// @Description	module zip layout: files rooted under "<module>@<version>/"). The module path and
+// @Description	module zip layout: files rooted under "<module>@<version>/"), and optionally
+// @Description	"time" (an RFC 3339 commit time, reported as the Time of the version's .info;
+// @Description	the upload time when omitted) and "allow_pseudo" ("true" to accept a
+// @Description	pseudo-version, which is otherwise refused because a module proxy does not list
+// @Description	them). The module path and
 // @Description	version must be valid for each other, the zip must pass the checks `go` itself
 // @Description	applies (size limits, no symlinks, no nested modules), and its go.mod must
 // @Description	declare the module path; a +incompatible version may omit go.mod. A version
@@ -225,9 +276,11 @@ func hostedGoRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry,
 // @Param			module			formData	string	true	"Module path"
 // @Param			version			formData	string	true	"Canonical version"
 // @Param			zip				formData	file	true	"Module zip"
+// @Param			time			formData	string	false	"Commit time, RFC 3339"
+// @Param			allow_pseudo	formData	string	false	"true to accept a pseudo-version"
 // @Success		201	{object}	object	"{ok: true, module, version}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid module/version/zip"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the go_modules:write permission, or not licensed"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: version already published or removed, upload in progress, or the registry is a mirror"
 // @Failure		413	{object}	api.ErrorEnvelope	"module zip too large"
@@ -240,52 +293,68 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		principal := api.PrincipalFrom(c)
+		u := &uploadCall{h: e, c: c, reg: reg, principal: principal}
+		if !api.HasPermission(principal, rbac.PermissionGoModulesWrite) {
+			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionGoModulesWrite)+" permission")
+			return
+		}
 		licensed, err := e.Entitlement.HasFeature(c.Request.Context(), principal.OrganizationID, entitlement.FeatureHostedRegistry)
 		if err != nil {
-			api.WriteInternalError(c, err, "entitlement lookup")
+			slog.ErrorContext(c.Request.Context(), "entitlement lookup", "error", err)
+			u.refuse(http.StatusInternalServerError, api.CodeInternalError, hosted.OutcomeFailed, "internal error")
 			return
 		}
 		if !licensed {
-			api.WriteError(c, http.StatusForbidden, api.CodeForbidden, "hosted Go module publishing is not licensed for this organization")
+			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "hosted Go module publishing is not licensed for this organization")
 			return
 		}
 
 		var up moduleUpload
 		defer up.zip.close()
-		if !readModuleUpload(c, maxZip, &up) {
+		if !readModuleUpload(u, maxZip, &up) {
 			return
 		}
 		modulePath, version := up.modulePath, up.version
+		u.name, u.version = auditText(modulePath), auditText(version)
 		if err := module.Check(modulePath, version); err != nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf("invalid module/version: %v", err))
+			u.invalid(fmt.Sprintf("invalid module/version: %v", err))
 			return
 		}
 		if canon := module.CanonicalVersion(version); canon != version {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf("invalid module/version: version must be canonical, use %q", canon))
+			u.invalid(fmt.Sprintf("invalid module/version: version must be canonical, use %q", canon))
 			return
 		}
 		if strings.HasSuffix(version, "+incompatible") && (semver.Major(version) == "v0" || semver.Major(version) == "v1") {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid module/version: +incompatible only applies to v2 and later")
+			u.invalid("invalid module/version: +incompatible only applies to v2 and later")
+			return
+		}
+		if module.IsPseudoVersion(version) && up.allowPseudo != "true" {
+			u.invalid("invalid module/version: pseudo-versions are not listed by a module proxy; upload a tagged version, or set allow_pseudo=true to host this one anyway")
+			return
+		}
+		commitTime, err := parseCommitTime(up.commitTime)
+		if err != nil {
+			u.invalid(err.Error())
 			return
 		}
 		versionKey, err := gomodpackage.VersionKey(version)
 		if err != nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf("invalid module/version: %v", err))
+			u.invalid(fmt.Sprintf("invalid module/version: %v", err))
 			return
 		}
 		escapedModule, err := module.EscapePath(modulePath)
 		if err != nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf("escape module path: %v", err))
+			u.invalid(fmt.Sprintf("escape module path: %v", err))
 			return
 		}
 		if up.zip.file == nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "missing \"zip\" form field")
+			u.invalid("missing \"zip\" form field")
 			return
 		}
 
 		goModContent, err := validateZip(up.zip.file.Name(), modulePath, version)
 		if err != nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf("invalid module zip: %v", err))
+			u.invalid(fmt.Sprintf("invalid module zip: %v", err))
 			return
 		}
 
@@ -296,6 +365,7 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			ContentDigest: up.zip.sha256,
 			SizeBytes:     up.zip.size,
 			PublishedBy:   principal.UserID,
+			CommitTime:    commitTime,
 		}
 		art := zipArtifact(reg, escapedModule, version, v.ContentDigest)
 		// The pending version row is the claim: the zip is written only once
@@ -316,30 +386,58 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		switch {
 		case err == nil:
 		case errors.Is(err, gomodpackage.ErrVersionExists):
-			api.WriteError(c, http.StatusConflict, api.CodeConflict, "cannot publish over the previously published version")
+			u.conflict("cannot publish over the previously published version")
 			return
 		case errors.Is(err, gomodpackage.ErrVersionPending):
 			c.Header("Retry-After", uploadRetryAfter)
-			api.WriteError(c, http.StatusConflict, api.CodeConflict, "another upload of this version is in progress; retry shortly")
+			u.conflict("another upload of this version is in progress; retry shortly")
 			return
 		case errors.Is(err, gomodpackage.ErrVersionRemoved):
-			api.WriteError(c, http.StatusConflict, api.CodeConflict, "this version was removed and cannot be published again; publish a new version")
+			u.conflict("this version was removed and cannot be published again; publish a new version")
 			return
 		case errors.Is(err, gomodpackage.ErrClaimLost):
 			c.Header("Retry-After", uploadRetryAfter)
-			api.WriteError(c, http.StatusConflict, api.CodeConflict, "the upload took too long and was abandoned; nothing was published, run it again")
+			u.conflict("the upload took too long and was abandoned; nothing was published, run it again")
 			return
 		case api.IsBucketNotConfigured(err):
-			api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+			u.refuse(api.BucketNotConfiguredStatus, api.CodeConflict, hosted.OutcomeRefused, api.BucketNotConfiguredMessage)
 			return
 		default:
 			slog.WarnContext(c.Request.Context(), "go module upload failed", "module", modulePath, "version", version, "err", err)
-			api.WriteInternalError(c, err, "publish go module")
+			u.refuse(http.StatusInternalServerError, api.CodeInternalError, hosted.OutcomeFailed, "internal error")
 			return
 		}
 
+		e.report(c.Request.Context(), reg, principal, hosted.Event{
+			Kind: hosted.EventPublish, Name: modulePath, Version: version, Bytes: up.zip.size,
+			Outcome: hosted.OutcomeSuccess, Detail: "sha256=" + up.zip.sha256 + " size=" + strconv.FormatInt(up.zip.size, 10),
+		})
 		c.JSON(http.StatusCreated, gin.H{"ok": true, "module": modulePath, "version": version})
 	}
+}
+
+// auditText bounds text the uploader supplied before it reaches the audit
+// line.
+func auditText(s string) string {
+	const limit = 256
+	if len(s) > limit {
+		return s[:limit]
+	}
+	return s
+}
+
+// parseCommitTime reads the optional "time" field: an RFC 3339 time, the
+// commit time of the version.
+func parseCommitTime(s string) (*time.Time, error) {
+	if s == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return nil, fmt.Errorf("invalid time: want an RFC 3339 time such as 2026-01-02T15:04:05Z")
+	}
+	t = t.UTC()
+	return &t, nil
 }
 
 // validateZip checks the spooled zip at path against golang.org/x/mod/zip's

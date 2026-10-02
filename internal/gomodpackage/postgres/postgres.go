@@ -53,6 +53,8 @@ type dbVersion struct {
 	RemovedAt     *time.Time `bun:"removed_at"`
 	RemovedBy     string     `bun:"removed_by,notnull"`
 	CreatedAt     time.Time  `bun:"created_at,notnull,default:now()"`
+	PublishedAt   time.Time  `bun:"published_at,notnull,default:now()"`
+	CommitTime    *time.Time `bun:"commit_time"`
 }
 
 func (v dbVersion) toDomain() gomodpackage.Version {
@@ -69,6 +71,8 @@ func (v dbVersion) toDomain() gomodpackage.Version {
 		RemovedAt:     v.RemovedAt,
 		RemovedBy:     v.RemovedBy,
 		CreatedAt:     v.CreatedAt,
+		PublishedAt:   v.PublishedAt,
+		CommitTime:    v.CommitTime,
 	}
 }
 
@@ -182,6 +186,7 @@ func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, escape
 		res, err := tx.NewUpdate().Model(&verRow).
 			Set("state = ?", gomodpackage.StateReady).
 			Set("pending_since = NULL").
+			Set("published_at = now()").
 			Where("id = ?", claim.ID).
 			Where("state = ?", gomodpackage.StatePending).
 			Returning("*").
@@ -257,6 +262,7 @@ func (s *Store) claimOnce(ctx context.Context, tenantID, registryID, escapedModu
 			ContentDigest: v.ContentDigest,
 			SizeBytes:     v.SizeBytes,
 			PublishedBy:   v.PublishedBy,
+			CommitTime:    v.CommitTime,
 			State:         gomodpackage.StatePending,
 			PendingSince:  &now,
 		}

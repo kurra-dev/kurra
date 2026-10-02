@@ -26,8 +26,12 @@ func bearerOrBasicToken(r *http.Request) (string, bool) {
 // rejects a URL-embedded user:pass outright, and cmd/go/internal/auth.
 // AddCredentials panics if the scheme isn't https). Bearer only actually
 // reaches `go` once kurra sits behind TLS.
+//
+// Every 401 carries `WWW-Authenticate: Basic realm="kurra"` (RFC 9110 section
+// 11.6.1): the go command sends netrc credentials after such a challenge, and
+// a GOAUTH command receives the challenge's headers to decide what to supply.
 func withGoAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
-	return withToken(tokens, resolver, bearerOrBasicToken)
+	return withTokenChallenge(tokens, resolver, bearerOrBasicToken, basicChallenge)
 }
 
 // registerGoRoutes mounts the GOPROXY protocol under /go/<slug>/: every
@@ -46,8 +50,32 @@ func registerGoRoutes(engine *gin.Engine, deps Deps) {
 		TenantRateLimit(deps))
 	// The registry root is a route too, so a request without a slug is
 	// answered by the slug lookup.
-	g.GET("", goModHandler(deps))
-	g.GET("/*module", goModHandler(deps))
+	h := goModHandler(deps)
+	g.GET("", h)
+	g.GET("/*module", h)
+	g.HEAD("", h)
+	g.HEAD("/*module", h)
+	// GOPROXY is read-only: any write is refused clearly instead of falling
+	// into the router's bare 404.
+	unsupported := goUnsupported(deps)
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		g.Handle(method, "", unsupported)
+		g.Handle(method, "/*module", unsupported)
+	}
+}
+
+// goUnsupported answers a write method with 405: the protocol has no write
+// operations, and nothing changes.
+func goUnsupported(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		reg := RegistryFrom(c)
+		if reg.Kind == registries.KindHosted && deps.GoModuleHosted != nil {
+			deps.GoModuleHosted.ServeUnsupported(c, reg)
+			return
+		}
+		c.Header("Allow", "GET")
+		c.String(http.StatusMethodNotAllowed, "the Go module proxy protocol is read-only")
+	}
 }
 
 // goModHandler serves the GOPROXY protocol of the resolved registry under one
@@ -74,7 +102,9 @@ func registerGoRoutes(engine *gin.Engine, deps Deps) {
 // @Description	@latest and @v/list (served stale when the upstream is down) and serves a
 // @Description	version's files cache-through, from its own upstream with its own upstream
 // @Description	credential. An upstream 404 or 410 is relayed as that status so a GOPROXY
-// @Description	list moves on to its next entry. A module path reserved by a hosted registry
+// @Description	list moves on to its next entry. A hosted registry also answers HEAD, conditional
+// @Description	(If-None-Match, If-Modified-Since) and Range requests, with a strong ETag on
+// @Description	every document and Cache-Control private, no-cache. A module path reserved by a hosted registry
 // @Description	of the organisation, or ever published to one by the tenant, is a 403 on a
 // @Description	mirror (not a 404, which would let a GOPROXY list fall through to the next
 // @Description	entry), also when a copy is cached; golang.org/toolchain is never denied. A
@@ -91,6 +121,7 @@ func registerGoRoutes(engine *gin.Engine, deps Deps) {
 // @Failure		404	{string}	string	"unknown registry, module or version, or a malformed @v path"
 // @Failure		502	{string}	string	"upstream or storage unavailable, or the upstream credential could not be resolved"
 // @Router			/go/{slug}/{module} [get]
+// @Router			/go/{slug}/{module} [head]
 func goModHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		modPath := strings.TrimPrefix(c.Param("module"), "/")
@@ -98,6 +129,13 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 		hosted := reg.Kind == registries.KindHosted
 		if hosted && deps.GoModuleHosted == nil {
 			c.String(http.StatusNotFound, "not found")
+			return
+		}
+		// A mirror streams from its upstream and has no validators of its
+		// own to answer a HEAD with.
+		if !hosted && c.Request.Method == http.MethodHead {
+			c.Header("Allow", "GET")
+			c.String(http.StatusMethodNotAllowed, "HEAD is not supported on a mirror")
 			return
 		}
 		if rest, ok := strings.CutPrefix(modPath, "sumdb/"); ok {

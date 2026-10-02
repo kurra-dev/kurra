@@ -929,6 +929,7 @@ func main() {
 		Store:          gomodPackages,
 		Gateway:        gateway,
 		Usage:          usageStore,
+		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
 		Entitlement:    entitlementChecker,
 		MaxUploadBytes: cfg.PublishLimits.Go,
 	}
