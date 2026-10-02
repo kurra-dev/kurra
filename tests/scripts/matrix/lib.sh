@@ -164,9 +164,72 @@ mx_check() {
   fi
 }
 
+# mx_skip NAME REASON: record a check that could not run (not a failure).
+MX_SKIP=0
+mx_skip() {
+  echo "SKIP: $1 ($2)"
+  MX_SKIP=$((MX_SKIP + 1))
+}
+
+# mx_upstream_ok URL: true if the host can GET URL with a Go-style
+# User-Agent (what kurra's own upstream client sends). Registries such as
+# Maven Central answer such clients 429 when throttling, which would make
+# any mirror check through kurra inconclusive.
+mx_upstream_ok() {
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -A 'Go-http-client/2.0' --max-time 20 "$1")" = 200 ]
+}
+
+# mx_check_not NAME CMD...: like mx_check but PASSes when CMD fails.
+mx_check_not() {
+  local name="$1" out rc
+  shift
+  set +e
+  out="$("$@" 2>&1)"
+  rc=$?
+  set -e
+  if [ "$rc" -ne 0 ]; then
+    echo "PASS: ${name}"
+    MX_PASS=$((MX_PASS + 1))
+  else
+    echo "FAIL: ${name} (command unexpectedly succeeded)"
+    printf '%s\n' "$out" | tail -n 15 | sed 's/^/    | /'
+    MX_FAIL=$((MX_FAIL + 1))
+  fi
+}
+
+# mx_check_fails NAME REGEX CMD...: PASSes when CMD fails AND its output
+# matches REGEX (so an unrelated breakage is not mistaken for the expected one).
+mx_check_fails() {
+  local name="$1" regex="$2" out rc
+  shift 2
+  set +e
+  out="$("$@" 2>&1)"
+  rc=$?
+  set -e
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Eqi "$regex"; then
+    echo "PASS: ${name}"
+    MX_PASS=$((MX_PASS + 1))
+  else
+    echo "FAIL: ${name} (exit ${rc}, output did not match /${regex}/)"
+    printf '%s\n' "$out" | tail -n 15 | sed 's/^/    | /'
+    MX_FAIL=$((MX_FAIL + 1))
+  fi
+}
+
+# mx_expect_header NAME REGEX CURL_ARGS...: the response header must match REGEX.
+mx_expect_header() {
+  local name="$1" regex="$2" got
+  shift 2
+  got="$(mx_header "$name" "$@")"
+  if ! printf '%s' "$got" | grep -Eqi "$regex"; then
+    echo "header ${name}: expected /${regex}/, got '${got}'"
+    return 1
+  fi
+}
+
 # mx_finish prints the tally and exits non-zero if any check failed.
 mx_finish() {
-  echo "SUMMARY: ${MX_PASS} passed, ${MX_FAIL} failed"
+  echo "SUMMARY: ${MX_PASS} passed, ${MX_FAIL} failed, ${MX_SKIP} skipped"
   [ "$MX_FAIL" -eq 0 ]
 }
 
