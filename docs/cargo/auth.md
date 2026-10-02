@@ -7,12 +7,23 @@ includes the Authorization header for requests that require
 authentication. The header value is the API token." Verified against a real
 `cargo`; see `tests/cargo/README.md`.
 
+Only the raw value is accepted: a `Bearer ` or `Basic` header is a 401. That
+is what every built-in credential provider of cargo (`cargo:token`, the
+platform keychains, `cargo:token-from-stdout`) sends.
+
+A 401 carries `WWW-Authenticate: Cargo login_url="<base URL>/"`, the
+challenge an authenticated Cargo registry answers with (see the [credential
+provider protocol](https://doc.rust-lang.org/cargo/reference/credential-provider-protocol.html)),
+so a credential provider can show where to get a token. The 401 body is plain
+text.
+
 After the token is checked, `api.ResolveRegistry` maps the path's slug to one
-of the token's own tenant's Cargo registries (404 otherwise) and checks the
-permission the request needs: reads need only a valid token; `PUT` and
-`DELETE` (publish, yank, unyank, owners) need `cargo:publish`. Publishing to a
-hosted registry also needs the organization's hosted-registry license, checked
-per publish.
+of the token's own tenant's Cargo registries (404 otherwise). Reads need only
+a valid token; `PUT` and `DELETE` (publish, yank, unyank, owners) need
+`cargo:publish`, which the hosted handler checks itself so that a refused
+attempt is audited with the crate it named (a mirror answers 403 or 405).
+Publishing to a hosted registry also needs the organization's hosted-registry
+license, checked per publish.
 
 ## The `auth-required` bootstrap
 

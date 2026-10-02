@@ -12,7 +12,7 @@ sequenceDiagram
     participant Up as the mirror's upstream index
 
     Cargo->>CG: GET /cargo/crates-io/config.json (no Authorization)
-    CG-->>Cargo: 401 (every kurra route requires a token, unconditionally)
+    CG-->>Cargo: 401 + WWW-Authenticate: Cargo login_url="..." (every kurra route requires a token, unconditionally)
     Note over Cargo: RFC 3139 — retries once, now with Authorization
 
     Cargo->>CG: GET /cargo/crates-io/config.json (Authorization: <token>)
