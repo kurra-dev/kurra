@@ -15,18 +15,21 @@ and none beyond the token for the `npm audit` POST, which only reads.
 
 ## Outbound credential
 
-A tenant can configure an outbound credential for the `npm` ecosystem
-(`internal/credential`, `Scheme:"bearer"` for a paid npm account's own
-token) so kurra's *upstream* fetch to `registry.npmjs.org` (or a
-tenant's own configured private upstream; see README.md's
-`npm_upstream_url`) is authenticated instead of anonymous. It's attached
-on both the cached tarball path (`cache.Gateway`'s `fetchUpstream`, via
-`registry.CredentialedAdapter`) and the live-proxied metadata path
-(`FetchMetadataLive`, via `registry.MetadataAdapter`). Both resolve a
-tenant's credential the same way (`Gateway.resolveCredential`), falling
-back to anonymous on any lookup error or if none is configured. Only ever
-applies to the mirror: a hosted registry's packages
-(`internal/npmpackage`) have no upstream to authenticate against.
+A mirror registry can reference a shared upstream credential
+(`upstream_credential_id`, an `internal/upstreamcred` object: `bearer` for an
+npm account's token, `basic` or `raw`) so kurra's *upstream* fetch is
+authenticated instead of anonymous. It's attached on the cached tarball path
+(`cache.Gateway`'s `fetchUpstream`, via `registry.CredentialedAdapter`), the
+live-proxied metadata and per-version path (`FetchMetadataLive`, via
+`registry.MetadataAdapter`) and the live audit proxy. All resolve the
+credential the same way (`Gateway.ResolveCredential`, for the caller's own
+tenant): no credential configured is an anonymous fetch, but a configured
+credential that is missing, belongs to another tenant or cannot be decrypted
+fails the request with 502 and no upstream request. The credential reaches
+only the upstream of the registry that references it. The shared advisory
+cache used by a mirror of `registry.npmjs.org` fetches anonymously and never
+spends a credential. Only ever applies to the mirror: a hosted registry's
+packages (`internal/npmpackage`) have no upstream to authenticate against.
 
 ## Publish's own scoping
 

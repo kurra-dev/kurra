@@ -10139,7 +10139,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Package metadata when pkg has no \"/-/\" tarball segment, or a tarball\nfetch when it does. A hosted registry serves what was published to it;\na mirror proxies registry.npmjs.org (or a tenant's configured private\nupstream) with dist.tarball URLs rewritten to point back here. pkg\ncaptures the whole remaining path; it's not a single path segment.",
+                "description": "Package metadata when pkg has no \"/-/\" tarball segment, or a tarball\nfetch when it does; name/version returns one version's document. A\nhosted registry serves what was published to it; a mirror proxies the\nupstream URL of its registry row (with the registry's upstream\ncredential, if any) and rewrites dist.tarball URLs to point back here.\nA mirror answers 403 for a name reserved by a hosted registry or ever\npublished to one in this tenant, including content it has cached. pkg\ncaptures the whole remaining path; it's not a single path segment.",
                 "tags": [
                     "npm"
                 ],
@@ -10154,7 +10154,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Package name, or name/-/tarball for a tarball fetch",
+                        "description": "Package name, name/version, or name/-/tarball for a tarball fetch",
                         "name": "pkg",
                         "in": "path",
                         "required": true
@@ -10173,6 +10173,12 @@
                             "type": "object"
                         }
                     },
+                    "403": {
+                        "description": "mirror: name reserved by a hosted registry",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
                     "404": {
                         "description": "unknown registry or package",
                         "schema": {
@@ -10180,7 +10186,7 @@
                         }
                     },
                     "502": {
-                        "description": "upstream unavailable",
+                        "description": "upstream unavailable, or the reserved-name check could not run",
                         "schema": {
                             "type": "string"
                         }
@@ -10247,7 +10253,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Serves npm audit's two bulk-advisory endpoints through a shared,\nnon-tenant-scoped advisory cache whenever this tenant is on the shared\ndefault upstream; a tenant with their own npm_upstream_url configured\nalways live-proxies straight to it instead, uncached, status and body\nrelayed as upstream sent them.",
+                "description": "Serves npm audit's two bulk-advisory endpoints. A mirror of the public\nnpm registry answers through a shared, non-tenant-scoped advisory\ncache; a mirror of any other upstream live-proxies to that upstream\n(with its credential), uncached, status and body relayed as upstream\nsent them. Package names that are hosted in this tenant or reserved by\na hosted registry are removed from the request before any upstream or\ncache call and are answered with no advisories. A hosted registry has\nno advisory source and answers with none.",
                 "tags": [
                     "npm"
                 ],

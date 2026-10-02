@@ -9455,9 +9455,12 @@ paths:
     get:
       description: |-
         Package metadata when pkg has no "/-/" tarball segment, or a tarball
-        fetch when it does. A hosted registry serves what was published to it;
-        a mirror proxies registry.npmjs.org (or a tenant's configured private
-        upstream) with dist.tarball URLs rewritten to point back here. pkg
+        fetch when it does; name/version returns one version's document. A
+        hosted registry serves what was published to it; a mirror proxies the
+        upstream URL of its registry row (with the registry's upstream
+        credential, if any) and rewrites dist.tarball URLs to point back here.
+        A mirror answers 403 for a name reserved by a hosted registry or ever
+        published to one in this tenant, including content it has cached. pkg
         captures the whole remaining path; it's not a single path segment.
       parameters:
       - description: Registry slug
@@ -9465,7 +9468,7 @@ paths:
         name: slug
         required: true
         type: string
-      - description: Package name, or name/-/tarball for a tarball fetch
+      - description: Package name, name/version, or name/-/tarball for a tarball fetch
         in: path
         name: pkg
         required: true
@@ -9479,12 +9482,17 @@ paths:
           description: missing/invalid token
           schema:
             type: object
+        "403":
+          description: 'mirror: name reserved by a hosted registry'
+          schema:
+            type: object
         "404":
           description: unknown registry or package
           schema:
             type: object
         "502":
-          description: upstream unavailable
+          description: upstream unavailable, or the reserved-name check could not
+            run
           schema:
             type: string
       security:
@@ -9494,11 +9502,14 @@ paths:
       - npm
     post:
       description: |-
-        Serves npm audit's two bulk-advisory endpoints through a shared,
-        non-tenant-scoped advisory cache whenever this tenant is on the shared
-        default upstream; a tenant with their own npm_upstream_url configured
-        always live-proxies straight to it instead, uncached, status and body
-        relayed as upstream sent them.
+        Serves npm audit's two bulk-advisory endpoints. A mirror of the public
+        npm registry answers through a shared, non-tenant-scoped advisory
+        cache; a mirror of any other upstream live-proxies to that upstream
+        (with its credential), uncached, status and body relayed as upstream
+        sent them. Package names that are hosted in this tenant or reserved by
+        a hosted registry are removed from the request before any upstream or
+        cache call and are answered with no advisories. A hosted registry has
+        no advisory source and answers with none.
       parameters:
       - description: Registry slug
         in: path

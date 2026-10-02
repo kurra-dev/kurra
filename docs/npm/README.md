@@ -4,9 +4,10 @@ npm is served per registry. A tenant has any number of npm registries, each
 with a slug, and every npm URL is `/npm/<slug>/...`: point the client at
 `registry=https://<kurra>/npm/<slug>/` (or `@scope:registry=` for one
 scope). A registry is either a **mirror**, a pull-through cache in front of
-`registry.npmjs.org` (or a tenant's own configured private registry), or
-**hosted**, where the tenant publishes its own packages and kurra is the
-origin. Every tenant starts with a mirror whose slug is `npmjs`. An unknown
+`registry.npmjs.org` or any other npm registry (the registry's own upstream URL
+and optional upstream credential), or **hosted**, where the tenant publishes
+its own packages and kurra is the origin. Every tenant starts with a mirror
+whose slug is `npmjs`, pointing at `registry.npmjs.org`. An unknown
 or removed slug is a 404 in npm's `{"error": "..."}` shape, and the slug
 is only looked up among the calling token's own tenant's registries.
 Hosted publishing is part of the open-source build; writes (publish,
@@ -21,7 +22,8 @@ tenant) is two independent packages. `api.NpmHosted` is an interface only
 because `internal/npmhosted` imports `internal/api`.
 
 `internal/registry/npm` fetches tarballs and (as a
-`registry.MetadataAdapter`) metadata from whichever upstream applies;
+`registry.MetadataAdapter`) metadata from the upstream of the resolved
+mirror registry (`npm.NewForUpstream`, built per request);
 `internal/api/npm.go` owns routing (`/npm/:slug/*pkg` behind the npm auth
 middleware and `api.ResolveRegistry`) and the mirror protocol: live-proxying
 and rewriting the mirror's metadata document. `internal/npmhosted` owns
@@ -41,21 +43,37 @@ immutable once published, so it's cached: `internal/cache.Gateway` checks
 storage first, fetches from upstream through `registry/npm.Adapter` on a
 miss, then serves from storage from then on. A hosted registry's packument
 and tarball are built straight from `internal/npmpackage`/`storage.Store`
-instead: there's no upstream to fetch from or cache against. For now every
-mirror registry of a tenant uses the same upstream and shares one cache.
+instead: there's no upstream to fetch from or cache against. Every mirror
+registry has its own upstream, its own credential and its own cache: the
+registry id is part of the packument cache key and the mirrored tarballs are
+stored under the registry's storage prefix, so two mirrors never share an
+entry, even for the same package name.
+
+A mirror refuses names that a hosted registry reserves or that the tenant has
+ever published to a hosted registry: packument, per-version and tarball
+requests answer 403 with `{"error": "..."}` naming the reason (a reserved
+name, without saying which registry or tenant). The check runs before the
+cache or the upstream is consulted, so content cached before the name was
+reserved is not served either, and a stale packument is never served for a
+denied name. If the check itself fails, the request fails (502) rather than
+serving a name that might be hosted here. npm shows a hard `E403` and does
+not fall back to another registry.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
 
 ## Current features
 
-### Mirror (registry.npmjs.org, or a tenant's private upstream)
+### Mirror (registry.npmjs.org, or any npm upstream)
 
 - Metadata live-proxy with tarball-URL rewriting, via
   `cache.Gateway.FetchMetadataLive` (`registry.MetadataAdapter`): rate-limited
   against the same per-upstream budget as the tarball path
-  (`cache.upstreamLimiter`), with a tenant's configured outbound credential
-  attached the same way `fetchUpstream` attaches one for tarballs.
+  (`cache.upstreamLimiter`, one bucket per upstream host), with the
+  registry's upstream credential attached the same way `fetchUpstream`
+  attaches one for tarballs. `GET /npm/<slug>/<name>/<version>` returns that
+  version's document, its `dist.tarball` rewritten the same way; any other
+  path shape under a package is a 404.
   Concurrent identical metadata
   requests are coalesced (`singleflightDoValue`, not `cache.Gateway`'s
   storage-miss `inflight` group: the whole response is read into memory
@@ -68,34 +86,30 @@ mirror registry of a tenant uses the same upstream and shares one cache.
   staleness, since every request still revalidates live with upstream).
 - Cache-through tarball fetch, with the same single-flight coalescing,
   fetch-mode choice (cache-first/direct), and outbound-credential support.
-- **A tenant can configure their own private npm upstream**
-  (`npm_upstream_url`, a `tenancy.EffectiveSettings` key: the same "New
-  settings key" pattern `cache.ResolveFetchMode` and every other
-  per-tenant knob in this codebase use), read by `resolveNpmAdapter`
-  (`internal/api/npm.go`). Unset (the default) means every tenant mirrors
-  `registry.npmjs.org`, unchanged from before this existed. For now
-  **one upstream per tenant**, resolved from the authenticated principal
-  and shared by every mirror registry of the tenant, and path-addressed
+- **Each mirror registry carries its own upstream**
+  (`upstream_url` on the registry row, validated against the organisation's
+  private-network allowlist when written and again at dial time) and an
+  optional `upstream_credential_id` naming a shared upstream credential
+  (`internal/upstreamcred`). The handlers build a `*npm.Adapter` per request
+  from the row (`npm.NewForUpstream`; it holds no state, so nothing is
+  cached) with its own rate-limit bucket (`npm.Adapter.UpstreamHost`). A
+  credential is resolved for the caller's tenant by `Gateway.ResolveCredential`
+  (the artifact carries `RegistryID` and `UpstreamCredentialID`): none
+  configured is an anonymous fetch (recommended only for a public upstream),
+  but a configured credential that cannot be resolved fails the request
+  (502) with no upstream request. A credential header reaches only the
+  upstream of the registry that references it. The mirror is path-addressed
   (`/npm/<slug>/`) rather than hostname-routed the way OCI/Helm
-  mirrors are: npm clients have no per-request hostname-addressing
-  constraint (a `docker pull myregistry.com/image` bakes the registry
-  host into the pull itself; an npm client just has one `registry=` URL
-  in `.npmrc`), so hostname routing would be solving a problem npm's
-  protocol doesn't actually have. A configured upstream gets its own
-  `*npm.Adapter` built per request (`registry/oci.Adapter`'s same
-  per-request-construction reason; see `cache.Gateway.FetchWithAdapter`'s
-  doc comment) and its own rate-limit bucket (`npm.Adapter.UpstreamHost`,
-  mirroring OCI's `upstreamHoster`). The outbound credential
-  (`internal/credential`) stays keyed the same way regardless: a tenant
-  has exactly one upstream at a time, so there's no ambiguity to
-  disambiguate the way OCI's per-upstream-row credential scoping exists
-  for.
+  mirrors are: an npm client just has one `registry=` URL in `.npmrc`.
+  Tarball URLs in a document are rewritten when they point at the registry's
+  upstream (whatever the scheme) or, for an upstream that serves tarballs from
+  another host, when the path is the package's own `<name>/-/<file>`.
 - Bearer-token inbound auth, verified live against a real `npm install`.
 - `npm audit`'s security-advisory protocol: `POST
   -/npm/v1/security/advisories/bulk` and `POST
   -/npm/v1/security/audits/quick`. Backed by a shared, **non-tenant-
   scoped** advisory cache (`internal/advisory`, `Deps.Advisory`) whenever
-  a tenant is on the shared default npm upstream: each request is
+  the mirror's upstream is `registry.npmjs.org`: each request is
   decomposed into per-`(package, version)` lookups rather than cached as
   one opaque body (every project's dependency tree is different, so a
   whole-body cache would almost never hit). A CVE against
@@ -111,10 +125,17 @@ mirror registry of a tenant uses the same upstream and shares one cache.
   outbound credential is spent on it. A row is served without a fresh
   upstream check for up to `KURRA_ADVISORY_CACHE_TTL` (default 6h) after
   its last check.
-  **A tenant with their own `npm_upstream_url` configured always bypasses
-  this cache entirely**. Live-proxied straight to their own upstream,
-  uncached, exactly as before this cache existed: a private upstream's
-  advisory data isn't safe to fold into data shared across every tenant.
+  **A mirror of any other upstream always bypasses this cache entirely**.
+  Live-proxied straight to its own upstream with its credential, uncached: a
+  private upstream's advisory data isn't safe to fold into data shared
+  across every tenant.
+  Before any upstream or cache call, names the tenant hosts, that a hosted
+  registry reserves, or that the tenant ever published are removed from the
+  request and answered with no advisories (the root project's own name in
+  `audits/quick` too; the dependencies of a removed package are still
+  audited). If nothing is left, the request is answered locally. A lookup
+  failure is a 502. An audit sent to a hosted registry is answered locally
+  with no advisories, so no name of the tree leaves kurra.
   A version string npm submits that isn't a single resolved semver (a
   real range/specifier) is never cache-keyed either: always forwarded
   upstream, live, every call. See `internal/advisory`'s package doc.
@@ -222,7 +243,7 @@ wins over an automated one, in either direction.
 
 Opt-in per tenant, off by default, five `tenancy.EffectiveSettings` keys
 (org always overrides tenant per key, same as every other settings key;
-see `npm_upstream_url` above):
+see the settings API in api.md):
 
 - `npm_advisory_quarantine_enabled` (bool): must be explicitly `true`;
   missing, `false`, or wrong-typed all mean disabled (every version
@@ -248,7 +269,7 @@ see `npm_upstream_url` above):
 No dedicated write endpoint for these: set them through the existing
 generic `PUT /api/v1/tenants/{tenant_id}/settings` (or
 `.../organizations/{org_id}/settings`), the same "New settings key"
-mechanism `npm_upstream_url` already uses; a third bespoke endpoint would
+mechanism every other tenant setting uses; a third bespoke endpoint would
 just be another way to write the same raw settings map. `GET
 /api/v1/tenants/{tenant_id}/security/advisory-quarantine` lists a
 tenant's current computed verdicts, so an admin can see why a version is
@@ -274,9 +295,10 @@ back or a cache-miss fetch is even attempted.
 
 Setting `npm_advisory_quarantine_block_first_pull: true` closes that
 gap: on a cache-miss verdict lookup (`Store.GetVerdict` reports nothing
-computed yet), `Checker.Check` (for a tenant on the shared default npm
-upstream only; a tenant with their own configured `npm_upstream_url`
-never flows through the shared advisory cache this relies on) calls
+computed yet), `Checker.Check` (the check keys off the tenant-level
+`npm_upstream_url` setting, which no longer selects a mirror's upstream: a
+mirror's own `upstream_url` does, so this inline check does not yet follow
+it) calls
 `internal/advisory.Resolver.Resolve` for just this one pair inline,
 under `KURRA_ADVISORY_SYNC_CHECK_TIMEOUT` (default 3s, unmeasured), then
 feeds the result straight into `Evaluator.Evaluate`, gating *this*

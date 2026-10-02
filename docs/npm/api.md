@@ -8,21 +8,26 @@ Every path is under `/npm/{slug}/`, where `slug` names one of the calling
 token's tenant's npm registries. An unknown or removed slug is a 404
 `{"error": "registry not found"}`. A hosted registry answers from what was
 published to it (a miss is a 404, never a fetch from a public registry); a
-mirror registry proxies its upstream and cannot be written to (PUT and
-DELETE answer 405).
+mirror registry proxies the upstream of its registry row and cannot be
+written to (PUT and DELETE answer 405). A mirror answers 403
+`{"error": "package \"<name>\" is reserved by a hosted registry and is not
+served by mirror registries"}` for a name a hosted registry reserves or the
+tenant has ever published, on every route below that names a package, even
+if the mirror cached it earlier.
 
 | Method | Path | Notes |
 |---|---|---|
 | `GET` | `/npm/{slug}/{pkg}` | `pkg` with no `/-/` segment: the packument. Hosted: built from the registry's own packages. Mirror: the upstream's metadata document (live-proxied, `dist.tarball` rewritten to `<base URL>/npm/{slug}/...`). |
-| `GET` | `/npm/{slug}/{pkg}/-/{file}` | `pkg` containing `/-/`: the tarball. Hosted: from the registry's storage prefix. Mirror: cache-through via `cache.Gateway`. |
+| `GET` | `/npm/{slug}/{name}/{version}` | Mirror: one version's document from the upstream (top-level `dist.tarball` rewritten). Any other path shape is a 404. |
+| `GET` | `/npm/{slug}/{pkg}/-/{file}` | `pkg` containing `/-/`: the tarball. Hosted: from the registry's storage prefix. Mirror: cache-through via `cache.Gateway`, stored under the registry's own prefix. |
 | `GET` | `/npm/{slug}/-/package/{pkg}/dist-tags` | `npm dist-tag ls`: the package's dist-tags map. Hosted registries only. |
 | `PUT` | `/npm/{slug}/{pkg}` | `npm publish` (payload has a new `_attachments` tarball) or `npm deprecate` (it doesn't; see README.md's unpublish-protocol section). Hosted only. |
 | `PUT` | `/npm/{slug}/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag add`: body is the target version as a bare JSON string, e.g. `"1.0.0"`. |
 | `DELETE` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}` (whole package) or the last-remaining-version case of `npm unpublish {pkg}@{version}`. See README.md. `rev` isn't validated (`npmFakeRev`). |
 | `DELETE` | `/npm/{slug}/{pkg}/-/{file}/-rev/{rev}` | The tarball-attachment DELETE npm CLI sends as part of unpublish: always acknowledged, never looked up (the version is already gone by the time this arrives). |
 | `DELETE` | `/npm/{slug}/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag rm`. |
-| `POST` | `/npm/{slug}/-/npm/v1/security/advisories/bulk` | `npm audit`'s bulk advisory lookup, through the shared advisory cache or live-proxied. Names hosted in the tenant are removed before anything leaves kurra. |
-| `POST` | `/npm/{slug}/-/npm/v1/security/audits/quick` | `npm audit`'s quick audit, same handling. |
+| `POST` | `/npm/{slug}/-/npm/v1/security/advisories/bulk` | `npm audit`'s bulk advisory lookup, through the shared advisory cache (a mirror of `registry.npmjs.org`) or live-proxied to the mirror's own upstream with its credential. Names hosted in the tenant, reserved by a hosted registry or ever published are removed before anything leaves kurra and get no advisories; a hosted registry answers `{}` locally. |
+| `POST` | `/npm/{slug}/-/npm/v1/security/audits/quick` | `npm audit`'s quick audit, same handling (the root project's name is removed too when reserved). |
 
 Errors on these routes use npm's `{"error": "..."}` body.
 
@@ -41,17 +46,16 @@ gated purely by token validity, matching every other ecosystem's fetch path.
 
 ## Admin API (shared, not npm-specific)
 
-Credential management and the private-upstream setting are the two
-per-tenant knobs npm has:
+A mirror's upstream and credential are fields of its registry:
 
-- Credentials: `/api/v1/tenants/{tenantID}/credentials`. See
-  `internal/credential`. `POST` with
-  `{"ecosystem":"npm","scheme":"bearer","secret":"<npm token>"}` (role
-  `admin`); `GET`/`DELETE` as usual (`read_only`/`admin`).
-- Private upstream: `npm_upstream_url` on a tenant's (or organization's)
-  settings, through the existing tenant/org settings endpoints: no
-  npm-specific admin route. See README.md. This is the same "New
-  settings key" pattern every per-tenant knob in this codebase uses.
+- Upstream: `upstream_url` of a mirror registry, set through
+  `/api/v1/tenants/{tenant_id}/registries` (validated against the
+  organisation's private-network allowlist).
+- Credential: `upstream_credential_id` of that registry, naming a credential
+  created with `/api/v1/tenants/{tenant_id}/upstream-credentials` (`basic`,
+  `bearer` or `raw` scheme; the secret is never returned). One credential can
+  be shared by several mirrors. A mirror with no credential fetches
+  anonymously, which only suits a public upstream.
 - Advisory-driven quarantine (enterprise-only, opt-in): the same generic
   tenant/org settings endpoints set `npm_advisory_quarantine_enabled` /
   `npm_advisory_quarantine_severity` / `npm_advisory_block_severity`: no
