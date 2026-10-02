@@ -199,6 +199,103 @@ is purged, across the tenant's hosted RubyGems registries. Removal, restore and
 purge are audited as `hosted.delete` (with `via=admin`, or `operation=yank` for
 `gem yank`), `hosted.restore` and `hosted.purge`.
 
+### Namespace and trust
+
+RubyGems has no namespaces, so a hosted registry reserves exact gem names (or
+globs such as `acme-*`) instead. Names compare case-insensitively, and `-` and
+`_` are different characters: a reservation of `Foo_Bar` covers `foo_bar` and
+`FOO_BAR` but not `foo-bar`. Reservations are unique across the organisation:
+no two hosted registries of one organisation may reserve overlapping names.
+They are managed with the shared reservation routes (see
+[api.md](api.md#namespace-admin-api)).
+
+**Strict mode.** It is on by default for a hosted registry: a push whose gem
+name no reservation of the registry covers is refused with `403`, and turning it
+off (`PATCH` the registry with `"strict_mode": false`, which needs the license)
+admits every name. The check runs after the whole `.gem` has been read and
+validated, so `gem` is still listening when the answer arrives. `gem` prints the
+registry's plain-text message:
+
+```
+Pushing gem to http://127.0.0.1:64129/rubygems/main...
+no reservation of this registry covers the gem "kurra-ns-demo", and the registry is in strict mode: a user with the registries:admin permission must reserve the name on the registry, or turn strict mode off. Nothing was pushed.
+```
+
+**The ever-hosted record.** Once a version is stored, the gem's name is written
+to the tenant's ever-hosted record, and the tenant's RubyGems mirrors answer
+`403` for that name from then on: its `info` document, its downloads (copies
+cached earlier included) and its line in `versions` and `names` (see
+[Reserved names](#reserved-names)). The record is written after the version is
+ready, not as part of its claim: it is another store, and a failed push must not
+leave a name behind. Recording is idempotent and is tried three times; if it
+still fails the push stands (the gem is already served) and
+`ever_hosted.record_failed` is audited, and the next push of the name, a refused
+duplicate included, records it. The same name in two hosted registries of a
+tenant is held once, against the registry that pushed it first.
+
+**The public-name guardrail.** Pushing, or reserving, a name that a mirror
+already serves would make every mirror of the tenant refuse that public gem,
+which is rarely intended. So before the first push of a name that is not yet in
+the ever-hosted record, and before an exact-name reservation, kurra asks every
+RubyGems mirror of the tenant for the gem's compact-index document
+(`GET <upstream>/info/<name>`) with the mirror's own credential, through the same
+SSRF-guarded client, per-upstream rate limit and backoff as a mirror fetch, with
+a 5 second limit and a bounded read. The upstream looks a gem up by its exact
+spelling, so a push asks for the name as pushed and, when that differs, in
+lowercase; a reservation, which carries no spelling, asks for the lowercase
+name. Mirrors that share an upstream and a credential are asked once.
+
+- `info/<name>` exists (`200`): the push is refused with `409`, naming the mirror
+  and the override needed:
+
+  ```
+  Pushing gem to http://127.0.0.1:64129/rubygems/main...
+  the name "kurra-ns-demo" is already public: the mirror rubygems serves it, and a hosted registry would make every mirror of this tenant refuse it; a user with the registries:admin permission must record a shadow_public_override for the name first. Nothing was pushed.
+  ```
+
+- `404`, `410` or `451` from every upstream: the name is not public and the push
+  goes ahead.
+- An upstream that cannot answer (an error, a timeout, a throttling window, any
+  other status): kurra's own records of the mirror decide, which are an `info`
+  document it fetched earlier (held in memory) or a `.gem` it cached. A record
+  refuses like a found name (the message says the cache holds a record); with no
+  record the push **fails open**, goes ahead and audits
+  `guardrail.probe_unavailable`. A cached file named `<name>-<digit>...` counts as
+  a record of `<name>`, so a gem whose own name continues with a number can read as
+  a version of the shorter name; this matters only when the upstream could not be
+  asked.
+- A glob reservation is not probed, since there is no exact name to ask for; it
+  only warns (`guardrail.public_prefix`) that the mirrors will refuse everything
+  it covers.
+
+A user with `registries:admin` accepts the shadowing with
+`PUT /api/v1/tenants/{tenant_id}/shadow-overrides` (or
+`"shadow_public_override": true` on the exact-name reservation): it records who
+and when, is audited, is per tenant and name, and a name with an override is not
+probed. Once such a gem is pushed the mirrors refuse the public one.
+
+**Releasing a name.** `DELETE .../ever-hosted?ecosystem=rubygems&name=<gem>`
+removes a name from the record so the mirrors may serve the public gem again,
+when every version of it is purged in every hosted registry of the tenant (or
+with `confirm=true`). It is audited and works under a lapsed license. A
+reservation that still covers the name keeps the mirrors refusing it.
+
+**License lapse.** A lapsed hosted-registry license blocks pushing, adding a
+reservation, changing strict mode and recording an override. Yank, removal,
+restore, purge, releasing a name and removing an override keep working, and
+reading is never gated.
+
+What `bundle install` prints when a Gemfile asks the tenant's mirror for a name
+the tenant hosts: the mirror's `versions` document no longer lists the gem, so
+Bundler stops before asking for its `info` document; a direct request for the
+document or the `.gem` is the `403` with the reason.
+
+```
+Fetching gem metadata from http://127.0.0.1:64224/rubygems/rubygems/.
+Could not find gem 'kurra-ns-demo (= 0.1.0)' in rubygems repository
+http://x:cg_test@127.0.0.1:64224/rubygems/rubygems/ or installed locally.
+```
+
 ### Pending claims
 
 A push that dies between its claim and its finish leaves a `pending` version row
@@ -259,7 +356,9 @@ publishes nothing. Each reap is audited (`hosted.pending_reaped`).
   source can be authenticated.
 - Hosted: `gem push`, `gem yank`, the compact index with validators, ranges and
   `created_at`, and downloads with validators, HEAD and ranges, per registry;
-  administrative removal with restore and purge, and the pending-claim reaper.
+  administrative removal with restore and purge, the pending-claim reaper,
+  strict mode, the ever-hosted record that feeds the mirrors' deny list, the
+  public-name guardrail with admin overrides, and release of names.
 
 ## Verified with real clients
 
@@ -276,7 +375,9 @@ a yank; Bundler's `--cooldown` holding back a freshly pushed version through
 `created_at`; the messages `gem` prints for `gem owner` and for a yank of an
 unknown or already removed version; a lockfile-pinned install failing after a
 removal or a yank, working again after a restore, and failing for good after a
-purge; and `gem install --source`, which with HEAD
+purge; strict mode, the public-name guardrail and an override through `gem push`,
+and the mirror refusing a name the tenant hosts to `bundle install`; and `gem
+install --source`, which with HEAD
 answered on `/versions` takes the compact index and fails at the Marshal gemspec
 `quick/Marshal.4.8/<gem>-<version>.gemspec.rz` (`bad response Not Found 404`). They
 ran with Ruby 4.0.6 (RubyGems and Bundler 4.0.16); an install and an update
@@ -295,7 +396,14 @@ which reads the `created_at` field without trouble.
 - A mirror's `versions` document is fetched whole (about 24 MB for rubygems.org)
   rather than incrementally; kurra serves it to clients with ranges.
 - Still unverified: Bundler's mirror configuration (`bundle config mirror.<url>`).
-- Hosted registries have no name reservations or strict mode yet.
+- The public-name check asks `info/<name>` in the spelling pushed and in
+  lowercase. A reservation carries no spelling, so a public gem whose name has
+  capitals (the upstream looks gems up case-sensitively) is not found by a
+  reservation of its lowercase name; a push of it in its own spelling is.
+- A compact-index source that does not serve `info/<name>` (some private gem
+  servers) answers 404 for every name, so the probe finds nothing there.
+- `gem push` has no channel for warnings: a hosted gem that depends on a gem the
+  tenant's mirrors refuse is not reported at push time.
 - A removal does not reach a project whose gems are already installed: Bundler
   uses an installed locked gem without asking the registry again.
 - The hosted `versions` and `info` documents are built from the rows on every
