@@ -80,6 +80,16 @@ func (d *Default) Report(ctx context.Context, ev Event) error {
 			return fmt.Errorf("%w: registry change without an audit action", ErrInvalidEvent)
 		}
 		action = ev.Action
+	case EventChange:
+		if ev.Action == "" {
+			return fmt.Errorf("%w: change without an audit action", ErrInvalidEvent)
+		}
+		action = ev.Action
+	case EventRefused:
+		action = ev.Action
+		if action == "" {
+			action = audit.ActionHostedRefused
+		}
 	case EventRead:
 	default:
 		return fmt.Errorf("%w: kind %q", ErrInvalidEvent, ev.Kind)
@@ -107,6 +117,9 @@ func (d *Default) Report(ctx context.Context, ev Event) error {
 			detail += " version=" + strconv.Quote(ev.Version)
 			artifact += "@" + ev.Version
 		}
+	}
+	if ev.Outcome != "" {
+		detail += " outcome=" + ev.Outcome
 	}
 	if ev.Detail != "" {
 		detail += " " + ev.Detail
