@@ -115,8 +115,8 @@ type Registry struct {
 	// UpstreamURL is set for mirrors only.
 	UpstreamURL string
 	// UpstreamCredentialID optionally names the credential a mirror
-	// authenticates upstream with. Not yet a foreign key; the credential
-	// table it will reference does not exist yet.
+	// authenticates upstream with: an internal/upstreamcred credential of
+	// the same tenant.
 	UpstreamCredentialID string
 	State                State
 	CreatedAt            time.Time

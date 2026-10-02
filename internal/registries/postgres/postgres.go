@@ -77,6 +77,8 @@ func (s *Store) Create(ctx context.Context, r registries.Registry) (registries.R
 			return registries.Registry{}, registries.ErrConflict
 		case isPgError(err, "23514"):
 			return registries.Registry{}, fmt.Errorf("%w: %v", registries.ErrInvalid, err)
+		case isPgError(err, "23503"):
+			return registries.Registry{}, fmt.Errorf("%w: unknown upstream credential", registries.ErrInvalid)
 		}
 		return registries.Registry{}, err
 	}
@@ -192,6 +194,9 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u registries.Up
 		if _, err := tx.NewUpdate().Model(row).
 			Column("display_name", "settings", "upstream_url", "upstream_credential_id", "updated_at").
 			WherePK().Returning("*").Exec(ctx); err != nil {
+			if isPgError(err, "23503") {
+				return fmt.Errorf("%w: unknown upstream credential", registries.ErrInvalid)
+			}
 			return err
 		}
 		out = row.toDomain()
