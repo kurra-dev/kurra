@@ -221,6 +221,11 @@ type Config struct {
 	CargoPendingGrace   time.Duration
 	CargoReaperInterval time.Duration
 
+	// RubyGemsPendingGrace and RubyGemsReaperInterval are the same for pending
+	// hosted-RubyGems version rows (internal/rubygemspackage/reaper).
+	RubyGemsPendingGrace   time.Duration
+	RubyGemsReaperInterval time.Duration
+
 	// AdvisorySyncCheckTimeout bounds enterprise/advisoryquarantine.
 	// Checker.Check's inline advisory-fetch-and-evaluate call on a
 	// request's own goroutine, for both data sources it can compute
@@ -519,6 +524,8 @@ func Load() Config {
 		PyPIReaperInterval:         getEnvDuration("KURRA_PYPI_REAPER_INTERVAL", 5*time.Minute),
 		CargoPendingGrace:          getEnvDuration("KURRA_CARGO_PENDING_GRACE", 15*time.Minute),
 		CargoReaperInterval:        getEnvDuration("KURRA_CARGO_REAPER_INTERVAL", 5*time.Minute),
+		RubyGemsPendingGrace:       getEnvDuration("KURRA_RUBYGEMS_PENDING_GRACE", 15*time.Minute),
+		RubyGemsReaperInterval:     getEnvDuration("KURRA_RUBYGEMS_REAPER_INTERVAL", 5*time.Minute),
 		AdvisorySyncCheckTimeout:   getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),
 		OSVQuarantineSweepInterval: getEnvDuration("KURRA_OSV_QUARANTINE_SWEEP_INTERVAL", time.Hour),
 

@@ -852,6 +852,20 @@ func main() {
 
 	// Pushing a tenant's own NuGet packages is likewise an
 	// enterprise-only capability — nil in the OSS build. See
+	// Removes pending hosted-RubyGems version rows that crashed pushes left
+	// behind. No entitlement check.
+	stopRubyGemsReaper, err := newRubyGemsReaperExtension(ctx, jobqueuePool, rubygemsPackages, gateway.TenantStorage, auditLogger, cfg.RubyGemsPendingGrace, cfg.RubyGemsReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire rubygems pending reaper: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopRubyGemsReaper(stopCtx); err != nil {
+			slog.Error("rubygems pending reaper job queue client stop timed out", "err", err)
+		}
+	}()
+
 	// newNuGetPublishExtension's _oss.go/_enterprise.go twins and
 	// api.NuGetPublishExtension's doc. Unlike Maven, NuGet's own wire
 	// protocol has a real delete, so there's no extendRoutes closure
@@ -944,6 +958,10 @@ func main() {
 		Entitlement:  entitlementChecker,
 		Governance:   hosted.NewDefault(auditLogger, usageStore, nil),
 		MaxPushBytes: cfg.PublishLimits.RubyGems,
+	}
+	everHostedPurgeCheck[registries.RubyGems] = rubygemsHosted
+	extendRubyGemsRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+		rubygemsHosted.RegisterRoutes(admin, d.Registries)
 	}
 
 	// entitlementChecker (what this deployment is actually licensed for)
@@ -1288,6 +1306,7 @@ func main() {
 			extendMavenRoutes,
 			extendPyPIRoutes,
 			extendCargoRoutes,
+			extendRubyGemsRoutes,
 			extendGoModuleRoutes,
 			extendTerraformModuleRoutes,
 			extendComposerRoutes,

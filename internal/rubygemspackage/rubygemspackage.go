@@ -49,6 +49,18 @@ var ErrNameTaken = errors.New("rubygemspackage: a gem with this name in another 
 // way.
 var ErrRemoved = errors.New("rubygemspackage: version already removed")
 
+// ErrNotRemoved is returned by a restore or purge of a version that is still
+// published: only removed content can be restored or purged.
+var ErrNotRemoved = errors.New("rubygemspackage: version is not removed")
+
+// ErrPurged is returned by a restore of a purged version: its content is
+// deleted.
+var ErrPurged = errors.New("rubygemspackage: version was purged")
+
+// ErrRetentionEnded is returned by a restore of a version removed longer ago
+// than the registry's retention period.
+var ErrRetentionEnded = errors.New("rubygemspackage: the retention period of the removed version has ended")
+
 // Version states. A version is pending while its push is in flight (the row is
 // the claim on the version), ready once published, removed after a soft
 // removal and purged once its content is deleted. Downloads and the compact
@@ -213,6 +225,19 @@ func (v Version) Filename(name string) string {
 	return name + "-" + v.Version + "-" + v.Platform + ".gem"
 }
 
+// PendingClaim is a version row still pending, as the reaper lists it.
+type PendingClaim struct {
+	ID         string
+	TenantID   string
+	RegistryID string
+	Name       string
+	Version    string
+	Platform   string
+	// Digest is the sha256 of the .gem the claim would have stored.
+	Digest string
+	Since  time.Time
+}
+
 // NamedVersion pairs a Version with its gem's name.
 type NamedVersion struct {
 	Name string
@@ -260,6 +285,42 @@ type Store interface {
 	// again, in one transaction. by is the actor. ErrRemoved if it was removed
 	// already, ErrNotFound if there is no such version.
 	RemoveVersion(ctx context.Context, tenantID, registryID, name, version, platform, by, reason string) (Package, Version, error)
+
+	// RemovePackage removes every ready version of the gem, on every
+	// platform, as RemoveVersion does each. The gem row stays, so the name
+	// remains the registry's. ErrNotFound if the gem has no ready version.
+	RemovePackage(ctx context.Context, tenantID, registryID, name, by, reason string) (Package, []Version, error)
+
+	// RestoreVersion returns a removed version of version and platform to
+	// ready and clears its removed tombstone. The version must have been
+	// removed after notBefore (registries.RestoreCutoff): ErrRetentionEnded
+	// otherwise, ErrPurged for a purged version and ErrNotRemoved for one that
+	// is not removed.
+	RestoreVersion(ctx context.Context, tenantID, registryID, name, version, platform string, notBefore time.Time) (Package, Version, error)
+
+	// PurgeVersion marks a removed version purged, keeps a permanent purged
+	// tombstone and has deleteBlobs delete the content (object keys within the
+	// registry's prefix) no other version row still references. PurgePackage
+	// does it for every removed version of the gem and refuses (ErrNotRemoved)
+	// while one is still published. Purging purged content repeats the delete,
+	// so a purge whose delete failed can be called again. The delete runs under
+	// a lock a push's claim also takes, so a push cannot claim content that is
+	// being deleted. ErrNotRemoved for a published version, ErrNotFound if
+	// there is none.
+	PurgeVersion(ctx context.Context, tenantID, registryID, name, version, platform, by string, deleteBlobs func(ctx context.Context, keys []string) error) (Package, Version, error)
+	PurgePackage(ctx context.Context, tenantID, registryID, name, by string, deleteBlobs func(ctx context.Context, keys []string) error) (Package, []Version, error)
+
+	// ListStalePending returns the pending claims older than cutoff, oldest
+	// first. ReapPending deletes one of them, and its gem row when nothing
+	// else is left in it, plus the content no other version references; it
+	// reports false when the claim was no longer pending or stale. It never
+	// touches a ready, removed or purged row.
+	ListStalePending(ctx context.Context, cutoff time.Time, limit int) ([]PendingClaim, error)
+	ReapPending(ctx context.Context, claim PendingClaim, cutoff time.Time, deleteBlobs func(ctx context.Context, keys []string) error) (bool, error)
+
+	// AllVersionsPurged reports whether every version of the gem, in every
+	// hosted registry of the tenant, is purged (true also when there is none).
+	AllVersionsPurged(ctx context.Context, tenantID, name string) (bool, error)
 
 	// DeleteRegistryRows deletes every gem and version row of the registry,
 	// for a purged registry. It is idempotent.
