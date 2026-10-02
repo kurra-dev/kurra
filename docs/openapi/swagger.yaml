@@ -1179,6 +1179,45 @@ definitions:
       prefix:
         type: string
     type: object
+  NpmAdminRequest:
+    properties:
+      name:
+        description: Name is the package name, scoped names included ("@scope/name").
+        type: string
+      reason:
+        description: Reason is recorded on the removal's tombstone.
+        type: string
+      version:
+        description: |-
+          Version is one version in any spelling of the release ("1.0.0",
+          "v1.0.0" and "1.0.0+build" are one). Remove and purge act on the whole
+          package when it is empty; restore requires it.
+        type: string
+    type: object
+  NpmAdminResult:
+    properties:
+      dist_tags:
+        additionalProperties:
+          type: string
+        description: DistTags are the package's dist-tags after a removal or restore.
+        type: object
+      name:
+        type: string
+      state:
+        description: State is the state the listed versions are in now.
+        enum:
+        - ready
+        - removed
+        - purged
+        type: string
+      versions:
+        description: |-
+          Versions are the versions the call changed (or, for a repeated purge,
+          found already purged), as published.
+        items:
+          type: string
+        type: array
+    type: object
   OciChartDependency:
     properties:
       name:
@@ -6781,6 +6820,201 @@ paths:
       summary: Update a registry
       tags:
       - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/npm/purge:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: deletes
+        the tarball of one removed version (or of every removed version when `version` is
+        empty) and marks it purged. A permanent purged tombstone stays, so the name and
+        version can never be published again, and a purged version cannot be restored. The
+        content must be removed first (a ready version is a 409). Purging purged content
+        repeats the tarball delete, so a purge that failed part-way can be retried. Allowed
+        whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Package and optional version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/NpmAdminRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/NpmAdminResult'
+        "400":
+          description: 'bad_request: invalid body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, package or removed version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the content is not removed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid name'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Purge removed npm content
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/npm/remove:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version (any
+        spelling of the release) or, when `version` is empty, every version of the package.
+        The version leaves the packument and its dist-tags at once, its tarball and
+        `/{pkg}/{version}` answer 404, and a permanent tombstone stops the same name and
+        version being published again. The content is kept until it is purged, so it can be
+        restored within the registry's `retention_days`. Removing a package leaves its name
+        with the registry, so new versions can be published at once. `latest` moves to the
+        highest remaining stable version. Not a deprecation: deprecated versions stay
+        installable. Allowed whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Package, optional version, optional reason
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/NpmAdminRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/NpmAdminResult'
+        "400":
+          description: 'bad_request: invalid body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, package or ready version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid name'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove npm content from a hosted registry
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/npm/restore:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Brings a removed version
+        back within the registry's `retention_days` of its removal: it is served again, its
+        removal tombstone is cleared, and `latest` points at it again when it is the highest
+        stable version. A version past its retention, or purged, is a 409. Other dist-tags are
+        not restored. Allowed whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Package and version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/NpmAdminRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/NpmAdminResult'
+        "400":
+          description: 'bad_request: invalid body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, package or version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: not removed, retention ended, or purged'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid name or missing version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Restore a removed npm version
+      tags:
+      - registries
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/purge:
     post:
       description: |-
@@ -9442,6 +9676,8 @@ paths:
       description: |-
         DELETE /{pkg}/-rev/{rev}: unpublish the whole package at the current
         revision (needs the npm:unpublish permission; 409 on a stale revision).
+        Unpublishing is a soft removal: nothing is served at once, tarballs are
+        kept until purged, and the same versions can never be published again.
         DELETE .../-/{file}/-rev/{rev}: acknowledge a removed version's tarball (needs
         npm:unpublish; removes nothing). DELETE /-/package/{pkg}/dist-tags/{tag}:
         npm dist-tag rm.

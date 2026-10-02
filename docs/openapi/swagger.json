@@ -6326,6 +6326,273 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/npm/purge": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: deletes\nthe tarball of one removed version (or of every removed version when `version` is\nempty) and marks it purged. A permanent purged tombstone stays, so the name and\nversion can never be published again, and a purged version cannot be restored. The\ncontent must be removed first (a ready version is a 409). Purging purged content\nrepeats the tarball delete, so a purge that failed part-way can be retried. Allowed\nwhatever the license state.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Purge removed npm content",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package and optional version",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/NpmAdminRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/NpmAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry, package or removed version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the content is not removed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid name",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/npm/remove": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version (any\nspelling of the release) or, when `version` is empty, every version of the package.\nThe version leaves the packument and its dist-tags at once, its tarball and\n`/{pkg}/{version}` answer 404, and a permanent tombstone stops the same name and\nversion being published again. The content is kept until it is purged, so it can be\nrestored within the registry's `retention_days`. Removing a package leaves its name\nwith the registry, so new versions can be published at once. `latest` moves to the\nhighest remaining stable version. Not a deprecation: deprecated versions stay\ninstallable. Allowed whatever the license state.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Remove npm content from a hosted registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package, optional version, optional reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/NpmAdminRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/NpmAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry, package or ready version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid name",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/npm/restore": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Brings a removed version\nback within the registry's `retention_days` of its removal: it is served again, its\nremoval tombstone is cleared, and `latest` points at it again when it is the highest\nstable version. A version past its retention, or purged, is a 409. Other dist-tags are\nnot restored. Allowed whatever the license state.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Restore a removed npm version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package and version",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/NpmAdminRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/NpmAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry, package or version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: not removed, retention ended, or purged",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid name or missing version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/registries/{registry_id}/purge": {
             "post": {
                 "security": [
@@ -10362,7 +10629,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "DELETE /{pkg}/-rev/{rev}: unpublish the whole package at the current\nrevision (needs the npm:unpublish permission; 409 on a stale revision).\nDELETE .../-/{file}/-rev/{rev}: acknowledge a removed version's tarball (needs\nnpm:unpublish; removes nothing). DELETE /-/package/{pkg}/dist-tags/{tag}:\nnpm dist-tag rm.",
+                "description": "DELETE /{pkg}/-rev/{rev}: unpublish the whole package at the current\nrevision (needs the npm:unpublish permission; 409 on a stale revision).\nUnpublishing is a soft removal: nothing is served at once, tarballs are\nkept until purged, and the same versions can never be published again.\nDELETE .../-/{file}/-rev/{rev}: acknowledge a removed version's tarball (needs\nnpm:unpublish; removes nothing). DELETE /-/package/{pkg}/dist-tags/{tag}:\nnpm dist-tag rm.",
                 "tags": [
                     "npm"
                 ],
@@ -13703,6 +13970,54 @@
                 },
                 "prefix": {
                     "type": "string"
+                }
+            }
+        },
+        "NpmAdminRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "description": "Name is the package name, scoped names included (\"@scope/name\").",
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason is recorded on the removal's tombstone.",
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version is one version in any spelling of the release (\"1.0.0\",\n\"v1.0.0\" and \"1.0.0+build\" are one). Remove and purge act on the whole\npackage when it is empty; restore requires it.",
+                    "type": "string"
+                }
+            }
+        },
+        "NpmAdminResult": {
+            "type": "object",
+            "properties": {
+                "dist_tags": {
+                    "description": "DistTags are the package's dist-tags after a removal or restore.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is the state the listed versions are in now.",
+                    "type": "string",
+                    "enum": [
+                        "ready",
+                        "removed",
+                        "purged"
+                    ]
+                },
+                "versions": {
+                    "description": "Versions are the versions the call changed (or, for a repeated purge,\nfound already purged), as published.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

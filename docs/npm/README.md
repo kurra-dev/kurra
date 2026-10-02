@@ -437,20 +437,62 @@ the wrong length when its default registry has a different path, so only the
 `/-/{file}/-rev/{rev}` tail is read). The server compares the body with what
 it holds and removes the version only when exactly one version is missing and
 the body lists no version the registry does not have; otherwise it answers
-`409` and changes nothing. The version, its tarball and the dist-tag changes
-go in one transaction (the blob is deleted after it commits). The tarball
-`DELETE` is acknowledged without removing anything. Whole-package unpublish
-of the last remaining version is the `DELETE {pkg}/-rev/{rev}` form.
+`409` and changes nothing. The removal, its tombstone and the dist-tag
+changes go in one transaction, and the tarball is not deleted (see "Removal,
+restore and purge"). The tarball `DELETE` is acknowledged without removing
+anything. Whole-package unpublish is the `DELETE {pkg}/-rev/{rev}` form.
 
+### Removal, restore and purge
+
+An unpublish is a soft delete, whether it comes from `npm unpublish` (one
+version or the whole package) or from an administrator:
+
+- The version's row becomes `removed` (`removed_at`, `removed_by`). It leaves
+  `versions`, `dist-tags` and both packument variants, `GET {pkg}/{version}`
+  and its tarball are `404` at once (the tarball route looks up the ready
+  version row first, so a blob in storage alone is never served), and a
+  permanent `removed` tombstone on the canonical name and version is written
+  in the same transaction. `latest` (and every other tag) never points at a
+  removed version: tags at it are dropped and `latest` falls back to the
+  highest stable ready version (the highest prerelease if there is no stable
+  one). The tarball is not deleted. Deprecating is never a removal.
+- A whole-package unpublish removes every version but keeps the package row,
+  so the name stays with the registry; a package with no ready version
+  answers `404`, and a new version can be published at once (no waiting
+  period). Publishing a removed name and version, in any spelling (`1.0.0`,
+  `v1.0.0`, `=1.0.0`, `1.0.0+build`), is a `409` with a JSON `error`.
+- Restore (`POST .../registries/{id}/npm/restore`, `registries:admin`) brings
+  a removed version back inside the registry's `retention_days` (default 30)
+  counted from its removal: the version is `ready` again, its removed
+  tombstone is cleared, the revision is bumped and `latest` points at it again
+  when it is the highest stable version. Past retention, or after a purge, it
+  is a `409`. Other dist-tags are not restored.
+- Purge (`POST .../registries/{id}/npm/purge`, `registries:hard_delete`)
+  deletes the tarball of a removed version (or all removed versions of a
+  package) and marks the row `purged`, keeping a permanent `purged` tombstone
+  that is never cleared. A ready version cannot be purged (remove it first).
+  Repeating a purge repeats the tarball delete.
+- Admin removal (`POST .../registries/{id}/npm/remove`, `registries:admin`)
+  removes one version or, without `version`, the whole package. The npm admin
+  routes sit in the registries admin namespace, next to the registry's own
+  `restore` and `purge`, with the package name in the JSON body because scoped
+  names do not fit a path segment; see api.md.
+- None of these checks the license: a lapsed organization can still unpublish,
+  remove, restore and purge. Each is audited through the governance seam:
+  `hosted.delete` (`state=removed`, `via=admin` for administrators),
+  `hosted.restore`, `hosted.purge`.
+- Purging a whole registry also deletes its npm packages and versions
+  (`registries.PurgeHook`; the tombstones stay).
 ### Audit
 
 Every hosted write is recorded through `internal/hosted` (the governance
 seam) with the registry id, package, version, actor and an `outcome`
 (`success`, `refused`, `conflict`, `unsupported`, `failed`): `hosted.publish`,
 `hosted.deprecate`, `hosted.dist_tag`, `hosted.delete` (version or whole
-package), `hosted.unpublish_ack`, and `hosted.refused` for an attempt that
-changed nothing (owner, star, access, stage, missing permission, stale
-revision, license).
+package), `hosted.restore`, `hosted.purge`, `hosted.unpublish_ack`, and
+`hosted.refused` for an attempt that changed nothing (owner, star, access,
+stage, missing permission, stale revision, license). The reaper records
+`hosted.pending_reaped` (see data-model.md).
 
 ## Missing features / known gaps
 

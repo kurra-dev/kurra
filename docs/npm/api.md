@@ -28,7 +28,7 @@ if the mirror cached it earlier.
 | `PUT` | `/npm/{slug}/{pkg}` | `npm publish` (body has `_attachments`; `201`) or `npm deprecate` (body has `versions` and the packument's current `_rev`, no attachment; compare-and-swap, `409` if stale). Body with `users` (`npm star`) is `501`. Hosted only; see README.md's "Write classification". |
 | `PUT` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}@{version}` with other versions left: the packument minus exactly that version, at the current `rev` (`409` for a stale `rev`, for more or fewer than one missing version, or for a version the registry doesn't have; needs `npm:unpublish`). A body with only `maintainers` (`npm owner add/rm`) or `users` is `501` and changes nothing. |
 | `PUT` | `/npm/{slug}/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag add`: body is the target version as a bare JSON string, e.g. `"1.0.0"`. |
-| `DELETE` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}` (whole package) at the current `rev` (`409` if stale; needs `npm:unpublish`). |
+| `DELETE` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}` (whole package) at the current `rev` (`409` if stale; needs `npm:unpublish`). Soft removal: see README.md's "Removal, restore and purge". |
 | `DELETE` | `/npm/{slug}/{pkg}/-/{file}/-rev/{rev}` | The tarball-attachment DELETE npm CLI sends as part of a version unpublish: acknowledged, removes nothing (the version is already gone by the time this arrives); needs `npm:unpublish`. Only the `/-/{file}/-rev/{rev}` tail is read, since npm may cut the prefix by the wrong length. |
 | `GET` | `/npm/{slug}/-/user/org.couchdb.user:{name}` | The first request of `npm owner add/rm`: `400` with the not-supported message (hosted only). |
 | `POST` | `/npm/{slug}/-/package/{pkg}/access`, `/npm/{slug}/-/stage/package/{pkg}`; `PUT`/`DELETE` `/npm/{slug}/-/team/...` | `npm access`, `npm stage`: `501`, nothing changed (needs a write permission, hosted only). |
@@ -54,6 +54,26 @@ the request (see README.md's "Write classification"), answering `403` with a
 JSON `error` that names the missing permission. npm's read path (and
 `npm audit`'s POST) stay gated purely by token validity, matching every other
 ecosystem's fetch path.
+
+## Removal admin API (hosted registries)
+
+Under `/api/v1/tenants/{tenant_id}/registries/{registry_id}/npm/`, next to the
+registry's own `restore` and `purge`. The body is JSON `{"name": "@scope/pkg",
+"version": "1.0.0", "reason": "..."}`; `version` is any spelling of the
+release (`1.0.0`, `v1.0.0`, `1.0.0+build` are one) and optional for `remove`
+and `purge`, which then act on the whole package. The answer is `{"name",
+"state", "versions", "dist_tags"}`. None of them is license-gated.
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| `POST` | `.../npm/remove` | `registries:admin` | Soft-removes a version or the whole package (`404` if there is no ready version). |
+| `POST` | `.../npm/restore` | `registries:admin` | Restores a removed version inside the registry's retention (`409` past retention, after a purge, or if it is not removed). `version` is required. |
+| `POST` | `.../npm/purge` | `registries:hard_delete` | Deletes the tarball of removed content and marks it purged (`409` for a ready version). Allowed on a removed registry. |
+
+Errors: `403` for a missing permission or another tenant's path, `404` for an
+unknown registry (including another tenant's) or package, `409` for a mirror
+or a state conflict, `422` for an invalid name or a missing version, in the
+shared error envelope.
 
 ## Admin API (shared, not npm-specific)
 
