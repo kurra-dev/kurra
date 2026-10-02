@@ -111,24 +111,25 @@ func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
+		res, err := deps.Gateway.FetchMetadataLiveStale(c.Request.Context(), principal, art, adapter)
 		if err != nil {
 			slog.WarnContext(c.Request.Context(), "pypi simple-index fetch failed", "name", name, "err", err)
 			c.String(http.StatusBadGateway, "upstream unavailable")
 			return
 		}
 
-		if statusCode != http.StatusOK {
-			c.Data(statusCode, contentType, body)
+		if res.StatusCode != http.StatusOK {
+			c.Data(res.StatusCode, res.ContentType, res.Body)
 			return
 		}
 
-		rewritten, ok := rewriteOrFail(c, "pypi", body, func(b []byte) ([]byte, error) {
+		rewritten, ok := rewriteOrFail(c, "pypi", res.Body, func(b []byte) ([]byte, error) {
 			return rewritePypiFileURLs(b, c, name)
 		})
 		if !ok {
 			return
 		}
+		setStaleHeaders(c, res)
 
 		c.Data(http.StatusOK, "application/vnd.pypi.simple.v1+json", rewritten)
 	}
