@@ -12102,6 +12102,32 @@ paths:
       summary: yum/dnf repository protocol
       tags:
       - rpm
+  /rubygems/{slug}/api/v1/api_key:
+    post:
+      description: |-
+        Not supported: API keys are kurra tokens, created in the console or the token
+        API; put one in ~/.gem/credentials or GEM_HOST_API_KEY. Answers 501 and creates
+        nothing; the attempt is audited.
+      parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      responses:
+        "403":
+          description: missing the rubygems:publish permission
+          schema:
+            type: string
+        "501":
+          description: keys are kurra tokens
+          schema:
+            type: string
+      security:
+      - ApiKeyAuth: []
+      summary: gem signin key request
+      tags:
+      - rubygems
   /rubygems/{slug}/api/v1/gems:
     post:
       consumes:
@@ -12130,7 +12156,7 @@ paths:
           schema:
             type: string
         "403":
-          description: not licensed
+          description: not licensed, or missing the rubygems:publish permission
           schema:
             type: string
         "404":
@@ -12154,8 +12180,12 @@ paths:
       summary: gem push
       tags:
       - rubygems
-  /rubygems/{slug}/api/v1/gems/unyank:
-    put:
+  /rubygems/{slug}/api/v1/gems/{name}/owners:
+    post:
+      description: |-
+        Not supported: who may publish is managed with kurra's roles, not per gem.
+        Answers 501 and changes nothing; the attempt is audited. Needs the
+        rubygems:publish permission.
       parameters:
       - description: Registry slug
         in: path
@@ -12163,48 +12193,64 @@ paths:
         required: true
         type: string
       - description: Gem name
-        in: formData
-        name: gem_name
+        in: path
+        name: name
         required: true
-        type: string
-      - description: Version
-        in: formData
-        name: version
-        required: true
-        type: string
-      - description: Platform, ruby when omitted
-        in: formData
-        name: platform
         type: string
       responses:
-        "200":
-          description: Successfully updated gem
+        "403":
+          description: missing the rubygems:publish permission
           schema:
             type: string
-        "400":
-          description: gem_name and version are required
-          schema:
-            type: string
-        "404":
-          description: unknown registry or version
-          schema:
-            type: string
-        "405":
-          description: the registry is a mirror
+        "501":
+          description: owners are managed in kurra roles
           schema:
             type: string
       security:
       - ApiKeyAuth: []
-      summary: gem un-yank
+      summary: gem owner --add / --remove
+      tags:
+      - rubygems
+  /rubygems/{slug}/api/v1/gems/{name}/owners.yaml:
+    get:
+      description: |-
+        Not supported: who may publish is managed with kurra's roles, not per gem.
+        A gem the registry does not have is a 404, any other is a 501.
+        https://guides.rubygems.org/rubygems-org-api/
+      parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: Gem name
+        in: path
+        name: name
+        required: true
+        type: string
+      responses:
+        "404":
+          description: unknown registry or gem
+          schema:
+            type: string
+        "501":
+          description: owners are managed in kurra roles
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: gem owner --list
       tags:
       - rubygems
   /rubygems/{slug}/api/v1/gems/yank:
     delete:
       description: |-
-        Takes a version out of service: it leaves the info document, is marked
-        with a "-" in versions and its .gem answers 404, so new resolutions skip it
-        and it can be un-yanked. Parameters come from the query or a form body. Not
-        gated by the license.
+        Removes a version, as yank does on rubygems.org: it leaves the info document,
+        is marked with a "-" in versions and its .gem answers 404 at once. There is no
+        unyank, and the version can never be pushed again. Needs the rubygems:publish
+        permission and is not gated by the license. Parameters come from the query or a
+        form body; a second yank of the version answers 422.
+        https://guides.rubygems.org/rubygems-org-api/
       parameters:
       - description: Registry slug
         in: path
@@ -12234,12 +12280,20 @@ paths:
           description: gem_name and version are required
           schema:
             type: string
+        "403":
+          description: missing the rubygems:publish permission
+          schema:
+            type: string
         "404":
-          description: unknown registry or version
+          description: unknown registry, gem or version
           schema:
             type: string
         "405":
           description: the registry is a mirror
+          schema:
+            type: string
+        "422":
+          description: the version was removed already
           schema:
             type: string
       security:
@@ -12250,7 +12304,9 @@ paths:
   /rubygems/{slug}/gems/{filename}:
     get:
       description: |-
-        A hosted registry serves the .gem pushed to it; a mirror does a
+        A hosted registry serves the .gem pushed to it, with a strong ETag (its
+        sha256, the checksum of the info document), Last-Modified, Accept-Ranges,
+        conditional GET, HEAD and Range; a mirror does a
         cache-through fetch of an immutable .gem file, verified against the
         checksum in the info document and stored under the registry's own prefix. A
         cached gem that the upstream has since yanked is a 404. A gem name that a hosted
@@ -12272,12 +12328,24 @@ paths:
           description: OK
           schema:
             type: file
+        "206":
+          description: the requested range
+          schema:
+            type: file
+        "304":
+          description: the client already has this file
+          schema:
+            type: string
         "403":
           description: gem name reserved by a hosted registry
           schema:
             type: string
         "404":
           description: unknown registry, gem or yanked version
+          schema:
+            type: string
+        "405":
+          description: HEAD on a mirror
           schema:
             type: string
         "502":
@@ -12374,7 +12442,8 @@ paths:
         specs.4.8.gz, latest_specs.4.8.gz, prerelease_specs.4.8.gz, quick/Marshal.4.8/*
         and api/v1/dependencies are Ruby Marshal-era formats that kurra does not
         implement. A hosted registry answers 404 with a plain-text explanation that
-        the registry serves Bundler (the compact index) only.
+        the registry serves Bundler (the compact index) only, or that it has no gems
+        yet when it is empty. HEAD is answered like GET.
       parameters:
       - description: Registry slug
         in: path
@@ -12398,8 +12467,12 @@ paths:
         gem's known versions and a checksum of each gem's info document. A hosted
         registry builds it from the gems pushed to it; a mirror live-proxies its
         upstream's, served stale when the upstream is down, with the gems that a hosted
-        registry reserves or has hosted removed. The ETag is the quoted md5 of the body
-        served, as Bundler checks, and If-None-Match is honoured.
+        registry reserves or has hosted removed. A hosted registry lists a removed
+        (yanked) version with a "-" prefix. Every document carries an ETag that is the
+        quoted md5 of the whole body, a Repr-Digest (sha-256) of the whole body and
+        Accept-Ranges; If-None-Match (304), Range (206, 416 past the end) and HEAD are
+        answered, as Bundler uses them.
+        https://guides.rubygems.org/rubygems-org-compact-index-api/
       parameters:
       - description: Registry slug
         in: path
@@ -12409,6 +12482,10 @@ paths:
       responses:
         "200":
           description: compact-index versions document
+          schema:
+            type: string
+        "206":
+          description: the requested range of the document
           schema:
             type: string
         "304":

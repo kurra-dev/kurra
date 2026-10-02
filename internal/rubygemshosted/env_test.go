@@ -22,10 +22,12 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
@@ -84,7 +86,7 @@ func (f *fakeStore) ListVersions(_ context.Context, tenantID, registryID, name s
 	}
 	var out []rubygemspackage.Version
 	for _, v := range f.versions[k] {
-		if v.State == rubygemspackage.StateReady {
+		if v.State == rubygemspackage.StateReady || v.Removed() {
 			out = append(out, *v)
 		}
 	}
@@ -105,7 +107,7 @@ func (f *fakeStore) ListAllVersions(_ context.Context, tenantID, registryID stri
 			continue
 		}
 		for _, v := range f.versions[k] {
-			if v.State == rubygemspackage.StateReady {
+			if v.State == rubygemspackage.StateReady || v.Removed() {
 				out = append(out, rubygemspackage.NamedVersion{Name: pkg.Name, Version: *v})
 			}
 		}
@@ -192,18 +194,27 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, na
 	return *pkg, *cur, nil
 }
 
-func (f *fakeStore) SetYanked(_ context.Context, tenantID, registryID, name, version, platform string, yanked bool) (rubygemspackage.Version, error) {
+func (f *fakeStore) RemoveVersion(_ context.Context, tenantID, registryID, name, version, platform, by, _ string) (rubygemspackage.Package, rubygemspackage.Version, error) {
 	versionKey, err := rubygemspackage.ParseVersion(version, platform)
 	if err != nil {
-		return rubygemspackage.Version{}, rubygemspackage.ErrNotFound
+		return rubygemspackage.Package{}, rubygemspackage.Version{}, rubygemspackage.ErrNotFound
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if v, ok := f.versions[key(tenantID, registryID, name)][versionKey]; ok && v.State == rubygemspackage.StateReady {
-		v.Yanked = yanked
-		return *v, nil
+	k := key(tenantID, registryID, name)
+	v, ok := f.versions[k][versionKey]
+	switch {
+	case !ok || v.State == rubygemspackage.StatePending:
+		return rubygemspackage.Package{}, rubygemspackage.Version{}, rubygemspackage.ErrNotFound
+	case v.State != rubygemspackage.StateReady:
+		return rubygemspackage.Package{}, rubygemspackage.Version{}, rubygemspackage.ErrRemoved
 	}
-	return rubygemspackage.Version{}, rubygemspackage.ErrNotFound
+	now := time.Now()
+	v.State, v.RemovedAt, v.RemovedBy = rubygemspackage.StateRemoved, &now, by
+	f.tombs[k+"|"+versionKey] = true
+	pkg := f.packages[k]
+	pkg.UpdatedAt = now
+	return *pkg, *v, nil
 }
 
 func (f *fakeStore) DeleteRegistryRows(_ context.Context, tenantID, registryID string) (int, error) {
@@ -253,6 +264,68 @@ func (f *fakeTokenStore) ListTokens(context.Context, string, auth.TokenListFilte
 }
 func (f *fakeTokenStore) LastUsedForUsers(context.Context, string, []string) (map[string]time.Time, error) {
 	return nil, nil
+}
+
+// recordingAudit keeps the audit events the handler records.
+type recordingAudit struct {
+	mu     sync.Mutex
+	events []audit.Event
+}
+
+func (r *recordingAudit) Record(_ context.Context, e audit.Event) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, e)
+	return nil
+}
+
+// actions returns the audit actions recorded so far, in order.
+func (r *recordingAudit) actions() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]string, len(r.events))
+	for i, e := range r.events {
+		out[i] = e.Action
+	}
+	return out
+}
+
+// last returns the most recent event, failing the test when there is none.
+func (r *recordingAudit) last(t *testing.T) audit.Event {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.events) == 0 {
+		t.Fatal("no audit event was recorded")
+	}
+	return r.events[len(r.events)-1]
+}
+
+// recordingUsage keeps the bytes of each metered read.
+type recordingUsage struct {
+	mu    sync.Mutex
+	reads []int64
+}
+
+func (r *recordingUsage) RecordRequest(_ context.Context, _, _ string, bytes int64, _ bool) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.reads = append(r.reads, bytes)
+	return nil
+}
+
+// count is the number of metered requests that served bytes, which are the
+// downloads: a publish is metered with none.
+func (r *recordingUsage) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, b := range r.reads {
+		if b > 0 {
+			n++
+		}
+	}
+	return n
 }
 
 type fakeUsageStore struct{}
@@ -342,6 +415,8 @@ type env struct {
 	regs     *fakeRegistries
 	blobs    *memstore.Store
 	ent      *fakeEntitlement
+	audit    *recordingAudit
+	metered  *recordingUsage
 	gateway  *cache.Gateway
 	// upstreamHits counts the requests that reached the fake rubygems.org.
 	upstreamHits atomic.Int64
@@ -387,7 +462,11 @@ func newEnv(t *testing.T) *env {
 	e.regs.add(registries.Registry{ID: "reg-second", TenantID: "t1", Kind: registries.KindHosted, Slug: otherSlug, DisplayName: "second"})
 	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "rubygems", UpstreamURL: upstream.URL})
 
-	e.handler = &rubygemshosted.Handler{Store: e.packages, Gateway: e.gateway, Usage: &fakeUsageStore{}, Entitlement: e.ent}
+	e.audit, e.metered = &recordingAudit{}, &recordingUsage{}
+	e.handler = &rubygemshosted.Handler{
+		Store: e.packages, Gateway: e.gateway, Usage: &fakeUsageStore{}, Entitlement: e.ent,
+		Governance: hosted.NewDefault(e.audit, e.metered, nil),
+	}
 	e.deps = api.Deps{
 		Registry: reg,
 		Gateway:  e.gateway,

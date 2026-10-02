@@ -3,8 +3,6 @@ package api
 import (
 	"bytes"
 	"context"
-	"crypto/md5" //nolint:gosec // the compact index's ETag is the quoted MD5 of the body; not a security use
-	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -319,27 +317,12 @@ func filterCompactIndex(body []byte, denied func(name string) bool) (out []byte,
 	return buf.Bytes(), true
 }
 
-// serveRubyGemsIndex writes a compact-index document with an ETag that is the
-// quoted MD5 of the exact body served, which is what Bundler checks the file it
-// assembled against, and answers 304 when the client already has that body.
+// serveRubyGemsIndex writes a mirror's compact-index document, filtered or
+// not, through ServeCompactIndex: the validators are computed here from the
+// exact body served, never taken from the upstream's response.
 func serveRubyGemsIndex(c *gin.Context, res cache.MetadataResponse, body []byte) {
-	sum := md5.Sum(body) //nolint:gosec // see the import
-	etag := `"` + hex.EncodeToString(sum[:]) + `"`
-	c.Header("ETag", etag)
-	for _, candidate := range strings.Split(c.GetHeader("If-None-Match"), ",") {
-		candidate = strings.TrimPrefix(strings.TrimSpace(candidate), "W/")
-		if candidate == etag || candidate == "*" {
-			c.Status(http.StatusNotModified)
-			c.Writer.WriteHeaderNow()
-			return
-		}
-	}
 	setStaleHeaders(c, res)
-	contentType := res.ContentType
-	if contentType == "" {
-		contentType = "text/plain; charset=utf-8"
-	}
-	c.Data(http.StatusOK, contentType, body)
+	ServeCompactIndex(c, res.ContentType, body)
 }
 
 // rubygemsMirrorIndex serves a mirror's `versions` (name "" and kind

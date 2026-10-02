@@ -74,6 +74,7 @@ func TestPush_ConcurrentSameVersion_KeepsWinnersGem(t *testing.T) {
 	if !ok {
 		t.Fatalf("info has no checksum: %q", rec.Body.String())
 	}
+	checksum, _, _ = strings.Cut(checksum, ",")
 
 	rec = get(router, hostedURL+"/gems/race-gem-1.0.0.gem")
 	requireStatus(t, rec, http.StatusOK)

@@ -143,8 +143,8 @@ func TestStore_PublishVersion_PendingClaim(t *testing.T) {
 	if _, err := f.store.GetByFilename(ctx, f.tenant, f.a, "pend-1.0.0.gem"); !errors.Is(err, rubygemspackage.ErrNotFound) {
 		t.Errorf("a pending version is downloadable: err = %v", err)
 	}
-	if _, err := f.store.SetYanked(ctx, f.tenant, f.a, "pend", "1.0.0", "", true); !errors.Is(err, rubygemspackage.ErrNotFound) {
-		t.Errorf("a pending version can be yanked: err = %v", err)
+	if _, _, err := f.store.RemoveVersion(ctx, f.tenant, f.a, "pend", "1.0.0", "", "tester", ""); !errors.Is(err, rubygemspackage.ErrNotFound) {
+		t.Errorf("a pending version can be removed: err = %v", err)
 	}
 	// A different version of the gem is not held up.
 	if _, _, err := f.store.PublishVersion(ctx, f.tenant, f.a, "pend", testVersion("2.0.0", "ruby"), ok); err != nil {
@@ -175,11 +175,14 @@ func TestStore_ScopedByRegistryAndTenant(t *testing.T) {
 	if _, _, err := f.store.PublishVersion(ctx, f.tenant, f.b, "same", testVersion("1.0.0", "ruby"), ok); err != nil {
 		t.Fatalf("the same version in another registry: %v", err)
 	}
-	if _, err := f.store.SetYanked(ctx, f.tenant, f.a, "same", "1.0.0", "ruby", true); err != nil {
+	if _, _, err := f.store.RemoveVersion(ctx, f.tenant, f.a, "same", "1.0.0", "ruby", "tester", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, vs, _ := f.store.ListVersions(ctx, f.tenant, f.b, "same"); len(vs) != 1 || vs[0].Yanked {
-		t.Fatalf("yanking in registry a changed registry b: %+v", vs)
+	if _, vs, _ := f.store.ListVersions(ctx, f.tenant, f.b, "same"); len(vs) != 1 || vs[0].Removed() {
+		t.Fatalf("removing in registry a changed registry b: %+v", vs)
+	}
+	if _, _, err := f.store.RemoveVersion(ctx, "00000000-0000-0000-0000-000000000000", f.b, "same", "1.0.0", "ruby", "tester", ""); !errors.Is(err, rubygemspackage.ErrNotFound) {
+		t.Fatalf("another tenant removes registry b's version: %v", err)
 	}
 	if _, _, err := f.store.ListVersions(ctx, "00000000-0000-0000-0000-000000000000", f.a, "same"); !errors.Is(err, rubygemspackage.ErrNotFound) {
 		t.Fatalf("another tenant finds the gem: %v", err)
@@ -221,12 +224,30 @@ func TestStore_CanonicalVersionsAndPlatforms(t *testing.T) {
 	if _, err := f.store.GetByFilename(ctx, f.tenant, f.a, "gem-x-1.0.0-linux.gem"); !errors.Is(err, rubygemspackage.ErrNotFound) {
 		t.Fatalf("a filename no row builds: %v", err)
 	}
-	// Yank by another spelling of the version.
-	if v, err := f.store.SetYanked(ctx, f.tenant, f.a, "gem-x", "1.0", "", true); err != nil || v.Version != "1.0.0" || !v.Yanked {
-		t.Fatalf("SetYanked(1.0) = %+v, %v", v, err)
+	// Remove by another spelling of the version: the pure-ruby build only.
+	if _, v, err := f.store.RemoveVersion(ctx, f.tenant, f.a, "gem-x", "1.0", "", "tester", "gem yank"); err != nil || v.Version != "1.0.0" || v.Platform != "ruby" || !v.Removed() || v.RemovedBy != "tester" {
+		t.Fatalf("RemoveVersion(1.0) = %+v, %v", v, err)
 	}
-	if _, err := f.store.SetYanked(ctx, f.tenant, f.a, "gem-x", "not a version", "", true); !errors.Is(err, rubygemspackage.ErrNotFound) {
-		t.Fatalf("SetYanked of an unparsable version: %v", err)
+	if _, err := f.store.GetByFilename(ctx, f.tenant, f.a, "gem-x-1.0.0.gem"); !errors.Is(err, rubygemspackage.ErrNotFound) {
+		t.Fatalf("a removed version is downloadable: %v", err)
+	}
+	if _, err := f.store.GetByFilename(ctx, f.tenant, f.a, "gem-x-1.0.0-java.gem"); err != nil {
+		t.Fatalf("removing the ruby build removed the java build: %v", err)
+	}
+	if tombstoned, err := f.tombs.IsTombstoned(ctx, f.tenant, f.a, registries.RubyGems, "gem-x", rubygemspackage.TombstoneVersion("1.0", "ruby")); err != nil || !tombstoned {
+		t.Fatalf("a removal left no tombstone: %v, %v", tombstoned, err)
+	}
+	if _, _, err := f.store.RemoveVersion(ctx, f.tenant, f.a, "gem-x", "1.0.0", "ruby", "tester", ""); !errors.Is(err, rubygemspackage.ErrRemoved) {
+		t.Fatalf("a second removal: err = %v, want ErrRemoved", err)
+	}
+	if _, _, err := f.store.RemoveVersion(ctx, f.tenant, f.a, "gem-x", "not a version", "", "tester", ""); !errors.Is(err, rubygemspackage.ErrNotFound) {
+		t.Fatalf("removal of an unparsable version: %v", err)
+	}
+	if _, _, err := f.store.RemoveVersion(ctx, f.tenant, f.a, "gem-x", "9.9.9", "", "tester", ""); !errors.Is(err, rubygemspackage.ErrNotFound) {
+		t.Fatalf("removal of an unknown version: %v", err)
+	}
+	if _, _, err := f.store.RemoveVersion(ctx, f.tenant, f.a, "no-such-gem", "1.0.0", "", "tester", ""); !errors.Is(err, rubygemspackage.ErrNotFound) {
+		t.Fatalf("removal of an unknown gem: %v", err)
 	}
 }
 
@@ -279,8 +300,9 @@ func TestStore_TombstoneRefusesRepush(t *testing.T) {
 	}
 }
 
-// A removed or purged version is not listed, downloadable or yankable, and its
-// name, version and platform cannot be pushed again, even without a tombstone.
+// A removed or purged version is listed only as removed, is not downloadable
+// or removable again, and its name, version and platform cannot be pushed
+// again, even without a tombstone.
 func TestStore_RemovedAndPurgedVersionsAreGone(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
@@ -292,22 +314,22 @@ func TestStore_RemovedAndPurgedVersionsAreGone(t *testing.T) {
 		if _, err := f.db.ExecContext(ctx, "UPDATE rubygems_package_versions SET state = ?, removed_at = now() WHERE registry_id = ? AND package_id IN (SELECT id FROM rubygems_packages WHERE name = ?)", state, f.a, name); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := f.store.ListVersions(ctx, f.tenant, f.a, name); !errors.Is(err, rubygemspackage.ErrNotFound) {
-			t.Errorf("%s: ListVersions err = %v, want ErrNotFound", state, err)
+		if _, vs, err := f.store.ListVersions(ctx, f.tenant, f.a, name); err != nil || len(vs) != 1 || !vs[0].Removed() {
+			t.Errorf("%s: ListVersions = %+v, %v; want the version listed as removed", state, vs, err)
 		}
 		if _, err := f.store.GetByFilename(ctx, f.tenant, f.a, name+"-1.0.0.gem"); !errors.Is(err, rubygemspackage.ErrNotFound) {
 			t.Errorf("%s: GetByFilename err = %v, want ErrNotFound", state, err)
 		}
-		if _, err := f.store.SetYanked(ctx, f.tenant, f.a, name, "1.0.0", "", true); !errors.Is(err, rubygemspackage.ErrNotFound) {
-			t.Errorf("%s: SetYanked err = %v, want ErrNotFound", state, err)
+		if _, _, err := f.store.RemoveVersion(ctx, f.tenant, f.a, name, "1.0.0", "", "tester", ""); !errors.Is(err, rubygemspackage.ErrRemoved) {
+			t.Errorf("%s: RemoveVersion err = %v, want ErrRemoved", state, err)
 		}
 		if _, _, err := f.store.PublishVersion(ctx, f.tenant, f.a, name, testVersion("1.0", "ruby"), ok); !errors.Is(err, rubygemspackage.ErrVersionRemoved) {
 			t.Errorf("%s: repush err = %v, want ErrVersionRemoved", state, err)
 		}
 	}
 	all, err := f.store.ListAllVersions(ctx, f.tenant, f.a)
-	if err != nil || len(all) != 0 {
-		t.Errorf("ListAllVersions = %d versions, %v; want none", len(all), err)
+	if err != nil || len(all) != 2 || !all[0].Removed() || !all[1].Removed() {
+		t.Errorf("ListAllVersions = %+v, %v; want the two removed versions", all, err)
 	}
 }
 

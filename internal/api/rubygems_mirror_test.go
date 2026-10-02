@@ -378,7 +378,8 @@ func TestRubyGemsMirror_WritesAreRefused(t *testing.T) {
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodPost, "/rubygems/mirror-a/api/v1/gems"},
 		{http.MethodDelete, "/rubygems/mirror-a/api/v1/gems/yank"},
-		{http.MethodPut, "/rubygems/mirror-a/api/v1/gems/unyank"},
+		{http.MethodPost, "/rubygems/mirror-a/api/v1/gems/foo/owners"},
+		{http.MethodPost, "/rubygems/mirror-a/api/v1/api_key"},
 	} {
 		if rec := env.do(tc.method, tc.path); rec.Code != http.StatusMethodNotAllowed {
 			t.Errorf("%s %s: status = %d, want 405", tc.method, tc.path, rec.Code)

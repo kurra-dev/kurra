@@ -23,7 +23,7 @@ var ErrNotFound = errors.New("rubygemspackage: not found")
 // ErrVersionExists is returned by PublishVersion when this version for this
 // platform, or another spelling of it (1.0 and 1.0.0 are one version), is
 // already pushed. Versions are immutable once pushed, as on rubygems.org; only
-// yank and unyank change anything afterwards.
+// removal changes anything afterwards.
 var ErrVersionExists = errors.New("rubygemspackage: version already published")
 
 // ErrVersionPending is returned by PublishVersion when another push of the
@@ -43,6 +43,11 @@ var ErrClaimLost = errors.New("rubygemspackage: the push took too long and its c
 // gem whose name differs from name only in letter case. rubygems.org refuses
 // such a name, and a lookup by one spelling would otherwise find the other.
 var ErrNameTaken = errors.New("rubygemspackage: a gem with this name in another letter case exists")
+
+// ErrRemoved is returned by RemoveVersion when the version was removed (or
+// purged) already. rubygems.org answers a second yank of a version the same
+// way.
+var ErrRemoved = errors.New("rubygemspackage: version already removed")
 
 // Version states. A version is pending while its push is in flight (the row is
 // the claim on the version), ready once published, removed after a soft
@@ -182,7 +187,6 @@ type Version struct {
 	// the key of the blob (BlobKey). Always computed from the pushed bytes.
 	ContentDigest string
 	SizeBytes     int64
-	Yanked        bool
 	// PublishedBy is the user id of the pushing principal, if it has one.
 	PublishedBy  string
 	State        string
@@ -190,6 +194,14 @@ type Version struct {
 	RemovedAt    *time.Time
 	RemovedBy    string
 	CreatedAt    time.Time
+}
+
+// Removed reports whether the version was taken out of service: removed by
+// `gem yank` or an administrator, or purged afterwards. The compact index
+// lists such a version with a "-" prefix and serves neither its info line nor
+// its file.
+func (v Version) Removed() bool {
+	return v.State == StateRemoved || v.State == StatePurged
 }
 
 // Filename returns the .gem filename this version is served under:
@@ -211,13 +223,13 @@ type NamedVersion struct {
 // scoped to one registry of one tenant; a registry id of another tenant finds
 // nothing.
 type Store interface {
-	// ListVersions returns the gem and its ready versions, oldest first, and
-	// ErrNotFound if the gem has no row or no ready version. Pending versions
-	// are not listed.
+	// ListVersions returns the gem and its ready and removed versions (see
+	// Version.Removed), oldest first, and ErrNotFound if the gem has no row or
+	// no such version. Pending versions are not listed.
 	ListVersions(ctx context.Context, tenantID, registryID, name string) (Package, []Version, error)
 
-	// ListAllVersions returns every ready version of every gem of the
-	// registry, ordered by gem name and then oldest first, for the compact
+	// ListAllVersions returns every ready and removed version of every gem of
+	// the registry, ordered by gem name and then oldest first, for the compact
 	// index's versions document.
 	ListAllVersions(ctx context.Context, tenantID, registryID string) ([]NamedVersion, error)
 
@@ -242,10 +254,12 @@ type Store interface {
 	// row.
 	PublishVersion(ctx context.Context, tenantID, registryID, name string, v Version, store func(ctx context.Context) error) (Package, Version, error)
 
-	// SetYanked flips the yanked flag of the ready version of version and
-	// platform (any spelling sharing its canonical key). ErrNotFound if there
-	// is no such ready version.
-	SetYanked(ctx context.Context, tenantID, registryID, name, version, platform string, yanked bool) (Version, error)
+	// RemoveVersion takes the ready version of version and platform (any
+	// spelling sharing its canonical key) out of service: the row becomes
+	// removed and a permanent tombstone keeps the version from being pushed
+	// again, in one transaction. by is the actor. ErrRemoved if it was removed
+	// already, ErrNotFound if there is no such version.
+	RemoveVersion(ctx context.Context, tenantID, registryID, name, version, platform, by, reason string) (Package, Version, error)
 
 	// DeleteRegistryRows deletes every gem and version row of the registry,
 	// for a purged registry. It is idempotent.

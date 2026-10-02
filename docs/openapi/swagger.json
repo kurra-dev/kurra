@@ -13443,6 +13443,43 @@
                 }
             }
         },
+        "/rubygems/{slug}/api/v1/api_key": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Not supported: API keys are kurra tokens, created in the console or the token\nAPI; put one in ~/.gem/credentials or GEM_HOST_API_KEY. Answers 501 and creates\nnothing; the attempt is audited.",
+                "tags": [
+                    "rubygems"
+                ],
+                "summary": "gem signin key request",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "403": {
+                        "description": "missing the rubygems:publish permission",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "501": {
+                        "description": "keys are kurra tokens",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/rubygems/{slug}/api/v1/gems": {
             "post": {
                 "security": [
@@ -13481,7 +13518,7 @@
                         }
                     },
                     "403": {
-                        "description": "not licensed",
+                        "description": "not licensed, or missing the rubygems:publish permission",
                         "schema": {
                             "type": "string"
                         }
@@ -13513,74 +13550,6 @@
                 }
             }
         },
-        "/rubygems/{slug}/api/v1/gems/unyank": {
-            "put": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
-                "tags": [
-                    "rubygems"
-                ],
-                "summary": "gem un-yank",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Registry slug",
-                        "name": "slug",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Gem name",
-                        "name": "gem_name",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Version",
-                        "name": "version",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Platform, ruby when omitted",
-                        "name": "platform",
-                        "in": "formData"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Successfully updated gem",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "400": {
-                        "description": "gem_name and version are required",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "404": {
-                        "description": "unknown registry or version",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "the registry is a mirror",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
         "/rubygems/{slug}/api/v1/gems/yank": {
             "delete": {
                 "security": [
@@ -13588,7 +13557,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Takes a version out of service: it leaves the info document, is marked\nwith a \"-\" in versions and its .gem answers 404, so new resolutions skip it\nand it can be un-yanked. Parameters come from the query or a form body. Not\ngated by the license.",
+                "description": "Removes a version, as yank does on rubygems.org: it leaves the info document,\nis marked with a \"-\" in versions and its .gem answers 404 at once. There is no\nunyank, and the version can never be pushed again. Needs the rubygems:publish\npermission and is not gated by the license. Parameters come from the query or a\nform body; a second yank of the version answers 422.\nhttps://guides.rubygems.org/rubygems-org-api/",
                 "tags": [
                     "rubygems"
                 ],
@@ -13635,14 +13604,114 @@
                             "type": "string"
                         }
                     },
+                    "403": {
+                        "description": "missing the rubygems:publish permission",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
-                        "description": "unknown registry or version",
+                        "description": "unknown registry, gem or version",
                         "schema": {
                             "type": "string"
                         }
                     },
                     "405": {
                         "description": "the registry is a mirror",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "422": {
+                        "description": "the version was removed already",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/rubygems/{slug}/api/v1/gems/{name}/owners": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Not supported: who may publish is managed with kurra's roles, not per gem.\nAnswers 501 and changes nothing; the attempt is audited. Needs the\nrubygems:publish permission.",
+                "tags": [
+                    "rubygems"
+                ],
+                "summary": "gem owner --add / --remove",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Gem name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "403": {
+                        "description": "missing the rubygems:publish permission",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "501": {
+                        "description": "owners are managed in kurra roles",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/rubygems/{slug}/api/v1/gems/{name}/owners.yaml": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Not supported: who may publish is managed with kurra's roles, not per gem.\nA gem the registry does not have is a 404, any other is a 501.\nhttps://guides.rubygems.org/rubygems-org-api/",
+                "tags": [
+                    "rubygems"
+                ],
+                "summary": "gem owner --list",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Gem name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "404": {
+                        "description": "unknown registry or gem",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "501": {
+                        "description": "owners are managed in kurra roles",
                         "schema": {
                             "type": "string"
                         }
@@ -13657,7 +13726,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "A hosted registry serves the .gem pushed to it; a mirror does a\ncache-through fetch of an immutable .gem file, verified against the\nchecksum in the info document and stored under the registry's own prefix. A\ncached gem that the upstream has since yanked is a 404. A gem name that a hosted\nregistry of the tenant reserves or has hosted is a 403, also when a copy is\ncached.",
+                "description": "A hosted registry serves the .gem pushed to it, with a strong ETag (its\nsha256, the checksum of the info document), Last-Modified, Accept-Ranges,\nconditional GET, HEAD and Range; a mirror does a\ncache-through fetch of an immutable .gem file, verified against the\nchecksum in the info document and stored under the registry's own prefix. A\ncached gem that the upstream has since yanked is a 404. A gem name that a hosted\nregistry of the tenant reserves or has hosted is a 403, also when a copy is\ncached.",
                 "tags": [
                     "rubygems"
                 ],
@@ -13685,6 +13754,18 @@
                             "type": "file"
                         }
                     },
+                    "206": {
+                        "description": "the requested range",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "304": {
+                        "description": "the client already has this file",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "403": {
                         "description": "gem name reserved by a hosted registry",
                         "schema": {
@@ -13693,6 +13774,12 @@
                     },
                     "404": {
                         "description": "unknown registry, gem or yanked version",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "HEAD on a mirror",
                         "schema": {
                             "type": "string"
                         }
@@ -13824,7 +13911,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "specs.4.8.gz, latest_specs.4.8.gz, prerelease_specs.4.8.gz, quick/Marshal.4.8/*\nand api/v1/dependencies are Ruby Marshal-era formats that kurra does not\nimplement. A hosted registry answers 404 with a plain-text explanation that\nthe registry serves Bundler (the compact index) only.",
+                "description": "specs.4.8.gz, latest_specs.4.8.gz, prerelease_specs.4.8.gz, quick/Marshal.4.8/*\nand api/v1/dependencies are Ruby Marshal-era formats that kurra does not\nimplement. A hosted registry answers 404 with a plain-text explanation that\nthe registry serves Bundler (the compact index) only, or that it has no gems\nyet when it is empty. HEAD is answered like GET.",
                 "tags": [
                     "rubygems"
                 ],
@@ -13855,7 +13942,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The compact index's `versions` document — one flat file listing every\ngem's known versions and a checksum of each gem's info document. A hosted\nregistry builds it from the gems pushed to it; a mirror live-proxies its\nupstream's, served stale when the upstream is down, with the gems that a hosted\nregistry reserves or has hosted removed. The ETag is the quoted md5 of the body\nserved, as Bundler checks, and If-None-Match is honoured.",
+                "description": "The compact index's `versions` document — one flat file listing every\ngem's known versions and a checksum of each gem's info document. A hosted\nregistry builds it from the gems pushed to it; a mirror live-proxies its\nupstream's, served stale when the upstream is down, with the gems that a hosted\nregistry reserves or has hosted removed. A hosted registry lists a removed\n(yanked) version with a \"-\" prefix. Every document carries an ETag that is the\nquoted md5 of the whole body, a Repr-Digest (sha-256) of the whole body and\nAccept-Ranges; If-None-Match (304), Range (206, 416 past the end) and HEAD are\nanswered, as Bundler uses them.\nhttps://guides.rubygems.org/rubygems-org-compact-index-api/",
                 "tags": [
                     "rubygems"
                 ],
@@ -13872,6 +13959,12 @@
                 "responses": {
                     "200": {
                         "description": "compact-index versions document",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "206": {
+                        "description": "the requested range of the document",
                         "schema": {
                             "type": "string"
                         }

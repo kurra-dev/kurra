@@ -942,6 +942,7 @@ func main() {
 		Gateway:      gateway,
 		Usage:        usageStore,
 		Entitlement:  entitlementChecker,
+		Governance:   hosted.NewDefault(auditLogger, usageStore, nil),
 		MaxPushBytes: cfg.PublishLimits.RubyGems,
 	}
 

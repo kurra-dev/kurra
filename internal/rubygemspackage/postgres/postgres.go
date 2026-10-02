@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
+	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
@@ -49,7 +50,6 @@ type dbVersion struct {
 	RubyVersion   string                       `bun:"ruby_version,notnull"`
 	ContentDigest string                       `bun:"content_digest,notnull"`
 	SizeBytes     int64                        `bun:"size_bytes,notnull"`
-	Yanked        bool                         `bun:"yanked,notnull"`
 	PublishedBy   string                       `bun:"published_by,notnull"`
 	State         string                       `bun:"state,notnull,default:'ready'"`
 	PendingSince  *time.Time                   `bun:"pending_since"`
@@ -68,7 +68,6 @@ func (v dbVersion) toDomain() rubygemspackage.Version {
 		RubyVersion:   v.RubyVersion,
 		ContentDigest: v.ContentDigest,
 		SizeBytes:     v.SizeBytes,
-		Yanked:        v.Yanked,
 		PublishedBy:   v.PublishedBy,
 		State:         v.State,
 		PendingSince:  v.PendingSince,
@@ -120,6 +119,10 @@ func lockPackage(ctx context.Context, tx bun.Tx, tenantID, registryID, name stri
 	return err
 }
 
+// listedStates are the states the compact index shows: ready versions, and
+// removed ones as "-" entries.
+var listedStates = []string{rubygemspackage.StateReady, rubygemspackage.StateRemoved, rubygemspackage.StatePurged}
+
 func (s *Store) ListVersions(ctx context.Context, tenantID, registryID, name string) (rubygemspackage.Package, []rubygemspackage.Version, error) {
 	pkg, err := s.getPackageRow(ctx, tenantID, registryID, name)
 	if err != nil {
@@ -128,7 +131,7 @@ func (s *Store) ListVersions(ctx context.Context, tenantID, registryID, name str
 	var rows []dbVersion
 	if err := s.db.NewSelect().Model(&rows).
 		Where("package_id = ?", pkg.ID).
-		Where("state = ?", rubygemspackage.StateReady).
+		Where("state IN (?)", bun.List(listedStates)).
 		Order("created_at", "id").Scan(ctx); err != nil {
 		return rubygemspackage.Package{}, nil, err
 	}
@@ -155,7 +158,7 @@ func (s *Store) ListAllVersions(ctx context.Context, tenantID, registryID string
 		Join("JOIN rubygems_packages AS p ON p.id = v.package_id").
 		Where("p.tenant_id = ?", tenantID).
 		Where("p.registry_id = ?", registryID).
-		Where("v.state = ?", rubygemspackage.StateReady).
+		Where("v.state IN (?)", bun.List(listedStates)).
 		OrderExpr("p.name_key, v.created_at, v.id").
 		Scan(ctx, &rows)
 	if err != nil {
@@ -349,32 +352,55 @@ func (s *Store) abandonClaim(ctx context.Context, claim dbVersion) {
 	}
 }
 
-func (s *Store) SetYanked(ctx context.Context, tenantID, registryID, name, version, platform string, yanked bool) (rubygemspackage.Version, error) {
+func (s *Store) RemoveVersion(ctx context.Context, tenantID, registryID, name, version, platform, by, reason string) (rubygemspackage.Package, rubygemspackage.Version, error) {
 	key, err := rubygemspackage.ParseVersion(version, platform)
 	if err != nil {
-		return rubygemspackage.Version{}, rubygemspackage.ErrNotFound
+		return rubygemspackage.Package{}, rubygemspackage.Version{}, rubygemspackage.ErrNotFound
 	}
-	pkg, err := s.getPackageRow(ctx, tenantID, registryID, name)
+	var pkg dbPackage
+	var out dbVersion
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkg); err != nil {
+			return err
+		}
+		var row dbVersion
+		err := tx.NewSelect().Model(&row).
+			Where("package_id = ?", pkg.ID).
+			Where("version_key = ?", key).
+			For("UPDATE").Scan(ctx)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return rubygemspackage.ErrNotFound
+		case err != nil:
+			return err
+		}
+		switch row.State {
+		case rubygemspackage.StateReady:
+		case rubygemspackage.StateRemoved, rubygemspackage.StatePurged:
+			return rubygemspackage.ErrRemoved
+		default:
+			return rubygemspackage.ErrNotFound
+		}
+		if _, err := tx.NewUpdate().Model(&row).
+			Set("state = ?", rubygemspackage.StateRemoved).
+			Set("removed_at = now()").
+			Set("removed_by = ?", by).
+			Where("id = ?", row.ID).
+			Returning("*").Exec(ctx); err != nil {
+			return err
+		}
+		if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.RubyGems, pkg.Name,
+			rubygemspackage.TombstoneVersion(row.Version, row.Platform), tombstones.KindRemoved, reason, by); err != nil {
+			return err
+		}
+		out = row
+		_, err = tx.NewUpdate().Model(&pkg).Set("updated_at = now()").Where("id = ?", pkg.ID).Returning("*").Exec(ctx)
+		return err
+	})
 	if err != nil {
-		return rubygemspackage.Version{}, err
+		return rubygemspackage.Package{}, rubygemspackage.Version{}, err
 	}
-	row := new(dbVersion)
-	res, err := s.db.NewUpdate().Model(row).
-		Set("yanked = ?", yanked).
-		Where("package_id = ?", pkg.ID).
-		Where("version_key = ?", key).
-		Where("state = ?", rubygemspackage.StateReady).
-		Returning("*").
-		Exec(ctx)
-	if err != nil {
-		return rubygemspackage.Version{}, err
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		return rubygemspackage.Version{}, err
-	} else if n == 0 {
-		return rubygemspackage.Version{}, rubygemspackage.ErrNotFound
-	}
-	return row.toDomain(), nil
+	return pkg.toDomain(), out.toDomain(), nil
 }
 
 func (s *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error) {

@@ -233,19 +233,26 @@ type RPMPublishExtension interface {
 // Deps.RubyGemsHosted's doc. ServeVersions, ServeNames, ServeInfo and
 // ServeGemFile answer a GET for the resolved registry reg from what was pushed
 // to it, a miss being a 404 and never a fall-through to the rubygems.org
-// mirror. HandlePush/HandleYank/HandleUnyank are `gem push`, `gem yank` and
-// its inverse (no current `gem` client calls unyank), and read the registry
-// from the request (RegistryFrom); yank params arrive form-encoded, possibly in
-// a DELETE body. The implementation (internal/rubygemshosted) imports this
-// package, so the router reaches it through this interface.
+// mirror. ServeLegacy answers the Marshal-era routes the registry does not
+// serve. HandlePush and HandleYank are `gem push` and `gem yank` (a removal:
+// RubyGems has no unyank), HandleOwnersList and HandleOwnersMutate `gem
+// owner`, and HandleAPIKey the key requests of `gem signin`; the write
+// handlers check the rubygems:publish permission themselves, audit every
+// attempt and read the registry from the request (RegistryFrom). Yank params
+// arrive form-encoded, possibly in a DELETE body. The implementation
+// (internal/rubygemshosted) imports this package, so the router reaches it
+// through this interface.
 type RubyGemsHosted interface {
 	ServeVersions(c *gin.Context, reg registries.Registry)
 	ServeNames(c *gin.Context, reg registries.Registry)
 	ServeInfo(c *gin.Context, reg registries.Registry, gemName string)
 	ServeGemFile(c *gin.Context, reg registries.Registry, filename string)
+	ServeLegacy(c *gin.Context, reg registries.Registry)
 	HandlePush(c *gin.Context)
 	HandleYank(c *gin.Context)
-	HandleUnyank(c *gin.Context)
+	HandleOwnersList(c *gin.Context, gemName string)
+	HandleOwnersMutate(c *gin.Context, gemName string)
+	HandleAPIKey(c *gin.Context)
 }
 
 // HelmRegistryExtension optionally backs tenant-hosted virtual Helm

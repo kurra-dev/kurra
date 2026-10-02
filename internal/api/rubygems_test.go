@@ -14,6 +14,11 @@ func TestRubygemsAuthToken(t *testing.T) {
 	}{
 		{"raw api key (gem push/yank)", func(r *http.Request) { r.Header.Set("Authorization", "cg_abc") }, "cg_abc", true},
 		{"basic password (bundler)", func(r *http.Request) { r.SetBasicAuth("x", "cg_abc") }, "cg_abc", true},
+		{"basic token as the user name (bundle config TOKEN, https://TOKEN@host)", func(r *http.Request) { r.SetBasicAuth("cg_abc", "") }, "cg_abc", true},
+		{"bearer prefix kept in a stored key", func(r *http.Request) { r.Header.Set("Authorization", "Bearer cg_abc") }, "cg_abc", true},
+		{"bearer in another case", func(r *http.Request) { r.Header.Set("Authorization", "bearer cg_abc") }, "cg_abc", true},
+		{"bearer without a token", func(r *http.Request) { r.Header.Set("Authorization", "Bearer ") }, "", false},
+		{"empty basic", func(r *http.Request) { r.SetBasicAuth("", "") }, "", false},
 		{"none", func(r *http.Request) {}, "", false},
 	}
 	for _, tc := range cases {
