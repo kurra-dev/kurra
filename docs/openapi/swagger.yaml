@@ -1475,6 +1475,12 @@ definitions:
       retention_days:
         description: RetentionDays is how long a removed registry stays restorable.
         type: integer
+      seed_key:
+        description: |-
+          SeedKey names which default mirror this is when kurra created it as
+          one of a tenant's defaults (see EnsureSeedMirrors); empty for every
+          registry an admin created. Set only by the seeder.
+        type: string
       settings:
         additionalProperties: {}
         type: object

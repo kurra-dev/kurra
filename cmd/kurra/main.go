@@ -530,6 +530,18 @@ func main() {
 		log.Fatalf("bootstrap: %v", err)
 	}
 
+	// Gives every existing tenant (the bootstrap one included) its default
+	// mirror registries. Idempotent and best-effort, so it runs in the
+	// background and a failure never blocks startup.
+	go func() {
+		created, failed, err := registries.BackfillSeedMirrors(ctx, registryStore)
+		if err != nil {
+			slog.Error("default registry backfill stopped", "created", created, "failed_tenants", failed, "error", err)
+			return
+		}
+		slog.Info("default registry backfill done", "created", created, "failed_tenants", failed)
+	}()
+
 	// auditLogger was already built near the top of main, ahead of the
 	// license checks — see the comment there.
 
@@ -916,6 +928,13 @@ func main() {
 	// single-tenant (OSS) deployment; see resolveDefaultTenant and
 	// newGitHubAuthExtension.
 	githubAuth := newGitHubAuthExtension(ctx, cfg, baseURL, database, sessionStore, tenancyStore, orgStore, auditLogger, providers.TracerProvider)
+	if githubAuth != nil {
+		githubAuth.SeedRegistries = func(ctx context.Context, tenantID string) {
+			if _, err := registries.EnsureSeedMirrors(ctx, registryStore, tenantID); err != nil {
+				slog.ErrorContext(ctx, "seed default registries for new tenant", "tenant_id", tenantID, "error", err)
+			}
+		}
+	}
 
 	// The static-credential dev-only login endpoint (Playwright e2e) is
 	// physically absent unless this binary was built with `-tags

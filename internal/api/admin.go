@@ -22,6 +22,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/health"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/rpmupstream"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
@@ -884,6 +885,7 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		seedDefaultUpstreams(ctx, deps, tenant.ID)
+		seedDefaultRegistries(ctx, deps, tenant.ID)
 
 		c.JSON(http.StatusCreated, tenant)
 	}
@@ -926,6 +928,18 @@ func seedDefaultUpstreams(ctx context.Context, deps Deps, tenantID string) {
 		if _, err := deps.RPMUpstreams.CreateUpstream(ctx, tenantID, "EPEL 9", "epel", "https://download.fedoraproject.org/pub/epel/9/Everything/x86_64", rpmupstream.KindMirror); err != nil {
 			slog.ErrorContext(ctx, "seed default rpm upstream for new tenant", "tenant_id", tenantID, "error", err)
 		}
+	}
+}
+
+// seedDefaultRegistries gives a new tenant its default mirror registries.
+// Best-effort like seedDefaultUpstreams: a failure is logged, and the
+// startup backfill retries it.
+func seedDefaultRegistries(ctx context.Context, deps Deps, tenantID string) {
+	if deps.Registries == nil {
+		return
+	}
+	if _, err := registries.EnsureSeedMirrors(ctx, deps.Registries, tenantID); err != nil {
+		slog.ErrorContext(ctx, "seed default registries for new tenant", "tenant_id", tenantID, "error", err)
 	}
 }
 

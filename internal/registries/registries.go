@@ -135,6 +135,10 @@ type Registry struct {
 	UpstreamCredentialID string `json:"upstream_credential_id,omitempty"`
 	// RetentionDays is how long a removed registry stays restorable.
 	RetentionDays int `json:"retention_days"`
+	// SeedKey names which default mirror this is when kurra created it as
+	// one of a tenant's defaults (see EnsureSeedMirrors); empty for every
+	// registry an admin created. Set only by the seeder.
+	SeedKey string `json:"seed_key,omitempty"`
 	// StrictMode is set for hosted registries only (nil for mirrors): when
 	// true, only publishes of names a reservation of this registry covers
 	// are accepted. Create defaults it to true.
@@ -261,6 +265,10 @@ type Store interface {
 	// tell a removed registry from an unknown one.
 	FindBySlug(ctx context.Context, tenantID, ecosystem, slug string) (Registry, error)
 	FindByHostname(ctx context.Context, hostname string) (Registry, error)
+
+	// ListSeedKeys returns the seed keys the tenant already holds a row
+	// for, in any state: a removed default counts, so it is not recreated.
+	ListSeedKeys(ctx context.Context, tenantID string) ([]string, error)
 
 	List(ctx context.Context, tenantID string, filter ListFilter) (Page, error)
 	Update(ctx context.Context, tenantID, id string, u Update) (Registry, error)

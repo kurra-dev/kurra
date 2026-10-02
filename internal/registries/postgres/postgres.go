@@ -79,6 +79,7 @@ func (s *Store) Create(ctx context.Context, r registries.Registry) (registries.R
 
 	row := &dbRegistry{
 		StrictMode:           strict,
+		SeedKey:              strPtr(r.SeedKey),
 		RetentionDays:        r.RetentionDays,
 		TenantID:             r.TenantID,
 		Ecosystem:            r.Ecosystem,
@@ -147,6 +148,27 @@ func (s *Store) find(ctx context.Context, liveOnly bool, where string, args ...a
 		return registries.Registry{}, err
 	}
 	return row.toDomain(), nil
+}
+
+func (s *Store) ListSeedKeys(ctx context.Context, tenantID string) ([]string, error) {
+	var keys []string
+	err := s.db.NewSelect().Model((*dbRegistry)(nil)).
+		Column("seed_key").
+		Where("tenant_id = ? AND seed_key IS NOT NULL", tenantID).
+		Scan(ctx, &keys)
+	return keys, err
+}
+
+// ListSeedCandidateTenants returns up to limit ids of live tenants after
+// the given id, in id order, for the startup backfill to page through.
+func (s *Store) ListSeedCandidateTenants(ctx context.Context, afterID string, limit int) ([]string, error) {
+	q := s.db.NewSelect().TableExpr("tenants").Column("id").Where("deleted_at IS NULL")
+	if afterID != "" {
+		q = q.Where("id > ?", afterID)
+	}
+	var ids []string
+	err := q.OrderExpr("id ASC").Limit(limit).Scan(ctx, &ids)
+	return ids, err
 }
 
 func (s *Store) List(ctx context.Context, tenantID string, filter registries.ListFilter) (registries.Page, error) {
