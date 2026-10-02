@@ -365,10 +365,13 @@ func terraformModuleDownloadMetaHandler(deps Deps) gin.HandlerFunc {
 			c.String(status, "upstream module download failed")
 			return
 		}
-		if terraformIsCacheableModuleSource(source) {
+		// Without ?archive=<type> go-getter treats the extension-less URL
+		// as an HTML page and fails (UP-TF-04), so a source whose type
+		// can't be told is passed through rather than guessed at.
+		if archiveType := terraformModuleArchiveType(source); archiveType != "" && terraformIsCacheableModuleSource(source) {
 			enc := tfregistry.EncodeUpstreamURL(source, principal.TenantID)
-			archivePath := fmt.Sprintf("/terraform/modules/v1/archive/%s/%s/%s/%s/%s",
-				namespace, name, system, version, enc)
+			archivePath := fmt.Sprintf("/terraform/modules/v1/archive/%s/%s/%s/%s/%s?archive=%s",
+				namespace, name, system, version, enc, archiveType)
 			source = SelfBaseURL(c) + archivePath
 		}
 		c.Header("X-Terraform-Get", source)
@@ -415,6 +418,29 @@ func terraformModuleSource(resp *http.Response, upstreamURL string) (source stri
 		return "", http.StatusBadGateway
 	}
 	return loc.String(), http.StatusOK
+}
+
+// terraformArchiveExts are the go-getter archive types, longest first so
+// "tar.gz" wins over "gz".
+var terraformArchiveExts = []string{"tar.gz", "tar.bz2", "tar.xz", "tar.zst", "tgz", "tbz2", "txz", "zip", "gz", "bz2", "xz", "zst"}
+
+// terraformModuleArchiveType returns the go-getter archive type for an
+// upstream source URL: its own ?archive= hint, else its path extension, else "".
+func terraformModuleArchiveType(source string) string {
+	u, err := url.Parse(source)
+	if err != nil {
+		return ""
+	}
+	if hint := u.Query().Get("archive"); hint != "" && hint != "false" {
+		return url.QueryEscape(hint)
+	}
+	p := strings.ToLower(u.Path)
+	for _, ext := range terraformArchiveExts {
+		if strings.HasSuffix(p, "."+ext) {
+			return ext
+		}
+	}
+	return ""
 }
 
 // terraformIsCacheableModuleSource reports whether source is a plain
