@@ -139,6 +139,40 @@ func TestNugetIndexHandler_PublishResources(t *testing.T) {
 	}
 }
 
+// TestNugetIndexHandler_DropsRepositorySignatures pins UP-NUGET-05: the
+// RepositorySignatures resources make .NET treat every package as
+// repository-signed and fail restore with NU3004.
+func TestNugetIndexHandler_DropsRepositorySignatures(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"resources":[` +
+			`{"@id":"https://api.nuget.org/v3-flatcontainer/","@type":"PackageBaseAddress/3.0.0"},` +
+			`{"@id":"https://api.nuget.org/v3-index/repository-signatures/4.7.0/index.json","@type":"RepositorySignatures/4.7.0"},` +
+			`{"@id":"https://api.nuget.org/v3-index/repository-signatures/5.0.0/index.json","@type":"RepositorySignatures/5.0.0"}]}`))
+	}))
+	defer upstream.Close()
+
+	reg := registry.NewManager()
+	reg.Register(&nugetreg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()})
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}}
+	req := httptest.NewRequest(http.MethodGet, "/nuget/v3/index.json", nil)
+	req.Host = "kurra.example"
+	rec := httptest.NewRecorder()
+	c := newTestContext(rec, req)
+	withTestPrincipal(c)
+	callHandler(c, nugetIndexHandler(deps))
+
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %q", rec.Code, body)
+	}
+	if strings.Contains(body, "RepositorySignatures") {
+		t.Fatalf("RepositorySignatures should be dropped: %s", body)
+	}
+	if !strings.Contains(body, "PackageBaseAddress/3.0.0") {
+		t.Fatalf("PackageBaseAddress was dropped too: %s", body)
+	}
+}
+
 type fakeNuGetPublishExtension struct{}
 
 func (fakeNuGetPublishExtension) ServeVersions(*gin.Context, auth.Principal, string) bool {

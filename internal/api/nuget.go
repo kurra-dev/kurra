@@ -133,6 +133,10 @@ func rewriteNugetServiceIndex(body []byte, c *gin.Context, publish bool) ([]byte
 			entry["@id"] = pushBase
 		case strings.HasPrefix(t, "SymbolPackagePublish/"):
 			continue
+		case strings.HasPrefix(t, "RepositorySignatures/"):
+			// nuget.org's declaration that all packages are repository
+			// signed: .NET fails restore of any other package (NU3004).
+			continue
 		}
 		kept = append(kept, entry)
 	}
