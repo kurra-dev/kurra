@@ -26,7 +26,8 @@ import (
 // endpoint (enterprise/gomodpublish.RegisterRoutes) — GOPROXY has no
 // public write protocol at all, so unlike Maven/NuGet/Cargo/PyPI this is
 // the *only* write path this extension has; see the package doc.
-func newGoModulePublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker) (api.GoModulePublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+// maxUploadBytes is config.PublishLimits.Go.
+func newGoModulePublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, maxUploadBytes int64) (api.GoModulePublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	store := gomodpackagepg.New(database)
 	ext := &gomodpublish.Extension{
 		Store:       store,
@@ -36,7 +37,7 @@ func newGoModulePublishExtension(database *bun.DB, gateway *cache.Gateway, usage
 	}
 
 	extend := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
-		gomodpublish.RegisterRoutes(admin, store, gateway, entitlementChecker)
+		gomodpublish.RegisterRoutes(admin, store, gateway, entitlementChecker, maxUploadBytes)
 	}
 
 	return ext, extend

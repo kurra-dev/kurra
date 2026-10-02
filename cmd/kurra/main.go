@@ -733,7 +733,7 @@ func main() {
 	// api.GoModulePublishExtension's doc. Unlike every other ecosystem
 	// here, the write side is entirely admin-API (GOPROXY has no public
 	// write protocol) — see extendGoModuleRoutes.
-	goModulePublish, extendGoModuleRoutes := newGoModulePublishExtension(database, gateway, usageStore, entitlementChecker)
+	goModulePublish, extendGoModuleRoutes := newGoModulePublishExtension(database, gateway, usageStore, entitlementChecker, cfg.PublishLimits.Go)
 
 	// Uploading a tenant's own Terraform modules is likewise an
 	// enterprise-only capability — nil in the OSS build. See
