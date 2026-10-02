@@ -29,6 +29,7 @@ type dbRegistry struct {
 	UpdatedAt            time.Time      `bun:"updated_at,notnull,default:now()"`
 	DeletedAt            *time.Time     `bun:"deleted_at"`
 	PurgedAt             *time.Time     `bun:"purged_at"`
+	ContentDeletedAt     *time.Time     `bun:"content_deleted_at"`
 }
 
 func (r dbRegistry) toDomain() registries.Registry {
@@ -51,6 +52,7 @@ func (r dbRegistry) toDomain() registries.Registry {
 		UpdatedAt:            r.UpdatedAt,
 		DeletedAt:            r.DeletedAt,
 		PurgedAt:             r.PurgedAt,
+		ContentDeletedAt:     r.ContentDeletedAt,
 	}
 }
 

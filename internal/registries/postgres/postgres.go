@@ -345,6 +345,54 @@ func (s *Store) MarkPurged(ctx context.Context, tenantID, id string) (registries
 	return out, err
 }
 
+func (s *Store) MarkContentDeleted(ctx context.Context, tenantID, id string) (registries.Registry, error) {
+	var out registries.Registry
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		row := new(dbRegistry)
+		err := tx.NewSelect().Model(row).
+			Where("id = ? AND tenant_id = ?", id, tenantID).For("UPDATE").Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return registries.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if registries.State(row.State) != registries.StatePurged {
+			return registries.ErrState
+		}
+		if row.ContentDeletedAt == nil {
+			now := time.Now()
+			row.ContentDeletedAt, row.UpdatedAt = &now, now
+			if _, err := tx.NewUpdate().Model(row).
+				Column("content_deleted_at", "updated_at").WherePK().Exec(ctx); err != nil {
+				return err
+			}
+		}
+		out = row.toDomain()
+		return nil
+	})
+	return out, err
+}
+
+func (s *Store) ListPurgeDue(ctx context.Context, now time.Time, limit int) ([]registries.Registry, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	var rows []dbRegistry
+	err := s.db.NewSelect().Model(&rows).
+		Where(`(state = 'removed' AND deleted_at + retention_days * interval '1 day' <= ?)
+			OR (state = 'purged' AND content_deleted_at IS NULL)`, now).
+		OrderExpr("random()").Limit(limit).Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]registries.Registry, len(rows))
+	for i, r := range rows {
+		out[i] = r.toDomain()
+	}
+	return out, nil
+}
+
 func isPgError(err error, code string) bool {
 	var pgErr pgdriver.Error
 	return errors.As(err, &pgErr) && pgErr.Field('C') == code

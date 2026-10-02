@@ -666,6 +666,20 @@ func main() {
 		}
 	}()
 
+	// Purges removed registries once their retention period ends. No
+	// entitlement check: it must keep running under a license lapse.
+	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire registry retention: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopRegistryRetention(stopCtx); err != nil {
+			slog.Error("registry retention job queue client stop timed out", "err", err)
+		}
+	}()
+
 	// The proactive twin of advisoryQuarantineChecker's own compute-on-
 	// miss path: a periodic sweep that re-evaluates every cached
 	// cargo/go/maven/nuget (name, version) against kurra's own OSV.dev

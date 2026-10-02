@@ -44,6 +44,7 @@ const (
 	ActionRegistryDelete             = "registry.delete"
 	ActionRegistryRestore            = "registry.restore"
 	ActionRegistryPurge              = "registry.purge"
+	ActionRegistryRetentionPurge     = "registry.retention_purge"
 	ActionRegistryStrictMode         = "registry.strict_mode"
 	ActionReservationAdd             = "registry.reservation_add"
 	ActionReservationRemove          = "registry.reservation_remove"

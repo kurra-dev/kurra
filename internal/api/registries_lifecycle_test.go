@@ -297,6 +297,8 @@ func TestRegistries_PurgeStorageProblems(t *testing.T) {
 		// content may remain.
 		if got, _ := e.store.GetAny(t.Context(), "t1", r.ID); got.State != registries.StatePurged {
 			t.Fatalf("state = %s, want purged", got.State)
+		} else if got.ContentDeletedAt != nil {
+			t.Fatal("content_deleted_at is set although the delete failed")
 		}
 		if rec := e.do(http.MethodPost, registriesPath+"/"+r.ID+"/restore", "tok-admin", nil); rec.Code != http.StatusConflict {
 			t.Fatalf("restore after failed purge: %d", rec.Code)
@@ -310,6 +312,9 @@ func TestRegistries_PurgeStorageProblems(t *testing.T) {
 		}
 		if e.hasContent(t, r.ID+"/x") {
 			t.Fatal("retry left content")
+		}
+		if got, _ := e.store.GetAny(t.Context(), "t1", r.ID); got.ContentDeletedAt == nil {
+			t.Fatal("content_deleted_at is unset after the retry succeeded")
 		}
 	})
 }
