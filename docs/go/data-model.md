@@ -37,6 +37,8 @@ erDiagram
         text published_by
         text state "pending | ready | removed | purged"
         timestamptz pending_since
+        timestamptz published_at "when the version became ready; the ETag and Last-Modified"
+        timestamptz commit_time "optional; the Time of the .info"
         timestamptz removed_at
         text removed_by
     }
