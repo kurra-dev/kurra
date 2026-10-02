@@ -161,6 +161,24 @@ const (
 	PermissionOrganizationsWrite Permission = "organizations:write"
 	PermissionTenantsRead        Permission = "tenants:read"
 	PermissionTenantsWrite       Permission = "tenants:write"
+
+	// Registries — a tenant's mirror/hosted registries.
+	//
+	// PermissionRegistriesAdmin gates creating, configuring and removing
+	// registries, and overriding publish guardrails such as name
+	// reservations. PermissionRegistriesHardDelete gates the irreversible
+	// purge of a removed registry's content, kept apart so it can be
+	// withheld from ordinary admins in a custom role.
+	PermissionRegistriesAdmin      Permission = "registries:admin"
+	PermissionRegistriesHardDelete Permission = "registries:hard_delete"
+	// PermissionNPMUnpublish gates removing a published npm version.
+	PermissionNPMUnpublish Permission = "npm:unpublish"
+	// PermissionOCIPull gates pulling from a Docker/OCI registry (the pull
+	// counterpart of oci:push). PermissionHelmRead/Push are the same pair
+	// for Helm charts.
+	PermissionOCIPull  Permission = "oci:pull"
+	PermissionHelmRead Permission = "helm:read"
+	PermissionHelmPush Permission = "helm:push"
 )
 
 // OrgScopedPermissions are the catalog keys whose route lives under
@@ -266,5 +284,11 @@ func AllPermissions() []Permission {
 		PermissionOrganizationsWrite,
 		PermissionTenantsRead,
 		PermissionTenantsWrite,
+		PermissionRegistriesAdmin,
+		PermissionRegistriesHardDelete,
+		PermissionNPMUnpublish,
+		PermissionOCIPull,
+		PermissionHelmRead,
+		PermissionHelmPush,
 	}
 }
