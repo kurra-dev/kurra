@@ -80,6 +80,18 @@ type BucketChecker interface {
 	BucketExists(ctx context.Context) error
 }
 
+// ObjectInfo is a stored object's metadata; ETag and LastModified may be empty when a backend has none.
+type ObjectInfo struct {
+	Size         int64
+	ETag         string
+	LastModified time.Time
+}
+
+// Stater is an optional Store extension (feature-detected like Presigner) that reads key's metadata without its body; absent keys return ErrNotFound.
+type Stater interface {
+	Stat(ctx context.Context, key string) (ObjectInfo, error)
+}
+
 // ErrNotFound is returned by Get when the requested key has not been cached.
 var ErrNotFound = errNotFound{}
 

@@ -19,7 +19,7 @@ import (
 // optional-interface-passthrough idiom, so a storage/s3-backed deployment
 // keeps exposing Presigner exactly as before and a backend with no
 // meaningful notion of a signed URL correctly doesn't. See
-// the architecture doc.
+// the architecture doc. Stater passes through the same way.
 //
 // tp/mp are never nil in practice — cmd/kurra always passes
 // internal/observability.Providers's fields, which are genuine no-ops when
@@ -39,8 +39,15 @@ func NewInstrumentedStore(next Store, tp trace.TracerProvider, mp metric.MeterPr
 		s.opDuration = opDuration
 	}
 
-	if presigner, ok := next.(Presigner); ok {
+	presigner, isPresigner := next.(Presigner)
+	stater, isStater := next.(Stater)
+	switch {
+	case isPresigner && isStater:
+		return &instrumentedPresignStatStore{instrumentedPresignStore: &instrumentedPresignStore{instrumentedStore: s, presigner: presigner}, stater: stater}
+	case isPresigner:
 		return &instrumentedPresignStore{instrumentedStore: s, presigner: presigner}
+	case isStater:
+		return &instrumentedStatStore{instrumentedStore: s, stater: stater}
 	}
 	return s
 }
@@ -116,4 +123,33 @@ func (s *instrumentedPresignStore) PresignPut(ctx context.Context, key string, t
 	url, err := s.presigner.PresignPut(ctx, key, ttl, sha256Hex)
 	s.record(ctx, "presign_put", key, start, span, err)
 	return url, err
+}
+
+// stat spans one Stater call.
+func (s *instrumentedStore) stat(ctx context.Context, st Stater, key string) (ObjectInfo, error) {
+	start := time.Now()
+	ctx, span := s.tracer.Start(ctx, "storage.stat", trace.WithAttributes(attribute.String("key", key)))
+	info, err := st.Stat(ctx, key)
+	s.record(ctx, "stat", key, start, span, err)
+	return info, err
+}
+
+// instrumentedStatStore is instrumentedStore plus a spanned Stater passthrough.
+type instrumentedStatStore struct {
+	*instrumentedStore
+	stater Stater
+}
+
+func (s *instrumentedStatStore) Stat(ctx context.Context, key string) (ObjectInfo, error) {
+	return s.stat(ctx, s.stater, key)
+}
+
+// instrumentedPresignStatStore passes through both Presigner and Stater.
+type instrumentedPresignStatStore struct {
+	*instrumentedPresignStore
+	stater Stater
+}
+
+func (s *instrumentedPresignStatStore) Stat(ctx context.Context, key string) (ObjectInfo, error) {
+	return s.stat(ctx, s.stater, key)
 }

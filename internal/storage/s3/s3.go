@@ -293,6 +293,25 @@ func (s *Store) Exists(ctx context.Context, key string) (bool, error) {
 	return true, nil
 }
 
+// Stat implements storage.Stater.
+func (s *Store) Stat(ctx context.Context, key string) (storage.ObjectInfo, error) {
+	out, err := s.client.HeadObject(ctx, &awss3.HeadObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(key),
+	})
+	if isNotFound(err) {
+		return storage.ObjectInfo{}, storage.ErrNotFound
+	}
+	if err != nil {
+		return storage.ObjectInfo{}, fmt.Errorf("storage/s3: head %s: %w", key, err)
+	}
+	return storage.ObjectInfo{
+		Size:         aws.ToInt64(out.ContentLength),
+		ETag:         aws.ToString(out.ETag),
+		LastModified: aws.ToTime(out.LastModified),
+	}, nil
+}
+
 // Delete implements storage.Store. S3 already treats deleting a missing
 // key as success, matching Store's contract with no extra handling.
 func (s *Store) Delete(ctx context.Context, key string) error {

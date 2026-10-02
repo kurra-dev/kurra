@@ -142,3 +142,58 @@ func TestNewInstrumentedStore_PresignerPassthrough(t *testing.T) {
 		t.Fatalf("Put on presigning variant: %v", err)
 	}
 }
+
+// statFake adds Stater to any fake Store.
+type statFake struct{ Store }
+
+func (s statFake) Stat(ctx context.Context, key string) (ObjectInfo, error) {
+	if ok, _ := s.Exists(ctx, key); !ok {
+		return ObjectInfo{}, ErrNotFound
+	}
+	return ObjectInfo{Size: 1, ETag: `"e"`}, nil
+}
+
+type presignStatFake struct{ *fakePresignStore }
+
+func (s presignStatFake) Stat(ctx context.Context, key string) (ObjectInfo, error) {
+	return statFake{s.fakePresignStore}.Stat(ctx, key)
+}
+
+func TestNewInstrumentedStore_StaterPassthrough(t *testing.T) {
+	tp, mp := noopProviders()
+	ctx := context.Background()
+
+	if _, ok := NewInstrumentedStore(newFakeStore(), tp, mp).(Stater); ok {
+		t.Fatal("decorator over a non-Stater Store must not implement Stater")
+	}
+
+	tests := []struct {
+		name        string
+		next        Store
+		wantPresign bool
+	}{
+		{"stater", statFake{newFakeStore()}, false},
+		{"presigner and stater", presignStatFake{&fakePresignStore{fakeStore: newFakeStore()}}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := NewInstrumentedStore(tt.next, tp, mp)
+			stater, ok := store.(Stater)
+			if !ok {
+				t.Fatal("decorator over a Stater Store must implement Stater")
+			}
+			if _, ok := store.(Presigner); ok != tt.wantPresign {
+				t.Fatalf("Presigner = %v, want %v", ok, tt.wantPresign)
+			}
+			if _, err := stater.Stat(ctx, "missing"); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("Stat(missing) err = %v, want ErrNotFound", err)
+			}
+			if _, err := store.Put(ctx, "k", bytes.NewBufferString("x")); err != nil {
+				t.Fatalf("Put: %v", err)
+			}
+			if info, err := stater.Stat(ctx, "k"); err != nil || info.ETag != `"e"` {
+				t.Fatalf("Stat = %+v, %v", info, err)
+			}
+		})
+	}
+}

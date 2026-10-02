@@ -93,6 +93,27 @@ func TestStore_Get_NotFound(t *testing.T) {
 	}
 }
 
+func TestStore_Stat(t *testing.T) {
+	s := liveStore(t)
+	ctx := context.Background()
+	key := t.Name()
+	t.Cleanup(func() { _ = s.Delete(ctx, key) })
+
+	if _, err := s.Stat(ctx, key); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("Stat(missing) err = %v, want storage.ErrNotFound", err)
+	}
+	if _, err := s.Put(ctx, key, bytes.NewBufferString("hello")); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	info, err := s.Stat(ctx, key)
+	if err != nil {
+		t.Fatalf("Stat: %v", err)
+	}
+	if info.Size != 5 || info.ETag == "" || info.LastModified.IsZero() {
+		t.Fatalf("Stat = %+v, want size 5 with an ETag and LastModified", info)
+	}
+}
+
 // TestStore_BucketExists is a live regression check for the false
 // positive Tester.Test hit before storage.BucketChecker existed: a
 // HeadObject-based key-probe (Exists) alone can't tell "the bucket itself
