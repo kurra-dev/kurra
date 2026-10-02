@@ -364,6 +364,18 @@ type Deps struct {
 	// Reservations backs the per-registry name reservation routes
 	// (internal/reservations).
 	Reservations reservations.Store
+	// EverHosted backs the ever-hosted name routes: the tenant's record of
+	// every name published to a hosted registry.
+	EverHosted reservations.EverHostedStore
+	// EverHostedPurgeCheck says whether every version of a name has been
+	// purged, which lets an ever-hosted name be released without an
+	// explicit confirmation. Nil (no version store reports this yet)
+	// means the confirmation is always needed.
+	EverHostedPurgeCheck reservations.PurgeChecker
+	// DenyInvalidator is told about reservation and ever-hosted changes so
+	// cached mirror deny decisions are dropped at once. Nil is fine when
+	// nothing caches.
+	DenyInvalidator reservations.Invalidator
 	// RegistryContent resolves the blob store holding a tenant's registry
 	// content, for purging a removed registry. Nil makes purge fail with
 	// 501, as does a store without storage.PrefixStore.
@@ -1179,6 +1191,11 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/registries/:registry_id/reservations", RequireAdminPermission(rbac.PermissionRegistriesAdmin), listReservationsHandler(deps))
 	tenants.POST("/registries/:registry_id/reservations", RequireAdminPermission(rbac.PermissionRegistriesAdmin), addReservationHandler(deps))
 	tenants.DELETE("/registries/:registry_id/reservations/:reservation_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), removeReservationHandler(deps))
+	// The tenant's record of every name ever published to a hosted
+	// registry. Names (npm scopes, Maven coordinates) do not fit a path
+	// segment, so they travel as query parameters.
+	tenants.GET("/ever-hosted", RequireAdminPermission(rbac.PermissionRegistriesAdmin), listEverHostedHandler(deps))
+	tenants.DELETE("/ever-hosted", RequireAdminPermission(rbac.PermissionRegistriesAdmin), releaseEverHostedHandler(deps))
 
 	// Search/inspect what's actually cached — see internal/api/artifacts.go
 	// and internal/catalog. /artifacts groups by package (one row per

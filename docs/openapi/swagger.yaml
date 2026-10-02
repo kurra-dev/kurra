@@ -893,6 +893,20 @@ definitions:
       workload_identity:
         type: boolean
     type: object
+  EverHosted:
+    properties:
+      ecosystem:
+        type: string
+      first_published_at:
+        type: string
+      first_registry_id:
+        type: string
+      name:
+        description: 'Name is the normalised name key: groupId:artifactId for Maven.'
+        type: string
+      tenant_id:
+        type: string
+    type: object
   FieldError:
     properties:
       field:
@@ -5493,6 +5507,121 @@ paths:
       summary: Delete an upstream credential
       tags:
       - credentials
+  /api/v1/tenants/{tenant_id}/ever-hosted:
+    delete:
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Removes the name from the
+        ever-hosted record so the tenant's mirrors can serve it again, and writes an audit
+        event. It is allowed outright when every version of the name has been purged from every
+        hosted registry of the tenant; otherwise it needs `confirm=true`, and the audit event
+        records the confirmation. A reservation that covers the name keeps denying it. Allowed
+        whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Ecosystem
+        in: query
+        name: ecosystem
+        required: true
+        type: string
+      - description: 'Package name (Maven: groupId:artifactId)'
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: Release the name although versions of it may still be hosted
+        in: query
+        name: confirm
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: the name is not in the record'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: versions may still be hosted and confirm was not
+            given'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: missing or invalid ecosystem, name or confirm'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Release an ever-hosted name
+      tags:
+      - registries
+    get:
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Every name ever published
+        to a hosted registry of the tenant is recorded, and the tenant's mirrors refuse to serve
+        it (hostname-addressed registries and classic Helm excepted). Names are normalised
+        for their ecosystem; a Maven name is `groupId:artifactId`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Only this ecosystem
+        in: query
+        name: ecosystem
+        type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/EverHosted'
+                type: array
+              meta:
+                $ref: '#/definitions/PaginationMeta'
+            type: object
+        "400":
+          description: 'bad_request: invalid cursor or ecosystem'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List ever-hosted names
+      tags:
+      - registries
   /api/v1/tenants/{tenant_id}/go-modules:
     post:
       description: |-

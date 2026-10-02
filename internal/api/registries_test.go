@@ -301,6 +301,9 @@ type registryEnv struct {
 	creds  *fakeUpstreamCredStore
 	ent    *fakeEntitlement
 	rs     *fakeReservationStore
+	eh     *fakeEverHostedStore
+	purge  *fakePurgeCheck
+	deny   *recordingDenyInvalidator
 	audit  *recordingAuditStore
 	// content is the tenant blob store purge deletes from. A test can swap
 	// in a store without the prefix seam or one that fails.
@@ -329,7 +332,8 @@ func (f failingPrefixStore) DeletePrefix(context.Context, string) (int, error) {
 // newRegistryEnv wires the real router with one token per role for tenant
 // t1, plus an admin token for t2. The organization is licensed for hosted
 // registries unless a test flips ent.licensed.
-func newRegistryEnv(t *testing.T) *registryEnv {
+// A mutate function may change the Deps before the router is built.
+func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 	t.Helper()
 	tokens := newFakeTokenStore()
 	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RoleMember, tenancy.RoleReadOnly, tenancy.RoleAuditor, tenancy.RoleSecurityManager} {
@@ -358,16 +362,20 @@ func newRegistryEnv(t *testing.T) *registryEnv {
 	}
 	// t1 and t2 share an organization; t3 is in another.
 	e.rs = newFakeReservationStore(e.store, map[string]string{"t1": "o1", "t2": "o1", "t3": "o2"})
+	e.eh, e.purge, e.deny = newFakeEverHostedStore(), &fakePurgeCheck{}, &recordingDenyInvalidator{}
 	auditLogger, auditStore := newRecordingAudit()
 	e.audit = auditStore
-	e.router = NewRouter(Deps{
-		Tokens:              tokens,
-		PermissionResolver:  NewPermissionResolver(rbacStore, nil),
-		Registries:          e.store,
-		Reservations:        e.rs,
-		UpstreamCredentials: e.creds,
-		Entitlement:         e.ent,
-		Audit:               auditLogger,
+	deps := Deps{
+		Tokens:               tokens,
+		PermissionResolver:   NewPermissionResolver(rbacStore, nil),
+		Registries:           e.store,
+		Reservations:         e.rs,
+		EverHosted:           e.eh,
+		EverHostedPurgeCheck: e.purge,
+		DenyInvalidator:      e.deny,
+		UpstreamCredentials:  e.creds,
+		Entitlement:          e.ent,
+		Audit:                auditLogger,
 		RegistryContent: func(context.Context, string) (storage.Store, error) {
 			return e.contentStore()
 		},
@@ -377,7 +385,11 @@ func newRegistryEnv(t *testing.T) *registryEnv {
 		RateLimitDefaultRPS:         1000,
 		RateLimitDefaultBurst:       1000,
 		RateLimitDefaultConcurrency: 100,
-	})
+	}
+	for _, m := range mutate {
+		m(&deps)
+	}
+	e.router = NewRouter(deps)
 	return e
 }
 

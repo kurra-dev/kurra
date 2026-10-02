@@ -187,6 +187,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/rubygems"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
 	terraformpg "github.com/kurra-dev/kurra/internal/registry/terraform/postgres"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	rpmupstreampg "github.com/kurra-dev/kurra/internal/rpmupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -468,6 +469,11 @@ func main() {
 
 	registryStore := registriespg.New(database, registryBaseDomain)
 	registryResolver := registries.NewResolver(registryStore)
+	reservationStore := reservationspg.New(database)
+	everHostedStore := reservationspg.NewEverHosted(database)
+	// The mirror handlers do not consult it yet; the admin API already
+	// keeps its cache fresh.
+	mirrorDenier := reservations.NewDenier(reservationStore, everHostedStore)
 
 	api.SetAllowPrivateUpstreams(cfg.AllowPrivateUpstreams)
 	if cfg.AllowPrivateUpstreams {
@@ -1033,7 +1039,9 @@ func main() {
 		UpstreamCredentials:   upstreamcredpg.New(database),
 		Registries:            registryStore,
 		RegistryInvalidator:   registryResolver,
-		Reservations:          reservationspg.New(database),
+		Reservations:          reservationStore,
+		EverHosted:            everHostedStore,
+		DenyInvalidator:       mirrorDenier,
 		RegistryContent:       gateway.TenantStorage,
 		Usage:                 usageStore,
 		Catalog:               catalogStore,
