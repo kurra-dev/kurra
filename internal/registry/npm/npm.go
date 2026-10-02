@@ -21,6 +21,15 @@ const defaultUpstream = "https://registry.npmjs.org"
 type Adapter struct {
 	Upstream string
 	Client   *http.Client
+	// MaxMetadataBytes caps a buffered metadata body; zero means registry.DefaultMaxMetadataBytes.
+	MaxMetadataBytes int64
+}
+
+func (a *Adapter) metadataLimit() int64 {
+	if a.MaxMetadataBytes > 0 {
+		return a.MaxMetadataBytes
+	}
+	return registry.DefaultMaxMetadataBytes
 }
 
 // New returns an Adapter pointed at the public npm registry.
@@ -91,7 +100,7 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, a.metadataLimit())
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
@@ -120,7 +129,7 @@ func (a *Adapter) FetchSecurityJSON(ctx context.Context, cred *registry.Credenti
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, a.metadataLimit())
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
@@ -158,7 +167,7 @@ func (a *Adapter) FetchVersionManifest(ctx context.Context, cred *registry.Crede
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, a.metadataLimit())
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
