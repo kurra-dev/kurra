@@ -1,0 +1,120 @@
+// Package hosted is the seam between hosted-registry content paths
+// (publish, read, delete) and the governance around them: policy checks,
+// audit and usage metering. An ecosystem's hosted handlers call
+// Governance instead of reaching for the audit log, the usage recorder or a
+// scanner themselves, so every ecosystem reports the same events and opts
+// into the same checks.
+package hosted
+
+import (
+	"context"
+
+	"github.com/kurra-dev/kurra/internal/registries"
+)
+
+// Operation is what a caller is about to do to hosted content.
+type Operation string
+
+const (
+	OpPublish Operation = "publish"
+	OpDelete  Operation = "delete"
+)
+
+// Check names a policy check a caller can opt into for an operation. Each
+// is run by the Checker registered for it, if any; a check nobody
+// registered is skipped and reported as such, never silently passed off as
+// evaluated.
+type Check string
+
+const (
+	CheckScan      Check = "scan"      // vulnerability scan of the content
+	CheckSBOM      Check = "sbom"      // SBOM presence or generation
+	CheckLicense   Check = "license"   // license policy
+	CheckQuota     Check = "quota"     // storage and publish quotas
+	CheckAdvisory  Check = "advisory"  // known-bad-version advisories
+	CheckTyposquat Check = "typosquat" // names confusable with popular ones
+)
+
+// Request describes an operation a caller wants a decision on, before
+// doing it.
+type Request struct {
+	Registry registries.Registry
+	// Operation is what is about to happen.
+	Operation Operation
+	Name      string
+	Version   string
+	// Size is the content size in bytes when known, for quota checks.
+	Size int64
+	// Checks are the policy checks this ecosystem opts into for this
+	// operation, in the order to run them. Empty asks for no checks.
+	Checks []Check
+}
+
+// Decision is the outcome of Decide.
+type Decision struct {
+	Allowed bool
+	// Check is the check that refused, and Reason says why. Both are empty
+	// when Allowed.
+	Check  Check
+	Reason string
+	// Skipped lists requested checks no Checker was registered for.
+	Skipped []Check
+}
+
+// Checker evaluates one policy check. It returns allowed=false with a
+// reason to refuse the operation. An error means the check could not run;
+// Decide treats that as a refusal to proceed, not as a pass, so a broken
+// scanner cannot let content through.
+type Checker interface {
+	Check(ctx context.Context, req Request) (allowed bool, reason string, err error)
+}
+
+// EventKind is what happened to hosted content or a hosted registry.
+type EventKind string
+
+const (
+	// EventPublish: a version was published. Audited and metered as one
+	// request with no bytes served.
+	EventPublish EventKind = "publish"
+	// EventRead: content was served from the registry. Metered as a
+	// request that was a hit with the bytes served; not audited, like a
+	// mirror fetch.
+	EventRead EventKind = "read"
+	// EventDelete: a version was removed. Audited only.
+	EventDelete EventKind = "delete"
+	// EventRegistryChange: a hosted registry itself changed (created,
+	// removed, restored, purged, settings). Audited under Event.Action,
+	// one of the registry actions in internal/audit.
+	EventRegistryChange EventKind = "registry_change"
+)
+
+// Event reports something that already happened.
+type Event struct {
+	Kind     EventKind
+	Registry registries.Registry
+	// Actor is the authenticated identity, empty for a system action such
+	// as retention.
+	Actor          string
+	OrganizationID string
+	// Name and Version identify the content for publish, read and delete.
+	Name    string
+	Version string
+	// Bytes is the content size: served bytes for a read.
+	Bytes int64
+	// Action is the audit action of an EventRegistryChange.
+	Action string
+	// Detail is extra human-readable context appended to the audit line.
+	Detail string
+}
+
+// Governance is what hosted content paths call.
+type Governance interface {
+	// Decide runs the request's opted-in checks and says whether to go
+	// ahead. A non-nil error means no decision could be made and the
+	// caller must not proceed.
+	Decide(ctx context.Context, req Request) (Decision, error)
+	// Report records an event. An error means the audit record could not
+	// be written; metering failures are logged, not returned, as for
+	// mirror fetches.
+	Report(ctx context.Context, ev Event) error
+}
