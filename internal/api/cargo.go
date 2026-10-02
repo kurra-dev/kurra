@@ -72,11 +72,10 @@ func cargoHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if crate, version, ok := cargoParseDownloadPath(path); ok {
-			// Try a tenant's own published crate first (an
-			// enterprise-only capability — see CargoPublishExtension),
-			// falling through to the mirror only if nothing's been
-			// published by this exact (crate, version).
-			if deps.CargoPublish != nil && deps.CargoPublish.ServeDownload(c, PrincipalFrom(c), crate, version) {
+			// Try a tenant's own published crate first (see
+			// CargoHosted), falling through to the mirror only if
+			// nothing's been published by this exact (crate, version).
+			if deps.CargoHosted != nil && deps.CargoHosted.ServeDownload(c, PrincipalFrom(c), crate, version) {
 				return
 			}
 			art := registry.Artifact{
@@ -95,8 +94,8 @@ func cargoHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if crate, ok := cargoParseOwnersPath(path); ok {
-			if deps.CargoPublish != nil {
-				deps.CargoPublish.HandleOwnersGet(c, crate)
+			if deps.CargoHosted != nil {
+				deps.CargoHosted.HandleOwnersGet(c, crate)
 				return
 			}
 			c.String(http.StatusNotFound, "unknown ecosystem")
@@ -109,21 +108,21 @@ func cargoHandler(deps Deps) gin.HandlerFunc {
 // cargoWriteHandler dispatches every PUT under /cargo/*path — `cargo
 // publish` (api/v1/crates/new) and `cargo unyank`/`cargo owner --add`
 // (the other two write actions cargo's protocol sends as a PUT) — only
-// ever registered when deps.CargoPublish is non-nil (see router.go).
+// ever registered when deps.CargoHosted is non-nil (see router.go).
 func cargoWriteHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := strings.TrimPrefix(c.Param("path"), "/")
 
 		if path == "api/v1/crates/new" {
-			deps.CargoPublish.HandlePublish(c)
+			deps.CargoHosted.HandlePublish(c)
 			return
 		}
 		if crate, version, ok := cargoParseYankPath(path, "unyank"); ok {
-			deps.CargoPublish.HandleUnyank(c, crate, version)
+			deps.CargoHosted.HandleUnyank(c, crate, version)
 			return
 		}
 		if crate, ok := cargoParseOwnersPath(path); ok {
-			deps.CargoPublish.HandleOwnersMutate(c, crate)
+			deps.CargoHosted.HandleOwnersMutate(c, crate)
 			return
 		}
 		c.String(http.StatusNotFound, "unknown cargo write path")
@@ -133,17 +132,17 @@ func cargoWriteHandler(deps Deps) gin.HandlerFunc {
 // cargoDeleteHandler dispatches every DELETE under /cargo/*path —
 // `cargo yank` (api/v1/crates/{crate}/{version}/yank) and `cargo owner
 // --remove` (api/v1/crates/{crate}/owners) — only ever registered when
-// deps.CargoPublish is non-nil (see router.go).
+// deps.CargoHosted is non-nil (see router.go).
 func cargoDeleteHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := strings.TrimPrefix(c.Param("path"), "/")
 
 		if crate, version, ok := cargoParseYankPath(path, "yank"); ok {
-			deps.CargoPublish.HandleYank(c, crate, version)
+			deps.CargoHosted.HandleYank(c, crate, version)
 			return
 		}
 		if crate, ok := cargoParseOwnersPath(path); ok {
-			deps.CargoPublish.HandleOwnersMutate(c, crate)
+			deps.CargoHosted.HandleOwnersMutate(c, crate)
 			return
 		}
 		c.String(http.StatusNotFound, "unknown cargo write path")
@@ -324,13 +323,12 @@ func cargoIndexHandler(c *gin.Context, deps Deps, path string) {
 
 	principal := PrincipalFrom(c)
 
-	// Try a tenant's own published crate first (an enterprise-only
-	// capability — see CargoPublishExtension), falling through to the
-	// mirror only if nothing's been published by this name. Server-built
-	// from Store rows, so this bypasses the mirror's live-proxy/cache
-	// entirely for a tenant-published crate — same split every other
-	// ecosystem's publish support makes.
-	if deps.CargoPublish != nil && deps.CargoPublish.ServeIndex(c, principal, name) {
+	// Try a tenant's own published crate first (see CargoHosted), falling
+	// through to the mirror only if nothing's been published by this name.
+	// Server-built from Store rows, so this bypasses the mirror's
+	// live-proxy/cache entirely for a tenant-published crate — same split
+	// every other ecosystem's publish support makes.
+	if deps.CargoHosted != nil && deps.CargoHosted.ServeIndex(c, principal, name) {
 		return
 	}
 
