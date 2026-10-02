@@ -18,8 +18,8 @@ import (
 )
 
 // ServeDownload serves name's version .crate from the hosted registry reg.
-// Only a ready version is served, whatever is still in storage; a miss is a
-// 404 and never reaches an upstream. A storage failure is not a miss: it is
+// Only a ready version is served, whatever is still in storage; a miss, or a
+// version an administrator removed, is a 404 and never reaches an upstream. A storage failure is not a miss: it is
 // answered as the failure it is. A yanked version is served like any other.
 //
 // Responses carry Content-Length, a strong ETag (the crate's sha256, the
@@ -34,6 +34,9 @@ func (e *Handler) ServeDownload(c *gin.Context, reg registries.Registry, name, v
 
 	v, err := e.Store.GetVersion(ctx, reg.TenantID, reg.ID, name, version)
 	switch {
+	case errors.Is(err, cargopackage.ErrRemoved):
+		cargoError(c, http.StatusNotFound, "crate version `"+version+"` was removed by an administrator")
+		return
 	case errors.Is(err, cargopackage.ErrNotFound):
 		cargoError(c, http.StatusNotFound, "crate version not found")
 		return

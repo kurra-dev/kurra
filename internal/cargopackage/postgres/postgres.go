@@ -144,6 +144,10 @@ func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, name s
 	var verRow dbVersion
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkgRow); err != nil {
+			if errors.Is(err, cargopackage.ErrNotFound) {
+				// The reaper took the claim and, with nothing else in it, the crate.
+				return cargopackage.ErrClaimLost
+			}
 			return err
 		}
 		res, err := tx.NewUpdate().Model(&verRow).
@@ -183,6 +187,9 @@ func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, name s
 // the claim or the version exists in some state.
 func (s *Store) claimVersion(ctx context.Context, tenantID, registryID, name string, v cargopackage.Version) (claim dbVersion, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := lockBlobs(ctx, tx, registryID, false); err != nil {
+			return err
+		}
 		newPkg := dbPackage{TenantID: tenantID, RegistryID: registryID, Name: name, NameKey: cargopackage.NameKey(name)}
 		if _, err := tx.NewInsert().Model(&newPkg).On("CONFLICT (registry_id, name_key) DO NOTHING").Exec(ctx); err != nil {
 			return err
@@ -258,19 +265,25 @@ func (s *Store) abandonClaim(ctx context.Context, claim dbVersion) {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.NewDelete().Model((*dbVersion)(nil)).
-			Where("id = ?", claim.ID).Where("state = ?", cargopackage.StatePending).Exec(ctx); err != nil {
-			return err
-		}
-		_, err = tx.NewDelete().Model((*dbPackage)(nil)).
-			Where("id = ?", claim.PackageID).
-			Where("NOT EXISTS (SELECT 1 FROM cargo_package_versions WHERE package_id = ?)", claim.PackageID).
-			Exec(ctx)
-		return err
+		return deleteClaim(ctx, tx, claim)
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "cargo publish: abandon claim failed", "version_id", claim.ID, "err", err)
 	}
+}
+
+// deleteClaim deletes a pending version row, and its crate row when nothing
+// else is left in it. The caller holds the crate lock.
+func deleteClaim(ctx context.Context, tx bun.Tx, claim dbVersion) error {
+	if _, err := tx.NewDelete().Model((*dbVersion)(nil)).
+		Where("id = ?", claim.ID).Where("state = ?", cargopackage.StatePending).Exec(ctx); err != nil {
+		return err
+	}
+	_, err := tx.NewDelete().Model((*dbPackage)(nil)).
+		Where("id = ?", claim.PackageID).
+		Where("NOT EXISTS (SELECT 1 FROM cargo_package_versions WHERE package_id = ?)", claim.PackageID).
+		Exec(ctx)
+	return err
 }
 
 func (s *Store) GetVersion(ctx context.Context, tenantID, registryID, name, version string) (cargopackage.Version, error) {
@@ -282,13 +295,16 @@ func (s *Store) GetVersion(ctx context.Context, tenantID, registryID, name, vers
 	err = s.db.NewSelect().Model(row).
 		Where("package_id = ?", pkg.ID).
 		Where("version = ?", version).
-		Where("state = ?", cargopackage.StateReady).
+		Where("state <> ?", cargopackage.StatePending).
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return cargopackage.Version{}, cargopackage.ErrNotFound
 	}
 	if err != nil {
 		return cargopackage.Version{}, err
+	}
+	if v := row.toDomain(); v.IsGone() {
+		return cargopackage.Version{}, cargopackage.ErrRemoved
 	}
 	return row.toDomain(), nil
 }
@@ -301,7 +317,7 @@ func (s *Store) ListVersions(ctx context.Context, tenantID, registryID, name str
 	var rows []dbVersion
 	if err := s.db.NewSelect().Model(&rows).
 		Where("package_id = ?", pkg.ID).
-		Where("state = ?", cargopackage.StateReady).
+		Where("state <> ?", cargopackage.StatePending).
 		Order("published_at", "id").Scan(ctx); err != nil {
 		return cargopackage.Package{}, nil, err
 	}
@@ -326,13 +342,19 @@ func (s *Store) SetYanked(ctx context.Context, tenantID, registryID, name, versi
 		err := tx.NewSelect().Model(&out).
 			Where("package_id = ?", pkg.ID).
 			Where("version = ?", version).
-			Where("state = ?", cargopackage.StateReady).
+			Where("state <> ?", cargopackage.StatePending).
 			Scan(ctx)
 		if errors.Is(err, sql.ErrNoRows) {
 			return cargopackage.ErrNotFound
 		}
-		if err != nil || out.Yanked == yanked {
+		if err != nil {
 			return err
+		}
+		if out.toDomain().IsGone() {
+			return cargopackage.ErrRemoved
+		}
+		if out.Yanked == yanked {
+			return nil
 		}
 		if _, err := tx.NewUpdate().Model(&out).
 			Set("yanked = ?", yanked).

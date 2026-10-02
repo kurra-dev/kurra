@@ -737,6 +737,20 @@ func main() {
 		}
 	}()
 
+	// Removes pending hosted-Cargo version rows that crashed publishes left
+	// behind. No entitlement check.
+	stopCargoReaper, err := newCargoReaperExtension(ctx, jobqueuePool, cargoPackages, gateway.TenantStorage, auditLogger, cfg.CargoPendingGrace, cfg.CargoReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire cargo pending reaper: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopCargoReaper(stopCtx); err != nil {
+			slog.Error("cargo pending reaper job queue client stop timed out", "err", err)
+		}
+	}()
+
 	// The proactive twin of advisoryQuarantineChecker's own compute-on-
 	// miss path: a periodic sweep that re-evaluates every cached
 	// cargo/go/maven/nuget (name, version) against kurra's own OSV.dev
@@ -845,6 +859,10 @@ func main() {
 		Entitlement:     entitlementChecker,
 		Governance:      hosted.NewDefault(auditLogger, usageStore, nil),
 		MaxPublishBytes: cfg.PublishLimits.Cargo,
+	}
+	everHostedPurgeCheck[registries.Cargo] = cargoHosted
+	extendCargoRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+		cargoHosted.RegisterRoutes(admin, d.Registries)
 	}
 
 	// A tenant's own uploaded PyPI releases. Uploads check the
@@ -1249,6 +1267,7 @@ func main() {
 			extendOSVIngestRoutes,
 			extendMavenRoutes,
 			extendPyPIRoutes,
+			extendCargoRoutes,
 			extendGoModuleRoutes,
 			extendTerraformModuleRoutes,
 			extendComposerRoutes,

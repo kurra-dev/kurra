@@ -16,6 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/uptrace/bun"
+
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
@@ -82,8 +85,9 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, na
 		return cargopackage.Package{}, cargopackage.Version{}, cargopackage.ErrVersionRemoved
 	}
 	if prev, ok := f.versions[k][v.VersionKey]; ok {
+		state := prev.State
 		f.mu.Unlock()
-		switch prev.State {
+		switch state {
 		case cargopackage.StatePending:
 			return cargopackage.Package{}, cargopackage.Version{}, cargopackage.ErrVersionPending
 		case cargopackage.StateReady:
@@ -131,9 +135,13 @@ func (f *fakeStore) GetVersion(_ context.Context, tenantID, registryID, name, ve
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, v := range f.versions[key(tenantID, registryID, name)] {
-		if v.Version == version && v.State == cargopackage.StateReady {
-			return *v, nil
+		if v.Version != version || v.State == cargopackage.StatePending {
+			continue
 		}
+		if v.IsGone() {
+			return cargopackage.Version{}, cargopackage.ErrRemoved
+		}
+		return *v, nil
 	}
 	return cargopackage.Version{}, cargopackage.ErrNotFound
 }
@@ -148,7 +156,7 @@ func (f *fakeStore) ListVersions(_ context.Context, tenantID, registryID, name s
 	}
 	var out []cargopackage.Version
 	for _, v := range f.versions[k] {
-		if v.State == cargopackage.StateReady {
+		if v.State != cargopackage.StatePending {
 			out = append(out, *v)
 		}
 	}
@@ -172,7 +180,10 @@ func (f *fakeStore) SetYanked(_ context.Context, tenantID, registryID, name, ver
 	defer f.mu.Unlock()
 	k := key(tenantID, registryID, name)
 	for _, v := range f.versions[k] {
-		if v.Version == version && v.State == cargopackage.StateReady {
+		if v.Version == version && v.State != cargopackage.StatePending {
+			if v.IsGone() {
+				return cargopackage.Version{}, false, cargopackage.ErrRemoved
+			}
 			if v.Yanked == yanked {
 				return *v, false, nil
 			}
@@ -275,6 +286,28 @@ func (f *fakeRegistries) add(r registries.Registry) registries.Registry {
 	return r
 }
 
+func (f *fakeRegistries) Get(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.ID == id && r.State == registries.StateActive {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
+}
+
+func (f *fakeRegistries) GetAny(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.ID == id {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
+}
+
 func (f *fakeRegistries) FindBySlug(_ context.Context, tenantID, ecosystem, slug string) (registries.Registry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -306,6 +339,7 @@ const (
 	mirrorSlug  = "crates"
 	tokenOther  = "cg_other" // a member of tenant t2
 	tokenReader = "cg_read"  // a read-only member of tenant t1
+	tokenAdmin  = "cg_admin" // an administrator of tenant t1
 	publicBase  = "https://kurra.example.com"
 )
 
@@ -329,6 +363,11 @@ type env struct {
 	// tombstone records a permanent tombstone for a version of the hosted
 	// registry, as a removal does.
 	tombstone func(name, version string)
+	// ageRemovals moves the removal time of a crate's removed versions back
+	// by d, to pass a retention period.
+	ageRemovals func(name string, d time.Duration)
+	// database is set by newPostgresEnv only.
+	database *bun.DB
 }
 
 func newEnv(t *testing.T) *env {
@@ -338,6 +377,7 @@ func newEnv(t *testing.T) *env {
 	e.fake = newFakeStore()
 	e.packages = e.fake
 	e.tombstone = func(name, version string) { e.fake.tombstone(e.tenant, e.hosted, name, version) }
+	e.ageRemovals = func(name string, d time.Duration) { e.fake.backdateRemovals(e.tenant, e.hosted, name, d) }
 
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.upstreamHits.Add(1)
@@ -365,14 +405,19 @@ func newEnv(t *testing.T) *env {
 			"cg_test":   {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 			tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 			tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+			tokenAdmin:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		}},
 		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
 		RegistryResolver:     registries.NewResolver(e.regs, registries.WithResolverTTL(0)),
+		Registries:           e.regs,
 		BaseURL:              publicBase,
 		CargoHosted:          e.handler,
 		Usage:                &fakeUsageStore{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
+		ExtendRoutes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+			e.handler.RegisterRoutes(admin, d.Registries)
+		},
 	}
 	return e
 }
@@ -415,7 +460,17 @@ func newPostgresEnv(t *testing.T) *env {
 	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
 		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 	}}
+	e.deps.Registries = regStore
+	e.database = database
+	e.ageRemovals = func(name string, d time.Duration) {
+		_, err := database.NewRaw("UPDATE cargo_package_versions SET removed_at = removed_at - make_interval(secs => ?) WHERE removed_at IS NOT NULL AND tenant_id = ? AND registry_id = ? AND package_id IN (SELECT id FROM cargo_packages WHERE name_key = ?)",
+			d.Seconds(), tenant.ID, hostedReg.ID, cargopackage.NameKey(name)).Exec(ctx)
+		if err != nil {
+			t.Fatalf("age removals: %v", err)
+		}
+	}
 	e.deps.RegistryResolver = registries.NewResolver(regStore)
 	e.packages = cargopackagepg.New(database)
 	e.fake = nil
