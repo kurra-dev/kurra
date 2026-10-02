@@ -12,7 +12,7 @@ import (
 // ProvenanceReader backs SLSA/in-toto build-provenance verification-status
 // reads for a self-produced artifact — see Deps.Provenance's doc. This
 // package never imports the enterprise submodule directly (same reasoning
-// as NpmPublishExtension's own doc): enterprise/provenance's real
+// as NpmHosted's own doc): enterprise/provenance's real
 // Postgres-backed implementation satisfies this interface structurally,
 // wired in by cmd/kurra.
 type ProvenanceReader interface {

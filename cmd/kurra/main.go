@@ -167,6 +167,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
+	"github.com/kurra-dev/kurra/internal/npmhosted"
+	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/observability"
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
@@ -604,7 +606,7 @@ func main() {
 	// from EffectiveSettings — see cache.ResolveFetchMode and
 	// the architecture doc. Set here (rather than nearer SBOM's own wiring,
 	// where this used to live) since newProvenanceExtension below also
-	// needs it, and now runs before newNpmPublishExtension.
+	// needs it, and runs before the hosted npm handler is built.
 	gateway.Settings = tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
 
 	// The shared, non-tenant-scoped npm advisory cache in front of
@@ -731,24 +733,30 @@ func main() {
 	// the OSS build, same degrade-gracefully posture as the checkers
 	// above. See newProvenanceExtension's _oss.go/_enterprise.go twins
 	// and the SLSA attestation design. Needs gateway.Settings (set
-	// above) already set. Runs before newNpmPublishExtension below: its
-	// ingester is threaded into npmpublish so HandlePublish can recognize
-	// a real `npm publish --provenance` bundle inline, per
-	// the SLSA attestation design's "Native ingestion" section.
+	// above) already set. Runs before the hosted npm handler below: its
+	// ingester is threaded in so a publish can recognize a real `npm
+	// publish --provenance` bundle inline.
 	// reader (its third return value) backs Deps.Provenance below, so
 	// GET .../artifacts/lookup can report back whatever this ingested.
 	extendProvenanceRoutes, provenanceIngester, provenanceReader := newProvenanceExtension(database, gateway, entitlementChecker)
 
-	// Publishing a tenant's own npm packages is an enterprise-only
-	// capability — nil in the OSS build. See newNpmPublishExtension's
-	// _oss.go/_enterprise.go twins and api.NpmPublishExtension's doc.
-	npmPublish := newNpmPublishExtension(database, gateway, usageStore, entitlementChecker, provenanceIngester, cfg.PublishLimits.Npm)
+	// A tenant's own npm packages. Writes check the hosted-registry
+	// entitlement per request; provenance recognition is skipped when no
+	// ingester is wired.
+	npmHosted := &npmhosted.Handler{
+		Store:           npmpackagepg.New(database),
+		Gateway:         gateway,
+		Usage:           usageStore,
+		Entitlement:     entitlementChecker,
+		Provenance:      npmProvenanceIngester(provenanceIngester),
+		MaxPublishBytes: cfg.PublishLimits.Npm,
+	}
 
 	// Deploying a tenant's own Maven artifacts is likewise an
 	// enterprise-only capability — nil in the OSS build. See
 	// newMavenPublishExtension's _oss.go/_enterprise.go twins and
 	// api.MavenPublishExtension's doc. provenanceIngester threaded through
-	// the same way npmpublish's is, so HandlePut can recognize a real
+	// the same way the hosted npm handler's is, so HandlePut can recognize a real
 	// Maven Central .sigstore.json sibling inline.
 	mavenPublish, extendMavenRoutes := newMavenPublishExtension(database, gateway, usageStore, entitlementChecker, provenanceIngester, cfg.PublishLimits.Maven)
 
@@ -770,7 +778,7 @@ func main() {
 	// enterprise-only capability — nil in the OSS build. See
 	// newPyPIPublishExtension's _oss.go/_enterprise.go twins and
 	// api.PyPIPublishExtension's doc. provenanceIngester threaded through
-	// the same way npmpublish's is, so HandleUpload can recognize a real
+	// the same way the hosted npm handler's is, so HandleUpload can recognize a real
 	// PEP 740 attestations field inline.
 	pypiPublish, extendPyPIRoutes := newPyPIPublishExtension(database, gateway, usageStore, entitlementChecker, provenanceIngester, cfg.PublishLimits.PyPI)
 
@@ -1101,7 +1109,7 @@ func main() {
 		Blocklist: gateway.Blocklist,
 
 		HelmRegistries:         helmRegistryExt,
-		NpmPublish:             npmPublish,
+		NpmHosted:              npmHosted,
 		MavenPublish:           mavenPublish,
 		NuGetPublish:           nugetPublish,
 		CargoPublish:           cargoPublish,

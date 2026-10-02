@@ -1,0 +1,761 @@
+package npmhosted_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/npmhosted"
+	"github.com/kurra-dev/kurra/internal/npmpackage"
+	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/registry/npm"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/usage"
+)
+
+// fakeNpmPackageStore is an in-memory npmpackage.Store, keyed by
+// tenantID+"/"+name. Guarded by a mutex since nothing here rules out a
+// future concurrent test.
+type fakeNpmPackageStore struct {
+	mu       sync.Mutex
+	packages map[string]*npmpackage.Package
+	versions map[string]map[string]npmpackage.Version // pkgKey -> version -> Version
+}
+
+func newFakeNpmPackageStore() *fakeNpmPackageStore {
+	return &fakeNpmPackageStore{
+		packages: make(map[string]*npmpackage.Package),
+		versions: make(map[string]map[string]npmpackage.Version),
+	}
+}
+
+func npmPkgKey(tenantID, name string) string { return tenantID + "/" + name }
+
+func (f *fakeNpmPackageStore) GetPackage(ctx context.Context, tenantID, name string) (npmpackage.Package, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, ok := f.packages[npmPkgKey(tenantID, name)]
+	if !ok {
+		return npmpackage.Package{}, npmpackage.ErrNotFound
+	}
+	return *p, nil
+}
+
+func (f *fakeNpmPackageStore) PublishVersion(ctx context.Context, tenantID, name string, v npmpackage.Version, store func(ctx context.Context) error) (npmpackage.Package, npmpackage.Version, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	key := npmPkgKey(tenantID, name)
+	if _, exists := f.versions[key][v.Version]; exists {
+		return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrVersionExists
+	}
+	// Holding f.mu across store stands in for the claim's row lock.
+	if err := store(ctx); err != nil {
+		return npmpackage.Package{}, npmpackage.Version{}, err
+	}
+	p, ok := f.packages[key]
+	if !ok {
+		p = &npmpackage.Package{ID: key, TenantID: tenantID, Name: name, DistTags: map[string]string{}, CreatedAt: time.Now()}
+		f.packages[key] = p
+		f.versions[key] = map[string]npmpackage.Version{}
+	}
+	v.CreatedAt = time.Now()
+	f.versions[key][v.Version] = v
+	p.UpdatedAt = time.Now()
+	return *p, v, nil
+}
+
+func (f *fakeNpmPackageStore) GetVersion(ctx context.Context, tenantID, name, version string) (npmpackage.Version, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := npmPkgKey(tenantID, name)
+	if _, ok := f.packages[key]; !ok {
+		return npmpackage.Version{}, npmpackage.ErrNotFound
+	}
+	v, ok := f.versions[key][version]
+	if !ok {
+		return npmpackage.Version{}, npmpackage.ErrNotFound
+	}
+	return v, nil
+}
+
+func (f *fakeNpmPackageStore) ListVersions(ctx context.Context, tenantID, name string) ([]npmpackage.Version, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := npmPkgKey(tenantID, name)
+	if _, ok := f.packages[key]; !ok {
+		return nil, npmpackage.ErrNotFound
+	}
+	out := make([]npmpackage.Version, 0, len(f.versions[key]))
+	for _, v := range f.versions[key] {
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+func (f *fakeNpmPackageStore) SetDeprecated(ctx context.Context, tenantID, name, version, message string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := npmPkgKey(tenantID, name)
+	if _, ok := f.packages[key]; !ok {
+		return npmpackage.ErrNotFound
+	}
+	v, ok := f.versions[key][version]
+	if !ok {
+		return npmpackage.ErrNotFound
+	}
+	v.Deprecated = message
+	f.versions[key][version] = v
+	return nil
+}
+
+func (f *fakeNpmPackageStore) SetDistTag(ctx context.Context, tenantID, name, tag, version string) (npmpackage.Package, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := npmPkgKey(tenantID, name)
+	p, ok := f.packages[key]
+	if !ok {
+		return npmpackage.Package{}, npmpackage.ErrNotFound
+	}
+	if _, ok := f.versions[key][version]; !ok {
+		return npmpackage.Package{}, npmpackage.ErrNotFound
+	}
+	if p.DistTags == nil {
+		p.DistTags = map[string]string{}
+	}
+	p.DistTags[tag] = version
+	p.UpdatedAt = time.Now()
+	return *p, nil
+}
+
+func (f *fakeNpmPackageStore) DeleteDistTag(ctx context.Context, tenantID, name, tag string) (npmpackage.Package, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := npmPkgKey(tenantID, name)
+	p, ok := f.packages[key]
+	if !ok {
+		return npmpackage.Package{}, npmpackage.ErrNotFound
+	}
+	if _, ok := p.DistTags[tag]; !ok {
+		return npmpackage.Package{}, npmpackage.ErrNotFound
+	}
+	delete(p.DistTags, tag)
+	p.UpdatedAt = time.Now()
+	return *p, nil
+}
+
+func (f *fakeNpmPackageStore) UnpublishVersion(ctx context.Context, tenantID, name, version string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := npmPkgKey(tenantID, name)
+	if _, ok := f.packages[key]; !ok {
+		return npmpackage.ErrNotFound
+	}
+	if _, ok := f.versions[key][version]; !ok {
+		return npmpackage.ErrNotFound
+	}
+	delete(f.versions[key], version)
+	if len(f.versions[key]) == 0 {
+		delete(f.packages, key)
+		delete(f.versions, key)
+	}
+	return nil
+}
+
+func (f *fakeNpmPackageStore) UnpublishPackage(ctx context.Context, tenantID, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := npmPkgKey(tenantID, name)
+	if _, ok := f.packages[key]; !ok {
+		return npmpackage.ErrNotFound
+	}
+	delete(f.packages, key)
+	delete(f.versions, key)
+	return nil
+}
+
+func (f *fakeNpmPackageStore) HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make(map[string]bool)
+	for _, name := range names {
+		if _, ok := f.packages[npmPkgKey(tenantID, name)]; ok {
+			out[name] = true
+		}
+	}
+	return out, nil
+}
+
+var _ npmpackage.Store = (*fakeNpmPackageStore)(nil)
+
+// fakeTokenStore/fakeUsageStore are the same minimal shape kurra's own
+// internal/api test suite uses (see internal/api/oci_test.go) — kept as
+// separate local copies rather than exported, since api.Deps/NewRouter
+// are the only real seam between this package and kurra's, and these are
+// trivial enough not to be worth an export.
+type fakeTokenStore struct {
+	validToken string
+	principal  auth.Principal
+}
+
+func (f *fakeTokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
+	return auth.Token{}, nil
+}
+
+func (f *fakeTokenStore) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
+	if plaintext != f.validToken {
+		return auth.Principal{}, auth.ErrInvalidToken
+	}
+	return f.principal, nil
+}
+
+func (f *fakeTokenStore) RevokeToken(ctx context.Context, tenantID, id string) error { return nil }
+
+func (f *fakeTokenStore) ListTokens(ctx context.Context, tenantID string, filter auth.TokenListFilter) (auth.TokenPage, error) {
+	return auth.TokenPage{}, nil
+}
+
+type fakeUsageStore struct{ calls []string }
+
+func (f *fakeUsageStore) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
+	f.calls = append(f.calls, ecosystem)
+	return nil
+}
+
+func (f *fakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage.Counters, error) {
+	return nil, nil
+}
+
+// fakeEntitlement grants only the hosted-registry feature, and only while
+// licensed, so a handler that checked any other feature would be denied.
+type fakeEntitlement struct{ licensed bool }
+
+func (f *fakeEntitlement) LimitsFor(ctx context.Context, organizationID string) (entitlement.Limits, error) {
+	return entitlement.Limits{}, nil
+}
+
+func (f *fakeEntitlement) HasFeature(ctx context.Context, organizationID string, feature entitlement.Feature) (bool, error) {
+	return f.licensed && feature == entitlement.FeatureHostedRegistry, nil
+}
+
+// newNpmPublishTestDeps builds api.Deps for a push-capable principal
+// against npm's write path. Wires a real PermissionResolver (rbactest's
+// fixture, mirroring the seeded system-role catalog): HasPermission fails
+// closed with no resolver, so PUT/DELETE /npm/*pkg's npm:publish check
+// would otherwise deny every request here regardless of the token's role.
+func newNpmPublishTestDeps(t *testing.T) (api.Deps, *fakeNpmPackageStore) {
+	t.Helper()
+	store := memstore.New()
+	reg := registry.NewManager()
+	reg.Register(npm.New())
+	packages := newFakeNpmPackageStore()
+	gw := cache.New(reg, store)
+
+	deps := api.Deps{
+		Registry: reg,
+		Gateway:  gw,
+		Tokens: &fakeTokenStore{
+			validToken: "cg_test",
+			// RoleID set too — resolvePrincipalPermissions resolves by
+			// RoleID, and rbactest's system-role "id" is
+			// just the role's name (see its doc).
+			principal: auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+		},
+		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
+		NpmHosted:            &npmhosted.Handler{Store: packages, Gateway: gw, Usage: &fakeUsageStore{}, Entitlement: &fakeEntitlement{licensed: true}},
+		Usage:                &fakeUsageStore{},
+		RateLimitTokens:      ratelimit.NewTokenBucket(),
+		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
+	}
+	return deps, packages
+}
+
+func buildNpmPublishBody(name, version, tarballContent string) []byte {
+	body, _ := json.Marshal(map[string]any{
+		"name":      name,
+		"dist-tags": map[string]string{"latest": version},
+		"versions": map[string]any{
+			version: map[string]any{
+				"name":    name,
+				"version": version,
+			},
+		},
+		"_attachments": map[string]any{
+			name + "-" + version + ".tgz": map[string]any{
+				"content_type": "application/octet-stream",
+				"data":         base64.StdEncoding.EncodeToString([]byte(tarballContent)),
+			},
+		},
+	})
+	return body
+}
+
+func doNpmRequest(router http.Handler, method, path, token string, body []byte) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestNpmPublish_CreatesVersion_AndGetServesPublishedPackument(t *testing.T) {
+	deps, _ := newNpmPublishTestDeps(t)
+	router := api.NewRouter(deps)
+
+	rec := doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "tarball-bytes"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("publish status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doNpmRequest(router, http.MethodGet, "/npm/left-pad", "cg_test", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("packument GET status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("invalid packument JSON: %v", err)
+	}
+	if doc["name"] != "left-pad" {
+		t.Fatalf("packument name = %v, want left-pad", doc["name"])
+	}
+
+	rec = doNpmRequest(router, http.MethodGet, "/npm/left-pad/-/left-pad-1.0.0.tgz", "cg_test", nil)
+	if rec.Code != http.StatusOK || rec.Body.String() != "tarball-bytes" {
+		t.Fatalf("tarball GET: status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+}
+
+// fakeCatalogRecorder is a minimal catalog.Recorder — same convention as
+// internal/cache/populate_direct_test.go's own (package-private there, so
+// duplicated rather than imported). Records the last RecordCache call for
+// this test to inspect.
+type fakeCatalogRecorder struct {
+	mu     sync.Mutex
+	calls  int
+	art    registry.Artifact
+	sha256 string
+	sri    string
+}
+
+func (f *fakeCatalogRecorder) RecordCache(ctx context.Context, tenantID, storageKey string, art registry.Artifact, sizeBytes int64, sha256, sha1, sri string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	f.art, f.sha256, f.sri = art, sha256, sri
+	return nil
+}
+
+func (f *fakeCatalogRecorder) RecordAccess(ctx context.Context, storageKey string) error { return nil }
+
+// Regression test: HandlePublish used to write the tarball straight to
+// storage via Gateway.PutDirect, which never touches Gateway.Catalog —
+// so a self-published npm package never got a cached_artifacts row at
+// all, and the console's package-detail page (checksums,
+// Vulnerabilities, Attestations — everything lookupArtifactHandler reads
+// off Deps.Catalog) 404s for it. Switching to Gateway.PopulateFromBytes
+// (same store+hash+RecordCache bookkeeping every proxied fetch already
+// gets) is the fix; this pins the wiring so it can't silently regress
+// back to PutDirect.
+func TestNpmPublish_RecordsCatalogEntry(t *testing.T) {
+	deps, _ := newNpmPublishTestDeps(t)
+	recorder := &fakeCatalogRecorder{}
+	deps.Gateway.Catalog = recorder
+	router := api.NewRouter(deps)
+
+	rec := doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "tarball-bytes"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("publish status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	if recorder.calls != 1 {
+		t.Fatalf("RecordCache calls = %d, want 1", recorder.calls)
+	}
+	if recorder.art.Ecosystem != "npm-published" || recorder.art.Name != "left-pad" {
+		t.Fatalf("recorded art = %+v, want ecosystem npm-published, name left-pad", recorder.art)
+	}
+	if recorder.sha256 == "" || recorder.sri == "" {
+		t.Fatalf("recorded sha256/sri = %q/%q, want both populated", recorder.sha256, recorder.sri)
+	}
+}
+
+func TestNpmPublish_DuplicateVersion_Returns409(t *testing.T) {
+	deps, _ := newNpmPublishTestDeps(t)
+	router := api.NewRouter(deps)
+
+	rec := doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("first publish status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v2-different-bytes"))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("republish status = %d, want 409, body = %s", rec.Code, rec.Body.String())
+	}
+
+	// The rejected republish must not touch the original tarball.
+	rec = doNpmRequest(router, http.MethodGet, "/npm/left-pad/-/left-pad-1.0.0.tgz", "cg_test", nil)
+	if rec.Code != http.StatusOK || rec.Body.String() != "v1" {
+		t.Fatalf("original tarball after rejected republish: status = %d, body = %q, want 200 %q", rec.Code, rec.Body.String(), "v1")
+	}
+}
+
+func TestNpmPublish_ReadOnlyTokenForbidden(t *testing.T) {
+	deps, _ := newNpmPublishTestDeps(t)
+	deps.Tokens = &fakeTokenStore{
+		validToken: "cg_readonly",
+		principal:  auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+	}
+	router := api.NewRouter(deps)
+
+	rec := doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_readonly", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("publish with a read-only token: status = %d, want 403, body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestNpmPublish_RejectsPathTraversalInNameOrVersion is the regression
+// test for the security-audit finding that the decoded package name and
+// the version string (an attacker-controlled JSON map key) flowed
+// straight into the storage key with no traversal check.
+func TestNpmPublish_RejectsPathTraversalInNameOrVersion(t *testing.T) {
+	deps, _ := newNpmPublishTestDeps(t)
+	router := api.NewRouter(deps)
+
+	t.Run("traversal in the URL-decoded package name", func(t *testing.T) {
+		rec := doNpmRequest(router, http.MethodPut, "/npm/..%2f..%2f..%2fetc%2fevil", "cg_test", buildNpmPublishBody("../../../etc/evil", "1.0.0", "tarball-bytes"))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("traversal in the version", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]any{
+			"name":      "left-pad",
+			"dist-tags": map[string]string{"latest": "../../../1.0.0"},
+			"versions": map[string]any{
+				"../../../1.0.0": map[string]any{"name": "left-pad", "version": "../../../1.0.0"},
+			},
+			"_attachments": map[string]any{
+				"left-pad-1.0.0.tgz": map[string]any{
+					"content_type": "application/octet-stream",
+					"data":         base64.StdEncoding.EncodeToString([]byte("tarball-bytes")),
+				},
+			},
+		})
+		rec := doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", body)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestNpmPublish_TenantIsolation(t *testing.T) {
+	deps, packages := newNpmPublishTestDeps(t)
+	router := api.NewRouter(deps)
+
+	rec := doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "t1-bytes"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("publish status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	if _, err := packages.GetPackage(t.Context(), "t2", "left-pad"); err == nil {
+		t.Fatal("expected tenant t2 to have no visibility into tenant t1's published package")
+	}
+}
+
+func TestNpmDistTag_AddListDelete(t *testing.T) {
+	deps, _ := newNpmPublishTestDeps(t)
+	router := api.NewRouter(deps)
+
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+
+	rec := doNpmRequest(router, http.MethodPut, "/npm/-/package/left-pad/dist-tags/beta", "cg_test", []byte(`"1.0.0"`))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("dist-tag add status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doNpmRequest(router, http.MethodGet, "/npm/-/package/left-pad/dist-tags", "cg_test", nil)
+	var tags map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &tags); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if tags["beta"] != "1.0.0" || tags["latest"] != "1.0.0" {
+		t.Fatalf("unexpected dist-tags: %v", tags)
+	}
+
+	rec = doNpmRequest(router, http.MethodDelete, "/npm/-/package/left-pad/dist-tags/beta", "cg_test", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("dist-tag delete status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = doNpmRequest(router, http.MethodGet, "/npm/-/package/left-pad/dist-tags", "cg_test", nil)
+	tags = nil // json.Unmarshal merges into an existing map rather than replacing it
+	_ = json.Unmarshal(rec.Body.Bytes(), &tags)
+	if _, ok := tags["beta"]; ok {
+		t.Fatalf("expected beta tag to be gone: %v", tags)
+	}
+}
+
+func TestNpmDeprecate_SetsAndClearsMessage(t *testing.T) {
+	deps, _ := newNpmPublishTestDeps(t)
+	router := api.NewRouter(deps)
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+
+	deprecateBody, _ := json.Marshal(map[string]any{
+		"name": "left-pad",
+		"versions": map[string]any{
+			"1.0.0": map[string]any{"name": "left-pad", "version": "1.0.0", "deprecated": "no longer maintained"},
+		},
+	})
+	rec := doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", deprecateBody)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("deprecate status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doNpmRequest(router, http.MethodGet, "/npm/left-pad", "cg_test", nil)
+	var doc map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &doc)
+	v := doc["versions"].(map[string]any)["1.0.0"].(map[string]any)
+	if v["deprecated"] != "no longer maintained" {
+		t.Fatalf("expected deprecated message, got %v", v["deprecated"])
+	}
+}
+
+func TestNpmUnpublish_WholePackage(t *testing.T) {
+	deps, packages := newNpmPublishTestDeps(t)
+	router := api.NewRouter(deps)
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+
+	rec := doNpmRequest(router, http.MethodDelete, "/npm/left-pad/-rev/1-kurra", "cg_test", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unpublish status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if _, err := packages.GetPackage(t.Context(), "t1", "left-pad"); err == nil {
+		t.Fatal("expected the package to be gone")
+	}
+}
+
+func TestNpmUnpublish_OneOfSeveralVersions_ViaPublishPayload(t *testing.T) {
+	deps, packages := newNpmPublishTestDeps(t)
+	router := api.NewRouter(deps)
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
+
+	// Real npm CLI's own wire shape for "unpublish one of several
+	// versions": PUT to the package's own -rev path with the full
+	// packument minus that version.
+	body, _ := json.Marshal(map[string]any{
+		"_id":       "left-pad",
+		"name":      "left-pad",
+		"dist-tags": map[string]string{"latest": "1.1.0"},
+		"versions": map[string]any{
+			"1.1.0": map[string]any{"name": "left-pad", "version": "1.1.0"},
+		},
+	})
+	rec := doNpmRequest(router, http.MethodPut, "/npm/left-pad/-rev/1-kurra", "cg_test", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unpublish-via-PUT status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	if _, err := packages.GetVersion(t.Context(), "t1", "left-pad", "1.0.0"); err == nil {
+		t.Fatal("expected 1.0.0 to be unpublished")
+	}
+	if _, err := packages.GetVersion(t.Context(), "t1", "left-pad", "1.1.0"); err != nil {
+		t.Fatalf("expected 1.1.0 to remain published: %v", err)
+	}
+	pkg, err := packages.GetPackage(t.Context(), "t1", "left-pad")
+	if err != nil {
+		t.Fatalf("expected the package to still exist: %v", err)
+	}
+	if pkg.DistTags["latest"] != "1.1.0" {
+		t.Fatalf("expected latest to be repointed to 1.1.0, got %v", pkg.DistTags)
+	}
+}
+
+// `npm owner add` PUTs {_id,_rev,maintainers} to the -rev
+// path; it must never be read as "unpublish every version".
+func TestNpmOwnerAdd_PutWithoutVersions_IsRejectedAndDestroysNothing(t *testing.T) {
+	deps, packages := newNpmPublishTestDeps(t)
+	router := api.NewRouter(deps)
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
+
+	body, _ := json.Marshal(map[string]any{
+		"_id":         "left-pad",
+		"_rev":        "1-kurra",
+		"maintainers": []map[string]string{{"name": "alice", "email": "alice@example.com"}},
+	})
+	rec := doNpmRequest(router, http.MethodPut, "/npm/left-pad/-rev/1-kurra", "cg_test", body)
+	if rec.Code != http.StatusNotImplemented {
+		t.Fatalf("owner PUT status = %d, want 501, body = %s", rec.Code, rec.Body.String())
+	}
+	var errBody map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &errBody); err != nil || errBody["error"] == "" {
+		t.Fatalf("want a JSON error body, got %q", rec.Body.String())
+	}
+
+	for _, v := range []string{"1.0.0", "1.1.0"} {
+		if _, err := packages.GetVersion(t.Context(), "t1", "left-pad", v); err != nil {
+			t.Fatalf("version %s was removed by the owner PUT: %v", v, err)
+		}
+	}
+}
+
+// A -rev PUT dropping more than one version is not a single-version
+// unpublish; refuse it rather than guess.
+func TestNpmUnpublish_ViaPublishPayload_MultipleRemovalsConflict(t *testing.T) {
+	deps, packages := newNpmPublishTestDeps(t)
+	router := api.NewRouter(deps)
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.2.0", "v3"))
+
+	body, _ := json.Marshal(map[string]any{
+		"_id":      "left-pad",
+		"name":     "left-pad",
+		"versions": map[string]any{"1.2.0": map[string]any{"name": "left-pad", "version": "1.2.0"}},
+	})
+	rec := doNpmRequest(router, http.MethodPut, "/npm/left-pad/-rev/1-kurra", "cg_test", body)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409, body = %s", rec.Code, rec.Body.String())
+	}
+	for _, v := range []string{"1.0.0", "1.1.0", "1.2.0"} {
+		if _, err := packages.GetVersion(t.Context(), "t1", "left-pad", v); err != nil {
+			t.Fatalf("version %s was removed: %v", v, err)
+		}
+	}
+}
+
+// lapse flips the organization to unlicensed, as when a license expires
+// after content was published.
+func lapse(deps api.Deps) {
+	deps.NpmHosted.(*npmhosted.Handler).Entitlement = &fakeEntitlement{licensed: false}
+}
+
+// A lapsed tenant cannot publish, deprecate or touch dist-tags; each
+// refusal is a 403 in the {"error": ...} shape the npm client prints,
+// carrying the quota_exceeded code, and changes nothing.
+func TestNpmPublish_LapsedOrgIsForbiddenFromWrites(t *testing.T) {
+	deps, packages := newNpmPublishTestDeps(t)
+	router := api.NewRouter(deps)
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
+	lapse(deps)
+
+	deprecateBody, _ := json.Marshal(map[string]any{
+		"name":     "left-pad",
+		"versions": map[string]any{"1.0.0": map[string]any{"name": "left-pad", "version": "1.0.0", "deprecated": "old"}},
+	})
+	cases := []struct {
+		name   string
+		method string
+		path   string
+		body   []byte
+	}{
+		{"publish", http.MethodPut, "/npm/left-pad", buildNpmPublishBody("left-pad", "1.2.0", "v3")},
+		{"publish new package", http.MethodPut, "/npm/right-pad", buildNpmPublishBody("right-pad", "1.0.0", "v1")},
+		{"deprecate", http.MethodPut, "/npm/left-pad", deprecateBody},
+		{"dist-tag add", http.MethodPut, "/npm/-/package/left-pad/dist-tags/beta", []byte(`"1.0.0"`)},
+		{"dist-tag rm", http.MethodDelete, "/npm/-/package/left-pad/dist-tags/latest", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := doNpmRequest(router, tc.method, tc.path, "cg_test", tc.body)
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+			}
+			var body map[string]string
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body["error"] == "" {
+				t.Fatalf("want a JSON {\"error\": ...} body, got %q", rec.Body.String())
+			}
+			if body["code"] != api.CodeQuotaExceeded {
+				t.Fatalf("code = %q, want %q", body["code"], api.CodeQuotaExceeded)
+			}
+		})
+	}
+
+	if _, err := packages.GetVersion(t.Context(), "t1", "left-pad", "1.2.0"); err == nil {
+		t.Fatal("a refused publish stored a version")
+	}
+	if _, err := packages.GetPackage(t.Context(), "t1", "right-pad"); err == nil {
+		t.Fatal("a refused publish created a package")
+	}
+	v, err := packages.GetVersion(t.Context(), "t1", "left-pad", "1.0.0")
+	if err != nil || v.Deprecated != "" {
+		t.Fatalf("a refused deprecate changed the version: %+v, %v", v, err)
+	}
+	pkg, _ := packages.GetPackage(t.Context(), "t1", "left-pad")
+	if _, ok := pkg.DistTags["beta"]; ok || pkg.DistTags["latest"] != "1.1.0" {
+		t.Fatalf("a refused dist-tag write changed the tags: %v", pkg.DistTags)
+	}
+}
+
+// A lapsed tenant keeps reading what it published: packument, tarball and
+// dist-tag listing.
+func TestNpmPublish_LapsedOrgCanStillReadAlreadyPublishedPackage(t *testing.T) {
+	deps, _ := newNpmPublishTestDeps(t)
+	router := api.NewRouter(deps)
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	lapse(deps)
+
+	for _, path := range []string{
+		"/npm/left-pad",
+		"/npm/left-pad/-/left-pad-1.0.0.tgz",
+		"/npm/-/package/left-pad/dist-tags",
+	} {
+		rec := doNpmRequest(router, http.MethodGet, path, "cg_test", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200 (body: %s)", path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+// A lapsed tenant can still unpublish, both the whole package and one of
+// several versions.
+func TestNpmUnpublish_LapsedOrgCanStillUnpublish(t *testing.T) {
+	deps, packages := newNpmPublishTestDeps(t)
+	router := api.NewRouter(deps)
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
+	doNpmRequest(router, http.MethodPut, "/npm/right-pad", "cg_test", buildNpmPublishBody("right-pad", "1.0.0", "v1"))
+	lapse(deps)
+
+	body, _ := json.Marshal(map[string]any{
+		"_id":       "left-pad",
+		"name":      "left-pad",
+		"dist-tags": map[string]string{"latest": "1.1.0"},
+		"versions":  map[string]any{"1.1.0": map[string]any{"name": "left-pad", "version": "1.1.0"}},
+	})
+	rec := doNpmRequest(router, http.MethodPut, "/npm/left-pad/-rev/1-kurra", "cg_test", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unpublish one version status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if _, err := packages.GetVersion(t.Context(), "t1", "left-pad", "1.0.0"); err == nil {
+		t.Fatal("expected 1.0.0 to be unpublished")
+	}
+
+	rec = doNpmRequest(router, http.MethodDelete, "/npm/right-pad/-rev/1-kurra", "cg_test", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unpublish package status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if _, err := packages.GetPackage(t.Context(), "t1", "right-pad"); err == nil {
+		t.Fatal("expected right-pad to be gone")
+	}
+}
+
+func (f *fakeTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
+	return nil, nil
+}

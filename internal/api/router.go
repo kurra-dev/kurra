@@ -45,15 +45,16 @@ import (
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
-// NpmPublishExtension optionally serves a tenant's own published npm
-// package instead of (or alongside) the registry.npmjs.org mirror — see
-// Deps.NpmPublish's doc. ServeTarball/ServeMetadata/ServeDistTagsList try
-// a GET against a tenant's own published package, reporting false
-// (caller falls through to the mirror) if none exists by that name.
-// HandlePublish/HandleDelete are the full PUT/DELETE handlers — publish/
-// deprecate/dist-tag-add and unpublish/dist-tag-rm respectively — only
-// ever registered on /npm/*pkg when Deps.NpmPublish is non-nil.
-type NpmPublishExtension interface {
+// NpmHosted serves a tenant's own published npm package instead of (or
+// alongside) the registry.npmjs.org mirror — see Deps.NpmHosted's doc.
+// ServeTarball/ServeMetadata/ServeDistTagsList try a GET against a
+// tenant's own published package, reporting false (caller falls through
+// to the mirror) if none exists by that name. HandlePublish/HandleDelete
+// are the full PUT/DELETE handlers — publish/deprecate/dist-tag-add and
+// unpublish/dist-tag-rm respectively. The implementation (internal/
+// npmhosted) imports this package, so the router reaches it through this
+// interface rather than importing it.
+type NpmHosted interface {
 	ServeTarball(c *gin.Context, principal auth.Principal, name, tarball string) (served bool)
 	ServeMetadata(c *gin.Context, principal auth.Principal, name string) (served bool)
 	ServeDistTagsList(c *gin.Context, principal auth.Principal, name string) (served bool)
@@ -473,20 +474,15 @@ type Deps struct {
 	// the architecture doc's "Extending kurra" section.
 	HelmRegistries HelmRegistryExtension
 
-	// NpmPublish optionally serves a tenant's own published npm packages
-	// — npm's analog of HelmCharts, but with no separate "registry"
-	// resource: npm's protocol has no hostname-per-upstream addressing
-	// constraint, so a tenant's packages live under their tenant ID
-	// directly on the existing /npm/ route. Nil (the default) means
-	// every /npm/ request is the registry.npmjs.org mirror, and PUT/
-	// DELETE aren't registered at all — unchanged from before this
-	// existed. A real implementation is an enterprise-only capability —
-	// see NpmPublishExtension's doc and the architecture doc's
-	// "Extending kurra" section.
-	NpmPublish NpmPublishExtension
+	// NpmHosted serves a tenant's own published npm packages: they live
+	// under the tenant ID directly on the /npm/ route, ahead of the
+	// registry.npmjs.org mirror. cmd/kurra always sets it; when nil
+	// (router tests that don't exercise publishing) every /npm/ request is
+	// the mirror and PUT/DELETE aren't registered.
+	NpmHosted NpmHosted
 
 	// MavenPublish optionally serves a tenant's own deployed Maven
-	// artifacts — Maven's analog of NpmPublish: no separate "registry"
+	// artifacts — Maven's analog of npm's hosted packages: no separate "registry"
 	// resource, a tenant's packages live under their tenant ID directly
 	// on the existing /maven/ route. Nil (the default) means every
 	// /maven/ request is the repo1.maven.org mirror, and PUT isn't
@@ -809,22 +805,21 @@ func NewRouter(deps Deps) http.Handler {
 	engine.GET("/npm/*pkg", withNpmAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), npmHandler(deps))
 	// npm's security-advisory protocol (`npm audit`) — live-proxied only,
 	// registered unconditionally (OSS mirror behavior, not gated on
-	// Deps.NpmPublish) and gated purely by token validity like the GET
+	// Deps.NpmHosted) and gated purely by token validity like the GET
 	// route above, not RequirePermission: it's a read against upstream's
 	// advisory data, not a write to a tenant's own package namespace.
 	engine.POST("/npm/*pkg", withNpmAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), npmSecurityHandler(deps))
 	// PUT/DELETE back a tenant's own published packages (publish,
-	// deprecate, dist-tags, unpublish) — an enterprise-only capability
-	// (see NpmPublishExtension), so only registered at all when
-	// deps.NpmPublish is non-nil. npm's fetch path (GET, above) stays
-	// gated purely by token validity, matching every other ecosystem, but
-	// writing a tenant's own package namespace is a write action like OCI
-	// push, not a read — gated by RequirePermission(rbac.PermissionNPMPublish),
-	// the member system role's grant (see
-	// the RBAC model review).
-	if deps.NpmPublish != nil {
-		engine.PUT("/npm/*pkg", withNpmAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNPMPublish), deps.NpmPublish.HandlePublish)
-		engine.DELETE("/npm/*pkg", withNpmAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNPMPublish), deps.NpmPublish.HandleDelete)
+	// deprecate, dist-tags, unpublish). npm's fetch path (GET, above)
+	// stays gated purely by token validity, matching every other
+	// ecosystem, but writing a tenant's own package namespace is a write
+	// action like OCI push, not a read — gated by
+	// RequirePermission(rbac.PermissionNPMPublish), the member system
+	// role's grant. The hosted-registry license is checked per write
+	// inside the handlers, since unpublish must keep working when it lapses.
+	if deps.NpmHosted != nil {
+		engine.PUT("/npm/*pkg", withNpmAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNPMPublish), deps.NpmHosted.HandlePublish)
+		engine.DELETE("/npm/*pkg", withNpmAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNPMPublish), deps.NpmHosted.HandleDelete)
 	}
 
 	pypiGroup := engine.Group("/pypi")

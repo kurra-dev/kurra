@@ -3,7 +3,7 @@
 ## Mirror read (registry.npmjs.org, or a tenant's private upstream)
 
 Every GET first checks whether the tenant has published a package by
-this name (`enterprise/npmpackage`); the mirror leg below only runs on a
+this name (`internal/npmpackage`); the mirror leg below only runs on a
 miss there. Two behaviors within the mirror leg, depending on whether the
 path contains a `/-/` tarball segment.
 

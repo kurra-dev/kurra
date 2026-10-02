@@ -46,8 +46,7 @@ func withNpmAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.Handl
 // npmHandler serves the npm registry protocol's read side. See
 // the architecture doc for why the mirror's metadata is proxied+rewritten
 // rather than cached, and docs/npm/README.md for the tenant-published-vs-
-// mirror split this now makes on every request when Deps.NpmPublish is
-// configured (an enterprise-only capability — see NpmPublishExtension).
+// mirror split this makes on every request (Deps.NpmHosted).
 //
 // @Summary		npm registry protocol
 // @Description	A tenant's own published package (see PUT), if one exists by this
@@ -79,7 +78,7 @@ func npmHandler(deps Deps) gin.HandlerFunc {
 				c.String(http.StatusNotFound, "not found") // GET of one dist-tag isn't a real npm route
 				return
 			}
-			if deps.NpmPublish == nil || !deps.NpmPublish.ServeDistTagsList(c, principal, name) {
+			if deps.NpmHosted == nil || !deps.NpmHosted.ServeDistTagsList(c, principal, name) {
 				c.String(http.StatusNotFound, "package not found")
 			}
 			return
@@ -100,8 +99,8 @@ func npmHandler(deps Deps) gin.HandlerFunc {
 // tooling here to keep the name one path segment, distinct from what
 // follows it (this route has trailing segments after the name; a bare
 // GET .../{pkg} packument fetch doesn't, so it never needs to). Kept here
-// (not enterprise/npmpublish) since the GET dispatch above needs it
-// regardless of whether Deps.NpmPublish is configured.
+// (not internal/npmhosted, which imports this package) since the GET
+// dispatch above needs it.
 func parseNpmDistTagsPath(pkgPath string) (name, tag string, ok bool) {
 	rest, ok := strings.CutPrefix(pkgPath, "-/package/")
 	if !ok {
@@ -119,8 +118,7 @@ func parseNpmDistTagsPath(pkgPath string) (name, tag string, ok bool) {
 }
 
 // serveNpmTarball serves a tarball fetch: from a tenant's own published
-// package if one exists by this name (Deps.NpmPublish, an enterprise-only
-// capability), otherwise the registry.npmjs.org (or configured private
+// package if one exists by this name (Deps.NpmHosted), otherwise the registry.npmjs.org (or configured private
 // upstream) mirror, cache-through as before.
 func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, name, tarball string) {
 	// name/tarball come straight off the *pkg wildcard route
@@ -133,7 +131,7 @@ func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, name, 
 		c.String(http.StatusBadRequest, "invalid npm tarball path")
 		return
 	}
-	if deps.NpmPublish != nil && deps.NpmPublish.ServeTarball(c, principal, name, tarball) {
+	if deps.NpmHosted != nil && deps.NpmHosted.ServeTarball(c, principal, name, tarball) {
 		return
 	}
 
@@ -147,14 +145,14 @@ func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, name, 
 }
 
 // serveNpmMetadata serves a metadata GET: a tenant's own published
-// package's packument if one exists by this name (Deps.NpmPublish),
+// package's packument if one exists by this name (Deps.NpmHosted),
 // otherwise the mirror's (Gateway.FetchMetadataLive), through whichever
 // upstream this tenant is configured to use — see resolveNpmAdapter.
 // checkReputationGate runs before the live fetch, same as every
 // download path (serveArtifact/serveArtifactWithAdapter) — see
 // the typosquatting design.
 func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, name string) {
-	if deps.NpmPublish != nil && deps.NpmPublish.ServeMetadata(c, principal, name) {
+	if deps.NpmHosted != nil && deps.NpmHosted.ServeMetadata(c, principal, name) {
 		return
 	}
 
@@ -273,8 +271,8 @@ func proxyNpmSecurity(c *gin.Context, deps Deps, subpath string) {
 		return
 	}
 
-	if deps.NpmPublish != nil {
-		body, err = stripNpmHostedAuditNames(ctx, deps.NpmPublish, principal.TenantID, subpath, body)
+	if deps.NpmHosted != nil {
+		body, err = stripNpmHostedAuditNames(ctx, deps.NpmHosted, principal.TenantID, subpath, body)
 		if err != nil {
 			slog.WarnContext(ctx, "npm audit hosted-name filter failed", "subpath", subpath, "err", err)
 			c.String(http.StatusBadGateway, "upstream unavailable")
@@ -295,7 +293,7 @@ func proxyNpmSecurity(c *gin.Context, deps Deps, subpath string) {
 // advisory cache: npm sends every name in the tree to the
 // audit registry. Hosted names are answered with no advisories by
 // omission. body is returned unchanged when nothing is hosted.
-func stripNpmHostedAuditNames(ctx context.Context, ext NpmPublishExtension, tenantID, subpath string, body []byte) ([]byte, error) {
+func stripNpmHostedAuditNames(ctx context.Context, ext NpmHosted, tenantID, subpath string, body []byte) ([]byte, error) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
 	var doc map[string]any
