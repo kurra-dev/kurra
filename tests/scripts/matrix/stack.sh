@@ -32,6 +32,10 @@ api() {
 build_image() {
   local rev
   rev="$(git rev-parse HEAD):$(git -C enterprise rev-parse HEAD)"
+  if [ -n "${MX_REUSE_IMAGE:-}" ] && docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    echo "reusing existing ${IMAGE} (MX_REUSE_IMAGE set)"
+    return
+  fi
   if [ "$(docker image inspect -f '{{index .Config.Labels "kurra-matrix.rev"}}' "$IMAGE" 2>/dev/null || true)" = "$rev" ]; then
     echo "image ${IMAGE} already built for ${rev}"
     return

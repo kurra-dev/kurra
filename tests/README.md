@@ -64,6 +64,7 @@ test-clients` or one with `make test-clients-<name>`; `make help` lists them.
 | Target | Client(s) | What it checks |
 |---|---|---|
 | `test-clients-smoke` | curl | harness self-check |
+| `test-clients-maven` | Maven 3.9, Gradle 8 | 401 carries `WWW-Authenticate: Basic`; both clients resolve with credentials only (UP-MVN-02); wrong password rejected; absent artifact is 404 so Gradle falls through (UP-MVN-01; skipped if Central throttles Go clients) |
 
 ## Prerequisites
 
