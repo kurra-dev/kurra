@@ -586,6 +586,75 @@ func TestNewHostRouter_ManifestGetByDigest_RejectsMalformedDigest(t *testing.T) 
 	}
 }
 
+// TestNewHostRouter_RejectsInvalidRepoNameAndTag covers UP-OCI-10: the
+// repository name and tag must match the distribution-spec grammar before
+// either reaches the upstream URL or a storage key.
+func TestNewHostRouter_RejectsInvalidRepoNameAndTag(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t)
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: `{"schemaVersion":2}`}
+	stubOCIAdapterFactory(t, adapter)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	digest := "sha256:" + strings.Repeat("a", 64)
+	cases := []struct {
+		name, path, code string
+	}{
+		{"dotdot segment", "/v2/library/../../etc/tags/list", "NAME_INVALID"},
+		{"encoded dotdot", "/v2/%2e%2e/%2e%2e/secret/blobs/" + digest, "NAME_INVALID"},
+		{"encoded slash", "/v2/library%2F..%2Fx/manifests/latest", "NAME_INVALID"},
+		{"dot segment", "/v2/a/./b/tags/list", "NAME_INVALID"},
+		{"empty segment", "/v2/a//b/manifests/" + digest, "NAME_INVALID"},
+		{"uppercase", "/v2/Library/Alpine/manifests/latest", "NAME_INVALID"},
+		{"NUL", "/v2/lib%00rary/tags/list", "NAME_INVALID"},
+		{"query injection", "/v2/library%3Fx=1/tags/list", "NAME_INVALID"},
+		{"fragment injection", "/v2/library%23x/blobs/" + digest, "NAME_INVALID"},
+		{"leading separator", "/v2/-lib/tags/list", "NAME_INVALID"},
+		{"over-long name", "/v2/" + strings.Repeat("a", 256) + "/tags/list", "NAME_INVALID"},
+		{"dotdot tag", "/v2/library/alpine/manifests/..", "TAG_INVALID"},
+		{"traversal tag", "/v2/library/alpine/manifests/..%2F..%2Fx", "TAG_INVALID"},
+		{"tag query injection", "/v2/library/alpine/manifests/latest%3Fx=1", "TAG_INVALID"},
+		{"tag NUL", "/v2/library/alpine/manifests/latest%00", "TAG_INVALID"},
+		{"tag leading dash", "/v2/library/alpine/manifests/-latest", "TAG_INVALID"},
+		{"over-long tag", "/v2/library/alpine/manifests/" + strings.Repeat("a", 129), "TAG_INVALID"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req.Host = "mirror.test"
+			req.Header.Set("Authorization", "Bearer cg_test")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), `"code":"`+tc.code+`"`) {
+				t.Fatalf("body = %s, want OCI error code %s", rec.Body.String(), tc.code)
+			}
+		})
+	}
+	if adapter.calls != 0 {
+		t.Fatalf("expected the upstream adapter never to be called, got %d calls (last %+v)", adapter.calls, adapter.lastArt)
+	}
+
+	// Valid edge forms still pass.
+	for _, path := range []string{
+		"/v2/a/tags/list",
+		"/v2/my_org/my__repo/a-b--c.d/manifests/v1.2.3_rc-1",
+		"/v2/library/alpine/manifests/" + strings.Repeat("a", 128),
+	} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = "mirror.test"
+		req.Header.Set("Authorization", "Bearer cg_test")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200 (body: %s)", path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 // TestNewHostRouter_ArtifactCarriesUpstreamID checks that the resolved
 // upstream row's ID reaches the served registry.Artifact — cache.Gateway
 // needs it to keep two different upstreams' cache entries and credential
