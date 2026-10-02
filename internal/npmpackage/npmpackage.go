@@ -7,7 +7,11 @@ package npmpackage
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -21,6 +25,36 @@ var ErrNotFound = errors.New("npmpackage: not found")
 // version), matching registry.npmjs.org's own "cannot publish over a
 // previously published version" behavior.
 var ErrVersionExists = errors.New("npmpackage: version already published")
+
+// ErrRevConflict is returned by a write that carries the revision the client
+// last read when the package has changed since. Nothing was written.
+var ErrRevConflict = errors.New("npmpackage: package changed since the given revision")
+
+// ErrInvalidDistTag is returned when a write would point a dist-tag at a
+// version the package does not have. Nothing was written.
+var ErrInvalidDistTag = errors.New("npmpackage: dist-tag points at a version that is not published")
+
+// RevString is the "_rev" clients see for pkg: the stored revision, a dash
+// and a digest of the package id and revision, the shape npm registries have
+// always used. Only the number is meaningful; ParseRev reads it back.
+func RevString(pkg Package) string {
+	sum := sha256.Sum256([]byte(pkg.ID + ":" + strconv.FormatInt(pkg.Rev, 10)))
+	return strconv.FormatInt(pkg.Rev, 10) + "-" + hex.EncodeToString(sum[:16])
+}
+
+// ParseRev returns the revision number of a "_rev" string. ok is false when
+// s does not start with a positive number followed by a dash.
+func ParseRev(s string) (rev int64, ok bool) {
+	num, _, found := strings.Cut(s, "-")
+	if !found {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(num, 10, 64)
+	if err != nil || n < 1 {
+		return 0, false
+	}
+	return n, true
+}
 
 // Version states. Versions are published as ready; pending and removed are
 // reserved for staged publishes and soft removal.
@@ -97,7 +131,13 @@ type Store interface {
 	// version waits on the claim and then gets ErrVersionExists. If store
 	// fails, nothing is committed; store must clean up its own partial
 	// write before returning, while the claim is still held.
-	PublishVersion(ctx context.Context, tenantID, registryID, name string, v Version, store func(ctx context.Context) error) (Package, Version, error)
+	//
+	// distTags are merged into the package's dist-tags in the same
+	// transaction; a tag pointing at a version that is neither v nor
+	// already published fails the whole publish with ErrInvalidDistTag.
+	// The package's revision is bumped once (a new package starts at 1).
+	// Publishing carries no revision, so it never conflicts on one.
+	PublishVersion(ctx context.Context, tenantID, registryID, name string, v Version, distTags map[string]string, store func(ctx context.Context) error) (Package, Version, error)
 
 	// GetVersion returns ErrNotFound if the version doesn't exist.
 	GetVersion(ctx context.Context, tenantID, registryID, name, version string) (Version, error)
@@ -107,9 +147,12 @@ type Store interface {
 	// happen — see UnpublishVersion).
 	ListVersions(ctx context.Context, tenantID, registryID, name string) ([]Version, error)
 
-	// SetDeprecated sets (message != "") or clears (message == "")
-	// version's deprecation message.
-	SetDeprecated(ctx context.Context, tenantID, registryID, name, version, message string) error
+	// SetDeprecations sets (message != "") or clears (message == "") the
+	// deprecation message of each version in messages, in one write that
+	// bumps the revision. It is a compare-and-swap: rev must be the
+	// package's current revision or nothing is written and the error is
+	// ErrRevConflict. A version that is not published is ErrNotFound.
+	SetDeprecations(ctx context.Context, tenantID, registryID, name string, rev int64, messages map[string]string) (Package, error)
 
 	// SetDistTag points tag at version, creating tag if it's new.
 	// Returns ErrNotFound if version isn't an already-published version
@@ -124,10 +167,18 @@ type Store interface {
 	// remaining version, the package row is removed too — matching real
 	// npm's own "unpublishing the last version unpublishes the package"
 	// behavior. Returns ErrNotFound if the version doesn't exist.
-	UnpublishVersion(ctx context.Context, tenantID, registryID, name, version string) error
+	//
+	// It is a compare-and-swap on rev (ErrRevConflict, nothing written).
+	// distTags, when non-nil, replace the package's dist-tags in the same
+	// write and must each point at a version that remains
+	// (ErrInvalidDistTag, nothing written); nil only drops the tags that
+	// pointed at the removed version. The returned package is the one after
+	// the write; for a removed package it is the last state seen.
+	UnpublishVersion(ctx context.Context, tenantID, registryID, name, version string, rev int64, distTags map[string]string) (Package, error)
 
 	// UnpublishPackage removes every version and the package row itself
 	// — npm unpublish with no version given. Returns ErrNotFound if the
-	// package doesn't exist.
-	UnpublishPackage(ctx context.Context, tenantID, registryID, name string) error
+	// package doesn't exist, and ErrRevConflict (nothing written) if rev is
+	// not the package's current revision.
+	UnpublishPackage(ctx context.Context, tenantID, registryID, name string, rev int64) error
 }

@@ -3,8 +3,10 @@ package postgres_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -96,7 +98,7 @@ func TestStore_PublishVersion_StoreCallbackIsTheClaim(t *testing.T) {
 	ctx := context.Background()
 
 	errWrite := errors.New("blob write failed")
-	_, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.0.0"), func(context.Context) error { return errWrite })
+	_, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.0.0"), nil, func(context.Context) error { return errWrite })
 	if !errors.Is(err, errWrite) {
 		t.Fatalf("PublishVersion with failing store: err = %v, want %v", err, errWrite)
 	}
@@ -106,10 +108,10 @@ func TestStore_PublishVersion_StoreCallbackIsTheClaim(t *testing.T) {
 
 	calls := 0
 	countingStore := func(context.Context) error { calls++; return nil }
-	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.0.0"), countingStore); err != nil {
+	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.0.0"), nil, countingStore); err != nil {
 		t.Fatalf("retry PublishVersion: %v", err)
 	}
-	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.0.0"), countingStore); !errors.Is(err, npmpackage.ErrVersionExists) {
+	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.0.0"), nil, countingStore); !errors.Is(err, npmpackage.ErrVersionExists) {
 		t.Fatalf("duplicate PublishVersion: err = %v, want ErrVersionExists", err)
 	}
 	if calls != 1 {
@@ -126,12 +128,12 @@ func TestStore_PublishVersion_CanonicalKeyIsUnique(t *testing.T) {
 	ctx := context.Background()
 
 	first := testVersion("1.0.0")
-	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", first, noop); err != nil {
+	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", first, nil, noop); err != nil {
 		t.Fatalf("PublishVersion: %v", err)
 	}
 	second := testVersion("v1.0.0")
 	second.VersionKey = first.VersionKey
-	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", second, noop); !errors.Is(err, npmpackage.ErrVersionExists) {
+	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", second, nil, noop); !errors.Is(err, npmpackage.ErrVersionExists) {
 		t.Fatalf("PublishVersion of another spelling: err = %v, want ErrVersionExists", err)
 	}
 }
@@ -144,14 +146,14 @@ func TestStore_RegistriesAreIndependent(t *testing.T) {
 	regB := e.hostedRegistry(t, tenantID)
 	ctx := context.Background()
 
-	if _, _, err := e.store.PublishVersion(ctx, tenantID, regA, "left-pad", testVersion("1.0.0"), noop); err != nil {
+	if _, _, err := e.store.PublishVersion(ctx, tenantID, regA, "left-pad", testVersion("1.0.0"), nil, noop); err != nil {
 		t.Fatalf("publish to A: %v", err)
 	}
 	if _, err := e.store.GetPackage(ctx, tenantID, regB, "left-pad"); !errors.Is(err, npmpackage.ErrNotFound) {
 		t.Fatalf("GetPackage in B: err = %v, want ErrNotFound", err)
 	}
 	// The same version is free in B.
-	if _, _, err := e.store.PublishVersion(ctx, tenantID, regB, "left-pad", testVersion("1.0.0"), noop); err != nil {
+	if _, _, err := e.store.PublishVersion(ctx, tenantID, regB, "left-pad", testVersion("1.0.0"), nil, noop); err != nil {
 		t.Fatalf("publish same name and version to B: %v", err)
 	}
 	if _, err := e.store.SetDistTag(ctx, tenantID, regA, "left-pad", "next", "1.0.0"); err != nil {
@@ -164,7 +166,11 @@ func TestStore_RegistriesAreIndependent(t *testing.T) {
 	if _, ok := pkgB.DistTags["next"]; ok {
 		t.Fatalf("dist-tag written in A is visible in B: %v", pkgB.DistTags)
 	}
-	if err := e.store.UnpublishPackage(ctx, tenantID, regA, "left-pad"); err != nil {
+	pkgA, err := e.store.GetPackage(ctx, tenantID, regA, "left-pad")
+	if err != nil {
+		t.Fatalf("GetPackage in A: %v", err)
+	}
+	if err := e.store.UnpublishPackage(ctx, tenantID, regA, "left-pad", pkgA.Rev); err != nil {
 		t.Fatalf("UnpublishPackage in A: %v", err)
 	}
 	if _, err := e.store.GetPackage(ctx, tenantID, regB, "left-pad"); err != nil {
@@ -180,13 +186,13 @@ func TestStore_RegistryOfAnotherTenantFindsNothing(t *testing.T) {
 	regA := e.hostedRegistry(t, tenantA)
 	ctx := context.Background()
 
-	if _, _, err := e.store.PublishVersion(ctx, tenantA, regA, "left-pad", testVersion("1.0.0"), noop); err != nil {
+	if _, _, err := e.store.PublishVersion(ctx, tenantA, regA, "left-pad", testVersion("1.0.0"), nil, noop); err != nil {
 		t.Fatalf("PublishVersion: %v", err)
 	}
 	if _, err := e.store.GetPackage(ctx, tenantB, regA, "left-pad"); !errors.Is(err, npmpackage.ErrNotFound) {
 		t.Fatalf("GetPackage as tenant B: err = %v, want ErrNotFound", err)
 	}
-	if err := e.store.UnpublishPackage(ctx, tenantB, regA, "left-pad"); !errors.Is(err, npmpackage.ErrNotFound) {
+	if err := e.store.UnpublishPackage(ctx, tenantB, regA, "left-pad", 1); !errors.Is(err, npmpackage.ErrNotFound) {
 		t.Fatalf("UnpublishPackage as tenant B: err = %v, want ErrNotFound", err)
 	}
 	if _, err := e.store.GetPackage(ctx, tenantA, regA, "left-pad"); err != nil {
@@ -210,7 +216,7 @@ func TestStore_RevBumpsOnEveryWrite(t *testing.T) {
 		return pkg.Rev
 	}
 
-	pkg, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.0.0"), noop)
+	pkg, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.0.0"), nil, noop)
 	if err != nil {
 		t.Fatalf("publish 1.0.0: %v", err)
 	}
@@ -224,7 +230,7 @@ func TestStore_RevBumpsOnEveryWrite(t *testing.T) {
 		do   func() error
 	}{
 		{"publish second version", func() error {
-			_, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.1.0"), noop)
+			_, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.1.0"), nil, noop)
 			return err
 		}},
 		{"set dist-tag", func() error {
@@ -236,10 +242,12 @@ func TestStore_RevBumpsOnEveryWrite(t *testing.T) {
 			return err
 		}},
 		{"deprecate", func() error {
-			return e.store.SetDeprecated(ctx, tenantID, registryID, "left-pad", "1.0.0", "old")
+			_, err := e.store.SetDeprecations(ctx, tenantID, registryID, "left-pad", rev(), map[string]string{"1.0.0": "old"})
+			return err
 		}},
 		{"unpublish a version", func() error {
-			return e.store.UnpublishVersion(ctx, tenantID, registryID, "left-pad", "1.1.0")
+			_, err := e.store.UnpublishVersion(ctx, tenantID, registryID, "left-pad", "1.1.0", rev(), nil)
+			return err
 		}},
 	}
 	for _, step := range steps {
@@ -260,10 +268,10 @@ func TestStore_RevUnchangedByFailedWrite(t *testing.T) {
 	registryID := e.hostedRegistry(t, tenantID)
 	ctx := context.Background()
 
-	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.0.0"), noop); err != nil {
+	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.0.0"), nil, noop); err != nil {
 		t.Fatalf("PublishVersion: %v", err)
 	}
-	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.0.0"), noop); !errors.Is(err, npmpackage.ErrVersionExists) {
+	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.0.0"), nil, noop); !errors.Is(err, npmpackage.ErrVersionExists) {
 		t.Fatalf("duplicate: err = %v", err)
 	}
 	if _, err := e.store.SetDistTag(ctx, tenantID, registryID, "left-pad", "x", "9.9.9"); !errors.Is(err, npmpackage.ErrNotFound) {
@@ -278,6 +286,168 @@ func TestStore_RevUnchangedByFailedWrite(t *testing.T) {
 	}
 }
 
+// Writes that carry the revision the client read change nothing when it is
+// stale, and a current one succeeds.
+func TestStore_StaleRevisionChangesNothing(t *testing.T) {
+	e := setup(t)
+	tenantID := e.tenant(t)
+	registryID := e.hostedRegistry(t, tenantID)
+	ctx := context.Background()
+
+	for _, v := range []string{"1.0.0", "1.1.0"} {
+		if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion(v), map[string]string{"latest": v}, noop); err != nil {
+			t.Fatalf("publish %s: %v", v, err)
+		}
+	}
+	pkg, err := e.store.GetPackage(ctx, tenantID, registryID, "left-pad")
+	if err != nil || pkg.Rev != 2 {
+		t.Fatalf("package = %+v, %v; want rev 2", pkg, err)
+	}
+	stale := pkg.Rev - 1
+
+	if _, err := e.store.SetDeprecations(ctx, tenantID, registryID, "left-pad", stale, map[string]string{"1.0.0": "old"}); !errors.Is(err, npmpackage.ErrRevConflict) {
+		t.Fatalf("SetDeprecations at a stale rev: err = %v, want ErrRevConflict", err)
+	}
+	if _, err := e.store.UnpublishVersion(ctx, tenantID, registryID, "left-pad", "1.0.0", stale, nil); !errors.Is(err, npmpackage.ErrRevConflict) {
+		t.Fatalf("UnpublishVersion at a stale rev: err = %v, want ErrRevConflict", err)
+	}
+	if err := e.store.UnpublishPackage(ctx, tenantID, registryID, "left-pad", stale); !errors.Is(err, npmpackage.ErrRevConflict) {
+		t.Fatalf("UnpublishPackage at a stale rev: err = %v, want ErrRevConflict", err)
+	}
+
+	versions, err := e.store.ListVersions(ctx, tenantID, registryID, "left-pad")
+	if err != nil || len(versions) != 2 {
+		t.Fatalf("versions after refused writes = %v, %v; want both", versions, err)
+	}
+	for _, v := range versions {
+		if v.Deprecated != "" {
+			t.Fatalf("a refused deprecate changed %s", v.Version)
+		}
+	}
+	after, _ := e.store.GetPackage(ctx, tenantID, registryID, "left-pad")
+	if after.Rev != pkg.Rev {
+		t.Fatalf("rev after refused writes = %d, want %d", after.Rev, pkg.Rev)
+	}
+
+	if _, err := e.store.SetDeprecations(ctx, tenantID, registryID, "left-pad", pkg.Rev, map[string]string{"1.0.0": "old"}); err != nil {
+		t.Fatalf("SetDeprecations at the current rev: %v", err)
+	}
+}
+
+// A publish applies its dist-tags in the version's own transaction: a tag
+// pointing at an unpublished version fails the publish with no version, no
+// tag, no blob write and no rev change.
+func TestStore_PublishDistTagsAreInTheVersionTransaction(t *testing.T) {
+	e := setup(t)
+	tenantID := e.tenant(t)
+	registryID := e.hostedRegistry(t, tenantID)
+	ctx := context.Background()
+
+	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.0.0"), map[string]string{"latest": "1.0.0"}, noop); err != nil {
+		t.Fatalf("publish 1.0.0: %v", err)
+	}
+
+	calls := 0
+	counting := func(context.Context) error { calls++; return nil }
+	_, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion("1.1.0"), map[string]string{"latest": "1.1.0", "next": "9.9.9"}, counting)
+	if !errors.Is(err, npmpackage.ErrInvalidDistTag) {
+		t.Fatalf("publish with a dangling tag: err = %v, want ErrInvalidDistTag", err)
+	}
+	if calls != 0 {
+		t.Fatalf("the blob was written %d times for a publish that fails", calls)
+	}
+	if _, err := e.store.GetVersion(ctx, tenantID, registryID, "left-pad", "1.1.0"); !errors.Is(err, npmpackage.ErrNotFound) {
+		t.Fatalf("version 1.1.0 exists after the failed publish: err = %v", err)
+	}
+	pkg, _ := e.store.GetPackage(ctx, tenantID, registryID, "left-pad")
+	if pkg.Rev != 1 || pkg.DistTags["latest"] != "1.0.0" || len(pkg.DistTags) != 1 {
+		t.Fatalf("package after the failed publish = rev %d tags %v", pkg.Rev, pkg.DistTags)
+	}
+
+	// A new package gets its tags and starts at rev 1; a later publish bumps once.
+	pkg, _, err = e.store.PublishVersion(ctx, tenantID, registryID, "right-pad", testVersion("1.0.0"), map[string]string{"latest": "1.0.0", "beta": "1.0.0"}, noop)
+	if err != nil || pkg.Rev != 1 || pkg.DistTags["beta"] != "1.0.0" {
+		t.Fatalf("first publish: %+v, %v", pkg, err)
+	}
+	pkg, _, err = e.store.PublishVersion(ctx, tenantID, registryID, "right-pad", testVersion("1.1.0"), map[string]string{"latest": "1.1.0"}, noop)
+	if err != nil || pkg.Rev != 2 || pkg.DistTags["latest"] != "1.1.0" || pkg.DistTags["beta"] != "1.0.0" {
+		t.Fatalf("second publish: %+v, %v", pkg, err)
+	}
+}
+
+// Unpublishing a version drops the tags that pointed at it, or applies the
+// client's replacement tags when they all point at remaining versions.
+func TestStore_UnpublishVersionDistTags(t *testing.T) {
+	e := setup(t)
+	tenantID := e.tenant(t)
+	registryID := e.hostedRegistry(t, tenantID)
+	ctx := context.Background()
+
+	for _, v := range []string{"1.0.0", "1.1.0", "1.2.0"} {
+		if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion(v), map[string]string{"latest": v}, noop); err != nil {
+			t.Fatalf("publish %s: %v", v, err)
+		}
+	}
+	if _, err := e.store.SetDistTag(ctx, tenantID, registryID, "left-pad", "old", "1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	pkg, _ := e.store.GetPackage(ctx, tenantID, registryID, "left-pad")
+
+	if _, err := e.store.UnpublishVersion(ctx, tenantID, registryID, "left-pad", "1.0.0", pkg.Rev, map[string]string{"latest": "1.0.0"}); !errors.Is(err, npmpackage.ErrInvalidDistTag) {
+		t.Fatalf("replacement tags pointing at the removed version: err = %v, want ErrInvalidDistTag", err)
+	}
+	if _, err := e.store.GetVersion(ctx, tenantID, registryID, "left-pad", "1.0.0"); err != nil {
+		t.Fatalf("1.0.0 lost by the refused unpublish: %v", err)
+	}
+
+	after, err := e.store.UnpublishVersion(ctx, tenantID, registryID, "left-pad", "1.0.0", pkg.Rev, nil)
+	if err != nil {
+		t.Fatalf("UnpublishVersion: %v", err)
+	}
+	if _, ok := after.DistTags["old"]; ok || after.DistTags["latest"] != "1.2.0" || after.Rev != pkg.Rev+1 {
+		t.Fatalf("package after unpublish = rev %d tags %v", after.Rev, after.DistTags)
+	}
+
+	after, err = e.store.UnpublishVersion(ctx, tenantID, registryID, "left-pad", "1.2.0", after.Rev, map[string]string{"latest": "1.1.0"})
+	if err != nil || after.DistTags["latest"] != "1.1.0" {
+		t.Fatalf("unpublish with replacement tags: %+v, %v", after, err)
+	}
+}
+
+// Concurrent first publishes of different versions of one new package all
+// succeed: the package row is created once and the others wait for it.
+func TestStore_ConcurrentFirstPublishesAllSucceed(t *testing.T) {
+	e := setup(t)
+	tenantID := e.tenant(t)
+	registryID := e.hostedRegistry(t, tenantID)
+	ctx := context.Background()
+
+	const n = 8
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			v := fmt.Sprintf("1.0.%d", i)
+			<-start
+			_, _, errs[i] = e.store.PublishVersion(ctx, tenantID, registryID, "left-pad", testVersion(v), map[string]string{"latest": v}, noop)
+		}()
+	}
+	close(start)
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("publisher %d: %v", i, err)
+		}
+	}
+	pkg, err := e.store.GetPackage(ctx, tenantID, registryID, "left-pad")
+	if err != nil || pkg.Rev != n {
+		t.Fatalf("package = %+v, %v; want rev %d", pkg, err, n)
+	}
+}
+
 // HostedNames reports the tenant's package rows across its registries and
 // nothing of another tenant's.
 func TestStore_HostedNames(t *testing.T) {
@@ -286,7 +456,7 @@ func TestStore_HostedNames(t *testing.T) {
 	registryID := e.hostedRegistry(t, tenantID)
 	ctx := context.Background()
 
-	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "@acme/secret", testVersion("1.0.0"), noop); err != nil {
+	if _, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "@acme/secret", testVersion("1.0.0"), nil, noop); err != nil {
 		t.Fatalf("PublishVersion: %v", err)
 	}
 

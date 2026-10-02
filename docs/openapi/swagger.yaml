@@ -9418,13 +9418,19 @@ paths:
       - maven
   /npm/{slug}/{pkg}:
     delete:
+      description: |-
+        DELETE /{pkg}/-rev/{rev}: unpublish the whole package at the current
+        revision (needs the npm:unpublish permission; 409 on a stale revision).
+        DELETE .../-/{file}/-rev/{rev}: acknowledge a removed version's tarball (needs
+        npm:unpublish; removes nothing). DELETE /-/package/{pkg}/dist-tags/{tag}:
+        npm dist-tag rm.
       parameters:
       - description: Registry slug
         in: path
         name: slug
         required: true
         type: string
-      - description: name/-rev/rev, name/version/-rev/rev, or -/package/name/dist-tags/tag
+      - description: name/-rev/rev, name/-/file/-rev/rev, or -/package/name/dist-tags/tag
         in: path
         name: pkg
         required: true
@@ -9435,21 +9441,25 @@ paths:
           schema:
             type: object
         "403":
-          description: read-only token, or (dist-tag rm only) the license does not
-            include hosted registries
+          description: missing permission (JSON error naming it), or (dist-tag rm)
+            the license does not include hosted registries
           schema:
-            type: string
+            type: object
         "404":
           description: not found
           schema:
-            type: string
+            type: object
         "405":
           description: the registry is a mirror
           schema:
             type: object
+        "409":
+          description: stale revision
+          schema:
+            type: object
       security:
       - BearerAuth: []
-      summary: npm unpublish / dist-tag rm
+      summary: npm unpublish package / dist-tag rm
       tags:
       - npm
     get:
@@ -9538,6 +9548,11 @@ paths:
           description: body too large
           schema:
             type: string
+        "501":
+          description: 'hosted registry, -/package/{name}/access or -/stage/package/{name}:
+            not supported, nothing changed (needs a write permission)'
+          schema:
+            type: object
         "502":
           description: upstream unavailable
           schema:
@@ -9549,42 +9564,56 @@ paths:
       - npm
     put:
       description: |-
-        PUT /{pkg}: npm publish (a payload with a new tarball attachment) or
-        npm deprecate (a payload with no new attachment, modifying an existing
-        version's "deprecated" field). PUT /-/package/{pkg}/dist-tags/{tag}: npm
-        dist-tag add, body is the target version as a bare JSON string.
+        PUT /{pkg}: npm publish (a payload with a tarball attachment) or npm
+        deprecate (a packument with no attachment whose versions carry the
+        "deprecated" field; "_rev" is required and must be current).
+        PUT /{pkg}/-rev/{rev}: npm unpublish of one version (the packument minus
+        exactly that version, at the current revision; needs the npm:unpublish
+        permission). The same shape carrying only maintainers (npm owner) or
+        users (npm star) answers 501 and changes nothing.
+        PUT /-/package/{pkg}/dist-tags/{tag}: npm dist-tag add, body is the target
+        version as a bare JSON string.
       parameters:
       - description: Registry slug
         in: path
         name: slug
         required: true
         type: string
-      - description: Package name (percent-encoded if scoped), or -/package/name/dist-tags/tag
+      - description: Package name (percent-encoded if scoped), name/-rev/rev, or -/package/name/dist-tags/tag
         in: path
         name: pkg
         required: true
         type: string
       responses:
-        "201":
+        "200":
           description: '{ok, id, rev}'
           schema:
             type: object
-        "403":
-          description: read-only token, or the license does not include hosted registries
-            (JSON error with code quota_exceeded)
+        "201":
+          description: '{ok, id, rev} for a publish'
           schema:
-            type: string
+            type: object
+        "403":
+          description: missing npm:publish (or npm:unpublish) permission, or the license
+            does not include hosted registries (JSON error)
+          schema:
+            type: object
         "405":
           description: the registry is a mirror
           schema:
             type: object
         "409":
-          description: version already published
+          description: version already published, stale _rev, or an unpublish that
+            would remove more than one version
           schema:
-            type: string
+            type: object
+        "501":
+          description: 'npm owner or npm star: not supported, nothing changed'
+          schema:
+            type: object
       security:
       - BearerAuth: []
-      summary: npm publish / deprecate / dist-tag add
+      summary: npm publish / deprecate / dist-tag add / unpublish version
       tags:
       - npm
   /nuget/v3-flatcontainer/{id}/{version}/{filename}:

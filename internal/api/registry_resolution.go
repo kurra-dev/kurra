@@ -74,8 +74,9 @@ func RegistryPublicURL(c *gin.Context, baseURL string, reg registries.Registry) 
 }
 
 type resolveConfig struct {
-	writeError func(c *gin.Context, status int, code, message string)
-	readOnly   bool
+	writeError     func(c *gin.Context, status int, code, message string)
+	readOnly       bool
+	skipPermission bool
 }
 
 // ResolveOption adjusts ResolveRegistry.
@@ -97,6 +98,14 @@ func WithRegistryErrors(write func(c *gin.Context, status int, code, message str
 // request method, for POST routes that only read (npm audit).
 func AsReadRequest() ResolveOption {
 	return func(cfg *resolveConfig) { cfg.readOnly = true }
+}
+
+// WithHandlerPermissions skips the ecosystem permission check, for routes
+// whose handler needs a different permission depending on what the request
+// turns out to do (npm writes: publish, unpublish) and checks it itself. The
+// request is still resolved and authenticated.
+func WithHandlerPermissions() ResolveOption {
+	return func(cfg *resolveConfig) { cfg.skipPermission = true }
 }
 
 // ResolveRegistry is middleware for path-addressed registry routes such as
@@ -138,7 +147,7 @@ func ResolveRegistry(resolver *registries.Resolver, ecosystem, slugParam string,
 		if cfg.readOnly {
 			method = http.MethodGet
 		}
-		if perm := RegistryPermission(ecosystem, method); perm != "" && !HasPermission(principal, perm) {
+		if perm := RegistryPermission(ecosystem, method); !cfg.skipPermission && perm != "" && !HasPermission(principal, perm) {
 			writeError(c, http.StatusForbidden, CodeForbidden, "insufficient permission")
 			return
 		}

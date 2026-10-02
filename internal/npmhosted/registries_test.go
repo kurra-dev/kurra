@@ -27,6 +27,29 @@ func member(tenantID string) auth.Principal {
 	return auth.Principal{TenantID: tenantID, UserID: "user-" + tenantID, Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)}
 }
 
+// currentRev is the "_rev" the registry reports for a package, read the way
+// npm does before it writes: ?write=true with the abbreviated Accept.
+func currentRev(t *testing.T, router http.Handler, name string) string {
+	t.Helper()
+	return currentRevIn(t, router, hostedSlug, name)
+}
+
+func currentRevIn(t *testing.T, router http.Handler, slug, name string) string {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/npm/"+slug+"/"+name+"?write=true", nil)
+	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Accept", "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	var doc struct {
+		Rev string `json:"_rev"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &doc) != nil || doc.Rev == "" {
+		t.Fatalf("GET %s?write=true: status = %d, body = %s", name, rec.Code, rec.Body.String())
+	}
+	return doc.Rev
+}
+
 func getPackument(t *testing.T, router http.Handler, path, token string) map[string]any {
 	t.Helper()
 	rec := doNpmRequest(router, http.MethodGet, path, token, nil)
@@ -88,7 +111,7 @@ func TestHostedRegistries_SameNameInTwoRegistriesIsIndependent(t *testing.T) {
 	}
 
 	// Unpublishing in one leaves the other serving.
-	rec = doNpmRequest(router, http.MethodDelete, "/npm/other/left-pad/-rev/1-kurra", "cg_test", nil)
+	rec = doNpmRequest(router, http.MethodDelete, "/npm/other/left-pad/-rev/"+currentRevIn(t, router, "other", "left-pad"), tokenAdmin, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unpublish in other: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -349,7 +372,7 @@ func TestHostedRegistries_ScopedUnpublish(t *testing.T) {
 		"dist-tags": map[string]string{"latest": "1.0.0"},
 		"versions":  map[string]any{"1.0.0": map[string]any{"name": "@acme/widget", "version": "1.0.0"}},
 	})
-	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/@acme%2fwidget/-rev/1-kurra", "cg_test", body); rec.Code != http.StatusOK {
+	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/@acme%2fwidget/-rev/"+currentRev(t, router, "@acme%2fwidget"), tokenAdmin, body); rec.Code != http.StatusOK {
 		t.Fatalf("scoped unpublish: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	if _, err := env.packages.GetVersion(t.Context(), "t1", hostedID, "@acme/widget", "1.1.0"); err == nil {
@@ -359,8 +382,8 @@ func TestHostedRegistries_ScopedUnpublish(t *testing.T) {
 		t.Fatalf("1.0.0 lost: %v", err)
 	}
 
-	if rec := doNpmRequest(router, http.MethodDelete, "/npm/main/@acme/widget/1.0.0/-rev/2-kurra", "cg_test", nil); rec.Code != http.StatusOK {
-		t.Fatalf("scoped single-version DELETE: status = %d, body = %s", rec.Code, rec.Body.String())
+	if rec := doNpmRequest(router, http.MethodDelete, "/npm/main/@acme/widget/-rev/"+currentRev(t, router, "@acme/widget"), tokenAdmin, nil); rec.Code != http.StatusOK {
+		t.Fatalf("scoped whole-package DELETE: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	if _, err := env.packages.GetPackage(t.Context(), "t1", hostedID, "@acme/widget"); err == nil {
 		t.Fatal("package still exists after its last version was unpublished")

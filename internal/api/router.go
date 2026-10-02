@@ -65,6 +65,12 @@ type NpmHosted interface {
 	ServeDistTagsList(c *gin.Context, reg registries.Registry, name string)
 	HandlePublish(c *gin.Context)
 	HandleDelete(c *gin.Context)
+	// HandlePost answers the POST routes of npm commands hosted registries
+	// do not support (npm access, npm stage).
+	HandlePost(c *gin.Context)
+	// HandleUserLookup answers the user lookup `npm owner add/rm` starts
+	// with: owners are not supported.
+	HandleUserLookup(c *gin.Context)
 	// HostedNames reports which of names tenantID hosts, so npm audit
 	// never forwards them upstream.
 	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)

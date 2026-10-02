@@ -18,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/netguard"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
@@ -60,11 +61,13 @@ func registerNpmRoutes(engine *gin.Engine, deps Deps) {
 
 	engine.GET("/npm/:slug/*pkg", authenticate, resolve, TenantRateLimit(deps), npmHandler(deps))
 	engine.POST("/npm/:slug/*pkg", authenticate, resolveForAudit, TenantRateLimit(deps), npmSecurityHandler(deps))
-	// Writing packages needs the publish permission (checked by resolve for
-	// PUT and DELETE). The hosted-registry license is checked per write
-	// inside the handlers, since unpublish must keep working when it lapses.
-	engine.PUT("/npm/:slug/*pkg", authenticate, resolve, TenantRateLimit(deps), npmWriteHandler(deps, NpmHosted.HandlePublish))
-	engine.DELETE("/npm/:slug/*pkg", authenticate, resolve, TenantRateLimit(deps), npmWriteHandler(deps, NpmHosted.HandleDelete))
+	// Which permission a write needs (publish, unpublish) depends on what
+	// the request turns out to do, so the hosted handler classifies it and
+	// checks the permission itself. The hosted-registry license is checked
+	// per write there too, since unpublish must keep working when it lapses.
+	resolveForWrite := ResolveRegistry(deps.RegistryResolver, registries.NPM, "slug", errorsAsNpm, WithHandlerPermissions())
+	engine.PUT("/npm/:slug/*pkg", authenticate, resolveForWrite, TenantRateLimit(deps), npmWriteHandler(deps, NpmHosted.HandlePublish))
+	engine.DELETE("/npm/:slug/*pkg", authenticate, resolveForWrite, TenantRateLimit(deps), npmWriteHandler(deps, NpmHosted.HandleDelete))
 }
 
 // npmWriteHandler runs write on hosted registries; a mirror cannot be
@@ -73,6 +76,13 @@ func npmWriteHandler(deps Deps, write func(NpmHosted, *gin.Context)) gin.Handler
 	return func(c *gin.Context) {
 		reg := RegistryFrom(c)
 		if reg.Kind != registries.KindHosted || deps.NpmHosted == nil {
+			// The route does not check the write permission (the hosted
+			// handler does), so a mirror checks that the caller may write at all.
+			principal := PrincipalFrom(c)
+			if !HasPermission(principal, rbac.PermissionNPMPublish) && !HasPermission(principal, rbac.PermissionNPMUnpublish) {
+				npmError(c, http.StatusForbidden, "insufficient permission")
+				return
+			}
 			npmError(c, http.StatusMethodNotAllowed, "this registry is a mirror and cannot be published to")
 			return
 		}
@@ -111,6 +121,14 @@ func npmHandler(deps Deps) gin.HandlerFunc {
 		principal := PrincipalFrom(c)
 		reg := RegistryFrom(c)
 		hosted := reg.Kind == registries.KindHosted
+
+		// `npm owner add/rm` looks the user up before it writes anything.
+		// Answering that here tells the user at once that owners are not
+		// supported, instead of a misleading "not found" for the package.
+		if hosted && deps.NpmHosted != nil && strings.HasPrefix(pkgPath, "-/user/") {
+			deps.NpmHosted.HandleUserLookup(c)
+			return
+		}
 
 		if strings.HasPrefix(pkgPath, "-/package/") {
 			name, tag, ok := parseNpmDistTagsPath(pkgPath)
@@ -348,11 +366,18 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, reg r
 // @Failure		401	{string}	string	"missing/invalid token"
 // @Failure		404	{string}	string	"unknown subpath"
 // @Failure		413	{string}	string	"body too large"
+// @Failure		501	{object}	object	"hosted registry, -/package/{name}/access or -/stage/package/{name}: not supported, nothing changed (needs a write permission)"
 // @Failure		502	{string}	string	"upstream unavailable"
 // @Router			/npm/{slug}/{pkg} [post]
 func npmSecurityHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		pkgPath := strings.TrimPrefix(c.Param("pkg"), "/")
+		// npm access and npm stage are POSTs the hosted registry answers
+		// itself (not supported); they are not advisory requests.
+		if reg := RegistryFrom(c); reg.Kind == registries.KindHosted && deps.NpmHosted != nil && isNpmUnsupportedPost(pkgPath) {
+			deps.NpmHosted.HandlePost(c)
+			return
+		}
 		switch pkgPath {
 		case "-/npm/v1/security/advisories/bulk":
 			proxyNpmSecurity(c, deps, "advisories/bulk")
@@ -362,6 +387,16 @@ func npmSecurityHandler(deps Deps) gin.HandlerFunc {
 			c.String(http.StatusNotFound, "not found")
 		}
 	}
+}
+
+// isNpmUnsupportedPost reports whether pkgPath is one of the POST routes of
+// npm access ("-/package/<name>/access...") and npm stage ("-/stage/...").
+func isNpmUnsupportedPost(pkgPath string) bool {
+	if strings.HasPrefix(pkgPath, "-/stage/") || strings.HasPrefix(pkgPath, "-/team/") {
+		return true
+	}
+	rest, ok := strings.CutPrefix(pkgPath, "-/package/")
+	return ok && (strings.HasSuffix(rest, "/access") || strings.Contains(rest, "/access/"))
 }
 
 // proxyNpmSecurity dispatches one security-advisory POST to the cache-
