@@ -62,6 +62,26 @@ func TestGatewayFetch_ExpectedSHA256(t *testing.T) {
 	}
 }
 
+func TestGatewayPopulateFromBytes_ExpectedSHA256(t *testing.T) {
+	store := memstore.New()
+	gw := New(registry.NewManager(), store)
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "manifests/sha256:x", ExpectedSHA256: sha256Hex("genuine")}
+
+	if err := gw.PopulateFromBytes(context.Background(), principal, art, []byte("tampered")); !errors.Is(err, ErrIntegrity) {
+		t.Fatalf("err = %v, want ErrIntegrity", err)
+	}
+	if store.Len() != 0 {
+		t.Fatal("tampered bytes were stored")
+	}
+	if err := gw.PopulateFromBytes(context.Background(), principal, art, []byte("genuine")); err != nil {
+		t.Fatalf("matching bytes: %v", err)
+	}
+	if store.Len() != 1 {
+		t.Fatal("matching bytes were not stored")
+	}
+}
+
 func waitStoreEmpty(t *testing.T, store *memstore.Store) { t.Helper(); waitStoreLen(t, store, 0) }
 
 // waitStoreLen tolerates direct mode's background Put settling.

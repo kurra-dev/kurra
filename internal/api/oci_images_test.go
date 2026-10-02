@@ -369,7 +369,8 @@ func TestOCIManifestGetHandler_RecordsManifestStructure(t *testing.T) {
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", nil)
+	manifestDigest := ociDigestOf(ociManifestBodyWithLayers)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/"+manifestDigest, nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
@@ -381,7 +382,7 @@ func TestOCIManifestGetHandler_RecordsManifestStructure(t *testing.T) {
 	if len(images.tagCalls) != 0 {
 		t.Fatalf("expected no RecordTag call for a digest-addressed pull, got %+v", images.tagCalls)
 	}
-	if len(images.manifestCalls) != 1 || images.manifestCalls[0].digest != "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" {
+	if len(images.manifestCalls) != 1 || images.manifestCalls[0].digest != manifestDigest {
 		t.Fatalf("unexpected RecordManifest calls: %+v", images.manifestCalls)
 	}
 }
@@ -475,7 +476,8 @@ func TestOCIBlobGetHandler_ExtractsImageHistoryOnFirstConfigDownload(t *testing.
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
+	cfgDigest := ociDigestOf(ociImageConfigBodyWithHistory)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+cfgDigest, nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 
@@ -489,7 +491,7 @@ func TestOCIBlobGetHandler_ExtractsImageHistoryOnFirstConfigDownload(t *testing.
 	}
 	call := images.historyCalls[0]
 	if call.tenantID != "t1" || call.upstreamID != "u1" || call.ecosystem != "docker" ||
-		call.name != "library/alpine" || call.configDigest != "sha256:cf90000000000000000000000000000000000000000000000000000000000000" {
+		call.name != "library/alpine" || call.configDigest != cfgDigest {
 		t.Fatalf("unexpected RecordImageHistory call: %+v", call)
 	}
 	if len(call.entries) != 2 || call.entries[0].EmptyLayer || !call.entries[1].EmptyLayer {
@@ -528,7 +530,7 @@ func TestOCIBlobGetHandler_SkipsHistoryExtractionForOrdinaryLayerBlob(t *testing
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:1a1e400100000000000000000000000000000000000000000000000000000000", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("layer-bytes"), nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
@@ -554,7 +556,7 @@ func TestOCIBlobGetHandler_SkipsHistoryExtractionWhenConfigTooLarge(t *testing.T
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf(ociImageConfigBodyWithHistory), nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
@@ -670,7 +672,8 @@ func TestOCIBlobGetHandler_ExtractsChartMetadataOnFirstConfigDownload(t *testing
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "helm", UpstreamHost: "ghcr.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
+	cfgDigest := ociDigestOf(ociHelmChartConfigBody)
+	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/"+cfgDigest, nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 
@@ -684,7 +687,7 @@ func TestOCIBlobGetHandler_ExtractsChartMetadataOnFirstConfigDownload(t *testing
 	}
 	call := images.chartMetaCalls[0]
 	if call.tenantID != "t1" || call.upstreamID != "u1" || call.ecosystem != "helm" ||
-		call.name != "grafana/loki" || call.configDigest != "sha256:cf90000000000000000000000000000000000000000000000000000000000000" {
+		call.name != "grafana/loki" || call.configDigest != cfgDigest {
 		t.Fatalf("unexpected RecordChartMetadata call: %+v", call)
 	}
 	if call.meta.Version != "18.11.701+up18.11.7" || call.meta.AppVersion != "3.1.0" || len(call.meta.Maintainers) != 1 {
@@ -737,7 +740,7 @@ func TestOCIBlobGetHandler_ExtractsChartMetadataThroughDockerLabeledUpstream(t *
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "ghcr.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/"+ociDigestOf(ociHelmChartConfigBody), nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 
@@ -779,7 +782,7 @@ func TestOCIBlobGetHandler_FallsBackToUpstreamLabelForAnUnresolvedDigest(t *test
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:1a1e400100000000000000000000000000000000000000000000000000000000", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("layer-bytes"), nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()

@@ -9,15 +9,13 @@ import (
 	"github.com/kurra-dev/kurra/internal/upstream"
 )
 
-const ociBoundsDigest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-
 func getOCIManifestByDigest(t *testing.T, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	deps, upstreams, _ := newOCITestDeps(t)
 	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: body})
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/"+ociBoundsDigest, nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/"+ociDigestOf(body), nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
