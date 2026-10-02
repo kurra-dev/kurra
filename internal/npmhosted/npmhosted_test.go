@@ -9,11 +9,15 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
@@ -29,6 +33,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -410,6 +415,51 @@ func (f *fakeNpmPackageStore) HostedNames(ctx context.Context, tenantID string, 
 	return out, nil
 }
 
+func (f *fakeNpmPackageStore) AllVersionsPurged(ctx context.Context, tenantID, name string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for key, p := range f.packages {
+		if p.TenantID != tenantID || p.Name != name {
+			continue
+		}
+		for _, v := range f.versions[key] {
+			if v.State != npmpackage.StatePurged {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}
+
+// globRegexp compiles a reservation glob ("*" any run of characters).
+func globRegexp(glob string) *regexp.Regexp {
+	return regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(glob), `\*`, ".*") + "$")
+}
+
+// FindHostedName treats every tenant of the fake as one organisation.
+func (f *fakeNpmPackageStore) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for key, p := range f.packages {
+		if p.RegistryID == excludeRegistryID {
+			continue
+		}
+		held := false
+		for _, v := range f.versions[key] {
+			held = held || v.State != npmpackage.StatePurged
+		}
+		if !held {
+			continue
+		}
+		for _, g := range globs {
+			if globRegexp(g).MatchString(p.Name) {
+				return reservations.HostedName{TenantID: p.TenantID, RegistryID: p.RegistryID, Name: p.Name}, true, nil
+			}
+		}
+	}
+	return reservations.HostedName{}, false, nil
+}
+
 var _ npmpackage.Store = (*fakeNpmPackageStore)(nil)
 
 // fakeTokenStore/fakeUsageStore are the same minimal shape kurra's own
@@ -482,6 +532,7 @@ func newNpmPublishTestDeps(t *testing.T) (api.Deps, *fakeNpmPackageStore) {
 const (
 	hostedSlug = "main"
 	hostedID   = "reg-main"
+	mirrorID   = "reg-npmjs"
 	mirrorSlug = "npmjs"
 )
 
@@ -502,6 +553,12 @@ func (f *fakeRegistries) add(r registries.Registry) registries.Registry {
 	r.Addressing = registries.AddressingPath
 	r.State = registries.StateActive
 	r.RetentionDays = 30
+	if r.Kind == registries.KindHosted && r.StrictMode == nil {
+		// Strict mode is off unless a test turns it on, so the publish
+		// tests need no reservations.
+		off := false
+		r.StrictMode = &off
+	}
 	f.rows = append(f.rows, r)
 	return r
 }
@@ -562,12 +619,26 @@ type npmEnv struct {
 	resolver *registries.Resolver
 	blobs    *memstore.Store
 	audits   *recordingAudit
+	ent      *fakeEntitlement
+	// upstream is the fake registry the default mirror (mirrorSlug)
+	// points at.
+	upstream    *fakeNpmUpstream
+	mirrorRegID string
+
+	// The namespace and trust stores (see wireNamespace).
+	reservations reservations.Store
+	everHosted   reservations.EverHostedStore
+	overrides    reservations.OverrideStore
+	denier       *reservations.Denier
+	guardrail    *reservations.Guardrail
+	prober       *npmhosted.Prober
 
 	// Set only by newPostgresNpmEnv: the real store and the ids packages
 	// are written under.
 	pgStore    npmpackage.Store
 	tenantID   string
 	registryID string
+	database   *bun.DB
 }
 
 // store is the package store holding the env's packages and the tenant and
@@ -594,7 +665,8 @@ func newNpmEnv(t *testing.T) *npmEnv {
 
 	regs := &fakeRegistries{}
 	regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
-	regs.add(registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "npmjs", UpstreamURL: "https://registry.npmjs.org"})
+	upstream := newFakeNpmUpstream(t)
+	regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "npmjs", UpstreamURL: upstream.URL})
 	resolver := registries.NewResolver(regs)
 
 	rbacStore := rbactest.NewStore()
@@ -603,6 +675,7 @@ func newNpmEnv(t *testing.T) *npmEnv {
 		t.Fatal(err)
 	}
 	audits := &recordingAudit{}
+	ent := &fakeEntitlement{licensed: true}
 
 	deps := api.Deps{
 		Registry: reg,
@@ -625,12 +698,14 @@ func newNpmEnv(t *testing.T) *npmEnv {
 		RegistryResolver:     resolver,
 		Registries:           regs,
 		BaseURL:              "https://kurra.example.com",
-		NpmHosted:            &npmhosted.Handler{Store: packages, Gateway: gw, Usage: &fakeUsageStore{}, Entitlement: &fakeEntitlement{licensed: true}, Governance: hosted.NewDefault(audits, nil, nil), BaseURL: "https://kurra.example.com"},
+		NpmHosted:            &npmhosted.Handler{Store: packages, Gateway: gw, Usage: &fakeUsageStore{}, Entitlement: ent, Governance: hosted.NewDefault(audits, nil, nil), BaseURL: "https://kurra.example.com"},
 		Usage:                &fakeUsageStore{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}
-	return &npmEnv{deps: deps, packages: packages, regs: regs, resolver: resolver, blobs: blobs, audits: audits}
+	env := &npmEnv{deps: deps, packages: packages, regs: regs, resolver: resolver, blobs: blobs, audits: audits, ent: ent, upstream: upstream, mirrorRegID: mirrorID}
+	env.wireNamespace(&fakeReservations{regs: regs}, &fakeEverHosted{}, &fakeOverrides{})
+	return env
 }
 
 // Tokens of newNpmEnv besides cg_test (a member: it can publish, deprecate

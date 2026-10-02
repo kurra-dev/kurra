@@ -765,6 +765,18 @@ func main() {
 	// Hosted npm registries. Writes check the hosted-registry
 	// entitlement per request; provenance recognition is skipped when no
 	// ingester is wired.
+	//
+	// The guardrail asks the tenant's npm mirrors' upstreams whether a name
+	// is already public before it is published or reserved; each ecosystem
+	// adds its own prober here.
+	shadowOverrideStore := reservationspg.NewOverrides(database)
+	guardrail := &reservations.Guardrail{
+		Probers: map[string]reservations.Prober{
+			registries.NPM: &npmhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+		},
+		Overrides:  shadowOverrideStore,
+		EverHosted: everHostedStore,
+	}
 	npmHosted := &npmhosted.Handler{
 		BaseURL:         publicBaseURL,
 		Store:           npmPackages,
@@ -772,9 +784,17 @@ func main() {
 		Usage:           usageStore,
 		Entitlement:     entitlementChecker,
 		Governance:      hosted.NewDefault(auditLogger, usageStore, nil),
+		Reservations:    reservationStore,
+		EverHosted:      mirrorDenier,
+		Guardrail:       guardrail,
 		Provenance:      npmProvenanceIngester(provenanceIngester),
 		MaxPublishBytes: cfg.PublishLimits.Npm,
 	}
+	// Each ecosystem with hosted content registers how it answers "is every
+	// version of this name purged" and "does this name exist in another
+	// hosted registry".
+	everHostedPurgeCheck := reservations.PurgeCheckers{registries.NPM: npmHosted}
+	hostedNameFinders := reservations.HostedNameFinders{registries.NPM: npmHosted}
 
 	// Deploying a tenant's own Maven artifacts is likewise an
 	// enterprise-only capability — nil in the OSS build. See
@@ -1110,6 +1130,10 @@ func main() {
 		BaseURL:               publicBaseURL,
 		Reservations:          reservationStore,
 		EverHosted:            everHostedStore,
+		EverHostedPurgeCheck:  everHostedPurgeCheck,
+		ShadowOverrides:       shadowOverrideStore,
+		Guardrail:             guardrail,
+		HostedNameFinders:     hostedNameFinders,
 		DenyInvalidator:       mirrorDenier,
 		MirrorDenier:          mirrorDenier,
 		SigningKeys:           signingkeyspg.New(database),

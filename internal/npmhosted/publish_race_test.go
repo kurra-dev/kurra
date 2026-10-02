@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
@@ -21,6 +22,7 @@ import (
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
+	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 )
 
@@ -84,6 +86,23 @@ func newPostgresNpmEnv(t *testing.T) *npmEnv {
 	env.registryID = hostedReg.ID
 	env.tenantID = tenant.ID
 	env.pgStore = npmpackagepg.New(database)
+
+	// Strict mode is off unless a test turns it on, so the publish tests
+	// need no reservations.
+	off := false
+	if _, err := registryStore.Update(ctx, tenant.ID, hostedReg.ID, registries.Update{StrictMode: &off}); err != nil {
+		t.Fatalf("turn strict mode off: %v", err)
+	}
+	mirror, err := registryStore.Create(ctx, registries.Registry{
+		TenantID: tenant.ID, Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "npmjs", UpstreamURL: env.upstream.URL,
+	})
+	if err != nil {
+		t.Fatalf("create mirror registry: %v", err)
+	}
+	env.mirrorRegID = mirror.ID
+	env.wireNamespace(reservationspg.New(database), reservationspg.NewEverHosted(database), reservationspg.NewOverrides(database))
+	env.prober.Cache = catalogpg.New(database)
+	env.database = database
 	return env
 }
 

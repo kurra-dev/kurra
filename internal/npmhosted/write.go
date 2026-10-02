@@ -51,8 +51,8 @@ import (
 // @Param			pkg	path	string	true	"Package name (percent-encoded if scoped), name/-rev/rev, or -/package/name/dist-tags/tag"
 // @Success		200	{object}	object	"{ok, id, rev}"
 // @Success		201	{object}	object	"{ok, id, rev} for a publish"
-// @Failure		403	{object}	object	"missing npm:publish (or npm:unpublish) permission, or the license does not include hosted registries (JSON error)"
-// @Failure		409	{object}	object	"version already published, stale _rev, or an unpublish that would remove more than one version"
+// @Failure		403	{object}	object	"missing npm:publish (or npm:unpublish) permission, the license does not include hosted registries, or strict mode is on and no reservation of the registry covers the name (JSON error)"
+// @Failure		409	{object}	object	"version already published, stale _rev, an unpublish that would remove more than one version, or the name is already served by a mirror of the tenant and has no shadow_public_override (JSON error naming the mirror)"
 // @Failure		405	{object}	object	"the registry is a mirror"
 // @Failure		501	{object}	object	"npm owner or npm star: not supported, nothing changed"
 // @Router			/npm/{slug}/{pkg} [put]
@@ -373,6 +373,9 @@ func (w *writeCall) publish(payload putDocument) {
 	if !w.requireLicensed() {
 		return
 	}
+	if !w.checkReserved() {
+		return
+	}
 
 	if len(payload.Versions) != 1 {
 		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, fmt.Sprintf("expected exactly one version in a publish payload, got %d", len(payload.Versions)))
@@ -465,6 +468,11 @@ func (w *writeCall) publish(payload putDocument) {
 	}
 	delete(manifest, "dist")
 
+	warnings, ok := w.checkGuardrail()
+	if !ok {
+		return
+	}
+
 	art := tarballArtifact(reg, name, versionStr)
 
 	v := npmpackage.Version{
@@ -532,8 +540,13 @@ func (w *writeCall) publish(payload putDocument) {
 		}
 	}
 
+	w.recordEverHosted()
 	w.report(hosted.Event{Kind: hosted.EventPublish, Version: versionStr, Bytes: int64(len(tarballBytes)), Outcome: hosted.OutcomeSuccess})
-	c.JSON(http.StatusCreated, gin.H{"ok": true, "id": name, "rev": npmpackage.RevString(pkg)})
+	resp := gin.H{"ok": true, "id": name, "rev": npmpackage.RevString(pkg)}
+	if len(warnings) > 0 {
+		resp["warnings"] = warnings
+	}
+	c.JSON(http.StatusCreated, resp)
 }
 
 // deprecate handles `npm deprecate`: the whole packument PUT back with

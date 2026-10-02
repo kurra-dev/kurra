@@ -389,9 +389,19 @@ type Deps struct {
 	EverHosted reservations.EverHostedStore
 	// EverHostedPurgeCheck says whether every version of a name has been
 	// purged, which lets an ever-hosted name be released without an
-	// explicit confirmation. Nil (no version store reports this yet)
-	// means the confirmation is always needed.
+	// explicit confirmation. Each ecosystem registers its own checker in a
+	// reservations.PurgeCheckers; nil means the confirmation is always
+	// needed.
 	EverHostedPurgeCheck reservations.PurgeChecker
+	// ShadowOverrides backs the per-name guardrail overrides.
+	ShadowOverrides reservations.OverrideStore
+	// Guardrail checks a new exact-name reservation against the names the
+	// tenant's mirrors serve (reservations.Guardrail). Nil skips the check.
+	Guardrail ReservationGuardrail
+	// HostedNameFinders refuse a reservation that covers a name another
+	// hosted registry of the organization already holds
+	// (reservations.HostedNameFinders). Nil skips the check.
+	HostedNameFinders HostedNameFinder
 	// DenyInvalidator is told about reservation and ever-hosted changes so
 	// cached mirror deny decisions are dropped at once. Nil is fine when
 	// nothing caches.
@@ -1224,6 +1234,9 @@ func NewRouter(deps Deps) http.Handler {
 	// segment, so they travel as query parameters.
 	tenants.GET("/ever-hosted", RequireAdminPermission(rbac.PermissionRegistriesAdmin), listEverHostedHandler(deps))
 	tenants.DELETE("/ever-hosted", RequireAdminPermission(rbac.PermissionRegistriesAdmin), releaseEverHostedHandler(deps))
+	tenants.GET("/shadow-overrides", RequireAdminPermission(rbac.PermissionRegistriesAdmin), listShadowOverridesHandler(deps))
+	tenants.PUT("/shadow-overrides", RequireAdminPermission(rbac.PermissionRegistriesAdmin), setShadowOverrideHandler(deps))
+	tenants.DELETE("/shadow-overrides", RequireAdminPermission(rbac.PermissionRegistriesAdmin), removeShadowOverrideHandler(deps))
 
 	// Search/inspect what's actually cached — see internal/api/artifacts.go
 	// and internal/catalog. /artifacts groups by package (one row per

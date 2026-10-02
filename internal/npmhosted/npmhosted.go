@@ -23,6 +23,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
@@ -50,6 +51,17 @@ type Handler struct {
 	// Governance records the audit event of every write, refused attempts
 	// included. nil skips auditing.
 	Governance hosted.Governance
+	// Reservations holds each registry's reserved names, which strict mode
+	// checks a publish against. Required: publishing is refused without it,
+	// because a missing store must not read as "nothing is reserved".
+	Reservations reservations.Store
+	// EverHosted records every name published, which feeds the tenant's
+	// mirror deny list (the reservations.Denier also drops its cached
+	// decisions). Required.
+	EverHosted EverHostedRecorder
+	// Guardrail refuses publishing a name a mirror of the tenant already
+	// serves. nil skips it.
+	Guardrail *reservations.Guardrail
 	// Provenance recognizes and verifies a real `npm publish --provenance`
 	// bundle when one arrives inline in the publish payload's
 	// `_attachments` map. nil just means bundle recognition is skipped;
@@ -107,7 +119,33 @@ func npmTooLarge(c *gin.Context, msg string) {
 	c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": msg})
 }
 
+// EverHostedRecorder is the ever-hosted record's write side
+// (*reservations.Denier).
+type EverHostedRecorder interface {
+	RecordPublish(ctx context.Context, tenantID, ecosystem, name, registryID string) (reservations.EverHosted, error)
+}
+
 var _ api.NpmHosted = (*Handler)(nil)
+
+// AllVersionsPurged implements reservations.PurgeChecker for npm: true when
+// every version of the name, in every hosted npm registry of the tenant, is
+// purged.
+func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID, ecosystem, name string) (bool, error) {
+	if ecosystem != registries.NPM {
+		return false, nil
+	}
+	return e.Store.AllVersionsPurged(ctx, tenantID, name)
+}
+
+// FindHostedName implements reservations.HostedNameFinder for npm.
+func (e *Handler) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	return e.Store.FindHostedName(ctx, tenantID, globs, excludeRegistryID)
+}
+
+var (
+	_ reservations.PurgeChecker     = (*Handler)(nil)
+	_ reservations.HostedNameFinder = (*Handler)(nil)
+)
 
 // HostedNames implements api.NpmHosted.
 func (e *Handler) HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error) {
