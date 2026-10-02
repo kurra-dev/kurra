@@ -7,28 +7,31 @@ sequenceDiagram
     participant Gem as bundler
     participant CG as kurra
     participant GW as cache.Gateway
-    participant Up as rubygems.org
+    participant Up as the registry's upstream
 
     Gem->>CG: GET /rubygems/rubygems/versions (Basic x:<token>)
     CG->>CG: auth, resolve registry "rubygems" (mirror)
-    CG->>GW: FetchMetadataLive
+    CG->>GW: FetchMetadataLiveStale (registry's credential)
     GW->>Up: GET /versions
     Up-->>GW: one global flat file, no URLs
-    CG-->>Gem: 200 (verbatim)
+    CG->>CG: remove reserved and ever-hosted gems
+    CG-->>Gem: 200, ETag = md5 of the body
 
     Gem->>CG: GET /rubygems/rubygems/info/rake
-    CG->>CG: reputation gate
-    CG->>GW: FetchMetadataLive
+    CG->>CG: deny list, reputation gate
+    CG->>GW: FetchMetadataLiveStale
     GW->>Up: GET /info/rake
     CG-->>Gem: 200 (verbatim)
 
     Gem->>CG: GET /rubygems/rubygems/gems/rake-13.4.2.gem
-    CG->>GW: FetchWithMode(artifact)
+    CG->>CG: deny list under every name the file can belong to
+    CG->>GW: FetchWithAdapterAndMode(artifact under the registry's prefix)
     alt cache hit
-        GW-->>CG: bytes from storage
+        CG->>GW: current versions document: yanked?
+        GW-->>CG: bytes from storage (404 if yanked upstream)
     else cache miss
-        opt tenant credential configured for ecosystem "rubygems"
-            GW->>GW: attach credential.Resolved (raw scheme)
+        opt the registry references an upstream credential
+            GW->>GW: resolve it for the tenant (fail closed), attach it
         end
         GW->>Up: GET /gems/rake-13.4.2.gem
         Up-->>GW: .gem bytes

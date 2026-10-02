@@ -1,16 +1,13 @@
 package api
 
 import (
-	"log/slog"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // withRubyGemsAuth requires a token, accepted two ways because the two
@@ -114,52 +111,25 @@ func rubygemsLegacyHandler(c *gin.Context) {
 	c.String(http.StatusNotFound, "not found")
 }
 
-// rubygemsMirrorDocument live-proxies one of the compact index's global,
-// gem-agnostic documents (`versions`, `names`) through
-// cache.Gateway.FetchMetadataLive — credentialed, rate-limited, and coalesced
-// like every other ecosystem's metadata path — with an empty-Name
-// registry.Artifact, the same convention nugetIndexHandler's doc names for
-// NuGet's own service index. checkReputationGate is deliberately not called:
-// there's no single package name to check a verdict against. Contains no URLs
-// to rewrite — see internal/registry/rubygems's package doc.
-func rubygemsMirrorDocument(c *gin.Context, deps Deps, path string) {
-	principal := PrincipalFrom(c)
-	art := registry.Artifact{Ecosystem: "rubygems", Path: path}
-
-	adapter, ok := deps.Registry.Adapter("rubygems")
-	if !ok {
-		c.String(http.StatusNotFound, "unknown ecosystem")
-		return
-	}
-
-	statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
-	if err != nil {
-		slog.WarnContext(c.Request.Context(), "rubygems index fetch failed", "path", path, "err", err)
-		c.String(http.StatusBadGateway, "upstream unavailable")
-		return
-	}
-
-	if contentType == "" {
-		contentType = "text/plain; charset=utf-8"
-	}
-	c.Data(statusCode, contentType, body)
-}
-
 // rubygemsVersionsHandler serves the compact index's `versions` document of
 // the resolved registry: a hosted registry builds it from the gems pushed to
-// it; a mirror live-proxies rubygems.org's.
+// it; a mirror live-proxies its upstream's, without the gems a hosted registry
+// of the tenant reserves or has hosted.
 //
 // @Summary		RubyGems compact index: versions
 // @Description	The compact index's `versions` document — one flat file listing every
 // @Description	gem's known versions and a checksum of each gem's info document. A hosted
-// @Description	registry builds it from the gems pushed to it (an ETag of the body's md5,
-// @Description	as Bundler checks); a mirror live-proxies rubygems.org's.
+// @Description	registry builds it from the gems pushed to it; a mirror live-proxies its
+// @Description	upstream's, served stale when the upstream is down, with the gems that a hosted
+// @Description	registry reserves or has hosted removed. The ETag is the quoted md5 of the body
+// @Description	served, as Bundler checks, and If-None-Match is honoured.
 // @Tags			rubygems
 // @Security		BearerAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Success		200		{string}	string	"compact-index versions document"
+// @Success		304		{string}	string	"the client already has this document"
 // @Failure		404		{string}	string	"unknown registry"
-// @Failure		502		{string}	string	"upstream unavailable"
+// @Failure		502		{string}	string	"upstream unavailable, or its credential could not be resolved"
 // @Router			/rubygems/{slug}/versions [get]
 func rubygemsVersionsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -171,7 +141,7 @@ func rubygemsVersionsHandler(deps Deps) gin.HandlerFunc {
 			deps.RubyGemsHosted.ServeVersions(c, RegistryFrom(c))
 			return
 		}
-		rubygemsMirrorDocument(c, deps, "versions")
+		rubygemsMirrorIndex(c, deps, "versions", "")
 	}
 }
 
@@ -180,12 +150,15 @@ func rubygemsVersionsHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		RubyGems compact index: names
 // @Description	The compact index's `names` document: "---" and every gem name, one per line.
+// @Description	A mirror's has the gems that a hosted registry of the tenant reserves or has
+// @Description	hosted removed.
 // @Tags			rubygems
 // @Security		BearerAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Success		200		{string}	string	"compact-index names document"
+// @Success		304		{string}	string	"the client already has this document"
 // @Failure		404		{string}	string	"unknown registry"
-// @Failure		502		{string}	string	"upstream unavailable"
+// @Failure		502		{string}	string	"upstream unavailable, or its credential could not be resolved"
 // @Router			/rubygems/{slug}/names [get]
 func rubygemsNamesHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -197,30 +170,32 @@ func rubygemsNamesHandler(deps Deps) gin.HandlerFunc {
 			deps.RubyGemsHosted.ServeNames(c, RegistryFrom(c))
 			return
 		}
-		rubygemsMirrorDocument(c, deps, "names")
+		rubygemsMirrorIndex(c, deps, "names", "")
 	}
 }
 
 // rubygemsInfoHandler serves one gem's compact-index `info/<gem>` dependency
 // document: a hosted registry answers from the gems pushed to it (a miss is a
-// 404, never a fetch from upstream); a mirror live-proxies rubygems.org's —
-// credentialed, rate-limited against the same per-upstream budget as a .gem
-// download, coalesced, and reputation-checked, same as every other
-// ecosystem's metadata path. Contains no URLs to rewrite — see
-// internal/registry/rubygems's package doc.
+// 404, never a fetch from upstream); a mirror live-proxies its upstream's —
+// credentialed, rate-limited against the upstream's own budget, coalesced,
+// reputation-checked and served stale when the upstream is down. Contains no
+// URLs to rewrite — see internal/registry/rubygems's package doc.
 //
 // @Summary		RubyGems compact index: gem info
 // @Description	The compact index's `info/{name}` dependency document for name. A hosted
 // @Description	registry builds it from the versions pushed to it (yanked versions are
 // @Description	left out) and answers 404 for a gem it does not have; a mirror live-proxies
-// @Description	rubygems.org's.
+// @Description	its upstream's. A gem that a hosted registry of the tenant reserves or has
+// @Description	hosted is a 403 on a mirror, also when a copy is cached.
 // @Tags			rubygems
 // @Security		BearerAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Param			name	path	string	true	"Gem name"
 // @Success		200		{string}	string	"compact-index info document"
+// @Success		304		{string}	string	"the client already has this document"
+// @Failure		403		{string}	string	"gem name reserved by a hosted registry"
 // @Failure		404		{string}	string	"unknown registry or gem"
-// @Failure		502		{string}	string	"upstream unavailable"
+// @Failure		502		{string}	string	"upstream unavailable, or its credential could not be resolved"
 // @Router			/rubygems/{slug}/info/{name} [get]
 func rubygemsInfoHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -235,33 +210,9 @@ func rubygemsInfoHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		principal := PrincipalFrom(c)
-		art := registry.Artifact{Ecosystem: "rubygems", Name: name, Path: "info/" + name}
-		if !checkReputationGate(c, deps, principal, art) {
-			return
-		}
-
-		adapter, ok := deps.Registry.Adapter("rubygems")
-		if !ok {
-			c.String(http.StatusNotFound, "unknown ecosystem")
-			return
-		}
-
-		statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
-		if err != nil {
-			slog.WarnContext(c.Request.Context(), "rubygems info fetch failed", "name", name, "err", err)
-			c.String(http.StatusBadGateway, "upstream unavailable")
-			return
-		}
-
-		if contentType == "" {
-			contentType = "text/plain; charset=utf-8"
-		}
-		c.Data(statusCode, contentType, body)
+		rubygemsMirrorIndex(c, deps, "info", name)
 	}
 }
-
-var rubygemsNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 
 // rubygemsChecksumFor returns the compact-index `checksum:` (sha256 hex) of
 // the line in info whose NAME-VERSION[-PLATFORM].gem equals filename, or ""
@@ -283,49 +234,6 @@ func rubygemsChecksumFor(info []byte, name, filename string) string {
 	return ""
 }
 
-// rubygemsExpectedChecksum finds the compact-index checksum an uncached
-// .gem must hash to, or "" when there is nothing to verify
-// against. The gem name isn't derivable from filename (hyphens), so each
-// prefix ending before a digit-led segment is tried against the live
-// info document until a line matches. ok is false when an index fetch
-// fails outright: unverifiable bytes are refused, not cached.
-func rubygemsExpectedChecksum(c *gin.Context, deps Deps, filename string) (checksum string, ok bool) {
-	ctx := c.Request.Context()
-	principal := PrincipalFrom(c)
-	base, isGem := strings.CutSuffix(filename, ".gem")
-	if !isGem {
-		return "", true
-	}
-	if cached, err := deps.Gateway.ExistsDirect(ctx, principal, registry.Artifact{Ecosystem: "rubygems", Path: filename}); err != nil || cached {
-		return "", true // a hit is served as-is; a storage error surfaces in the fetch
-	}
-	adapter, found := deps.Registry.Adapter("rubygems")
-	if !found {
-		return "", true // the fetch reports the unknown ecosystem
-	}
-	for i := 1; i+1 < len(base); i++ {
-		if base[i] != '-' || base[i+1] < '0' || base[i+1] > '9' {
-			continue
-		}
-		name := base[:i]
-		if !rubygemsNamePattern.MatchString(name) {
-			continue
-		}
-		art := registry.Artifact{Ecosystem: "rubygems", Name: name, Path: "info/" + name}
-		status, body, _, err := deps.Gateway.FetchMetadataLive(ctx, principal, art, adapter)
-		if err != nil || (status != http.StatusOK && status != http.StatusNotFound) {
-			slog.WarnContext(ctx, "rubygems info fetch for checksum failed", "name", name, "status", status, "err", err)
-			return "", false
-		}
-		if status == http.StatusOK {
-			if sum := rubygemsChecksumFor(body, name, filename); sum != "" {
-				return sum, true
-			}
-		}
-	}
-	return "", true
-}
-
 // rubygemsGemFileHandler serves a .gem file of the resolved registry. A hosted
 // registry answers from the gems pushed to it (a miss, or a yanked version, is
 // a 404, never a fetch from upstream); a mirror serves it through the cache.
@@ -342,13 +250,18 @@ func rubygemsExpectedChecksum(c *gin.Context, deps Deps, filename string) (check
 // @Summary		Fetch a RubyGems .gem file
 // @Description	A hosted registry serves the .gem pushed to it; a mirror does a
 // @Description	cache-through fetch of an immutable .gem file, verified against the
-// @Description	checksum in the info document.
+// @Description	checksum in the info document and stored under the registry's own prefix. A
+// @Description	cached gem that the upstream has since yanked is a 404. A gem name that a hosted
+// @Description	registry of the tenant reserves or has hosted is a 403, also when a copy is
+// @Description	cached.
 // @Tags			rubygems
 // @Security		BearerAuth
 // @Param			slug		path	string	true	"Registry slug"
 // @Param			filename	path	string	true	"Gem file name"
 // @Success		200			{file}		binary
+// @Failure		403			{string}	string	"gem name reserved by a hosted registry"
 // @Failure		404			{string}	string	"unknown registry, gem or yanked version"
+// @Failure		502			{string}	string	"upstream unavailable, or its credential could not be resolved"
 // @Router			/rubygems/{slug}/gems/{filename} [get]
 func rubygemsGemFileHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -363,11 +276,6 @@ func rubygemsGemFileHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		checksum, ok := rubygemsExpectedChecksum(c, deps, filename)
-		if !ok {
-			c.String(http.StatusBadGateway, "upstream unavailable")
-			return
-		}
-		serveArtifact(c, deps, registry.Artifact{Ecosystem: "rubygems", Path: filename, ExpectedSHA256: checksum})
+		serveRubyGemsMirrorGem(c, deps, filename)
 	}
 }

@@ -13657,7 +13657,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "A hosted registry serves the .gem pushed to it; a mirror does a\ncache-through fetch of an immutable .gem file, verified against the\nchecksum in the info document.",
+                "description": "A hosted registry serves the .gem pushed to it; a mirror does a\ncache-through fetch of an immutable .gem file, verified against the\nchecksum in the info document and stored under the registry's own prefix. A\ncached gem that the upstream has since yanked is a 404. A gem name that a hosted\nregistry of the tenant reserves or has hosted is a 403, also when a copy is\ncached.",
                 "tags": [
                     "rubygems"
                 ],
@@ -13685,8 +13685,20 @@
                             "type": "file"
                         }
                     },
+                    "403": {
+                        "description": "gem name reserved by a hosted registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
                         "description": "unknown registry, gem or yanked version",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "upstream unavailable, or its credential could not be resolved",
                         "schema": {
                             "type": "string"
                         }
@@ -13701,7 +13713,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The compact index's `info/{name}` dependency document for name. A hosted\nregistry builds it from the versions pushed to it (yanked versions are\nleft out) and answers 404 for a gem it does not have; a mirror live-proxies\nrubygems.org's.",
+                "description": "The compact index's `info/{name}` dependency document for name. A hosted\nregistry builds it from the versions pushed to it (yanked versions are\nleft out) and answers 404 for a gem it does not have; a mirror live-proxies\nits upstream's. A gem that a hosted registry of the tenant reserves or has\nhosted is a 403 on a mirror, also when a copy is cached.",
                 "tags": [
                     "rubygems"
                 ],
@@ -13729,6 +13741,18 @@
                             "type": "string"
                         }
                     },
+                    "304": {
+                        "description": "the client already has this document",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "gem name reserved by a hosted registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
                         "description": "unknown registry or gem",
                         "schema": {
@@ -13736,7 +13760,7 @@
                         }
                     },
                     "502": {
-                        "description": "upstream unavailable",
+                        "description": "upstream unavailable, or its credential could not be resolved",
                         "schema": {
                             "type": "string"
                         }
@@ -13751,7 +13775,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The compact index's `names` document: \"---\" and every gem name, one per line.",
+                "description": "The compact index's `names` document: \"---\" and every gem name, one per line.\nA mirror's has the gems that a hosted registry of the tenant reserves or has\nhosted removed.",
                 "tags": [
                     "rubygems"
                 ],
@@ -13772,6 +13796,12 @@
                             "type": "string"
                         }
                     },
+                    "304": {
+                        "description": "the client already has this document",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
                         "description": "unknown registry",
                         "schema": {
@@ -13779,7 +13809,7 @@
                         }
                     },
                     "502": {
-                        "description": "upstream unavailable",
+                        "description": "upstream unavailable, or its credential could not be resolved",
                         "schema": {
                             "type": "string"
                         }
@@ -13825,7 +13855,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The compact index's `versions` document — one flat file listing every\ngem's known versions and a checksum of each gem's info document. A hosted\nregistry builds it from the gems pushed to it (an ETag of the body's md5,\nas Bundler checks); a mirror live-proxies rubygems.org's.",
+                "description": "The compact index's `versions` document — one flat file listing every\ngem's known versions and a checksum of each gem's info document. A hosted\nregistry builds it from the gems pushed to it; a mirror live-proxies its\nupstream's, served stale when the upstream is down, with the gems that a hosted\nregistry reserves or has hosted removed. The ETag is the quoted md5 of the body\nserved, as Bundler checks, and If-None-Match is honoured.",
                 "tags": [
                     "rubygems"
                 ],
@@ -13846,6 +13876,12 @@
                             "type": "string"
                         }
                     },
+                    "304": {
+                        "description": "the client already has this document",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
                         "description": "unknown registry",
                         "schema": {
@@ -13853,7 +13889,7 @@
                         }
                     },
                     "502": {
-                        "description": "upstream unavailable",
+                        "description": "upstream unavailable, or its credential could not be resolved",
                         "schema": {
                             "type": "string"
                         }

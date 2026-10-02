@@ -18,7 +18,7 @@ import (
 // rubygemsIntegrityFixture serves the compact-index info for "my-gem" (a
 // hyphenated name, so the filename split is ambiguous) with checksum for
 // 1.0.0 and for 1.0.0-java, and gemBytes at the download path.
-func rubygemsIntegrityFixture(t *testing.T, checksum string, gemBytes []byte) (Deps, *memstore.Store) {
+func rubygemsIntegrityFixture(t *testing.T, checksum string, gemBytes []byte) (Deps, *memstore.Store, string) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -33,9 +33,9 @@ func rubygemsIntegrityFixture(t *testing.T, checksum string, gemBytes []byte) (D
 	t.Cleanup(srv.Close)
 
 	reg := registry.NewManager()
-	reg.Register(&rubygemsreg.Adapter{Upstream: srv.URL, Client: srv.Client()})
+	reg.Register(rubygemsreg.New())
 	store := memstore.New()
-	return Deps{Registry: reg, Gateway: cache.New(reg, store), Usage: gomodFakeUsageStore{}}, store
+	return Deps{Registry: reg, Gateway: cache.New(reg, store), Usage: gomodFakeUsageStore{}, UpstreamHTTPClient: srv.Client()}, store, srv.URL
 }
 
 func checksumField(sum string) string {
@@ -45,13 +45,13 @@ func checksumField(sum string) string {
 	return "checksum:" + sum
 }
 
-func getGem(deps Deps, filename string) *httptest.ResponseRecorder {
+func getGem(deps Deps, upstreamURL, filename string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/rubygems/rubygems/gems/"+filename, nil))
 	c.Params = gin.Params{{Key: "filename", Value: filename}}
 	withTestPrincipal(c)
 	c.Set(registryContextKey, registries.Registry{
-		TenantID: "t1", Ecosystem: registries.RubyGems, Kind: registries.KindMirror, Slug: "rubygems", Addressing: registries.AddressingPath,
+		ID: "reg-1", TenantID: "t1", Ecosystem: registries.RubyGems, Kind: registries.KindMirror, Slug: "rubygems", Addressing: registries.AddressingPath, UpstreamURL: upstreamURL,
 	})
 	callHandler(c, rubygemsGemFileHandler(deps))
 	return rec
@@ -60,9 +60,9 @@ func getGem(deps Deps, filename string) *httptest.ResponseRecorder {
 // A .gem that doesn't hash to the compact-index checksum is 502
 // and never stored.
 func TestRubygemsGemFile_ChecksumMismatchIs502AndNotCached(t *testing.T) {
-	deps, store := rubygemsIntegrityFixture(t, sha256Hex("genuine gem"), []byte("tampered gem"))
+	deps, store, upstream := rubygemsIntegrityFixture(t, sha256Hex("genuine gem"), []byte("tampered gem"))
 
-	rec := getGem(deps, "my-gem-1.0.0.gem")
+	rec := getGem(deps, upstream, "my-gem-1.0.0.gem")
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502", rec.Code)
 	}
@@ -73,10 +73,10 @@ func TestRubygemsGemFile_ChecksumMismatchIs502AndNotCached(t *testing.T) {
 
 func TestRubygemsGemFile_ChecksumMatchIsCached(t *testing.T) {
 	body := []byte("genuine gem")
-	deps, store := rubygemsIntegrityFixture(t, sha256Hex("genuine gem"), body)
+	deps, store, upstream := rubygemsIntegrityFixture(t, sha256Hex("genuine gem"), body)
 
 	for i := 0; i < 2; i++ {
-		rec := getGem(deps, "my-gem-1.0.0.gem")
+		rec := getGem(deps, upstream, "my-gem-1.0.0.gem")
 		if rec.Code != http.StatusOK || rec.Body.String() != string(body) {
 			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
 		}
@@ -88,9 +88,9 @@ func TestRubygemsGemFile_ChecksumMatchIsCached(t *testing.T) {
 
 // No checksum on the line: unchanged cache-through behaviour.
 func TestRubygemsGemFile_NoChecksumUnchanged(t *testing.T) {
-	deps, store := rubygemsIntegrityFixture(t, "", []byte("any bytes"))
+	deps, store, upstream := rubygemsIntegrityFixture(t, "", []byte("any bytes"))
 
-	rec := getGem(deps, "my-gem-1.0.0.gem")
+	rec := getGem(deps, upstream, "my-gem-1.0.0.gem")
 	if rec.Code != http.StatusOK || rec.Body.String() != "any bytes" {
 		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
 	}

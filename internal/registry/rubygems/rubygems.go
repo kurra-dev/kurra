@@ -16,7 +16,7 @@
 // shelling out to a real `ruby`/`gem` — neither fits "single deployable
 // Go service, no exec." Both are legacy-client-compat paths only (pre-
 // 2.x `gem`, or an old deployment pinned to them); deferred, a
-// documented gap, not silently dropped — see the product scope doc.
+// documented gap, not silently dropped.
 //
 // Neither `versions` (one global, gem-agnostic flat file) nor
 // `info/<gem>` embeds a download URL at all — a real client derives a
@@ -31,6 +31,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -41,11 +43,56 @@ const defaultUpstream = "https://rubygems.org"
 type Adapter struct {
 	Upstream string
 	Client   *http.Client
+	// MaxMetadataBytes caps a buffered index document; zero means
+	// registry.DefaultMaxMetadataBytes.
+	MaxMetadataBytes int64
 }
 
 // New returns an Adapter pointed at the public RubyGems source.
 func New() *Adapter {
 	return &Adapter{Upstream: defaultUpstream, Client: http.DefaultClient}
+}
+
+// NewForUpstream returns an Adapter for one mirror registry's upstream, using
+// client (the SSRF-safe upstream client). The adapter holds no state, so it
+// is built per request.
+func NewForUpstream(upstream string, client *http.Client) *Adapter {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return &Adapter{Upstream: strings.TrimRight(strings.TrimSpace(upstream), "/"), Client: client}
+}
+
+var (
+	namePattern     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
+	filenamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.+-]{0,254}\.gem$`)
+)
+
+// ValidName reports whether s can be a gem name. A name is put into upstream
+// URLs, so anything else is refused.
+func ValidName(s string) bool { return namePattern.MatchString(s) }
+
+// ValidFilename reports whether s can be a .gem file name
+// ("name-version[-platform].gem"): no path separators, no dot segments.
+func ValidFilename(s string) bool {
+	return filenamePattern.MatchString(s) && !strings.Contains(s, "..")
+}
+
+// validIndexPath reports whether p is one of the compact index documents:
+// versions, names or info/<gem>.
+func validIndexPath(p string) bool {
+	if p == "versions" || p == "names" {
+		return true
+	}
+	name, ok := strings.CutPrefix(p, "info/")
+	return ok && ValidName(name)
+}
+
+func (a *Adapter) metadataLimit() int64 {
+	if a.MaxMetadataBytes > 0 {
+		return a.MaxMetadataBytes
+	}
+	return registry.DefaultMaxMetadataBytes
 }
 
 // Name implements registry.Adapter.
@@ -79,6 +126,9 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 }
 
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
+	if !ValidFilename(art.Path) {
+		return nil, fmt.Errorf("rubygems: invalid gem file name %q", art.Path)
+	}
 	reqURL := fmt.Sprintf("%s/gems/%s", a.Upstream, art.Path)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
@@ -109,6 +159,9 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 // single-shape-keyed-by-Path convention as apt/composer/rpm's own
 // FetchMetadata.
 func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
+	if !validIndexPath(art.Path) {
+		return registry.MetadataResult{}, fmt.Errorf("rubygems: invalid index path %q", art.Path)
+	}
 	reqURL := fmt.Sprintf("%s/%s", a.Upstream, art.Path)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
@@ -132,7 +185,7 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, a.metadataLimit())
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}

@@ -11,15 +11,16 @@ found`; a token without the permission for a write is 403.
 
 | Method | Path | Mirror | Hosted |
 |---|---|---|---|
-| GET | `/rubygems/{slug}/versions` | Live-proxied from rubygems.org. | Built from the registry's gems: `created_at: <time>`, `---`, then `<gem> <v1,-v2,...> <md5 of the gem's info document>`; a `-` marks a yanked version. |
-| GET | `/rubygems/{slug}/names` | Live-proxied. | `---` and one gem name per line. |
-| GET | `/rubygems/{slug}/info/{name}` | Live-proxied; reputation-gated. | `---` then one line per non-yanked version, `<version>[-platform] <deps>\|checksum:<sha256>[,ruby:<req>]`. 404 for a gem the registry does not have, or one spelled in another letter case than its first push. |
-| GET | `/rubygems/{slug}/gems/{filename}` | Cache-through `.gem`, verified against the info checksum. `filename` is the whole `{name}-{version}[-{platform}].gem`, never parsed. | The pushed `.gem`. 404 for a missing or yanked version; 502 if storage fails. |
+| GET | `/rubygems/{slug}/versions` | Live-proxied from the registry's upstream, with reserved and ever-hosted gems removed. | Built from the registry's gems: `created_at: <time>`, `---`, then `<gem> <v1,-v2,...> <md5 of the gem's info document>`; a `-` marks a yanked version. |
+| GET | `/rubygems/{slug}/names` | Live-proxied, with reserved and ever-hosted gems removed. | `---` and one gem name per line. |
+| GET | `/rubygems/{slug}/info/{name}` | Live-proxied; reputation-gated; 403 for a reserved or ever-hosted gem. | `---` then one line per non-yanked version, `<version>[-platform] <deps>\|checksum:<sha256>[,ruby:<req>]`. 404 for a gem the registry does not have, or one spelled in another letter case than its first push. |
+| GET | `/rubygems/{slug}/gems/{filename}` | Cache-through `.gem`, verified against the info checksum and stored under the registry's prefix. 404 for a gem the upstream lacks or has yanked; 403 for a reserved or ever-hosted gem, also when cached. | The pushed `.gem`. 404 for a missing or yanked version; 502 if storage fails. |
 | GET | `/rubygems/{slug}/specs.4.8.gz`, `latest_specs.4.8.gz`, `prerelease_specs.4.8.gz`, `quick/*`, `api/v1/dependencies[.json]` | 404 | 404 with a plain-text note that the registry serves Bundler only. |
 
-A hosted registry's index documents carry `ETag: "<md5 of the body>"` and answer
+Index documents of both kinds carry `ETag: "<md5 of the body served>"` and answer
 `If-None-Match` with 304. A `Range` header is ignored (200 with the whole
-document). Mirror documents pass through as the upstream sent them.
+document). A mirror's documents are the upstream's, except that denied gems are
+removed from `versions` and `names`.
 
 ## Hosted writes
 

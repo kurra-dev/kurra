@@ -591,6 +591,12 @@ type Deps struct {
 	// and 405 on writes.
 	RubyGemsHosted RubyGemsHosted
 
+	// RubyGemsVersions remembers each RubyGems mirror's `versions` document
+	// for a short time, so serving a cached gem can check it against upstream
+	// yanks without a request to the upstream each time. Nil checks the
+	// upstream on every cached download.
+	RubyGemsVersions *RubyGemsVersionsCache
+
 	// RPMPublish optionally serves a tenant's own published RPM
 	// upstreams (rows with Kind=="published") — same nil-default posture
 	// as ComposerPublish. A real implementation is an enterprise-only

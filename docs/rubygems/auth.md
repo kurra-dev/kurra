@@ -25,9 +25,10 @@ Yank, unyank and every read stay available when the license lapses.
 
 ## Outbound credential
 
-A tenant can configure an outbound credential for the `rubygems` ecosystem
-(`Scheme:"raw"`, matching kurra's own inbound convention) so fetches to a private
-gem source are authenticated. Unlike Cargo, the credential applies to the
-live-proxied `versions`, `names` and `info` fetches as well as the `.gem`
-download, since both go through `cache.Gateway`. The public `rubygems.org` needs
-none. A private source gets its own per-upstream rate-limit bucket keyed by host.
+A mirror's `upstream_credential_id` names a shared upstream credential of the
+tenant, so fetches to a private gem source are authenticated. The credential
+applies to the live-proxied `versions`, `names` and `info` fetches as well as the
+`.gem` download, since both go through `cache.Gateway`. No credential is an
+anonymous fetch (the public `rubygems.org` needs none); a credential that cannot
+be resolved is a 502 and no request is made. Each upstream gets its own rate-limit
+bucket keyed by host.

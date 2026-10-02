@@ -3,10 +3,10 @@
 kurra serves RubyGems through [the compact index
 protocol](https://guides.rubygems.org/rubygems-org-compact-index-api/) that
 Bundler uses: `versions`, `names`, `info/<gem>` and `.gem` downloads. A tenant
-has any number of RubyGems **registries**, each either a mirror of rubygems.org
-or a hosted origin for its own gems, never both. A registry's URL is
-`/rubygems/<slug>/`; every tenant starts with a mirror whose slug is
-`rubygems`.
+has any number of RubyGems **registries**, each either a mirror of a gem source
+(rubygems.org or any compact-index server) or a hosted origin for its own gems,
+never both. A registry's URL is `/rubygems/<slug>/`; every tenant starts with a
+mirror of rubygems.org whose slug is `rubygems`.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -15,7 +15,7 @@ or a hosted origin for its own gems, never both. A registry's URL is
 
 | Kind | What it does |
 |---|---|
-| `mirror` | Caches rubygems.org. `internal/registry/rubygems` fetches `.gem` files and live-proxies the index documents; `internal/api/rubygems.go` owns the routes. |
+| `mirror` | Caches the gem source its `upstream_url` names. `internal/registry/rubygems` fetches `.gem` files and live-proxies the index documents; `internal/api/rubygems.go` and `rubygems_mirror.go` own the routes. |
 | `hosted` | kurra is the origin. Gems are pushed to it with `gem push` and served from it by `internal/rubygemshosted`; a miss is a 404 and never a fetch from rubygems.org. |
 
 Create a hosted registry with the registries admin API
@@ -32,17 +32,59 @@ license lapses keeps serving and can still take a version out of service.
 
 ## Mirror
 
+A mirror works from its own registry row: `upstream_url` is the base URL of the
+upstream gem source (the seeded mirror's is `https://rubygems.org`) and the
+optional `upstream_credential_id` names the shared upstream credential it
+fetches with. Two mirrors of one tenant with different upstreams and
+credentials are independent: each has its own cache entries, its own rate-limit
+bucket (keyed by the upstream's host) and its own stored gems. A mirror with no
+credential fetches anonymously (no `Authorization` header at all); one whose
+credential cannot be resolved (another tenant's, deleted, undecryptable) fails
+closed with a 502 before any request is made. The credential goes to the
+upstream's own host only.
+
 Neither index document embeds a URL (a client derives a `.gem`'s location from
 the fixed `gems/<name>-<version>[-<platform>].gem` convention), so nothing is
 ever rewritten. `GET /rubygems/<slug>/versions`, `names` and `info/{name}` are
-live-proxied through `cache.Gateway.FetchMetadataLive` (credentialed,
-rate-limited, coalesced); `GET /rubygems/<slug>/gems/{filename}` is
-cache-through and verified against the `checksum:` of its `info` line (a mismatch
-is 502 and nothing is cached; a gem with no checksum on its line is cached as
-before). The `info` route runs the reputation gate; `versions` and `names` do not
-(no single package name to check). The filename is deliberately not parsed into a
-name and version: a platform suffix can contain hyphens (`x86_64-linux`,
-`universal-darwin-20`), so there is no safe split.
+live-proxied through the gateway (credentialed, rate-limited, coalesced, and
+served stale with `Warning: 110`, `Age` and `X-Kurra-Stale: true` when the
+upstream is unreachable or throttling); a 401 or 403 from the upstream is a 502,
+so the client does not conclude its own token is bad. The `info` route runs the
+reputation gate; `versions` and `names` do not (no single package name to
+check). Names and file names are checked before they reach a URL or a storage
+key, and documents are read with a size cap.
+
+The `ETag` of `versions`, `names` and `info` is the quoted MD5 of the exact body
+served, which is what Bundler 2.x checks the file it assembled against; for an
+unfiltered document it is the value rubygems.org itself sends. A matching
+`If-None-Match` is a 304 and `Range` is ignored (200 with the whole document).
+
+`GET /rubygems/<slug>/gems/{filename}` is cache-through and verified against the
+`checksum:` of its `info` line (a mismatch is 502 and nothing is cached; a gem
+with no checksum on its line is cached as before); a gem the upstream does not
+have is a 404. The gem is stored under the registry's own storage prefix, so
+removing the registry removes its cache. The filename is deliberately not parsed
+into a name and version: a platform suffix can contain hyphens (`x86_64-linux`,
+`universal-darwin-20`), so the name is matched against the index lines instead.
+
+A gem the upstream yanked after it was cached is a 404, as it is upstream
+(rubygems.org deletes the file on a yank). The check reads the `-VERSION` entries
+of the mirror's current `versions` document, kept for two minutes in memory and
+refreshed whenever `versions` is served; when the upstream cannot be asked the
+cached gem is served.
+
+### Reserved names
+
+Before any cache or upstream access, a mirror asks whether the tenant's hosted
+registries reserve a gem name or have ever published it (case is folded). A
+reserved name is a 403 with a plain-text reason on `info` and download requests,
+also when a copy is cached or a stale document exists; the reason does not say
+which registry or tenant holds the name. A file name can belong to more than one
+gem (`a-1-2.0.gem` is `a` 1-2.0 or `a-1` 2.0), so it is checked under every name
+it can belong to. `versions` and `names` have the denied gems removed (with an
+ETag for the filtered body), so a cold Bundler reports an unknown gem; a
+Bundler with the gem's `info` already cached still fails at the `.gem` 403. A
+failed lookup is a 502 on every route.
 
 ## Hosted
 
@@ -105,11 +147,14 @@ name and version: a platform suffix can contain hyphens (`x86_64-linux`,
 
 ## Current features
 
-- Mirror: compact-index `versions`, `names` and `info/<gem>` live-proxy,
-  cache-through `.gem` download with checksum verification.
+- Mirror: compact-index `versions`, `names` and `info/<gem>` live-proxy from the
+  registry's own upstream with stale serving, cache-through `.gem` download with
+  checksum verification, yank detection for cached gems, and refusal of reserved
+  and ever-hosted names.
 - Inbound auth (`withRubyGemsAuth`): HTTP Basic (Bundler) or the raw
   `Authorization` header (`gem push`/`yank`, RubyGems' API-key convention).
-- Per-tenant outbound credential, so a private gem source can be authenticated.
+- Per-mirror outbound credential (a shared upstream credential), so a private gem
+  source can be authenticated.
 - Hosted: `gem push`, `gem yank`, un-yank, the compact index, and downloads, per
   registry.
 
@@ -136,8 +181,9 @@ the version; Bundler's cached index surviving a new version and a yank; and
   client; it is exercised by tests only.
 - The legacy Marshal formats and the bulk `api/v1/dependencies` endpoint are not
   implemented; only pre-compact-index clients need them.
-- A mirror's cache is not yet scoped to its registry, its upstream is always
-  rubygems.org, and it does not yet refuse names a hosted registry reserves.
+- A mirror's `versions` document is fetched whole (about 24 MB for rubygems.org)
+  rather than incrementally, and `Range` requests are answered with the whole
+  document.
 - Still unverified: Bundler's mirror configuration (`bundle config mirror.<url>`).
 - Hosted registries have no administrative removal, restore or purge of a gem,
   no name reservations or strict mode, and no pending-claim reaper yet: a push

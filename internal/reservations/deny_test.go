@@ -78,6 +78,22 @@ func (m *memEverHosted) Has(_ context.Context, tenantID, ecosystem, name string)
 	return m.names[[3]string{tenantID, ecosystem, key}], m.err
 }
 
+// List returns the tenant's names for the ecosystem in one page.
+func (m *memEverHosted) List(_ context.Context, tenantID string, f EverHostedFilter) (EverHostedPage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return EverHostedPage{}, m.err
+	}
+	var page EverHostedPage
+	for k := range m.names {
+		if k[0] == tenantID && k[1] == f.Ecosystem {
+			page.Records = append(page.Records, EverHosted{TenantID: tenantID, Ecosystem: k[1], Name: k[2]})
+		}
+	}
+	return page, nil
+}
+
 func (m *memEverHosted) remove(tenantID, ecosystem, name string) {
 	key, _ := NameKey(ecosystem, name)
 	m.mu.Lock()
@@ -325,6 +341,51 @@ func TestDenierCacheDisabled(t *testing.T) {
 	}
 	if rs.calls != 3 || d.Len() != 0 {
 		t.Fatalf("caching was not disabled: %d reads, %d entries", rs.calls, d.Len())
+	}
+}
+
+func TestMirrorDenyFilter(t *testing.T) {
+	ctx := context.Background()
+	rs, eh := &memReservations{}, &memEverHosted{}
+	d := NewDenier(rs, eh)
+
+	deny, err := d.MirrorDenyFilter(ctx, "t1", registries.RubyGems, registries.AddressingPath)
+	if err != nil || deny != nil {
+		t.Fatalf("with nothing reserved or hosted: filter = %v, err = %v, want nil", deny != nil, err)
+	}
+
+	rs.add("t1", registries.RubyGems, "acme-*")
+	rs.add("t2", registries.RubyGems, "other-*")
+	if _, _, err := eh.RecordPublish(ctx, "t1", registries.RubyGems, "Hosted-Gem", "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := eh.RecordPublish(ctx, "t2", registries.RubyGems, "elsewhere", "r2"); err != nil {
+		t.Fatal(err)
+	}
+	deny, err = d.MirrorDenyFilter(ctx, "t1", registries.RubyGems, registries.AddressingPath)
+	if err != nil || deny == nil {
+		t.Fatalf("filter = %v, err = %v", deny != nil, err)
+	}
+	for name, want := range map[string]bool{
+		"acme-tools": true, "ACME-Tools": true, "hosted-gem": true, "Hosted-Gem": true,
+		"rails": false, "other-x": false, "elsewhere": false,
+	} {
+		if got := deny(name); got != want {
+			t.Errorf("deny(%q) = %v, want %v", name, got, want)
+		}
+	}
+
+	// Each decision agrees with MirrorDenied.
+	for _, name := range []string{"acme-tools", "hosted-gem", "rails"} {
+		den, err := d.MirrorDenied(ctx, "t1", registries.RubyGems, name, registries.AddressingPath)
+		if err != nil || den.Denied != deny(name) {
+			t.Errorf("%q: MirrorDenied = %v, %v; filter = %v", name, den.Denied, err, deny(name))
+		}
+	}
+
+	eh.err = errors.New("db down")
+	if _, err := d.MirrorDenyFilter(ctx, "t1", registries.RubyGems, registries.AddressingPath); err == nil {
+		t.Fatal("a failed read must be an error")
 	}
 }
 
