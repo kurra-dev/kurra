@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/mod/module"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -51,6 +52,10 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 		modPath := strings.TrimPrefix(c.Param("module"), "/")
 
 		if module, ok := strings.CutSuffix(modPath, "/@latest"); ok {
+			if !goValidModule(module) {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
 			if deps.GoModulePublish != nil && deps.GoModulePublish.ServeMeta(c, PrincipalFrom(c), module, "@latest") {
 				return
 			}
@@ -58,6 +63,10 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if module, ok := strings.CutSuffix(modPath, "/@v/list"); ok {
+			if !goValidModule(module) {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
 			if deps.GoModulePublish != nil && deps.GoModulePublish.ServeMeta(c, PrincipalFrom(c), module, "@v/list") {
 				return
 			}
@@ -83,6 +92,10 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 			c.AbortWithStatus(http.StatusBadRequest)
 			return
 		}
+		if !goValidModule(module) || !goValidVersion(version, ext) {
+			c.AbortWithStatus(http.StatusNotFound)
+			return
+		}
 
 		// Try a tenant's own uploaded module first (an enterprise-only
 		// capability — see GoModulePublishExtension), falling through
@@ -104,6 +117,35 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 			Path:      ext,
 		})
 	}
+}
+
+// goValidModule reports whether escaped is a GOPROXY-escaped module path
+// (https://go.dev/ref/mod#goproxy-protocol) that unescapes to a valid
+// import path. CheckImportPath rather than CheckPath: the go command also
+// probes path prefixes such as golang.org/x.
+func goValidModule(escaped string) bool {
+	elems := strings.Split(escaped, "/")
+	for i, e := range elems {
+		// UnescapeVersion unescapes one element ("!x" to "X") and rejects
+		// uppercase, non-ASCII, empty and dot-only elements.
+		u, err := module.UnescapeVersion(e)
+		if err != nil {
+			return false
+		}
+		elems[i] = u
+	}
+	return module.CheckImportPath(strings.Join(elems, "/")) == nil
+}
+
+// goValidVersion reports whether escaped is a GOPROXY-escaped version.
+// .mod and .zip must name a canonical version; .info also accepts
+// queries such as branch names.
+func goValidVersion(escaped, ext string) bool {
+	v, err := module.UnescapeVersion(escaped)
+	if err != nil {
+		return false
+	}
+	return ext == "info" || module.CanonicalVersion(v) == v
 }
 
 // splitGoModFile splits a "@v/"-relative filename like "v1.2.3.zip" into

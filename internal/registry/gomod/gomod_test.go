@@ -206,3 +206,26 @@ func TestNew(t *testing.T) {
 		t.Fatal("expected New to use http.DefaultClient")
 	}
 }
+
+// TestAdapterFetch_EscapesVersionInURL covers UP-GO-06: a .info version is
+// any valid file name, which may contain "#" or "%", so the upstream URL
+// must be built escaped rather than with Sprintf.
+func TestAdapterFetch_EscapesVersionInURL(t *testing.T) {
+	var gotPath, gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
+		w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	art := registry.Artifact{Ecosystem: "go", Name: "github.com/foo/bar", Version: "v1#x%2Fy", Path: "info"}
+	rc, err := a.Fetch(context.Background(), art)
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	rc.Close()
+	if gotPath != "/github.com/foo/bar/@v/v1#x%2Fy.info" || gotQuery != "" {
+		t.Fatalf("upstream path = %q query = %q, want the version passed through literally", gotPath, gotQuery)
+	}
+}
