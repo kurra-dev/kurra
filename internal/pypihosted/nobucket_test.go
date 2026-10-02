@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
@@ -17,12 +16,11 @@ func (noBucketResolver) ResolveStore(context.Context, string) (storage.Store, bo
 }
 
 // Reuse the mirror's 424 with a body naming the missing bucket.
-func TestPyPIUpload_NoBucket_Returns424WithMessage(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
-	deps.Gateway.Buckets = noBucketResolver{}
-	router := api.NewRouter(deps)
+func TestUpload_NoBucket_Returns424WithMessage(t *testing.T) {
+	e := newEnv(t)
+	e.deps.Gateway.Buckets = noBucketResolver{}
 
-	rec := doUploadRequest(t, router, "cg_test", "my-package", "1.0.0", "v1")
+	rec := upload(t, e.router(), uploadSpec{})
 	if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage bucket configured") {
 		t.Fatalf("upload without a bucket: status = %d, body = %q, want 424 naming the missing bucket", rec.Code, rec.Body.String())
 	}

@@ -11,10 +11,20 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	pypireg "github.com/kurra-dev/kurra/internal/registry/pypi"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 )
+
+// withPyPITestContext puts a principal and the tenant's pypi mirror registry
+// (slug "pypi") on c, as the auth and registry middleware do.
+func withPyPITestContext(c *gin.Context) {
+	withTestPrincipal(c)
+	c.Set(registryContextKey, registries.Registry{
+		TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "pypi", Addressing: registries.AddressingPath,
+	})
+}
 
 func TestPypiSimpleHandler_LiveProxiedAndRewritten(t *testing.T) {
 	var upstreamCalls int
@@ -43,13 +53,13 @@ func TestPypiSimpleHandler_LiveProxiedAndRewritten(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, req)
 		c.Params = gin.Params{{Key: "name", Value: "left-pad"}}
-		withTestPrincipal(c)
+		withPyPITestContext(c)
 		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
 		}
-		if !strings.Contains(rec.Body.String(), "http://kurra.example/pypi/files/left-pad/") {
+		if !strings.Contains(rec.Body.String(), "http://kurra.example/pypi/pypi/files/left-pad/") {
 			t.Fatalf("request %d: file url not rewritten: %s", i, rec.Body.String())
 		}
 	}
@@ -76,7 +86,7 @@ func TestPypiSimpleHandler_RewriteFailureIs502(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Params = gin.Params{{Key: "name", Value: "left-pad"}}
-	withTestPrincipal(c)
+	withPyPITestContext(c)
 	callHandler(c, pypiSimpleHandler(deps))
 
 	if rec.Code != http.StatusBadGateway {
@@ -112,7 +122,7 @@ func TestPypiSimpleHandler_UsesConfiguredCredential(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Params = gin.Params{{Key: "name", Value: "left-pad"}}
-	withTestPrincipal(c)
+	withPyPITestContext(c)
 	callHandler(c, handler)
 
 	if rec.Code != http.StatusOK {
@@ -146,7 +156,7 @@ func TestPypiSimpleHandler_RateLimitsUpstream(t *testing.T) {
 	rec1 := httptest.NewRecorder()
 	c1 := newTestContext(rec1, req1)
 	c1.Params = gin.Params{{Key: "name", Value: "left-pad"}}
-	withTestPrincipal(c1)
+	withPyPITestContext(c1)
 	callHandler(c1, handler)
 	if rec1.Code != http.StatusOK {
 		t.Fatalf("request 1: status = %d, body = %q", rec1.Code, rec1.Body.String())
@@ -159,7 +169,7 @@ func TestPypiSimpleHandler_RateLimitsUpstream(t *testing.T) {
 	rec2 := httptest.NewRecorder()
 	c2 := newTestContext(rec2, req2)
 	c2.Params = gin.Params{{Key: "name", Value: "requests"}}
-	withTestPrincipal(c2)
+	withPyPITestContext(c2)
 	callHandler(c2, handler)
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("request 2: status = %d, body = %q", rec2.Code, rec2.Body.String())
@@ -188,7 +198,7 @@ func TestPypiFileHandler_RejectsPathTraversal(t *testing.T) {
 			rec := httptest.NewRecorder()
 			c := newTestContext(rec, req)
 			c.Params = gin.Params{{Key: "name", Value: tc.pkg}, {Key: "path", Value: "/" + tc.path}}
-			withTestPrincipal(c)
+			withPyPITestContext(c)
 			callHandler(c, pypiFileHandler(Deps{}))
 
 			if rec.Code != http.StatusBadRequest {
@@ -230,7 +240,7 @@ func TestPypiSimpleHandler_RejectsInvalidProjectName(t *testing.T) {
 			rec := httptest.NewRecorder()
 			c := newTestContext(rec, req)
 			c.Params = gin.Params{{Key: "name", Value: name}}
-			withTestPrincipal(c)
+			withPyPITestContext(c)
 			callHandler(c, pypiSimpleHandler(deps))
 
 			if rec.Code != http.StatusNotFound {
@@ -253,14 +263,14 @@ func TestPypiSimpleHandler_RedirectsNonNormalizedName(t *testing.T) {
 			rec := httptest.NewRecorder()
 			c := newTestContext(rec, req)
 			c.Params = gin.Params{{Key: "name", Value: name}}
-			withTestPrincipal(c)
+			withPyPITestContext(c)
 			callHandler(c, pypiSimpleHandler(deps))
 
 			if rec.Code != http.StatusMovedPermanently {
 				t.Fatalf("status = %d, want 301 (body: %s)", rec.Code, rec.Body.String())
 			}
-			if loc := rec.Header().Get("Location"); loc != "/pypi/simple/foo-bar/" {
-				t.Fatalf("Location = %q, want /pypi/simple/foo-bar/", loc)
+			if loc := rec.Header().Get("Location"); loc != "/pypi/pypi/simple/foo-bar/" {
+				t.Fatalf("Location = %q, want /pypi/pypi/simple/foo-bar/", loc)
 			}
 		})
 	}
@@ -279,7 +289,7 @@ func TestPypiSimpleHandler_EcosystemDisabled(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Params = gin.Params{{Key: "name", Value: "left-pad"}}
-	withTestPrincipal(c)
+	withPyPITestContext(c)
 	callHandler(c, pypiSimpleHandler(deps))
 
 	if rec.Code != http.StatusForbidden {
@@ -300,7 +310,7 @@ func TestPypiFileHandler_RejectsInvalidProjectName(t *testing.T) {
 			rec := httptest.NewRecorder()
 			c := newTestContext(rec, req)
 			c.Params = gin.Params{{Key: "name", Value: name}, {Key: "path", Value: "/packages/aa/bb/foo-1.0.tar.gz"}}
-			withTestPrincipal(c)
+			withPyPITestContext(c)
 			callHandler(c, pypiFileHandler(deps))
 
 			if rec.Code != http.StatusNotFound {

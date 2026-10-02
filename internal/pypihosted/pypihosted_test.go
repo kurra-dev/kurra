@@ -1,409 +1,374 @@
 package pypihosted_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"mime/multipart"
 	"net/http"
-	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
-	"github.com/gin-gonic/gin"
-
-	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/entitlement"
-	"github.com/kurra-dev/kurra/internal/pypihosted"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
-	"github.com/kurra-dev/kurra/internal/ratelimit"
-	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/pypi"
-	"github.com/kurra-dev/kurra/internal/storage/memstore"
-	"github.com/kurra-dev/kurra/internal/tenancy"
-	"github.com/kurra-dev/kurra/internal/usage"
 )
 
-// fakePyPIPackageStore is an in-memory pypipackage.Store, keyed by
-// tenantID+normalizedName (Package -> File, no separate Version table).
-type fakePyPIPackageStore struct {
-	mu       sync.Mutex
-	packages map[string]*pypipackage.Package
-	files    map[string]map[string]pypipackage.File // pkgKey -> filename -> File
+type indexDoc struct {
+	Meta     map[string]string `json:"meta"`
+	Name     string            `json:"name"`
+	Versions []string          `json:"versions"`
+	Files    []struct {
+		Filename       string            `json:"filename"`
+		URL            string            `json:"url"`
+		Hashes         map[string]string `json:"hashes"`
+		Size           int64             `json:"size"`
+		RequiresPython string            `json:"requires-python"`
+		UploadTime     string            `json:"upload-time"`
+		CoreMetadata   map[string]string `json:"core-metadata"`
+		Yanked         any               `json:"yanked"`
+	} `json:"files"`
 }
 
-func newFakePyPIPackageStore() *fakePyPIPackageStore {
-	return &fakePyPIPackageStore{
-		packages: make(map[string]*pypipackage.Package),
-		files:    make(map[string]map[string]pypipackage.File),
-	}
-}
-
-func pypiPkgKey(tenantID, normalizedName string) string { return tenantID + "/" + normalizedName }
-
-func (f *fakePyPIPackageStore) GetPackage(ctx context.Context, tenantID, normalizedName string) (pypipackage.Package, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	p, ok := f.packages[pypiPkgKey(tenantID, normalizedName)]
-	if !ok {
-		return pypipackage.Package{}, pypipackage.ErrNotFound
-	}
-	return *p, nil
-}
-
-func (f *fakePyPIPackageStore) ListFiles(ctx context.Context, tenantID, normalizedName string) ([]pypipackage.File, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	key := pypiPkgKey(tenantID, normalizedName)
-	if _, ok := f.packages[key]; !ok {
-		return nil, pypipackage.ErrNotFound
-	}
-	var out []pypipackage.File
-	for _, file := range f.files[key] {
-		out = append(out, file)
-	}
-	return out, nil
-}
-
-func (f *fakePyPIPackageStore) GetFile(ctx context.Context, tenantID, normalizedName, filename string) (pypipackage.File, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	file, ok := f.files[pypiPkgKey(tenantID, normalizedName)][filename]
-	if !ok {
-		return pypipackage.File{}, pypipackage.ErrNotFound
-	}
-	return file, nil
-}
-
-func (f *fakePyPIPackageStore) PutFile(ctx context.Context, tenantID, normalizedName, displayName string, file pypipackage.File, store func(ctx context.Context) error) (pypipackage.Package, pypipackage.File, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	key := pypiPkgKey(tenantID, normalizedName)
-	if _, exists := f.files[key][file.Filename]; exists {
-		return pypipackage.Package{}, pypipackage.File{}, pypipackage.ErrFileExists
-	}
-	// Holding f.mu across store stands in for the claim's row lock.
-	if err := store(ctx); err != nil {
-		return pypipackage.Package{}, pypipackage.File{}, err
-	}
-	p, ok := f.packages[key]
-	if !ok {
-		p = &pypipackage.Package{ID: key, TenantID: tenantID, NormalizedName: normalizedName, DisplayName: displayName, CreatedAt: time.Now()}
-		f.packages[key] = p
-		f.files[key] = map[string]pypipackage.File{}
-	}
-	file.CreatedAt = time.Now()
-	f.files[key][file.Filename] = file
-	p.UpdatedAt = time.Now()
-	return *p, file, nil
-}
-
-func (f *fakePyPIPackageStore) DeleteRelease(ctx context.Context, tenantID, normalizedName, version string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	key := pypiPkgKey(tenantID, normalizedName)
-	files, ok := f.files[key]
-	if !ok {
-		return pypipackage.ErrNotFound
-	}
-	removed := false
-	for name, file := range files {
-		if file.Version == version {
-			delete(files, name)
-			removed = true
-		}
-	}
-	if !removed {
-		return pypipackage.ErrNotFound
-	}
-	if len(files) == 0 {
-		delete(f.packages, key)
-	}
-	return nil
-}
-
-var _ pypipackage.Store = (*fakePyPIPackageStore)(nil)
-
-type fakeTokenStore struct {
-	validToken string
-	principal  auth.Principal
-}
-
-func (f *fakeTokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
-	return auth.Token{}, nil
-}
-func (f *fakeTokenStore) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
-	if plaintext != f.validToken {
-		return auth.Principal{}, auth.ErrInvalidToken
-	}
-	return f.principal, nil
-}
-func (f *fakeTokenStore) RevokeToken(ctx context.Context, tenantID, id string) error { return nil }
-func (f *fakeTokenStore) ListTokens(ctx context.Context, tenantID string, filter auth.TokenListFilter) (auth.TokenPage, error) {
-	return auth.TokenPage{}, nil
-}
-
-type fakeUsageStore struct{}
-
-func (f *fakeUsageStore) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
-	return nil
-}
-func (f *fakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage.Counters, error) {
-	return nil, nil
-}
-
-// fakeEntitlement grants only FeatureHostedRegistry, and only while
-// licensed is set.
-type fakeEntitlement struct{ licensed bool }
-
-func (f *fakeEntitlement) LimitsFor(ctx context.Context, organizationID string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
-}
-func (f *fakeEntitlement) HasFeature(ctx context.Context, organizationID string, feature entitlement.Feature) (bool, error) {
-	return f.licensed && feature == entitlement.FeatureHostedRegistry, nil
-}
-
-func newPyPIPublishTestDeps(t *testing.T, licensed bool) api.Deps {
+func getIndex(t *testing.T, e *env, path, token string) indexDoc {
 	t.Helper()
-	store := memstore.New()
-	reg := registry.NewManager()
-	reg.Register(pypi.New())
-	packages := newFakePyPIPackageStore()
-	gw := cache.New(reg, store)
-	ent := &fakeEntitlement{licensed: licensed}
-
-	return api.Deps{
-		Registry: reg,
-		Gateway:  gw,
-		Tokens: &fakeTokenStore{
-			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		},
-		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
-		PyPIHosted:           &pypihosted.Handler{Store: packages, Gateway: gw, Usage: &fakeUsageStore{}, Entitlement: ent},
-		Usage:                &fakeUsageStore{},
-		RateLimitTokens:      ratelimit.NewTokenBucket(),
-		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
-		ExtendRoutes: func(engine *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-			pypihosted.RegisterRoutes(admin, packages)
-		},
-	}
-}
-
-// buildUploadBody builds a real multipart/form-data body matching
-// twine's own Warehouse legacy-upload shape — repeated "classifiers"
-// values included, to exercise the multi-value round-trip into
-// File.Metadata for real.
-func buildUploadBody(t *testing.T, name, version, content string) (body *bytes.Buffer, contentType string) {
-	t.Helper()
-	body = &bytes.Buffer{}
-	mw := multipart.NewWriter(body)
-
-	fields := map[string]string{
-		":action":          "file_upload",
-		"protocol_version": "1",
-		"name":             name,
-		"version":          version,
-		"filetype":         "sdist",
-		"pyversion":        "source",
-		"md5_digest":       "deadbeef", // client-declared — must be ignored, never trusted
-		"sha256_digest":    "deadbeef",
-	}
-	for k, v := range fields {
-		if err := mw.WriteField(k, v); err != nil {
-			t.Fatalf("write field %s: %v", k, err)
-		}
-	}
-	for _, c := range []string{"Programming Language :: Python :: 3", "License :: OSI Approved :: MIT License"} {
-		if err := mw.WriteField("classifiers", c); err != nil {
-			t.Fatalf("write classifiers: %v", err)
-		}
-	}
-
-	part, err := mw.CreateFormFile("content", name+"-"+version+".tar.gz")
-	if err != nil {
-		t.Fatalf("create content field: %v", err)
-	}
-	if _, err := part.Write([]byte(content)); err != nil {
-		t.Fatalf("write content: %v", err)
-	}
-	if err := mw.Close(); err != nil {
-		t.Fatalf("close multipart writer: %v", err)
-	}
-	return body, mw.FormDataContentType()
-}
-
-func doUploadRequest(t *testing.T, router http.Handler, token, name, version, content string) *httptest.ResponseRecorder {
-	t.Helper()
-	body, contentType := buildUploadBody(t, name, version, content)
-	req := httptest.NewRequest(http.MethodPost, "/pypi/legacy/", body)
-	req.Header.Set("Content-Type", contentType)
-	req.SetBasicAuth("__token__", token)
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	return rec
-}
-
-// doPyPIRequest authenticates the way pip's user:token@host convention
-// does — HTTP Basic, token as the password (see withPypiAuth's doc).
-func doPyPIRequest(router http.Handler, method, path, token string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, nil)
-	req.SetBasicAuth("__token__", token)
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	return rec
-}
-
-func doAdminRequest(router http.Handler, method, path, token string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	return rec
-}
-
-func TestPyPIUpload_ThenGetSimpleIndexAndFile(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
-
-	rec := doUploadRequest(t, router, "cg_test", "My-Package", "1.0.0", "sdist-bytes")
+	rec := get(e.router(), path, token)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("upload status = %d, body = %s", rec.Code, rec.Body.String())
+		t.Fatalf("GET %s: status = %d, body = %s", path, rec.Code, rec.Body.String())
 	}
-
-	// Real pip/twine normalize before constructing the URL — a request
-	// arriving already-normalized ("my-package") is the realistic case,
-	// even though the upload itself declared "My-Package".
-	rec = doPyPIRequest(router, http.MethodGet, "/pypi/simple/my-package/", "cg_test")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("simple-index GET status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	var doc struct {
-		Name     string           `json:"name"`
-		Versions []string         `json:"versions"`
-		Files    []map[string]any `json:"files"`
-	}
+	var doc indexDoc
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
-		t.Fatalf("invalid simple-index JSON: %v", err)
+		t.Fatalf("GET %s: invalid JSON: %v", path, err)
 	}
-	if doc.Name != "My-Package" {
-		t.Fatalf("simple-index name = %q, want the original display name %q", doc.Name, "My-Package")
+	return doc
+}
+
+func TestUpload_ThenGetSimpleIndexAndFile(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+
+	mustUpload(t, router, uploadSpec{
+		name: "My-Package", version: "1.0.0", content: []byte("sdist-bytes"),
+		edit:  func(f map[string]string) { f["requires_python"] = ">=3.9" },
+		extra: map[string][]string{"classifiers": {"Programming Language :: Python :: 3", "License :: OSI Approved :: MIT License"}},
+	})
+
+	// Real pip and twine normalize before building the URL; the upload itself
+	// declared "My-Package".
+	doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test")
+	if doc.Name != "my-package" || doc.Meta["api-version"] != "1.3" {
+		t.Fatalf("index name = %q, api-version = %q, want my-package and 1.3", doc.Name, doc.Meta["api-version"])
 	}
 	if len(doc.Versions) != 1 || doc.Versions[0] != "1.0.0" {
-		t.Fatalf("simple-index versions = %v, want [1.0.0]", doc.Versions)
+		t.Fatalf("index versions = %v, want [1.0.0]", doc.Versions)
 	}
-	if len(doc.Files) != 1 || doc.Files[0]["filename"] != "My-Package-1.0.0.tar.gz" {
-		t.Fatalf("simple-index files = %v", doc.Files)
+	if len(doc.Files) != 1 {
+		t.Fatalf("index files = %+v", doc.Files)
+	}
+	f := doc.Files[0]
+	if f.Filename != "My-Package-1.0.0.tar.gz" || f.Size != int64(len("sdist-bytes")) || f.RequiresPython != ">=3.9" {
+		t.Fatalf("file entry = %+v", f)
+	}
+	// URLs carry the registry prefix and the configured public base URL.
+	if want := publicBase + "/pypi/main/files/my-package/My-Package-1.0.0.tar.gz"; f.URL != want {
+		t.Fatalf("file url = %q, want %q", f.URL, want)
+	}
+	if ok, _ := regexp.MatchString(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$`, f.UploadTime); !ok {
+		t.Fatalf("upload-time = %q, want the six-digit UTC format", f.UploadTime)
+	}
+	sha, _, _ := digests([]byte("sdist-bytes"))
+	if f.Hashes["sha256"] != sha {
+		t.Fatalf("hashes = %v, want sha256 %s", f.Hashes, sha)
 	}
 
-	rec = doPyPIRequest(router, http.MethodGet, "/pypi/files/my-package/My-Package-1.0.0.tar.gz", "cg_test")
+	rec := get(router, "/pypi/main/files/my-package/My-Package-1.0.0.tar.gz", "cg_test")
 	if rec.Code != http.StatusOK || rec.Body.String() != "sdist-bytes" {
 		t.Fatalf("file GET: status = %d, body = %q", rec.Code, rec.Body.String())
 	}
-}
-
-func TestPyPIUpload_DuplicateFile_Returns409(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
-
-	if rec := doUploadRequest(t, router, "cg_test", "my-package", "1.0.0", "v1"); rec.Code != http.StatusOK {
-		t.Fatalf("first upload: status = %d", rec.Code)
-	}
-	rec := doUploadRequest(t, router, "cg_test", "my-package", "1.0.0", "v1-again")
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("re-upload same filename: status = %d, want 409", rec.Code)
-	}
-
-	// The rejected re-upload must not touch the original file.
-	rec = doPyPIRequest(router, http.MethodGet, "/pypi/files/my-package/my-package-1.0.0.tar.gz", "cg_test")
-	if rec.Code != http.StatusOK || rec.Body.String() != "v1" {
-		t.Fatalf("original file after rejected re-upload: status = %d, body = %q, want 200 %q", rec.Code, rec.Body.String(), "v1")
+	if rec.Header().Get("Content-Length") != "11" {
+		t.Fatalf("Content-Length = %q, want 11", rec.Header().Get("Content-Length"))
 	}
 }
 
-// buildUploadBodyWithFilename is buildUploadBody, but lets the test pick
-// the uploaded part's own Content-Disposition filename independently of
-// name/version — the vector the client-declared-filename half of the
-// path-traversal finding actually exploits.
-func buildUploadBodyWithFilename(t *testing.T, name, version, filename, content string) (body *bytes.Buffer, contentType string) {
-	t.Helper()
-	body = &bytes.Buffer{}
-	mw := multipart.NewWriter(body)
-	for k, v := range map[string]string{
-		":action": "file_upload", "protocol_version": "1",
-		"name": name, "version": version, "filetype": "sdist", "pyversion": "source",
+// Whatever Host the request carries, generated URLs use the configured
+// public base URL.
+func TestIndex_FileURLsUseConfiguredBaseURLNotHost(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	mustUpload(t, router, uploadSpec{})
+
+	req := newRequestWithHost("/pypi/main/simple/my-package/", "evil.example.org")
+	rec := serve(router, req)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "evil.example.org") || !strings.Contains(rec.Body.String(), publicBase+"/pypi/main/files/") {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Content is stored under the registry's storage prefix at a key derived
+// from its sha256, so two files with the same bytes share one object and a
+// registry purge deletes all of them.
+func TestUpload_StoresContentAddressedUnderRegistryPrefix(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	same := []byte("shared bytes")
+	mustUpload(t, router, uploadSpec{version: "1.0.0", content: same})
+	mustUpload(t, router, uploadSpec{version: "2.0.0", content: same})
+	mustUpload(t, router, uploadSpec{version: "3.0.0", content: []byte("other bytes")})
+
+	sha, _, _ := digests(same)
+	if ok, err := e.blobs.Exists(t.Context(), registries.StoragePrefix(hostedID)+"pypi/blobs/sha256/"+sha); err != nil || !ok {
+		t.Fatalf("object at the content-addressed key missing: exists=%v err=%v", ok, err)
+	}
+	if e.blobs.Len() != 2 {
+		t.Fatalf("stored objects = %d, want 2 (one per distinct content, nothing outside the registry prefix)", e.blobs.Len())
+	}
+	for _, v := range []string{"1.0.0", "2.0.0"} {
+		rec := get(router, "/pypi/main/files/my-package/my-package-"+v+".tar.gz", "cg_test")
+		if rec.Body.String() != string(same) {
+			t.Fatalf("file %s body = %q", v, rec.Body.String())
+		}
+	}
+}
+
+// A wheel's METADATA is stored, advertised as core-metadata and served at
+// <file>.metadata; an sdist has none and its .metadata is a 404.
+func TestUpload_WheelMetadataServedWhenPresent(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	wheel := buildWheel(t, "demo_pkg", "1.0", ">=3.8")
+	mustUpload(t, router, uploadSpec{name: "demo-pkg", version: "1.0", filetype: "bdist_wheel", content: wheel})
+	mustUpload(t, router, uploadSpec{name: "demo-pkg", version: "1.0"})
+
+	doc := getIndex(t, e, "/pypi/main/simple/demo-pkg/", "cg_test")
+	byName := map[string]int{}
+	for i, f := range doc.Files {
+		byName[f.Filename] = i
+	}
+	whl := doc.Files[byName["demo_pkg-1.0-py3-none-any.whl"]]
+	if whl.RequiresPython != ">=3.8" || whl.CoreMetadata["sha256"] == "" {
+		t.Fatalf("wheel entry = %+v, want requires-python from METADATA and a core-metadata hash", whl)
+	}
+	sdist := doc.Files[byName["demo-pkg-1.0.tar.gz"]]
+	if sdist.CoreMetadata != nil {
+		t.Fatalf("sdist advertises core-metadata: %+v", sdist)
+	}
+
+	rec := get(router, "/pypi/main/files/demo-pkg/demo_pkg-1.0-py3-none-any.whl.metadata", "cg_test")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Requires-Python: >=3.8") {
+		t.Fatalf(".metadata GET: status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+	if sha, _, _ := digests(rec.Body.Bytes()); sha != whl.CoreMetadata["sha256"] {
+		t.Fatalf("served metadata sha256 %s, index says %s", sha, whl.CoreMetadata["sha256"])
+	}
+	if rec := get(router, "/pypi/main/files/demo-pkg/demo-pkg-1.0.tar.gz.metadata", "cg_test"); rec.Code != http.StatusNotFound {
+		t.Fatalf("sdist .metadata: status = %d, want 404", rec.Code)
+	}
+	if rec := get(router, "/pypi/main/files/demo-pkg/nothing.whl.metadata", "cg_test"); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown .metadata: status = %d, want 404", rec.Code)
+	}
+}
+
+// The same project in two hosted registries of one tenant is two independent
+// projects: different content, and removing a release in one leaves the other.
+func TestHostedRegistries_SameProjectInTwoRegistriesIsIndependent(t *testing.T) {
+	e := newEnv(t)
+	e.addHosted("t1", "other")
+	router := e.router()
+
+	mustUpload(t, router, uploadSpec{slug: "main", content: []byte("bytes-in-main")})
+	mustUpload(t, router, uploadSpec{slug: "other", content: []byte("bytes-in-other")})
+
+	for slug, want := range map[string]string{"main": "bytes-in-main", "other": "bytes-in-other"} {
+		rec := get(router, "/pypi/"+slug+"/files/my-package/my-package-1.0.0.tar.gz", "cg_test")
+		if rec.Code != http.StatusOK || rec.Body.String() != want {
+			t.Fatalf("%s: status = %d, body = %q, want %q", slug, rec.Code, rec.Body.String(), want)
+		}
+		doc := getIndex(t, e, "/pypi/"+slug+"/simple/my-package/", "cg_test")
+		if want := publicBase + "/pypi/" + slug + "/files/my-package/my-package-1.0.0.tar.gz"; doc.Files[0].URL != want {
+			t.Fatalf("%s: url = %q, want %q", slug, doc.Files[0].URL, want)
+		}
+	}
+
+	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+hostedID+"/pypi-packages/my-package/1.0.0", "cg_test"); rec.Code != http.StatusNoContent {
+		t.Fatalf("remove in main: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusNotFound {
+		t.Fatalf("removed file in main: status = %d, want 404", rec.Code)
+	}
+	if rec := get(router, "/pypi/other/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusOK {
+		t.Fatalf("file in other after removing in main: status = %d, want 200", rec.Code)
+	}
+}
+
+// Another tenant's registry with the same slug is a different registry: its
+// uploads and reads never touch tenant t1's.
+func TestHostedRegistries_SameSlugInAnotherTenantIsIsolated(t *testing.T) {
+	e := newEnv(t)
+	other := e.addHosted("t2", hostedSlug)
+	router := e.router()
+
+	mustUpload(t, router, uploadSpec{content: []byte("t1-bytes")})
+
+	// t2 sees none of t1's content under the same slug.
+	if rec := get(router, "/pypi/main/simple/my-package/", tokenOther); rec.Code != http.StatusNotFound {
+		t.Fatalf("t2 index of t1's project: status = %d, want 404", rec.Code)
+	}
+	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", tokenOther); rec.Code != http.StatusNotFound {
+		t.Fatalf("t2 file of t1's project: status = %d, want 404", rec.Code)
+	}
+
+	// t2's own upload lands in t2's registry and leaves t1's alone.
+	mustUpload(t, router, uploadSpec{token: tokenOther, content: []byte("t2-bytes")})
+	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", tokenOther); rec.Body.String() != "t2-bytes" {
+		t.Fatalf("t2 file = %q", rec.Body.String())
+	}
+	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Body.String() != "t1-bytes" {
+		t.Fatalf("t1 file = %q after t2's upload", rec.Body.String())
+	}
+	if _, err := e.packages.GetPackage(t.Context(), "t1", other.ID, "my-package"); err == nil {
+		t.Fatal("t1 can read the project of t2's registry")
+	}
+	if _, err := e.packages.GetPackage(t.Context(), "t2", hostedID, "my-package"); err == nil {
+		t.Fatal("t2 can read the project of t1's registry")
+	}
+
+	// The admin route does not cross tenants either.
+	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+other.ID+"/pypi-packages/my-package/1.0.0", "cg_test"); rec.Code != http.StatusNotFound {
+		t.Fatalf("t1 removing in t2's registry: status = %d, want 404", rec.Code)
+	}
+	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t2/registries/"+hostedID+"/pypi-packages/my-package/1.0.0", tokenOther); rec.Code != http.StatusNotFound {
+		t.Fatalf("t2 removing in t1's registry: status = %d, want 404", rec.Code)
+	}
+	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t2/registries/"+other.ID+"/pypi-packages/my-package/1.0.0", "cg_test"); rec.Code != http.StatusForbidden {
+		t.Fatalf("t1 token on t2's tenant: status = %d, want 403", rec.Code)
+	}
+}
+
+// A removed registry answers 404 on every route, upload included.
+func TestHostedRegistries_RemovedRegistryIs404(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	mustUpload(t, router, uploadSpec{})
+
+	e.resolver.Invalidate(e.regs.remove(hostedID))
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/pypi/main/simple/my-package/"},
+		{http.MethodGet, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz"},
 	} {
-		if err := mw.WriteField(k, v); err != nil {
-			t.Fatalf("write field %s: %v", k, err)
+		if rec := doRequest(router, tc.method, tc.path, "cg_test", ""); rec.Code != http.StatusNotFound {
+			t.Fatalf("%s %s on a removed registry: status = %d, want 404", tc.method, tc.path, rec.Code)
 		}
 	}
-	part, err := mw.CreateFormFile("content", filename)
-	if err != nil {
-		t.Fatalf("create content field: %v", err)
+	if rec := upload(t, router, uploadSpec{version: "2.0.0"}); rec.Code != http.StatusNotFound {
+		t.Fatalf("upload to a removed registry: status = %d, want 404", rec.Code)
 	}
-	if _, err := part.Write([]byte(content)); err != nil {
-		t.Fatalf("write content: %v", err)
-	}
-	if err := mw.Close(); err != nil {
-		t.Fatalf("close multipart writer: %v", err)
-	}
-	return body, mw.FormDataContentType()
 }
 
-// TestPyPIUpload_RejectsPathTraversal is the regression test for the
-// security-audit finding that version (a form field) and the uploaded
-// part's own client-declared filename both flowed straight into the
-// storage key with no traversal check.
-func TestPyPIUpload_RejectsPathTraversal(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
+// A hosted registry never falls through to pypi.org: a project it does not
+// have, a removed file and a missing .metadata are 404s, and nothing reaches
+// the upstream.
+func TestHostedRegistry_NeverFallsThroughToUpstream(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	mustUpload(t, router, uploadSpec{name: "private-pkg"})
+	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+hostedID+"/pypi-packages/private-pkg/1.0.0", "cg_test"); rec.Code != http.StatusNoContent {
+		t.Fatalf("remove: status = %d", rec.Code)
+	}
 
-	t.Run("traversal in name", func(t *testing.T) {
-		rec := doUploadRequest(t, router, "cg_test", "../../../etc/evil", "1.0.0", "sdist-bytes")
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+	for _, path := range []string{
+		"/pypi/main/simple/left-pad/",                           // a public project the registry never had
+		"/pypi/main/files/left-pad/left-pad-1.0.0.tar.gz",       // its file
+		"/pypi/main/files/private-pkg/private-pkg-1.0.0.tar.gz", // a removed file
+		"/pypi/main/files/private-pkg/private-pkg-1.0.0.tar.gz.metadata",
+		"/pypi/main/files/private-pkg/packages/ab/cd/private-pkg-1.0.0.tar.gz",
+	} {
+		if rec := get(router, path, "cg_test"); rec.Code != http.StatusNotFound {
+			t.Fatalf("GET %s: status = %d, want 404", path, rec.Code)
 		}
-	})
-
-	t.Run("traversal in version", func(t *testing.T) {
-		rec := doUploadRequest(t, router, "cg_test", "my-package", "../../../1.0.0", "sdist-bytes")
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
-		}
-	})
-
-	// A traversal-shaped Content-Disposition filename on the uploaded part
-	// is neutralized before application code ever sees it — Go's
-	// mime/multipart.Part.FileName() runs it through filepath.Base(), so
-	// header.Filename can never actually contain "../" — but the
-	// registry.HasPathTraversalSegment(header.Filename) check added
-	// alongside the name/version checks above stays in as defense in
-	// depth in case that stdlib behavior ever changes; assert the upload
-	// still succeeds safely (basenamed), not that it's rejected.
-	t.Run("a directory-qualified uploaded filename is safely reduced to its base name", func(t *testing.T) {
-		body, contentType := buildUploadBodyWithFilename(t, "my-package", "1.0.0", "../../../etc/evil.tar.gz", "sdist-bytes")
-		req := httptest.NewRequest(http.MethodPost, "/pypi/legacy/", body)
-		req.Header.Set("Content-Type", contentType)
-		req.SetBasicAuth("__token__", "cg_test")
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
-		}
-	})
+	}
+	if n := e.upstreamHits.Load(); n != 0 {
+		t.Fatalf("upstream received %d requests, want 0", n)
+	}
 }
 
-func TestPyPIUpload_UnlicensedOrgForbidden(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, false)
-	router := api.NewRouter(deps)
+// A mirror registry keeps its behaviour: it proxies its upstream, rewrites
+// file URLs to its own prefix, and cannot be uploaded to.
+func TestMirrorRegistry_ProxiesRewritesAndRefusesUploads(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
 
-	rec := doUploadRequest(t, router, "cg_test", "my-package", "1.0.0", "v1")
+	rec := get(router, "/pypi/pypi/simple/left-pad/", "cg_test")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), publicBase+"/pypi/pypi/files/left-pad/") {
+		t.Fatalf("mirror index: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if e.upstreamHits.Load() != 1 {
+		t.Fatalf("upstream hits = %d, want 1", e.upstreamHits.Load())
+	}
+	if rec := upload(t, router, uploadSpec{slug: mirrorSlug}); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("upload to a mirror: status = %d, want 405", rec.Code)
+	}
+}
+
+// The old unprefixed routes are gone, and an unknown slug is a 404.
+func TestRoutes_UnprefixedAndUnknownSlugAre404(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	mustUpload(t, router, uploadSpec{})
+
+	for _, path := range []string{
+		"/pypi/simple/my-package/",
+		"/pypi/files/my-package/my-package-1.0.0.tar.gz",
+		"/pypi/nosuch/simple/my-package/",
+		"/pypi/nosuch/files/my-package/my-package-1.0.0.tar.gz",
+	} {
+		if rec := get(router, path, "cg_test"); rec.Code != http.StatusNotFound {
+			t.Fatalf("GET %s: status = %d, want 404", path, rec.Code)
+		}
+	}
+	for _, path := range []string{"/pypi/legacy/", "/pypi/nosuch/legacy/"} {
+		rec := doRequest(router, http.MethodPost, path, "cg_test", "")
+		// The router may first redirect to the path without its trailing
+		// slash; that path must be a 404 too.
+		if rec.Code == http.StatusTemporaryRedirect {
+			rec = doRequest(router, http.MethodPost, rec.Header().Get("Location"), "cg_test", "")
+		}
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("POST %s: status = %d, want 404", path, rec.Code)
+		}
+	}
+	if e.upstreamHits.Load() != 0 {
+		t.Fatalf("upstream hits = %d, want 0", e.upstreamHits.Load())
+	}
+}
+
+// Reads need a valid token; uploads need the pypi:publish permission, which
+// a read-only token lacks.
+func TestRoutes_TokenPermissions(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	mustUpload(t, router, uploadSpec{})
+
+	if rec := get(router, "/pypi/main/simple/my-package/", "bad-token"); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("index with a bad token: status = %d, want 401", rec.Code)
+	}
+	if rec := get(router, "/pypi/main/simple/my-package/", tokenReader); rec.Code != http.StatusOK {
+		t.Fatalf("index with a read-only token: status = %d, want 200", rec.Code)
+	}
+	rec := upload(t, router, uploadSpec{token: tokenReader, version: "2.0.0"})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("upload with a read-only token: status = %d, want 403", rec.Code)
+	}
+	if strings.HasPrefix(strings.TrimSpace(rec.Body.String()), "{") {
+		t.Fatalf("403 body = %q, want plain text (pip and twine print it)", rec.Body.String())
+	}
+}
+
+func TestUpload_UnlicensedOrgForbidden(t *testing.T) {
+	e := newEnv(t)
+	e.ent.licensed = false
+	router := e.router()
+
+	rec := upload(t, router, uploadSpec{})
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("unlicensed upload: status = %d, want 403", rec.Code)
 	}
@@ -411,116 +376,113 @@ func TestPyPIUpload_UnlicensedOrgForbidden(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "not licensed") {
 		t.Fatalf("403 body = %q, want a not-licensed message", rec.Body.String())
 	}
-	if _, err := deps.PyPIHosted.(*pypihosted.Handler).Store.GetPackage(t.Context(), "t1", "my-package"); err == nil {
+	if _, err := e.packages.GetPackage(t.Context(), "t1", hostedID, "my-package"); err == nil {
 		t.Fatal("refused upload was stored")
 	}
 }
 
-func TestPyPIUpload_LicensedOrgAccepted(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
-
-	rec := doUploadRequest(t, router, "cg_test", "my-package", "1.0.0", "v1")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("licensed upload: status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
-	}
-}
-
 // A license that lapses after the upload stops further uploads but never
-// reads or removal: the tenant keeps serving and can still delete what it
-// published.
-func TestPyPIHosted_LapsedLicenseKeepsReadingAndRemoval(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
-	if rec := doUploadRequest(t, router, "cg_test", "my-package", "1.0.0", "v1"); rec.Code != http.StatusOK {
-		t.Fatalf("upload: status = %d", rec.Code)
-	}
+// reads or removal: the tenant keeps serving and can still remove what it
+// uploaded.
+func TestHosted_LapsedLicenseKeepsReadingAndRemoval(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	mustUpload(t, router, uploadSpec{})
 
-	deps.PyPIHosted.(*pypihosted.Handler).Entitlement.(*fakeEntitlement).licensed = false
+	e.ent.licensed = false
 
-	if rec := doUploadRequest(t, router, "cg_test", "my-package", "1.0.1", "v2"); rec.Code != http.StatusForbidden {
+	if rec := upload(t, router, uploadSpec{version: "1.0.1"}); rec.Code != http.StatusForbidden {
 		t.Fatalf("lapsed upload: status = %d, want 403", rec.Code)
 	}
-	if rec := doPyPIRequest(router, http.MethodGet, "/pypi/simple/my-package/", "cg_test"); rec.Code != http.StatusOK {
-		t.Fatalf("lapsed simple-index GET: status = %d, want 200", rec.Code)
+	if rec := get(router, "/pypi/main/simple/my-package/", "cg_test"); rec.Code != http.StatusOK {
+		t.Fatalf("lapsed index GET: status = %d, want 200", rec.Code)
 	}
-	rec := doPyPIRequest(router, http.MethodGet, "/pypi/files/my-package/my-package-1.0.0.tar.gz", "cg_test")
-	if rec.Code != http.StatusOK || rec.Body.String() != "v1" {
-		t.Fatalf("lapsed file GET: status = %d, body = %q, want 200 %q", rec.Code, rec.Body.String(), "v1")
+	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusOK {
+		t.Fatalf("lapsed file GET: status = %d, want 200", rec.Code)
 	}
-	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/pypi-packages/my-package/1.0.0", "cg_test"); rec.Code != http.StatusNoContent {
+	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+hostedID+"/pypi-packages/my-package/1.0.0", "cg_test"); rec.Code != http.StatusNoContent {
 		t.Fatalf("lapsed admin delete: status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
 	}
 }
 
-func TestPyPIAdminDelete_RemovesRelease(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
+// Removal is a soft delete: the file leaves the index and every route at
+// once, the release is tombstoned so the version cannot be uploaded again,
+// and removing it twice is a 404. The content stays in storage.
+func TestAdminDelete_SoftRemovesRelease(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	mustUpload(t, router, uploadSpec{})
+	blobs := e.blobs.Len()
 
-	if rec := doUploadRequest(t, router, "cg_test", "my-package", "1.0.0", "v1"); rec.Code != http.StatusOK {
-		t.Fatalf("upload: status = %d", rec.Code)
+	path := "/api/v1/tenants/t1/registries/" + hostedID + "/pypi-packages/My_Package/1.0"
+	if rec := doAdminRequest(router, http.MethodDelete, path, "cg_test"); rec.Code != http.StatusNoContent {
+		t.Fatalf("admin delete (another spelling of the version): status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-
-	rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/pypi-packages/my-package/1.0.0", "cg_test")
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("admin delete: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-
-	rec = doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/pypi-packages/my-package/1.0.0", "cg_test")
-	if rec.Code != http.StatusNotFound {
+	if rec := doAdminRequest(router, http.MethodDelete, path, "cg_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("admin delete (already gone): status = %d, want 404", rec.Code)
+	}
+	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test"); len(doc.Files) != 0 || len(doc.Versions) != 0 {
+		t.Fatalf("index after removal = %+v, want no files or versions", doc)
+	}
+	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusNotFound {
+		t.Fatalf("file after removal: status = %d, want 404", rec.Code)
+	}
+	if e.blobs.Len() != blobs {
+		t.Fatalf("objects = %d, want %d: soft removal keeps the content", e.blobs.Len(), blobs)
+	}
+	if rec := upload(t, router, uploadSpec{version: "1.0.0.0", filename: "my-package-1.0.0.0.tar.gz"}); rec.Code != http.StatusForbidden {
+		t.Fatalf("upload of a removed version (another spelling): status = %d, want 403", rec.Code)
+	}
+
+	// Another registry, or a mirror, is not touched by this route.
+	mirror := "/api/v1/tenants/t1/registries/" + mirrorID + "/pypi-packages/my-package/1.0.0"
+	if rec := doAdminRequest(router, http.MethodDelete, mirror, "cg_test"); rec.Code != http.StatusConflict {
+		t.Fatalf("admin delete on a mirror: status = %d, want 409", rec.Code)
 	}
 }
 
-// fakeCatalogRecorder is a minimal catalog.Recorder that records the last
+// fakeCatalogRecorder is a minimal catalog.Recorder that records every
 // RecordCache call for a test to inspect.
 type fakeCatalogRecorder struct {
-	mu     sync.Mutex
-	calls  int
+	mu    sync.Mutex
+	calls []catalogCall
+}
+
+type catalogCall struct {
+	key    string
 	art    registry.Artifact
 	sha256 string
 	sri    string
 }
 
-func (f *fakeCatalogRecorder) RecordCache(ctx context.Context, tenantID, storageKey string, art registry.Artifact, sizeBytes int64, sha256, sha1, sri string) error {
+func (f *fakeCatalogRecorder) RecordCache(_ context.Context, _, storageKey string, art registry.Artifact, _ int64, sha256, _, sri string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls++
-	f.art, f.sha256, f.sri = art, sha256, sri
+	f.calls = append(f.calls, catalogCall{storageKey, art, sha256, sri})
 	return nil
 }
 
-func (f *fakeCatalogRecorder) RecordAccess(ctx context.Context, storageKey string) error { return nil }
+func (f *fakeCatalogRecorder) RecordAccess(context.Context, string) error { return nil }
 
-// Regression test: HandleUpload used to write the file straight to
-// storage via Gateway.PutDirect, which never touches Gateway.Catalog —
-// so an uploaded PyPI package never got a cached_artifacts row at all,
-// and the console's package-detail page 404s for it. Switching to
-// Gateway.PopulateFromBytes (same store+hash+RecordCache bookkeeping
-// every proxied fetch already gets) is the fix; this pins the wiring so
-// it can't silently regress back to PutDirect.
-func TestPyPIUpload_RecordsCatalogEntry(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
+// Uploaded files get a catalog row (the console's package detail page reads
+// it), keyed by the content-addressed storage key.
+func TestUpload_RecordsCatalogEntry(t *testing.T) {
+	e := newEnv(t)
 	recorder := &fakeCatalogRecorder{}
-	deps.Gateway.Catalog = recorder
-	router := api.NewRouter(deps)
+	e.deps.Gateway.Catalog = recorder
+	router := e.router()
 
-	rec := doUploadRequest(t, router, "cg_test", "my-package", "1.0.0", "v1")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("upload: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
+	mustUpload(t, router, uploadSpec{content: []byte("v1")})
 
-	if recorder.calls != 1 {
-		t.Fatalf("RecordCache calls = %d, want 1", recorder.calls)
+	if len(recorder.calls) != 1 {
+		t.Fatalf("RecordCache calls = %d, want 1", len(recorder.calls))
 	}
-	if recorder.art.Ecosystem != "pypi-published" || recorder.art.Name != "my-package" {
-		t.Fatalf("recorded art = %+v, want ecosystem pypi-published, name my-package", recorder.art)
+	call := recorder.calls[0]
+	sha, _, _ := digests([]byte("v1"))
+	if call.art.Ecosystem != "pypi-published" || call.art.Name != "my-package" || call.key != pypipackage.BlobKey(hostedID, sha) {
+		t.Fatalf("recorded = %+v, want ecosystem pypi-published, name my-package, key %s", call, pypipackage.BlobKey(hostedID, sha))
 	}
-	if recorder.sha256 == "" || recorder.sri == "" {
-		t.Fatalf("recorded sha256/sri = %q/%q, want both populated", recorder.sha256, recorder.sri)
+	if call.sha256 != sha || call.sri == "" {
+		t.Fatalf("recorded sha256/sri = %q/%q", call.sha256, call.sri)
 	}
-}
-
-func (f *fakeTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
-	return nil, nil
 }

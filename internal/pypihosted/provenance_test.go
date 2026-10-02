@@ -1,19 +1,15 @@
 package pypihosted_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
-
-	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/pypihosted"
 )
 
 // ingestCall is one IngestProvenance invocation.
@@ -38,77 +34,38 @@ func (f *fakeProvenanceIngester) IngestProvenance(ctx context.Context, tenantID,
 	return f.err
 }
 
-// buildUploadBodyWithAttestations is buildUploadBody plus a real PEP 740
-// "attestations" form field — the shape a real `twine upload` under
-// GitHub trusted publishing actually sends (a JSON array of Attestation
-// objects, not the "attestation_bundles"/"publisher" envelope PyPI's own
-// read-side integrity API uses).
-func buildUploadBodyWithAttestations(t *testing.T, name, version string, content, attestationsField []byte) (body *bytes.Buffer, contentType string) {
-	t.Helper()
-	body = &bytes.Buffer{}
-	mw := multipart.NewWriter(body)
-
-	fields := map[string]string{
-		":action":          "file_upload",
-		"protocol_version": "1",
-		"name":             name,
-		"version":          version,
-		"filetype":         "bdist_wheel",
-		"pyversion":        "py3",
-		"attestations":     string(attestationsField),
-	}
-	for k, v := range fields {
-		if err := mw.WriteField(k, v); err != nil {
-			t.Fatalf("write field %s: %v", k, err)
-		}
-	}
-
-	part, err := mw.CreateFormFile("content", name+"-"+version+"-py3-none-any.whl")
-	if err != nil {
-		t.Fatalf("create content field: %v", err)
-	}
-	if _, err := part.Write(content); err != nil {
-		t.Fatalf("write content: %v", err)
-	}
-	if err := mw.Close(); err != nil {
-		t.Fatalf("close multipart writer: %v", err)
-	}
-	return body, mw.FormDataContentType()
-}
-
 // uploadPip25 uploads the real pip 25.2 wheel with its real PEP 740
-// attestations field. Both fixtures are live-fetched artifacts, not
-// fabricated: the wheel is what PyPI serves for pip 25.2 and the field is
-// the array its integrity API returned for it; the wheel's sha256 matches
-// the attestation's in-toto subject digest.
+// attestations field — the shape a real `twine upload` under GitHub trusted
+// publishing sends (a JSON array of Attestation objects, not the
+// "attestation_bundles"/"publisher" envelope PyPI's own read-side integrity
+// API uses). Both fixtures are live-fetched artifacts, not fabricated: the
+// wheel is what PyPI serves for pip 25.2 and the field is the array its
+// integrity API returned for it; the wheel's sha256 matches the
+// attestation's in-toto subject digest.
 func uploadPip25(t *testing.T, router http.Handler) *httptest.ResponseRecorder {
 	t.Helper()
-	wheel, err := os.ReadFile("testdata/pip-25.2-py3-none-any.whl")
+	wheel, err := os.ReadFile(filepath.Join("testdata", "pip-25.2-py3-none-any.whl"))
 	if err != nil {
 		t.Fatalf("read wheel fixture: %v", err)
 	}
-	attestationsField, err := os.ReadFile("testdata/pip-25.2-attestations-field.json")
+	attestations, err := os.ReadFile(filepath.Join("testdata", "pip-25.2-attestations-field.json"))
 	if err != nil {
 		t.Fatalf("read attestations fixture: %v", err)
 	}
-	body, contentType := buildUploadBodyWithAttestations(t, "pip", "25.2", wheel, attestationsField)
-	req := httptest.NewRequest(http.MethodPost, "/pypi/legacy/", body)
-	req.Header.Set("Content-Type", contentType)
-	req.SetBasicAuth("__token__", "cg_test")
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	return rec
+	return upload(t, router, uploadSpec{
+		name: "pip", version: "25.2", filetype: "bdist_wheel", content: wheel,
+		extra: map[string][]string{"attestations": {string(attestations)}},
+	})
 }
 
 // A PEP 740 attestations field is re-shaped into a Sigstore bundle and
 // handed to the ingester with the stored file's sha256 as the subject.
-func TestPyPIUpload_PEP740Attestation_HandedToIngester(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
+func TestUpload_PEP740Attestation_HandedToIngester(t *testing.T) {
+	e := newEnv(t)
 	ing := &fakeProvenanceIngester{}
-	deps.PyPIHosted.(*pypihosted.Handler).Provenance = ing
-	router := api.NewRouter(deps)
+	e.handler.Provenance = ing
 
-	if rec := uploadPip25(t, router); rec.Code != http.StatusOK {
+	if rec := uploadPip25(t, e.router()); rec.Code != http.StatusOK {
 		t.Fatalf("upload status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
@@ -134,31 +91,43 @@ func TestPyPIUpload_PEP740Attestation_HandedToIngester(t *testing.T) {
 }
 
 // An ingester failure is logged, never surfaced: the upload stays durable.
-func TestPyPIUpload_IngesterError_DoesNotFailUpload(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
-	deps.PyPIHosted.(*pypihosted.Handler).Provenance = &fakeProvenanceIngester{err: errors.New("verifier down")}
-	router := api.NewRouter(deps)
+func TestUpload_IngesterError_DoesNotFailUpload(t *testing.T) {
+	e := newEnv(t)
+	e.handler.Provenance = &fakeProvenanceIngester{err: errors.New("verifier down")}
+	router := e.router()
 
 	if rec := uploadPip25(t, router); rec.Code != http.StatusOK {
 		t.Fatalf("upload status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if rec := doPyPIRequest(router, http.MethodGet, "/pypi/files/pip/pip-25.2-py3-none-any.whl", "cg_test"); rec.Code != http.StatusOK {
+	if rec := get(router, "/pypi/main/files/pip/pip-25.2-py3-none-any.whl", "cg_test"); rec.Code != http.StatusOK {
 		t.Fatalf("file GET status = %d, want 200", rec.Code)
 	}
 }
 
 // Most uploads carry no attestations field; the ingester is not called.
-func TestPyPIUpload_NoAttestations_StillWorks_WithProvenanceWired(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
+func TestUpload_NoAttestations_StillWorks_WithProvenanceWired(t *testing.T) {
+	e := newEnv(t)
 	ing := &fakeProvenanceIngester{}
-	deps.PyPIHosted.(*pypihosted.Handler).Provenance = ing
-	router := api.NewRouter(deps)
+	e.handler.Provenance = ing
 
-	rec := doUploadRequest(t, router, "cg_test", "my-package", "1.0.0", "file-bytes")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("upload status = %d, body = %s", rec.Code, rec.Body.String())
-	}
+	mustUpload(t, e.router(), uploadSpec{content: []byte("file-bytes")})
 	if len(ing.calls) != 0 {
 		t.Fatalf("ingest calls = %d, want 0", len(ing.calls))
+	}
+}
+
+// An identical re-upload is a successful no-op and does not ingest again.
+func TestUpload_IdenticalReupload_DoesNotIngestAgain(t *testing.T) {
+	e := newEnv(t)
+	ing := &fakeProvenanceIngester{}
+	e.handler.Provenance = ing
+	router := e.router()
+
+	uploadPip25(t, router)
+	if rec := uploadPip25(t, router); rec.Code != http.StatusOK {
+		t.Fatalf("second upload status = %d", rec.Code)
+	}
+	if len(ing.calls) != 1 {
+		t.Fatalf("ingest calls = %d, want 1", len(ing.calls))
 	}
 }

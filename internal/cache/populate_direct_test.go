@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"testing"
 
@@ -216,4 +217,54 @@ func TestGatewayPopulateFromBytes_CatalogErrorDoesNotFailThePopulate(t *testing.
 		t.Fatalf("store.Get: %v, want the storage write to have succeeded regardless", err)
 	}
 	rc.Close()
+}
+
+// failingReader fails after its first read, like a connection dropping
+// mid-upload.
+type failingReader struct{ read bool }
+
+func (f *failingReader) Read(p []byte) (int, error) {
+	if f.read {
+		return 0, errors.New("connection reset")
+	}
+	f.read = true
+	return copy(p, "partial"), nil
+}
+
+// PutBlob leaves an object that is already at a content-addressed key alone,
+// records the catalog row each time, and never deletes the key when a write
+// fails, since another upload of the same content may rely on it.
+func TestGatewayPutBlob_KeepsExistingObjectAndNeverDeletesOnFailure(t *testing.T) {
+	store := memstore.New()
+	gw := New(registry.NewManager(), store)
+	recorder := &fakeCatalogRecorder{}
+	gw.Catalog = recorder
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "pypi-published", Name: "demo", Path: "demo-1.0.tar.gz", StorageKey: "reg-1/pypi/blobs/sha256/aa"}
+	ctx := context.Background()
+
+	if err := gw.PutBlob(ctx, principal, art, strings.NewReader("content"), BlobInfo{Size: 7, SHA256: "aa"}); err != nil {
+		t.Fatalf("PutBlob: %v", err)
+	}
+	// The object exists, so a failing reader is never read.
+	if err := gw.PutBlob(ctx, principal, art, &failingReader{}, BlobInfo{Size: 7, SHA256: "aa"}); err != nil {
+		t.Fatalf("PutBlob over an existing object: %v", err)
+	}
+	if recorder.calls != 2 || recorder.size != 7 || recorder.sha256 != "aa" {
+		t.Fatalf("RecordCache calls = %d size = %d sha256 = %q, want 2 calls with the given info", recorder.calls, recorder.size, recorder.sha256)
+	}
+
+	other := registry.Artifact{Ecosystem: "pypi-published", Name: "demo", Path: "x", StorageKey: "reg-1/pypi/blobs/sha256/bb"}
+	if err := gw.PutBlob(ctx, principal, other, &failingReader{}, BlobInfo{}); err == nil {
+		t.Fatal("PutBlob with a failing reader returned nil")
+	}
+	rc, err := store.Get(ctx, art.StorageKey)
+	if err != nil {
+		t.Fatalf("existing object gone after another write failed: %v", err)
+	}
+	got, _ := io.ReadAll(rc)
+	_ = rc.Close()
+	if string(got) != "content" {
+		t.Fatalf("stored body = %q, want %q", got, "content")
+	}
 }

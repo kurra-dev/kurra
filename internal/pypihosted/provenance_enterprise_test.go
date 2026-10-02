@@ -9,8 +9,6 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/enterprise/provenance"
-	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/pypihosted"
 )
 
 // memProvenanceStore is a minimal in-memory provenance.Store; the
@@ -64,14 +62,14 @@ func (r realIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem,
 // The real Sigstore verifier accepts the re-shaped bundle of a genuine
 // PEP 740 attestation for pip 25.2 uploaded to hosted PyPI.
 func TestPyPIUpload_RealPEP740Attestation_VerifiedEndToEnd(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
+	e := newEnv(t)
 	store := &memProvenanceStore{}
-	deps.PyPIHosted.(*pypihosted.Handler).Provenance = realIngester{ing: &provenance.Ingester{
+	e.handler.Provenance = realIngester{ing: &provenance.Ingester{
 		Store:    store,
 		Verifier: provenance.SigstoreVerifier{},
 		Settings: emptySettings{},
 	}}
-	router := api.NewRouter(deps)
+	router := e.router()
 
 	if rec := uploadPip25(t, router); rec.Code != http.StatusOK {
 		t.Fatalf("upload status = %d, body = %s", rec.Code, rec.Body.String())

@@ -745,6 +745,43 @@ func (g *Gateway) PutFromBytes(ctx context.Context, principal auth.Principal, ar
 	return g.storeFromBytes(ctx, principal, art, body, true)
 }
 
+// BlobInfo describes a blob the caller already checksummed while streaming it.
+type BlobInfo struct {
+	Size   int64
+	SHA256 string // hex
+	SHA1   string // hex
+	SRI    string // "sha512-<base64>"
+}
+
+// PutBlob streams r to art's key, for content-addressed keys where the key
+// names the bytes. An object already at the key is taken to be the same
+// bytes and left alone, and a failed write never deletes the key, because
+// another upload of identical content may rely on it. The catalog row is
+// recorded either way.
+func (g *Gateway) PutBlob(ctx context.Context, principal auth.Principal, art registry.Artifact, r io.Reader, info BlobInfo) error {
+	store, err := g.storageFor(ctx, principal.TenantID)
+	if err != nil {
+		return err
+	}
+	key := storageKey(principal, art)
+
+	exists, err := store.Exists(ctx, key)
+	if err != nil {
+		return fmt.Errorf("cache: check storage: %w", err)
+	}
+	if !exists {
+		if _, err := store.Put(ctx, key, r); err != nil {
+			return fmt.Errorf("cache: write storage: %w", err)
+		}
+	}
+	if g.Catalog != nil {
+		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, art, info.Size, info.SHA256, info.SHA1, info.SRI); err != nil {
+			recordBestEffortError(ctx, err)
+		}
+	}
+	return nil
+}
+
 func (g *Gateway) storeFromBytes(ctx context.Context, principal auth.Principal, art registry.Artifact, body []byte, overwrite bool) error {
 	store, err := g.storageFor(ctx, principal.TenantID)
 	if err != nil {

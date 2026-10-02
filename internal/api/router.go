@@ -134,19 +134,18 @@ type CargoPublishExtension interface {
 	HandleOwnersMutate(c *gin.Context, crate string)
 }
 
-// PyPIHosted serves a tenant's own uploaded PyPI release instead of (or
-// alongside) the pypi.org mirror — see Deps.PyPIHosted's doc.
-// ServeSimpleIndex/ServeFile try a GET against a tenant's own uploaded
-// project (name already PEP 503-normalized by the caller), reporting false
-// (caller falls through to the mirror) if none exists by that name.
-// HandleUpload is the full POST handler (`twine upload`). Unlike
-// npm/NuGet/Cargo, there's no wire-protocol delete — see
-// internal/pypihosted's RegisterRoutes for the admin-API equivalent. The
-// implementation imports this package, so the router reaches it through
-// this interface rather than importing it.
+// PyPIHosted serves the PyPI registries of kind hosted — see
+// Deps.PyPIHosted's doc. ServeSimpleIndex and ServeFile answer a GET for the
+// resolved registry reg (name already PEP 503-normalized by the caller), a
+// miss being a 404 and never a fall-through to the pypi.org mirror.
+// HandleUpload is the full POST handler (`twine upload`) and reads the
+// registry from the request (RegistryFrom). Unlike npm, there's no
+// wire-protocol delete — see internal/pypihosted's RegisterRoutes for the
+// admin-API equivalent. The implementation imports this package, so the
+// router reaches it through this interface rather than importing it.
 type PyPIHosted interface {
-	ServeSimpleIndex(c *gin.Context, principal auth.Principal, normalizedName string) (served bool)
-	ServeFile(c *gin.Context, principal auth.Principal, normalizedName, path string) (served bool)
+	ServeSimpleIndex(c *gin.Context, reg registries.Registry, normalizedName string)
+	ServeFile(c *gin.Context, reg registries.Registry, normalizedName, path string)
 	HandleUpload(c *gin.Context)
 }
 
@@ -554,10 +553,10 @@ type Deps struct {
 	// kurra" section.
 	CargoPublish CargoPublishExtension
 
-	// PyPIHosted serves a tenant's own uploaded PyPI releases ahead of the
-	// pypi.org mirror. cmd/kurra always sets it; when nil (router tests
-	// that don't exercise uploads) every /pypi/ request is the mirror and
-	// POST /pypi/legacy/ isn't registered.
+	// PyPIHosted serves the PyPI registries of kind hosted under
+	// /pypi/<slug>/. cmd/kurra always sets it; when nil (router tests that
+	// don't exercise hosted registries) a hosted registry answers 404 on
+	// reads and 405 on upload.
 	PyPIHosted PyPIHosted
 
 	// GoModulePublish optionally serves a tenant's own uploaded Go
@@ -846,18 +845,7 @@ func NewRouter(deps Deps) http.Handler {
 	// registration — a group of one buys nothing.
 	registerNpmRoutes(engine, deps)
 
-	pypiGroup := engine.Group("/pypi")
-	pypiGroup.GET("/simple/:name/", withPypiAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), pypiSimpleHandler(deps))
-	pypiGroup.GET("/files/:name/*path", withPypiAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), pypiFileHandler(deps))
-	// `twine upload` backs a tenant's own uploaded releases. Same
-	// write-vs-read gating posture as every other publish route:
-	// RequirePermission(rbac.PermissionPyPIPublish); the hosted-registry
-	// license is checked per upload inside the handler. No DELETE here —
-	// twine's own wire protocol has no delete; see
-	// internal/pypihosted.RegisterRoutes for the admin-API equivalent.
-	if deps.PyPIHosted != nil {
-		pypiGroup.POST("/legacy/", withPypiAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionPyPIPublish), deps.PyPIHosted.HandleUpload)
-	}
+	registerPyPIRoutes(engine, deps)
 
 	nugetGroup := engine.Group("/nuget")
 	nugetGroup.GET("/v3/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetIndexHandler(deps))

@@ -2,33 +2,29 @@ package pypihosted_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/db"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
-	"github.com/kurra-dev/kurra/internal/pypihosted"
 	pypipackagepg "github.com/kurra-dev/kurra/internal/pypipackage/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/registries"
+	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 )
 
-// newPostgresPyPIPublishRouter is newPyPIPublishTestDeps backed by the
-// real pypipackage/postgres store, so the unique index arbitrates
-// concurrent uploads. KURRA_TEST_DATABASE_URL unset self-skips.
-func newPostgresPyPIPublishRouter(t *testing.T) http.Handler {
+// newPostgresEnv is newEnv backed by the real pypipackage and registries
+// stores, so the database's unique keys arbitrate concurrent uploads, with a
+// fresh tenant owning a hosted registry "main". KURRA_TEST_DATABASE_URL
+// unset self-skips.
+func newPostgresEnv(t *testing.T) *env {
 	t.Helper()
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -41,7 +37,6 @@ func newPostgresPyPIPublishRouter(t *testing.T) http.Handler {
 		t.Fatalf("connect: %v", err)
 	}
 	t.Cleanup(func() { database.Close() })
-
 	if err := db.Migrate(ctx, database); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -50,36 +45,34 @@ func newPostgresPyPIPublishRouter(t *testing.T) http.Handler {
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
-	slug := "pypi-race-" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	tenant, err := tenancypg.New(database, rbacpg.New(database)).CreateTenant(ctx, organization.ID, "Acme", slug)
+	tenant, err := tenancypg.New(database, rbacpg.New(database)).CreateTenant(ctx, organization.ID, "Acme", "pypi-hosted-"+strconv.FormatInt(time.Now().UnixNano(), 36))
 	if err != nil {
 		t.Fatalf("CreateTenant: %v", err)
 	}
-
-	deps := newPyPIPublishTestDeps(t, true)
-	deps.Tokens = &fakeTokenStore{
-		validToken: "cg_test",
-		principal:  auth.Principal{TenantID: tenant.ID, OrganizationID: organization.ID, Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+	regStore := registriespg.New(database, "")
+	if _, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.PyPI, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"}); err != nil {
+		t.Fatalf("create hosted registry: %v", err)
 	}
-	deps.PyPIHosted.(*pypihosted.Handler).Store = pypipackagepg.New(database)
-	return api.NewRouter(deps)
+
+	e := newEnv(t)
+	e.deps.Tokens = &fakeTokenStore{
+		validToken: "cg_test",
+		principal:  auth.Principal{TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+	}
+	e.deps.Registries = regStore
+	e.deps.RegistryResolver = registries.NewResolver(regStore)
+	e.handler.Store = pypipackagepg.New(database)
+	return e
 }
 
-// TestPyPIUpload_ConcurrentSameFile_KeepsWinnersFile checks
-// concurrent uploads: of N racing uploads of one filename with different
-// bytes, exactly one wins, the rest get 409, and the served file is the
-// winner's (its sha256 matches the simple index's hash).
-func TestPyPIUpload_ConcurrentSameFile_KeepsWinnersFile(t *testing.T) {
-	router := newPostgresPyPIPublishRouter(t)
+// Of several concurrent uploads of one filename with different bytes,
+// exactly one wins against the real store; the others are told the file
+// exists or to retry, and the served file is the winner's (its sha256
+// matches the index's hash).
+func TestUpload_Postgres_ConcurrentSameFile_KeepsWinnersFile(t *testing.T) {
+	e := newPostgresEnv(t)
+	router := e.router()
 	const n = 8
-
-	reqs := make([]*http.Request, n)
-	for i := range n {
-		body, contentType := buildUploadBody(t, "race-pkg", "1.0.0", fmt.Sprintf("bytes-from-uploader-%d", i))
-		reqs[i] = httptest.NewRequest(http.MethodPost, "/pypi/legacy/", body)
-		reqs[i].Header.Set("Content-Type", contentType)
-		reqs[i].SetBasicAuth("__token__", "cg_test")
-	}
 
 	codes := make([]int, n)
 	var wg sync.WaitGroup
@@ -89,52 +82,95 @@ func TestPyPIUpload_ConcurrentSameFile_KeepsWinnersFile(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, reqs[i])
-			codes[i] = rec.Code
+			codes[i] = upload(t, router, uploadSpec{name: "race-pkg", content: []byte("bytes-from-uploader-" + strconv.Itoa(i))}).Code
 		}()
 	}
 	close(start)
 	wg.Wait()
 
-	created := 0
+	won := 0
 	for i, code := range codes {
 		switch code {
 		case http.StatusOK:
-			created++
-		case http.StatusConflict:
+			won++
+		case http.StatusBadRequest, http.StatusServiceUnavailable:
 		default:
-			t.Fatalf("uploader %d: status = %d, want 200 or 409", i, code)
+			t.Fatalf("uploader %d: status = %d, want 200, 400 or 503", i, code)
 		}
 	}
-	if created != 1 {
-		t.Fatalf("created = %d of %d, want exactly 1 (codes %v)", created, n, codes)
+	if won != 1 {
+		t.Fatalf("winners = %d of %d, want exactly 1 (codes %v)", won, n, codes)
 	}
 
-	rec := doPyPIRequest(router, http.MethodGet, "/pypi/simple/race-pkg/", "cg_test")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("simple-index GET status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	var doc struct {
-		Files []struct {
-			Filename string            `json:"filename"`
-			Hashes   map[string]string `json:"hashes"`
-		} `json:"files"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
-		t.Fatalf("invalid simple-index JSON: %v", err)
-	}
+	doc := getIndex(t, e, "/pypi/main/simple/race-pkg/", "cg_test")
 	if len(doc.Files) != 1 {
-		t.Fatalf("simple-index files = %+v, want exactly 1", doc.Files)
+		t.Fatalf("index files = %+v, want exactly 1", doc.Files)
 	}
-	want := doc.Files[0].Hashes["sha256"]
+	rec := get(router, "/pypi/main/files/race-pkg/race-pkg-1.0.0.tar.gz", "cg_test")
+	if sha, _, _ := digests(rec.Body.Bytes()); rec.Code != http.StatusOK || sha != doc.Files[0].Hashes["sha256"] {
+		t.Fatalf("served file %q has sha256 %s, index says %s", rec.Body.String(), sha, doc.Files[0].Hashes["sha256"])
+	}
+}
 
-	rec = doPyPIRequest(router, http.MethodGet, "/pypi/files/race-pkg/race-pkg-1.0.0.tar.gz", "cg_test")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("file GET status = %d, want 200 (body %q)", rec.Code, rec.Body.String())
+// Uploads of the same bytes racing each other never fail for good: each is
+// 200 or 503, and afterwards the file is served.
+func TestUpload_Postgres_ConcurrentIdenticalFile_NoneFails(t *testing.T) {
+	e := newPostgresEnv(t)
+	router := e.router()
+	const n = 8
+
+	codes := make([]int, n)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			codes[i] = upload(t, router, uploadSpec{name: "race-same", content: []byte("same bytes")}).Code
+		}()
 	}
-	sum := sha256.Sum256(rec.Body.Bytes())
-	if got := hex.EncodeToString(sum[:]); got != want {
-		t.Fatalf("served file %q has sha256 %s, simple index says %s", rec.Body.String(), got, want)
+	close(start)
+	wg.Wait()
+
+	ok := 0
+	for i, code := range codes {
+		switch code {
+		case http.StatusOK:
+			ok++
+		case http.StatusServiceUnavailable:
+		default:
+			t.Fatalf("uploader %d: status = %d, want 200 or 503", i, code)
+		}
 	}
+	if ok == 0 {
+		t.Fatalf("no upload succeeded (codes %v)", codes)
+	}
+	if rec := get(router, "/pypi/main/files/race-same/race-same-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusOK || rec.Body.String() != "same bytes" {
+		t.Fatalf("file GET: status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+}
+
+// With the real store: the removal and the tombstone survive, the same
+// release cannot be uploaded to again, and the registry stays usable.
+func TestUpload_Postgres_RemovalTombstonesTheRelease(t *testing.T) {
+	e := newPostgresEnv(t)
+	router := e.router()
+	mustUpload(t, router, uploadSpec{name: "gone-pkg", content: []byte("bytes")})
+
+	reg, err := e.deps.Registries.FindBySlug(t.Context(), e.deps.Tokens.(*fakeTokenStore).principal.TenantID, registries.PyPI, hostedSlug)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/tenants/" + reg.TenantID + "/registries/" + reg.ID + "/pypi-packages/gone-pkg/1.0"
+	if rec := doAdminRequest(router, http.MethodDelete, path, "cg_test"); rec.Code != http.StatusNoContent {
+		t.Fatalf("remove: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if rec := get(router, "/pypi/main/files/gone-pkg/gone-pkg-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusNotFound {
+		t.Fatalf("file after removal: status = %d, want 404", rec.Code)
+	}
+	if rec := upload(t, router, uploadSpec{name: "gone-pkg", version: "1.0.0.0", filename: "gone-pkg-1.0.0.0.tar.gz"}); rec.Code != http.StatusForbidden {
+		t.Fatalf("upload of the removed version: status = %d, want 403", rec.Code)
+	}
+	mustUpload(t, router, uploadSpec{name: "gone-pkg", version: "2.0.0"})
 }

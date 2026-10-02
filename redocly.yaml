@@ -80,8 +80,9 @@ rules:
   struct: warn
 
   # Foreign protocols dictate these paths: the OCI Distribution Spec's
-  # `/v2/` and `/v2/{name}/blobs/uploads/`, PEP 503's `/pypi/simple/{name}/`
-  # and twine's `/pypi/legacy/` all require the trailing slash.
+  # `/v2/` and `/v2/{name}/blobs/uploads/`, PEP 503's
+  # `/pypi/{slug}/simple/{name}/` and twine's `/pypi/{slug}/legacy/` all
+  # require the trailing slash.
   no-path-trailing-slash: off
 
   # Unauthenticated by design: /healthz, the OAuth sign-in endpoints, and

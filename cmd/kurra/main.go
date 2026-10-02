@@ -177,6 +177,7 @@ import (
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	osvpg "github.com/kurra-dev/kurra/internal/osv/postgres"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
+	"github.com/kurra-dev/kurra/internal/pypipackage"
 	pypipackagepg "github.com/kurra-dev/kurra/internal/pypipackage/postgres"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
@@ -687,9 +688,10 @@ func main() {
 
 	// Purges removed registries once their retention period ends. No
 	// entitlement check: it must keep running under a license lapse.
-	// Purging a registry also deletes its hosted npm rows (hooks).
+	// Purging a registry also deletes its hosted npm and PyPI rows (hooks).
 	npmPackages := npmpackagepg.New(database)
-	registryPurgeHooks := []registries.PurgeHook{npmpackage.NewPurgeHook(npmPackages)}
+	pypiPackages := pypipackagepg.New(database)
+	registryPurgeHooks := []registries.PurgeHook{npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages)}
 	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
 	if err != nil {
 		log.Fatalf("wire registry retention: %v", err)
@@ -824,7 +826,6 @@ func main() {
 	// hosted-registry entitlement per request; the provenance ingester is
 	// threaded through so a real PEP 740 attestations field is recognized
 	// inline. The admin-API release delete is registered unconditionally.
-	pypiPackages := pypipackagepg.New(database)
 	pypiHosted := &pypihosted.Handler{
 		Store:          pypiPackages,
 		Gateway:        gateway,
@@ -832,9 +833,10 @@ func main() {
 		Entitlement:    entitlementChecker,
 		Provenance:     pypiProvenanceIngester(provenanceIngester),
 		MaxUploadBytes: cfg.PublishLimits.PyPI,
+		BaseURL:        publicBaseURL,
 	}
-	extendPyPIRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
-		pypihosted.RegisterRoutes(admin, pypiPackages)
+	extendPyPIRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+		pypihosted.RegisterRoutes(admin, pypiPackages, d.Registries)
 	}
 
 	// Uploading a tenant's own Go modules is likewise an enterprise-only
