@@ -1252,6 +1252,7 @@ func main() {
 		ComposerPublish:        composerPublish,
 		RPMPublish:             rpmPublish,
 		RubyGemsHosted:         rubygemsHosted,
+		RubyGemsVersions:       api.NewRubyGemsVersionsCache(2*time.Minute, 32),
 		GitHubAuth:             githubAuth,
 		Sessions:               sessionStore,
 		Audit:                  auditLogger,

@@ -119,8 +119,8 @@ func NewDenier(rs Store, eh EverHostedStore, opts ...DenierOption) *Denier {
 // check before serving from cache. On error the caller should fail closed
 // (refuse) rather than serve a name that might be hosted here.
 //
-// The npm, PyPI and Cargo mirrors call it; the other ecosystems' mirror
-// handlers do not yet.
+// The npm, PyPI, Cargo and RubyGems mirrors call it; the other ecosystems'
+// mirror handlers do not yet.
 func (d *Denier) MirrorDenied(ctx context.Context, tenantID, ecosystem, name string, addressing registries.Addressing) (Denial, error) {
 	norm := NormalizeName(ecosystem, name)
 	ignore := ignoresEverHosted(ecosystem, addressing)
@@ -154,6 +154,57 @@ func (d *Denier) MirrorDenied(ctx context.Context, tenantID, ecosystem, name str
 	}
 	d.put(key, den)
 	return den, nil
+}
+
+// MirrorDenyFilter returns a predicate that reports whether a mirror of the
+// tenant must refuse a name, for filtering a whole index of names (RubyGems'
+// versions and names documents) with one read of the reservations and the
+// ever-hosted record instead of one lookup per name. A nil predicate means
+// nothing is denied. It is not cached: the sets are read on every call, and an
+// error means the caller must refuse the index.
+func (d *Denier) MirrorDenyFilter(ctx context.Context, tenantID, ecosystem string, addressing registries.Addressing) (func(name string) bool, error) {
+	rs, err := d.reservations.ListForOrgOf(ctx, tenantID, ecosystem)
+	if err != nil {
+		return nil, err
+	}
+	var globs [][]string
+	for _, r := range rs {
+		if _, g, err := compile(ecosystem, r.NormalizedPattern); err == nil {
+			globs = append(globs, g)
+		}
+	}
+	hosted := map[string]struct{}{}
+	if !ignoresEverHosted(ecosystem, addressing) {
+		filter := EverHostedFilter{Ecosystem: ecosystem, Limit: 1000}
+		for {
+			page, err := d.everHosted.List(ctx, tenantID, filter)
+			if err != nil {
+				return nil, err
+			}
+			for _, rec := range page.Records {
+				hosted[rec.Name] = struct{}{}
+			}
+			if !page.HasMore || page.NextCursor == "" {
+				break
+			}
+			filter.Cursor = page.NextCursor
+		}
+	}
+	if len(globs) == 0 && len(hosted) == 0 {
+		return nil, nil
+	}
+	rule := rules[ecosystem]
+	return func(name string) bool {
+		if _, ok := hosted[NormalizeName(ecosystem, name)]; ok {
+			return true
+		}
+		for _, g := range globs {
+			if coversGlobs(rule, g, name) {
+				return true
+			}
+		}
+		return false
+	}, nil
 }
 
 // hosted looks the name up in the ever-hosted record. A name the record

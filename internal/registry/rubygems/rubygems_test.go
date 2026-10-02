@@ -135,6 +135,69 @@ func TestAdapterFetchMetadata_NonOKPassedThroughWithoutError(t *testing.T) {
 	}
 }
 
+func TestNewForUpstream(t *testing.T) {
+	a := NewForUpstream(" https://gems.example.com/ ", nil)
+	if a.Upstream != "https://gems.example.com" || a.Client == nil {
+		t.Fatalf("NewForUpstream = %+v", a)
+	}
+	if got := a.UpstreamHost(); got != "gems.example.com" {
+		t.Fatalf("UpstreamHost = %q", got)
+	}
+}
+
+func TestValidNames(t *testing.T) {
+	for _, s := range []string{"rails", "my-gem", "a_b.c", "x1"} {
+		if !ValidName(s) {
+			t.Errorf("ValidName(%q) = false", s)
+		}
+	}
+	for _, s := range []string{"", "-rails", ".x", "a/b", "a?b", "a b", "a%2fb", "../x"} {
+		if ValidName(s) {
+			t.Errorf("ValidName(%q) = true", s)
+		}
+	}
+	for _, s := range []string{"rails-7.0.0.gem", "nokogiri-1.15.0-x86_64-linux.gem", "a-1.0.0+build.gem"} {
+		if !ValidFilename(s) {
+			t.Errorf("ValidFilename(%q) = false", s)
+		}
+	}
+	for _, s := range []string{"rails-7.0.0.tgz", "../rails-7.0.0.gem", "a/b-1.gem", "a-1..0.gem", "a-1.0.0.gem?x", ".gem", "-a-1.gem"} {
+		if ValidFilename(s) {
+			t.Errorf("ValidFilename(%q) = true", s)
+		}
+	}
+}
+
+func TestAdapterRefusesPathsItCannotTrust(t *testing.T) {
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits++ }))
+	defer srv.Close()
+	a := NewForUpstream(srv.URL, srv.Client())
+	if _, err := a.Fetch(context.Background(), registry.Artifact{Path: "../x.gem"}); err == nil {
+		t.Error("Fetch accepted a path with a separator")
+	}
+	for _, p := range []string{"../versions", "info/a/b", "info/", "specs.4.8.gz", ""} {
+		if _, err := a.FetchMetadata(context.Background(), registry.Artifact{Path: p}, nil, ""); err == nil {
+			t.Errorf("FetchMetadata accepted %q", p)
+		}
+	}
+	if hits != 0 {
+		t.Fatalf("%d requests were made", hits)
+	}
+}
+
+func TestAdapterFetchMetadata_SizeCap(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(make([]byte, 100))
+	}))
+	defer srv.Close()
+	a := NewForUpstream(srv.URL, srv.Client())
+	a.MaxMetadataBytes = 10
+	if _, err := a.FetchMetadata(context.Background(), registry.Artifact{Path: "versions"}, nil, ""); err == nil {
+		t.Fatal("a document over the cap was read")
+	}
+}
+
 func TestName(t *testing.T) {
 	if got := New().Name(); got != "rubygems" {
 		t.Fatalf("Name() = %q, want %q", got, "rubygems")

@@ -12252,7 +12252,10 @@ paths:
       description: |-
         A hosted registry serves the .gem pushed to it; a mirror does a
         cache-through fetch of an immutable .gem file, verified against the
-        checksum in the info document.
+        checksum in the info document and stored under the registry's own prefix. A
+        cached gem that the upstream has since yanked is a 404. A gem name that a hosted
+        registry of the tenant reserves or has hosted is a 403, also when a copy is
+        cached.
       parameters:
       - description: Registry slug
         in: path
@@ -12269,8 +12272,16 @@ paths:
           description: OK
           schema:
             type: file
+        "403":
+          description: gem name reserved by a hosted registry
+          schema:
+            type: string
         "404":
           description: unknown registry, gem or yanked version
+          schema:
+            type: string
+        "502":
+          description: upstream unavailable, or its credential could not be resolved
           schema:
             type: string
       security:
@@ -12284,7 +12295,8 @@ paths:
         The compact index's `info/{name}` dependency document for name. A hosted
         registry builds it from the versions pushed to it (yanked versions are
         left out) and answers 404 for a gem it does not have; a mirror live-proxies
-        rubygems.org's.
+        its upstream's. A gem that a hosted registry of the tenant reserves or has
+        hosted is a 403 on a mirror, also when a copy is cached.
       parameters:
       - description: Registry slug
         in: path
@@ -12301,12 +12313,20 @@ paths:
           description: compact-index info document
           schema:
             type: string
+        "304":
+          description: the client already has this document
+          schema:
+            type: string
+        "403":
+          description: gem name reserved by a hosted registry
+          schema:
+            type: string
         "404":
           description: unknown registry or gem
           schema:
             type: string
         "502":
-          description: upstream unavailable
+          description: upstream unavailable, or its credential could not be resolved
           schema:
             type: string
       security:
@@ -12316,8 +12336,10 @@ paths:
       - rubygems
   /rubygems/{slug}/names:
     get:
-      description: 'The compact index''s `names` document: "---" and every gem name,
-        one per line.'
+      description: |-
+        The compact index's `names` document: "---" and every gem name, one per line.
+        A mirror's has the gems that a hosted registry of the tenant reserves or has
+        hosted removed.
       parameters:
       - description: Registry slug
         in: path
@@ -12329,12 +12351,16 @@ paths:
           description: compact-index names document
           schema:
             type: string
+        "304":
+          description: the client already has this document
+          schema:
+            type: string
         "404":
           description: unknown registry
           schema:
             type: string
         "502":
-          description: upstream unavailable
+          description: upstream unavailable, or its credential could not be resolved
           schema:
             type: string
       security:
@@ -12370,8 +12396,10 @@ paths:
       description: |-
         The compact index's `versions` document — one flat file listing every
         gem's known versions and a checksum of each gem's info document. A hosted
-        registry builds it from the gems pushed to it (an ETag of the body's md5,
-        as Bundler checks); a mirror live-proxies rubygems.org's.
+        registry builds it from the gems pushed to it; a mirror live-proxies its
+        upstream's, served stale when the upstream is down, with the gems that a hosted
+        registry reserves or has hosted removed. The ETag is the quoted md5 of the body
+        served, as Bundler checks, and If-None-Match is honoured.
       parameters:
       - description: Registry slug
         in: path
@@ -12383,12 +12411,16 @@ paths:
           description: compact-index versions document
           schema:
             type: string
+        "304":
+          description: the client already has this document
+          schema:
+            type: string
         "404":
           description: unknown registry
           schema:
             type: string
         "502":
-          description: upstream unavailable
+          description: upstream unavailable, or its credential could not be resolved
           schema:
             type: string
       security:
