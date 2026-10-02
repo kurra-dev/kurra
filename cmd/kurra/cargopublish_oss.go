@@ -14,7 +14,8 @@ import (
 // newCargoPublishExtension is nil in the OSS build — publishing a
 // tenant's own Cargo crates is an enterprise-only capability. See the
 // enterprise-tagged twin of this file and api.CargoPublishExtension's
-// doc.
-func newCargoPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker) api.CargoPublishExtension {
+// doc. maxPublishBytes is accepted (and ignored) only to keep this twin's
+// signature matching the enterprise build's.
+func newCargoPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, maxPublishBytes int64) api.CargoPublishExtension {
 	return nil
 }
