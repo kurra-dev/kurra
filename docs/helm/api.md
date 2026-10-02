@@ -44,10 +44,8 @@ live-proxied):
 | `GET` | `/v2/{repo}/tags/list` | no | Always live-proxied: mutable by nature. |
 | `GET` | `/v2/{repo}/manifests/{tag}` | no | Live-proxied; a tag can be repointed upstream at any time. |
 | `GET` | `/v2/{repo}/manifests/sha256:...` | yes | Digest-addressed, immutable: cache-first through `cache.Gateway`. |
-| `PUT` | `/v2/{repo}/manifests/sha256:...` | no | Push. **Digest-addressed only**: a tag-addressed `PUT` is rejected (a mirror has no tag index to update). Requires `member`+. |
 | `GET` | `/v2/{repo}/blobs/sha256:...` | yes | 307 to a presigned URL if the resolved store supports it, else proxied. |
-| `POST` | `/v2/{repo}/blobs/uploads/` | no | Push init. Requires `member`+. |
-| `PUT` | `/v2/{repo}/blobs/uploads/{uuid}?digest=...` | no | Push finalize, monolithic only. Requires `member`+. |
+| `POST`/`PUT`/`PATCH`/`DELETE` | `/v2/{repo}/manifests/...`, `/v2/{repo}/blobs/...` | no | Refused: `405` `UNSUPPORTED`, nothing written. A mirror accepts no pushes. |
 
 ## Wire protocol: virtual registry (`Host` = a tenant's configured registry hostname)
 

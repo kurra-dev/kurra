@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -287,6 +286,11 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 			c.String(http.StatusNotFound, "unrecognized OCI distribution path")
 			return
 		}
+		if ociMirrorRefusesWrite(c.Request.Method, parsed.Kind) {
+			c.Header("Allow", "GET")
+			ociError(c, http.StatusMethodNotAllowed, "UNSUPPORTED", "mirror registries are pull-through only; push to a hosted registry")
+			return
+		}
 		if parsed.Repo != "" && !OCIValidRepoName(parsed.Repo) {
 			ociError(c, http.StatusBadRequest, "NAME_INVALID", "invalid repository name")
 			return
@@ -331,15 +335,6 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 			ociProxyGetAuthenticated(c, deps, adapter, ecosystem, upstreamID, parsed.Repo, "tags/list")
 
 		case OCIKindManifests:
-			if c.Request.Method == http.MethodPut {
-				// Push — see ociManifestPutHandler's doc for the
-				// digest-addressed-only scope boundary.
-				if !OCIRequirePush(c) {
-					return
-				}
-				ociManifestPutHandler(c, deps, ecosystem, upstreamID, parsed)
-				return
-			}
 			if c.Request.Method != http.MethodGet {
 				c.AbortWithStatus(http.StatusNotFound)
 				return
@@ -393,30 +388,6 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 			}
 			ociBlobGetHandler(c, deps, ecosystem, upstreamID, parsed, adapter)
 
-		case OCIKindUploadInit:
-			// POST /v2/<repo>/blobs/uploads/ — push, see
-			// OCIUploadInitHandler's doc.
-			if c.Request.Method != http.MethodPost {
-				c.AbortWithStatus(http.StatusNotFound)
-				return
-			}
-			if !OCIRequirePush(c) {
-				return
-			}
-			OCIUploadInitHandler(c, parsed.Repo)
-
-		case OCIKindUploadFinalize:
-			// PUT /v2/<repo>/blobs/uploads/<uuid>?digest=... — push, see
-			// OCIUploadFinalizeHandler's doc.
-			if c.Request.Method != http.MethodPut {
-				c.AbortWithStatus(http.StatusNotFound)
-				return
-			}
-			if !OCIRequirePush(c) {
-				return
-			}
-			OCIUploadFinalizeHandler(c, deps, ecosystem, upstreamID, parsed)
-
 		case OCIKindToken:
 			// GET /v2/token — the distribution-spec token endpoint
 			// ociChallenge points clients at. See OCITokenHandler.
@@ -427,6 +398,23 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 			OCITokenHandler(c)
 		}
 	}
+}
+
+// ociMirrorRefusesWrite reports whether a mirror must refuse this request
+// as a push (UP-OCI-15): every write method, and every upload-session
+// endpoint whatever its method. The token endpoint's POST is not a write.
+func ociMirrorRefusesWrite(method string, kind OCIKind) bool {
+	switch kind {
+	case OCIKindToken:
+		return false
+	case OCIKindUploadInit, OCIKindUploadFinalize:
+		return true
+	}
+	switch method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		return true
+	}
+	return false
 }
 
 // OCIRequirePush reports whether c's principal may push (POST/PUT against
@@ -561,7 +549,8 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 // — kurra never looks it back up — so a random opaque value is
 // sufficient; there's no session state it could fail to find. Chunked
 // upload (PATCH against this Location) isn't supported — see
-// the architecture doc's scope-boundary note.
+// the architecture doc's scope-boundary note. Hosted registries only:
+// mirrors refuse pushes (ociMirrorRefusesWrite).
 func OCIUploadInitHandler(c *gin.Context, repo string) {
 	id := randomUploadID()
 	c.Header("Location", fmt.Sprintf("/v2/%s/blobs/uploads/%s", repo, id))
@@ -604,7 +593,7 @@ func IsValidOCIDigest(ref string) bool {
 // the architecture doc. Falls back to reading the body into kurra
 // itself (verifying the digest as it goes) when no presigning store is
 // available. See the architecture doc for why chunked upload isn't
-// supported.
+// supported. Hosted registries only, like OCIUploadInitHandler.
 func OCIUploadFinalizeHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath) {
 	digest := c.Query("digest")
 	if !ociDigestPattern.MatchString(digest) {
@@ -644,10 +633,6 @@ func OCIUploadFinalizeHandler(c *gin.Context, deps Deps, ecosystem, upstreamID s
 	c.Header("Location", fmt.Sprintf("/v2/%s/blobs/%s", parsed.Repo, digest))
 	c.AbortWithStatus(http.StatusCreated)
 }
-
-// ociMaxManifestBytes bounds a pushed manifest's body — real manifests are
-// KB-sized; this is generous headroom, not a real limit.
-const ociMaxManifestBytes = 4 << 20
 
 // OCIManifestDigestPattern extracts every blob digest a manifest/index
 // references, by scanning for the "digest":"sha256:<hex>" pairs OCI/Docker
@@ -699,8 +684,8 @@ func OCIManifestMediaType(body []byte) string {
 // validates the manifest's Content-Type against its own declared
 // mediaType — a generic or missing Content-Type gets the pull rejected
 // ("unsupported manifest media type"). Headers have to be set before the
-// first write, so this reads the (always small — see
-// ociMaxManifestBytes) manifest into memory first, sniffs its mediaType,
+// first write, so this reads the (always small, KB-sized) manifest into
+// memory first, sniffs its mediaType,
 // then serves it with the right header plus Docker-Content-Digest.
 func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath, adapter registry.Adapter) {
 	principal := PrincipalFrom(c)
@@ -743,71 +728,6 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 		slog.WarnContext(bgCtx, "usage record failed", "err", err)
 	}
 	recordHealthSuccess(c, deps, principal, art, hit)
-}
-
-// ociManifestPutHandler handles a manifest push: PUT
-// /v2/<repo>/manifests/sha256:<hex>. Digest-addressed only — tag-addressed
-// push (what `docker push repo:tag` actually names) isn't supported yet,
-// since it would need kurra to become the origin of truth for a
-// tag->digest mapping it has no equivalent of today (a pulled tag defers
-// resolution to the real upstream; a pushed tag has no upstream to defer
-// to) — see the architecture doc. Always proxied through kurra, never
-// presigned: manifests are small, and this is the point where kurra
-// wants to actually read them (referenced-blob verification here; the
-// scan/policy seam in a later phase).
-func ociManifestPutHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath) {
-	if !OCIIsDigest(parsed.Ref) {
-		c.String(http.StatusBadRequest, "manifest push must be digest-addressed (PUT .../manifests/sha256:<hex>) — tag-addressed push isn't supported")
-		return
-	}
-
-	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, ociMaxManifestBytes))
-	if err != nil {
-		c.String(http.StatusBadRequest, "manifest body too large or unreadable")
-		return
-	}
-
-	principal := PrincipalFrom(c)
-	ctx := c.Request.Context()
-	for _, match := range OCIManifestDigestPattern.FindAllStringSubmatch(string(body), -1) {
-		digest := match[1]
-		blobArt := registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "blobs/" + digest, UpstreamID: upstreamID}
-		exists, err := deps.Gateway.ExistsDirect(ctx, principal, blobArt)
-		if err != nil {
-			c.String(http.StatusInternalServerError, "blob existence check failed")
-			return
-		}
-		if !exists {
-			c.String(http.StatusBadRequest, "referenced blob %s does not exist", digest)
-			return
-		}
-	}
-
-	sum := sha256.Sum256(body)
-	digest := "sha256:" + hex.EncodeToString(sum[:])
-	// The whole body is already in hand (unlike a GET, where fetching is
-	// what produces it), so detection can run before the manifest's own
-	// bytes are cached — see resolvedOCIEcosystem's doc. A body that
-	// doesn't parse falls back to ecosystem unchanged, same as
-	// recordOCIManifest's own early-return below. The blobs it
-	// references above were necessarily pushed earlier and stay filed
-	// under the upstream's raw label from that push; only the manifest
-	// row itself benefits from resolving here.
-	resolved := ecosystem
-	if entries, ok := parseOCIManifestEntries(body); ok {
-		resolved = resolvedOCIEcosystem(ecosystem, entries)
-	}
-	art := registry.Artifact{Ecosystem: resolved, Name: parsed.Repo, Path: "manifests/" + digest, UpstreamID: upstreamID}
-	if _, err := deps.Gateway.PutDirect(ctx, principal, art, bytes.NewReader(body)); err != nil {
-		c.String(http.StatusInternalServerError, "manifest write failed")
-		return
-	}
-	// Digest-addressed, so no tag to record — see recordOCIManifest's doc.
-	recordOCIManifest(ctx, deps, principal.TenantID, upstreamID, resolved, parsed.Repo, digest, body)
-
-	c.Header("Docker-Content-Digest", digest)
-	c.Header("Location", fmt.Sprintf("/v2/%s/manifests/%s", parsed.Repo, digest))
-	c.AbortWithStatus(http.StatusCreated)
 }
 
 // OCIKind is which distribution-spec endpoint a parsed request path hit.

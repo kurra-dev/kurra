@@ -26,8 +26,7 @@ import (
 
 // ociMaxConfigBytesForHistory bounds how large a blob kurra will buffer in
 // memory to extract history from — real image configs are KB-sized; this
-// is generous headroom, matching ociMaxManifestBytes's posture, not a real
-// limit. A config blob over this is still served to the client normally,
+// is generous headroom, not a real limit. A config blob over this is still served to the client normally,
 // just without history extraction — best-effort, never a request failure.
 const ociMaxConfigBytesForHistory = 8 << 20
 

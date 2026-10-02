@@ -23,10 +23,8 @@ Identical route set to [Helm's mirror side](../helm/api.md#wire-protocol--mirror
 | `GET` | `/v2/{repo}/tags/list` | no | Always live-proxied. |
 | `GET` | `/v2/{repo}/manifests/{tag}` | no | Live-proxied; a tag can repoint upstream at any time. |
 | `GET` | `/v2/{repo}/manifests/sha256:...` | yes | Cache-first through `cache.Gateway`; Docker Hub quota checked first if `Gateway.Quota` is configured. |
-| `PUT` | `/v2/{repo}/manifests/sha256:...` | no | Push, digest-addressed only. Requires `member`+. |
 | `GET` | `/v2/{repo}/blobs/sha256:...` | yes | 307 to a presigned URL if the resolved store supports it, else proxied. |
-| `POST` | `/v2/{repo}/blobs/uploads/` | no | Push init. Requires `member`+. |
-| `PUT` | `/v2/{repo}/blobs/uploads/{uuid}?digest=...` | no | Push finalize, monolithic only. Requires `member`+. |
+| `POST`/`PUT`/`PATCH`/`DELETE` | `/v2/{repo}/manifests/...`, `/v2/{repo}/blobs/...` | no | Refused: `405` `UNSUPPORTED`, nothing written. A mirror accepts no pushes. |
 
 `{repo}` is the full repository path (e.g. `library/alpine`,
 `myorg/myimage`): arbitrary depth, since repo names can contain slashes.

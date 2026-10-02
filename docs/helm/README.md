@@ -53,8 +53,8 @@ pushed it. See [flows.md](flows.md) for exactly how.
 
 - **Mirror**: pull-through caching of a real OCI-based Helm registry.
   Digest-addressed manifest and blob GET are cached, tag-addressed
-  manifest GET and `tags/list` are live-proxied, monolithic blob push is
-  supported (digest-addressed manifest push only). Real distribution-spec
+  manifest GET and `tags/list` are live-proxied. A mirror accepts no
+  pushes (`405` `UNSUPPORTED`). Real distribution-spec
   `WWW-Authenticate: Bearer` challenge/token flow, verified live against
   `helm registry login`/`logout` and `helm pull`.
 - **Virtual registry**: `helm push`/`pull oci://...` with a real
@@ -73,18 +73,16 @@ pushed it. See [flows.md](flows.md) for exactly how.
   tenant ownership enforced on every hostname-routed request
   (`requireHostTenant`: a token only works against its own tenant's
   mirror/registry, not any hostname it resolves to), tenant-owned-bucket
-  presigning, per-upstream and per-tenant rate limiting, RBAC-gated push
-  (`RoleMember`+).
+  presigning, per-upstream and per-tenant rate limiting. Push, on a
+  virtual registry only, is RBAC-gated (`RoleMember`+).
 
 ## Missing features / known gaps
 
 - **No SLSA/in-toto build provenance ingestion, on either surface.** A
-  **mirror**'s push path shares Docker's exact restriction. See
-  `docs/docker/README.md`'s own SLSA note; a real `.att` fallback-tag
-  attestation push 400s the same way there. A **virtual registry**
-  already lifts the tag-addressed-push restriction generally (it has its
-  own tag→digest index to update; see "OCI push against a mirror" below)
-  and so isn't blocked by that *same* restriction, but nothing today
+  **mirror** accepts no pushes, so an attestation can't land on one (see
+  `docs/docker/README.md`'s own SLSA note). A **virtual registry**
+  accepts tag-addressed pushes (it has its own tag→digest index to
+  update), but nothing today
   actually recognizes or verifies a `.att`-tagged (or Referrers-API
   `subject`-linked) manifest as an attestation on either surface; a chart
   pushed alongside one just lands as an ordinary extra tag/manifest,
@@ -103,11 +101,7 @@ pushed it. See [flows.md](flows.md) for exactly how.
   mirror. Unit-tested; not yet separately live-verified against a real
   private Helm OCI registry (only against Docker Hub directly), but it's
   the exact same adapter code path.
-- OCI push against a **mirror** is monolithic-only and digest-addressed-
-  manifest-only (`ociManifestPutHandler`'s scope boundary): no chunked
-  upload, no tag-addressed push. A virtual registry lifts the
-  tag-addressed restriction (it has its own tag index to update) but is
-  still monolithic-only.
+- OCI push to a virtual registry is monolithic-only: no chunked upload.
 - GC is bounded to what a single push/upload/delete operation just
   orphaned, not a general mark-and-sweep across a registry's full
   history: a blob orphaned by some means other than those three

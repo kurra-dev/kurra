@@ -98,13 +98,9 @@ cat <<EOF
 
   echo "\$KURRA_TOKEN" | docker login ${PULL_HOST} -u kurra --password-stdin
   docker pull ${PULL_HOST}/library/hello-world:latest
-  docker push ${PULL_HOST}/library/hello-world:latest
 
-The push exercises the same Bearer flow on the blob-upload routes — blob
-uploads succeed, but the final tag-addressed manifest PUT 400s ("manifest
-push must be digest-addressed"). That's an existing, unrelated scope
-boundary (see ../README.md's "Push" section), not a regression from this
-example.
+A mirror is pull-through only: a push to it is refused with 405
+UNSUPPORTED (see ../README.md's "Push" section).
 
 Tear down afterwards with:
 
