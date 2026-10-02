@@ -95,7 +95,16 @@ transaction under the package row's lock (`SetDistTag`/`DeleteDistTag`,
 needs to query "which packages have tag X", only "what does this package's
 tag X point to". `rev` starts at 1 and every later write to the package or
 its versions (publish, deprecate, dist-tag, unpublish of one version)
-increments it in the same transaction.
+increments it in the same transaction. A publish applies its dist-tags and
+bumps `rev` in the transaction that inserts the version (a dist-tag naming a
+version that doesn't exist fails the publish before the tarball is written);
+the first publish of a package inserts the package row with `ON CONFLICT DO
+NOTHING` and locks it, so concurrent first publishes wait for each other
+instead of failing. Deprecate, unpublish of a version and unpublish of a
+package take the `rev` the client read and fail with `ErrRevConflict`
+(a 409) when it is no longer current; the packument's `_rev` is
+`npmpackage.RevString`, `<rev>-<digest>`, and `ParseRev` reads the number
+back.
 
 A published version's tarball bytes live in `storage.Store` under the
 registry's prefix: `<registry-id>/npm/<name>/<file>`, the exact key the
