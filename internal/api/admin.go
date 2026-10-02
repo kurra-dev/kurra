@@ -1030,6 +1030,7 @@ type entitlementsResponse struct {
 	PrivateNetworkAllowlist bool `json:"private_network_allowlist"`
 	AuditExport             bool `json:"audit_export"`
 	WorkloadIdentity        bool `json:"workload_identity"`
+	HostedRegistry          bool `json:"hosted_registry"`
 } //@name Entitlements
 
 // getEntitlementsHandler returns what organizationID is currently
@@ -1162,6 +1163,13 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			resp.WorkloadIdentity = workloadIdentity
+
+			hostedRegistry, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureHostedRegistry)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.HostedRegistry = hostedRegistry
 		}
 		c.JSON(http.StatusOK, resp)
 	}

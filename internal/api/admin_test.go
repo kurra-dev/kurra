@@ -1847,6 +1847,40 @@ func TestGetEntitlementsHandler(t *testing.T) {
 			t.Fatalf("got %+v, want every other feature still false", got)
 		}
 	})
+
+	// Without hosted_registry in the response, a client cannot tell
+	// whether creating a hosted registry will be refused for the license.
+	t.Run("reports hosted_registry when the license grants it", func(t *testing.T) {
+		for _, granted := range []bool{true, false} {
+			deps := Deps{Entitlement: &fakeEntitlementChecker{
+				features: map[entitlement.Feature]bool{entitlement.FeatureHostedRegistry: granted},
+			}}
+
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
+			c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
+			c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReadOnly})
+
+			getEntitlementsHandler(deps)(c)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+			}
+			var raw map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+				t.Fatalf("unmarshal response: %v", err)
+			}
+			if v, ok := raw["hosted_registry"].(bool); !ok || v != granted {
+				t.Fatalf("hosted_registry = %v (present=%v), want %v", raw["hosted_registry"], ok, granted)
+			}
+			var got entitlementsResponse
+			_ = json.Unmarshal(rec.Body.Bytes(), &got)
+			if got.SSO || got.AdvancedRBAC || got.SBOM || got.ArtifactGovernance || got.PrivateRegistry || got.WorkloadIdentity {
+				t.Fatalf("got %+v, want every other feature still false", got)
+			}
+		}
+	})
 }
 
 func (f *fakeAdminTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
