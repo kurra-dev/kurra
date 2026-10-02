@@ -356,6 +356,10 @@ type Deps struct {
 	// Registries backs the registries admin API (internal/registries).
 	// Nil leaves those routes unable to serve; cmd/kurra always wires it.
 	Registries registries.Store
+	// RegistryInvalidator is told about every registry the admin API
+	// changes, so the request-resolution cache (registries.Resolver) never
+	// serves a stale row. Nil is fine when nothing caches.
+	RegistryInvalidator registries.Invalidator
 	// RegistryContent resolves the blob store holding a tenant's registry
 	// content, for purging a removed registry. Nil makes purge fail with
 	// 501, as does a store without storage.PrefixStore.

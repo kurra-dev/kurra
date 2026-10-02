@@ -1,0 +1,174 @@
+package registries
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"time"
+)
+
+// ErrRemoved is returned by the Resolver for a registry that exists but is
+// removed or purged. Callers answer 404 like an unknown slug, but can tell
+// the two apart (for logging, or to say a restore is possible).
+var ErrRemoved = errors.New("registries: registry is removed")
+
+// Resolver defaults. Staleness across kurra instances is bounded by the TTL;
+// within one instance the admin API invalidates explicitly.
+const (
+	DefaultResolverTTL     = 10 * time.Second
+	DefaultResolverEntries = 4096
+)
+
+// Invalidator is told when a registry changes state so cached resolutions
+// of it are dropped at once.
+type Invalidator interface {
+	Invalidate(r Registry)
+}
+
+// ResolverOption tunes NewResolver.
+type ResolverOption func(*Resolver)
+
+// WithResolverTTL sets how long a resolution is cached. Zero or negative
+// disables caching.
+func WithResolverTTL(d time.Duration) ResolverOption { return func(r *Resolver) { r.ttl = d } }
+
+// WithResolverMaxEntries bounds the cache size.
+func WithResolverMaxEntries(n int) ResolverOption { return func(r *Resolver) { r.max = n } }
+
+func withResolverClock(now func() time.Time) ResolverOption { return func(r *Resolver) { r.now = now } }
+
+// Resolver maps a request's address to a registry row: (tenant, ecosystem,
+// path slug) for path-addressed registries, or the Host's full hostname for
+// hostname-addressed ones. Removed and purged registries resolve to
+// ErrRemoved. Safe for concurrent use.
+type Resolver struct {
+	store Store
+	ttl   time.Duration
+	max   int
+	now   func() time.Time
+
+	mu      sync.Mutex
+	entries map[string]cacheEntry
+}
+
+type cacheEntry struct {
+	reg     Registry
+	expires time.Time
+}
+
+// NewResolver returns a Resolver reading from store.
+func NewResolver(store Store, opts ...ResolverOption) *Resolver {
+	r := &Resolver{
+		store: store, ttl: DefaultResolverTTL, max: DefaultResolverEntries,
+		now: time.Now, entries: map[string]cacheEntry{},
+	}
+	for _, o := range opts {
+		o(r)
+	}
+	return r
+}
+
+func pathKey(tenantID, ecosystem, slug string) string {
+	return "p\x00" + tenantID + "\x00" + ecosystem + "\x00" + slug
+}
+
+func hostKey(hostname string) string { return "h\x00" + hostname }
+
+// ResolvePath finds a path-addressed registry of the tenant. ErrNotFound
+// for an unknown slug (or one that is not path-addressed), ErrRemoved for a
+// removed or purged registry.
+func (r *Resolver) ResolvePath(ctx context.Context, tenantID, ecosystem, slug string) (Registry, error) {
+	return r.resolve(pathKey(tenantID, ecosystem, slug), AddressingPath, func() (Registry, error) {
+		return r.store.FindBySlug(ctx, tenantID, ecosystem, slug)
+	})
+}
+
+// ResolveHost finds a hostname-addressed registry by its full hostname
+// (lowercase, no port). Hostname slugs are global, so no tenant is given;
+// the tenant comes from the row.
+func (r *Resolver) ResolveHost(ctx context.Context, hostname string) (Registry, error) {
+	hostname = strings.ToLower(hostname)
+	return r.resolve(hostKey(hostname), AddressingHostname, func() (Registry, error) {
+		return r.store.FindByHostname(ctx, hostname)
+	})
+}
+
+func (r *Resolver) resolve(key string, want Addressing, load func() (Registry, error)) (Registry, error) {
+	reg, ok := r.cached(key)
+	if !ok {
+		var err error
+		if reg, err = load(); err != nil {
+			return Registry{}, err
+		}
+		r.put(key, reg)
+	}
+	if reg.Addressing != want {
+		return Registry{}, ErrNotFound
+	}
+	if reg.State != StateActive {
+		return reg, ErrRemoved
+	}
+	return reg, nil
+}
+
+func (r *Resolver) cached(key string) (Registry, bool) {
+	if r.ttl <= 0 {
+		return Registry{}, false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e, ok := r.entries[key]
+	if !ok {
+		return Registry{}, false
+	}
+	if !r.now().Before(e.expires) {
+		delete(r.entries, key)
+		return Registry{}, false
+	}
+	return e.reg, true
+}
+
+func (r *Resolver) put(key string, reg Registry) {
+	if r.ttl <= 0 || r.max <= 0 {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, exists := r.entries[key]; !exists && len(r.entries) >= r.max {
+		now := r.now()
+		for k, e := range r.entries {
+			if !now.Before(e.expires) {
+				delete(r.entries, k)
+			}
+		}
+		// Still full of live entries: drop an arbitrary one.
+		for k := range r.entries {
+			if len(r.entries) < r.max {
+				break
+			}
+			delete(r.entries, k)
+		}
+	}
+	r.entries[key] = cacheEntry{reg: reg, expires: r.now().Add(r.ttl)}
+}
+
+// Invalidate drops cached resolutions of reg. Safe on a nil Resolver.
+func (r *Resolver) Invalidate(reg Registry) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.entries, pathKey(reg.TenantID, reg.Ecosystem, reg.Slug))
+	if reg.Hostname != "" {
+		delete(r.entries, hostKey(strings.ToLower(reg.Hostname)))
+	}
+}
+
+// Len is the number of cached resolutions, for tests and metrics.
+func (r *Resolver) Len() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.entries)
+}

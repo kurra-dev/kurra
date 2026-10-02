@@ -1,0 +1,269 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
+	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/storage"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+)
+
+// resolutionEnv mounts a fake ecosystem handler behind ResolveRegistry next to
+// the real admin API, both sharing one store and one resolver.
+type resolutionEnv struct {
+	store    *fakeRegistryStore
+	resolver *registries.Resolver
+	admin    http.Handler
+	eco      http.Handler
+}
+
+func newResolutionEnv(t *testing.T) *resolutionEnv {
+	t.Helper()
+	tokens := newFakeTokenStore()
+	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RoleMember, tenancy.RoleReadOnly} {
+		tokens.tokens["tok-"+string(role)] = auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: role, RoleID: string(role), UserID: "u-" + string(role)}
+	}
+	tokens.tokens["tok-admin-t2"] = auth.Principal{TenantID: "t2", OrganizationID: "o1", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), UserID: "u-t2"}
+	rbacStore := rbactest.NewStore()
+	role, err := rbacStore.CreateRole(t.Context(), "t1", "no-helm", "", []string{"upstreams:read"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens.tokens["tok-no-helm"] = auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: role.ID, UserID: "u-no-helm"}
+	store := newFakeRegistryStore()
+	resolver := registries.NewResolver(store, registries.WithResolverTTL(time.Hour))
+	permissions := NewPermissionResolver(rbacStore, nil)
+
+	e := &resolutionEnv{store: store, resolver: resolver}
+	e.admin = NewRouter(Deps{
+		Tokens: tokens, PermissionResolver: permissions,
+		Registries: store, RegistryInvalidator: resolver,
+		Entitlement: &fakeEntitlement{licensed: true},
+		RegistryContent: func(context.Context, string) (storage.Store, error) {
+			return memstore.New(), nil
+		},
+		RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
+		RateLimitDefaultRPS: 1000, RateLimitDefaultBurst: 1000, RateLimitDefaultConcurrency: 100,
+	})
+
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	handler := func(c *gin.Context) {
+		reg := RegistryFrom(c)
+		fromCtx, ok := registries.FromContext(c.Request.Context())
+		if !ok || fromCtx.ID != reg.ID {
+			c.String(http.StatusInternalServerError, "registry missing from request context")
+			return
+		}
+		c.String(http.StatusOK, reg.ID)
+	}
+	npm := engine.Group("/npm/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(resolver, registries.NPM, "slug"))
+	npm.GET("/*path", handler)
+	npm.PUT("/*path", handler)
+	helm := engine.Group("/helm/:reg", withNpmAuth(tokens, permissions), ResolveRegistry(resolver, registries.Helm, "reg"))
+	helm.GET("/*path", handler)
+	// Docker is hostname-addressed, so it can never resolve by path.
+	docker := engine.Group("/docker/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(resolver, registries.Docker, "slug"))
+	docker.GET("/*path", handler)
+	e.eco = engine
+	return e
+}
+
+func (e *resolutionEnv) create(t *testing.T, tenant, ecosystem, slug string) registries.Registry {
+	t.Helper()
+	r, err := e.store.Create(t.Context(), registries.Registry{
+		TenantID: tenant, Ecosystem: ecosystem, Kind: registries.KindMirror, Slug: slug,
+		DisplayName: slug, UpstreamURL: "https://u.example.com",
+	})
+	if err != nil {
+		t.Fatalf("create %s/%s: %v", ecosystem, slug, err)
+	}
+	return r
+}
+
+func (e *resolutionEnv) request(h http.Handler, method, path, token string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, nil)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestResolveRegistry_ResolvesForPrincipalTenant(t *testing.T) {
+	e := newResolutionEnv(t)
+	r1 := e.create(t, "t1", registries.NPM, "main")
+	r2 := e.create(t, "t2", registries.NPM, "main")
+
+	rec := e.request(e.eco, http.MethodGet, "/npm/main/left-pad", "tok-admin")
+	if rec.Code != http.StatusOK || rec.Body.String() != r1.ID {
+		t.Fatalf("t1: %d %q, want %s", rec.Code, rec.Body.String(), r1.ID)
+	}
+	rec = e.request(e.eco, http.MethodGet, "/npm/main/left-pad", "tok-admin-t2")
+	if rec.Code != http.StatusOK || rec.Body.String() != r2.ID {
+		t.Fatalf("t2: %d %q, want %s (same slug, different tenant)", rec.Code, rec.Body.String(), r2.ID)
+	}
+}
+
+func TestResolveRegistry_OtherTenantsRegistryIs404(t *testing.T) {
+	e := newResolutionEnv(t)
+	e.create(t, "t2", registries.NPM, "private")
+
+	rec := e.request(e.eco, http.MethodGet, "/npm/private/x", "tok-admin")
+	assertRegistryNotFound(t, rec)
+}
+
+func assertRegistryNotFound(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404: %s", rec.Code, rec.Body.String())
+	}
+	var env ErrorEnvelope
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil || env.Error.Code != CodeNotFound {
+		t.Fatalf("body = %q, want a not_found error envelope", rec.Body.String())
+	}
+}
+
+func TestResolveRegistry_UnknownSlug404(t *testing.T) {
+	e := newResolutionEnv(t)
+	assertRegistryNotFound(t, e.request(e.eco, http.MethodGet, "/npm/nope/x", "tok-admin"))
+}
+
+func TestResolveRegistry_WrongEcosystem404(t *testing.T) {
+	e := newResolutionEnv(t)
+	e.create(t, "t1", registries.PyPI, "main")
+	assertRegistryNotFound(t, e.request(e.eco, http.MethodGet, "/npm/main/x", "tok-admin"))
+}
+
+func TestResolveRegistry_HostnameAddressedNotReachableByPath(t *testing.T) {
+	e := newResolutionEnv(t)
+	e.create(t, "t1", registries.Docker, "images")
+	assertRegistryNotFound(t, e.request(e.eco, http.MethodGet, "/docker/images/x", "tok-admin"))
+}
+
+func TestResolveRegistry_Authz(t *testing.T) {
+	e := newResolutionEnv(t)
+	e.create(t, "t1", registries.NPM, "main")
+	e.create(t, "t1", registries.Helm, "charts")
+
+	cases := []struct {
+		name, method, path, token string
+		want                      int
+	}{
+		{"no token", http.MethodGet, "/npm/main/x", "", http.StatusUnauthorized},
+		{"bad token", http.MethodGet, "/npm/main/x", "nope", http.StatusUnauthorized},
+		{"npm read needs no extra permission", http.MethodGet, "/npm/main/x", "tok-read_only", http.StatusOK},
+		{"npm publish without permission", http.MethodPut, "/npm/main/x", "tok-read_only", http.StatusForbidden},
+		{"npm publish with permission", http.MethodPut, "/npm/main/x", "tok-member", http.StatusOK},
+		{"helm read with permission", http.MethodGet, "/helm/charts/index.yaml", "tok-read_only", http.StatusOK},
+		{"helm read without permission", http.MethodGet, "/helm/charts/index.yaml", "tok-no-helm", http.StatusForbidden},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := e.request(e.eco, tc.method, tc.path, tc.token)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.want, rec.Body.String())
+			}
+			if tc.want == http.StatusForbidden {
+				var env ErrorEnvelope
+				if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil || env.Error.Code != CodeForbidden {
+					t.Errorf("body = %q, want a forbidden error envelope", rec.Body.String())
+				}
+			}
+		})
+	}
+}
+
+func TestResolveRegistry_NoPrincipalIs401(t *testing.T) {
+	engine := gin.New()
+	engine.GET("/npm/:slug", ResolveRegistry(registries.NewResolver(newFakeRegistryStore()), registries.NPM, "slug"), func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/npm/main", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", rec.Code)
+	}
+}
+
+func TestResolveRegistry_RemovedRestoredThroughAdminAPI(t *testing.T) {
+	e := newResolutionEnv(t)
+	r := e.create(t, "t1", registries.NPM, "main")
+	adminPath := "/api/v1/tenants/t1/registries/" + r.ID
+
+	// Warm the (one hour) cache.
+	if rec := e.request(e.eco, http.MethodGet, "/npm/main/x", "tok-admin"); rec.Code != http.StatusOK {
+		t.Fatalf("warm: %d", rec.Code)
+	}
+
+	if rec := e.request(e.admin, http.MethodDelete, adminPath, "tok-admin"); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body.String())
+	}
+	assertRegistryNotFound(t, e.request(e.eco, http.MethodGet, "/npm/main/x", "tok-admin"))
+
+	if rec := e.request(e.admin, http.MethodPost, adminPath+"/restore", "tok-admin"); rec.Code != http.StatusOK {
+		t.Fatalf("restore: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := e.request(e.eco, http.MethodGet, "/npm/main/x", "tok-admin"); rec.Code != http.StatusOK {
+		t.Fatalf("after restore: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Purge needs the registry removed first; it must also drop the cache.
+	e.request(e.admin, http.MethodDelete, adminPath, "tok-admin")
+	if rec := e.request(e.admin, http.MethodPost, adminPath+"/purge", "tok-admin"); rec.Code != http.StatusOK {
+		t.Fatalf("purge: %d %s", rec.Code, rec.Body.String())
+	}
+	assertRegistryNotFound(t, e.request(e.eco, http.MethodGet, "/npm/main/x", "tok-admin"))
+}
+
+func TestResolveRegistry_UpdateInvalidatesCache(t *testing.T) {
+	e := newResolutionEnv(t)
+	r := e.create(t, "t1", registries.NPM, "main")
+	e.request(e.eco, http.MethodGet, "/npm/main/x", "tok-admin")
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/tenants/t1/registries/"+r.ID, strings.NewReader(`{"display_name":"Renamed"}`))
+	req.Header.Set("Authorization", "Bearer tok-admin")
+	req.Header.Set("Content-Type", "application/json")
+	e.admin.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch: %d %s", rec.Code, rec.Body.String())
+	}
+	// The next resolution reads the store again rather than serving the old row.
+	if e.resolver.Len() != 0 {
+		t.Errorf("cache still holds %d entries after an update", e.resolver.Len())
+	}
+}
+
+func TestRegistryPermission(t *testing.T) {
+	cases := []struct {
+		eco, method string
+		want        string
+	}{
+		{registries.Docker, http.MethodGet, "oci:pull"},
+		{registries.Docker, http.MethodPut, "oci:push"},
+		{registries.Helm, http.MethodHead, "helm:read"},
+		{registries.Helm, http.MethodPost, "helm:push"},
+		{registries.NPM, http.MethodGet, ""},
+		{registries.NPM, http.MethodPut, "npm:publish"},
+		{registries.Apt, http.MethodPut, ""},
+	}
+	for _, tc := range cases {
+		if got := string(RegistryPermission(tc.eco, tc.method)); got != tc.want {
+			t.Errorf("RegistryPermission(%s, %s) = %q, want %q", tc.eco, tc.method, got, tc.want)
+		}
+	}
+}

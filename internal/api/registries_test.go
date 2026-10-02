@@ -112,6 +112,28 @@ func (f *fakeRegistryStore) GetByHostname(context.Context, string) (registries.R
 	panic("not used by the admin API")
 }
 
+func (f *fakeRegistryStore) FindBySlug(_ context.Context, tenantID, ecosystem, slug string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.Ecosystem == ecosystem && r.Slug == slug {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
+}
+
+func (f *fakeRegistryStore) FindByHostname(_ context.Context, hostname string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.Addressing == registries.AddressingHostname && r.Hostname == hostname {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
+}
+
 func (f *fakeRegistryStore) List(_ context.Context, tenantID string, filter registries.ListFilter) (registries.Page, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

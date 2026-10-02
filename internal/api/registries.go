@@ -91,6 +91,13 @@ func writeRegistryError(c *gin.Context, err error, what string) {
 	}
 }
 
+// invalidateRegistry drops cached request resolutions of r after a change.
+func invalidateRegistry(deps Deps, r registries.Registry) {
+	if deps.RegistryInvalidator != nil {
+		deps.RegistryInvalidator.Invalidate(r)
+	}
+}
+
 func recordRegistryAudit(c *gin.Context, deps Deps, action string, r registries.Registry, extra string) {
 	if deps.Audit == nil {
 		return
@@ -249,6 +256,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			writeRegistryError(c, err, "create registry")
 			return
 		}
+		invalidateRegistry(deps, created)
 		recordRegistryAudit(c, deps, audit.ActionRegistryCreate, created, "")
 		c.JSON(http.StatusCreated, created)
 	}
@@ -451,6 +459,7 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 			writeRegistryError(c, err, "update registry")
 			return
 		}
+		invalidateRegistry(deps, updated)
 		recordRegistryAudit(c, deps, audit.ActionRegistryUpdate, updated, changedFields(req))
 		c.JSON(http.StatusOK, updated)
 	}
@@ -510,6 +519,7 @@ func deleteRegistryHandler(deps Deps) gin.HandlerFunc {
 			writeRegistryError(c, err, "remove registry")
 			return
 		}
+		invalidateRegistry(deps, removed)
 		recordRegistryAudit(c, deps, audit.ActionRegistryDelete, removed, "")
 		c.AbortWithStatus(http.StatusNoContent)
 	}
@@ -543,6 +553,7 @@ func restoreRegistryHandler(deps Deps) gin.HandlerFunc {
 			writeRegistryError(c, err, "restore registry")
 			return
 		}
+		invalidateRegistry(deps, restored)
 		recordRegistryAudit(c, deps, audit.ActionRegistryRestore, restored, "")
 		c.JSON(http.StatusOK, restored)
 	}
@@ -598,6 +609,7 @@ func purgeRegistryHandler(deps Deps) gin.HandlerFunc {
 			writeRegistryError(c, err, "purge registry")
 			return
 		}
+		invalidateRegistry(deps, purged)
 		deleted, err := prefixes.DeletePrefix(ctx, registries.StoragePrefix(purged.ID))
 		if err != nil {
 			WriteInternalError(c, err, "delete registry content")
