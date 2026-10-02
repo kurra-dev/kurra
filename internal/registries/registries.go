@@ -178,6 +178,14 @@ func RetentionEnd(r Registry) time.Time {
 	return r.DeletedAt.AddDate(0, 0, r.RetentionDays)
 }
 
+// RestoreCutoff is the oldest removal time that can still be restored at now
+// under a retention period of retentionDays: something removed at or before
+// the cutoff is past its retention (the same rule as PastRetention), for
+// content removed one item at a time instead of a whole registry.
+func RestoreCutoff(retentionDays int, now time.Time) time.Time {
+	return now.AddDate(0, 0, -retentionDays)
+}
+
 // PastRetention reports whether r is a removed registry whose retention
 // period has ended at now: it can no longer be restored and is due to be
 // purged. Active and purged registries are never past retention.
