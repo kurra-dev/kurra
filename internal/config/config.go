@@ -98,6 +98,9 @@ type Config struct {
 	TenantRateBurst        int
 	TenantConcurrencyLimit int
 
+	// PublishLimits caps hosted-publish uploads per ecosystem (F4).
+	PublishLimits PublishLimits
+
 	// HA/shared-state rate limiting across replicas (KURRA_VALKEY_*) is an
 	// enterprise-only capability, read directly from the environment by
 	// the enterprise build rather than through this struct — see
@@ -357,6 +360,27 @@ type Config struct {
 	RiverUIAddr string
 }
 
+// PublishLimits holds each ecosystem's largest accepted artifact in bytes
+// (decoded npm tarball, PyPI file, .crate). Handlers add their own framing
+// allowance on top for the request body and answer 413 past either.
+type PublishLimits struct {
+	Npm   int64
+	PyPI  int64
+	Cargo int64
+}
+
+const (
+	// DefaultNpmMaxPublishBytes: npmjs publishes no official limit
+	// (UNVERIFIED); 100 MiB per the virtual registry design VT-NPM-03.
+	DefaultNpmMaxPublishBytes int64 = 100 << 20
+	// DefaultPyPIMaxUploadBytes matches PyPI's documented default
+	// ("100.0 MiB by default", https://pypi.org/help/#file-size-limit).
+	DefaultPyPIMaxUploadBytes int64 = 100 << 20
+	// DefaultCargoMaxPublishBytes matches crates.io ("a 10MB size limit on
+	// the .crate file", https://doc.rust-lang.org/cargo/reference/publishing.html).
+	DefaultCargoMaxPublishBytes int64 = 10 << 20
+)
+
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
 // SaaS customer defines their own, per-tenant, via the admin API and
 // internal/upstream's database-backed store, dispatched by hostname (see
@@ -392,6 +416,12 @@ func Load() Config {
 		TenantRateLimit:        getEnvFloat("KURRA_TENANT_RATE_LIMIT", 20.0),
 		TenantRateBurst:        getEnvInt("KURRA_TENANT_RATE_BURST", 40),
 		TenantConcurrencyLimit: getEnvInt("KURRA_TENANT_CONCURRENCY_LIMIT", 20),
+
+		PublishLimits: PublishLimits{
+			Npm:   getEnvBytes("KURRA_NPM_MAX_PUBLISH_BYTES", DefaultNpmMaxPublishBytes),
+			PyPI:  getEnvBytes("KURRA_PYPI_MAX_UPLOAD_BYTES", DefaultPyPIMaxUploadBytes),
+			Cargo: getEnvBytes("KURRA_CARGO_MAX_PUBLISH_BYTES", DefaultCargoMaxPublishBytes),
+		},
 
 		S3Endpoint:        getEnv("KURRA_S3_ENDPOINT", ""),
 		S3PublicEndpoint:  getEnv("KURRA_S3_PUBLIC_ENDPOINT", ""),
@@ -479,6 +509,19 @@ func getEnvInt(key string, fallback int) int {
 		return fallback
 	}
 	return i
+}
+
+// getEnvBytes reads a positive byte count; unset, unparseable or <= 0 falls back.
+func getEnvBytes(key string, fallback int64) int64 {
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return fallback
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n <= 0 {
+		return fallback
+	}
+	return n
 }
 
 // getEnvBool defaults to false unset or unparseable — every flag this
