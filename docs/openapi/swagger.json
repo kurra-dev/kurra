@@ -8056,6 +8056,405 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/rubygems-gems/{name}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes every\npublished version of the gem, on every platform, as removing each one would. The gem\nkeeps its name in the registry, so new versions can be pushed at once; the removed\nversions can never be pushed again. Not gated on the hosted-registry license.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Remove every version of a hosted RubyGems gem",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Gem name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/RubyGemsAdminResult"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry, gem or published version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/rubygems-gems/{name}/purge": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:hard_delete` permission on `tenant_id`. Purges every removed\nversion of the gem, on every platform, as purging each one would. Every version must\nbe removed first: a gem with a published version is a 409. Allowed whatever the\nlicense state.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Purge the removed versions of a hosted RubyGems gem",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Gem name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/RubyGemsAdminResult"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or gem",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: a version is still published, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/rubygems-gems/{name}/{version}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes the version\n(any spelling of it) as `gem yank` does: it leaves the info document, is marked\nwith a \"-\" in `versions`, and its `.gem` answers 404 at once and never reaches a\nmirror. A permanent tombstone stops the same name, version and platform being\npushed again. The content is kept until it is purged, so the version can be restored\nwithin the registry's `retention_days`, which `gem yank` cannot do. A\nplatform-specific gem is removed with the `platform` query parameter and leaves the\nother platforms of the version alone. Not gated on the hosted-registry license.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Remove a version of a hosted RubyGems gem",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Gem name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version to remove",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Platform of the gem, ruby when omitted",
+                        "name": "platform",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/RubyGemsAdminResult"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry, gem or published version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/rubygems-gems/{name}/{version}/purge": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: marks\nthe removed version purged and deletes its `.gem` from storage, unless another\nversion still references the same content. A permanent purged tombstone stays, so the\nversion can never be pushed again, and the version stays marked \"-\" in `versions`.\nThe version must be removed first (a published version is a 409). Purging a purged\nversion repeats the delete, so a purge that failed part-way can be retried. Allowed\nwhatever the license state.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Purge a removed version of a hosted RubyGems gem",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Gem name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version to purge",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Platform of the gem, ruby when omitted",
+                        "name": "platform",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/RubyGemsAdminResult"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry, gem or version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the version is not removed, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/rubygems-gems/{name}/{version}/restore": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Brings a removed version\nback within the registry's `retention_days` of its removal, whether `gem yank` or an\nadministrator removed it: it downloads again, appears in the info document and\nloses its \"-\" in `versions`, and its removal tombstone is cleared. A version past its\nretention, or purged, is a 409. Allowed whatever the license state.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Restore a removed version of a hosted RubyGems gem",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Gem name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version to restore",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Platform of the gem, ruby when omitted",
+                        "name": "platform",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/RubyGemsAdminResult"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry, gem or version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: not removed, retention ended, purged, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/registries/{registry_id}/signing-keys": {
             "get": {
                 "security": [
@@ -16981,6 +17380,30 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/GuardrailWarning"
+                    }
+                }
+            }
+        },
+        "RubyGemsAdminResult": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is the state the listed versions are in now.",
+                    "type": "string",
+                    "enum": [
+                        "ready",
+                        "removed",
+                        "purged"
+                    ]
+                },
+                "versions": {
+                    "description": "Versions are the versions the call acted on as the index spells them:\n\"1.0.0\", or \"1.0.0-java\" for another platform.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
                     }
                 }
             }

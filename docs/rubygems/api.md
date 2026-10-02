@@ -56,10 +56,27 @@ canonical form (`1.0` yanks `1.0.0`) and the platform defaults to `ruby`.
 Each write, and each refused attempt, records an audit event with the gem and
 version it named (`hosted.publish`, `hosted.delete`, `hosted.refused`).
 
-## Admin API (shared, not RubyGems-specific)
+## Admin API
 
 Registries: `/api/v1/tenants/{tenantID}/registries` with
 `{"ecosystem":"rubygems","kind":"hosted"|"mirror","slug":"..."}`. Outbound
 credentials: `/api/v1/tenants/{tenantID}/credentials` with
 `{"ecosystem":"rubygems","scheme":"raw","secret":"<token>"}`: see
-`internal/credential`. No RubyGems-specific admin routes.
+`internal/credential`. Purging a removed registry deletes its gem rows and its
+content under the registry's storage prefix; the tombstones stay.
+
+Removing, restoring and purging hosted content are admin routes under
+`/api/v1/tenants/{tenant_id}/registries/{registry_id}/rubygems-gems/{name}` (gem
+name in any letter case, version in any spelling of the release, a
+platform-specific gem with the `platform` query parameter, `ruby` when omitted).
+None is license-gated.
+
+| Request | Permission | Notes |
+|---|---|---|
+| `DELETE .../{name}/{version}` | `registries:admin` | Removes one published version, as `gem yank` does; 200 `{name, state, versions}`. 404 for an unknown registry, gem, platform or published version; 409 for a mirror. |
+| `DELETE .../{name}` | `registries:admin` | Removes every published version of the gem, on every platform. |
+| `POST .../{name}/{version}/restore` | `registries:admin` | Within the registry's `retention_days`; 409 when the version is not removed, past retention, or purged. |
+| `POST .../{name}/{version}/purge` | `registries:hard_delete` | Deletes the content of a removed version and keeps a permanent tombstone; repeatable; 409 for a published version. |
+| `POST .../{name}/purge` | `registries:hard_delete` | Purges every removed version of the gem; 409 while one is still published. |
+
+See the [README](README.md#removal) for the semantics.

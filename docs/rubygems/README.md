@@ -151,12 +151,65 @@ failed lookup is a 502 on every route.
 
 ### Removal
 
-`gem yank` moves a version to the removed state in one transaction with a
-permanent tombstone on its canonical name and version, so the version can never be
-pushed again in any spelling (`1.0` and `1.0.0` are one version), and a lockfile
-that pins it no longer installs. A platform build is yanked
-on its own with `--platform`. The `.gem` object stays in storage until the
-registry is purged.
+`gem yank` and an administrator's removal are one operation. Either moves a
+version to the removed state (`removed_at`, `removed_by`) in one transaction with a
+permanent `removed` tombstone on its canonical name, version and platform, so the
+version can never be pushed again in any spelling (`1.0` and `1.0.0` are one
+version), and a lockfile that pins it no longer installs: the `.gem` answers 404 at
+once on every route and never reaches a mirror, `info` drops the line and
+`versions` marks it with a `-`. A platform build is removed on its own (`gem yank
+--platform`, or the `platform` query parameter below) and leaves the other
+platforms of the version alone. The `.gem` object stays in storage until the
+version is purged.
+
+`gem yank` cannot be undone by the client, but an administrator can undo it
+within the retention period. The removal routes are admin API calls under
+`/api/v1/tenants/{tenant_id}/registries/{registry_id}/rubygems-gems/{name}`, the
+gem name in any letter case and the version in any spelling of the release. None
+of them is license-gated, so a lapsed organization can still remove, restore and
+purge.
+
+| Call | Permission | Effect |
+| --- | --- | --- |
+| `DELETE .../{name}/{version}[?platform=]` | `registries:admin` | Removes one published version, as `gem yank` does. |
+| `DELETE .../{name}` | `registries:admin` | Removes every published version of the gem, on every platform. |
+| `POST .../{name}/{version}/restore[?platform=]` | `registries:admin` | Restores a removed version. |
+| `POST .../{name}/{version}/purge[?platform=]`, `POST .../{name}/purge` | `registries:hard_delete` | Deletes the content of removed versions for good. |
+
+Restore needs the version removed no longer ago than the registry's
+`retention_days` (30 by default), whether `gem yank` or an administrator removed
+it. It sets the version back to `ready`, clears the `removed` tombstone, and the
+version is served, listed in `info` and unmarked in `versions` again. After
+retention, after a purge, or for a version that is not removed, restore is a
+`409`.
+
+Purge marks removed versions `purged`, keeps a permanent `purged` tombstone and
+deletes the `.gem` objects that no other version row of the registry references
+(versions with identical bytes share one object, which survives until the last of
+them is purged). The `-` marker stays in `versions`. The delete runs under a
+registry-wide lock that a push's claim also takes, so a push never claims content
+that is being deleted. It is repeatable: a purge whose delete failed leaves the
+rows purged, and calling it again repeats the delete. A version must be removed
+first (`409` for a published one; purging a gem with a published version is a
+`409` too), and a purge also works on a removed registry.
+
+Removing a gem keeps its row, so the name stays the registry's and new versions
+push at once. The ever-hosted release check asks whether every version of a name
+is purged, across the tenant's hosted RubyGems registries. Removal, restore and
+purge are audited as `hosted.delete` (with `via=admin`, or `operation=yank` for
+`gem yank`), `hosted.restore` and `hosted.purge`.
+
+### Pending claims
+
+A push that dies between its claim and its finish leaves a `pending` version row
+that answers `409` with `Retry-After` for that version. A periodic job
+(`internal/rubygemspackage/reaper`, a River job, no entitlement check) deletes
+pending rows older than `KURRA_RUBYGEMS_PENDING_GRACE` (default 15m) every
+`KURRA_RUBYGEMS_REAPER_INTERVAL` (default 5m), with the gem row when nothing else
+is in it and the objects only the claim used (never one a ready, removed or purged
+row still references). It never touches `ready`, `removed` or `purged` rows. A
+push that finishes after its claim was reaped answers `409` ("took too long") and
+publishes nothing. Each reap is audited (`hosted.pending_reaped`).
 
 ### Push
 
@@ -205,7 +258,8 @@ registry is purged.
 - Per-mirror outbound credential (a shared upstream credential), so a private gem
   source can be authenticated.
 - Hosted: `gem push`, `gem yank`, the compact index with validators, ranges and
-  `created_at`, and downloads with validators, HEAD and ranges, per registry.
+  `created_at`, and downloads with validators, HEAD and ranges, per registry;
+  administrative removal with restore and purge, and the pending-claim reaper.
 
 ## Verified with real clients
 
@@ -220,7 +274,9 @@ the version; Bundler revalidating its cached index (304 for a current copy, 206
 ranges, a full refetch after a digest mismatch or a 416) across a new version and
 a yank; Bundler's `--cooldown` holding back a freshly pushed version through
 `created_at`; the messages `gem` prints for `gem owner` and for a yank of an
-unknown or already removed version; and `gem install --source`, which with HEAD
+unknown or already removed version; a lockfile-pinned install failing after a
+removal or a yank, working again after a restore, and failing for good after a
+purge; and `gem install --source`, which with HEAD
 answered on `/versions` takes the compact index and fails at the Marshal gemspec
 `quick/Marshal.4.8/<gem>-<version>.gemspec.rz` (`bad response Not Found 404`). They
 ran with Ruby 4.0.6 (RubyGems and Bundler 4.0.16); an install and an update
@@ -232,16 +288,16 @@ which reads the `created_at` field without trouble.
 - `gem install --source https://.../rubygems/<slug>` does not work: the real
   `gem` reads each gem's specification through the Marshal route
   `quick/Marshal.4.8/...`, which kurra does not implement. Use Bundler.
-- RubyGems has no unyank: a removed version stays removed.
+- RubyGems has no unyank: the client cannot undo a yank. An administrator can
+  restore a removed version within the retention period.
 - The legacy Marshal formats and the bulk `api/v1/dependencies` endpoint are not
   implemented; only pre-compact-index clients need them.
 - A mirror's `versions` document is fetched whole (about 24 MB for rubygems.org)
   rather than incrementally; kurra serves it to clients with ranges.
 - Still unverified: Bundler's mirror configuration (`bundle config mirror.<url>`).
-- Hosted registries have no administrative removal, restore or purge of a gem,
-  no name reservations or strict mode, and no pending-claim reaper yet: a push
-  that crashed mid-write leaves a pending version that is neither served nor
-  pushable again until it is removed from the database.
+- Hosted registries have no name reservations or strict mode yet.
+- A removal does not reach a project whose gems are already installed: Bundler
+  uses an installed locked gem without asking the registry again.
 - The hosted `versions` and `info` documents are built from the rows on every
   read, which for a very large registry costs a query each; they are not
   materialised.
