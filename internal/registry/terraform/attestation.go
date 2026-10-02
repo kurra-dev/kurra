@@ -329,7 +329,7 @@ func (a *Adapter) get(ctx context.Context, url string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s: status %d", url, resp.StatusCode)
 	}
-	return io.ReadAll(resp.Body)
+	return registry.ReadAllBounded(resp.Body, resp.ContentLength, a.fetchLimit())
 }
 
 // providersUpstream returns where to re-fetch download-metadata from —
