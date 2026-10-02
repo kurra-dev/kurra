@@ -673,18 +673,32 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 // there's nothing left to refuse; the caller checks Blocklist before
 // ever requesting it (see ociProxyGetAuthenticated).
 func (g *Gateway) PopulateFromBytes(ctx context.Context, principal auth.Principal, art registry.Artifact, body []byte) error {
+	return g.storeFromBytes(ctx, principal, art, body, false)
+}
+
+// PutFromBytes is PopulateFromBytes that overwrites an existing key. For a
+// hosted publish that already holds its database claim on art (F3 in
+// the virtual registry design): anything already at the key is an orphan of
+// an earlier failed attempt, not a copy of body, and must not be served.
+func (g *Gateway) PutFromBytes(ctx context.Context, principal auth.Principal, art registry.Artifact, body []byte) error {
+	return g.storeFromBytes(ctx, principal, art, body, true)
+}
+
+func (g *Gateway) storeFromBytes(ctx context.Context, principal auth.Principal, art registry.Artifact, body []byte, overwrite bool) error {
 	store, err := g.storageFor(ctx, principal.TenantID)
 	if err != nil {
 		return err
 	}
 	key := storageKey(principal, art)
 
-	exists, err := store.Exists(ctx, key)
-	if err != nil {
-		return fmt.Errorf("cache: check storage: %w", err)
-	}
-	if exists {
-		return nil
+	if !overwrite {
+		exists, err := store.Exists(ctx, key)
+		if err != nil {
+			return fmt.Errorf("cache: check storage: %w", err)
+		}
+		if exists {
+			return nil
+		}
 	}
 
 	size, err := store.Put(ctx, key, bytes.NewReader(body))
