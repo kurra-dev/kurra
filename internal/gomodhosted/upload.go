@@ -275,7 +275,14 @@ func hostedGoRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool) 
 // @Description	version must be valid for each other, the zip must pass the checks `go` itself
 // @Description	applies (size limits, no symlinks, no nested modules), and its go.mod must
 // @Description	declare the module path; a +incompatible version may omit go.mod. A version
-// @Description	cannot be uploaded twice, nor again after it was removed.
+// @Description	cannot be uploaded twice, nor again after it was removed. With strict mode on
+// @Description	(the default) the module path must be covered by one of the registry's
+// @Description	reservations, which are module path prefixes, or the upload is a 403. The first
+// @Description	upload of a path the tenant's hosted registries have not recorded is checked
+// @Description	against the tenant's Go mirrors: when one serves the module the upload is a 409,
+// @Description	unless a `registries:admin` user recorded an override for the path. Once the
+// @Description	version is stored the path is recorded as hosted, and the tenant's mirrors stop
+// @Description	serving it.
 // @Tags			publish
 // @Accept			mpfd
 // @Produce		json
@@ -289,9 +296,9 @@ func hostedGoRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool) 
 // @Param			allow_pseudo	formData	string	false	"true to accept a pseudo-version"
 // @Success		201	{object}	object	"{ok: true, module, version}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid module/version/zip"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the go_modules:write permission, or not licensed"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the go_modules:write permission, not licensed, or strict mode is on and no reservation covers the path"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
-// @Failure		409	{object}	api.ErrorEnvelope	"conflict: version already published or removed, upload in progress, or the registry is a mirror"
+// @Failure		409	{object}	api.ErrorEnvelope	"conflict: version already published or removed, upload in progress, the registry is a mirror, or the path is already served by a mirror of the tenant and has no override"
 // @Failure		413	{object}	api.ErrorEnvelope	"module zip too large"
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules [post]
 func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
@@ -366,6 +373,9 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			u.invalid(fmt.Sprintf("invalid module zip: %v", err))
 			return
 		}
+		if !u.checkReserved(modulePath) || !u.checkGuardrail(modulePath) {
+			return
+		}
 
 		v := gomodpackage.Version{
 			Version:       version,
@@ -395,6 +405,8 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		switch {
 		case err == nil:
 		case errors.Is(err, gomodpackage.ErrVersionExists):
+			// A re-run of an upload heals a path whose recording failed.
+			u.recordEverHosted(modulePath)
 			u.conflict("cannot publish over the previously published version")
 			return
 		case errors.Is(err, gomodpackage.ErrVersionPending):
@@ -417,6 +429,7 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 
+		u.recordEverHosted(modulePath)
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventPublish, Name: modulePath, Version: version, Bytes: up.zip.size,
 			Outcome: hosted.OutcomeSuccess, Detail: "sha256=" + up.zip.sha256 + " size=" + strconv.FormatInt(up.zip.size, 10),

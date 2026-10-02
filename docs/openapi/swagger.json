@@ -6597,7 +6597,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `go_modules:write` permission on `tenant_id`, and a license that\nincludes hosted registries for the organization. Every attempt, refused ones\nincluded, is audited. Multipart form: \"module\" (the module path,\nunescaped, e.g. \"example.com/acme/foo\"), \"version\" (canonical, e.g. \"v1.0.0\" or\n\"v2.0.0+incompatible\"), \"zip\" (the module source zip, following the standard Go\nmodule zip layout: files rooted under \"\u003cmodule\u003e@\u003cversion\u003e/\"), and optionally\n\"time\" (an RFC 3339 commit time, reported as the Time of the version's .info;\nthe upload time when omitted) and \"allow_pseudo\" (\"true\" to accept a\npseudo-version, which is otherwise refused because a module proxy does not list\nthem). The module path and\nversion must be valid for each other, the zip must pass the checks `go` itself\napplies (size limits, no symlinks, no nested modules), and its go.mod must\ndeclare the module path; a +incompatible version may omit go.mod. A version\ncannot be uploaded twice, nor again after it was removed.",
+                "description": "Requires the `go_modules:write` permission on `tenant_id`, and a license that\nincludes hosted registries for the organization. Every attempt, refused ones\nincluded, is audited. Multipart form: \"module\" (the module path,\nunescaped, e.g. \"example.com/acme/foo\"), \"version\" (canonical, e.g. \"v1.0.0\" or\n\"v2.0.0+incompatible\"), \"zip\" (the module source zip, following the standard Go\nmodule zip layout: files rooted under \"\u003cmodule\u003e@\u003cversion\u003e/\"), and optionally\n\"time\" (an RFC 3339 commit time, reported as the Time of the version's .info;\nthe upload time when omitted) and \"allow_pseudo\" (\"true\" to accept a\npseudo-version, which is otherwise refused because a module proxy does not list\nthem). The module path and\nversion must be valid for each other, the zip must pass the checks `go` itself\napplies (size limits, no symlinks, no nested modules), and its go.mod must\ndeclare the module path; a +incompatible version may omit go.mod. A version\ncannot be uploaded twice, nor again after it was removed. With strict mode on\n(the default) the module path must be covered by one of the registry's\nreservations, which are module path prefixes, or the upload is a 403. The first\nupload of a path the tenant's hosted registries have not recorded is checked\nagainst the tenant's Go mirrors: when one serves the module the upload is a 409,\nunless a `registries:admin` user recorded an override for the path. Once the\nversion is stored the path is recorded as hosted, and the tenant's mirrors stop\nserving it.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -6671,7 +6671,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: missing the go_modules:write permission, or not licensed",
+                        "description": "forbidden: missing the go_modules:write permission, not licensed, or strict mode is on and no reservation covers the path",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -6683,7 +6683,7 @@
                         }
                     },
                     "409": {
-                        "description": "conflict: version already published or removed, upload in progress, or the registry is a mirror",
+                        "description": "conflict: version already published or removed, upload in progress, the registry is a mirror, or the path is already served by a mirror of the tenant and has no override",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }

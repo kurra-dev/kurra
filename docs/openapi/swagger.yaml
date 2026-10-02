@@ -7234,7 +7234,14 @@ paths:
         version must be valid for each other, the zip must pass the checks `go` itself
         applies (size limits, no symlinks, no nested modules), and its go.mod must
         declare the module path; a +incompatible version may omit go.mod. A version
-        cannot be uploaded twice, nor again after it was removed.
+        cannot be uploaded twice, nor again after it was removed. With strict mode on
+        (the default) the module path must be covered by one of the registry's
+        reservations, which are module path prefixes, or the upload is a 403. The first
+        upload of a path the tenant's hosted registries have not recorded is checked
+        against the tenant's Go mirrors: when one serves the module the upload is a 409,
+        unless a `registries:admin` user recorded an override for the path. Once the
+        version is stored the path is recorded as hosted, and the tenant's mirrors stop
+        serving it.
       parameters:
       - description: Tenant ID
         in: path
@@ -7281,8 +7288,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: missing the go_modules:write permission, or not
-            licensed'
+          description: 'forbidden: missing the go_modules:write permission, not licensed,
+            or strict mode is on and no reservation covers the path'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -7291,7 +7298,8 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: version already published or removed, upload in
-            progress, or the registry is a mirror'
+            progress, the registry is a mirror, or the path is already served by a
+            mirror of the tenant and has no override'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "413":

@@ -1,0 +1,125 @@
+package gomodhosted
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
+)
+
+// EverHostedRecorder is the ever-hosted record's write side
+// (*reservations.Denier, which also drops its cached deny decisions).
+type EverHostedRecorder interface {
+	RecordPublish(ctx context.Context, tenantID, ecosystem, name, registryID string) (reservations.EverHosted, error)
+}
+
+// everHostedRetries and everHostedRetryDelay bound how hard an upload tries to
+// record its module path before giving up and leaving it to the next upload.
+var (
+	everHostedRetries    = 3
+	everHostedRetryDelay = 100 * time.Millisecond
+)
+
+// FindHostedName implements reservations.HostedNameFinder for Go modules.
+func (e *Handler) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	return e.Store.FindHostedName(ctx, tenantID, globs, excludeRegistryID)
+}
+
+var (
+	_ reservations.PurgeChecker     = (*Handler)(nil)
+	_ reservations.HostedNameFinder = (*Handler)(nil)
+)
+
+// checkReserved applies strict mode: with it on (the default) a module path
+// no reservation of the registry covers is refused with 403. It reports
+// whether the upload may continue.
+func (u *uploadCall) checkReserved(modulePath string) bool {
+	e := u.h
+	if e.Reservations == nil {
+		u.refuse(http.StatusInternalServerError, api.CodeInternalError, hosted.OutcomeFailed, "reservations are not configured")
+		return false
+	}
+	dec, err := reservations.CheckPublish(u.c.Request.Context(), e.Reservations, u.reg, modulePath)
+	if err != nil {
+		slog.ErrorContext(u.c.Request.Context(), "go module upload: reservation lookup failed", "module", modulePath, "registry_id", u.reg.ID, "err", err)
+		u.refuse(http.StatusInternalServerError, api.CodeInternalError, hosted.OutcomeFailed, "reservation lookup failed")
+		return false
+	}
+	if dec.Allowed {
+		return true
+	}
+	u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused,
+		"no reservation of this registry covers the module path "+strconv.Quote(modulePath)+", and the registry is in strict mode: "+
+			"a user with the registries:admin permission must reserve a path prefix covering it on the registry, or turn strict mode off. Nothing was uploaded.")
+	return false
+}
+
+// checkGuardrail refuses an upload of a module path a mirror of the tenant
+// already serves (409, naming the mirror and the override needed) and audits
+// the warnings of an upload it lets through. It reports whether the upload may
+// continue.
+func (u *uploadCall) checkGuardrail(modulePath string) bool {
+	e := u.h
+	if e.Guardrail == nil {
+		return true
+	}
+	ctx := u.c.Request.Context()
+	verdict, err := e.Guardrail.CheckName(withSpelling(ctx, modulePath), u.principal.OrganizationID, u.reg.TenantID, registries.Go, modulePath)
+	if err != nil {
+		slog.ErrorContext(ctx, "go module upload: public name check failed", "module", modulePath, "registry_id", u.reg.ID, "err", err)
+		u.refuse(http.StatusInternalServerError, api.CodeInternalError, hosted.OutcomeFailed, "public name check failed")
+		return false
+	}
+	if verdict.Refused {
+		u.conflict(verdict.Reason + ". Nothing was uploaded.")
+		return false
+	}
+	for _, warn := range verdict.Warnings {
+		e.report(ctx, u.reg, u.principal, hosted.Event{
+			Kind: hosted.EventChange, Action: api.GuardrailAuditAction(warn.Kind), Name: modulePath, Outcome: hosted.OutcomeSuccess,
+			Detail: "operation=upload message=" + strconv.Quote(warn.Message) + " mirrors=" + strconv.Quote(strings.Join(warn.MirrorRegistryIDs, ",")),
+		})
+	}
+	return true
+}
+
+// recordEverHosted records the uploaded module path in the tenant's
+// ever-hosted record, which makes the tenant's mirrors refuse it. It runs
+// after the version is ready, not inside its claim: the record is another
+// store, and a failed upload must not leave a path behind. Recording is
+// idempotent, so it is retried here and repeated by every later upload of the
+// path; if it still fails the upload stands (the module is already served) and
+// the failure is logged and audited.
+func (u *uploadCall) recordEverHosted(modulePath string) {
+	e := u.h
+	if e.EverHosted == nil {
+		return
+	}
+	ctx := context.WithoutCancel(u.c.Request.Context())
+	var err error
+	for attempt := range everHostedRetries {
+		if attempt > 0 {
+			time.Sleep(everHostedRetryDelay)
+		}
+		if _, err = e.EverHosted.RecordPublish(ctx, u.reg.TenantID, registries.Go, modulePath, u.reg.ID); err == nil {
+			return
+		}
+		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {
+			break
+		}
+	}
+	slog.ErrorContext(ctx, "go module upload: recording the path in the ever-hosted record failed", "module", modulePath, "registry_id", u.reg.ID, "err", err)
+	e.report(ctx, u.reg, u.principal, hosted.Event{
+		Kind: hosted.EventChange, Action: audit.ActionEverHostedRecordFailed, Name: modulePath,
+		Outcome: hosted.OutcomeFailed, Detail: "operation=upload ever_hosted=unrecorded err=" + strconv.Quote(err.Error()),
+	})
+}
