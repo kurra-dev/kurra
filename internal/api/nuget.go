@@ -13,10 +13,33 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// withNugetAuth requires a bearer token — how `dotnet`/`nuget` clients send
-// an API key via the Authorization header.
+// nugetAuthToken accepts Bearer, then Basic (password = token, sent after
+// a challenge), and on write methods X-NuGet-ApiKey (push). When the API
+// key and Basic are both present they must be the same token, else no
+// token is returned — no silent pick (UP-NUGET-01).
+func nugetAuthToken(r *http.Request) (string, bool) {
+	if token, ok := bearerToken(r); ok {
+		return token, true
+	}
+	basic, hasBasic := basicPasswordToken(r)
+	if r.Method != http.MethodPut && r.Method != http.MethodDelete && r.Method != http.MethodPost {
+		return basic, hasBasic
+	}
+	apiKey := r.Header.Get("X-NuGet-ApiKey")
+	switch {
+	case apiKey == "":
+		return basic, hasBasic
+	case hasBasic && basic != apiKey:
+		return "", false
+	default:
+		return apiKey, true
+	}
+}
+
+// withNugetAuth requires a token per nugetAuthToken. The client sends
+// credentials only after a challenge, so 401s carry one.
 func withNugetAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
-	return withToken(tokens, resolver, bearerToken)
+	return withTokenChallenge(tokens, resolver, nugetAuthToken, basicChallenge)
 }
 
 // nugetIndexHandler proxies NuGet's v3 service index through
