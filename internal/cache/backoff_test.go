@@ -1,0 +1,140 @@
+package cache
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
+)
+
+// httpAdapter fetches from a fake upstream over HTTP, reporting non-200s
+// the way real adapters do.
+type httpAdapter struct {
+	url string
+}
+
+func (a *httpAdapter) Name() string { return "npm" }
+
+func (a *httpAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.url+"/"+art.Path, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		_ = resp.Body.Close()
+		return nil, registry.NewErrUpstreamStatus(art, resp)
+	}
+	return resp.Body, nil
+}
+
+func TestGatewayFetch_BacksOffThrottlingUpstream(t *testing.T) {
+	var hits atomic.Int32
+	throttle := atomic.Bool{}
+	throttle.Store(true)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if throttle.Load() {
+			w.Header().Set("Retry-After", "30")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	reg := registry.NewManager()
+	reg.Register(&httpAdapter{url: srv.URL})
+	gw := New(reg, memstore.New(), WithUpstreamRateLimit(0, 0))
+	p := auth.Principal{TenantID: "t1"}
+	art := func(n string) registry.Artifact {
+		return registry.Artifact{Ecosystem: "npm", Name: n, Version: "1.0.0", Path: n + ".tgz"}
+	}
+
+	_, _, err := gw.Fetch(context.Background(), p, art("a"))
+	var st *registry.ErrUpstreamStatus
+	if !errors.As(err, &st) || st.StatusCode != http.StatusTooManyRequests || st.RetryAfter != 30*time.Second {
+		t.Fatalf("first fetch err = %v, want 429 with Retry-After 30s", err)
+	}
+
+	// A different artifact on the same upstream must not reach it.
+	_, _, err = gw.Fetch(context.Background(), p, art("b"))
+	var bo *ErrUpstreamBackoff
+	if !errors.As(err, &bo) {
+		t.Fatalf("second fetch err = %v, want ErrUpstreamBackoff", err)
+	}
+	if bo.StatusCode != http.StatusTooManyRequests || bo.RetryAfter < 25*time.Second || bo.RetryAfter > maxBackoff {
+		t.Fatalf("backoff = %+v, want 429 and ~30s", bo)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("upstream hits = %d, want 1", got)
+	}
+
+	// Another tenant has its own window.
+	throttle.Store(false)
+	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t2"}, art("c")); err != nil {
+		t.Fatalf("other tenant fetch: %v", err)
+	}
+}
+
+func TestBackoffWindow_BoundedAndJittered(t *testing.T) {
+	for range 100 {
+		if w := backoffWindow(10*time.Second, 1); w < 10*time.Second || w > 12*time.Second {
+			t.Fatalf("window %v outside [10s, 12s]", w)
+		}
+		if w := backoffWindow(24*time.Hour, 1); w > time.Duration(float64(maxBackoff)*(1+backoffJitter))+time.Second {
+			t.Fatalf("hostile Retry-After not capped: %v", w)
+		}
+	}
+	if w := backoffWindow(0, 1); w < defaultBackoff {
+		t.Fatalf("default window %v < %v", w, defaultBackoff)
+	}
+	if backoffWindow(0, 3) < 4*defaultBackoff {
+		t.Fatal("default window should double per consecutive throttle")
+	}
+}
+
+func TestUpstreamBackoff_ClearsAfterSuccessAndExpiry(t *testing.T) {
+	b := newUpstreamBackoff()
+	now := time.Now()
+	w := b.note("k", http.StatusServiceUnavailable, 2*time.Second, now)
+	if _, st, ok := b.remaining("k", now); !ok || st != http.StatusServiceUnavailable {
+		t.Fatal("window should be open")
+	}
+	if _, _, ok := b.remaining("k", now.Add(w+time.Millisecond)); ok {
+		t.Fatal("window should expire")
+	}
+	b.note("k", http.StatusTooManyRequests, time.Minute, now)
+	b.clear("k")
+	if _, _, ok := b.remaining("k", now); ok {
+		t.Fatal("clear should reopen the upstream")
+	}
+}
+
+func TestParseRetryAfter(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	cases := map[string]time.Duration{
+		"":     0,
+		"7":    7 * time.Second,
+		"-3":   0,
+		"junk": 0,
+		now.Add(90 * time.Second).UTC().Format(http.TimeFormat): 90 * time.Second,
+		now.Add(-time.Hour).UTC().Format(http.TimeFormat):       0,
+	}
+	for in, want := range cases {
+		if got := registry.ParseRetryAfter(in, now); got != want {
+			t.Errorf("ParseRetryAfter(%q) = %v, want %v", in, got, want)
+		}
+	}
+}

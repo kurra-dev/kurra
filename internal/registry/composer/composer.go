@@ -105,7 +105,7 @@ func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadClos
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		return nil, &registry.ErrUpstreamStatus{Artifact: art, StatusCode: resp.StatusCode}
+		return nil, registry.NewErrUpstreamStatus(art, resp)
 	}
 	return resp.Body, nil
 }

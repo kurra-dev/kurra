@@ -281,7 +281,24 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	// client), but this makes it possible to grep/query logs by
 	// status_code instead of pattern-matching err's text.
 	principal := PrincipalFrom(c)
+	var backoffErr *cache.ErrUpstreamBackoff
+	if errors.As(err, &backoffErr) {
+		slog.WarnContext(c.Request.Context(), "upstream backing off, not contacted",
+			"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID,
+			"status_code", backoffErr.StatusCode, "retry_after", backoffErr.RetryAfter)
+		writeUpstreamThrottled(c, backoffErr.StatusCode, backoffErr.RetryAfter)
+		return false
+	}
 	var upstreamErr *registry.ErrUpstreamStatus
+	if errors.As(err, &upstreamErr) && (upstreamErr.StatusCode == http.StatusTooManyRequests || upstreamErr.StatusCode == http.StatusServiceUnavailable) {
+		// Not a health failure: the upstream is up, just asking us to
+		// slow down. The Gateway has opened a backoff window for it.
+		slog.WarnContext(c.Request.Context(), "upstream throttled fetch",
+			"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID,
+			"status_code", upstreamErr.StatusCode, "retry_after", upstreamErr.RetryAfter)
+		writeUpstreamThrottled(c, upstreamErr.StatusCode, upstreamErr.RetryAfter)
+		return false
+	}
 	if errors.As(err, &upstreamErr) {
 		slog.ErrorContext(c.Request.Context(), "artifact fetch failed: upstream returned non-200",
 			"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID,
@@ -298,6 +315,15 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	recordHealthFailure(c, deps, principal, art)
 	c.String(http.StatusBadGateway, "fetch failed")
 	return false
+}
+
+// writeUpstreamThrottled answers a client whose fetch hit a throttling
+// upstream with the upstream's own 429/503 plus Retry-After (whole
+// seconds, at least one), so well-behaved clients wait instead of retrying.
+func writeUpstreamThrottled(c *gin.Context, status int, retryAfter time.Duration) {
+	secs := max(int((retryAfter+time.Second-1)/time.Second), 1)
+	c.Header("Retry-After", strconv.Itoa(secs))
+	c.String(status, "upstream is rate limiting kurra, retry later")
 }
 
 // logCredentialUnavailable logs a configured-but-unresolvable upstream
