@@ -43,7 +43,6 @@ erDiagram
         text ruby_version "required_ruby_version, empty if unconstrained"
         text content_digest "sha256 of the .gem, computed by kurra"
         bigint size_bytes
-        boolean yanked
         text published_by
         text state "pending, ready, removed or purged"
         timestamptz pending_since "set while state is pending"
@@ -59,8 +58,11 @@ erDiagram
   are two.
 - `state` is `pending` while a push is in flight (the row is the claim on the
   version), `ready` once published; `removed` and `purged` are the states of a
-  version an administrator removed. The compact index and downloads see only
-  `ready` rows.
+  version taken out of service, by `gem yank` or an administrator. A removal also
+  writes a permanent tombstone on the canonical name and version in the same
+  transaction. Downloads and the `info` lines see only `ready` rows; `versions`
+  lists `removed` and `purged` ones with a `-` prefix. There is no reversible
+  yank flag, because a yank on RubyGems is a removal.
 - Every store call takes a tenant and a registry id, so the same gem name in two
   registries is two independent gems, and a registry id of another tenant finds
   nothing.

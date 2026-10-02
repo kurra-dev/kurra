@@ -27,8 +27,8 @@ unprefixed `/rubygems/versions` style paths no longer exist. A write to a mirror
 is a 405.
 
 Creating a hosted registry and `gem push` need the license's hosted-registry
-feature. Reading, yanking and un-yanking never do, so an organization whose
-license lapses keeps serving and can still take a version out of service.
+feature. Reading and yanking never do, so an organization whose license lapses
+keeps serving and can still take a version out of service.
 
 ## Mirror
 
@@ -56,8 +56,14 @@ key, and documents are read with a size cap.
 
 The `ETag` of `versions`, `names` and `info` is the quoted MD5 of the exact body
 served, which is what Bundler 2.x checks the file it assembled against; for an
-unfiltered document it is the value rubygems.org itself sends. A matching
-`If-None-Match` is a 304 and `Range` is ignored (200 with the whole document).
+unfiltered document it is the value rubygems.org itself sends. Each document also
+carries a `Repr-Digest` (`sha-256`) of the whole body, which newer Bundlers check
+an appended range against, and `Accept-Ranges: bytes`. A matching `If-None-Match`
+is a 304, a `Range` is a 206 with the validators of the whole document (416 past
+the end), and HEAD answers the headers. Both are computed here from the bytes
+served, never taken from the upstream's response, so a filtered document is
+consistent with itself. A gem file's HEAD is a 405: a HEAD must not fill the
+cache.
 
 `GET /rubygems/<slug>/gems/{filename}` is cache-through and verified against the
 `checksum:` of its `info` line (a mismatch is 502 and nothing is cached; a gem
@@ -97,19 +103,60 @@ failed lookup is a 502 on every route.
 - **`gem push`** (`POST /rubygems/<slug>/api/v1/gems`, raw `.gem` body, the API
   key as the raw `Authorization` header): the gem is streamed to a temporary file
   while it is hashed, validated, and stored. See [Push](#push).
-- **`gem yank`** and `PUT .../api/v1/gems/unyank` flip a flag on one version and
-  platform. A yanked version leaves `info`, gets a `-` prefix in `versions` and
-  its `.gem` answers 404.
+- **`gem yank`** (`DELETE .../api/v1/gems/yank`) is a removal, as it is on
+  [rubygems.org](https://guides.rubygems.org/removing-a-published-gem/): the
+  version leaves `info`, gets a `-` prefix in `versions`, its `.gem` answers 404
+  at once, and the name, version and platform can never be pushed again. There is
+  no unyank: the route does not exist. A second yank of the version is a 422
+  (`The version ... has already been yanked.`), an unknown gem or version a 404,
+  and a token without `rubygems:publish` a 403. See [Removal](#removal).
 - The compact index is built from the stored rows on every read. `versions`
-  carries a `created_at` header and, per gem, its versions and the md5 of its
-  `info` document. Every document has an `ETag` that is the quoted md5 of its
-  body, which is what Bundler checks a download against, and answers
-  `If-None-Match` with 304. `Range` requests are answered with the whole document
-  (a yank removes a line, so a client's cached prefix may not be a prefix any
-  more).
-- No `owners`, `api/v1/api_key` or other management endpoints, and no build
-  provenance hook (`gem push` uploads a bare `.gem`).
+  carries a `created_at` header and, per gem, its versions (removed ones with a
+  `-` prefix) and the md5 of its `info` document. Each `info` line ends with the
+  gem's `checksum:` (sha256 of the `.gem`), `ruby:` when it has a
+  `required_ruby_version`, and `created_at:`, the time the version was published
+  (UTC, RFC 3339), which Bundler's `cooldown` setting reads to hold back versions
+  that are too new. A gem all of whose versions were removed answers an empty
+  `info` document, as rubygems.org does. Validators, ranges and HEAD are as
+  described for a mirror above. `versions` is regenerated rather than appended
+  to, so after a publish Bundler's ranged request gets a 206 that fails its
+  digest check and it fetches the document whole; `info` documents usually grow at
+  the end and append cleanly, and after a yank Bundler gets a 416 and fetches
+  again. Both are the protocol's own fallbacks.
+- **Downloads** (`gems/{filename}`) carry a strong `ETag` (the sha256, the same
+  value as the `info` checksum), `Last-Modified`, `Content-Length` and
+  `Accept-Ranges`, and answer conditional GETs and HEAD from the version row
+  without reading the content. A `Range` request is served from a temporary copy
+  of the object, because storage streams whole objects only. A HEAD or 304 is not
+  metered; a download is, through the hosted-registry audit seam.
+- **Unsupported operations** answer in plain text, which `gem` prints, change
+  nothing and are audited: `gem owner --add` and `--remove` (`POST` and `DELETE
+  .../api/v1/gems/{name}/owners`) and the key requests of `gem signin` (`GET` and
+  `POST .../api/v1/api_key`) are 501 pointing to kurra's roles and tokens;
+  `gem owner --list` (`owners.yaml`, `owners.json`) is a 404 for a gem the registry
+  does not have and a 501 otherwise.
+- **Writes are audited**, including refused ones. Every `gem push`, `gem yank`,
+  owner and key attempt records an event with the gem and version it named, the
+  operation, the outcome and the reason: `hosted.publish` and `hosted.delete` for
+  the successes and `hosted.refused` for each refusal (missing permission, license,
+  invalid gem, a version that exists, was removed or is being pushed, an unknown
+  version, an unsupported operation). The `rubygems:publish` permission is checked
+  in the handler, so a refused attempt is recorded too; a mirror answers 403 for a
+  token without it and 405 for one with it.
+- No build provenance hook (`gem push` uploads a bare `.gem`).
 - Only runtime dependencies are indexed, and `required_rubygems_version` is not.
+- An empty registry has no compact index to use: Bundler falls back to the legacy
+  index and stops at `specs.4.8.gz` (`bad response Not Found 404`; Bundler does not
+  show the body, which says the registry has no gems yet).
+
+### Removal
+
+`gem yank` moves a version to the removed state in one transaction with a
+permanent tombstone on its canonical name and version, so the version can never be
+pushed again in any spelling (`1.0` and `1.0.0` are one version), and a lockfile
+that pins it no longer installs. A platform build is yanked
+on its own with `--platform`. The `.gem` object stays in storage until the
+registry is purged.
 
 ### Push
 
@@ -151,12 +198,14 @@ failed lookup is a 502 on every route.
   registry's own upstream with stale serving, cache-through `.gem` download with
   checksum verification, yank detection for cached gems, and refusal of reserved
   and ever-hosted names.
-- Inbound auth (`withRubyGemsAuth`): HTTP Basic (Bundler) or the raw
-  `Authorization` header (`gem push`/`yank`, RubyGems' API-key convention).
+- Inbound auth (`withRubyGemsAuth`): HTTP Basic (Bundler), the raw
+  `Authorization` header (`gem push`/`yank`, RubyGems' API-key convention) or a
+  `Bearer` prefix; a 401 carries `WWW-Authenticate: Basic realm="kurra"`. See
+  [auth.md](auth.md).
 - Per-mirror outbound credential (a shared upstream credential), so a private gem
   source can be authenticated.
-- Hosted: `gem push`, `gem yank`, un-yank, the compact index, and downloads, per
-  registry.
+- Hosted: `gem push`, `gem yank`, the compact index with validators, ranges and
+  `created_at`, and downloads with validators, HEAD and ranges, per registry.
 
 ## Verified with real clients
 
@@ -167,25 +216,32 @@ store: `gem build` and `gem push` of a gem and of one depending on it; `bundle
 install` resolving both from the registry; a repeated push refused with
 gem's text; a push to an unknown registry; a gem the registry does not have not
 being fetched from rubygems.org; `gem yank` and a fresh install no longer finding
-the version; Bundler's cached index surviving a new version and a yank; and
-`gem install --source` failing at `specs.4.8.gz`. They ran with Ruby 4.0.6
-(RubyGems and Bundler 4.0.16); the same push, install and yank were also run in a
-`ruby:3.3-slim` container (Bundler 2.5.22).
+the version; Bundler revalidating its cached index (304 for a current copy, 206
+ranges, a full refetch after a digest mismatch or a 416) across a new version and
+a yank; Bundler's `--cooldown` holding back a freshly pushed version through
+`created_at`; the messages `gem` prints for `gem owner` and for a yank of an
+unknown or already removed version; and `gem install --source`, which with HEAD
+answered on `/versions` takes the compact index and fails at the Marshal gemspec
+`quick/Marshal.4.8/<gem>-<version>.gemspec.rz` (`bad response Not Found 404`). They
+ran with Ruby 4.0.6 (RubyGems and Bundler 4.0.16); an install and an update
+through the cached index also run in a `ruby:3.3-slim` container (Bundler 2.5.22),
+which reads the `created_at` field without trouble.
 
 ## Missing features / known gaps
 
 - `gem install --source https://.../rubygems/<slug>` does not work: the real
-  `gem` reads the legacy Marshal `specs.4.8.gz` index, which kurra does not
-  implement. Use Bundler.
-- Current `gem` has no un-yank command, so `PUT /api/v1/gems/unyank` has no real
-  client; it is exercised by tests only.
+  `gem` reads each gem's specification through the Marshal route
+  `quick/Marshal.4.8/...`, which kurra does not implement. Use Bundler.
+- RubyGems has no unyank: a removed version stays removed.
 - The legacy Marshal formats and the bulk `api/v1/dependencies` endpoint are not
   implemented; only pre-compact-index clients need them.
 - A mirror's `versions` document is fetched whole (about 24 MB for rubygems.org)
-  rather than incrementally, and `Range` requests are answered with the whole
-  document.
+  rather than incrementally; kurra serves it to clients with ranges.
 - Still unverified: Bundler's mirror configuration (`bundle config mirror.<url>`).
 - Hosted registries have no administrative removal, restore or purge of a gem,
   no name reservations or strict mode, and no pending-claim reaper yet: a push
   that crashed mid-write leaves a pending version that is neither served nor
   pushable again until it is removed from the database.
+- The hosted `versions` and `info` documents are built from the rows on every
+  read, which for a very large registry costs a query each; they are not
+  materialised.

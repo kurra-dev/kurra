@@ -80,7 +80,7 @@ sequenceDiagram
 (`!ruby/object:Gem::Version`) and aliases (`*id001`); `yaml.v3` tolerates both
 where `goccy/go-yaml` rejects them. A version is read as the text of its scalar,
 so an unquoted `2.10` stays `2.10`. Only `:runtime` dependencies are kept.
-Versions are immutable: yank hides a version, never replaces it.
+Versions are immutable: yank removes a version, never replaces it.
 
 ## Hosted: Bundler
 
@@ -92,28 +92,32 @@ sequenceDiagram
 
     Gem->>CG: GET /rubygems/main/versions (Basic x:<token>, If-None-Match, Range)
     CG->>DB: ListAllVersions(tenant, registry)
-    CG-->>Gem: 200 (or 304) created_at, ---, "name v1,-v2 md5(info)"; ETag is the md5 of the body
+    CG-->>Gem: 200, 206 or 304: created_at, ---, "name v1,-v2 md5(info)"; ETag is the md5 of the whole body, Repr-Digest its sha-256
 
     Gem->>CG: GET /rubygems/main/info/kurra-real
     CG->>DB: ListVersions(tenant, registry, name)
-    CG-->>Gem: 200 "---" and one line per non-yanked version
+    CG-->>Gem: 200 "---" and one line per ready version, ending in checksum, ruby and created_at
 
     Gem->>CG: GET /rubygems/main/gems/kurra-real-1.0.0.gem
     CG->>DB: GetByFilename (ready versions only)
-    CG-->>Gem: 200 .gem bytes from <registry-id>/rubygems/blobs/sha256/<digest>
+    CG-->>Gem: 200 .gem bytes from <registry-id>/rubygems/blobs/sha256/<digest>; ETag is the sha256
 ```
 
 A hosted registry never contacts rubygems.org: a gem it does not have, a
-yanked version and a removed registry are all 404. The `versions` document is
-rebuilt on every read, so it is not append-only; the response ignores `Range`
-and answers with the whole document, which Bundler accepts and checks against
-the `ETag`.
+removed version and a removed registry are all 404. The `versions` document is
+rebuilt on every read, so it is not append-only. Bundler asks for the bytes it
+lacks (`Range: bytes=<size-1>-` with the ETag of its copy); the 206 is correct
+when the document only grew, and when it did not, the `Repr-Digest` of the whole
+document fails Bundler's check of the assembled file and Bundler fetches the whole
+document. A range past the end of a document that shrank is a 416, which Bundler
+answers by fetching it whole.
 
-## Hosted: yank / unyank
+## Hosted: yank
 
-`DELETE /rubygems/{slug}/api/v1/gems/yank` and `PUT .../unyank` flip the
-`yanked` flag on `(gem_name, version, platform)`; the version is matched by its
-canonical form and the platform defaults to `ruby`. A yanked version disappears
-from the `info` document, gets a `-` prefix in `versions`, and its `.gem`
-download returns 404 (`gem has been yanked`). Unyank reverses all three (no real
-client drives it; current `gem` dropped un-yank).
+`DELETE /rubygems/{slug}/api/v1/gems/yank` removes `(gem_name, version,
+platform)`, the way yank does on rubygems.org: the version is matched by its
+canonical form and the platform defaults to `ruby`, and in one transaction the
+row becomes `removed` and a permanent tombstone is written. The version
+disappears from the `info` document, gets a `-` prefix in `versions`, and its
+`.gem` download returns 404 at once. There is no unyank, and the version cannot be
+pushed again. Every attempt, successful or refused, is audited.
