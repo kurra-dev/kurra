@@ -1,10 +1,13 @@
 # Go modules: data model
 
-A mirror keeps no Go-specific rows: its only per-tenant state is a generic
-outbound-credential row keyed by tenant and `ecosystem:"go"`, and its cached
-bytes live in `storage.Store`, keyed by `registry.Artifact{Ecosystem:"go",
-Name:<module path>, Version:<version>, Path:"info"|"mod"|"zip"}.CacheKey()`:
-three separate storage entries per version.
+A mirror keeps no Go-specific rows: its upstream URL and optional shared
+upstream credential reference are columns of its registry row, and its cached
+bytes live in `storage.Store` under the registry's own prefix
+(`registries.StoragePrefix`), keyed by `registry.Artifact{Ecosystem:"go",
+RegistryID:<registry id>, Name:<module path>, Version:<version>,
+Path:"info"|"mod"|"zip"}.CacheKey()`: three separate storage entries per
+version, per registry. `@latest`, `@v/list` and checksum database responses are
+not stored; the last good copy of each is kept in memory for stale serving.
 
 A hosted registry owns two tables, both carrying `tenant_id` and `registry_id`
 so every query is scoped to one registry of one tenant and purging the registry

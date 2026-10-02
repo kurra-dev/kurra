@@ -43,11 +43,27 @@ module the hosted registry has is never looked up publicly. The mirror relays
 its upstream's `404`/`410` for the same reason and answers `502` for any other
 upstream failure.
 
+Separate the entries with commas, never `|`: a pipe also moves on after a
+`403`, which would let a module path a mirror refuses (see
+[Reserved module paths](#reserved-module-paths)) be fetched from the next
+entry. Leave `GONOPROXY` and `GOPRIVATE` unset for paths served through kurra,
+since they send those paths straight to version control and bypass every
+registry.
+
 `go` sends credentials only to `https` proxies. Put the kurra token in
 `~/.netrc` (any user name, the token as the password) or supply a `Bearer`
 header through `GOAUTH`; see [auth.md](auth.md). A module served by a hosted
 registry is not in the public checksum database, so a client lists its path in
-`GONOSUMDB` (or `GOPRIVATE`) and relies on `go.sum` pinning.
+`GONOSUMDB` and relies on `go.sum` pinning. Do not set `GOSUMDB=off`: the go
+command asks the checksum database about a toolchain download even when
+checksum checking is off for modules, so `GOSUMDB=off` breaks toolchain
+switching. A client with no direct route to `sum.golang.org` reaches it
+through a mirror (see [Checksum database](#checksum-database)).
+
+A GOPROXY configuration belongs to one tenant: every tenant has a registry
+with the same slug (`go-proxy`), and `GOAUTH` and netrc match by URL, so one
+environment cannot hold tokens for two tenants. Use one environment (and one
+module cache) per tenant.
 
 ## Hosted registries
 
@@ -114,11 +130,71 @@ uploaded to it, so a team that depends on branch pseudo-versions keeps
 
 ## Mirror
 
-A mirror keeps its existing behaviour: `@latest` and `@v/list` are
-live-proxied (credentialed, rate-limited, coalesced, reputation-checked),
-`.info`, `.mod` and `.zip` are cached through the gateway (a version's files
-never change once published). Neither document contains upstream URLs, so
-nothing is rewritten. A mirror takes no uploads.
+A mirror works from its own registry row. Its `upstream_url` is the base of
+the module proxy it fetches from (any GOPROXY server, a path prefix is kept),
+and its optional `upstream_credential_id` names a shared upstream credential
+of the tenant. Several mirrors of one tenant, with different upstreams and
+credentials, are independent. The upstream URL is checked when the registry is
+written and again when kurra connects: a private address is refused unless
+the organization's private-network allowlist permits it.
+
+- **Credential.** A mirror without a credential reference fetches anonymously
+  and sends no `Authorization` header (not even the client's own token). A
+  reference that is missing, belongs to another tenant or cannot be decrypted
+  fails closed with a `502` and no request to the upstream. The credential goes
+  to the upstream's host only: a file the upstream redirects to another host is
+  fetched without it.
+- **Metadata.** `@latest` and `@v/list` are live-proxied (credentialed,
+  rate-limited per upstream host, coalesced, reputation-checked) and served
+  stale, with `Warning: 110` and `X-Kurra-Stale`, when the upstream is
+  unreachable or answers `429`/`5xx` and a copy was fetched earlier. They are
+  never stored. A `404` or `410` is never served stale.
+- **Content.** `.info`, `.mod` and `.zip` are cached through the gateway (a
+  version's files never change once published), scoped by tenant and registry,
+  and stored under the registry's own storage prefix, so removing a registry
+  removes its cache. Two mirrors never share an entry.
+- **Statuses.** An upstream `404` or `410` is relayed as that status, so a
+  `GOPROXY` list moves on to its next entry. An upstream `401` or `403` (kurra's
+  credential refused) and any other failure is a `502`: relaying the refusal
+  would tell the client that its own token is bad.
+- **Validation.** Module paths and versions are checked as Go module paths and
+  versions before they reach an upstream URL or a storage key; a version never
+  contains `/`.
+
+Neither metadata document contains upstream URLs, so nothing is rewritten. A
+mirror takes no uploads.
+
+### Reserved module paths
+
+A mirror refuses a module path that a hosted registry in the organization
+reserves, or that the tenant has ever published to a hosted registry, so a
+public module cannot shadow it (dependency confusion). The refusal is a `403`
+with a plain-text reason that names neither the registry nor the tenant, on
+`@latest`, `@v/list`, `.info`, `.mod`, `.zip` and checksum database lookups,
+and also when the path was cached or listed earlier. It is a `403` and not a
+`404` on purpose: a `404` would let a `GOPROXY` list fall through to the next
+entry, including `direct`. The consequence is that `go get` fails on the
+refused path, and on every import path below it, instead of trying another
+proxy. A lookup that fails is a `502`. `golang.org/toolchain` and the paths
+below it are never refused, because the go command downloads its toolchains
+through the proxy.
+
+A mirror forwards the module path it is asked about to its upstream. A private
+path that no registry reserves is therefore sent to the upstream proxy (for the
+public proxy, as any `go` user would send it), so reserve your private prefixes
+in a hosted registry.
+
+### Checksum database
+
+A mirror answers `GET /go/<slug>/sumdb/<name>/supported` with `200` for
+`sum.golang.org` and `sum.golang.google.cn`, and proxies that database's
+`latest`, `lookup` and `tile` requests, so a client with no direct route to the
+database verifies modules through kurra. These requests need a kurra token like
+every `/go/<slug>/` route, are fetched by kurra without any credential, rate
+limited per database host, and served stale when the database is unreachable.
+Any other name, or a request outside the protocol, is a `404`. A lookup of a
+refused module path is a `403`. A hosted registry answers `404` to every
+checksum database request, so the client asks the next proxy or the database.
 
 ## Current features
 
@@ -146,12 +222,12 @@ still works against a hosted module; nothing populates it automatically.
   `cmd/go/internal/auth.AddCredentials` panics if the request is not `https`.
   Authenticating a real `go` against kurra therefore needs TLS in front of it
   (`KURRA_TLS_CERT_FILE`/`_KEY_FILE`), with a certificate the client trusts.
-- No `sum.golang.org` mirroring: a client routes around the public checksum
-  database for private paths (`GONOSUMDB`, `GOPRIVATE`) and relies on `go.sum`.
-- A mirror fetches from the one built-in upstream; the upstream URL and
-  credential reference of its registry row are not read yet, and there is no
-  per-tenant private-module-host hostname.
+- kurra has no checksum database of its own: a hosted module is not in any
+  database, so a client lists its path in `GONOSUMDB` and relies on `go.sum`.
+- A mirror serves branch and commit queries (`@v/master.info`) from the
+  cache like any version, so the answer for a moving name can be out of date.
 - The `.info` `Time` of a hosted module is the upload time, and `@latest` is
   the approximation described above.
-- No removal, restore or purge of a hosted version yet, and no namespace
-  controls (reservations, strict mode, the deny list on mirrors).
+- No removal, restore or purge of a hosted version yet. A hosted upload does
+  not yet enforce strict mode or add the module to the ever-hosted record, so
+  a mirror's deny list currently works from explicit reservations alone.

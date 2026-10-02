@@ -12138,7 +12138,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "https://go.dev/ref/mod#goproxy-protocol. module captures the whole\nremaining path, one of: {module}/@latest, {module}/@v/list, or\n{module}/@v/{version}.{info,mod,zip}. A hosted registry answers from its\nuploaded modules, and a module or version it does not have is a 404 that\nnever reaches an upstream. A mirror live-proxies @latest and @v/list and\nserves a version's files cache-through. Accepts Bearer (GOAUTH) and Basic\n(netrc, any user name) credentials.",
+                "description": "https://go.dev/ref/mod#goproxy-protocol. module captures the whole\nremaining path, one of: {module}/@latest, {module}/@v/list,\n{module}/@v/{version}.{info,mod,zip} or sumdb/{name}/{request}. A hosted\nregistry answers from its uploaded modules, and a module or version it does\nnot have is a 404 that never reaches an upstream. A mirror live-proxies\n@latest and @v/list (served stale when the upstream is down) and serves a\nversion's files cache-through, from its own upstream with its own upstream\ncredential. An upstream 404 or 410 is relayed as that status so a GOPROXY\nlist moves on to its next entry. A module path reserved by a hosted registry\nof the organisation, or ever published to one by the tenant, is a 403 on a\nmirror (not a 404, which would let a GOPROXY list fall through to the next\nentry), also when a copy is cached; golang.org/toolchain is never denied. A\nmirror proxies the checksum databases sum.golang.org and\nsum.golang.google.cn under sumdb/{name}/ (supported, latest, lookup and\ntile requests) without sending any credential. Accepts Bearer (GOAUTH) and\nBasic (netrc, any user name) credentials.",
                 "tags": [
                     "go"
                 ],
@@ -12153,7 +12153,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Module path + @latest, @v/list, or @v/{version}.{info,mod,zip}",
+                        "description": "Module path + @latest, @v/list, or @v/{version}.{info,mod,zip}; or sumdb/{name}/{request}",
                         "name": "module",
                         "in": "path",
                         "required": true
@@ -12161,9 +12161,15 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "module .info JSON, a newline-separated version list, .mod text, or .zip bytes",
+                        "description": "module .info JSON, a newline-separated version list, .mod text, .zip bytes, or a checksum database response",
                         "schema": {
                             "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "module path reserved by a hosted registry",
+                        "schema": {
+                            "type": "string"
                         }
                     },
                     "404": {
@@ -12173,7 +12179,7 @@
                         }
                     },
                     "502": {
-                        "description": "upstream or storage unavailable",
+                        "description": "upstream or storage unavailable, or the upstream credential could not be resolved",
                         "schema": {
                             "type": "string"
                         }
