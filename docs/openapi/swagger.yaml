@@ -10640,10 +10640,15 @@ paths:
   /pypi/{slug}/files/{name}/{path}:
     get:
       description: |-
-        On a mirror registry, a cache-through fetch of an immutable package file from
-        files.pythonhosted.org. On a hosted registry, serves a ready file uploaded to it
-        (or its `.metadata` core metadata when it has one); a removed or unknown file is a
-        404 and never reaches pypi.org. path captures the whole remaining path segment.
+        On a mirror registry, a cache-through fetch of an immutable package file (or its
+        `.metadata` core metadata) from the host named in the rewritten index url:
+        path is "<scheme>/<host>/<path on that host>", and only the registry's upstream
+        host or a host its own index for the project names is served. The file name must
+        belong to the project in the path (404 otherwise), and a name reserved by a hosted
+        registry is a 403 also for cached files. On a hosted registry, serves a ready file
+        uploaded to it (or its `.metadata` core metadata when it has one); a removed or
+        unknown file is a 404 and never reaches an upstream. path captures the whole
+        remaining path.
       parameters:
       - description: Registry slug
         in: path
@@ -10667,6 +10672,10 @@ paths:
             type: file
         "401":
           description: missing/invalid token
+          schema:
+            type: string
+        "403":
+          description: name reserved by a hosted registry
           schema:
             type: string
         "404":
@@ -10739,10 +10748,15 @@ paths:
   /pypi/{slug}/simple/{name}/:
     get:
       description: |-
-        On a mirror registry, live-proxies PyPI's PEP 691 JSON simple-index document for
-        name, with every file's url rewritten to the registry's own files route. On a
-        hosted registry, builds the index (PEP 691 JSON or PEP 503 HTML per Accept) from
-        the files uploaded to it; a project it does not have is a 404 and never reaches pypi.org.
+        On a mirror registry, live-proxies the upstream's simple-index page for name
+        (PEP 691 JSON or PEP 503 HTML, whichever the upstream offers) and answers in the
+        representation Accept selects (q-values honoured, JSON by default, 406 when none is
+        acceptable, Vary: Accept), converting between the two when needed. Every file's url
+        is rewritten to the registry's own files route; yanked, requires-python and
+        core-metadata information is kept. A name reserved by a hosted registry is a 403
+        with a plain-text reason, also when a copy is cached. On a hosted registry, builds
+        the index from the files uploaded to it; a project it does not have is a 404 and
+        never reaches an upstream.
       parameters:
       - description: Registry slug
         in: path
@@ -10756,15 +10770,23 @@ paths:
         type: string
       responses:
         "200":
-          description: PEP 691 simple-index JSON document
+          description: PEP 691 simple-index JSON document, or the PEP 503 HTML page
           schema:
             type: object
         "401":
           description: missing/invalid token
           schema:
             type: string
+        "403":
+          description: name reserved by a hosted registry
+          schema:
+            type: string
         "404":
           description: unknown registry or project
+          schema:
+            type: string
+        "406":
+          description: no acceptable representation
           schema:
             type: string
         "502":

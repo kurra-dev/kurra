@@ -15,10 +15,12 @@ keeps reading its hosted content and can still remove releases.
 
 ## Outbound credential
 
-A tenant can configure an outbound credential for the `pypi` ecosystem
-(typically `Scheme:"basic"`, `Username:"__token__"`, matching PyPI's own
-API-token convention) so kurra's fetch to `files.pythonhosted.org` is
-authenticated. Attached on the cached file path and on the live-proxied
-simple-index request (`FetchMetadataLiveStale`). If a configured credential
-cannot be resolved, the fetch fails with 502 rather than falling back to
-anonymous.
+A mirror registry can reference a shared upstream credential
+(`upstream_credential_id`; typically `basic` with username `__token__`,
+matching PyPI's own API-token convention, or `bearer`/`raw` for a private
+index). It is attached to the live-proxied simple-index request
+(`FetchMetadataLiveStale`) and to file fetches from the upstream's own host,
+and never sent to another host that the index names for files. A mirror with
+no credential fetches anonymously; a configured credential that cannot be
+resolved (missing, another tenant's, cannot be decrypted, lookup error)
+fails the request with 502 and no upstream request is made.
