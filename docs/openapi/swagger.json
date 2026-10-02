@@ -13183,6 +13183,9 @@
                 "distributed_runtime": {
                     "type": "boolean"
                 },
+                "hosted_registry": {
+                    "type": "boolean"
+                },
                 "max_tenants": {
                     "type": "integer"
                 },
