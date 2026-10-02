@@ -10129,9 +10129,15 @@ paths:
         (.crate download), "api/v1/crates/{crate}/owners" or a sparse-index file path.
         On a hosted registry config.json is generated (dl and api under the registry's own
         URL, auth-required true), the index is built from the crates published to it and a
-        crate it does not have is a 404 that never reaches crates.io. On a mirror config.json
-        is the upstream's with dl and api rewritten to the registry's URL, downloads are
-        cache-through and index files are live-proxied.
+        crate it does not have is a 404 that never reaches an upstream. On a mirror
+        config.json is the upstream's with dl and api rewritten to the registry's URL (the
+        token cargo sends is never directed at the upstream), downloads are cache-through
+        from the location the upstream's config.json announces (the registry's credential
+        is sent to the index host only) and verified against the index checksum, and index
+        files are live-proxied and served stale when the upstream is down. A crate name
+        reserved by a hosted registry, or ever published to one, is a 403 with a plain-text
+        reason on index and download requests, also when a copy is cached. A mirror takes
+        no writes.
       parameters:
       - description: Registry slug
         in: path
@@ -10149,12 +10155,16 @@ paths:
           description: config.json document, .crate bytes, or an index file
           schema:
             type: object
+        "403":
+          description: crate name reserved by a hosted registry
+          schema:
+            type: string
         "404":
           description: '{errors: [{detail}]}: unknown registry, crate or path'
           schema:
             type: object
         "502":
-          description: upstream unavailable
+          description: upstream unavailable, or its credential could not be resolved
           schema:
             type: string
       security:
