@@ -9,9 +9,9 @@ package maven
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -54,9 +54,7 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 // needs, same as Fetch/fetch use for a versioned artifact. Same upstream
 // host as file downloads (a.Upstream), unlike pypi/cargo's adapters.
 func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
-	url := fmt.Sprintf("%s/%s", a.Upstream, art.Path)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(art.Path), nil)
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
@@ -85,9 +83,7 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 }
 
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
-	url := fmt.Sprintf("%s/%s", a.Upstream, art.Path)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(art.Path), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -104,6 +100,12 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 		return nil, &registry.ErrUpstreamStatus{Artifact: art, StatusCode: resp.StatusCode}
 	}
 	return resp.Body, nil
+}
+
+// upstreamURL percent-encodes path onto a.Upstream, so a reserved
+// character in it stays part of the path (UP-MVN-09).
+func (a *Adapter) upstreamURL(path string) string {
+	return a.Upstream + "/" + (&url.URL{Path: path}).EscapedPath()
 }
 
 var (

@@ -260,3 +260,75 @@ func TestMavenHandler_RejectsPathTraversal(t *testing.T) {
 		t.Fatalf("status = %d, want 400", rec.Code)
 	}
 }
+
+// mavenPathTestRouter serves mavenHandler through a real gin engine (so the
+// request path is percent-decoded as in production) against a fake upstream
+// that records every path and query it receives.
+func mavenPathTestRouter(t *testing.T) (*gin.Engine, *[]string) {
+	t.Helper()
+	paths := &[]string{}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if r.URL.RawQuery != "" {
+			p += "?" + r.URL.RawQuery
+		}
+		*paths = append(*paths, p)
+		w.Write([]byte("bytes"))
+	}))
+	t.Cleanup(upstream.Close)
+
+	adapter := &mavenreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}}
+
+	engine := gin.New()
+	engine.GET("/maven/*path", func(c *gin.Context) { withTestPrincipal(c) }, mavenHandler(deps))
+	return engine, paths
+}
+
+// TestMavenHandler_RejectsUnsafePathSegments covers UP-MVN-09: decoded
+// "?"/"#", control characters, backslashes and empty or dot segments never
+// reach the upstream URL or a storage key.
+func TestMavenHandler_RejectsUnsafePathSegments(t *testing.T) {
+	router, paths := mavenPathTestRouter(t)
+	for _, p := range []string{
+		"/maven/org/foo/bar/1.0/bar-1.0.jar%3Fx=1",
+		"/maven/org/foo/bar/1.0/bar-1.0.jar%23frag",
+		"/maven/org/foo%3Fx=1/bar/maven-metadata.xml",
+		"/maven/org/foo%23x/bar/maven-metadata.xml",
+		"/maven/org/foo/bar/1.0/bar-1.0%00.jar",
+		"/maven/org/foo/bar/1.0/bar-1.0%0d%0a.jar",
+		"/maven/org/foo%5C..%5Cbar/bar/1.0/bar-1.0.jar",
+		"/maven/org/%2e%2e/%2e%2e/etc/passwd/x",
+		"/maven/org//bar/1.0/bar-1.0.jar",
+		"/maven/org/./bar/1.0/bar-1.0.jar",
+		"/maven/org/foo/bar/1.0/bar%201.0.jar",
+		"/maven/org/foo/bar/1.0/bar-1.0.jar%3Ca%3E",
+	} {
+		t.Run(p, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+			}
+		})
+	}
+	if len(*paths) != 0 {
+		t.Fatalf("expected no upstream request, got %v", *paths)
+	}
+}
+
+// TestMavenHandler_AllowsDotsInsideSegments checks ".." is only rejected as
+// a whole segment, not as a substring of a legitimate version.
+func TestMavenHandler_AllowsDotsInsideSegments(t *testing.T) {
+	router, paths := mavenPathTestRouter(t)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/maven/org/foo/bar/1.0..2/bar-1.0..2.jar", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if len(*paths) != 1 || (*paths)[0] != "/org/foo/bar/1.0..2/bar-1.0..2.jar" {
+		t.Fatalf("upstream paths = %v", *paths)
+	}
+}

@@ -165,3 +165,37 @@ func TestName(t *testing.T) {
 		t.Fatalf("Name() = %q, want %q", got, "maven")
 	}
 }
+
+// TestAdapterFetch_EscapesPathInURL covers UP-MVN-09: the upstream URL is
+// built escaped, so a reserved character in art.Path stays in the path.
+func TestAdapterFetch_EscapesPathInURL(t *testing.T) {
+	var gotPath, gotQuery string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
+		w.Write([]byte("jar-bytes"))
+	}))
+	defer upstream.Close()
+
+	a := &Adapter{Upstream: upstream.URL, Client: upstream.Client()}
+	for _, fetch := range []func(art registry.Artifact) error{
+		func(art registry.Artifact) error {
+			rc, err := a.Fetch(context.Background(), art)
+			if err == nil {
+				rc.Close()
+			}
+			return err
+		},
+		func(art registry.Artifact) error {
+			_, err := a.FetchMetadata(context.Background(), art, nil, "")
+			return err
+		},
+	} {
+		gotPath, gotQuery = "", ""
+		if err := fetch(registry.Artifact{Ecosystem: "maven", Path: "org/foo/bar/1.0/bar-1.0.jar?x=1#y"}); err != nil {
+			t.Fatalf("fetch: %v", err)
+		}
+		if gotPath != "/org/foo/bar/1.0/bar-1.0.jar?x=1#y" || gotQuery != "" {
+			t.Fatalf("upstream path = %q query = %q, want the path passed through literally", gotPath, gotQuery)
+		}
+	}
+}
