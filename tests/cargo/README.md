@@ -44,21 +44,21 @@ without repeating that dance.
 ## Run (curl — verified)
 
 Every Cargo URL carries the registry's slug; every tenant starts with a
-mirror registry whose slug is `crates`.
+mirror registry whose slug is `crates-io`.
 
 ```sh
-curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/crates/config.json
+curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/crates-io/config.json
 # -> "dl" and "api" are rewritten to point back at the registry; "auth-required":true
 
-curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/crates/li/bc/libc | head -c 300
+curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/crates-io/li/bc/libc | head -c 300
 # -> newline-delimited JSON, one line per published libc version, proxied live
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: $KURRA_TOKEN" \
-  http://localhost:8080/cargo/crates/api/v1/crates/libc/0.2.169/download
+  http://localhost:8080/cargo/crates-io/api/v1/crates/libc/0.2.169/download
 # cache miss
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: $KURRA_TOKEN" \
-  http://localhost:8080/cargo/crates/api/v1/crates/libc/0.2.169/download
+  http://localhost:8080/cargo/crates-io/api/v1/crates/libc/0.2.169/download
 # cache hit
 ```
 
@@ -78,7 +78,7 @@ usually `~/.cargo/credentials.toml`):
 ```toml
 # .cargo/config.toml (in a throwaway project, or $CARGO_HOME/config.toml)
 [registries]
-kurra = { index = "sparse+http://localhost:8080/cargo/crates/", credential-provider = "cargo:token" }
+kurra = { index = "sparse+http://localhost:8080/cargo/crates-io/", credential-provider = "cargo:token" }
 ```
 
 ```toml
