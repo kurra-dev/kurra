@@ -8,7 +8,7 @@ Composer has no native bearer convention. **Verified with real Composer 2**
 `tests/composer/README.md`. There is no RBAC beyond token validity on the
 fetch path; the registry a request addresses must belong to the token's tenant.
 
-The middleware covers every route under `/composer/<slug>/`, `dist/{token}`
+The middleware covers every route under `/composer/<slug>/`, dist downloads
 included. Unlike `internal/registry/terraform`'s archive route (which
 authenticates purely off its own signed token, since a real `terraform` client
 never forwards registry credentials to a download URL), Composer's `auth.json`
@@ -27,12 +27,18 @@ Only then is the request served by the registry's kind. The advisory API's
 
 ## The dist token (mirrors)
 
-`dist/{token}` is decoded after the registry is resolved. The token:
+A dist with a `reference` and an archive type is addressed as
+`dists/{vendor}/{package}/{reference}.{type}` and needs no token: the URL holds
+no secret, is the same on every request and is what `composer.lock` records. Any
+other dist is addressed as `dist/{vendor}/{package}/{token}`, decoded after the
+registry is resolved. The token:
 
 - is signed and carries the real (often third-party) dist URL, so a client
   cannot make kurra fetch an arbitrary URL of its choosing;
-- is scoped by a fixed purpose string (`composer-dist`), so a token from
-  another ecosystem's opaque-URL mechanism (Terraform's) does not decode here;
+- is scoped by a purpose string made of `composer-dist`, the registry id and the
+  package name, so it opens that registry's download of that package only, and a
+  token from another ecosystem's opaque-URL mechanism (Terraform's) does not
+  decode here;
 - expires after 5 minutes (a client that re-reads `p2` before installing always
   gets a fresh one; a stale token gets 401);
 - embeds the issuing tenant id, which must equal the requesting principal's
@@ -43,18 +49,19 @@ Only then is the request served by the registry's kind. The advisory API's
 
 A mirror registry may reference a shared upstream credential
 (`upstream_credential_id`, an encrypted tenant-scoped object many mirrors can
-use). It is attached to the `packages.json`/`p2` fetch and to an advisory
-request made to the registry's own host. A reference that cannot be resolved (it
-does not exist, belongs to another tenant, cannot be decrypted, or the instance
-has no credential store) fails closed: the request is a `502` and nothing is sent
-upstream. A mirror with no reference fetches anonymously. A public Packagist
-mirror needs none.
+use). It is attached to the `packages.json`/`p2` fetch, to an advisory request
+made to the registry's own host and to a dist download whose URL is on the
+registry's own origin (same scheme and host). A reference that cannot be
+resolved (it does not exist, belongs to another tenant, cannot be decrypted, or
+the instance has no credential store) fails closed: the request is a `502` and
+nothing is sent upstream. A mirror with no reference fetches anonymously, with no
+`Authorization` header at all. A public Packagist mirror needs none.
 
-The `dist/{token}` fetch is **deliberately uncredentialed**: the decoded URL can
-point at an unrelated host such as GitHub, and attaching the registry's
+A dist on any other host (GitHub, GitLab, a CDN) is fetched **without** the
+credential, and a redirect to another host drops it: attaching the registry's
 Packagist or private-repository credential there would hand it to a third party.
-A private repository whose dist archives live behind the same credential
-therefore cannot be pulled through today.
+A private repository whose dist archives live on a different host behind the
+same credential therefore cannot be pulled through yet.
 
 ## Upload authorization (hosted registries)
 

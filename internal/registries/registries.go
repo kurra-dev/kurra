@@ -153,6 +153,9 @@ type Registry struct {
 	// ContentDeletedAt is when the content delete of a purge finished. A
 	// purged registry without it is still to be cleaned up.
 	ContentDeletedAt *time.Time `json:"content_deleted_at,omitempty"`
+	// Warnings are conditions an admin should know about, computed from the
+	// other fields on every response and never stored. Read only.
+	Warnings []string `json:"warnings,omitempty"`
 } //@name Registry
 
 // StoragePrefix is the key prefix under which a registry keeps all of its

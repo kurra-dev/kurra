@@ -75,16 +75,21 @@ over: a tombstone check runs inside the claim transaction too.
   object already at the key alone and never deletes one on failure, since another
   version with identical bytes may rely on it. The catalog and usage label is
   `composer-published`, apart from the mirror's `composer`.
-- **Mirror dist archives** live in `storage.Store`, keyed by
-  `registry.Artifact{Ecosystem:"composer", Path:<decoded real dist URL>, RegistryID}.CacheKey()`:
-  the URL is fully qualified and the registry id keeps two mirrors apart. The
-  signed token is never part of the key (its embedded expiry would defeat
-  caching).
-- `packages.json`/`p2` for a mirror are never durably cached
-  (`FetchMetadataLive`'s in-memory ETag cache only saves upstream bandwidth);
-  for a hosted registry they are built from database rows on every read.
-- Rate limiting keys off the real resolved host (`Adapter.UpstreamHost()`), not
-  the shared `"composer"` label.
+- **Mirror dist archives** live in `storage.Store` under the registry's own
+  prefix (`registries.StoragePrefix(registry id)` plus the cache key), so removing
+  the registry removes them. The cache key is
+  `registry.Artifact{Ecosystem:"composer", Path:"dists/<vendor>/<package>/<reference>.<type>", RegistryID}.CacheKey()`
+  for a reference-addressed dist, and the decoded real URL for a token-addressed
+  one. The registry id keeps two mirrors apart; the signed token is never part of
+  the key (its embedded expiry would defeat caching).
+- `packages.json`/`p2` for a mirror are never durably cached. The gateway's
+  in-memory metadata cache keeps only the last good copy of each, per tenant and
+  registry, for conditional requests and for serving stale when the upstream is
+  down; for a hosted registry they are built from database rows on every read.
+- Rate limiting and backoff key off the real resolved host
+  (`Adapter.UpstreamHost()`), not the shared `"composer"` label; a
+  token-addressed dist is keyed by its own host, a reference-addressed one by the
+  registry's upstream host.
 
 ## Leftover tenant upstream rows
 

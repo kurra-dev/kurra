@@ -1649,6 +1649,13 @@ definitions:
       upstream_url:
         description: UpstreamURL is set for mirrors only.
         type: string
+      warnings:
+        description: |-
+          Warnings are conditions an admin should know about, computed from the
+          other fields on every response and never stored. Read only.
+        items:
+          type: string
+        type: array
     type: object
   RegistrySigningKey:
     properties:
@@ -11355,16 +11362,22 @@ paths:
         under its own prefix, zips under files/{vendor}/{package}/{version}.zip),
         and a package or version it does not have is a 404 that never reaches
         an upstream. A mirror live-proxies packages.json and the p2 documents
-        (mutable, never cached) with every dist.url rewritten to its own
-        dist/{token} download; dist/{token} is cache-through, decoding the signed
-        token to recover the real (often third-party, GitHub/GitLab) dist URL.
+        through its own upstream and credential (the last good copy is served
+        when the upstream is down) with every dist.url rewritten to its own
+        dists/{vendor}/{package}/{reference}.{type} download, or to
+        dist/{vendor}/{package}/{token} when the upstream gives no usable
+        reference. A dist download is cache-through under the registry's own
+        storage prefix. A package name that a hosted registry of the organisation
+        reserves, or that the tenant has ever hosted, is a 403 on every mirror
+        route; the reason does not say which registry holds it. A rate-limited
+        dist download is a 503 with Retry-After.
       parameters:
       - description: Registry slug
         in: path
         name: slug
         required: true
         type: string
-      - description: packages.json, a p2 document, a files path, or dist/{token}
+      - description: packages.json, a p2 document, a files path, or a dist download
         in: path
         name: path
         required: true
@@ -11378,12 +11391,20 @@ paths:
           description: invalid composer path
           schema:
             type: string
+        "403":
+          description: package reserved by a hosted registry
+          schema:
+            type: string
         "404":
           description: unknown registry, package, version or route
           schema:
             type: string
         "502":
-          description: upstream or storage unavailable
+          description: upstream, credential or storage unavailable
+          schema:
+            type: string
+        "503":
+          description: upstream is rate limiting kurra; see Retry-After
           schema:
             type: string
       security:

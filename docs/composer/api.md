@@ -51,12 +51,14 @@ Mirrors (`kind: "mirror"`):
 
 | Path | Cached? | Notes |
 |---|---|---|
-| `packages.json` | no | Live-proxied through `FetchMetadataLive`; `metadata-url` and the advisory `api-url` set to the registry's routes, v1 provider fields removed. |
-| `p2/{vendor}/{package}.json`, `p2/{vendor}/{package}~dev.json` | no | Live-proxied; every `dist.url` rewritten to `dist/{token}`. Non-200 upstream responses are relayed as-is. |
-| `dist/{token}` | yes | Cache-through. The token alone identifies what to fetch. 401 for an invalid or expired token, 403 if minted for a different tenant. |
-| `api/security-advisories` (`GET` or `POST`, form `packages[]`) | no | Names the tenant hosts are dropped, the rest forwarded to the upstream's advisory API. Needs only the read permission. |
+| `packages.json` | last good copy only | Live-proxied, served stale when the upstream is down; `metadata-url` and the advisory `api-url` set to the registry's routes, v1 provider fields, `mirrors` and `notify-batch` removed. |
+| `p2/{vendor}/{package}.json`, `p2/{vendor}/{package}~dev.json` | last good copy only | Live-proxied, served stale when the upstream is down; every `dist.url` rewritten to a `dists/` or `dist/` route, per-dist `mirrors` removed. 404 for an unknown package, 502 for any other upstream failure (a 401 or 403 from the upstream included), 403 for a reserved name. |
+| `dists/{vendor}/{package}/{reference}.{type}` | yes | Cache-through under the registry's prefix. On a miss the upstream's `p2` documents name the URL for that reference. 404 for an unknown reference or type, 403 for a reserved name, 503 with `Retry-After` when the dist host rate-limits. |
+| `dist/{vendor}/{package}/{token}` | yes | The form for a dist with no usable reference. The token is valid for that registry, package and tenant only: 401 for an invalid or expired token, 403 if minted for a different tenant. |
+| `api/security-advisories` (`GET` or `POST`, form `packages[]`) | no | Names the tenant hosts, an organization reservation covers or the tenant has ever hosted are dropped, the rest forwarded to the upstream's advisory API. Needs only the read permission. |
 
-A mirror has no hosted routes, and a hosted registry has no `dist/` or advisory
-route.
+A mirror has no hosted routes, and a hosted registry has no `dists/`, `dist/` or
+advisory route. A reserved name is a plain-text `403` that does not say which
+registry holds it, a failed reservation lookup a `502`.
 
 Every generated URL is built on `KURRA_BASE_URL` and the registry's prefix.

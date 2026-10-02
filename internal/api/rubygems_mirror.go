@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -22,13 +21,6 @@ import (
 // maxRubyGemsNameCandidates bounds how many gem names a file name is checked
 // against (see rubygemsNameCandidates).
 const maxRubyGemsNameCandidates = 8
-
-// rubygemsMirrorDenyFilter is implemented by a MirrorDenier that can decide a
-// whole index of names with one read of the reservations and the ever-hosted
-// record (reservations.Denier does).
-type rubygemsMirrorDenyFilter interface {
-	MirrorDenyFilter(ctx context.Context, tenantID, ecosystem string, addressing registries.Addressing) (func(name string) bool, error)
-}
 
 // RubyGemsVersionsCache keeps the last `versions` document each mirror
 // fetched, for a short time, so that serving cached gems can check them
@@ -233,7 +225,7 @@ func rubygemsFilterIndex(c *gin.Context, deps Deps, principal auth.Principal, re
 	ctx := c.Request.Context()
 	var denied func(string) bool
 	var lookupErr error
-	if f, ok := deps.MirrorDenier.(rubygemsMirrorDenyFilter); ok {
+	if f, ok := deps.MirrorDenier.(mirrorDenyFilter); ok {
 		var err error
 		if denied, err = f.MirrorDenyFilter(ctx, principal.TenantID, registries.RubyGems, reg.Addressing); err != nil {
 			slog.WarnContext(ctx, "rubygems mirror deny filter failed", "err", err)

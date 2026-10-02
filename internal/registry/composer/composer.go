@@ -1,102 +1,134 @@
 // Package composer is a registry.Adapter for the Composer/Packagist
 // repository protocol (https://getcomposer.org/doc/05-repositories.md#
-// composer). Like internal/registry/apt (and unlike npm/PyPI/Maven/
-// NuGet/Cargo/Go modules), Composer has no single canonical public
-// upstream a tenant must use — a real repo can be Packagist itself, a
-// private Packagist instance, or a Satis-generated static repo — so
-// (like internal/registry/apt) each Adapter is bound to one
-// tenant-configured host rather than a fixed package-level default. See
-// internal/composerupstream.
+// composer). A Composer repository can be Packagist itself, a private
+// Packagist instance or a Satis-generated static repo, so each Adapter is
+// bound to the upstream URL of one mirror registry and built per request.
 //
-// Two, structurally different, protocol shapes:
+// Two structurally different shapes:
 //   - packages.json (the repo root) and p2/{vendor}/{package}[~dev].json
-//     (Packagist's "provider v2" per-package metadata) — small, mutable
-//     documents, live-proxied via FetchMetadata/FetchMetadataLive, never
-//     cached, same posture as apt's Release/InRelease.
-//   - the actual dist archive a p2 document's dist.url points at. Unlike
-//     every ecosystem above, that URL is frequently NOT on the same host
-//     as the metadata at all — Packagist itself is mostly an index;
-//     real package code for open-source projects typically lives on
-//     GitHub/GitLab. internal/api/composer.go rewrites every dist.url to
-//     kurra's own opaque-fetch route (registry.EncodeOpaqueUpstreamURL,
-//     the same mechanism internal/registry/terraform uses for its own
-//     opaque download_url/go-getter source), and Fetch below trusts the
-//     already-decoded plain URL it's handed — never a's own Upstream
-//     field, which only ever applies to the metadata fetch.
-//
-// Deliberately does NOT implement registry.CredentialedAdapter for Fetch
-// (the dist download): the URL it requests can legitimately point at a
-// third-party host unrelated to the tenant's configured Composer
-// upstream, and attaching that upstream's credential to an unrelated
-// host would hand it away — the exact same reasoning
-// internal/registry/terraform's package doc gives for its own Fetch.
-// FetchMetadata (the packages.json/p2 fetch, which IS against the
-// tenant's own configured host) still accepts a credential directly, no
-// CredentialedAdapter needed for that since it's parameterized already.
+//     (Packagist's "provider v2" per-package metadata): small mutable
+//     documents, live-proxied through FetchMetadata and kept only as the
+//     last good copy for stale serving.
+//   - the dist archive a p2 document's dist.url points at. That URL is
+//     frequently not on the repository's host at all (Packagist is mostly
+//     an index; open-source code lives on GitHub or GitLab), so Fetch
+//     downloads a URL the caller names or Resolve finds, and the registry's
+//     credential goes only to a URL on the repository's own origin.
 package composer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// Adapter fetches from one tenant-configured Composer repository.
+// defaultMaxMetadataBytes caps a buffered packages.json or p2 document.
+const defaultMaxMetadataBytes int64 = 32 << 20
+
+// ErrDistNotFound is what a Resolve function returns when the repository
+// names no such dist; Fetch reports it as an upstream 404.
+var ErrDistNotFound = errors.New("composer: dist not found")
+
+// p2Path matches a provider document path, p2/{vendor}/{package}[~dev].json.
+var p2Path = regexp.MustCompile(`^p2/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:~dev)?\.json$`)
+
+// Adapter fetches from one Composer repository.
 type Adapter struct {
 	// Upstream is the repository's base URL, e.g.
-	// "https://repo.packagist.org" — packages.json and p2/... are
-	// resolved relative to this. Never consulted by Fetch (the dist
-	// download) — see the package doc.
+	// "https://repo.packagist.org": packages.json and p2/... are resolved
+	// relative to it, and it is the only origin the credential is sent to.
 	Upstream string
 	Client   *http.Client
+	// MaxMetadataBytes caps a buffered metadata document; zero means
+	// defaultMaxMetadataBytes.
+	MaxMetadataBytes int64
+	// RateHost, when set, is the host the gateway rate-limits and backs
+	// off Fetch under instead of the repository's own.
+	RateHost string
+	// Resolve, when set, finds the dist URL Fetch downloads instead of
+	// taking it from art.Path.
+	Resolve func(ctx context.Context, art registry.Artifact) (string, error)
 }
 
-// New returns an Adapter bound to one tenant's configured Composer
-// upstream.
-func New(upstreamBase string) *Adapter {
-	return &Adapter{Upstream: upstreamBase, Client: http.DefaultClient}
+// NewForUpstream returns an Adapter for one mirror registry's upstream,
+// using client (the SSRF-safe upstream client). The adapter holds no state
+// beyond its fields, so it is built per request.
+func NewForUpstream(upstream string, client *http.Client) *Adapter {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return &Adapter{Upstream: strings.TrimRight(strings.TrimSpace(upstream), "/"), Client: client}
 }
 
-// Name implements registry.Adapter. Shared across every tenant's
-// independently configured Composer upstream — same posture as
-// internal/registry/apt's Name(), which is why UpstreamHost below
-// exists.
+// Name implements registry.Adapter.
 func (a *Adapter) Name() string { return "composer" }
 
-// UpstreamHost implements cache.upstreamHoster: distinct tenants' (and
-// one tenant's distinct) Composer upstreams all share Name()
-// ("composer"), so the cache gateway keys upstream rate limiting off the
-// real resolved host instead — see internal/registry/apt's identical
-// UpstreamHost.
+// UpstreamHost implements cache.upstreamHoster: the host requests go to, so
+// each upstream has its own rate-limit bucket.
 func (a *Adapter) UpstreamHost() string {
-	u, err := url.Parse(a.Upstream)
+	if a.RateHost != "" {
+		return a.RateHost
+	}
+	return hostOf(a.Upstream)
+}
+
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return a.Upstream
+		return raw
 	}
 	return u.Host
 }
 
-// Fetch implements registry.Adapter for a dist archive download.
-// art.Path is expected to be the plain dist URL a p2 document named —
-// internal/api/composer.go's dist-download handler has already called
-// registry.DecodeOpaqueUpstreamURL once (authenticating the request off
-// the signed token embedded in its own route) before constructing art,
-// so Fetch trusts it directly rather than decoding again. Deliberately
-// NOT the signed token itself: that embeds an expiry, which would make
-// every independent request for the same dist URL mint a different Path
-// — and therefore a different registry.Artifact.CacheKey() — defeating
-// the whole point of caching it (same reasoning as
-// internal/registry/terraform.Adapter.Fetch).
-//
-// a.Upstream is never consulted here — see the package doc.
+func (a *Adapter) metadataLimit() int64 {
+	if a.MaxMetadataBytes > 0 {
+		return a.MaxMetadataBytes
+	}
+	return defaultMaxMetadataBytes
+}
+
+// Fetch implements registry.Adapter for a dist archive download, anonymously.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, art.Path, nil)
+	return a.fetch(ctx, art, nil)
+}
+
+// FetchWithCredential implements registry.CredentialedAdapter. The
+// credential is attached only when the dist URL is on the repository's own
+// origin: a dist on GitHub or any other host never receives it.
+func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact, cred registry.Credential) (io.ReadCloser, error) {
+	return a.fetch(ctx, art, &cred)
+}
+
+func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
+	target := art.Path
+	if a.Resolve != nil {
+		var err error
+		if target, err = a.Resolve(ctx, art); err != nil {
+			if errors.Is(err, ErrDistNotFound) {
+				return nil, &registry.ErrUpstreamStatus{Artifact: art, StatusCode: http.StatusNotFound}
+			}
+			return nil, err
+		}
+	}
+	u, err := url.Parse(target)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("composer: invalid dist url")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+	if cred != nil && a.sameOrigin(u) {
+		registry.ApplyCredential(req, *cred)
 	}
 
 	resp, err := a.Client.Do(req)
@@ -105,22 +137,50 @@ func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadClos
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		return nil, registry.NewErrUpstreamStatus(art, resp)
+		return nil, distStatusError(art, resp)
 	}
 	return resp.Body, nil
 }
 
-// FetchMetadata implements registry.MetadataAdapter, live-proxying
-// packages.json and p2/{vendor}/{package}[~dev].json — art.Path is
-// whichever of those internal/api/composer.go's route parsing resolved,
-// same single-shape-keyed-by-Path convention as apt's own FetchMetadata.
-// Unlike Fetch above, this DOES resolve against a.Upstream and DOES
-// accept a credential: it's a request against the tenant's own
-// configured host, not an opaque third-party dist URL.
-func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
-	reqURL := fmt.Sprintf("%s/%s", a.Upstream, art.Path)
+// sameOrigin reports whether u has the repository's scheme and host (port
+// included).
+func (a *Adapter) sameOrigin(u *url.URL) bool {
+	base, err := url.Parse(a.Upstream)
+	if err != nil || base.Host == "" {
+		return false
+	}
+	return strings.EqualFold(u.Scheme, base.Scheme) && strings.EqualFold(u.Host, base.Host)
+}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+// distStatusError is the error for a non-200 dist response. GitHub answers a
+// rate-limited anonymous download with 403 (or 429) and X-RateLimit-Remaining
+// 0; that becomes a 503 carrying the reset time as its retry delay, the
+// status Composer retries on.
+func distStatusError(art registry.Artifact, resp *http.Response) *registry.ErrUpstreamStatus {
+	st := registry.NewErrUpstreamStatus(art, resp)
+	if resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusTooManyRequests {
+		return st
+	}
+	if resp.Header.Get("X-RateLimit-Remaining") != "0" && resp.Header.Get("Retry-After") == "" {
+		return st
+	}
+	st.StatusCode = http.StatusServiceUnavailable
+	if st.RetryAfter == 0 {
+		if reset, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+			st.RetryAfter = max(time.Until(time.Unix(reset, 0)), 0)
+		}
+	}
+	return st
+}
+
+// FetchMetadata implements registry.MetadataAdapter, live-proxying
+// packages.json and p2/{vendor}/{package}[~dev].json. It resolves against
+// Upstream and accepts the registry's credential.
+func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
+	if art.Path != "packages.json" && !p2Path.MatchString(art.Path) {
+		return registry.MetadataResult{}, fmt.Errorf("composer: invalid metadata path %q", art.Path)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.Upstream+"/"+art.Path, nil)
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
@@ -141,7 +201,7 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, a.metadataLimit())
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
@@ -149,6 +209,7 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 }
 
 var (
-	_ registry.Adapter         = (*Adapter)(nil)
-	_ registry.MetadataAdapter = (*Adapter)(nil)
+	_ registry.Adapter             = (*Adapter)(nil)
+	_ registry.CredentialedAdapter = (*Adapter)(nil)
+	_ registry.MetadataAdapter     = (*Adapter)(nil)
 )

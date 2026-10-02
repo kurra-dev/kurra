@@ -12390,7 +12390,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "path is the part after the registry slug: packages.json and\np2/{vendor}/{package}[~dev].json. A hosted registry answers from its\nuploaded packages (p2 documents with version_normalized and dist URLs\nunder its own prefix, zips under files/{vendor}/{package}/{version}.zip),\nand a package or version it does not have is a 404 that never reaches\nan upstream. A mirror live-proxies packages.json and the p2 documents\n(mutable, never cached) with every dist.url rewritten to its own\ndist/{token} download; dist/{token} is cache-through, decoding the signed\ntoken to recover the real (often third-party, GitHub/GitLab) dist URL.",
+                "description": "path is the part after the registry slug: packages.json and\np2/{vendor}/{package}[~dev].json. A hosted registry answers from its\nuploaded packages (p2 documents with version_normalized and dist URLs\nunder its own prefix, zips under files/{vendor}/{package}/{version}.zip),\nand a package or version it does not have is a 404 that never reaches\nan upstream. A mirror live-proxies packages.json and the p2 documents\nthrough its own upstream and credential (the last good copy is served\nwhen the upstream is down) with every dist.url rewritten to its own\ndists/{vendor}/{package}/{reference}.{type} download, or to\ndist/{vendor}/{package}/{token} when the upstream gives no usable\nreference. A dist download is cache-through under the registry's own\nstorage prefix. A package name that a hosted registry of the organisation\nreserves, or that the tenant has ever hosted, is a 403 on every mirror\nroute; the reason does not say which registry holds it. A rate-limited\ndist download is a 503 with Retry-After.",
                 "tags": [
                     "composer"
                 ],
@@ -12405,7 +12405,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "packages.json, a p2 document, a files path, or dist/{token}",
+                        "description": "packages.json, a p2 document, a files path, or a dist download",
                         "name": "path",
                         "in": "path",
                         "required": true
@@ -12424,6 +12424,12 @@
                             "type": "string"
                         }
                     },
+                    "403": {
+                        "description": "package reserved by a hosted registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
                         "description": "unknown registry, package, version or route",
                         "schema": {
@@ -12431,7 +12437,13 @@
                         }
                     },
                     "502": {
-                        "description": "upstream or storage unavailable",
+                        "description": "upstream, credential or storage unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "upstream is rate limiting kurra; see Retry-After",
                         "schema": {
                             "type": "string"
                         }
@@ -17695,6 +17707,13 @@
                 "upstream_url": {
                     "description": "UpstreamURL is set for mirrors only.",
                     "type": "string"
+                },
+                "warnings": {
+                    "description": "Warnings are conditions an admin should know about, computed from the\nother fields on every response and never stored. Read only.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

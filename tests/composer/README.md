@@ -72,7 +72,9 @@ make test-functional   # or: tests/scripts/functional-composer.sh
 
 For debugging only. `packages.json`'s `metadata-url` is rewritten to the
 registry and `providers-url`/`provider-includes` are removed; every `dist.url`
-in `p2/...` is a signed 5-minute `dist/{token}` route back to kurra:
+in `p2/...` is a `dists/{vendor}/{package}/{reference}.{type}` route back to
+kurra (or a signed 5-minute `dist/{vendor}/{package}/{token}` route when the
+upstream gives no usable reference):
 
 ```sh
 BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
@@ -82,8 +84,8 @@ curl -sk -H "Authorization: $BASIC" https://localhost:8080/composer/packagist/p2
   | jq -r '.packages["psr/log"][0].dist.url'
 ```
 
-A tampered or expired (> 5 min) token is a 401; a token minted for a
-different tenant is a 403. A slug that is not one of the tenant's Composer
+A tampered or expired (> 5 min) `dist/` token, or one presented under another
+package or registry, is a 401; a token minted for a different tenant is a 403. A slug that is not one of the tenant's Composer
 registries, or a path with no slug (`/composer/packages.json`), is a 404.
 
 ## Admin API — your own mirror registry
@@ -106,8 +108,8 @@ curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
 
 A private repository needing auth references a shared upstream credential
 (`upstream_credential_id` when creating the registry, or by updating it); the
-credential applies to the `packages.json`/`p2` fetch only, never to dist
-downloads. Removing the registry makes its slug a 404 at once:
+credential applies to the `packages.json`/`p2` fetch and to dist downloads on the
+repository's own origin, never to a dist on another host. Removing the registry makes its slug a 404 at once:
 
 ```sh
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X DELETE \

@@ -103,7 +103,12 @@ func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, 
 		return
 	}
 	defer func() { _ = rc.Close() }()
+	streamFetched(c, deps, principal, art, rc, hit)
+}
 
+// streamFetched copies a fetched artifact to the response and records usage
+// and health.
+func streamFetched(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, rc io.Reader, hit bool) {
 	n, copyErr := io.Copy(c.Writer, rc)
 	if copyErr != nil {
 		slog.WarnContext(c.Request.Context(), "artifact copy interrupted", "ecosystem", art.Ecosystem, "name", art.Name, "err", copyErr)
