@@ -175,6 +175,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registries/hostlistener"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/cargo"
@@ -1163,6 +1164,23 @@ func main() {
 		ociServeErr = startServer(ociServer, "kurra-oci", cfg.Environment, false, "", "")
 	}
 
+	// registryServer/registryServeErr stay nil unless
+	// KURRA_REGISTRY_LISTEN_ADDR is set: the listener for hostname-addressed
+	// registries (<slug>.<KURRA_REGISTRY_BASE_DOMAIN>).
+	var registryServer *http.Server
+	var registryServeErr chan error
+	if cfg.RegistryListenAddr != "" {
+		registryCfg := hostlistener.Config{
+			Addr: cfg.RegistryListenAddr, BaseDomain: registryBaseDomain, Resolver: registryResolver,
+			TLSCertFile: cfg.RegistryTLSCertFile, TLSKeyFile: cfg.RegistryTLSKeyFile,
+		}
+		registryServer, err = hostlistener.New(registryCfg)
+		if err != nil {
+			log.Fatalf("registry listener: %v", err)
+		}
+		registryServeErr = startServer(registryServer, "kurra-registry", cfg.Environment, registryCfg.TLS(), registryCfg.TLSCertFile, registryCfg.TLSKeyFile)
+	}
+
 	// metricsServer/metricsServeErr stay nil unless KURRA_METRICS_ADDR is
 	// set — see Config.MetricsAddr's doc comment. Same off-by-default,
 	// mirrored-http.Server pattern as ociServer above; unlike it, this one
@@ -1210,6 +1228,10 @@ func main() {
 		if err != nil {
 			log.Fatalf("serve (oci): %v", err)
 		}
+	case err := <-registryServeErr: // nil channel when registryServer isn't running — this case never fires
+		if err != nil {
+			log.Fatalf("serve (registry): %v", err)
+		}
 	case err := <-metricsServeErr: // nil channel when metricsServer isn't running — this case never fires
 		if err != nil {
 			log.Fatalf("serve (metrics): %v", err)
@@ -1238,6 +1260,14 @@ func main() {
 				_ = ociServer.Close()
 			}
 			<-ociServeErr
+		}
+
+		if registryServer != nil {
+			if err := registryServer.Shutdown(shutdownCtx); err != nil {
+				slog.Error("registry listener shutdown timed out, forcing remaining connections closed", "err", err)
+				_ = registryServer.Close()
+			}
+			<-registryServeErr
 		}
 
 		if metricsServer != nil {

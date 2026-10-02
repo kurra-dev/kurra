@@ -248,6 +248,16 @@ type Config struct {
 	// registries.ParseBaseDomain.
 	RegistryBaseDomain string
 
+	// RegistryListenAddr, if set, starts a listener for hostname-addressed
+	// registries (KURRA_REGISTRY_LISTEN_ADDR): requests for
+	// <slug>.<RegistryBaseDomain> are routed to the registry with that
+	// slug. Empty disables it. RegistryTLSCertFile and RegistryTLSKeyFile
+	// (both or neither) make it serve TLS; without them it is plain HTTP,
+	// for an ingress that terminates TLS.
+	RegistryListenAddr  string
+	RegistryTLSCertFile string
+	RegistryTLSKeyFile  string
+
 	// GitLabCIIssuer is the OIDC issuer enterprise/workloadidentity's
 	// GitLabProvider performs discovery against — defaults to GitLab.com
 	// itself, the common case; a self-hosted kurra deployment pointed at
@@ -479,6 +489,10 @@ func Load() Config {
 		BaseURL: getEnv("KURRA_BASE_URL", ""),
 
 		RegistryBaseDomain: getEnv("KURRA_REGISTRY_BASE_DOMAIN", ""),
+
+		RegistryListenAddr:  getEnv("KURRA_REGISTRY_LISTEN_ADDR", ""),
+		RegistryTLSCertFile: getEnv("KURRA_REGISTRY_TLS_CERT_FILE", ""),
+		RegistryTLSKeyFile:  getEnv("KURRA_REGISTRY_TLS_KEY_FILE", ""),
 
 		GitLabCIIssuer: getEnv("KURRA_GITLAB_CI_ISSUER", "https://gitlab.com"),
 
