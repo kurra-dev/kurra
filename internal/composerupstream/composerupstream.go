@@ -55,23 +55,12 @@ type Upstream struct {
 	Slug string `json:"slug"`
 	// UpstreamBase is the real repository's base URL, e.g.
 	// "https://repo.packagist.org". packages.json and p2/... are
-	// resolved relative to this. Meaningless when Kind is
-	// KindPublished — kurra is the origin, there's nothing to proxy —
-	// but still required and stored as given: there's no clean "N/A"
-	// sentinel worth inventing for one column on one row kind, and
-	// internal/api/composer.go never reads it once Kind routes to
-	// internal/composerhosted instead.
+	// resolved relative to this.
 	UpstreamBase string `json:"upstream_base"`
-	// Kind is KindMirror (kurra proxies UpstreamBase, the only kind that
-	// existed before this field did — every pre-existing row backfilled
-	// to it) or KindPublished (kurra is the origin: internal/api/composer.go
-	// dispatches every request for this upstream to
-	// Deps.ComposerHosted.ServePath instead of proxying anything — see
-	// that method's doc and docs/composer/README.md). One upstream row, one admin resource, dispatched by this
-	// column — unlike a fixed-upstream ecosystem's publish extension,
-	// there's no separate shadow-check-then-fall-through-to-the-mirror
-	// logic for a KindPublished row, since there's no mirror for that
-	// specific row to fall through to.
+	// Kind is KindMirror. KindPublished is a leftover of rows created
+	// before hosted packages moved to hosted registries
+	// (internal/registries); new ones are refused. The /composer routes are
+	// served from registries now, so no row of either kind answers requests.
 	Kind      string    `json:"kind"`
 	CreatedAt time.Time `json:"created_at"`
 } //@name ComposerUpstream

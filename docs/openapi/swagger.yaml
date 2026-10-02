@@ -553,16 +553,10 @@ definitions:
         type: string
       kind:
         description: |-
-          Kind is KindMirror (kurra proxies UpstreamBase, the only kind that
-          existed before this field did — every pre-existing row backfilled
-          to it) or KindPublished (kurra is the origin: internal/api/composer.go
-          dispatches every request for this upstream to
-          Deps.ComposerHosted.ServePath instead of proxying anything — see
-          that method's doc and docs/composer/README.md). One upstream row, one admin resource, dispatched by this
-          column — unlike a fixed-upstream ecosystem's publish extension,
-          there's no separate shadow-check-then-fall-through-to-the-mirror
-          logic for a KindPublished row, since there's no mirror for that
-          specific row to fall through to.
+          Kind is KindMirror. KindPublished is a leftover of rows created
+          before hosted packages moved to hosted registries
+          (internal/registries); new ones are refused. The /composer routes are
+          served from registries now, so no row of either kind answers requests.
         type: string
       name:
         type: string
@@ -578,12 +572,7 @@ definitions:
         description: |-
           UpstreamBase is the real repository's base URL, e.g.
           "https://repo.packagist.org". packages.json and p2/... are
-          resolved relative to this. Meaningless when Kind is
-          KindPublished — kurra is the origin, there's nothing to proxy —
-          but still required and stored as given: there's no clean "N/A"
-          sentinel worth inventing for one column on one row kind, and
-          internal/api/composer.go never reads it once Kind routes to
-          internal/composerhosted instead.
+          resolved relative to this.
         type: string
     type: object
   CreateAptUpstreamRequest:
@@ -602,11 +591,8 @@ definitions:
     properties:
       kind:
         description: |-
-          Kind is "mirror" (the default, when omitted) or "published" — see
-          composerupstream.Upstream.Kind's doc. A "published" upstream still
-          needs an upstream_base value (the column is NOT NULL) even though
-          it's never read for that kind — any placeholder absolute http(s)
-          URL satisfies validation.
+          Kind is "mirror" (the default, when omitted). "published" is refused:
+          hosted packages belong to a hosted registry.
         type: string
       name:
         type: string
@@ -5672,54 +5658,6 @@ paths:
       summary: Delete a composer upstream
       tags:
       - upstreams
-  /api/v1/tenants/{tenant_id}/composer-upstreams/{upstream_id}/packages:
-    post:
-      description: |-
-        Requires the `admin` role on `tenant_id`, a license that includes hosted
-        registries for the organization, and an upstream_id naming one of the
-        tenant's own Composer upstreams with kind "published". Multipart form:
-        "version" (e.g. "1.2.3"), "zip" (the package source, a zip with
-        composer.json at its root or exactly one directory deep — the same layout
-        a GitHub archive download or `composer archive` produces).
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Composer upstream ID
-        in: path
-        name: upstream_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: '{ok: true}'
-          schema:
-            type: object
-        "400":
-          description: 'bad_request: invalid version/zip'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: not licensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "409":
-          description: 'conflict: version already published'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: upstream is not a published upstream'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Upload a tenant's own published Composer package
-      tags:
-      - publish
   /api/v1/tenants/{tenant_id}/credentials:
     get:
       description: Requires the `read_only` role on `tenant_id`. Secrets are never
@@ -7215,6 +7153,74 @@ paths:
       summary: Purge the removed versions of a hosted Cargo crate
       tags:
       - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/composer-packages:
+    post:
+      consumes:
+      - multipart/form-data
+      description: |-
+        Requires the `admin` role on `tenant_id`, and a license that includes hosted
+        registries for the organization. Multipart form: "version" (e.g. "1.2.3",
+        "v1.2.3-beta1" or "dev-main"), "zip" (the package source, a zip with
+        composer.json at its root or exactly one directory deep, the layout a GitHub
+        archive download or `composer archive` produces). The composer.json must name
+        the package as lowercase vendor/name and, when it carries a "version", that
+        version must equal the form's. A version cannot be uploaded twice (not even
+        as another spelling of it, such as v1.2.3 for 1.2.3), nor again after it was
+        removed.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted Composer registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Composer version
+        in: formData
+        name: version
+        required: true
+        type: string
+      - description: Package zip
+        in: formData
+        name: zip
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: '{ok: true, name, version}'
+          schema:
+            type: object
+        "400":
+          description: 'bad_request: invalid version or zip'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: unknown registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: version already published or removed, upload in
+            progress, or the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "413":
+          description: package zip too large
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload a Composer package to a hosted registry
+      tags:
+      - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules:
     post:
       consumes:
@@ -11340,24 +11346,32 @@ paths:
       summary: Fetch a classic Helm chart
       tags:
       - helm-classic
-  /composer/{path}:
+  /composer/{slug}/{path}:
     get:
       description: |-
-        path is "{upstream_slug}/{rest}": packages.json and
-        p2/{vendor}/{package}[~dev].json are live-proxied, mutable, and never
-        cached, with every dist.url rewritten to this route's own dist/{token}
-        download; dist/{token} is cache-through, decoding the signed token to
-        recover the real (often third-party — GitHub/GitLab, not Packagist
-        itself) dist URL.
+        path is the part after the registry slug: packages.json and
+        p2/{vendor}/{package}[~dev].json. A hosted registry answers from its
+        uploaded packages (p2 documents with version_normalized and dist URLs
+        under its own prefix, zips under files/{vendor}/{package}/{version}.zip),
+        and a package or version it does not have is a 404 that never reaches
+        an upstream. A mirror live-proxies packages.json and the p2 documents
+        (mutable, never cached) with every dist.url rewritten to its own
+        dist/{token} download; dist/{token} is cache-through, decoding the signed
+        token to recover the real (often third-party, GitHub/GitLab) dist URL.
       parameters:
-      - description: '{upstream_slug}/{rest}'
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: packages.json, a p2 document, a files path, or dist/{token}
         in: path
         name: path
         required: true
         type: string
       responses:
         "200":
-          description: packages.json/p2 JSON, or the requested dist archive
+          description: packages.json/p2 JSON, or the requested archive
           schema:
             type: object
         "400":
@@ -11365,11 +11379,11 @@ paths:
           schema:
             type: string
         "404":
-          description: unknown composer upstream, or unrecognized route
+          description: unknown registry, package, version or route
           schema:
             type: string
         "502":
-          description: upstream unavailable
+          description: upstream or storage unavailable
           schema:
             type: string
       security:

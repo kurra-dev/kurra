@@ -4389,71 +4389,6 @@
                 }
             }
         },
-        "/api/v1/tenants/{tenant_id}/composer-upstreams/{upstream_id}/packages": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`, a license that includes hosted\nregistries for the organization, and an upstream_id naming one of the\ntenant's own Composer upstreams with kind \"published\". Multipart form:\n\"version\" (e.g. \"1.2.3\"), \"zip\" (the package source, a zip with\ncomposer.json at its root or exactly one directory deep — the same layout\na GitHub archive download or `composer archive` produces).",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "publish"
-                ],
-                "summary": "Upload a tenant's own published Composer package",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Composer upstream ID",
-                        "name": "upstream_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "{ok: true}",
-                        "schema": {
-                            "type": "object"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: invalid version/zip",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "forbidden: not licensed",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "conflict: version already published",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "validation_error: upstream is not a published upstream",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/tenants/{tenant_id}/credentials": {
             "get": {
                 "security": [
@@ -6582,6 +6517,94 @@
                     },
                     "500": {
                         "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/composer-packages": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Multipart form: \"version\" (e.g. \"1.2.3\",\n\"v1.2.3-beta1\" or \"dev-main\"), \"zip\" (the package source, a zip with\ncomposer.json at its root or exactly one directory deep, the layout a GitHub\narchive download or `composer archive` produces). The composer.json must name\nthe package as lowercase vendor/name and, when it carries a \"version\", that\nversion must equal the form's. A version cannot be uploaded twice (not even\nas another spelling of it, such as v1.2.3 for 1.2.3), nor again after it was\nremoved.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Upload a Composer package to a hosted registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Composer registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Composer version",
+                        "name": "version",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Package zip",
+                        "name": "zip",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "{ok: true, name, version}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid version or zip",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: version already published or removed, upload in progress, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "package zip too large",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -12360,14 +12383,14 @@
                 }
             }
         },
-        "/composer/{path}": {
+        "/composer/{slug}/{path}": {
             "get": {
                 "security": [
                     {
                         "BasicAuth": []
                     }
                 ],
-                "description": "path is \"{upstream_slug}/{rest}\": packages.json and\np2/{vendor}/{package}[~dev].json are live-proxied, mutable, and never\ncached, with every dist.url rewritten to this route's own dist/{token}\ndownload; dist/{token} is cache-through, decoding the signed token to\nrecover the real (often third-party — GitHub/GitLab, not Packagist\nitself) dist URL.",
+                "description": "path is the part after the registry slug: packages.json and\np2/{vendor}/{package}[~dev].json. A hosted registry answers from its\nuploaded packages (p2 documents with version_normalized and dist URLs\nunder its own prefix, zips under files/{vendor}/{package}/{version}.zip),\nand a package or version it does not have is a 404 that never reaches\nan upstream. A mirror live-proxies packages.json and the p2 documents\n(mutable, never cached) with every dist.url rewritten to its own\ndist/{token} download; dist/{token} is cache-through, decoding the signed\ntoken to recover the real (often third-party, GitHub/GitLab) dist URL.",
                 "tags": [
                     "composer"
                 ],
@@ -12375,7 +12398,14 @@
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "{upstream_slug}/{rest}",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "packages.json, a p2 document, a files path, or dist/{token}",
                         "name": "path",
                         "in": "path",
                         "required": true
@@ -12383,7 +12413,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "packages.json/p2 JSON, or the requested dist archive",
+                        "description": "packages.json/p2 JSON, or the requested archive",
                         "schema": {
                             "type": "object"
                         }
@@ -12395,13 +12425,13 @@
                         }
                     },
                     "404": {
-                        "description": "unknown composer upstream, or unrecognized route",
+                        "description": "unknown registry, package, version or route",
                         "schema": {
                             "type": "string"
                         }
                     },
                     "502": {
-                        "description": "upstream unavailable",
+                        "description": "upstream or storage unavailable",
                         "schema": {
                             "type": "string"
                         }
@@ -16210,7 +16240,7 @@
                     "type": "string"
                 },
                 "kind": {
-                    "description": "Kind is KindMirror (kurra proxies UpstreamBase, the only kind that\nexisted before this field did — every pre-existing row backfilled\nto it) or KindPublished (kurra is the origin: internal/api/composer.go\ndispatches every request for this upstream to\nDeps.ComposerHosted.ServePath instead of proxying anything — see\nthat method's doc and docs/composer/README.md). One upstream row, one admin resource, dispatched by this\ncolumn — unlike a fixed-upstream ecosystem's publish extension,\nthere's no separate shadow-check-then-fall-through-to-the-mirror\nlogic for a KindPublished row, since there's no mirror for that\nspecific row to fall through to.",
+                    "description": "Kind is KindMirror. KindPublished is a leftover of rows created\nbefore hosted packages moved to hosted registries\n(internal/registries); new ones are refused. The /composer routes are\nserved from registries now, so no row of either kind answers requests.",
                     "type": "string"
                 },
                 "name": {
@@ -16224,7 +16254,7 @@
                     "type": "string"
                 },
                 "upstream_base": {
-                    "description": "UpstreamBase is the real repository's base URL, e.g.\n\"https://repo.packagist.org\". packages.json and p2/... are\nresolved relative to this. Meaningless when Kind is\nKindPublished — kurra is the origin, there's nothing to proxy —\nbut still required and stored as given: there's no clean \"N/A\"\nsentinel worth inventing for one column on one row kind, and\ninternal/api/composer.go never reads it once Kind routes to\ninternal/composerhosted instead.",
+                    "description": "UpstreamBase is the real repository's base URL, e.g.\n\"https://repo.packagist.org\". packages.json and p2/... are\nresolved relative to this.",
                     "type": "string"
                 }
             }
@@ -16248,7 +16278,7 @@
             "type": "object",
             "properties": {
                 "kind": {
-                    "description": "Kind is \"mirror\" (the default, when omitted) or \"published\" — see\ncomposerupstream.Upstream.Kind's doc. A \"published\" upstream still\nneeds an upstream_base value (the column is NOT NULL) even though\nit's never read for that kind — any placeholder absolute http(s)\nURL satisfies validation.",
+                    "description": "Kind is \"mirror\" (the default, when omitted). \"published\" is refused:\nhosted packages belong to a hosted registry.",
                     "type": "string"
                 },
                 "name": {

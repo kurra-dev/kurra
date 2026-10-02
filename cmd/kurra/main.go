@@ -164,6 +164,7 @@ import (
 	cargopackagepg "github.com/kurra-dev/kurra/internal/cargopackage/postgres"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/composerhosted"
+	"github.com/kurra-dev/kurra/internal/composerpackage"
 	composerpackagepg "github.com/kurra-dev/kurra/internal/composerpackage/postgres"
 	composerupstreampg "github.com/kurra-dev/kurra/internal/composerupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/config"
@@ -699,17 +700,18 @@ func main() {
 
 	// Purges removed registries once their retention period ends. No
 	// entitlement check: it must keep running under a license lapse.
-	// Purging a registry also deletes its hosted npm, PyPI, Cargo, RubyGems and
-	// Go rows (hooks).
+	// Purging a registry also deletes its hosted npm, PyPI, Cargo, RubyGems, Go
+	// and Composer rows (hooks).
 	npmPackages := npmpackagepg.New(database)
 	pypiPackages := pypipackagepg.New(database)
 	cargoPackages := cargopackagepg.New(database)
 	rubygemsPackages := rubygemspackagepg.New(database)
 	gomodPackages := gomodpackagepg.New(database)
+	composerPackages := composerpackagepg.New(database)
 	registryPurgeHooks := []registries.PurgeHook{
 		npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages),
 		cargopackage.NewPurgeHook(cargoPackages), rubygemspackage.NewPurgeHook(rubygemsPackages),
-		gomodpackage.NewPurgeHook(gomodPackages),
+		gomodpackage.NewPurgeHook(gomodPackages), composerpackage.NewPurgeHook(composerPackages),
 	}
 	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
 	if err != nil {
@@ -969,18 +971,17 @@ func main() {
 
 	// A tenant's own published Composer packages. The admin upload checks
 	// the hosted-registry entitlement per request. Composer has no public
-	// write protocol, and the content is scoped to one specific
-	// Kind=="published" upstream row, hence composerUpstreamStore.
-	composerPackageStore := composerpackagepg.New(database)
+	// write protocol, so the write side is an admin-API route.
 	composerHosted := &composerhosted.Handler{
-		Store:             composerPackageStore,
-		ComposerUpstreams: composerUpstreamStore,
-		Gateway:           gateway,
-		Usage:             usageStore,
-		Entitlement:       entitlementChecker,
+		Store:          composerPackages,
+		Gateway:        gateway,
+		Usage:          usageStore,
+		Entitlement:    entitlementChecker,
+		MaxUploadBytes: cfg.PublishLimits.Composer,
+		BaseURL:        publicBaseURL,
 	}
-	extendComposerRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
-		composerhosted.RegisterRoutes(admin, composerPackageStore, composerUpstreamStore, gateway, entitlementChecker)
+	extendComposerRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+		composerHosted.RegisterRoutes(admin, d.Registries)
 	}
 
 	// Hosting a tenant's own published RPM packages is likewise an

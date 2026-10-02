@@ -1883,11 +1883,8 @@ type createComposerUpstreamRequest struct {
 	// GET /composer/{slug}/... . Unique per tenant, not global.
 	Slug         string `json:"slug"`
 	UpstreamBase string `json:"upstream_base"`
-	// Kind is "mirror" (the default, when omitted) or "published" — see
-	// composerupstream.Upstream.Kind's doc. A "published" upstream still
-	// needs an upstream_base value (the column is NOT NULL) even though
-	// it's never read for that kind — any placeholder absolute http(s)
-	// URL satisfies validation.
+	// Kind is "mirror" (the default, when omitted). "published" is refused:
+	// hosted packages belong to a hosted registry.
 	Kind string `json:"kind"`
 } //@name CreateComposerUpstreamRequest
 
@@ -2020,9 +2017,14 @@ func createComposerUpstreamHandler(deps Deps) gin.HandlerFunc {
 		if kind == "" {
 			kind = composerupstream.KindMirror
 		}
-		if kind != composerupstream.KindMirror && kind != composerupstream.KindPublished {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "kind must be \"mirror\" or \"published\"",
-				FieldError{Field: "kind", Message: "must be \"mirror\" or \"published\""})
+		if kind == composerupstream.KindPublished {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "packages are hosted in a hosted Composer registry, not in an upstream; create a registry of kind hosted instead",
+				FieldError{Field: "kind", Message: "\"published\" is no longer accepted; use a hosted registry"})
+			return
+		}
+		if kind != composerupstream.KindMirror {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "kind must be \"mirror\"",
+				FieldError{Field: "kind", Message: "must be \"mirror\""})
 			return
 		}
 		if !ComposerUpstreamQuotaOK(c, deps, tenantID) {

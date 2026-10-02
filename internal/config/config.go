@@ -424,6 +424,8 @@ type PublishLimits struct {
 	RubyGems int64
 
 	TerraformModule int64
+
+	Composer int64
 }
 
 const (
@@ -454,6 +456,10 @@ const (
 	// protocol nor HCP Terraform documents an archive limit (UNVERIFIED);
 	// 100 MiB, in line with the npm and PyPI defaults.
 	DefaultTerraformModuleMaxUploadBytes int64 = 100 << 20
+	// DefaultComposerMaxUploadBytes: Composer has no registry protocol for
+	// uploads and Packagist documents no archive limit (UNVERIFIED); 100 MiB,
+	// in line with the npm and PyPI defaults.
+	DefaultComposerMaxUploadBytes int64 = 100 << 20
 )
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -503,6 +509,8 @@ func Load() Config {
 			RubyGems: getEnvBytes("KURRA_RUBYGEMS_MAX_PUSH_BYTES", DefaultRubyGemsMaxPushBytes),
 
 			TerraformModule: getEnvBytes("KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES", DefaultTerraformModuleMaxUploadBytes),
+
+			Composer: getEnvBytes("KURRA_COMPOSER_MAX_UPLOAD_BYTES", DefaultComposerMaxUploadBytes),
 		},
 
 		S3Endpoint:        getEnv("KURRA_S3_ENDPOINT", ""),

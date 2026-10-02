@@ -9,36 +9,26 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/composerupstream"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 )
 
-// oneComposerUpstreamStore resolves a single mirror upstream for tenant t1.
-type oneComposerUpstreamStore struct {
-	composerupstream.Store
-	up composerupstream.Upstream
-}
-
-func (s oneComposerUpstreamStore) GetUpstreamBySlug(_ context.Context, tenantID, slug string) (composerupstream.Upstream, error) {
-	if tenantID != s.up.TenantID || slug != s.up.Slug {
-		return composerupstream.Upstream{}, composerupstream.ErrNotFound
-	}
-	return s.up, nil
-}
+const composerPublicBase = "https://kurra.example.com"
 
 type fakeHostedComposerPublish struct {
 	hosted map[string]bool
 	err    error
 }
 
-func (fakeHostedComposerPublish) ServePath(*gin.Context, auth.Principal, string, string, string) bool {
+func (fakeHostedComposerPublish) ServePath(*gin.Context, registries.Registry, string) bool {
 	return false
 }
 
@@ -90,9 +80,26 @@ func newFakePackagist(t *testing.T) *fakePackagist {
 	return f
 }
 
+// composerAdvisoryTestRouter is tenant t1 with a Composer mirror registry
+// "packagist" in front of upstreamBase and a hosted registry "hosted".
 func composerAdvisoryTestRouter(upstreamBase string, publish ComposerHosted) http.Handler {
+	return NewRouter(composerTestDeps(upstreamBase, "", publish))
+}
+
+// composerTestDeps is the Deps behind composerAdvisoryTestRouter. A non-empty
+// credentialID makes the mirror reference that shared upstream credential.
+func composerTestDeps(upstreamBase, credentialID string, publish ComposerHosted) Deps {
+	store := newFakeRegistryStore()
+	for _, r := range []registries.Registry{
+		{TenantID: "t1", Ecosystem: registries.Composer, Kind: registries.KindMirror, Slug: "packagist", DisplayName: "packagist", UpstreamURL: upstreamBase, UpstreamCredentialID: credentialID},
+		{TenantID: "t1", Ecosystem: registries.Composer, Kind: registries.KindHosted, Slug: "hosted", DisplayName: "hosted"},
+	} {
+		if _, err := store.Create(context.Background(), r); err != nil {
+			panic(err)
+		}
+	}
 	reg := registry.NewManager()
-	deps := Deps{
+	return Deps{
 		Registry: reg,
 		Gateway:  cache.New(reg, memstore.New()),
 		Tokens: &fakeOCITokenStore{
@@ -102,12 +109,10 @@ func composerAdvisoryTestRouter(upstreamBase string, publish ComposerHosted) htt
 		Usage:                &fakeOCIUsageStore{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
-		ComposerUpstreams: oneComposerUpstreamStore{up: composerupstream.Upstream{
-			ID: "up1", TenantID: "t1", Slug: "packagist", UpstreamBase: upstreamBase, Kind: composerupstream.KindMirror,
-		}},
-		ComposerHosted: publish,
+		RegistryResolver:     registries.NewResolver(store, registries.WithResolverTTL(time.Hour)),
+		BaseURL:              composerPublicBase,
+		ComposerHosted:       publish,
 	}
-	return NewRouter(deps)
 }
 
 func doComposerRequest(router http.Handler, method, path string, form url.Values) *httptest.ResponseRecorder {
@@ -136,7 +141,7 @@ func TestComposerPackagesRoot_AdvisoryURLPointsAtKurra(t *testing.T) {
 	if strings.Contains(body, up.srv.URL) {
 		t.Fatalf("packages.json still names the upstream: %s", body)
 	}
-	if !strings.Contains(body, `"api-url":"http://example.com/composer/packagist/api/security-advisories/"`) {
+	if !strings.Contains(body, `"api-url":"`+composerPublicBase+`/composer/packagist/api/security-advisories/"`) {
 		t.Fatalf("api-url not rewritten to kurra: %s", body)
 	}
 	if !strings.Contains(body, `"metadata":true`) {
