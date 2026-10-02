@@ -13,7 +13,7 @@ import (
 )
 
 // bearerOrBasicToken accepts Bearer (GOAUTH) then Basic password (netrc,
-// any username), UP-GO-03.
+// any username).
 func bearerOrBasicToken(r *http.Request) (string, bool) {
 	if token, ok := bearerToken(r); ok {
 		return token, true
@@ -118,8 +118,7 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 		// module is already escaped by the go tool (uppercase as
 		// "!"+lowercase) — passed through as-is to upstream and as the
 		// cache key, never re-escaped.
-		// 404/410 are the only statuses GOPROXY=a,b falls through on
-		// (UP-GO-01).
+		// 404/410 are the only statuses GOPROXY=a,b falls through on.
 		serveArtifactRelaying(c, deps, registry.Artifact{
 			Ecosystem: "go",
 			Name:      module,

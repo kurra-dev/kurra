@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Real `go` against kurra's Go proxy (UP-GO-03, UP-GO-01):
+# Real `go` against kurra's Go proxy:
 #   - credentials work as Basic via ~/.netrc and via GOAUTH (a command that
 #     prints Basic or Bearer headers); a wrong password is rejected
 #   - with GOPROXY=<kurra>,<other> a module kurra's upstream does not have
@@ -57,7 +57,7 @@ goget() {
 
 # go matches the netrc machine against host:port.
 NETRC='printf "machine localhost:8080 login x password %s\n" "$KURRA_PASSWORD" > $HOME/.netrc && chmod 600 $HOME/.netrc'
-mx_check "go: Basic credentials from ~/.netrc fetch the module (UP-GO-03)" \
+mx_check "go: Basic credentials from ~/.netrc fetch the module" \
   goget "${NETRC} && GOPROXY=${MX_BASE}/go go get ${MOD}@${VER}"
 
 # GOAUTH command (files/goauth.sh): go sends the header it prints.
@@ -81,7 +81,7 @@ upstream_absent() {
 }
 if upstream_absent; then
   mx_check "kurra: a module absent upstream is relayed as 404/410, not 502" absent_status
-  mx_check "go: GOPROXY=<kurra>,<file proxy> falls through to the second proxy (UP-GO-01)" \
+  mx_check "go: GOPROXY=<kurra>,<file proxy> falls through to the second proxy" \
     goget "${NETRC} && GOPROXY=${MX_BASE}/go,file:///work/proxy go get kurra.invalid/zz@v1.0.0"
 else
   mx_skip "kurra: a module absent upstream is relayed as 404/410, not 502" "proxy.golang.org not reachable"

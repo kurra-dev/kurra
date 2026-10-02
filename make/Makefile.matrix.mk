@@ -1,6 +1,6 @@
 ##@ Client matrix (real clients in containers)
 
-# Phase 0 regressions driven by real clients (mvn, gradle, dotnet, go,
+# Regression checks driven by real clients (mvn, gradle, dotnet, go,
 # crane, terraform, npm, ...) in containers. Containers and networks are
 # named kurra-matrix-* and removed on exit. By default the matrix runs
 # against an isolated stack built from the committed tree
@@ -32,15 +32,15 @@ test-clients-smoke: ## Matrix harness self-check (container reaches the stack ov
 	./tests/scripts/matrix/smoke.sh
 
 .PHONY: test-clients-maven
-test-clients-maven: ## Maven 3.9 + Gradle 8: 401 Basic challenge, credentialed resolve, 404 fall-through (UP-MVN-01/02)
+test-clients-maven: ## Maven 3.9 + Gradle 8: 401 Basic challenge, credentialed resolve, 404 fall-through
 	./tests/scripts/matrix/maven.sh
 
 .PHONY: test-clients-nuget
-test-clients-nuget: ## dotnet 8: Basic challenge, ApiKey, no RepositorySignatures, push/duplicate/restore (UP-NUGET-01/05)
+test-clients-nuget: ## dotnet 8: Basic challenge, ApiKey, no RepositorySignatures, push/duplicate/restore
 	./tests/scripts/matrix/nuget.sh
 
 .PHONY: test-clients-go
-test-clients-go: ## go: Basic via netrc, GOAUTH Basic/Bearer, 404/410 fall-through with GOPROXY=a,b (UP-GO-01/03)
+test-clients-go: ## go: Basic via netrc, GOAUTH Basic/Bearer, 404/410 fall-through with GOPROXY=a,b
 	./tests/scripts/matrix/go.sh
 
 .PHONY: test-clients-oci

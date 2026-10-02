@@ -207,7 +207,7 @@ func TestNew(t *testing.T) {
 	}
 }
 
-// TestAdapterFetch_EscapesVersionInURL covers UP-GO-06: a .info version is
+// TestAdapterFetch_EscapesVersionInURL covers that a .info version is
 // any valid file name, which may contain "#" or "%", so the upstream URL
 // must be built escaped rather than with Sprintf.
 func TestAdapterFetch_EscapesVersionInURL(t *testing.T) {

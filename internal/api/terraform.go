@@ -24,8 +24,8 @@ var (
 	terraformModulesUpstream   = "https://registry.terraform.io/v1/modules"
 )
 
-// terraformMetadataMaxBytes caps a buffered metadata response (UP-TF-02). The
-// 8 MiB figure is the plan's, not measured against a real registry (UNVERIFIED).
+// terraformMetadataMaxBytes caps a buffered metadata response. The
+// 8 MiB figure is a generous ceiling, not measured against a real registry.
 // A var so tests can lower it.
 var terraformMetadataMaxBytes int64 = 8 << 20
 
@@ -366,7 +366,7 @@ func terraformModuleDownloadMetaHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		// Without ?archive=<type> go-getter treats the extension-less URL
-		// as an HTML page and fails (UP-TF-04), so a source whose type
+		// as an HTML page and fails, so a source whose type
 		// can't be told is passed through rather than guessed at.
 		if archiveType := terraformModuleArchiveType(source); archiveType != "" && terraformIsCacheableModuleSource(source) {
 			enc := tfregistry.EncodeUpstreamURL(source, principal.TenantID)
@@ -387,7 +387,7 @@ const terraformModuleSourceBodyLimit = 64 << 10
 // download response: X-Terraform-Get on a 204 or 200, else a 200 body's
 // JSON "location" resolved against upstreamURL. The body itself is never
 // relayed: OpenTofu >=1.12 sends kurra's token to "location" when an
-// upstream adds "use_registry_credentials" (UP-TF-20). status is 200 on
+// upstream adds "use_registry_credentials". status is 200 on
 // success, else the status to answer with (404 stays 404, else 502).
 func terraformModuleSource(resp *http.Response, upstreamURL string) (source string, status int) {
 	switch resp.StatusCode {

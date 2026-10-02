@@ -55,8 +55,7 @@ func newHelmRegistryExtension(
 
 // helmVirtualDeps assembles the hosted Helm registries' deps. The
 // PermissionResolver must be set: the OCI/classic auth middleware resolves
-// each token's permissions through it, and a nil resolver denies every push
-// (VT-HELM-00).
+// each token's permissions through it, and a nil resolver denies every push.
 func helmVirtualDeps(
 	database *bun.DB, gateway *cache.Gateway, tokens auth.TokenStore, usageStore usage.Store,
 	tenancyStore tenancy.Store, upstreamStore upstream.Store, rl rateLimitBackends, cfg config.Config,

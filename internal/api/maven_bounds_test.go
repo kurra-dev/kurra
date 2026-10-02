@@ -40,7 +40,7 @@ func doMavenMetadata(router http.Handler) *httptest.ResponseRecorder {
 	return rec
 }
 
-// TestMavenMetadataGET_OversizeIs502 covers UP-MVN-07: an endless upstream
+// TestMavenMetadataGET_OversizeIs502 covers that an endless upstream
 // metadata body is cut off near the cap and answered with 502.
 func TestMavenMetadataGET_OversizeIs502(t *testing.T) {
 	const limit = 4096

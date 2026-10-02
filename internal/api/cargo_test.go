@@ -50,7 +50,7 @@ func TestRewriteCargoConfig(t *testing.T) {
 	}
 }
 
-// TestRewriteCargoConfig_ApiAlwaysSelf pins UP-CARGO-03: cargo sends the
+// TestRewriteCargoConfig_ApiAlwaysSelf pins that cargo sends the
 // kurra token to whatever host "api" names (publish, yank, owner,
 // search), so it must never be left pointing at crates.io.
 func TestRewriteCargoConfig_ApiAlwaysSelf(t *testing.T) {
@@ -98,7 +98,7 @@ func TestRewriteCargoConfig_InvalidJSON(t *testing.T) {
 
 // TestCargoConfigHandler_RewriteFailureIs502 checks that a config.json
 // kurra can't rewrite is a 502, never the raw upstream body
-// (UP-CARGO-02): its "dl"/"api" would send cargo straight upstream.
+// (its "dl"/"api" would send cargo straight upstream).
 func TestCargoConfigHandler_RewriteFailureIs502(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"dl":"https://static.crates.io/crates","api":"https://crates.io"`))

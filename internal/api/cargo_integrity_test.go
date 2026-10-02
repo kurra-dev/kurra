@@ -49,7 +49,7 @@ func getCargoCrate(deps Deps) *httptest.ResponseRecorder {
 	return rec
 }
 
-// UP-CARGO-08: a .crate whose sha256 differs from the index cksum is 502 and
+// A .crate whose sha256 differs from the index cksum is 502 and
 // never stored.
 func TestCargoDownload_CksumMismatchIs502AndNotCached(t *testing.T) {
 	sum := sha256.Sum256([]byte("genuine crate"))

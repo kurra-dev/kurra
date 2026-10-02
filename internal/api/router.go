@@ -54,7 +54,7 @@ type NpmPublishExtension interface {
 	HandlePublish(c *gin.Context)
 	HandleDelete(c *gin.Context)
 	// HostedNames reports which of names tenantID hosts, so npm audit
-	// never forwards them upstream (UP-NPM-20).
+	// never forwards them upstream.
 	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)
 }
 
@@ -187,7 +187,7 @@ type ComposerPublishExtension interface {
 	ServePath(c *gin.Context, principal auth.Principal, upstreamID, slug, repoRelativePath string) (served bool)
 	// HostedNames reports which of names ("vendor/name") tenantID hosts
 	// in any published upstream, so the advisory API never forwards
-	// them (UP-CP-14).
+	// them.
 	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)
 }
 

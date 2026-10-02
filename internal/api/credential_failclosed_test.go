@@ -60,8 +60,7 @@ func serveMaven(deps Deps, path string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// TestCredentialLookupError_FailsClosed covers UP-MVN-10 (and the
-// equivalent UP-*-14 / UP-OCI-13 / UP-TF-09 ids): a configured credential
+// TestCredentialLookupError_FailsClosed covers that a configured credential
 // that can't be resolved fails the request with no upstream request.
 func TestCredentialLookupError_FailsClosed(t *testing.T) {
 	failing := failingCredentialStore{newFakeCredentialStore()}

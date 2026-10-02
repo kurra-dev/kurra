@@ -53,7 +53,7 @@ func TestNugetIndexHandler_LiveProxiedAndRewritten(t *testing.T) {
 
 // TestNugetIndexHandler_RewriteFailureIs502 checks that a service index
 // kurra can't rewrite is a 502, never the raw upstream body
-// (UP-NUGET-06): its resource @ids would send dotnet straight upstream.
+// (its resource @ids would send dotnet straight upstream).
 func TestNugetIndexHandler_RewriteFailureIs502(t *testing.T) {
 	for name, body := range map[string]string{
 		"html":          `<html><a href="https://api.nuget.org/v3-flatcontainer/">nuget</a></html>`,
@@ -87,7 +87,7 @@ func TestNugetIndexHandler_RewriteFailureIs502(t *testing.T) {
 	}
 }
 
-// TestNugetIndexHandler_PublishResources pins UP-NUGET-02: dotnet sends
+// TestNugetIndexHandler_PublishResources pins that dotnet sends
 // X-NuGet-ApiKey (the kurra token) to whatever PackagePublish/
 // SymbolPackagePublish @id the index advertises, so neither may name
 // nuget.org.
@@ -139,7 +139,7 @@ func TestNugetIndexHandler_PublishResources(t *testing.T) {
 	}
 }
 
-// TestNugetIndexHandler_DropsRepositorySignatures pins UP-NUGET-05: the
+// TestNugetIndexHandler_DropsRepositorySignatures pins that the
 // RepositorySignatures resources make .NET treat every package as
 // repository-signed and fail restore with NU3004.
 func TestNugetIndexHandler_DropsRepositorySignatures(t *testing.T) {

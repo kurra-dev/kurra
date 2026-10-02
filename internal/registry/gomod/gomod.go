@@ -104,7 +104,7 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 }
 
 // upstreamURL percent-encodes p onto a.Upstream, so a "#", "?" or "%" in
-// a version stays part of the path (UP-GO-06).
+// a version stays part of the path.
 func (a *Adapter) upstreamURL(p string) string {
 	return a.Upstream + "/" + (&url.URL{Path: p}).EscapedPath()
 }

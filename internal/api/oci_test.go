@@ -191,7 +191,7 @@ func TestOCIProxyGet_CopiesStatusHeadersAndBody(t *testing.T) {
 	}
 }
 
-// TestOCIProxyGet_UpstreamAuthFailureNotRelayed pins UP-OCI-11: a relayed
+// TestOCIProxyGet_UpstreamAuthFailureNotRelayed pins that a relayed
 // upstream challenge makes containerd send the client's kurra credentials
 // to the upstream's realm, so an upstream 401/403 becomes kurra's own
 // 403 DENIED with no upstream WWW-Authenticate.
@@ -223,7 +223,7 @@ func TestOCIProxyGet_UpstreamAuthFailureNotRelayed(t *testing.T) {
 }
 
 // TestOCIProxyGetAuthenticated_InsufficientScopeChallengeNotRelayed drives
-// UP-OCI-11 through the real adapter: the upstream keeps answering 401
+// the same rule through the real adapter: the upstream keeps answering 401
 // with an error="insufficient_scope" challenge naming its own realm
 // after kurra's token exchange; the client must not see that realm.
 func TestOCIProxyGetAuthenticated_InsufficientScopeChallengeNotRelayed(t *testing.T) {
@@ -586,7 +586,7 @@ func TestNewHostRouter_ManifestGetByDigest_RejectsMalformedDigest(t *testing.T) 
 	}
 }
 
-// TestNewHostRouter_RejectsInvalidRepoNameAndTag covers UP-OCI-10: the
+// TestNewHostRouter_RejectsInvalidRepoNameAndTag covers that the
 // repository name and tag must match the distribution-spec grammar before
 // either reaches the upstream URL or a storage key.
 func TestNewHostRouter_RejectsInvalidRepoNameAndTag(t *testing.T) {
@@ -1377,7 +1377,7 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 	}
 }
 
-// TestNewHostRouter_MirrorRefusesPush covers UP-OCI-15: a mirror accepts
+// TestNewHostRouter_MirrorRefusesPush covers that a mirror accepts
 // no pushes. Every write answers 405 UNSUPPORTED, issues no Location (in
 // particular no 307 to a presigned PUT into the mirror's cache key space)
 // and writes nothing, even for a principal allowed to push.

@@ -186,7 +186,7 @@ func composerProxyPackagesRoot(c *gin.Context, deps Deps, adapter registry.Adapt
 // api-url, which rewriteComposerPackagesRoot points here: Composer sends
 // every required name to that URL, so the tenant's hosted names are
 // dropped (answered with no advisories) before the rest are POSTed to
-// the upstream's advertised api-url (UP-CP-14).
+// the upstream's advertised api-url.
 func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistry.Adapter, up composerupstream.Upstream) {
 	ctx := c.Request.Context()
 	principal := PrincipalFrom(c)
@@ -410,7 +410,7 @@ func rewriteComposerPackagesRoot(body []byte, c *gin.Context, slug string) ([]by
 	delete(doc, "providers-url")
 	delete(doc, "provider-includes")
 	delete(doc, "providers-lazy-url")
-	// Composer POSTs every required name to api-url (UP-CP-14).
+	// Composer POSTs every required name to api-url.
 	if sa, ok := doc["security-advisories"].(map[string]any); ok {
 		if _, ok := sa["api-url"]; ok {
 			sa["api-url"] = SelfBaseURL(c) + "/composer/" + slug + "/" + composerAdvisoryPath + "/"

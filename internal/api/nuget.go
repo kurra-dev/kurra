@@ -16,7 +16,7 @@ import (
 // nugetAuthToken accepts Bearer, then Basic (password = token, sent after
 // a challenge), and on write methods X-NuGet-ApiKey (push). When the API
 // key and Basic are both present they must be the same token, else no
-// token is returned — no silent pick (UP-NUGET-01).
+// token is returned — no silent pick.
 func nugetAuthToken(r *http.Request) (string, bool) {
 	if token, ok := bearerToken(r); ok {
 		return token, true
@@ -111,7 +111,7 @@ func rewriteNugetServiceIndex(body []byte, c *gin.Context, publish bool) ([]byte
 	}
 	base := SelfBaseURL(c) + "/nuget/v3-flatcontainer/"
 	// dotnet sends the kurra token to whatever push @id is
-	// advertised (UP-NUGET-02): PackagePublish points at
+	// advertised: PackagePublish points at
 	// kurra when publishing is wired in, and is dropped
 	// otherwise; kurra never accepts symbol pushes.
 	pushBase := SelfBaseURL(c) + "/nuget/v3/push"

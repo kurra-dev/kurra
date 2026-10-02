@@ -169,7 +169,7 @@ func TestGoModHandler_UnrecognizedSuffix404s(t *testing.T) {
 // path-traversal fix (Finding 10, the 2026-09-22 security audit):
 // module legitimately contains "/" (a real module path), so only ".."
 // is rejected — both module and version flow into a storage key.
-// TestGoModHandler_UpstreamNotFoundPassthrough pins UP-GO-01: an upstream
+// TestGoModHandler_UpstreamNotFoundPassthrough pins that an upstream
 // 404/410 on .info/.mod/.zip is relayed (GOPROXY=a,b falls through only
 // on those), while any other upstream failure stays 502.
 func TestGoModHandler_UpstreamNotFoundPassthrough(t *testing.T) {
@@ -260,7 +260,7 @@ func goModNameTestRouter(t *testing.T) (*gin.Engine, *[]string) {
 	return engine, paths
 }
 
-// TestGoModHandler_RejectsInvalidModuleOrVersion covers UP-GO-06: module
+// TestGoModHandler_RejectsInvalidModuleOrVersion covers that module
 // paths and versions are unescaped and checked against the Go module
 // rules before they reach the upstream URL or a cache key.
 func TestGoModHandler_RejectsInvalidModuleOrVersion(t *testing.T) {

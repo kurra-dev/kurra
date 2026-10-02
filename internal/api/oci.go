@@ -402,7 +402,7 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 }
 
 // ociMirrorRefusesWrite reports whether a mirror must refuse this request
-// as a push (UP-OCI-15): every write method, and every upload-session
+// as a push: every write method, and every upload-session
 // endpoint whatever its method. The token endpoint's POST is not a write.
 func ociMirrorRefusesWrite(method string, kind OCIKind) bool {
 	switch kind {
@@ -594,8 +594,8 @@ func randomUploadID() string {
 // ociDigestPattern matches a "sha256:<hex>" digest.
 var ociDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
-// ociExpectedSHA256 is the hex a digest-addressed fetch must hash to
-// (UP-OCI-16); "" for a tag or any non-sha256 digest, which isn't checked.
+// ociExpectedSHA256 is the hex a digest-addressed fetch must hash to;
+// "" for a tag or any non-sha256 digest, which isn't checked.
 func ociExpectedSHA256(ref string) string {
 	if !ociDigestPattern.MatchString(ref) {
 		return ""
@@ -850,7 +850,7 @@ var (
 const (
 	// ociMaxManifestBytes is the distribution spec's recommended manifest ceiling (4 MiB).
 	ociMaxManifestBytes = 4 << 20
-	// ociMaxTagsBytes bounds tags/list and referrers bodies (UP-OCI-17); the 1 MiB figure is the plan's, UNVERIFIED against a real registry.
+	// ociMaxTagsBytes bounds tags/list and referrers bodies; 1 MiB is a generous ceiling, not measured against a real registry.
 	ociMaxTagsBytes = 1 << 20
 )
 
@@ -1027,7 +1027,7 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 			// compute itself, not a guess.
 			digest = computed
 		} else if ociDigestPattern.MatchString(digest) && digest != computed {
-			// UP-OCI-16: never file a body under a digest it doesn't hash to.
+			// Never file a body under a digest it doesn't hash to.
 			slog.ErrorContext(ctx, "tag manifest does not match its Docker-Content-Digest, not recorded",
 				"ecosystem", ecosystem, "name", repo, "tag", tag, "claimed", digest, "computed", computed)
 			return
@@ -1079,11 +1079,11 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 //
 // An upstream 401/403 is never relayed as-is: containerd answers a
 // relayed challenge by sending the client's kurra credentials to the
-// upstream's realm (UP-OCI-11). It becomes kurra's own 403 DENIED, and
+// upstream's realm. It becomes kurra's own 403 DENIED, and
 // no upstream WWW-Authenticate is ever copied.
 //
 // The body is read through registry.ReadAllBounded with limit; past it
-// the client gets a 502 and nothing of the body (UP-OCI-17).
+// the client gets a 502 and nothing of the body.
 func relayOCIResponse(c *gin.Context, resp *http.Response, limit int64) []byte {
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		c.JSON(http.StatusForbidden, gin.H{"errors": []gin.H{{
@@ -1112,7 +1112,7 @@ func relayOCIResponse(c *gin.Context, resp *http.Response, limit int64) []byte {
 }
 
 // ociWriteBody is c.Data, except HEAD gets the headers (with the Content-Length
-// the GET would carry) and no body (UP-OCI-01).
+// the GET would carry) and no body.
 func ociWriteBody(c *gin.Context, status int, contentType string, body []byte) {
 	if c.Request.Method != http.MethodHead {
 		c.Data(status, contentType, body)

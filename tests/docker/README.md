@@ -279,7 +279,7 @@ alongside real upstream auth if this path gets built out further.
 
 ## Push
 
-A mirror accepts no pushes (UP-OCI-15): every write against a mirror
+A mirror accepts no pushes: every write against a mirror
 hostname (`POST`/`PATCH`/`PUT` on `.../blobs/uploads/...`, manifest
 `PUT`, any `DELETE`) answers `405` with a distribution-spec
 `UNSUPPORTED` error and writes nothing. Push to a hosted registry

@@ -71,7 +71,7 @@ func serveArtifactRelaying(c *gin.Context, deps Deps, art registry.Artifact, rel
 }
 
 // writeHeadForStream answers a HEAD with the exact Content-Length rc would
-// stream and no body (UP-TF-15). Reading rc fills the cache like a GET.
+// stream and no body. Reading rc fills the cache like a GET.
 func writeHeadForStream(c *gin.Context, rc io.Reader) {
 	n, err := io.Copy(io.Discard, rc)
 	if err != nil {
@@ -235,7 +235,7 @@ func recordHealthFailure(c *gin.Context, deps Deps, principal auth.Principal, ar
 // call sites) since all map the same set of cache errors the same way.
 //
 // relay lists upstream statuses answered as themselves instead of 502
-// (UP-GO-01, UP-MVN-01): not a health failure, never cached.
+// (Go and Maven clients probe for absent files): not a health failure, never cached.
 func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err error, relay ...int) bool {
 	if err == nil {
 		return true

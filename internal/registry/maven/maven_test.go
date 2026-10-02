@@ -166,7 +166,7 @@ func TestName(t *testing.T) {
 	}
 }
 
-// TestAdapterFetch_EscapesPathInURL covers UP-MVN-09: the upstream URL is
+// TestAdapterFetch_EscapesPathInURL covers that the upstream URL is
 // built escaped, so a reserved character in art.Path stays in the path.
 func TestAdapterFetch_EscapesPathInURL(t *testing.T) {
 	var gotPath, gotQuery string

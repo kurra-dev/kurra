@@ -121,7 +121,7 @@ func doComposerRequest(router http.Handler, method, path string, form url.Values
 	return rec
 }
 
-// TestComposerPackagesRoot_AdvisoryURLPointsAtKurra pins UP-CP-14:
+// TestComposerPackagesRoot_AdvisoryURLPointsAtKurra pins that
 // Composer POSTs every required name to the repository's
 // security-advisories api-url, so it must not name packagist.org.
 func TestComposerPackagesRoot_AdvisoryURLPointsAtKurra(t *testing.T) {

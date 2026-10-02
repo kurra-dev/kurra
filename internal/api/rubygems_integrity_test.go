@@ -53,7 +53,7 @@ func getGem(deps Deps, filename string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// UP-RG-08: a .gem that doesn't hash to the compact-index checksum is 502
+// A .gem that doesn't hash to the compact-index checksum is 502
 // and never stored.
 func TestRubygemsGemFile_ChecksumMismatchIs502AndNotCached(t *testing.T) {
 	deps, store := rubygemsIntegrityFixture(t, sha256Hex("genuine gem"), []byte("tampered gem"))

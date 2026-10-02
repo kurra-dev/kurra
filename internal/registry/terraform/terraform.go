@@ -69,8 +69,8 @@ type Adapter struct {
 	MaxFetchBytes int64
 }
 
-// DefaultMaxFetchBytes is the plan's 1 MiB cap on download-metadata,
-// SHASUMS and signature reads (UP-TF-03); not measured against a real
+// DefaultMaxFetchBytes is the 1 MiB cap on download-metadata,
+// SHASUMS and signature reads; not measured against a real
 // registry (UNVERIFIED), though a SHASUMS file is a few KB.
 const DefaultMaxFetchBytes int64 = 1 << 20
 
