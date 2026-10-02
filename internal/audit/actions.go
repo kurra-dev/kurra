@@ -42,6 +42,8 @@ const (
 	ActionRegistryCreate             = "registry.create"
 	ActionRegistryUpdate             = "registry.update"
 	ActionRegistryDelete             = "registry.delete"
+	ActionRegistryRestore            = "registry.restore"
+	ActionRegistryPurge              = "registry.purge"
 	ActionUpstreamCreate             = "upstream.create"
 	ActionUpstreamDelete             = "upstream.delete"
 	ActionAptUpstreamCreate          = "apt_upstream.create"

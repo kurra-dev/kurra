@@ -655,6 +655,11 @@ definitions:
       kind:
         description: '"mirror" | "hosted"'
         type: string
+      retention_days:
+        description: |-
+          RetentionDays is how long the registry stays restorable after it is
+          removed (1 to 3650, default 30).
+        type: integer
       settings:
         additionalProperties: {}
         description: Settings is kind- and ecosystem-specific.
@@ -1405,6 +1410,9 @@ definitions:
       created_at:
         type: string
       deleted_at:
+        description: |-
+          DeletedAt is when the registry was removed; set while removed or
+          purged, cleared by a restore.
         type: string
       display_name:
         type: string
@@ -1419,6 +1427,11 @@ definitions:
         type: string
       kind:
         $ref: '#/definitions/github_com_kurra-dev_kurra_internal_registries.Kind'
+      purged_at:
+        type: string
+      retention_days:
+        description: RetentionDays is how long a removed registry stays restorable.
+        type: integer
       settings:
         additionalProperties: {}
         type: object
@@ -1828,6 +1841,9 @@ definitions:
     properties:
       display_name:
         type: string
+      retention_days:
+        description: RetentionDays changes the restore window (1 to 3650).
+        type: integer
       settings:
         additionalProperties: {}
         description: Settings replaces the settings object.
@@ -2044,10 +2060,12 @@ definitions:
     enum:
     - active
     - removed
+    - purged
     type: string
     x-enum-varnames:
     - StateActive
     - StateRemoved
+    - StatePurged
 info:
   contact: {}
   description: |
@@ -6262,6 +6280,7 @@ paths:
         enum:
         - active
         - removed
+        - purged
         in: query
         name: state
         type: string
@@ -6312,7 +6331,8 @@ paths:
         `upstream_url` (checked against the private-network rules) and may reference an
         `upstream_credential_id`; a hosted registry has neither and needs a license that
         includes hosted registries. The slug is immutable and never reused, even after
-        the registry is removed.
+        the registry is removed. `retention_days` (1 to 3650, default 30) is how long it
+        stays restorable after removal.
       parameters:
       - description: Tenant ID
         in: path
@@ -6491,6 +6511,103 @@ paths:
       security:
       - BearerAuth: []
       summary: Update a registry
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/purge:
+    post:
+      description: |-
+        Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: deletes
+        every object under the registry's storage prefix and marks it purged. The registry
+        must be removed first (an active one is a 409). Purging an already purged registry
+        repeats the content delete, so a purge that failed part-way can be retried. Allowed
+        whatever the license state. Fails with 501 when the tenant's storage backend cannot
+        delete by prefix.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/Registry'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is still active'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: 'not_implemented: storage cannot delete by prefix'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Purge a removed registry's content
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/restore:
+    post:
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Only a removed registry
+        within its retention period can be restored; an active one is a 409, and so is one
+        whose retention has ended or that was purged. Allowed whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/Registry'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: not removed, retention ended, or purged'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Restore a removed registry
       tags:
       - registries
   /api/v1/tenants/{tenant_id}/roles:

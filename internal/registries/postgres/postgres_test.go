@@ -395,6 +395,121 @@ func TestRemoveKeepsRowAndSlug(t *testing.T) {
 	}
 }
 
+func TestRetentionDaysDefaultValidationAndUpdate(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	tenantID := e.tenant(t)
+
+	r, err := e.store.Create(ctx, mirror(tenantID, registries.NPM, "main"))
+	if err != nil || r.RetentionDays != registries.DefaultRetentionDays {
+		t.Fatalf("Create default: %+v, %v", r, err)
+	}
+	custom := mirror(tenantID, registries.PyPI, "pypi")
+	custom.RetentionDays = 3650
+	if got, err := e.store.Create(ctx, custom); err != nil || got.RetentionDays != 3650 {
+		t.Fatalf("Create custom: %+v, %v", got, err)
+	}
+	bad := mirror(tenantID, registries.Go, "gomod")
+	bad.RetentionDays = 3651
+	if _, err := e.store.Create(ctx, bad); !errors.Is(err, registries.ErrInvalid) {
+		t.Fatalf("Create 3651: got %v, want ErrInvalid", err)
+	}
+
+	days := 7
+	if got, err := e.store.Update(ctx, tenantID, r.ID, registries.Update{RetentionDays: &days}); err != nil || got.RetentionDays != 7 {
+		t.Fatalf("Update: %+v, %v", got, err)
+	}
+	zero := 0
+	if _, err := e.store.Update(ctx, tenantID, r.ID, registries.Update{RetentionDays: &zero}); !errors.Is(err, registries.ErrInvalid) {
+		t.Fatalf("Update 0: got %v, want ErrInvalid", err)
+	}
+	// The database enforces the range too.
+	if _, err := e.db.ExecContext(ctx, "UPDATE registries SET retention_days = 0 WHERE id = ?", r.ID); err == nil {
+		t.Fatal("database accepted retention_days = 0")
+	}
+}
+
+func TestRestoreAndPurgeLifecycle(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	a, b := e.tenant(t), e.tenant(t)
+	short := mirror(a, registries.NPM, "main")
+	short.RetentionDays = 1
+	r, err := e.store.Create(ctx, short)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	now := time.Now()
+
+	// Not removed yet.
+	if _, err := e.store.Restore(ctx, a, r.ID, now); !errors.Is(err, registries.ErrState) {
+		t.Fatalf("Restore active: got %v, want ErrState", err)
+	}
+	if _, err := e.store.MarkPurged(ctx, a, r.ID); !errors.Is(err, registries.ErrState) {
+		t.Fatalf("MarkPurged active: got %v, want ErrState", err)
+	}
+
+	removed, err := e.store.Remove(ctx, a, r.ID)
+	if err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if _, err := e.store.Restore(ctx, b, r.ID, now); !errors.Is(err, registries.ErrNotFound) {
+		t.Fatalf("Restore other tenant: got %v", err)
+	}
+	if _, err := e.store.MarkPurged(ctx, b, r.ID); !errors.Is(err, registries.ErrNotFound) {
+		t.Fatalf("MarkPurged other tenant: got %v", err)
+	}
+
+	// Past retention the restore is refused and nothing changes.
+	if _, err := e.store.Restore(ctx, a, r.ID, removed.DeletedAt.Add(25*time.Hour)); !errors.Is(err, registries.ErrRetentionExpired) {
+		t.Fatalf("Restore after retention: got %v, want ErrRetentionExpired", err)
+	}
+	if got, _ := e.store.GetAny(ctx, a, r.ID); got.State != registries.StateRemoved {
+		t.Fatalf("state after refused restore = %s", got.State)
+	}
+
+	restored, err := e.store.Restore(ctx, a, r.ID, now)
+	if err != nil || restored.State != registries.StateActive || restored.DeletedAt != nil {
+		t.Fatalf("Restore: %+v, %v", restored, err)
+	}
+	if got, err := e.store.GetBySlug(ctx, a, registries.NPM, "main"); err != nil || got.ID != r.ID {
+		t.Fatalf("restored registry not resolvable: %+v, %v", got, err)
+	}
+
+	// Remove, purge, and the purged state is terminal.
+	if _, err := e.store.Remove(ctx, a, r.ID); err != nil {
+		t.Fatalf("second Remove: %v", err)
+	}
+	purged, err := e.store.MarkPurged(ctx, a, r.ID)
+	if err != nil || purged.State != registries.StatePurged || purged.PurgedAt == nil || purged.DeletedAt == nil {
+		t.Fatalf("MarkPurged: %+v, %v", purged, err)
+	}
+	again, err := e.store.MarkPurged(ctx, a, r.ID)
+	if err != nil || again.State != registries.StatePurged || !again.PurgedAt.Equal(*purged.PurgedAt) {
+		t.Fatalf("MarkPurged again: %+v, %v", again, err)
+	}
+	if _, err := e.store.Restore(ctx, a, r.ID, now); !errors.Is(err, registries.ErrState) {
+		t.Fatalf("Restore purged: got %v, want ErrState", err)
+	}
+	if _, err := e.store.Remove(ctx, a, r.ID); !errors.Is(err, registries.ErrState) {
+		t.Fatalf("Remove purged: got %v, want ErrState", err)
+	}
+	if _, err := e.store.GetBySlug(ctx, a, registries.NPM, "main"); !errors.Is(err, registries.ErrNotFound) {
+		t.Fatalf("GetBySlug purged: got %v", err)
+	}
+	page, err := e.store.List(ctx, a, registries.ListFilter{State: registries.StatePurged})
+	if err != nil || len(page.Records) != 1 || page.Records[0].ID != r.ID {
+		t.Fatalf("List purged: %+v, %v", page, err)
+	}
+	if _, err := e.store.Create(ctx, mirror(a, registries.NPM, "main")); !errors.Is(err, registries.ErrConflict) {
+		t.Fatalf("Create with purged slug: got %v, want ErrConflict", err)
+	}
+	// The database refuses states whose timestamps disagree.
+	if _, err := e.db.ExecContext(ctx, "UPDATE registries SET purged_at = NULL WHERE id = ?", r.ID); err == nil {
+		t.Fatal("database accepted a purged registry without purged_at")
+	}
+}
+
 // The store has no slug update path; the database must also refuse one.
 func TestIdentityColumnsImmutableInDB(t *testing.T) {
 	e := setup(t)
