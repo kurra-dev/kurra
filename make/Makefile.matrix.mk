@@ -9,7 +9,7 @@
 # the branch). Nothing here starts, resets or restarts the dev stack.
 # See tests/scripts/matrix/lib.sh and tests/README.md.
 
-MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-go test-clients-oci test-clients-terraform test-clients-npm test-clients-pypi test-clients-publish
+MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-go test-clients-oci test-clients-terraform test-clients-npm test-clients-pypi test-clients-cargo
 
 .PHONY: test-clients
 test-clients: ## Build the isolated stack, run the whole real-client matrix, tear the stack down
@@ -59,6 +59,6 @@ test-clients-npm: ## npm 10 + 11: hosted publish/install/unpublish/restore, stri
 test-clients-pypi: ## pip (current + 22.1), twine, uv, Poetry: hosted upload/install/yank/remove, strict mode, mirror credential and deny
 	./tests/scripts/matrix/pypi.sh
 
-.PHONY: test-clients-publish
-test-clients-publish: ## cargo hosted publish: duplicate keeps the original, oversize is 413
-	./tests/scripts/matrix/publish.sh
+.PHONY: test-clients-cargo
+test-clients-cargo: ## cargo: hosted publish/add/build/yank/remove/restore, rename round trip, strict mode, mirror credential and deny
+	./tests/scripts/matrix/cargo.sh
