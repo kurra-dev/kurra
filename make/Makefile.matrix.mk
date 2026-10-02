@@ -9,7 +9,7 @@
 # the branch). Nothing here starts, resets or restarts the dev stack.
 # See tests/scripts/matrix/lib.sh and tests/README.md.
 
-MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven
+MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget
 
 .PHONY: test-clients
 test-clients: ## Build the isolated stack, run the whole real-client matrix, tear the stack down
@@ -34,3 +34,7 @@ test-clients-smoke: ## Matrix harness self-check (container reaches the stack ov
 .PHONY: test-clients-maven
 test-clients-maven: ## Maven 3.9 + Gradle 8: 401 Basic challenge, credentialed resolve, 404 fall-through (UP-MVN-01/02)
 	./tests/scripts/matrix/maven.sh
+
+.PHONY: test-clients-nuget
+test-clients-nuget: ## dotnet 8: Basic challenge, ApiKey, no RepositorySignatures, push/duplicate/restore (UP-NUGET-01/05)
+	./tests/scripts/matrix/nuget.sh
