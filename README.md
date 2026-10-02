@@ -41,7 +41,7 @@ Every other route needs that token as a bearer token (or, for tools like
 `pip` that only speak HTTP Basic, as the Basic auth password):
 
 ```sh
-curl -H "Authorization: Bearer <token>" localhost:8080/npm/left-pad
+curl -H "Authorization: Bearer <token>" localhost:8080/npm/npmjs/left-pad
 ```
 
 ```sh

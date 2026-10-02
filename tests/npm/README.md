@@ -23,8 +23,11 @@ still didn't reach kurra a second time), so don't rely on it here:
 
 ```sh
 curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/npm/left-pad/-/left-pad-1.3.0.tgz
+  http://localhost:8080/npm/npmjs/left-pad/-/left-pad-1.3.0.tgz
 ```
+
+`npmjs` is the slug of the tenant's default npm mirror registry; every
+npm URL is `/npm/<slug>/...`.
 
 Confirm with `../README.md`'s usage check — `Ecosystem` will be `"npm"`
 with `CacheHitCount >= 1`.

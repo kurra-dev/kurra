@@ -55,7 +55,7 @@ it is never shown again. Find it with:
 
 Use that token as a bearer token against every other route:
 
-  curl -H "Authorization: Bearer <token>" http://<kurra-url>/npm/left-pad
+  curl -H "Authorization: Bearer <token>" http://<kurra-url>/npm/npmjs/left-pad
 
 {{- if .Values.env.webUIEnabled }}
 

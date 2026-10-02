@@ -1,39 +1,48 @@
 # npm
 
-Two things live on the same `/npm/` route: a pull-through cache in front
-of `registry.npmjs.org` (or a tenant's own configured private registry),
-and a tenant's own published packages, which kurra hosts outright. Hosted
-publishing is part of the open-source build; writes (publish, deprecate,
-dist-tag) need a license that includes hosted registries, while reads and
-unpublish keep working if it lapses. Every request checks the
-tenant-published side first (`api.Deps.NpmHosted`) and falls through to
-the mirror only if no package by that name has been published: the two
-never collide by design (see `npmPublishedEcosystem`'s storage-key
-scoping in `internal/npmhosted`), but a tenant's own name always wins if
-it somehow does. `api.NpmHosted` is an interface only because
-`internal/npmhosted` imports `internal/api`.
+npm is served per registry. A tenant has any number of npm registries, each
+with a slug, and every npm URL is `/npm/<slug>/...`: point the client at
+`registry=https://<kurra>/npm/<slug>/` (or `@scope:registry=` for one
+scope). A registry is either a **mirror**, a pull-through cache in front of
+`registry.npmjs.org` (or a tenant's own configured private registry), or
+**hosted**, where the tenant publishes its own packages and kurra is the
+origin. Every tenant starts with a mirror whose slug is `npmjs`. An unknown
+or removed slug is a 404 in npm's `{"error": "..."}` shape, and the slug
+is only looked up among the calling token's own tenant's registries.
+Hosted publishing is part of the open-source build; writes (publish,
+deprecate, dist-tag) need a license that includes hosted registries,
+while reads and unpublish keep working if it lapses.
+
+A hosted registry only ever serves what was published to it: a miss is a
+404 and never a fetch from `registry.npmjs.org`, so a dependency-confusion
+attempt cannot be answered by the public registry. Publishing to a mirror is
+refused (405). The same package name in two hosted registries (even of one
+tenant) is two independent packages. `api.NpmHosted` is an interface only
+because `internal/npmhosted` imports `internal/api`.
 
 `internal/registry/npm` fetches tarballs and (as a
 `registry.MetadataAdapter`) metadata from whichever upstream applies;
-`internal/api/npm.go` owns the mirror protocol: parsing the request,
-checking `Deps.NpmHosted` before falling through, live-proxying and
-rewriting the mirror's metadata document. `internal/npmhosted` owns
-everything published-package-specific: dispatching packument/tarball
-requests for a tenant's own package, and handling `npm publish`/
-`deprecate`/`unpublish`/`dist-tag`.
+`internal/api/npm.go` owns routing (`/npm/:slug/*pkg` behind the npm auth
+middleware and `api.ResolveRegistry`) and the mirror protocol: live-proxying
+and rewriting the mirror's metadata document. `internal/npmhosted` owns
+everything hosted-registry-specific: packument/tarball requests for the
+registry's own packages, and handling `npm publish`/`deprecate`/`unpublish`/
+`dist-tag`.
 
-A package's mirror metadata document (`GET /npm/{pkg}`) is mutable (npm
-can publish a new version to it at any time), so it's fetched from
+A package's mirror metadata document (`GET /npm/{slug}/{pkg}`) is mutable
+(npm can publish a new version to it at any time), so it's fetched from
 upstream fresh on every request (conditionally, via `ETag`), with each
-version's `dist.tarball` URL rewritten to point back at kurra instead
-of the real registry (otherwise a client would fetch the tarball directly
-and bypass the cache entirely). A mirrored tarball itself (`GET
-/npm/{pkg}/-/{file}`) is immutable once published, so it's cached:
-`internal/cache.Gateway` checks storage first, fetches from upstream
-through `registry/npm.Adapter` on a miss, then serves from storage from
-then on. A tenant-published package's packument and tarball are built
-straight from `internal/npmpackage`/`storage.Store` instead: there's no
-upstream to fetch from or cache against.
+version's `dist.tarball` URL rewritten to point back at kurra
+(`<base URL>/npm/<slug>/...`) instead of the real registry (otherwise a
+client would fetch the tarball directly and bypass the cache entirely). The
+base URL is the configured `KURRA_BASE_URL`, never the request's `Host`
+header. A mirrored tarball itself (`GET /npm/{slug}/{pkg}/-/{file}`) is
+immutable once published, so it's cached: `internal/cache.Gateway` checks
+storage first, fetches from upstream through `registry/npm.Adapter` on a
+miss, then serves from storage from then on. A hosted registry's packument
+and tarball are built straight from `internal/npmpackage`/`storage.Store`
+instead: there's no upstream to fetch from or cache against. For now every
+mirror registry of a tenant uses the same upstream and shares one cache.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -64,9 +73,10 @@ upstream to fetch from or cache against.
   settings key" pattern `cache.ResolveFetchMode` and every other
   per-tenant knob in this codebase use), read by `resolveNpmAdapter`
   (`internal/api/npm.go`). Unset (the default) means every tenant mirrors
-  `registry.npmjs.org`, unchanged from before this existed. Deliberately
+  `registry.npmjs.org`, unchanged from before this existed. For now
   **one upstream per tenant**, resolved from the authenticated principal
-  on the existing `/npm/` route, not hostname-routed the way OCI/Helm
+  and shared by every mirror registry of the tenant, and path-addressed
+  (`/npm/<slug>/`) rather than hostname-routed the way OCI/Helm
   mirrors are: npm clients have no per-request hostname-addressing
   constraint (a `docker pull myregistry.com/image` bakes the registry
   host into the pull itself; an npm client just has one `registry=` URL
@@ -117,21 +127,26 @@ upstream to fetch from or cache against.
   reachable/supported, still served here for compatibility with older
   clients, but not what a current `npm audit` run actually exercises.
 
-### Publish (a tenant's own hosted packages)
+### Publish (hosted registries)
 
 - `npm publish`, `npm unpublish` (one version or the whole package),
   `npm deprecate`, and `npm dist-tag add/rm/ls`: all backed by
-  `internal/npmpackage` (a package/version's own tables, no separate
-  hostname-addressed "registry" resource the way `enterprise/helmregistry`
-  needs; see that package's doc comment). A tarball's `dist` object
+  `internal/npmpackage` (package and version tables that belong to a hosted
+  registry, unique per registry and name, and per registry, name and
+  canonical version, so `1.0.0` and `v1.0.0` cannot both exist). Tarballs are
+  stored under the registry's own prefix in the tenant's bucket
+  (`<registry-id>/npm/<name>/<file>`), so removing a registry's content is
+  one prefix delete. Each package carries a `rev` that every write bumps in
+  the same transaction. A tarball's `dist` object
   (`shasum`/`integrity`) is always computed server-side from the bytes
   actually stored, never trusted from the publish payload's own claims,
   same "verify, don't trust" posture as OCI manifest push's
   referenced-blob check.
-- Gated by the `npm:publish` permission on the PUT/DELETE routes: npm's
-  read path stays gated purely by token validity like every other
-  ecosystem, but writing a tenant's own package namespace is a write
-  action like OCI push, not a read. Publish, deprecate and dist-tag
+- Gated by the `npm:publish` permission on the PUT/DELETE routes (checked
+  when the registry is resolved): npm's read path stays gated purely by
+  token validity like every other ecosystem, but writing a registry's
+  packages is a write action like OCI push, not a read. `npm audit`'s POST
+  needs only a valid token. Publish, deprecate and dist-tag
   add/rm additionally need the hosted-registry license
   (`entitlement.FeatureHostedRegistry`); without it they answer 403
   `{"error": ..., "code": "quota_exceeded"}`. Reads, tarball downloads
