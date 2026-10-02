@@ -191,24 +191,76 @@ func TestOCIProxyGet_CopiesStatusHeadersAndBody(t *testing.T) {
 	}
 }
 
-func TestOCIProxyGet_PassesThroughUpstreamStatus(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="https://auth.example/token",service="example"`)
+// TestOCIProxyGet_UpstreamAuthFailureNotRelayed pins UP-OCI-11: a relayed
+// upstream challenge makes containerd send the client's kurra credentials
+// to the upstream's realm, so an upstream 401/403 becomes kurra's own
+// 403 DENIED with no upstream WWW-Authenticate.
+func TestOCIProxyGet_UpstreamAuthFailureNotRelayed(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="https://auth.example/token",service="example",error="insufficient_scope"`)
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"errors":[{"code":"UNAUTHORIZED","message":"upstream detail"}]}`))
+		}))
+
+		req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
+		rec := httptest.NewRecorder()
+		c := newTestContext(rec, req)
+
+		ociProxyGet(c, srv.URL, "library/alpine/manifests/latest", ociAcceptManifests)
+		srv.Close()
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("upstream %d: status = %d, want 403", status, rec.Code)
+		}
+		if wa := rec.Header().Get("WWW-Authenticate"); wa != "" {
+			t.Fatalf("upstream %d: WWW-Authenticate = %q relayed", status, wa)
+		}
+		if body := rec.Body.String(); !strings.Contains(body, `"DENIED"`) || strings.Contains(body, "upstream detail") {
+			t.Fatalf("upstream %d: body = %s", status, body)
+		}
+	}
+}
+
+// TestOCIProxyGetAuthenticated_InsufficientScopeChallengeNotRelayed drives
+// UP-OCI-11 through the real adapter: the upstream keeps answering 401
+// with an error="insufficient_scope" challenge naming its own realm
+// after kurra's token exchange; the client must not see that realm.
+func TestOCIProxyGetAuthenticated_InsufficientScopeChallengeNotRelayed(t *testing.T) {
+	SetAllowPrivateUpstreams(true)
+	defer SetAllowPrivateUpstreams(false)
+
+	var upstreamSrv *httptest.Server
+	upstreamSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"token":"anon-upstream-token"}`))
+			return
+		}
+		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm=%q,service="test-upstream",scope="repository:library/alpine:pull",error="insufficient_scope"`, upstreamSrv.URL+"/token"))
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
-	defer srv.Close()
+	defer upstreamSrv.Close()
 
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
-	rec := httptest.NewRecorder()
-	c := newTestContext(rec, req)
-
-	ociProxyGet(c, srv.URL, "library/alpine/manifests/latest", ociAcceptManifests)
-
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401", rec.Code)
+	deps, upstreams, _ := newOCITestDeps(t)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{
+		TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(upstreamSrv.URL, "http://"),
 	}
-	if wa := rec.Header().Get("WWW-Authenticate"); wa == "" {
-		t.Fatal("expected the upstream's WWW-Authenticate header to be passed through")
+	router := NewHostRouter(deps, http.NotFoundHandler())
+
+	for _, path := range []string{"/v2/library/alpine/manifests/latest", "/v2/library/alpine/tags/list"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = "mirror.test"
+		req.Header.Set("Authorization", "Bearer cg_test")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("%s: status = %d, want 403, body: %s", path, rec.Code, rec.Body.String())
+		}
+		if wa := rec.Header().Get("WWW-Authenticate"); strings.Contains(wa, upstreamSrv.URL) {
+			t.Fatalf("%s: upstream realm relayed to the client: %q", path, wa)
+		}
 	}
 }
 

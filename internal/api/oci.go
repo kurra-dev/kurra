@@ -1060,12 +1060,21 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 // failure, having already written the error response) — ociProxyGet
 // discards it, but ociProxyGetAuthenticated's manifest-tag branch needs
 // it to record the manifest's structure (see recordOCIManifest).
+//
+// An upstream 401/403 is never relayed as-is: containerd answers a
+// relayed challenge by sending the client's kurra credentials to the
+// upstream's realm (UP-OCI-11). It becomes kurra's own 403 DENIED, and
+// no upstream WWW-Authenticate is ever copied.
 func relayOCIResponse(c *gin.Context, resp *http.Response) []byte {
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		c.JSON(http.StatusForbidden, gin.H{"errors": []gin.H{{
+			"code":    "DENIED",
+			"message": "upstream registry denied access; check this mirror's upstream credential",
+		}}})
+		return nil
+	}
 	if digest := resp.Header.Get("Docker-Content-Digest"); digest != "" {
 		c.Header("Docker-Content-Digest", digest)
-	}
-	if wa := resp.Header.Get("WWW-Authenticate"); wa != "" {
-		c.Header("WWW-Authenticate", wa)
 	}
 
 	body, err := io.ReadAll(resp.Body)
