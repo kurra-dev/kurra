@@ -90,7 +90,7 @@ func newFakePackagist(t *testing.T) *fakePackagist {
 	return f
 }
 
-func composerAdvisoryTestRouter(upstreamBase string, publish ComposerPublishExtension) http.Handler {
+func composerAdvisoryTestRouter(upstreamBase string, publish ComposerHosted) http.Handler {
 	reg := registry.NewManager()
 	deps := Deps{
 		Registry: reg,
@@ -105,7 +105,7 @@ func composerAdvisoryTestRouter(upstreamBase string, publish ComposerPublishExte
 		ComposerUpstreams: oneComposerUpstreamStore{up: composerupstream.Upstream{
 			ID: "up1", TenantID: "t1", Slug: "packagist", UpstreamBase: upstreamBase, Kind: composerupstream.KindMirror,
 		}},
-		ComposerPublish: publish,
+		ComposerHosted: publish,
 	}
 	return NewRouter(deps)
 }

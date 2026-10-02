@@ -80,13 +80,13 @@ sequenceDiagram
     CG-->>Co: 200
 ```
 
-## Publish (enterprise): upload, then serve from the database
+## Publish: upload, then serve from the database
 
 ```mermaid
 sequenceDiagram
     participant Admin as tenant admin
     participant CG as kurra admin API
-    participant CP as composerpublish
+    participant CP as composerhosted
     participant GW as cache.Gateway
     participant PS as composerpackage.Store
     participant Co as composer / curl

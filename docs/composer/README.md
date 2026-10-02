@@ -20,18 +20,20 @@ not at the Composer repository itself. kurra rewrites every `dist.url` to
 its own signed, opaque `dist/{token}` route so a real client downloads
 through kurra regardless (see [flows.md](flows.md)).
 
-A tenant can also use kurra as the *origin* for its own packages: an
-**enterprise-only capability** (`api.Deps.ComposerPublish`). Unlike Go
+A tenant can also use kurra as the *origin* for its own packages, in the
+open-source build (`api.Deps.ComposerHosted`). Unlike Go
 modules/Terraform modules, there is no fixed mirror to shadow: an
 upstream row carries a `kind` (`mirror` | `published`) and a `published`
-row dispatches every request to the enterprise extension instead of
+row dispatches every request to the hosted handler instead of
 proxying anything. Real Composer has no client push protocol (a private
 repo is a document Satis/private Packagist regenerates from stored
 packages), so, like Go modules, uploading is a plain admin endpoint:
 `POST /api/v1/tenants/{tenant}/composer-upstreams/{upstream_id}/packages`
-(multipart `version` + `zip`). `enterprise/composerpackage` (store) and
-`enterprise/composerpublish` (extension) implement it;
-`api.ComposerPublishExtension` is the seam.
+(multipart `version` + `zip`). An upload needs the hosted-registry
+license (`entitlement.FeatureHostedRegistry`); reads of what was already
+published never do. `internal/composerpackage` (store) and
+`internal/composerhosted` (handler) implement it;
+`api.ComposerHosted` is the router's interface to it.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -69,8 +71,8 @@ packages), so, like Go modules, uploading is a plain admin endpoint:
   `packages.json`/`p2` fetch only (see [auth.md](auth.md)).
 - HTTP Basic inbound auth (password = token), Composer's `auth.json`
   `http-basic` convention.
-- **Enterprise-only:** self-hosted publish for `kind: "published"`
-  upstreams. Requests dispatch to `ServePath`:
+- Self-hosted publish for `kind: "published"` upstreams (uploads need the
+  hosted-registry license). Requests dispatch to `ServePath`:
   - `packages.json` returns `{"packages":{},"metadata-url":...}` pointing
     at the same upstream's own `p2` route.
   - `p2/{vendor}/{package}[~dev].json` is built from stored version rows

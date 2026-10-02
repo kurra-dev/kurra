@@ -68,7 +68,7 @@ const (
 	PermissionTerraformModulesWrite Permission = "terraform_modules:write"
 	// PermissionComposerPackagesWrite gates the admin-API upload endpoint
 	// for a tenant's own published Composer packages
-	// (enterprise/composerpublish). Composer has no client-initiated push
+	// (internal/composerhosted). Composer has no client-initiated push
 	// protocol at all — a private repo is just a document Satis/private
 	// Packagist regenerates from stored packages — so, like
 	// PermissionGoModulesWrite/PermissionTerraformModulesWrite, this

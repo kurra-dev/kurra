@@ -62,9 +62,10 @@ delete handler removes the credential explicitly. By contrast,
 a real FK: deleting a `published` upstream cascades to its packages and
 versions (the stored zip blobs are not removed).
 
-The `composer_packages`/`composer_package_versions` tables are only
-populated in an enterprise build; the migrations ship in the OSS tree
-regardless.
+The `composer_packages`/`composer_package_versions` tables are populated
+by the admin upload, which needs the hosted-registry license; the
+migration is `IF NOT EXISTS`, so databases that already have the tables
+keep working.
 
 ## Cached and stored bytes
 

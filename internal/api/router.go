@@ -191,11 +191,11 @@ type TerraformModulePublishExtension interface {
 	ServeArchive(c *gin.Context, principal auth.Principal, namespace, name, system, version string) (served bool)
 }
 
-// ComposerPublishExtension optionally serves a tenant's own published
-// Composer repository — see Deps.ComposerPublish's doc. Shaped
-// differently from every publish extension above: those all shadow-check
-// a tenant's own artifact against one fixed public mirror and fall
-// through when nothing's been published. Composer (like apt/rpm) has no
+// ComposerHosted serves a tenant's own published Composer repository — see
+// Deps.ComposerHosted's doc. The implementation (internal/composerhosted)
+// imports this package, so the router reaches it through this interface.
+// Unlike the shadow-checked hosted types above, which fall through to a
+// fixed public mirror when nothing's been published, Composer (like apt/rpm) has no
 // single fixed mirror at all — a tenant's composerupstream.Upstream row
 // carries its own Kind ("mirror" | "published") — so composerHandler
 // dispatches every request for a Kind=="published" row unconditionally
@@ -209,7 +209,7 @@ type TerraformModulePublishExtension interface {
 // shape at all — false means composerHandler writes a generic 404;
 // ServePath writes its own 404 directly for a recognized shape naming an
 // unknown package/version.
-type ComposerPublishExtension interface {
+type ComposerHosted interface {
 	ServePath(c *gin.Context, principal auth.Principal, upstreamID, slug, repoRelativePath string) (served bool)
 	// HostedNames reports which of names ("vendor/name") tenantID hosts
 	// in any published upstream, so the advisory API never forwards
@@ -219,13 +219,13 @@ type ComposerPublishExtension interface {
 
 // RPMPublishExtension optionally serves a tenant's own published RPM
 // repository — see Deps.RPMPublish's doc. Same Group C shape and same
-// reasoning as ComposerPublishExtension: RPM/yum (like apt/composer) has
+// reasoning as ComposerHosted: RPM/yum (like apt/composer) has
 // no single fixed mirror to shadow-check, so rpmHandler dispatches every
 // request for a Kind=="published" rpmupstream.Upstream row
 // unconditionally to ServePath, which fans out across that upstream's
 // repodata/{repomd.xml,primary.xml.gz,filelists.xml.gz,other.xml.gz} and
 // Packages/... paths itself. served has the identical meaning as
-// ComposerPublishExtension.ServePath's own doc.
+// ComposerHosted.ServePath's own doc.
 type RPMPublishExtension interface {
 	ServePath(c *gin.Context, principal auth.Principal, upstreamID, slug, repoRelativePath string) (served bool)
 }
@@ -578,17 +578,12 @@ type Deps struct {
 	// doc and the architecture doc's "Extending kurra" section.
 	TerraformModulePublish TerraformModulePublishExtension
 
-	// ComposerPublish optionally serves a tenant's own published Composer
-	// upstreams (rows with Kind=="published" — see
-	// composerupstream.Upstream.Kind's doc). Nil (the default) means
-	// composerHandler treats every resolved upstream as a mirror
-	// regardless of its Kind, and the admin package-upload endpoint isn't
-	// registered at all — so a "published" row an OSS/unlicensed
-	// deployment somehow has 404s instead of ever being served. A real
-	// implementation is an enterprise-only capability — see
-	// ComposerPublishExtension's doc and the architecture doc's
-	// "Extending kurra" section.
-	ComposerPublish ComposerPublishExtension
+	// ComposerHosted serves a tenant's own published Composer upstreams
+	// (rows with Kind=="published" — see composerupstream.Upstream.Kind's
+	// doc). cmd/kurra always sets it; when nil (router tests that don't
+	// exercise published rows) a "published" row answers 404 instead of
+	// being served as a mirror.
+	ComposerHosted ComposerHosted
 
 	// RubyGemsHosted serves the RubyGems registries of kind hosted under
 	// /rubygems/<slug>/. cmd/kurra always sets it; when nil (router tests that
@@ -604,7 +599,7 @@ type Deps struct {
 
 	// RPMPublish optionally serves a tenant's own published RPM
 	// upstreams (rows with Kind=="published") — same nil-default posture
-	// as ComposerPublish. A real implementation is an enterprise-only
+	// as the other publish extensions. A real implementation is an enterprise-only
 	// capability — see RPMPublishExtension's doc and
 	// the architecture doc's "Extending kurra" section.
 	RPMPublish RPMPublishExtension
