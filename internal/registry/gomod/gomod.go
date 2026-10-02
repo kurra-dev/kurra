@@ -1,5 +1,5 @@
 // Package gomod is a registry.Adapter for a specific module version's
-// content (proxy.golang.org), plus a registry.MetadataAdapter for the
+// content on a Go module proxy, plus a registry.MetadataAdapter for the
 // live-proxied @latest/@v/list listing endpoints. @latest and @v/list are
 // mutable — new versions get published — so they're never cached; only
 // .info/.mod/.zip for an already-known version are immutable per the
@@ -10,20 +10,29 @@ package gomod
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 const defaultUpstream = "https://proxy.golang.org"
 
+// defaultMaxMetadataBytes caps a buffered @latest or @v/list document; both
+// are tiny in practice.
+const defaultMaxMetadataBytes int64 = 8 << 20
+
 // Adapter fetches a module version's .info/.mod/.zip content from an
 // upstream Go module proxy.
 type Adapter struct {
 	Upstream string
 	Client   *http.Client
+	// MaxMetadataBytes caps a buffered @latest or @v/list document; zero
+	// means defaultMaxMetadataBytes.
+	MaxMetadataBytes int64
 }
 
 // New returns an Adapter pointed at the public Go module proxy.
@@ -31,8 +40,34 @@ func New() *Adapter {
 	return &Adapter{Upstream: defaultUpstream, Client: http.DefaultClient}
 }
 
+// NewForUpstream returns an Adapter for one mirror registry's upstream, using
+// client (the SSRF-safe upstream client). The adapter holds no state, so it
+// is built per request.
+func NewForUpstream(upstream string, client *http.Client) *Adapter {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return &Adapter{Upstream: strings.TrimRight(strings.TrimSpace(upstream), "/"), Client: client}
+}
+
 // Name implements registry.Adapter.
 func (a *Adapter) Name() string { return "go" }
+
+// UpstreamHost implements cache.upstreamHoster: the host requests go to, so
+// each upstream has its own rate-limit bucket.
+func (a *Adapter) UpstreamHost() string {
+	if u, err := url.Parse(a.Upstream); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return a.Upstream
+}
+
+func (a *Adapter) metadataLimit() int64 {
+	if a.MaxMetadataBytes > 0 {
+		return a.MaxMetadataBytes
+	}
+	return defaultMaxMetadataBytes
+}
 
 // Fetch implements registry.Adapter. art.Name is the module path, already
 // escaped by the go tool (uppercase letters as "!"+lowercase) — passed
@@ -55,6 +90,12 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 // own suffix check that routes here in the first place). Same upstream
 // host as versioned-content downloads (a.Upstream).
 func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
+	if art.Path != "@latest" && art.Path != "@v/list" {
+		return registry.MetadataResult{}, fmt.Errorf("gomod: invalid metadata path %q", art.Path)
+	}
+	if !validName(art.Name) {
+		return registry.MetadataResult{}, fmt.Errorf("gomod: invalid module path %q", art.Name)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(art.Name+"/"+art.Path), nil)
 	if err != nil {
 		return registry.MetadataResult{}, err
@@ -76,7 +117,7 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, a.metadataLimit())
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
@@ -84,6 +125,14 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 }
 
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
+	switch art.Path {
+	case "info", "mod", "zip":
+	default:
+		return nil, fmt.Errorf("gomod: invalid file type %q", art.Path)
+	}
+	if !validName(art.Name) || art.Version == "" || strings.Contains(art.Version, "/") || strings.Contains(art.Version, "..") {
+		return nil, fmt.Errorf("gomod: invalid module %q or version %q", art.Name, art.Version)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(art.Name+"/@v/"+art.Version+"."+art.Path), nil)
 	if err != nil {
 		return nil, err
@@ -103,6 +152,20 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 	return resp.Body, nil
 }
 
+// validName reports whether s can be put into an upstream URL as an
+// (escaped) module path: non-empty, no dot segments, no empty segments.
+func validName(s string) bool {
+	if s == "" || strings.Contains(s, "..") {
+		return false
+	}
+	for _, e := range strings.Split(s, "/") {
+		if e == "" || e == "." {
+			return false
+		}
+	}
+	return true
+}
+
 // upstreamURL percent-encodes p onto a.Upstream, so a "#", "?" or "%" in
 // a version stays part of the path.
 func (a *Adapter) upstreamURL(p string) string {
@@ -114,3 +177,82 @@ var (
 	_ registry.CredentialedAdapter = (*Adapter)(nil)
 	_ registry.MetadataAdapter     = (*Adapter)(nil)
 )
+
+// SumDBHosts are the checksum databases a mirror proxies. Each is a public
+// service that takes no credential.
+var SumDBHosts = []string{"sum.golang.org", "sum.golang.google.cn"}
+
+// SumDB is a registry.MetadataAdapter for one public checksum database
+// (https://go.dev/ref/mod#checksum-database). It never sends a credential:
+// the database is public and a mirror's credential belongs to its own
+// upstream. art.Path is the request path under the database ("latest",
+// "lookup/...", "tile/...").
+type SumDB struct {
+	// Host is the database's name, also the host it is fetched from.
+	Host string
+	// BaseURL overrides "https://"+Host (tests only).
+	BaseURL string
+	Client  *http.Client
+	// MaxMetadataBytes caps a buffered response; zero means
+	// defaultMaxMetadataBytes.
+	MaxMetadataBytes int64
+}
+
+// NewSumDB returns a SumDB for host using client (the SSRF-safe upstream
+// client).
+func NewSumDB(host string, client *http.Client) *SumDB {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return &SumDB{Host: host, Client: client}
+}
+
+// Name implements registry.Adapter.
+func (s *SumDB) Name() string { return "go" }
+
+// UpstreamHost implements cache.upstreamHoster, so the database has its own
+// rate-limit bucket apart from the module proxy's.
+func (s *SumDB) UpstreamHost() string { return s.Host }
+
+// Fetch implements registry.Adapter. A database is read through
+// FetchMetadata only.
+func (s *SumDB) Fetch(context.Context, registry.Artifact) (io.ReadCloser, error) {
+	return nil, fmt.Errorf("gomod: checksum database responses are fetched as metadata")
+}
+
+// FetchMetadata implements registry.MetadataAdapter. The credential is
+// ignored.
+func (s *SumDB) FetchMetadata(ctx context.Context, art registry.Artifact, _ *registry.Credential, etag string) (registry.MetadataResult, error) {
+	base := s.BaseURL
+	if base == "" {
+		base = "https://" + s.Host
+	}
+	u := strings.TrimRight(base, "/") + "/" + (&url.URL{Path: art.Path}).EscapedPath()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	resp, err := s.Client.Do(req)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode == http.StatusNotModified {
+		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
+	}
+	limit := s.MaxMetadataBytes
+	if limit <= 0 {
+		limit = defaultMaxMetadataBytes
+	}
+	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, limit)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type"), ETag: resp.Header.Get("ETag")}, nil
+}
+
+var _ registry.MetadataAdapter = (*SumDB)(nil)

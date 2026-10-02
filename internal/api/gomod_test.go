@@ -11,7 +11,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
-	gomodreg "github.com/kurra-dev/kurra/internal/registry/gomod"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
@@ -31,10 +30,14 @@ func (gomodFakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]
 
 // withTestGoMirror stands in for the auth and registry-resolution
 // middleware: a principal of tenant t1 and a Go mirror registry.
-func withTestGoMirror(c *gin.Context) {
+func withTestGoMirror(c *gin.Context) { withTestGoMirrorAt(c, "") }
+
+// withTestGoMirrorAt is withTestGoMirror for a mirror of the given upstream.
+func withTestGoMirrorAt(c *gin.Context, upstreamURL string) {
 	withTestPrincipal(c)
 	c.Set(registryContextKey, registries.Registry{
 		ID: "reg-go", TenantID: "t1", Ecosystem: registries.Go, Kind: registries.KindMirror, Slug: "go-proxy", Addressing: registries.AddressingPath,
+		UpstreamURL: upstreamURL,
 	})
 }
 
@@ -77,11 +80,7 @@ func TestGoModHandler_LatestAndListLiveProxied(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	adapter := &gomodreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: gomodFakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: gomodFakeUsageStore{}}
 	handler := goModHandler(deps)
 
 	for i := 0; i < 2; i++ {
@@ -89,7 +88,7 @@ func TestGoModHandler_LatestAndListLiveProxied(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, req)
 		c.Params = gin.Params{{Key: "module", Value: "/github.com/pkg/errors/@latest"}}
-		withTestGoMirror(c)
+		withTestGoMirrorAt(c, upstream.URL)
 		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
@@ -104,7 +103,7 @@ func TestGoModHandler_LatestAndListLiveProxied(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Params = gin.Params{{Key: "module", Value: "/github.com/pkg/errors/@v/list"}}
-	withTestGoMirror(c)
+	withTestGoMirrorAt(c, upstream.URL)
 	callHandler(c, handler)
 	if rec.Code != http.StatusOK || rec.Body.String() != "v0.8.0\nv0.9.0\nv0.9.1\n" {
 		t.Fatalf("@v/list: status = %d, body = %q", rec.Code, rec.Body.String())
@@ -126,13 +125,9 @@ func TestGoModHandler_VersionContentCachedThroughGateway(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	adapter := &gomodreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-
 	store := memstore.New()
 
-	deps := Deps{Gateway: cache.New(reg, store), Usage: gomodFakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(registry.NewManager(), store), Usage: gomodFakeUsageStore{}}
 	handler := goModHandler(deps)
 
 	const modPath = "github.com/pkg/errors/@v/v0.9.1.zip"
@@ -142,7 +137,7 @@ func TestGoModHandler_VersionContentCachedThroughGateway(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, req)
 		c.Params = gin.Params{{Key: "module", Value: "/" + modPath}}
-		withTestGoMirror(c)
+		withTestGoMirrorAt(c, upstream.URL)
 		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
@@ -194,16 +189,14 @@ func TestGoModHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 				w.WriteHeader(tc.upstream)
 			}))
 			defer upstream.Close()
-			reg := registry.NewManager()
-			reg.Register(&gomodreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()})
-			handler := goModHandler(Deps{Gateway: cache.New(reg, memstore.New()), Usage: gomodFakeUsageStore{}})
+			handler := goModHandler(Deps{Gateway: cache.New(registry.NewManager(), memstore.New()), Usage: gomodFakeUsageStore{}})
 
 			for _, file := range []string{"v1.0.0.info", "v1.0.0.mod", "v1.0.0.zip"} {
 				req := httptest.NewRequest(http.MethodGet, "/go/example.com/m/@v/"+file, nil)
 				rec := httptest.NewRecorder()
 				c := newTestContext(rec, req)
 				c.Params = gin.Params{{Key: "module", Value: "/example.com/m/@v/" + file}}
-				withTestGoMirror(c)
+				withTestGoMirrorAt(c, upstream.URL)
 				callHandler(c, handler)
 				if rec.Code != tc.want {
 					t.Fatalf("%s: status = %d, want %d", file, rec.Code, tc.want)
@@ -260,13 +253,10 @@ func goModNameTestRouter(t *testing.T) (*gin.Engine, *[]string) {
 	}))
 	t.Cleanup(upstream.Close)
 
-	adapter := &gomodreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: gomodFakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(registry.NewManager(), memstore.New()), Usage: gomodFakeUsageStore{}}
 
 	engine := gin.New()
-	engine.GET("/go/:slug/*module", func(c *gin.Context) { withTestGoMirror(c) }, goModHandler(deps))
+	engine.GET("/go/:slug/*module", func(c *gin.Context) { withTestGoMirrorAt(c, upstream.URL) }, goModHandler(deps))
 	return engine, paths
 }
 

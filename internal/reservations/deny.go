@@ -3,6 +3,7 @@ package reservations
 import (
 	"context"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,6 +38,13 @@ func DeniedStatus(ecosystem string) int {
 		return http.StatusNotFound
 	}
 	return http.StatusForbidden
+}
+
+// IsGoToolchain reports whether module is golang.org/toolchain or a path
+// below it, the module the go command fetches its toolchains from. The match
+// is exact: module paths are case-sensitive.
+func IsGoToolchain(module string) bool {
+	return module == "golang.org/toolchain" || strings.HasPrefix(module, "golang.org/toolchain/")
 }
 
 // ignoresEverHosted is true where the ever-hosted record must not feed the
@@ -119,9 +127,14 @@ func NewDenier(rs Store, eh EverHostedStore, opts ...DenierOption) *Denier {
 // check before serving from cache. On error the caller should fail closed
 // (refuse) rather than serve a name that might be hosted here.
 //
-// The npm, PyPI, Cargo and RubyGems mirrors call it; the other ecosystems'
-// mirror handlers do not yet.
+// The npm, PyPI, Cargo, RubyGems and Go mirrors call it; the other
+// ecosystems' mirror handlers do not yet. golang.org/toolchain and the paths
+// below it are never denied: the go command downloads its own toolchains
+// through the proxy.
 func (d *Denier) MirrorDenied(ctx context.Context, tenantID, ecosystem, name string, addressing registries.Addressing) (Denial, error) {
+	if ecosystem == registries.Go && IsGoToolchain(name) {
+		return Denial{}, nil
+	}
 	norm := NormalizeName(ecosystem, name)
 	ignore := ignoresEverHosted(ecosystem, addressing)
 	key := denyKey{tenantID, ecosystem, norm, ignore}
