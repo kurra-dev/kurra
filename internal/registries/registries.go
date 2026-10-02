@@ -146,6 +146,9 @@ type Registry struct {
 	// purged, cleared by a restore.
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 	PurgedAt  *time.Time `json:"purged_at,omitempty"`
+	// ContentDeletedAt is when the content delete of a purge finished. A
+	// purged registry without it is still to be cleaned up.
+	ContentDeletedAt *time.Time `json:"content_deleted_at,omitempty"`
 } //@name Registry
 
 // StoragePrefix is the key prefix under which a registry keeps all of its
@@ -275,4 +278,16 @@ type Store interface {
 	// idempotent for an already purged registry, so a purge whose content
 	// delete failed can be retried. ErrState if the registry is active.
 	MarkPurged(ctx context.Context, tenantID, id string) (Registry, error)
+
+	// MarkContentDeleted records that the content delete of a purged
+	// registry finished. Idempotent. ErrState if the registry is not
+	// purged.
+	MarkContentDeleted(ctx context.Context, tenantID, id string) (Registry, error)
+
+	// ListPurgeDue is the retention job's work list, across all tenants:
+	// removed registries whose retention ended at now and purged ones whose
+	// content delete has not finished. At most limit registries come back,
+	// in no particular order, so a registry that keeps failing cannot
+	// starve the others.
+	ListPurgeDue(ctx context.Context, now time.Time, limit int) ([]Registry, error)
 }

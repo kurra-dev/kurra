@@ -13717,6 +13717,10 @@
                 "addressing": {
                     "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_registries.Addressing"
                 },
+                "content_deleted_at": {
+                    "description": "ContentDeletedAt is when the content delete of a purge finished. A\npurged registry without it is still to be cleaned up.",
+                    "type": "string"
+                },
                 "created_at": {
                     "type": "string"
                 },

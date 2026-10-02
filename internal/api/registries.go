@@ -16,7 +16,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
@@ -617,48 +616,21 @@ func purgeRegistryHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		// Check the storage can do the job before changing any state.
-		prefixes, ok := registryPrefixStore(c, deps, tenantID)
-		if !ok {
+		purger := registries.Purger{
+			Store:       deps.Registries,
+			Content:     deps.RegistryContent,
+			Invalidator: deps.RegistryInvalidator,
+		}
+		purged, deleted, err := purger.Purge(ctx, current)
+		if errors.Is(err, registries.ErrContentUnsupported) {
+			WriteError(c, http.StatusNotImplemented, CodeNotImplemented, "this deployment's storage cannot delete a registry's content by prefix")
 			return
 		}
-		// Mark first: once purged a registry cannot be restored, so the
-		// content delete cannot race a restore.
-		purged, err := deps.Registries.MarkPurged(ctx, tenantID, current.ID)
 		if err != nil {
-			writeRegistryError(c, err, "purge registry")
-			return
-		}
-		invalidateRegistry(deps, purged)
-		deleted, err := prefixes.DeletePrefix(ctx, registries.StoragePrefix(purged.ID))
-		if err != nil {
-			WriteInternalError(c, err, "delete registry content")
+			WriteInternalError(c, err, "purge registry")
 			return
 		}
 		recordRegistryAudit(c, deps, audit.ActionRegistryPurge, purged, " deleted_objects="+strconv.Itoa(deleted))
 		c.JSON(http.StatusOK, purged)
 	}
-}
-
-// registryPrefixStore finds the tenant's blob store and its prefix-delete
-// capability, writing the error response and returning false if it cannot.
-func registryPrefixStore(c *gin.Context, deps Deps, tenantID string) (storage.PrefixStore, bool) {
-	notImplemented := func() {
-		WriteError(c, http.StatusNotImplemented, CodeNotImplemented, "this deployment's storage cannot delete a registry's content by prefix")
-	}
-	if deps.RegistryContent == nil {
-		notImplemented()
-		return nil, false
-	}
-	store, err := deps.RegistryContent(c.Request.Context(), tenantID)
-	if err != nil {
-		WriteInternalError(c, err, "resolve registry storage")
-		return nil, false
-	}
-	prefixes, ok := store.(storage.PrefixStore)
-	if !ok {
-		notImplemented()
-		return nil, false
-	}
-	return prefixes, true
 }

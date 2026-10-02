@@ -265,6 +265,28 @@ func (f *fakeRegistryStore) MarkPurged(_ context.Context, tenantID, id string) (
 	return r, nil
 }
 
+func (f *fakeRegistryStore) MarkContentDeleted(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, err := f.find(tenantID, id, false)
+	if err != nil {
+		return registries.Registry{}, err
+	}
+	if r.State != registries.StatePurged {
+		return registries.Registry{}, registries.ErrState
+	}
+	if r.ContentDeletedAt == nil {
+		now := time.Now()
+		r.ContentDeletedAt = &now
+		f.rows[id] = r
+	}
+	return r, nil
+}
+
+func (f *fakeRegistryStore) ListPurgeDue(context.Context, time.Time, int) ([]registries.Registry, error) {
+	return nil, nil
+}
+
 // ageRemoval pretends the registry was removed d ago.
 func (f *fakeRegistryStore) ageRemoval(id string, d time.Duration) {
 	f.mu.Lock()
