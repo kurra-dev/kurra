@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -49,6 +50,69 @@ func TestNugetIndexHandler_LiveProxiedAndRewritten(t *testing.T) {
 		t.Fatalf("expected the service index to be live-proxied on every request, got %d upstream calls", upstreamCalls)
 	}
 }
+
+// TestNugetIndexHandler_PublishResources pins UP-NUGET-02: dotnet sends
+// X-NuGet-ApiKey (the kurra token) to whatever PackagePublish/
+// SymbolPackagePublish @id the index advertises, so neither may name
+// nuget.org.
+func TestNugetIndexHandler_PublishResources(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"resources":[` +
+			`{"@id":"https://api.nuget.org/v3-flatcontainer/","@type":"PackageBaseAddress/3.0.0"},` +
+			`{"@id":"https://www.nuget.org/api/v2/package","@type":"PackagePublish/2.0.0"},` +
+			`{"@id":"https://www.nuget.org/api/v2/symbolpackage","@type":"SymbolPackagePublish/4.9.0"}]}`))
+	}))
+	defer upstream.Close()
+
+	adapter := &nugetreg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	for _, tc := range []struct {
+		name        string
+		publish     NuGetPublishExtension
+		wantPublish bool
+	}{
+		{"mirror only", nil, false},
+		{"publish configured", fakeNuGetPublishExtension{}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}, NuGetPublish: tc.publish}
+			req := httptest.NewRequest(http.MethodGet, "/nuget/v3/index.json", nil)
+			req.Host = "kurra.example"
+			rec := httptest.NewRecorder()
+			c := newTestContext(rec, req)
+			withTestPrincipal(c)
+			callHandler(c, nugetIndexHandler(deps))
+
+			body := rec.Body.String()
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, body = %q", rec.Code, body)
+			}
+			if strings.Contains(body, "nuget.org") {
+				t.Fatalf("index still advertises a nuget.org endpoint: %s", body)
+			}
+			if strings.Contains(body, "SymbolPackagePublish") {
+				t.Fatalf("SymbolPackagePublish should be dropped: %s", body)
+			}
+			hasPublish := strings.Contains(body, `"@id":"http://kurra.example/nuget/v3/push"`)
+			if hasPublish != tc.wantPublish {
+				t.Fatalf("kurra push resource present = %v, want %v: %s", hasPublish, tc.wantPublish, body)
+			}
+		})
+	}
+}
+
+type fakeNuGetPublishExtension struct{}
+
+func (fakeNuGetPublishExtension) ServeVersions(*gin.Context, auth.Principal, string) bool {
+	return false
+}
+func (fakeNuGetPublishExtension) ServePackageFile(*gin.Context, auth.Principal, string, string, string) bool {
+	return false
+}
+func (fakeNuGetPublishExtension) HandlePush(*gin.Context)   {}
+func (fakeNuGetPublishExtension) HandleDelete(*gin.Context) {}
 
 func TestNugetVersionsHandler_LiveProxiedAndLowercased(t *testing.T) {
 	var upstreamCalls int

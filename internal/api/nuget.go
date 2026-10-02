@@ -66,29 +66,33 @@ func nugetIndexHandler(deps Deps) gin.HandlerFunc {
 		if err := json.Unmarshal(body, &doc); err == nil {
 			if resources, ok := doc["resources"].([]any); ok {
 				base := SelfBaseURL(c) + "/nuget/v3-flatcontainer/"
-				// PackagePublish/2.0.0's @id is only rewritten to kurra's
-				// own push route when publishing is actually wired in
-				// for this process (deps.NuGetPublish != nil) — same
-				// process-wide granularity as every other publish
-				// route's registration, not a per-tenant lookup (see
-				// the self-hosted publish design's Task 0
-				// decision). An unconfigured/OSS deployment leaves this
-				// resource pointing at the real nuget.org push endpoint,
-				// unchanged from before this existed.
+				// dotnet sends the kurra token to whatever push @id is
+				// advertised (UP-NUGET-02): PackagePublish points at
+				// kurra when publishing is wired in, and is dropped
+				// otherwise; kurra never accepts symbol pushes.
 				pushBase := SelfBaseURL(c) + "/nuget/v3/push"
+				kept := resources[:0]
 				for _, res := range resources {
 					entry, ok := res.(map[string]any)
 					if !ok {
+						kept = append(kept, res)
 						continue
 					}
 					t, _ := entry["@type"].(string)
 					switch {
 					case strings.HasPrefix(t, "PackageBaseAddress/"):
 						entry["@id"] = base
-					case deps.NuGetPublish != nil && strings.HasPrefix(t, "PackagePublish/"):
+					case strings.HasPrefix(t, "PackagePublish/"):
+						if deps.NuGetPublish == nil {
+							continue
+						}
 						entry["@id"] = pushBase
+					case strings.HasPrefix(t, "SymbolPackagePublish/"):
+						continue
 					}
+					kept = append(kept, entry)
 				}
+				doc["resources"] = kept
 			}
 			if rewritten, err := json.Marshal(doc); err == nil {
 				body = rewritten
