@@ -98,7 +98,8 @@ alone, so the rewrite bakes it in as
 
 Uploads need the hosted-registry license (`entitlement.FeatureHostedRegistry`),
 checked per request: an unlicensed organization's `twine upload` is answered
-`403` with a plain-text body that says so (twine prints it). Reading uploaded
+`403` with a plain-text body that says so (`uv publish` prints it, twine only
+with `--verbose`; see "Namespace and trust"). Reading uploaded
 projects and removing a release are never license-gated, so a lapsed
 organization keeps serving and can clean up what it uploaded. Uploading
 needs the `pypi:publish` permission, checked when the registry is resolved;
@@ -324,6 +325,141 @@ whether attestations were carried and the policy), refused uploads
 unyanks and removals are reported through the governance seam, which audits
 them; downloads are metered through it. No scan or SBOM check runs.
 
+### Namespace and trust
+
+PyPI has no namespaces, so what a hosted registry reserves is exact project
+names or globs, matched on the PEP 503 normalized name (`Foo_Bar`, `foo.bar`
+and `foo-bar` are one name). Which names a hosted registry accepts, and what
+that does to the tenant's mirrors:
+
+- **Strict mode.** A hosted registry has strict mode on by default: an upload
+  of a project that no reservation of that registry covers is refused with
+  `403` and a plain-text body naming the missing reservation (and saying that
+  a `registries:admin` user must reserve the name, or turn strict mode off);
+  nothing is stored or recorded. A reservation is an exact name (`left-pad`)
+  or a glob (`acme-*`, which may not start with `*`). With strict mode off
+  every name is accepted. Reservations are explicit (uploading never reserves)
+  and unique across the organisation. The check needs the license like the
+  rest of upload, and runs once the form is parsed, because the name is a form
+  field; the whole body has been read by then, so twine is still listening
+  when the refusal arrives.
+- **Ever-hosted record.** Every uploaded project enters the tenant's
+  ever-hosted record (see the admin API), and the tenant's PyPI mirrors answer
+  `403` for it on every route: the index, the files and their `.metadata`,
+  also for a copy cached before. The record is written after the file becomes
+  `ready`, not inside its claim, because it lives in another store and a
+  failed upload must not leave a name behind. Recording is idempotent, so it
+  is retried (three attempts) and repeated by every later upload of the
+  name, an identical re-run included; if it still fails the upload stands,
+  the failure is logged and audited as `ever_hosted.record_failed`, and the
+  name is covered by the reservation strict mode required in the meantime.
+  The same name in two hosted registries of one tenant is fine: the record
+  holds it once, against the registry that uploaded it first.
+- **Guardrail against shadowing a public project.** Uploading or reserving a
+  name that a mirror serves would make every mirror of the tenant refuse it
+  from then on (one `requests` upload would lock the tenant out of the real
+  one). So the first upload of a name that is not yet in the ever-hosted
+  record, and the creation of an exact-name reservation, first ask every
+  PyPI mirror of the tenant whether its upstream has the project:
+  `GET {upstream}/simple/{normalized-name}/` with the same JSON-first
+  `Accept` the mirror uses, the mirror's own credential, the same upstream
+  client and private-network checks, the per-upstream rate limiter and
+  backoff, a 5 second timeout and a bounded body read; read traffic only, the
+  answer is not cached. Mirrors that share an upstream and a credential are
+  asked once. `200` means found, `404` means not found, anything else (an
+  error, a timeout, a throttled upstream, a credential that cannot be
+  resolved) means that upstream could not answer.
+  - Found on any mirror: `409` with a plain-text body naming the mirror and
+    saying a `registries:admin` user must record a `shadow_public_override`
+    for the name first (the admin API below, or `shadow_public_override:
+    true` on the exact-name reservation).
+  - Not found everywhere: it goes ahead.
+  - An upstream could not answer: kurra's own records of that mirror decide,
+    an index it fetched (held in memory) or any file it cached under the
+    mirror's prefix for that project. A record means refusal as above (the
+    message says the upstream could not be reached); no record means the
+    guardrail fails open: the upload or reservation goes ahead and a
+    `guardrail.probe_unavailable` audit event names the name and the mirrors
+    that failed (a reservation also carries a `warnings` entry in its `201`
+    body; a twine upload has no place for one).
+  - A glob reservation has no exact name to ask about, so it only warns
+    (`guardrail.public_prefix`, in the response and the audit log) and is
+    created. A name uploaded under a glob is still an exact name and is
+    checked at upload.
+  - The override is a per-name setting (who set it and when) that only
+    `registries:admin` can record, through `PUT .../shadow-overrides` or with
+    `shadow_public_override: true` on an exact-name reservation. A name with
+    an override is not asked about again, so later uploads (which twine cannot
+    annotate) go through. It is audited, needs the license to set, and can be
+    removed whatever the license state. The override is the same table the
+    other ecosystems use, keyed by ecosystem (`pypi`) and normalized name.
+- **Releasing a name.** `DELETE .../ever-hosted?ecosystem=pypi&name=...`
+  removes a name from the record so the mirrors can serve it again. It needs
+  no confirmation when every file of the project is purged in every hosted
+  PyPI registry of the tenant (a ready, pending or merely removed file counts
+  as left); otherwise it needs `confirm=true`. A reservation that still covers
+  the name keeps denying it. It works during a license lapse.
+- **Cross-registry rule.** A reservation is refused (`409`) when it covers a
+  project another hosted PyPI registry of the organisation already holds (a
+  project whose files are all purged no longer holds its name); the message
+  names the registry only when it belongs to the same tenant.
+- **License lapse.** Upload, reservation adds, strict mode changes and
+  overrides need the hosted-registry license; removal, restore, purge, yank,
+  unyank, ever-hosted release, override removal and reservation removal do
+  not.
+
+What the real clients print (the current twine, pip 26.2 and uv 0.12 against
+kurra, in `internal/pypihosted`'s client tests):
+
+- `twine upload` shows only the status line for any refusal, because Go cannot
+  set a custom reason phrase and twine prints the reason, not the body:
+
+  ```
+  ERROR    HTTPError: 403 Forbidden from https://kurra.example/pypi/main/legacy/
+           Forbidden
+  ```
+
+  `twine upload --verbose` prints the body as well. Strict mode:
+
+  ```
+  INFO     Response from https://kurra.example/pypi/main/legacy/:
+           403 Forbidden
+  INFO     No reservation of this registry covers the project "kurra-demo", and
+           the registry is in strict mode: a user with the registries:admin
+           permission must reserve the name on the registry, or turn strict mode
+           off. Nothing was uploaded.
+  ```
+
+  The guardrail:
+
+  ```
+  INFO     Response from https://kurra.example/pypi/main/legacy/:
+           409 Conflict
+  INFO     the name "kurra-demo" is already public: the mirror pypi serves it, and
+           a hosted registry would make every mirror of this tenant refuse it; a
+           user with the registries:admin permission must record a
+           shadow_public_override for the name first. Nothing was uploaded.
+  ```
+
+  twine refuses `--skip-existing` for a repository that is not PyPI
+  (`UnsupportedConfiguration`), so the `409` is never taken for "already
+  uploaded". `uv publish` prints the body without any flag, for both
+  refusals:
+
+  ```
+  error: Failed to publish `dist/kurra_demo-1.2.3-py3-none-any.whl` to https://kurra.example/pypi/main/legacy/
+    Caused by: Server returned status code 409 Conflict. Server says: the name "kurra-demo" is already public: ...
+  ```
+- `pip install kurra-demo` against a mirror that now denies the name prints
+  `ERROR: Could not find a version that satisfies the requirement kurra-demo
+  (from versions: none)` and `No matching distribution found`: pip treats the
+  `403` as an index that does not have the project, and falls through to any
+  extra index (so a mirror's `403` is not a defence on its own against a
+  second public index). Only `pip -vvv` shows `403 Client Error: Forbidden for
+  url: .../simple/kurra-demo/ - skipping`. `uv pip install` fails loudly:
+  `hint: An index (.../pypi/pypi/simple/) returned a 403 Forbidden error.
+  Check that the index URL is correct and the credentials are valid.`
+
 ## Current features
 
 - Per-registry routing under `/pypi/<slug>/`, mirror and hosted kinds.
@@ -333,6 +469,9 @@ them; downloads are metered through it. No scan or SBOM check runs.
   host the upstream's index names; cache-through file and `.metadata` fetch
   with the same coalescing/fetch-mode/credential support every ecosystem gets
   from `cache.Gateway`; reserved and ever-hosted names refused (403).
+- Hosted namespace and trust: strict mode (default on), reservations, the
+  ever-hosted record that feeds the mirrors' deny list, the public-name
+  guardrail with overrides, release of a name, and the cross-registry rule.
 - HTTP Basic inbound auth (password = token), verified live against real
   `pip`, `uv` and `twine`.
 - Hosted: validated, streamed, content-addressed uploads with Warehouse's
@@ -399,7 +538,13 @@ available here.
   request is served from a temporary copy because storage cannot read a range.
 - A mirror does not notice a cached file that the upstream later removed or
   quarantined.
-- No reservations or strict mode for hosted PyPI yet.
+- The guardrail's cache fallback reads an index held in memory (lost on a
+  restart) and the files the mirror cached; a mirror that only ever served an
+  index before a restart leaves no record, so the guardrail fails open for it
+  when its upstream is down.
+- twine shows only the status line of a refusal (Go cannot set a reason
+  phrase); the explanation is in the body, which `twine --verbose` and
+  `uv publish` print.
 - Attestations: the provenance object has no `publisher` entry, and nothing
   checks that the signer is the project's owner.
 - There's no wire-protocol delete to mimic (real PyPI/Warehouse only allows
