@@ -1,8 +1,9 @@
 # PyPI: data model
 
-A mirror registry has no PyPI-specific table: the only per-tenant state is a
-generic outbound-credential row keyed by tenant + `ecosystem:"pypi"`, and the
-registry row itself (`registries`, see the registries docs). A hosted registry
+A mirror registry has no PyPI-specific table: its state is the registry row
+itself (`registries`: upstream URL and an optional reference to a shared
+upstream credential, see the registries docs) and the files it caches in the
+tenant's bucket. A hosted registry
 owns three tables, all carrying `tenant_id` and `registry_id`.
 
 ```mermaid
@@ -108,4 +109,4 @@ guardrail's cache fallback.
 
 Mirror files are cached under
 `registry.Artifact{Ecosystem:"pypi", Name:<package>, Path:<hash>/<file>}.CacheKey()`
-in the tenant's bucket, as before.
+in the tenant's bucket, under the mirror's own storage prefix.

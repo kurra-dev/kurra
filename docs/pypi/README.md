@@ -7,9 +7,9 @@ at `https://<kurra>/pypi/<slug>/simple/` (pip, uv, Poetry) or
 either a **mirror**, a pull-through cache in front of an upstream package
 index (the seeded `pypi` mirror points at `https://pypi.org`), or **hosted**,
 where the tenant uploads its own projects and kurra is the origin. Every
-tenant starts with a mirror whose slug is `pypi`. An unknown or removed slug is a 404, and the slug is only looked up
-among the calling token's own tenant's registries. Errors are plain text,
-what pip and twine print.
+tenant starts with a mirror whose slug is `pypi`. An unknown or removed slug
+is a 404, and the slug is only looked up among the calling token's own
+tenant's registries. Errors are plain text, what pip and twine print.
 
 A hosted registry only ever serves what was uploaded to it: a miss is a 404
 and never a fetch from pypi.org, so a dependency-confusion attempt cannot be
@@ -479,9 +479,10 @@ kurra, in `internal/pypihosted`'s client tests):
   304, HEAD and a root listing), per-wheel `.metadata`, HEAD/Range/ETag on
   files, yank and unyank, PEP 740 attestations with a per-registry policy,
   and soft removal with a tombstone. Verified against real `twine`,
-  `uv publish`, `pip` (current, and 22.1 for the HTML index) and
-  `uv pip install` (`internal/pypihosted`'s client tests, and the publish
-  matrix in `tests/scripts/matrix/publish.sh`).
+  `uv publish`, `uv pip install`, `uv lock`, Poetry (install and publish) and
+  `pip` (current, and 22.1 for the HTML index), for hosted registries and
+  mirrors, in `internal/pypihosted`'s client tests and the real-client matrix
+  (`make test-clients-pypi`, `tests/scripts/matrix/pypi.sh`).
 
 ## SLSA/in-toto build provenance: enterprise-only
 
