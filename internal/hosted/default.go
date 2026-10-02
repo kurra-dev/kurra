@@ -1,0 +1,129 @@
+package hosted
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strconv"
+
+	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/usage"
+)
+
+// ErrNotHosted is returned for a registry that is not a hosted registry.
+var ErrNotHosted = errors.New("hosted: registry is not a hosted registry")
+
+// ErrInvalidEvent is returned for an event or request that is missing what
+// its kind needs.
+var ErrInvalidEvent = errors.New("hosted: invalid event")
+
+// AuditRecorder is the audit log's write side (*audit.Logger).
+type AuditRecorder interface {
+	Record(ctx context.Context, e audit.Event) error
+}
+
+// Default is the Governance every ecosystem gets: it audits through the
+// audit log, meters through the usage recorder and runs whichever Checkers
+// were registered. Either sink may be nil to skip it.
+type Default struct {
+	audit    AuditRecorder
+	usage    usage.Recorder
+	checkers map[Check]Checker
+}
+
+// NewDefault returns the default Governance. checkers maps a check to the
+// Checker that evaluates it; checks with no entry are skipped.
+func NewDefault(a AuditRecorder, u usage.Recorder, checkers map[Check]Checker) *Default {
+	return &Default{audit: a, usage: u, checkers: checkers}
+}
+
+func (d *Default) Decide(ctx context.Context, req Request) (Decision, error) {
+	if req.Registry.Kind != registries.KindHosted {
+		return Decision{}, ErrNotHosted
+	}
+	if req.Operation != OpPublish && req.Operation != OpDelete {
+		return Decision{}, fmt.Errorf("%w: operation %q", ErrInvalidEvent, req.Operation)
+	}
+	dec := Decision{Allowed: true}
+	for _, check := range req.Checks {
+		c, ok := d.checkers[check]
+		if !ok {
+			dec.Skipped = append(dec.Skipped, check)
+			continue
+		}
+		allowed, reason, err := c.Check(ctx, req)
+		if err != nil {
+			return Decision{}, fmt.Errorf("hosted: %s check: %w", check, err)
+		}
+		if !allowed {
+			return Decision{Check: check, Reason: reason, Skipped: dec.Skipped}, nil
+		}
+	}
+	return dec, nil
+}
+
+func (d *Default) Report(ctx context.Context, ev Event) error {
+	r := ev.Registry
+	if r.Kind != registries.KindHosted {
+		return ErrNotHosted
+	}
+	var action string
+	switch ev.Kind {
+	case EventPublish:
+		action = audit.ActionHostedPublish
+	case EventDelete:
+		action = audit.ActionHostedDelete
+	case EventRegistryChange:
+		if ev.Action == "" {
+			return fmt.Errorf("%w: registry change without an audit action", ErrInvalidEvent)
+		}
+		action = ev.Action
+	case EventRead:
+	default:
+		return fmt.Errorf("%w: kind %q", ErrInvalidEvent, ev.Kind)
+	}
+	if (ev.Kind == EventPublish || ev.Kind == EventDelete) && ev.Name == "" {
+		return fmt.Errorf("%w: %s without a name", ErrInvalidEvent, ev.Kind)
+	}
+
+	switch ev.Kind {
+	case EventPublish:
+		d.meter(ctx, r, 0, false)
+	case EventRead:
+		d.meter(ctx, r, ev.Bytes, true)
+	}
+	if action == "" || d.audit == nil {
+		return nil
+	}
+
+	detail := "registry_id=" + r.ID + " slug=" + strconv.Quote(r.Slug) + " ecosystem=" + r.Ecosystem + " kind=" + string(r.Kind)
+	artifact := ""
+	if ev.Name != "" {
+		detail += " name=" + strconv.Quote(ev.Name)
+		artifact = r.Ecosystem + "/" + r.Slug + "/" + ev.Name
+		if ev.Version != "" {
+			detail += " version=" + strconv.Quote(ev.Version)
+			artifact += "@" + ev.Version
+		}
+	}
+	if ev.Detail != "" {
+		detail += " " + ev.Detail
+	}
+	return d.audit.Record(ctx, audit.Event{
+		Actor: ev.Actor, Action: action, Artifact: artifact, Detail: detail,
+		TenantID: r.TenantID, OrganizationID: ev.OrganizationID,
+	})
+}
+
+func (d *Default) meter(ctx context.Context, r registries.Registry, bytes int64, hit bool) {
+	if d.usage == nil {
+		return
+	}
+	if err := d.usage.RecordRequest(ctx, r.TenantID, r.Ecosystem, bytes, hit); err != nil {
+		slog.WarnContext(ctx, "usage record failed", "err", err)
+	}
+}
+
+var _ Governance = (*Default)(nil)
