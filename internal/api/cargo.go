@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -78,12 +79,19 @@ func cargoHandler(deps Deps) gin.HandlerFunc {
 			if deps.CargoPublish != nil && deps.CargoPublish.ServeDownload(c, PrincipalFrom(c), crate, version) {
 				return
 			}
-			serveArtifact(c, deps, registry.Artifact{
+			art := registry.Artifact{
 				Ecosystem: "cargo",
 				Name:      crate,
 				Version:   version,
 				Path:      crate + "-" + version + ".crate",
-			})
+			}
+			cksum, ok := cargoExpectedCksum(c, deps, art)
+			if !ok {
+				c.String(http.StatusBadGateway, "upstream unavailable")
+				return
+			}
+			art.ExpectedSHA256 = cksum
+			serveArtifact(c, deps, art)
 			return
 		}
 		if crate, ok := cargoParseOwnersPath(path); ok {
@@ -257,6 +265,44 @@ func rewriteCargoConfig(body []byte, c *gin.Context) ([]byte, error) {
 	doc["api"] = SelfBaseURL(c) + "/cargo"
 
 	return json.Marshal(doc)
+}
+
+// cargoExpectedCksum returns the sparse-index cksum a not-yet-cached .crate
+// must hash to (UP-CARGO-08), or "" when there is nothing to verify against
+// (already cached, no line or no cksum for the version). ok is false when
+// the index can't be fetched: unverifiable bytes are refused, not cached.
+func cargoExpectedCksum(c *gin.Context, deps Deps, art registry.Artifact) (cksum string, ok bool) {
+	ctx := c.Request.Context()
+	principal := PrincipalFrom(c)
+	if cached, err := deps.Gateway.ExistsDirect(ctx, principal, art); err != nil || cached {
+		return "", true // a hit is served as-is; a storage error surfaces in the fetch
+	}
+	adapter, found := deps.Registry.Adapter("cargo")
+	if !found {
+		return "", true // the fetch reports the unknown ecosystem
+	}
+	status, body, _, err := deps.Gateway.FetchMetadataLive(ctx, principal, registry.Artifact{Ecosystem: "cargo", Name: art.Name}, adapter)
+	if err != nil || status != http.StatusOK {
+		slog.WarnContext(ctx, "cargo index fetch for cksum failed", "name", art.Name, "status", status, "err", err)
+		return "", false
+	}
+	return cargoIndexCksum(body, art.Version), true
+}
+
+// cargoIndexCksum scans index lines (one JSON object each) for version's
+// cksum; the last matching line wins. Malformed lines are skipped.
+func cargoIndexCksum(body []byte, version string) string {
+	var cksum string
+	for _, line := range bytes.Split(body, []byte("\n")) {
+		var entry struct {
+			Vers  string `json:"vers"`
+			Cksum string `json:"cksum"`
+		}
+		if json.Unmarshal(line, &entry) == nil && entry.Vers == version {
+			cksum = entry.Cksum
+		}
+	}
+	return cksum
 }
 
 // cargoIndexHandler live-proxies a per-crate sparse-index file through
