@@ -34,8 +34,11 @@ const (
 	ActionLicenseReject              = "license.reject"
 	ActionLicenseStateVerify         = "license.state.verify"
 	ActionLicenseStateReject         = "license.state.reject"
-	ActionCredentialSet              = "credential.set"    //nolint:gosec // an audit action name, not a credential value
-	ActionCredentialDelete           = "credential.delete" //nolint:gosec // ditto
+	ActionCredentialSet              = "credential.set"             //nolint:gosec // an audit action name, not a credential value
+	ActionCredentialDelete           = "credential.delete"          //nolint:gosec // ditto
+	ActionUpstreamCredentialCreate   = "upstream_credential.create" //nolint:gosec // an audit action name, not a credential value
+	ActionUpstreamCredentialUpdate   = "upstream_credential.update" //nolint:gosec // ditto
+	ActionUpstreamCredentialDelete   = "upstream_credential.delete" //nolint:gosec // ditto
 	ActionUpstreamCreate             = "upstream.create"
 	ActionUpstreamDelete             = "upstream.delete"
 	ActionAptUpstreamCreate          = "apt_upstream.create"

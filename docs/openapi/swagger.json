@@ -644,7 +644,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id` (same requirement as\nGET .../audit-events). Returns every tenant-scoped event across every live\ntenant of the organization, plus the organization's own organization-scoped\nevents: the \"everything relevant to this organization\" view that\nGET .../audit-events deliberately doesn't provide. Optionally narrowed to one\ntenants (`tenant_id`), identities (`actor`) or actions (`action`); each may be\nrepeated (`?tenant_id=a\u0026tenant_id=b`, IN semantics; max 100 values each, comma\nlists are not split). Organization-scoped events are excluded when any\n`tenant_id` is set (they belong to no single tenant). Ordered created_at DESC,\nid DESC; `meta.next_cursor` is a (created_at, id) keyset cursor. `meta.multi_filter`\nis true when the server supports repeated filters.",
+                "description": "Requires the `owner` organization role on `org_id` (same requirement as\nGET .../audit-events). Returns every tenant-scoped event across every live\ntenant of the organization, plus the organization's own organization-scoped\nevents: the \"everything relevant to this organization\" view that\nGET .../audit-events deliberately doesn't provide. Optionally narrowed to\ntenants (`tenant_id`), identities (`actor`) or actions (`action`); each may be\nrepeated (`?tenant_id=a\u0026tenant_id=b`, IN semantics; max 100 values each, comma\nlists are not split). Organization-scoped events are excluded when any\n`tenant_id` is set (they belong to no single tenant). Ordered created_at DESC,\nid DESC; `meta.next_cursor` is a (created_at, id) keyset cursor. `meta.multi_filter`\nis true when the server supports repeated filters.",
                 "produces": [
                     "application/json"
                 ],
@@ -3242,7 +3242,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `security_manager` role (or the `admin` role) on `tenant_id`.",
+                "description": "Requires the `security_manager` role (or the `admin` role) on `tenant_id`.\nWith no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.\nFilters: decision (block, quarantine, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or \"automated\"; comma-separated or repeated).\nsort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1\u0026decision=quarantine is a cheap count.",
                 "produces": [
                     "application/json"
                 ],
@@ -3258,6 +3258,54 @@
                         "name": "tenant_id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by decision, comma-separated or repeated (block, quarantine, allow)",
+                        "name": "decision",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by ecosystem, comma-separated or repeated",
+                        "name": "ecosystem",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Substring of name or reason",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by setter: user ids and/or the word automated, comma-separated or repeated",
+                        "name": "set_by",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "set_at (default) or name",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "asc or desc (default desc); order is accepted as an alias",
+                        "name": "dir",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50 when paging, max 200); omitted returns every match",
+                        "name": "limit",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -3271,8 +3319,23 @@
                                     "items": {
                                         "$ref": "#/definitions/ArtifactGovernanceOverride"
                                     }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/ArtifactGovernanceListMeta"
                                 }
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid decision, set_by, sort or dir",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "500": {
@@ -3385,6 +3448,12 @@
                         "description": "Version: omitted clears the whole-name override",
                         "name": "version",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Why it is being released; recorded in the audit event (a JSON body {reason} is accepted too)",
+                        "name": "reason",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -3392,13 +3461,92 @@
                         "description": "no body"
                     },
                     "400": {
-                        "description": "bad_request: missing ecosystem/name",
+                        "description": "bad_request: missing ecosystem/name, or an unreadable body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: reason longer than 1000 characters",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "500": {
                         "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/artifacts/governance/batch": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `security_manager` role (or the `admin` role) on `tenant_id`, like the single POST and DELETE. Release is action \"clear\", Isolate/Denylist/Escalate is action \"set\" with a decision. Every entry is validated first; if any is invalid nothing is applied and a 422 lists each fault under details (field \"entries[i].field\"). Otherwise all entries are applied in one transaction (all or nothing; clearing a row that is not there is not an error). One audit event is recorded per entry. Between 1 and 200 entries.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "governance",
+                    "enterprise"
+                ],
+                "summary": "Set or clear many artifact governance overrides atomically",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Entries",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ArtifactGovernanceBatchRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/ArtifactGovernanceBatchResult"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: no entries, too many, or invalid entries (nothing applied)",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error (nothing applied)",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -6452,7 +6600,7 @@
                             "type": "string"
                         },
                         "collectionFormat": "multi",
-                        "description": "Filter by ecosystem (today, only \\\"npm\\\" has any data); repeatable or comma-separated (IN semantics, max 20 values)",
+                        "description": "Filter by ecosystem (today, only \\",
                         "name": "ecosystem",
                         "in": "query"
                     },
@@ -6955,6 +7103,361 @@
                 "responses": {
                     "204": {
                         "description": "no body"
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/upstream-credentials": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `credentials:read` permission on `tenant_id`. Secrets are never included.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "upstream-credentials"
+                ],
+                "summary": "List upstream credentials",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/UpstreamCredential"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/PaginationMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `credentials:write` permission on `tenant_id`. The secret is\nwrite-only: never echoed back, here or by any other endpoint.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "upstream-credentials"
+                ],
+                "summary": "Create an upstream credential",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Credential",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CreateUpstreamCredentialRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/UpstreamCredential"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: name already in use",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: bad name/scheme, or missing username/secret",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/upstream-credentials/{upstream_credential_id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `credentials:read` permission on `tenant_id`. The secret is never included.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "upstream-credentials"
+                ],
+                "summary": "Get an upstream credential",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Upstream credential ID",
+                        "name": "upstream_credential_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/UpstreamCredential"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `credentials:write` permission on `tenant_id`. Refused with 409 while any\nregistry references the credential; the response lists their ids in `details`\n(`field: \"registry_id\"`).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "upstream-credentials"
+                ],
+                "summary": "Delete an upstream credential",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Upstream credential ID",
+                        "name": "upstream_credential_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: still referenced by registries",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `credentials:write` permission on `tenant_id`. Only the fields present\nchange; send `secret` to rotate it. Registries referencing the credential pick up the\nnew secret on their next upstream fetch.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "upstream-credentials"
+                ],
+                "summary": "Update an upstream credential",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Upstream credential ID",
+                        "name": "upstream_credential_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/UpdateUpstreamCredentialRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/UpstreamCredential"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: name already in use",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: no fields given, or an invalid value",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
                     },
                     "500": {
                         "description": "internal_error",
@@ -10543,6 +11046,88 @@
                 }
             }
         },
+        "ArtifactGovernanceBatchEntry": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "description": "\"set\" or \"clear\"",
+                    "type": "string"
+                },
+                "decision": {
+                    "description": "set only",
+                    "type": "string"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "ArtifactGovernanceBatchRequest": {
+            "type": "object",
+            "properties": {
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ArtifactGovernanceBatchEntry"
+                    }
+                }
+            }
+        },
+        "ArtifactGovernanceBatchResult": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "index": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "override": {
+                    "$ref": "#/definitions/ArtifactGovernanceOverride"
+                },
+                "status": {
+                    "description": "\"applied\"",
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "ArtifactGovernanceListMeta": {
+            "type": "object",
+            "properties": {
+                "batch": {
+                    "description": "Batch is always true: this server has POST .../governance/batch.",
+                    "type": "boolean"
+                },
+                "has_more": {
+                    "type": "boolean"
+                },
+                "next_cursor": {
+                    "type": "string"
+                },
+                "total": {
+                    "description": "Total counts every override matching the filters, independent of\ncursor and limit.",
+                    "type": "integer"
+                }
+            }
+        },
         "ArtifactGovernanceOverride": {
             "type": "object",
             "properties": {
@@ -10562,6 +11147,15 @@
                     "type": "string"
                 },
                 "set_by": {
+                    "description": "SetBy is the id of the user who set it (absent: automated). Kept for\nolder clients; set_by_id is the same value under a clearer name.",
+                    "type": "string"
+                },
+                "set_by_id": {
+                    "description": "SetByID is the setter's user id; absent for an automated entry.",
+                    "type": "string"
+                },
+                "set_by_name": {
+                    "description": "SetByName is the setter's display name (their email); absent when\nautomated, when the user no longer exists, and on a POST response.",
                     "type": "string"
                 },
                 "version": {
@@ -11098,6 +11692,27 @@
                 },
                 "user_id": {
                     "description": "UserID optionally attributes the minted token to a specific user\ncreated via POST .../users, instead of the caller (the default\nwhen left empty). Must belong to `tenant_id`. Use this so a\nmulti-admin tenant can issue an accountable token to a named\nperson rather than a shared one.",
+                    "type": "string"
+                }
+            }
+        },
+        "CreateUpstreamCredentialRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "scheme": {
+                    "description": "\"basic\" | \"bearer\" | \"raw\"",
+                    "type": "string"
+                },
+                "secret": {
+                    "type": "string"
+                },
+                "username": {
                     "type": "string"
                 }
             }
@@ -12561,6 +13176,26 @@
                 }
             }
         },
+        "UpdateUpstreamCredentialRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "scheme": {
+                    "type": "string"
+                },
+                "secret": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
         "Upstream": {
             "type": "object",
             "properties": {
@@ -12600,6 +13235,36 @@
                     "type": "string"
                 },
                 "upstream_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "UpstreamCredential": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "scheme": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "username": {
+                    "description": "basic only; not secret",
                     "type": "string"
                 }
             }

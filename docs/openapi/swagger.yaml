@@ -179,6 +179,63 @@ definitions:
       url:
         type: string
     type: object
+  ArtifactGovernanceBatchEntry:
+    properties:
+      action:
+        description: '"set" or "clear"'
+        type: string
+      decision:
+        description: set only
+        type: string
+      ecosystem:
+        type: string
+      name:
+        type: string
+      reason:
+        type: string
+      version:
+        type: string
+    type: object
+  ArtifactGovernanceBatchRequest:
+    properties:
+      entries:
+        items:
+          $ref: '#/definitions/ArtifactGovernanceBatchEntry'
+        type: array
+    type: object
+  ArtifactGovernanceBatchResult:
+    properties:
+      action:
+        type: string
+      ecosystem:
+        type: string
+      index:
+        type: integer
+      name:
+        type: string
+      override:
+        $ref: '#/definitions/ArtifactGovernanceOverride'
+      status:
+        description: '"applied"'
+        type: string
+      version:
+        type: string
+    type: object
+  ArtifactGovernanceListMeta:
+    properties:
+      batch:
+        description: 'Batch is always true: this server has POST .../governance/batch.'
+        type: boolean
+      has_more:
+        type: boolean
+      next_cursor:
+        type: string
+      total:
+        description: |-
+          Total counts every override matching the filters, independent of
+          cursor and limit.
+        type: integer
+    type: object
   ArtifactGovernanceOverride:
     properties:
       decision:
@@ -192,6 +249,17 @@ definitions:
       set_at:
         type: string
       set_by:
+        description: |-
+          SetBy is the id of the user who set it (absent: automated). Kept for
+          older clients; set_by_id is the same value under a clearer name.
+        type: string
+      set_by_id:
+        description: SetByID is the setter's user id; absent for an automated entry.
+        type: string
+      set_by_name:
+        description: |-
+          SetByName is the setter's display name (their email); absent when
+          automated, when the user no longer exists, and on a POST response.
         type: string
       version:
         type: string
@@ -625,6 +693,20 @@ definitions:
           when left empty). Must belong to `tenant_id`. Use this so a
           multi-admin tenant can issue an accountable token to a named
           person rather than a shared one.
+        type: string
+    type: object
+  CreateUpstreamCredentialRequest:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      scheme:
+        description: '"basic" | "bearer" | "raw"'
+        type: string
+      secret:
+        type: string
+      username:
         type: string
     type: object
   CreateUpstreamRequest:
@@ -1681,6 +1763,19 @@ definitions:
       name:
         type: string
     type: object
+  UpdateUpstreamCredentialRequest:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      scheme:
+        type: string
+      secret:
+        type: string
+      username:
+        type: string
+    type: object
   Upstream:
     properties:
       created_at:
@@ -1708,6 +1803,26 @@ definitions:
       cidr:
         type: string
       upstream_id:
+        type: string
+    type: object
+  UpstreamCredential:
+    properties:
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      scheme:
+        type: string
+      tenant_id:
+        type: string
+      updated_at:
+        type: string
+      username:
+        description: basic only; not secret
         type: string
     type: object
   UpstreamHealth:
@@ -2449,7 +2564,7 @@ paths:
         GET .../audit-events). Returns every tenant-scoped event across every live
         tenant of the organization, plus the organization's own organization-scoped
         events: the "everything relevant to this organization" view that
-        GET .../audit-events deliberately doesn't provide. Optionally narrowed to one
+        GET .../audit-events deliberately doesn't provide. Optionally narrowed to
         tenants (`tenant_id`), identities (`actor`) or actions (`action`); each may be
         repeated (`?tenant_id=a&tenant_id=b`, IN semantics; max 100 values each, comma
         lists are not split). Organization-scoped events are excluded when any
@@ -4262,13 +4377,22 @@ paths:
         in: query
         name: version
         type: string
+      - description: Why it is being released; recorded in the audit event (a JSON
+          body {reason} is accepted too)
+        in: query
+        name: reason
+        type: string
       produces:
       - application/json
       responses:
         "204":
           description: no body
         "400":
-          description: 'bad_request: missing ecosystem/name'
+          description: 'bad_request: missing ecosystem/name, or an unreadable body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: reason longer than 1000 characters'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -4282,13 +4406,52 @@ paths:
       - governance
       - enterprise
     get:
-      description: Requires the `security_manager` role (or the `admin` role) on `tenant_id`.
+      description: |-
+        Requires the `security_manager` role (or the `admin` role) on `tenant_id`.
+        With no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.
+        Filters: decision (block, quarantine, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or "automated"; comma-separated or repeated).
+        sort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1&decision=quarantine is a cheap count.
       parameters:
       - description: Tenant ID
         in: path
         name: tenant_id
         required: true
         type: string
+      - description: Filter by decision, comma-separated or repeated (block, quarantine,
+          allow)
+        in: query
+        name: decision
+        type: string
+      - description: Filter by ecosystem, comma-separated or repeated
+        in: query
+        name: ecosystem
+        type: string
+      - description: Substring of name or reason
+        in: query
+        name: q
+        type: string
+      - description: 'Filter by setter: user ids and/or the word automated, comma-separated
+          or repeated'
+        in: query
+        name: set_by
+        type: string
+      - description: set_at (default) or name
+        in: query
+        name: sort
+        type: string
+      - description: asc or desc (default desc); order is accepted as an alias
+        in: query
+        name: dir
+        type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50 when paging, max 200); omitted returns
+          every match
+        in: query
+        name: limit
+        type: integer
       produces:
       - application/json
       responses:
@@ -4300,7 +4463,17 @@ paths:
                 items:
                   $ref: '#/definitions/ArtifactGovernanceOverride'
                 type: array
+              meta:
+                $ref: '#/definitions/ArtifactGovernanceListMeta'
             type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid decision, set_by, sort or dir'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4350,6 +4523,60 @@ paths:
       security:
       - BearerAuth: []
       summary: Denylist, isolate, or allow an artifact
+      tags:
+      - governance
+      - enterprise
+  /api/v1/tenants/{tenant_id}/artifacts/governance/batch:
+    post:
+      consumes:
+      - application/json
+      description: Requires the `security_manager` role (or the `admin` role) on `tenant_id`,
+        like the single POST and DELETE. Release is action "clear", Isolate/Denylist/Escalate
+        is action "set" with a decision. Every entry is validated first; if any is
+        invalid nothing is applied and a 422 lists each fault under details (field
+        "entries[i].field"). Otherwise all entries are applied in one transaction
+        (all or nothing; clearing a row that is not there is not an error). One audit
+        event is recorded per entry. Between 1 and 200 entries.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Entries
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ArtifactGovernanceBatchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/ArtifactGovernanceBatchResult'
+                type: array
+            type: object
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: no entries, too many, or invalid entries
+            (nothing applied)'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error (nothing applied)
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Set or clear many artifact governance overrides atomically
       tags:
       - governance
       - enterprise
@@ -5904,8 +6131,8 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/roles:
     get:
-      description: Every system role plus `tenant_id`'s own custom roles. Requires
-        the `roles:read` permission.
+      description: |-
+        Every system role plus `tenant_id`'s own custom roles. Requires the `roles:read` permission.
         Each role carries `member_count` and `token_count` (this tenant's users and tokens holding it).
       parameters:
       - description: Tenant ID
@@ -5965,15 +6192,18 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: custom roles not licensed; permission_escalation: grants permissions the caller does not hold (keys in details)'
+          description: 'forbidden: custom roles not licensed; permission_escalation:
+            grants permissions the caller does not hold (keys in details)'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
-          description: 'conflict: name already used (case-insensitive) by a system role or another custom role of this tenant'
+          description: 'conflict: name already used (case-insensitive) by a system
+            role or another custom role of this tenant'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: empty or over-64-character name, or an unknown permission key'
+          description: 'validation_error: empty or over-64-character name, or an unknown
+            permission key'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -6103,7 +6333,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: custom roles not licensed; permission_escalation: adds permissions the caller does not hold (keys in details)'
+          description: 'forbidden: custom roles not licensed; permission_escalation:
+            adds permissions the caller does not hold (keys in details)'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -6117,7 +6348,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: empty or over-64-character name, or an unknown permission key'
+          description: 'validation_error: empty or over-64-character name, or an unknown
+            permission key'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -6453,8 +6685,7 @@ paths:
         required: true
         type: string
       - collectionFormat: multi
-        description: Filter by ecosystem (today, only \"npm\" has any data); repeatable
-          or comma-separated (IN semantics, max 20 values)
+        description: Filter by ecosystem (today, only \
         in: query
         items:
           type: string
@@ -6820,6 +7051,246 @@ paths:
       summary: Revoke an API token
       tags:
       - tokens
+  /api/v1/tenants/{tenant_id}/upstream-credentials:
+    get:
+      description: Requires the `credentials:read` permission on `tenant_id`. Secrets
+        are never included.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/UpstreamCredential'
+                type: array
+              meta:
+                $ref: '#/definitions/PaginationMeta'
+            type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List upstream credentials
+      tags:
+      - upstream-credentials
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `credentials:write` permission on `tenant_id`. The secret is
+        write-only: never echoed back, here or by any other endpoint.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Credential
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateUpstreamCredentialRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/UpstreamCredential'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: name already in use'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: bad name/scheme, or missing username/secret'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create an upstream credential
+      tags:
+      - upstream-credentials
+  /api/v1/tenants/{tenant_id}/upstream-credentials/{upstream_credential_id}:
+    delete:
+      description: |-
+        Requires the `credentials:write` permission on `tenant_id`. Refused with 409 while any
+        registry references the credential; the response lists their ids in `details`
+        (`field: "registry_id"`).
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Upstream credential ID
+        in: path
+        name: upstream_credential_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: still referenced by registries'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete an upstream credential
+      tags:
+      - upstream-credentials
+    get:
+      description: Requires the `credentials:read` permission on `tenant_id`. The
+        secret is never included.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Upstream credential ID
+        in: path
+        name: upstream_credential_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/UpstreamCredential'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get an upstream credential
+      tags:
+      - upstream-credentials
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `credentials:write` permission on `tenant_id`. Only the fields present
+        change; send `secret` to rotate it. Registries referencing the credential pick up the
+        new secret on their next upstream fetch.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Upstream credential ID
+        in: path
+        name: upstream_credential_id
+        required: true
+        type: string
+      - description: Fields to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateUpstreamCredentialRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/UpstreamCredential'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: name already in use'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: no fields given, or an invalid value'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update an upstream credential
+      tags:
+      - upstream-credentials
   /api/v1/tenants/{tenant_id}/upstreams:
     get:
       description: Requires the `read_only` role on `tenant_id`.
