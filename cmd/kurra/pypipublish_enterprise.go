@@ -31,16 +31,18 @@ import (
 //
 // The returned extendRoutes closure registers the admin-API delete
 // endpoint (enterprise/pypipublish.RegisterRoutes) — twine upload's own
-// wire protocol has no delete, see that function's doc.
-func newPyPIPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, provenanceIngester any) (api.PyPIPublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+// wire protocol has no delete, see that function's doc. maxUploadBytes is
+// config.PublishLimits.PyPI.
+func newPyPIPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, provenanceIngester any, maxUploadBytes int64) (api.PyPIPublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	ing, _ := provenanceIngester.(*provenance.Ingester)
 	store := pypipackagepg.New(database)
 	ext := &pypipublish.Extension{
-		Store:       store,
-		Gateway:     gateway,
-		Usage:       usageStore,
-		Entitlement: entitlementChecker,
-		Provenance:  ing,
+		Store:          store,
+		Gateway:        gateway,
+		Usage:          usageStore,
+		Entitlement:    entitlementChecker,
+		Provenance:     ing,
+		MaxUploadBytes: maxUploadBytes,
 	}
 
 	extend := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
