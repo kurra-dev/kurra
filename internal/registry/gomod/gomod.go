@@ -10,9 +10,9 @@ package gomod
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -55,9 +55,7 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 // own suffix check that routes here in the first place). Same upstream
 // host as versioned-content downloads (a.Upstream).
 func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
-	url := fmt.Sprintf("%s/%s/%s", a.Upstream, art.Name, art.Path)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(art.Name+"/"+art.Path), nil)
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
@@ -86,9 +84,7 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 }
 
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
-	url := fmt.Sprintf("%s/%s/@v/%s.%s", a.Upstream, art.Name, art.Version, art.Path)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(art.Name+"/@v/"+art.Version+"."+art.Path), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +101,12 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 		return nil, &registry.ErrUpstreamStatus{Artifact: art, StatusCode: resp.StatusCode}
 	}
 	return resp.Body, nil
+}
+
+// upstreamURL percent-encodes p onto a.Upstream, so a "#", "?" or "%" in
+// a version stays part of the path (UP-GO-06).
+func (a *Adapter) upstreamURL(p string) string {
+	return a.Upstream + "/" + (&url.URL{Path: p}).EscapedPath()
 }
 
 var (

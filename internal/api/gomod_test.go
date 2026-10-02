@@ -199,3 +199,94 @@ func TestGoModHandler_RejectsPathTraversal(t *testing.T) {
 		})
 	}
 }
+
+// goModNameTestRouter serves goModHandler through a real gin engine, so
+// percent-decoding (go sends "!" as %21) happens as it does in production.
+// It returns the router and the upstream paths requested so far.
+func goModNameTestRouter(t *testing.T) (*gin.Engine, *[]string) {
+	t.Helper()
+	paths := &[]string{}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if r.URL.RawQuery != "" {
+			p += "?" + r.URL.RawQuery
+		}
+		*paths = append(*paths, p)
+		w.Write([]byte(`{"Version":"v1.0.0"}`))
+	}))
+	t.Cleanup(upstream.Close)
+
+	adapter := &gomodreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: gomodFakeUsageStore{}}
+
+	engine := gin.New()
+	engine.GET("/go/*module", func(c *gin.Context) { withTestPrincipal(c) }, goModHandler(deps))
+	return engine, paths
+}
+
+// TestGoModHandler_RejectsInvalidModuleOrVersion covers UP-GO-06: module
+// paths and versions are unescaped and checked against the Go module
+// rules before they reach the upstream URL or a cache key.
+func TestGoModHandler_RejectsInvalidModuleOrVersion(t *testing.T) {
+	router, paths := goModNameTestRouter(t)
+	for _, p := range []string{
+		"/go/github.com/foo/bar%3Fx=1/@v/v1.0.0.zip",
+		"/go/github.com/foo/bar%23x/@v/v1.0.0.info",
+		"/go/github.com/foo/bar%3Fx=1/@v/list",
+		"/go/github.com/foo/bar%23x/@latest",
+		"/go/%2e%2e/%2e%2e/etc/@latest",
+		"/go/github.com//bar/@v/v1.0.0.mod",
+		"/go/github.com/foo//@v/list",
+		"/go/github.com/Foo/bar/@v/v1.0.0.mod",
+		"/go/github.com/foo/bar!/@v/v1.0.0.mod",
+		"/go/github.com/foo/b%00ar/@v/v1.0.0.mod",
+		"/go/github.com/foo/b%20ar/@latest",
+		"/go/github.com/foo/bar/@v/v1.0.0%3Fx.info",
+		"/go/github.com/foo/bar/@v/v1.0.0%00.info",
+		"/go/github.com/foo/bar/@v/V1.0.0.mod",
+		"/go/github.com/foo/bar/@v/master.zip",
+		"/go/github.com/foo/bar/@v/v1.0.zip",
+		"/go/github.com/foo/bar/@v/v1.0.0+build.mod",
+	} {
+		t.Run(p, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+			}
+		})
+	}
+	if len(*paths) != 0 {
+		t.Fatalf("expected no upstream request, got %v", *paths)
+	}
+}
+
+// TestGoModHandler_AcceptsEscapedModuleAndVersion checks the valid wire
+// forms still reach the upstream, escaped exactly as the go tool sent them.
+func TestGoModHandler_AcceptsEscapedModuleAndVersion(t *testing.T) {
+	cases := []struct{ req, upstream string }{
+		{"/go/github.com/!burnt!sushi/toml/@v/v1.0.0.info", "/github.com/!burnt!sushi/toml/@v/v1.0.0.info"},
+		{"/go/github.com/foo/bar/@v/v1.0.0-%21r%21c1.info", "/github.com/foo/bar/@v/v1.0.0-!r!c1.info"},
+		{"/go/github.com/foo/bar/@v/v1.0.0-%21r%21c1.mod", "/github.com/foo/bar/@v/v1.0.0-!r!c1.mod"},
+		{"/go/github.com/docker/docker/@v/v20.10.24+incompatible.mod", "/github.com/docker/docker/@v/v20.10.24+incompatible.mod"},
+		{"/go/github.com/foo/bar/@v/v0.0.0-20230101000000-abcdef123456.zip", "/github.com/foo/bar/@v/v0.0.0-20230101000000-abcdef123456.zip"},
+		{"/go/github.com/foo/bar/@v/master.info", "/github.com/foo/bar/@v/master.info"},
+		{"/go/golang.org/x/@v/list", "/golang.org/x/@v/list"},
+		{"/go/github.com/!burnt!sushi/toml/@latest", "/github.com/!burnt!sushi/toml/@latest"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.req, func(t *testing.T) {
+			router, paths := goModNameTestRouter(t)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.req, nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+			}
+			if len(*paths) != 1 || (*paths)[0] != tc.upstream {
+				t.Fatalf("upstream paths = %v, want [%s]", *paths, tc.upstream)
+			}
+		})
+	}
+}
