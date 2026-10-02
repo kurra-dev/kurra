@@ -2,37 +2,42 @@
 
 ## Mirror
 
-The only per-tenant state on the mirror side is the generic outbound
-credential row (`internal/credential`), keyed by tenant + ecosystem name:
-npm has one upstream per tenant at a time (see README.md), so there's
-no per-upstream row to scope it to the way Docker/Helm need; and
-`npm_upstream_url`, a raw key on `tenancy.Tenant.Settings`/
-`org.Organization.Settings` (no dedicated table: the same "New settings
-key" pattern every per-tenant knob in this codebase uses). The mirror
-registries themselves are rows of the shared `registries` table
-(`internal/registries`).
+A mirror is a row of the shared `registries` table (`internal/registries`):
+its `upstream_url` is the npm registry it mirrors and its optional
+`upstream_credential_id` references a tenant-scoped upstream credential
+(`internal/upstreamcred`) that several mirrors may share.
 
 ```mermaid
 erDiagram
-    TENANTS ||--o{ UPSTREAM_CREDENTIALS : "may configure"
+    TENANTS ||--o{ REGISTRIES : "has"
+    TENANTS ||--o{ UPSTREAM_CREDENTIALS : "owns"
+    UPSTREAM_CREDENTIALS |o--o{ REGISTRIES : "referenced by mirrors"
+
+    REGISTRIES {
+        uuid id PK
+        uuid tenant_id FK
+        text ecosystem "npm"
+        text kind "mirror"
+        text slug
+        text upstream_url
+        uuid upstream_credential_id FK "optional"
+    }
 
     UPSTREAM_CREDENTIALS {
         uuid id PK
         uuid tenant_id FK
-        text ecosystem "npm"
-        text upstream_id "empty — one upstream at a time"
         text scheme "bearer / basic / raw"
         text username "basic only"
-        bytea secret_encrypted "AES-256-GCM, decrypted only by GetCredential"
-        timestamptz created_at
+        bytea secret_encrypted "AES-256-GCM, decrypted only by Resolve"
     }
 ```
 
-Cached tarball bytes live in `storage.Store`, keyed by
-`registry.Artifact{Ecosystem:"npm", Name, Version:"", Path:<tarball
-filename>}.CacheKey()`: a plain content path, not a DB row (npm has no
-`Version` field set on `Artifact` today; the tarball filename in `Path`
-already encodes it).
+Cached tarball bytes live in `storage.Store` under the registry's own
+prefix, `<registry-id>/npm/<name>/<tarball filename>`
+(`registries.StoragePrefix`): a plain content path, not a DB row, deleted
+with the registry. The packument cache is in-memory and keyed by tenant,
+registry id and package (`registry.Artifact{Ecosystem:"npm", RegistryID,
+Name, Version}.CacheKey()`), so two mirrors never share an entry.
 
 ## Hosted registries (`internal/npmpackage`)
 

@@ -1,6 +1,6 @@
 # npm: API flows
 
-## Mirror read (registry.npmjs.org, or a tenant's private upstream)
+## Mirror read (the registry's own upstream)
 
 The request path is `/npm/{slug}/...`; the slug is resolved to a registry
 first, and the mirror leg below only runs when that registry is a mirror (a
@@ -14,19 +14,20 @@ sequenceDiagram
     participant CG as kurra
     participant TS as auth.TokenStore
     participant GW as cache.Gateway
-    participant Up as registry.npmjs.org
+    participant Up as the mirror's upstream
 
     Npm->>CG: GET /npm/npmjs/left-pad (Bearer <token>)
     CG->>TS: VerifyToken
     TS-->>CG: Principal
     CG->>CG: resolve slug "npmjs" to the tenant's mirror registry
-    CG->>GW: FetchMetadataLive(artifact)
+    CG->>CG: refuse (403) a name a hosted registry reserves or the tenant ever hosted
+    CG->>GW: FetchMetadataLive(artifact scoped to the registry)
     GW->>GW: coalesce concurrent identical requests (singleflightDoValue)
     GW->>GW: rate-limit wait (shared with the tarball leg's upstream budget)
-    opt tenant credential configured for ecosystem "npm"
-        GW->>GW: attach credential.Resolved to the upstream request
+    opt registry references an upstream credential
+        GW->>GW: attach it to the upstream request (502 if it cannot be resolved)
     end
-    GW->>GW: look up cached ETag for this tenant+package
+    GW->>GW: look up cached ETag for this tenant+registry+package
     GW->>Up: GET /left-pad (If-None-Match: <cached ETag>, if any)
     alt 304 Not Modified
         Up-->>GW: 304, no body
@@ -40,12 +41,13 @@ sequenceDiagram
     CG-->>Npm: 200 rewritten metadata
 
     Npm->>CG: GET /npm/npmjs/left-pad/-/left-pad-1.3.0.tgz (Bearer <token>)
-    CG->>GW: FetchWithMode(artifact)
+    CG->>CG: refuse (403) a reserved or ever-hosted name, before the cache is read
+    CG->>GW: FetchWithMode(artifact stored under the registry's prefix)
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss
-        opt tenant credential configured for ecosystem "npm"
-            GW->>GW: attach credential.Resolved to the upstream request
+        opt registry references an upstream credential
+            GW->>GW: attach it to the upstream request (502 if it cannot be resolved)
         end
         GW->>Up: GET /left-pad/-/left-pad-1.3.0.tgz
         Up-->>GW: tarball bytes
@@ -60,9 +62,10 @@ The metadata leg goes through `cache.Gateway.FetchMetadataLive`, not
 limiter and credential resolution, but deliberately never touches
 `storage.Store`: the document is mutable, so every request still
 revalidates live with upstream (via `If-None-Match`) rather than being
-served from a cache hit. `Up` here is whichever adapter
-`resolveNpmAdapter` resolves: `registry.npmjs.org` by default, or a
-tenant's own configured `npm_upstream_url`. See [README.md](README.md).
+served from a cache hit. `Up` here is the upstream of the resolved mirror
+registry (`registry.npmjs.org` for the seeded `npmjs` mirror). If the
+upstream is unreachable the last packument fetched for that registry is
+served. See [README.md](README.md).
 
 ## Publish
 
