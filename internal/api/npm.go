@@ -443,7 +443,12 @@ func proxyNpmSecurityLive(c *gin.Context, deps Deps, principal auth.Principal, a
 		return
 	}
 
-	cred := deps.Gateway.ResolveCredential(ctx, principal, art)
+	cred, err := deps.Gateway.ResolveCredential(ctx, principal, art)
+	if err != nil {
+		logCredentialUnavailable(c, art, err)
+		c.String(http.StatusBadGateway, "upstream credential unavailable")
+		return
+	}
 	result, err := adapter.FetchSecurityJSON(ctx, cred, subpath, body)
 	if err != nil {
 		slog.WarnContext(ctx, "npm security fetch failed", "subpath", subpath, "err", err)
