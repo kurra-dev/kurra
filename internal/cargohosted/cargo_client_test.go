@@ -7,7 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -178,6 +180,96 @@ func TestRealCargo_PublishResolveBuildAndYank(t *testing.T) {
 		}
 		if e.upstreamHits.Load() != 0 {
 			t.Fatalf("%d requests reached the mirror's upstream", e.upstreamHits.Load())
+		}
+	})
+}
+
+// statusWriter records the status a handler answered.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+// startRecordingServer is startServer that also logs "METHOD path status" of
+// every request.
+func startRecordingServer(t *testing.T, e *env) (string, func() []string) {
+	t.Helper()
+	var mu sync.Mutex
+	var log []string
+	srv := httptest.NewUnstartedServer(nil)
+	e.deps.BaseURL = "http://" + srv.Listener.Addr().String()
+	router := e.router()
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		router.ServeHTTP(sw, r)
+		mu.Lock()
+		log = append(log, r.Method+" "+r.URL.Path+" "+strconv.Itoa(sw.status))
+		mu.Unlock()
+	})
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return e.deps.BaseURL, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), log...)
+	}
+}
+
+// What the real client does with the endpoints around publish: it revalidates
+// its cached index with If-None-Match and gets a 304, never sends HEAD, prints
+// the registry's message for search and owner changes, and lists owners.
+func TestRealCargo_ConditionalIndexSearchAndOwners(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		base, requests := startRecordingServer(t, e)
+		run := newCargoRun(t, base+"/cargo/"+hostedSlug, "cg_test")
+		work := t.TempDir()
+
+		a := filepath.Join(work, "a")
+		writeFiles(t, a, map[string]string{
+			"Cargo.toml": "[package]\nname = \"kurra-real-a\"\nversion = \"0.1.0\"\nedition = \"2021\"\ndescription = \"a\"\nlicense = \"MIT\"\n",
+			"src/lib.rs": "pub fn a() -> u32 { 1 }\n",
+		})
+		run.must(a, "publish", "--registry", "kurra", "--allow-dirty", "--no-verify")
+
+		c := filepath.Join(work, "c")
+		writeFiles(t, c, map[string]string{
+			"Cargo.toml":  "[package]\nname = \"consumer\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\nkurra-real-a = { version = \"0.1\", registry = \"kurra\" }\n",
+			"src/main.rs": "fn main() { println!(\"{}\", kurra_real_a::a()); }\n",
+		})
+		run.must(c, "fetch")
+		run.must(c, "update")
+		notModified := 0
+		for _, r := range requests() {
+			if strings.HasPrefix(r, "HEAD ") {
+				t.Fatalf("cargo sent a HEAD request: %s", r)
+			}
+			if strings.HasPrefix(r, "GET /cargo/main/ku/rr/kurra-real-a ") && strings.HasSuffix(r, " 304") {
+				notModified++
+			}
+		}
+		if notModified == 0 {
+			t.Fatalf("cargo's revalidation of the index was never answered 304:\n%s", strings.Join(requests(), "\n"))
+		}
+
+		out, err := run.cmd(a, "search", "kurra-real", "--registry", "kurra")
+		if err == nil || !strings.Contains(out, "search is not supported") {
+			t.Fatalf("cargo search: err = %v\n%s", err, out)
+		}
+		if out := run.must(a, "owner", "--list", "kurra-real-a", "--registry", "kurra"); strings.TrimSpace(out) == "" {
+			t.Fatalf("cargo owner --list printed nothing")
+		}
+		out, err = run.cmd(a, "owner", "--add", "someone", "kurra-real-a", "--registry", "kurra")
+		if err == nil || !strings.Contains(out, "managed in kurra") {
+			t.Fatalf("cargo owner --add: err = %v\n%s", err, out)
+		}
+		out, err = run.cmd(a, "yank", "kurra-real-a@9.9.9", "--registry", "kurra")
+		if err == nil || !strings.Contains(out, "no such published version") {
+			t.Fatalf("cargo yank of an unknown version: err = %v\n%s", err, out)
 		}
 	})
 }

@@ -5,26 +5,23 @@
 package cargohosted
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
+	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/cargopackage"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
@@ -37,7 +34,11 @@ const cargoPublishedEcosystem = "cargo-published"
 type Handler struct {
 	Store   cargopackage.Store
 	Gateway *cache.Gateway
-	Usage   usage.Store
+	// Usage meters crate downloads when Governance is nil.
+	Usage usage.Store
+	// Governance audits every write, including refused attempts, and meters
+	// downloads. Nil skips auditing.
+	Governance hosted.Governance
 	// Entitlement gates publishing behind entitlement.FeatureHostedRegistry —
 	// see requireHostedLicensed. Reads, yank, unyank and the owners
 	// endpoints are never gated, so a lapsed organization keeps serving and
@@ -58,17 +59,25 @@ func (e *Handler) maxCrateBytes() int64 {
 
 var _ api.CargoHosted = (*Handler)(nil)
 
+// Operations of the write routes, as the audit lines name them.
+const (
+	opPublish = "publish"
+	opYank    = "yank"
+	opUnyank  = "unyank"
+	opOwners  = "owners"
+)
+
 // requireHostedLicensed answers 403 (in Cargo's JSON error envelope, which
 // cargo prints) when the organization isn't entitled to hosted registries.
-func (e *Handler) requireHostedLicensed(c *gin.Context) bool {
+func (e *Handler) requireHostedLicensed(c *gin.Context, w *writeCall) bool {
 	orgID := api.PrincipalFrom(c).OrganizationID
 	licensed, err := e.Entitlement.HasFeature(c.Request.Context(), orgID, entitlement.FeatureHostedRegistry)
 	if err != nil {
-		cargoError(c, http.StatusInternalServerError, fmt.Sprintf("entitlement lookup failed: %v", err))
+		w.fail(http.StatusInternalServerError, hosted.OutcomeFailed, fmt.Sprintf("entitlement lookup failed: %v", err))
 		return false
 	}
 	if !licensed {
-		cargoError(c, http.StatusForbidden, "hosted Cargo publishing is not licensed for this organization")
+		w.fail(http.StatusForbidden, hosted.OutcomeRefused, "hosted Cargo publishing is not licensed for this organization")
 		return false
 	}
 	return true
@@ -88,248 +97,85 @@ func lookupFailed(c *gin.Context, what string, err error) {
 	cargoError(c, http.StatusBadGateway, "lookup failed")
 }
 
-// ServeIndex serves name's sparse-index file from the hosted registry reg. The
-// file exists only at the crate's own lowercase name, as on crates.io (cargo
-// probes the other '-'/'_' spelling itself when a crate is missing). It is
-// built from the rows on every read. A crate with no ready version, or none,
-// is a 404; it never reaches an upstream.
-func (e *Handler) ServeIndex(c *gin.Context, reg registries.Registry, name string) {
-	pkg, versions, err := e.Store.ListVersions(c.Request.Context(), reg.TenantID, reg.ID, name)
-	switch {
-	case errors.Is(err, cargopackage.ErrNotFound):
-		cargoError(c, http.StatusNotFound, "crate not found")
-		return
-	case err != nil:
-		lookupFailed(c, "index "+name, err)
-		return
+func principalActor(p auth.Principal) string {
+	if p.UserID != "" {
+		return p.UserID
 	}
-	if strings.ToLower(pkg.Name) != name {
-		cargoError(c, http.StatusNotFound, "crate not found")
+	if p.TokenID != "" {
+		return "token:" + p.TokenID
+	}
+	return ""
+}
+
+// report records ev through the governance seam. An audit failure is logged:
+// it cannot undo the write that already happened.
+func (e *Handler) report(ctx context.Context, reg registries.Registry, p auth.Principal, ev hosted.Event) {
+	if e.Governance == nil {
 		return
 	}
-	var buf bytes.Buffer
-	for _, v := range versions {
-		line, err := json.Marshal(cargoIndexLine(pkg.Name, v))
-		if err != nil {
-			slog.WarnContext(c.Request.Context(), "cargo index line encode failed", "name", name, "version", v.Version, "err", err)
-			continue
-		}
-		buf.Write(line)
-		buf.WriteByte('\n')
+	ev.Registry = reg
+	ev.Actor = principalActor(p)
+	ev.OrganizationID = p.OrganizationID
+	if err := e.Governance.Report(context.WithoutCancel(ctx), ev); err != nil {
+		slog.WarnContext(ctx, "cargo hosted audit record failed", "kind", string(ev.Kind), "name", ev.Name, "err", err)
 	}
-	c.Data(http.StatusOK, "text/plain; charset=utf-8", buf.Bytes())
 }
 
-// cargoIndexLine builds one sparse-index NDJSON line for v — the fields a real
-// `cargo` client's dependency resolver actually reads. The crate is named by
-// the spelling it was published under. "deps"'s per-dependency objects are
-// remapped from the publish payload's own "version_req" key to the index
-// format's "req" (see cargoRemapDepsForIndex): Cargo uses different key names
-// for the same concept in the two documents.
-func cargoIndexLine(name string, v cargopackage.Version) map[string]any {
-	line := map[string]any{
-		"name":     name,
-		"vers":     v.Version,
-		"deps":     cargoRemapDepsForIndex(v.Metadata["deps"]),
-		"cksum":    v.ContentDigest,
-		"features": orEmptyMap(v.Metadata["features"]),
-		"yanked":   v.Yanked,
-		"links":    v.Metadata["links"],
+// meterRead meters a download through the governance seam, or the usage
+// recorder when there is none. A request that served no bytes (HEAD, 304) is
+// not a download.
+func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64) {
+	if bytes <= 0 {
+		return
 	}
-	if rv, ok := v.Metadata["rust_version"]; ok && rv != nil {
-		line["rust_version"] = rv
-	}
-	if f2, ok := v.Metadata["features2"]; ok {
-		line["features2"] = f2
-		line["v"] = 2
-	}
-	return line
-}
-
-// cargoRemapDepsForIndex renames each dependency object's "version_req" key
-// (the publish payload's own convention) to "req" (the sparse index's). A
-// dependency renamed with `package = "..."` has its name and package swapped
-// to the index's convention: the publish payload's "name" is the real package
-// and "explicit_name_in_toml" the rename, while the index wants "name" to be
-// the name in Cargo.toml and "package" the real package. Anything not shaped
-// as a list of objects is dropped rather than propagated into a served line.
-func cargoRemapDepsForIndex(raw any) []any {
-	deps, ok := raw.([]any)
-	if !ok {
-		return []any{}
-	}
-	out := make([]any, 0, len(deps))
-	for _, d := range deps {
-		dep, ok := d.(map[string]any)
-		if !ok {
-			continue
-		}
-		remapped := make(map[string]any, len(dep))
-		for k, v := range dep {
-			switch k {
-			case "version_req":
-				k = "req"
-			case "explicit_name_in_toml":
-				continue // folded into name/package below
-			}
-			remapped[k] = v
-		}
-		if alias, _ := dep["explicit_name_in_toml"].(string); alias != "" {
-			remapped["package"] = dep["name"]
-			remapped["name"] = alias
-		}
-		out = append(out, remapped)
-	}
-	return out
-}
-
-func orEmptyMap(v any) any {
-	if v == nil {
-		return map[string]any{}
-	}
-	return v
-}
-
-// ServeDownload serves name's version .crate from the hosted registry reg.
-// Only a ready version is served, whatever is still in storage; a miss is a
-// 404 and never reaches an upstream. A storage failure is not a miss: it is
-// answered as the failure it is.
-func (e *Handler) ServeDownload(c *gin.Context, reg registries.Registry, name, version string) {
 	ctx := c.Request.Context()
-	principal := api.PrincipalFrom(c)
-
-	v, err := e.Store.GetVersion(ctx, reg.TenantID, reg.ID, name, version)
-	switch {
-	case errors.Is(err, cargopackage.ErrNotFound):
-		cargoError(c, http.StatusNotFound, "crate version not found")
-		return
-	case err != nil:
-		lookupFailed(c, "download "+name+" "+version, err)
+	if e.Governance != nil {
+		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes})
 		return
 	}
-	rc, err := e.Gateway.GetDirect(ctx, principal, crateArtifact(reg, name, v))
-	switch {
-	case errors.Is(err, storage.ErrNotFound):
-		cargoError(c, http.StatusNotFound, "crate version not found")
-		return
-	case api.IsBucketNotConfigured(err):
-		cargoError(c, api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
-		return
-	case err != nil:
-		slog.WarnContext(ctx, "cargo hosted crate read failed", "name", name, "version", version, "err", err)
-		cargoError(c, http.StatusBadGateway, "crate storage unavailable")
+	if e.Usage == nil {
 		return
 	}
-	defer func() { _ = rc.Close() }()
-
-	c.Header("Content-Type", "application/octet-stream")
-	c.Header("Content-Length", strconv.FormatInt(v.SizeBytes, 10))
-	n, copyErr := io.Copy(c.Writer, rc)
-	if copyErr != nil {
-		slog.WarnContext(ctx, "cargo published crate copy interrupted", "name", name, "version", version, "err", copyErr)
-	}
-	if err := e.Usage.RecordRequest(ctx, reg.TenantID, cargoPublishedEcosystem, n, true); err != nil {
+	if err := e.Usage.RecordRequest(ctx, reg.TenantID, cargoPublishedEcosystem, bytes, true); err != nil {
 		slog.WarnContext(ctx, "usage record failed", "err", err)
 	}
 }
 
-// crateArtifact is the gateway artifact for a published .crate: its key is
-// derived from the content digest, under the registry's storage prefix.
-func crateArtifact(reg registries.Registry, name string, v cargopackage.Version) registry.Artifact {
-	return registry.Artifact{
-		Ecosystem:  cargoPublishedEcosystem,
-		Name:       name,
-		Version:    v.Version,
-		Path:       name + "-" + v.Version + ".crate",
-		StorageKey: cargopackage.BlobKey(reg.ID, v.ContentDigest),
-	}
+// writeCall is one write request: it answers in Cargo's error shape and
+// audits every refusal, so no attempt goes unrecorded.
+type writeCall struct {
+	h         *Handler
+	c         *gin.Context
+	reg       registries.Registry
+	principal auth.Principal
+	op        string
+	name      string
+	version   string
 }
 
-// HandleYank serves `cargo yank` — DELETE
-// /cargo/{slug}/api/v1/crates/{crate}/{version}/yank.
-//
-// @Summary		cargo yank
-// @Description	Marks a version yanked: it stays downloadable and listed in the index with
-// @Description	yanked set, so existing lockfiles keep building. Not gated by the license.
-// @Tags			cargo
-// @Security		BearerAuth
-// @Param			slug	path	string	true	"Registry slug"
-// @Param			crate	path	string	true	"Crate name"
-// @Param			version	path	string	true	"Semver version"
-// @Success		200	{object}	object	"{ok: true}"
-// @Failure		404	{object}	object	"{errors: [{detail}]}: unknown registry or version"
-// @Failure		405	{object}	object	"{errors: [{detail}]}: the registry is a mirror"
-// @Router			/cargo/{slug}/api/v1/crates/{crate}/{version}/yank [delete]
-func (e *Handler) HandleYank(c *gin.Context, crate, version string) {
-	e.setYanked(c, crate, version, true)
+func (e *Handler) newWrite(c *gin.Context, op, name, version string) *writeCall {
+	return &writeCall{h: e, c: c, reg: api.RegistryFrom(c), principal: api.PrincipalFrom(c), op: op, name: name, version: version}
 }
 
-// HandleUnyank serves `cargo yank --undo` — PUT
-// /cargo/{slug}/api/v1/crates/{crate}/{version}/unyank.
-//
-// @Summary		cargo unyank
-// @Tags			cargo
-// @Security		BearerAuth
-// @Param			slug	path	string	true	"Registry slug"
-// @Param			crate	path	string	true	"Crate name"
-// @Param			version	path	string	true	"Semver version"
-// @Success		200	{object}	object	"{ok: true}"
-// @Failure		404	{object}	object	"{errors: [{detail}]}: unknown registry or version"
-// @Failure		405	{object}	object	"{errors: [{detail}]}: the registry is a mirror"
-// @Router			/cargo/{slug}/api/v1/crates/{crate}/{version}/unyank [put]
-func (e *Handler) HandleUnyank(c *gin.Context, crate, version string) {
-	e.setYanked(c, crate, version, false)
-}
-
-func (e *Handler) setYanked(c *gin.Context, crate, version string, yanked bool) {
-	reg := api.RegistryFrom(c)
-	if _, err := e.Store.SetYanked(c.Request.Context(), reg.TenantID, reg.ID, crate, version, yanked); err != nil {
-		if errors.Is(err, cargopackage.ErrNotFound) {
-			cargoError(c, http.StatusNotFound, "no such published version")
-			return
-		}
-		slog.WarnContext(c.Request.Context(), "cargo yank/unyank failed", "crate", crate, "version", version, "yanked", yanked, "err", err)
-		cargoError(c, http.StatusBadGateway, "yank/unyank failed")
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"ok": true})
-}
-
-// HandleOwnersGet serves `cargo owner --list` — GET
-// /cargo/{slug}/api/v1/crates/{crate}/owners. kurra has no per-crate
-// ownership model of its own (its RBAC already governs who may publish at
-// all), so this always reports the calling principal's tenant as the crate's
-// sole synthetic owner, without checking the crate actually exists.
-//
-// @Summary		cargo owner --list
-// @Tags			cargo
-// @Security		BearerAuth
-// @Param			slug	path	string	true	"Registry slug"
-// @Param			crate	path	string	true	"Crate name"
-// @Success		200	{object}	object	"{users: [{id, login, name}]}"
-// @Router			/cargo/{slug}/api/v1/crates/{crate}/owners [get]
-func (e *Handler) HandleOwnersGet(c *gin.Context, crate string) {
-	tenantID := api.PrincipalFrom(c).TenantID
-	c.JSON(http.StatusOK, gin.H{"users": []gin.H{
-		{"id": 1, "login": tenantID, "name": "Tenant " + tenantID},
-	}})
-}
-
-// HandleOwnersMutate serves `cargo owner --add`/`--remove` — PUT/DELETE
-// /cargo/{slug}/api/v1/crates/{crate}/owners. A documented no-op, not a
-// multi-owner model (see HandleOwnersGet): it always reports success so
-// scripted `cargo owner` calls don't fail on exit code, but persists nothing.
-//
-// @Summary		cargo owner --add / --remove
-// @Tags			cargo
-// @Security		BearerAuth
-// @Param			slug	path	string	true	"Registry slug"
-// @Param			crate	path	string	true	"Crate name"
-// @Success		200	{object}	object	"{ok: true, msg}"
-// @Router			/cargo/{slug}/api/v1/crates/{crate}/owners [put]
-func (e *Handler) HandleOwnersMutate(c *gin.Context, crate string) {
-	c.JSON(http.StatusOK, gin.H{
-		"ok":  true,
-		"msg": "kurra doesn't model per-crate ownership separately from tenant RBAC — this call is a no-op.",
+// fail answers with the error and audits the attempt as having changed
+// nothing.
+func (w *writeCall) fail(status int, outcome, message string) {
+	cargoError(w.c, status, message)
+	w.h.report(w.c.Request.Context(), w.reg, w.principal, hosted.Event{
+		Kind:    hosted.EventRefused,
+		Name:    w.name,
+		Version: w.version,
+		Outcome: outcome,
+		Detail:  "operation=" + strconv.Quote(w.op) + " status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(message),
 	})
+}
+
+// requirePublishPermission answers 403 unless the token may publish: yank,
+// unyank and the owners calls change a registry's content like a publish does.
+func (w *writeCall) requirePublishPermission() bool {
+	if api.HasPermission(w.principal, rbac.PermissionCargoPublish) {
+		return true
+	}
+	w.fail(http.StatusForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionCargoPublish)+" permission")
+	return false
 }

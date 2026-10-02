@@ -24,6 +24,7 @@ type dbPackage struct {
 	RegistryID string    `bun:"registry_id,notnull"`
 	Name       string    `bun:"name,notnull"`
 	NameKey    string    `bun:"name_key,notnull"`
+	Revision   int64     `bun:"revision,notnull,default:1"`
 	CreatedAt  time.Time `bun:"created_at,notnull,default:now()"`
 	UpdatedAt  time.Time `bun:"updated_at,notnull,default:now()"`
 }
@@ -31,7 +32,7 @@ type dbPackage struct {
 func (p dbPackage) toDomain() cargopackage.Package {
 	return cargopackage.Package{
 		ID: p.ID, TenantID: p.TenantID, RegistryID: p.RegistryID, Name: p.Name,
-		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		Revision: p.Revision, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
 }
 
@@ -54,6 +55,7 @@ type dbVersion struct {
 	RemovedAt     *time.Time     `bun:"removed_at"`
 	RemovedBy     string         `bun:"removed_by,notnull"`
 	CreatedAt     time.Time      `bun:"created_at,notnull,default:now()"`
+	PublishedAt   time.Time      `bun:"published_at,notnull,default:now()"`
 }
 
 func (v dbVersion) toDomain() cargopackage.Version {
@@ -71,6 +73,7 @@ func (v dbVersion) toDomain() cargopackage.Version {
 		RemovedAt:     v.RemovedAt,
 		RemovedBy:     v.RemovedBy,
 		CreatedAt:     v.CreatedAt,
+		PublishedAt:   v.PublishedAt,
 	}
 }
 
@@ -146,6 +149,7 @@ func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, name s
 		res, err := tx.NewUpdate().Model(&verRow).
 			Set("state = ?", cargopackage.StateReady).
 			Set("pending_since = NULL").
+			Set("published_at = now()").
 			Where("id = ?", claim.ID).
 			Where("state = ?", cargopackage.StatePending).
 			Returning("*").
@@ -160,6 +164,7 @@ func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, name s
 		}
 		_, err = tx.NewUpdate().Model(&pkgRow).
 			Set("updated_at = now()").
+			Set("revision = revision + 1").
 			Where("id = ?", pkgRow.ID).
 			Returning("*").
 			Exec(ctx)
@@ -297,7 +302,7 @@ func (s *Store) ListVersions(ctx context.Context, tenantID, registryID, name str
 	if err := s.db.NewSelect().Model(&rows).
 		Where("package_id = ?", pkg.ID).
 		Where("state = ?", cargopackage.StateReady).
-		Order("created_at", "id").Scan(ctx); err != nil {
+		Order("published_at", "id").Scan(ctx); err != nil {
 		return cargopackage.Package{}, nil, err
 	}
 	if len(rows) == 0 {
@@ -310,28 +315,44 @@ func (s *Store) ListVersions(ctx context.Context, tenantID, registryID, name str
 	return pkg.toDomain(), out, nil
 }
 
-func (s *Store) SetYanked(ctx context.Context, tenantID, registryID, name, version string, yanked bool) (cargopackage.Version, error) {
-	pkg, err := s.getPackageRow(ctx, tenantID, registryID, name)
+func (s *Store) SetYanked(ctx context.Context, tenantID, registryID, name, version string, yanked bool) (cargopackage.Version, bool, error) {
+	var out dbVersion
+	changed := false
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var pkg dbPackage
+		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkg); err != nil {
+			return err
+		}
+		err := tx.NewSelect().Model(&out).
+			Where("package_id = ?", pkg.ID).
+			Where("version = ?", version).
+			Where("state = ?", cargopackage.StateReady).
+			Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return cargopackage.ErrNotFound
+		}
+		if err != nil || out.Yanked == yanked {
+			return err
+		}
+		if _, err := tx.NewUpdate().Model(&out).
+			Set("yanked = ?", yanked).
+			Where("id = ?", out.ID).
+			Returning("*").
+			Exec(ctx); err != nil {
+			return err
+		}
+		changed = true
+		_, err = tx.NewUpdate().Model(&pkg).
+			Set("updated_at = now()").
+			Set("revision = revision + 1").
+			Where("id = ?", pkg.ID).
+			Exec(ctx)
+		return err
+	})
 	if err != nil {
-		return cargopackage.Version{}, err
+		return cargopackage.Version{}, false, err
 	}
-	row := new(dbVersion)
-	res, err := s.db.NewUpdate().Model(row).
-		Set("yanked = ?", yanked).
-		Where("package_id = ?", pkg.ID).
-		Where("version = ?", version).
-		Where("state = ?", cargopackage.StateReady).
-		Returning("*").
-		Exec(ctx)
-	if err != nil {
-		return cargopackage.Version{}, err
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		return cargopackage.Version{}, err
-	} else if n == 0 {
-		return cargopackage.Version{}, cargopackage.ErrNotFound
-	}
-	return row.toDomain(), nil
+	return out.toDomain(), changed, nil
 }
 
 func (s *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error) {
