@@ -17,7 +17,7 @@ func TestRubygemsAuthToken(t *testing.T) {
 		{"none", func(r *http.Request) {}, "", false},
 	}
 	for _, tc := range cases {
-		req, _ := http.NewRequest(http.MethodGet, "/rubygems/versions", nil)
+		req, _ := http.NewRequest(http.MethodGet, "/rubygems/rubygems/versions", nil)
 		tc.header(req)
 		got, ok := rubygemsAuthToken(req)
 		if got != tc.want || ok != tc.ok {

@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -34,90 +35,207 @@ func rubygemsAuthToken(r *http.Request) (string, bool) {
 	return token, token != ""
 }
 
-// rubygemsVersionsHandler live-proxies the compact index's `versions`
-// document through cache.Gateway.FetchMetadataLive — credentialed,
-// rate-limited, and coalesced like every other ecosystem's metadata
-// path (see the gateway standardisation plan). This is one
-// fixed, gem-agnostic document (every gem's versions in one file),
-// unlike every other live-proxied route in this file — an empty-Name
-// registry.Artifact, the same convention nugetIndexHandler's doc names
-// for NuGet's own service index. checkReputationGate is deliberately
-// not called here, same reason: there's no single package name to check
-// a verdict against. Contains no URLs to rewrite — see
-// internal/registry/rubygems's package doc.
-//
-// @Summary		RubyGems compact index: versions
-// @Description	Live-proxies rubygems.org's compact-index `versions` document — one
-// @Description	global, gem-agnostic flat file listing every gem's known versions and a
-// @Description	checksum of them.
-// @Tags			rubygems
-// @Security		BearerAuth
-// @Success		200	{string}	string	"compact-index versions document"
-// @Failure		502	{string}	string	"upstream unavailable"
-// @Router			/rubygems/versions [get]
-func rubygemsVersionsHandler(deps Deps) gin.HandlerFunc {
+// registerRubyGemsRoutes mounts the RubyGems registry protocol under
+// /rubygems/<slug>/: every request is authenticated, then resolved to one of
+// the tenant's RubyGems registries (404 for an unknown or removed slug), then
+// served by that registry's kind. Errors are plain text, which `gem` and
+// bundler print. Nothing is registered without Deps.RegistryResolver.
+func registerRubyGemsRoutes(engine *gin.Engine, deps Deps) {
+	if deps.RegistryResolver == nil {
+		return
+	}
+	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
+	g := engine.Group("/rubygems/:slug",
+		withRubyGemsAuth(deps.Tokens, deps.PermissionResolver),
+		ResolveRegistry(deps.RegistryResolver, registries.RubyGems, "slug", asText),
+		TenantRateLimit(deps))
+	g.GET("/versions", rubygemsVersionsHandler(deps))
+	g.GET("/names", rubygemsNamesHandler(deps))
+	g.GET("/info/:name", rubygemsInfoHandler(deps))
+	g.GET("/gems/:filename", rubygemsGemFileHandler(deps))
+	// The legacy Marshal indexes and the dependencies API belong to clients
+	// older than the compact index and to `gem install --source`.
+	g.GET("/specs.4.8.gz", rubygemsLegacyHandler)
+	g.GET("/latest_specs.4.8.gz", rubygemsLegacyHandler)
+	g.GET("/prerelease_specs.4.8.gz", rubygemsLegacyHandler)
+	g.GET("/quick/*path", rubygemsLegacyHandler)
+	g.GET("/api/v1/dependencies", rubygemsLegacyHandler)
+	g.GET("/api/v1/dependencies.json", rubygemsLegacyHandler)
+	// Writes need rubygems:publish, which ResolveRegistry checks; the
+	// hosted-registry license is checked per push in the handler.
+	g.POST("/api/v1/gems", rubygemsWriteHandler(deps, func(h RubyGemsHosted) gin.HandlerFunc { return h.HandlePush }))
+	g.DELETE("/api/v1/gems/yank", rubygemsWriteHandler(deps, func(h RubyGemsHosted) gin.HandlerFunc { return h.HandleYank }))
+	g.PUT("/api/v1/gems/unyank", rubygemsWriteHandler(deps, func(h RubyGemsHosted) gin.HandlerFunc { return h.HandleUnyank }))
+}
+
+// rubygemsHostedFor reports whether the resolved registry is a hosted one this
+// build can serve. For a hosted registry without a handler it has answered 404.
+func rubygemsHostedFor(c *gin.Context, deps Deps) (hosted, ok bool) {
+	if RegistryFrom(c).Kind != registries.KindHosted {
+		return false, true
+	}
+	if deps.RubyGemsHosted == nil {
+		c.String(http.StatusNotFound, "not found")
+		return true, false
+	}
+	return true, true
+}
+
+// rubygemsWriteHandler dispatches a write (push, yank, unyank) to the hosted
+// registry's handler. A mirror takes no writes: 405.
+func rubygemsWriteHandler(deps Deps, pick func(RubyGemsHosted) gin.HandlerFunc) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		principal := PrincipalFrom(c)
-		art := registry.Artifact{Ecosystem: "rubygems", Path: "versions"}
-
-		adapter, ok := deps.Registry.Adapter("rubygems")
-		if !ok {
-			c.String(http.StatusNotFound, "unknown ecosystem")
+		if RegistryFrom(c).Kind != registries.KindHosted || deps.RubyGemsHosted == nil {
+			c.String(http.StatusMethodNotAllowed, "this registry is a mirror and cannot be published to")
 			return
 		}
-
-		statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
-		if err != nil {
-			slog.WarnContext(c.Request.Context(), "rubygems versions fetch failed", "err", err)
-			c.String(http.StatusBadGateway, "upstream unavailable")
-			return
-		}
-
-		if statusCode == http.StatusOK && deps.RubyGemsHosted != nil {
-			merged, err := deps.RubyGemsHosted.AppendPublishedVersionLines(c.Request.Context(), principal, body)
-			if err != nil {
-				slog.WarnContext(c.Request.Context(), "rubygems merge published versions failed", "err", err)
-			} else {
-				body = merged
-			}
-		}
-
-		if contentType == "" {
-			contentType = "text/plain; charset=utf-8"
-		}
-		c.Data(statusCode, contentType, body)
+		pick(deps.RubyGemsHosted)(c)
 	}
 }
 
-// rubygemsInfoHandler live-proxies one gem's compact-index `info/<gem>`
-// dependency document — credentialed, rate-limited against the same
-// per-upstream budget as a .gem download, coalesced, and
-// reputation-checked, same as every other ecosystem's metadata path.
-// Contains no URLs to rewrite — see internal/registry/rubygems's
-// package doc.
+// rubygemsLegacyHandler answers the Marshal-era routes. A hosted registry
+// serves Bundler only, and says so; a mirror has never served them.
 //
-// @Summary		RubyGems compact index: gem info
-// @Description	Live-proxies rubygems.org's compact-index `info/{name}` dependency
-// @Description	document for name.
+// @Summary		RubyGems legacy indexes (not served)
+// @Description	specs.4.8.gz, latest_specs.4.8.gz, prerelease_specs.4.8.gz, quick/Marshal.4.8/*
+// @Description	and api/v1/dependencies are Ruby Marshal-era formats that kurra does not
+// @Description	implement. A hosted registry answers 404 with a plain-text explanation that
+// @Description	the registry serves Bundler (the compact index) only.
 // @Tags			rubygems
 // @Security		BearerAuth
+// @Param			slug	path	string	true	"Registry slug"
+// @Failure		404		{string}	string	"not served"
+// @Router			/rubygems/{slug}/specs.4.8.gz [get]
+func rubygemsLegacyHandler(c *gin.Context) {
+	if RegistryFrom(c).Kind == registries.KindHosted {
+		c.String(http.StatusNotFound, "this registry serves Bundler only: use `bundle install` with the registry as a source; `gem install --source` needs the legacy index, which kurra does not serve")
+		return
+	}
+	c.String(http.StatusNotFound, "not found")
+}
+
+// rubygemsMirrorDocument live-proxies one of the compact index's global,
+// gem-agnostic documents (`versions`, `names`) through
+// cache.Gateway.FetchMetadataLive — credentialed, rate-limited, and coalesced
+// like every other ecosystem's metadata path — with an empty-Name
+// registry.Artifact, the same convention nugetIndexHandler's doc names for
+// NuGet's own service index. checkReputationGate is deliberately not called:
+// there's no single package name to check a verdict against. Contains no URLs
+// to rewrite — see internal/registry/rubygems's package doc.
+func rubygemsMirrorDocument(c *gin.Context, deps Deps, path string) {
+	principal := PrincipalFrom(c)
+	art := registry.Artifact{Ecosystem: "rubygems", Path: path}
+
+	adapter, ok := deps.Registry.Adapter("rubygems")
+	if !ok {
+		c.String(http.StatusNotFound, "unknown ecosystem")
+		return
+	}
+
+	statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
+	if err != nil {
+		slog.WarnContext(c.Request.Context(), "rubygems index fetch failed", "path", path, "err", err)
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return
+	}
+
+	if contentType == "" {
+		contentType = "text/plain; charset=utf-8"
+	}
+	c.Data(statusCode, contentType, body)
+}
+
+// rubygemsVersionsHandler serves the compact index's `versions` document of
+// the resolved registry: a hosted registry builds it from the gems pushed to
+// it; a mirror live-proxies rubygems.org's.
+//
+// @Summary		RubyGems compact index: versions
+// @Description	The compact index's `versions` document — one flat file listing every
+// @Description	gem's known versions and a checksum of each gem's info document. A hosted
+// @Description	registry builds it from the gems pushed to it (an ETag of the body's md5,
+// @Description	as Bundler checks); a mirror live-proxies rubygems.org's.
+// @Tags			rubygems
+// @Security		BearerAuth
+// @Param			slug	path	string	true	"Registry slug"
+// @Success		200		{string}	string	"compact-index versions document"
+// @Failure		404		{string}	string	"unknown registry"
+// @Failure		502		{string}	string	"upstream unavailable"
+// @Router			/rubygems/{slug}/versions [get]
+func rubygemsVersionsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		hosted, ok := rubygemsHostedFor(c, deps)
+		if !ok {
+			return
+		}
+		if hosted {
+			deps.RubyGemsHosted.ServeVersions(c, RegistryFrom(c))
+			return
+		}
+		rubygemsMirrorDocument(c, deps, "versions")
+	}
+}
+
+// rubygemsNamesHandler serves the compact index's `names` document of the
+// resolved registry.
+//
+// @Summary		RubyGems compact index: names
+// @Description	The compact index's `names` document: "---" and every gem name, one per line.
+// @Tags			rubygems
+// @Security		BearerAuth
+// @Param			slug	path	string	true	"Registry slug"
+// @Success		200		{string}	string	"compact-index names document"
+// @Failure		404		{string}	string	"unknown registry"
+// @Failure		502		{string}	string	"upstream unavailable"
+// @Router			/rubygems/{slug}/names [get]
+func rubygemsNamesHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		hosted, ok := rubygemsHostedFor(c, deps)
+		if !ok {
+			return
+		}
+		if hosted {
+			deps.RubyGemsHosted.ServeNames(c, RegistryFrom(c))
+			return
+		}
+		rubygemsMirrorDocument(c, deps, "names")
+	}
+}
+
+// rubygemsInfoHandler serves one gem's compact-index `info/<gem>` dependency
+// document: a hosted registry answers from the gems pushed to it (a miss is a
+// 404, never a fetch from upstream); a mirror live-proxies rubygems.org's —
+// credentialed, rate-limited against the same per-upstream budget as a .gem
+// download, coalesced, and reputation-checked, same as every other
+// ecosystem's metadata path. Contains no URLs to rewrite — see
+// internal/registry/rubygems's package doc.
+//
+// @Summary		RubyGems compact index: gem info
+// @Description	The compact index's `info/{name}` dependency document for name. A hosted
+// @Description	registry builds it from the versions pushed to it (yanked versions are
+// @Description	left out) and answers 404 for a gem it does not have; a mirror live-proxies
+// @Description	rubygems.org's.
+// @Tags			rubygems
+// @Security		BearerAuth
+// @Param			slug	path	string	true	"Registry slug"
 // @Param			name	path	string	true	"Gem name"
-// @Success		200	{string}	string	"compact-index info document"
-// @Failure		502	{string}	string	"upstream unavailable"
-// @Router			/rubygems/info/{name} [get]
+// @Success		200		{string}	string	"compact-index info document"
+// @Failure		404		{string}	string	"unknown registry or gem"
+// @Failure		502		{string}	string	"upstream unavailable"
+// @Router			/rubygems/{slug}/info/{name} [get]
 func rubygemsInfoHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		name := c.Param("name")
 
-		principal := PrincipalFrom(c)
-
-		// Try a tenant's own pushed gem first (Deps.RubyGemsHosted),
-		// falling through to the rubygems.org mirror if nothing's been
-		// pushed by this name.
-		if deps.RubyGemsHosted != nil && deps.RubyGemsHosted.ServeInfo(c, principal, name) {
+		hosted, ok := rubygemsHostedFor(c, deps)
+		if !ok {
+			return
+		}
+		if hosted {
+			deps.RubyGemsHosted.ServeInfo(c, RegistryFrom(c), name)
 			return
 		}
 
+		principal := PrincipalFrom(c)
 		art := registry.Artifact{Ecosystem: "rubygems", Name: name, Path: "info/" + name}
 		if !checkReputationGate(c, deps, principal, art) {
 			return
@@ -208,8 +326,10 @@ func rubygemsExpectedChecksum(c *gin.Context, deps Deps, filename string) (check
 	return "", true
 }
 
-// rubygemsGemFileHandler serves a .gem file through the cache. filename
-// is the whole "{name}-{version}[-{platform}].gem" — deliberately not
+// rubygemsGemFileHandler serves a .gem file of the resolved registry. A hosted
+// registry answers from the gems pushed to it (a miss, or a yanked version, is
+// a 404, never a fetch from upstream); a mirror serves it through the cache.
+// filename is the whole "{name}-{version}[-{platform}].gem" — deliberately not
 // split into a parsed Name/Version the way apt's/rpm's pool filenames
 // are: a platform suffix can itself contain a hyphen (e.g.
 // "x86_64-linux", "universal-darwin-20"), so unlike apt's/rpm's own
@@ -220,18 +340,26 @@ func rubygemsExpectedChecksum(c *gin.Context, deps Deps, filename string) (check
 // one — Path alone already uniquely identifies the file.
 //
 // @Summary		Fetch a RubyGems .gem file
-// @Description	Cache-through fetch of an immutable .gem file.
+// @Description	A hosted registry serves the .gem pushed to it; a mirror does a
+// @Description	cache-through fetch of an immutable .gem file, verified against the
+// @Description	checksum in the info document.
 // @Tags			rubygems
 // @Security		BearerAuth
+// @Param			slug		path	string	true	"Registry slug"
 // @Param			filename	path	string	true	"Gem file name"
-// @Success		200	{file}		binary
-// @Router			/rubygems/gems/{filename} [get]
+// @Success		200			{file}		binary
+// @Failure		404			{string}	string	"unknown registry, gem or yanked version"
+// @Router			/rubygems/{slug}/gems/{filename} [get]
 func rubygemsGemFileHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		filename := c.Param("filename")
 
-		// Try a tenant's own pushed gem first — see rubygemsInfoHandler.
-		if deps.RubyGemsHosted != nil && deps.RubyGemsHosted.ServeGemFile(c, PrincipalFrom(c), filename) {
+		hosted, ok := rubygemsHostedFor(c, deps)
+		if !ok {
+			return
+		}
+		if hosted {
+			deps.RubyGemsHosted.ServeGemFile(c, RegistryFrom(c), filename)
 			return
 		}
 

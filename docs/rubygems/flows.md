@@ -1,27 +1,28 @@
 # RubyGems: API flows
 
-## Index lookup + download
+## Mirror: index lookup and download
 
 ```mermaid
 sequenceDiagram
-    participant Gem as gem / bundler
+    participant Gem as bundler
     participant CG as kurra
     participant GW as cache.Gateway
     participant Up as rubygems.org
 
-    Gem->>CG: GET /rubygems/versions (Basic x:<token>)
+    Gem->>CG: GET /rubygems/rubygems/versions (Basic x:<token>)
+    CG->>CG: auth, resolve registry "rubygems" (mirror)
     CG->>GW: FetchMetadataLive
     GW->>Up: GET /versions
     Up-->>GW: one global flat file, no URLs
-    CG-->>Gem: 200 (verbatim; merged with published gems if enabled)
+    CG-->>Gem: 200 (verbatim)
 
-    Gem->>CG: GET /rubygems/info/rake
+    Gem->>CG: GET /rubygems/rubygems/info/rake
     CG->>CG: reputation gate
     CG->>GW: FetchMetadataLive
     GW->>Up: GET /info/rake
     CG-->>Gem: 200 (verbatim)
 
-    Gem->>CG: GET /rubygems/gems/rake-13.4.2.gem
+    Gem->>CG: GET /rubygems/rubygems/gems/rake-13.4.2.gem
     CG->>GW: FetchWithMode(artifact)
     alt cache hit
         GW-->>CG: bytes from storage
@@ -31,79 +32,85 @@ sequenceDiagram
         end
         GW->>Up: GET /gems/rake-13.4.2.gem
         Up-->>GW: .gem bytes
-        GW->>GW: write to storage
+        GW->>GW: verify sha256 against the info line, write to storage
     end
     CG-->>Gem: 200 .gem bytes
     CG->>CG: record usage
 ```
 
-No `Range` handling and no URL rewriting anywhere in this flow.
+No URL rewriting anywhere in this flow.
 
-## Publish
+## Hosted: push
 
 ```mermaid
 sequenceDiagram
     participant Gem as gem push
     participant CG as kurra
-    participant Ext as rubygemshosted
-    participant St as Store + blob storage
+    participant H as rubygemshosted
+    participant DB as Store
+    participant S3 as blob storage
 
-    Gem->>CG: POST /rubygems/api/v1/gems (raw .gem body)
-    CG->>CG: auth, rubygems:publish
-    CG->>Ext: HandlePush
-    Ext->>Ext: entitlement (hosted_registry)
-    Ext->>Ext: untar .gem; metadata.gz via yaml.v3 (name, version, platform, runtime deps, ruby version)
-    Ext->>Ext: sha256 of the body, computed here
-    Ext->>St: store .gem blob, then insert version row
-    alt (gem, version, platform) already exists
-        Ext->>St: delete the just-stored blob (best effort)
-        Ext-->>Gem: 409 Repushing of gem versions is not allowed.
-    else new
-        Ext-->>Gem: 200 Successfully registered gem: name (version)
+    Gem->>CG: POST /rubygems/main/api/v1/gems (raw .gem body)
+    CG->>CG: auth, resolve registry "main" (hosted), rubygems:publish
+    CG->>H: HandlePush
+    H->>H: entitlement (hosted_registry)
+    H->>H: stream body to a temp file, bounded, hashing sha256/sha1/sha512
+    H->>H: read the tar: metadata.gz (name, version, platform, runtime deps), data.tar.gz is gzip, checksums.yaml.gz matches
+    H->>H: validate name and canonical version
+    H->>DB: txn 1: gem row, tombstone check, insert version as pending
+    alt version exists, is pending or was removed
+        DB-->>H: conflict, storage untouched
+        H-->>Gem: 409
+    else claimed
+        H->>S3: PutBlob(<registry-id>/rubygems/blobs/sha256/<sha256>)
+        alt write failed
+            H->>DB: delete the claim (and the empty gem row)
+            H-->>Gem: 502
+        else written
+            H->>DB: txn 2: pending to ready
+            H-->>Gem: 200 Successfully registered gem: name (version)
+        end
     end
 ```
 
-`metadata.gz` is a YAML-serialized `Gem::Specification` carrying Ruby
-tags (`!ruby/object:Gem::Version`); `yaml.v3` tolerates them where
-`goccy/go-yaml` rejects them. Only `:runtime` dependencies are kept.
+`metadata.gz` is a YAML-serialized `Gem::Specification` carrying Ruby tags
+(`!ruby/object:Gem::Version`) and aliases (`*id001`); `yaml.v3` tolerates both
+where `goccy/go-yaml` rejects them. A version is read as the text of its scalar,
+so an unquoted `2.10` stays `2.10`. Only `:runtime` dependencies are kept.
 Versions are immutable: yank hides a version, never replaces it.
 
-## Shadow-check and the merged versions file
-
-`info/{name}` and `/gems/{filename}` check the tenant's own gems first
-(`ServeInfo`, `ServeGemFile`) and fall through to the mirror when
-nothing matches, same as Cargo.
-
-`versions` is one global file, so it is composed instead:
+## Hosted: Bundler
 
 ```mermaid
 sequenceDiagram
     participant Gem as bundler
     participant CG as kurra
-    participant Up as rubygems.org
-    participant Ext as rubygemshosted
+    participant DB as Store
 
-    Gem->>CG: GET /rubygems/versions
-    CG->>Up: live-proxy versions
-    Up-->>CG: mirror body
-    CG->>Ext: AppendPublishedVersionLines(body)
-    Ext->>Ext: drop mirror lines whose gem name the tenant published
-    Ext->>Ext: append "name v1,-v2 md5(info document)" per published gem
-    Ext-->>CG: merged body
-    CG-->>Gem: 200
+    Gem->>CG: GET /rubygems/main/versions (Basic x:<token>, If-None-Match, Range)
+    CG->>DB: ListAllVersions(tenant, registry)
+    CG-->>Gem: 200 (or 304) created_at, ---, "name v1,-v2 md5(info)"; ETag is the md5 of the body
+
+    Gem->>CG: GET /rubygems/main/info/kurra-real
+    CG->>DB: ListVersions(tenant, registry, name)
+    CG-->>Gem: 200 "---" and one line per non-yanked version
+
+    Gem->>CG: GET /rubygems/main/gems/kurra-real-1.0.0.gem
+    CG->>DB: GetByFilename (ready versions only)
+    CG-->>Gem: 200 .gem bytes from <registry-id>/rubygems/blobs/sha256/<digest>
 ```
 
-Dropping the shadowed mirror lines keeps `versions` consistent with
-`info`, which is already shadowed. A yanked version is prefixed with `-`
-in the versions line, as on rubygems.org. The trailing checksum is the
-md5 of the gem's info document (compact index's own checksum, not a
-security boundary). If the merge fails it is logged and the plain
-mirror body is served.
+A hosted registry never contacts rubygems.org: a gem it does not have, a
+yanked version and a removed registry are all 404. The `versions` document is
+rebuilt on every read, so it is not append-only; the response ignores `Range`
+and answers with the whole document, which Bundler accepts and checks against
+the `ETag`.
 
-## Yank / unyank
+## Hosted: yank / unyank
 
-`DELETE /rubygems/api/v1/gems/yank` and `PUT .../unyank` flip the
-`yanked` flag on `(gem_name, version, platform)`; platform defaults to
-`ruby`. A yanked version disappears from the `info` document, gets a `-`
-prefix in `versions`, and its `.gem` download returns 404
-(`gem has been yanked`). Unyank reverses all three (no real client drives it; current `gem` dropped un-yank).
+`DELETE /rubygems/{slug}/api/v1/gems/yank` and `PUT .../unyank` flip the
+`yanked` flag on `(gem_name, version, platform)`; the version is matched by its
+canonical form and the platform defaults to `ruby`. A yanked version disappears
+from the `info` document, gets a `-` prefix in `versions`, and its `.gem`
+download returns 404 (`gem has been yanked`). Unyank reverses all three (no real
+client drives it; current `gem` dropped un-yank).

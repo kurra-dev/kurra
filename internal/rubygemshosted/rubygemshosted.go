@@ -1,27 +1,16 @@
-// Package rubygemshosted implements api.RubyGemsHosted — a tenant's own
-// pushed gems, kurra's origin (not a mirror of rubygems.org) for those gem
-// names.
+// Package rubygemshosted serves the RubyGems registries of kind hosted: kurra
+// is the origin for the gems pushed to them, and a miss is a 404, never a
+// fetch from rubygems.org. Handler satisfies api.RubyGemsHosted. See
+// docs/rubygems/README.md.
 //
-// Unlike the other hosted ecosystems, RubyGems' compact-index
-// `versions` document is one global, gem-agnostic file, so a per-gem
-// shadow-check can't work for it: AppendPublishedVersionLines instead
-// merges a tenant's gems into the already-proxied mirror body (dropping
-// any mirror line for a gem name the tenant published, so `versions`
-// agrees with the shadowing ServeInfo). `info/<gem>` and .gem downloads
-// are keyed by name, so those are ordinary shadow-checks.
-//
-// Known gaps: owners/API-key management endpoints are not implemented;
-// the legacy Marshal quick-spec formats aren't served for published gems
-// either (same v1 deferral as the mirror).
+// A hosted registry serves Bundler: the compact index (versions, info/<gem>,
+// names) and .gem downloads. The legacy Marshal indexes `gem install --source`
+// reads are not served.
 package rubygemshosted
 
 import (
-	"archive/tar"
 	"bytes"
-	"compress/gzip"
-	"context"
-	"crypto/md5" //nolint:gosec // compact index's own per-gem info checksum, not a security boundary
-	"crypto/sha256"
+	"crypto/md5" //nolint:gosec // the compact index's own per-gem checksum and ETag, not a security boundary
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -29,45 +18,54 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 
 	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
+	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
-// rubygemsPublishedEcosystem scopes published gems' storage keys away
-// from the rubygems.org mirror's ("rubygems").
+// rubygemsPublishedEcosystem is the ecosystem name pushed gems carry in the
+// catalog and usage records, distinct from the mirror's "rubygems".
 const rubygemsPublishedEcosystem = "rubygems-published"
 
-const maxGemBytes = 100 << 20
-
-var gemNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-
-// Handler implements api.RubyGemsHosted.
+// Handler serves hosted RubyGems registries from a Store, a Gateway (for .gem
+// storage) and Usage (for metering).
 type Handler struct {
 	Store   rubygemspackage.Store
 	Gateway *cache.Gateway
 	Usage   usage.Store
-	// Entitlement gates push, yank and unyank behind
-	// entitlement.FeatureHostedRegistry. Reads are never gated. Required: a
-	// nil Entitlement is a caller bug, not "unlicensed."
+	// Entitlement gates push behind entitlement.FeatureHostedRegistry. Reads,
+	// yank and unyank are never gated, so a lapsed organization keeps serving
+	// and can still take a version out of service. Required: a nil
+	// Entitlement is a caller bug, not "unlicensed."
 	Entitlement entitlement.Checker
+	// MaxPushBytes caps a pushed .gem; 0 means config.DefaultRubyGemsMaxPushBytes.
+	MaxPushBytes int64
+}
+
+func (e *Handler) maxGemBytes() int64 {
+	if e.MaxPushBytes > 0 {
+		return e.MaxPushBytes
+	}
+	return config.DefaultRubyGemsMaxPushBytes
 }
 
 var _ api.RubyGemsHosted = (*Handler)(nil)
 
 // requireHostedLicensed answers 403 (plain text, which `gem` prints) unless
 // the organization holds the hosted-registry entitlement. Called only for
-// writes: reads stay available to a lapsed organization.
+// pushes: reads and yank stay available to a lapsed organization.
 func (e *Handler) requireHostedLicensed(c *gin.Context) bool {
 	orgID := api.PrincipalFrom(c).OrganizationID
 	licensed, err := e.Entitlement.HasFeature(c.Request.Context(), orgID, entitlement.FeatureHostedRegistry)
@@ -82,9 +80,16 @@ func (e *Handler) requireHostedLicensed(c *gin.Context) bool {
 	return true
 }
 
-// infoBody builds a gem's compact-index info document: "---" then one
-// line per non-yanked version, "<version>[-platform] <deps>|checksum:
-// <sha256>[,ruby:<req>]". Server-built on every read.
+// lookupFailed answers a store error with a 502 and never falls back to a
+// mirror.
+func lookupFailed(c *gin.Context, what string, err error) {
+	slog.WarnContext(c.Request.Context(), "rubygems hosted lookup failed", "what", what, "err", err)
+	c.String(http.StatusBadGateway, "lookup failed")
+}
+
+// infoBody builds a gem's compact-index info document: "---" then one line per
+// non-yanked version, "<version>[-platform] <deps>|checksum:<sha256>[,ruby:<req>]".
+// It is built from the rows on every read. https://guides.rubygems.org/rubygems-org-compact-index-api/
 func infoBody(versions []rubygemspackage.Version) []byte {
 	var buf bytes.Buffer
 	buf.WriteString("---\n")
@@ -109,67 +114,37 @@ func infoBody(versions []rubygemspackage.Version) []byte {
 	return buf.Bytes()
 }
 
+// versionToken is the version as the index spells it: "1.0.0", or
+// "1.0.0-java" for another platform.
 func versionToken(v rubygemspackage.Version) string {
-	if v.Platform == "" || v.Platform == "ruby" {
+	if v.Platform == "" || v.Platform == rubygemspackage.RubyPlatform {
 		return v.Version
 	}
 	return v.Version + "-" + v.Platform
 }
 
-// ServeInfo serves a published gem's info document, reporting false
-// (caller falls through to the mirror) if the tenant hasn't published it.
-func (e *Handler) ServeInfo(c *gin.Context, principal auth.Principal, gemName string) bool {
-	versions, err := e.Store.ListVersions(c.Request.Context(), principal.TenantID, gemName)
-	switch {
-	case err == nil:
-		c.Data(http.StatusOK, "text/plain; charset=utf-8", infoBody(versions))
-		return true
-	case errors.Is(err, rubygemspackage.ErrNotFound):
-		return false
-	default:
-		slog.WarnContext(c.Request.Context(), "rubygems published-gem lookup failed", "name", gemName, "err", err)
-		return false
-	}
-}
-
-// AppendPublishedVersionLines merges the tenant's gems into the mirror's
-// `versions` body: mirror lines for gem names the tenant published are
-// dropped, then one line per published gem is appended — "<name> <v1,
-// -v2,...> <md5 of that gem's info document>", a "-" prefix marking a
-// yanked version, exactly as rubygems.org does.
-func (e *Handler) AppendPublishedVersionLines(ctx context.Context, principal auth.Principal, body []byte) ([]byte, error) {
-	all, err := e.Store.ListAllVersions(ctx, principal.TenantID)
-	if err != nil {
-		return nil, err
-	}
-	if len(all) == 0 {
-		return body, nil
-	}
-
-	byName := map[string][]rubygemspackage.Version{}
-	var order []string
+// versionsBody builds the registry's compact-index versions document from all
+// its ready versions (ordered by gem, then oldest first): a created_at header,
+// "---", then "<gem> <v1,-v2,...> <md5 of the gem's info document>" per gem, a
+// "-" prefix marking a yanked version, as rubygems.org writes it.
+func versionsBody(all []rubygemspackage.NamedVersion) []byte {
+	var (
+		buf     bytes.Buffer
+		created time.Time
+		names   []string
+		byName  = map[string][]rubygemspackage.Version{}
+	)
 	for _, nv := range all {
 		if _, ok := byName[nv.Name]; !ok {
-			order = append(order, nv.Name)
+			names = append(names, nv.Name)
 		}
 		byName[nv.Name] = append(byName[nv.Name], nv.Version)
-	}
-
-	var out bytes.Buffer
-	for _, line := range strings.SplitAfter(string(body), "\n") {
-		if line == "" {
-			continue
-		}
-		name, _, _ := strings.Cut(line, " ")
-		if _, shadowed := byName[name]; shadowed {
-			continue
-		}
-		out.WriteString(line)
-		if !strings.HasSuffix(line, "\n") {
-			out.WriteByte('\n')
+		if nv.CreatedAt.After(created) {
+			created = nv.CreatedAt
 		}
 	}
-	for _, name := range order {
+	buf.WriteString("created_at: " + created.UTC().Format("2006-01-02T15:04:05Z") + "\n---\n")
+	for _, name := range names {
 		vs := byName[name]
 		tokens := make([]string, len(vs))
 		for i, v := range vs {
@@ -179,160 +154,218 @@ func (e *Handler) AppendPublishedVersionLines(ctx context.Context, principal aut
 			}
 		}
 		sum := md5.Sum(infoBody(vs)) //nolint:gosec // see the crypto/md5 import comment
-		fmt.Fprintf(&out, "%s %s %s\n", name, strings.Join(tokens, ","), hex.EncodeToString(sum[:]))
+		fmt.Fprintf(&buf, "%s %s %s\n", name, strings.Join(tokens, ","), hex.EncodeToString(sum[:]))
 	}
-	return out.Bytes(), nil
+	return buf.Bytes()
 }
 
-// ServeGemFile serves a published .gem, reporting false if the tenant
-// hasn't published one by this filename. A yanked version 404s, as on
-// rubygems.org.
-func (e *Handler) ServeGemFile(c *gin.Context, principal auth.Principal, filename string) bool {
-	ctx := c.Request.Context()
-	nv, err := e.Store.GetByFilename(ctx, principal.TenantID, filename)
+// namesBody builds the compact-index names document: "---" and one gem name
+// per line.
+func namesBody(all []rubygemspackage.NamedVersion) []byte {
+	var buf bytes.Buffer
+	buf.WriteString("---\n")
+	last := ""
+	for _, nv := range all {
+		if nv.Name == last {
+			continue
+		}
+		last = nv.Name
+		buf.WriteString(nv.Name + "\n")
+	}
+	return buf.Bytes()
+}
+
+// serveCompact writes a compact-index document. The ETag is the quoted md5 of
+// the body, which is what Bundler checks a downloaded index file against. Range
+// requests are not honoured: the documents are rebuilt on every read (a yank
+// removes a line), so a client's cached prefix may no longer be a prefix, and
+// answering 200 with the whole document is always correct.
+func serveCompact(c *gin.Context, body []byte) {
+	sum := md5.Sum(body) //nolint:gosec // see the crypto/md5 import comment
+	etag := `"` + hex.EncodeToString(sum[:]) + `"`
+	if api.WriteNotModified(c, etag, time.Time{}) {
+		return
+	}
+	c.Data(http.StatusOK, "text/plain; charset=utf-8", body)
+}
+
+// ServeVersions serves the versions document of the hosted registry reg: the
+// registry's own gems only, never merged with rubygems.org.
+func (e *Handler) ServeVersions(c *gin.Context, reg registries.Registry) {
+	all, err := e.Store.ListAllVersions(c.Request.Context(), reg.TenantID, reg.ID)
+	if err != nil {
+		lookupFailed(c, "versions", err)
+		return
+	}
+	serveCompact(c, versionsBody(all))
+}
+
+// ServeNames serves the names document of the hosted registry reg.
+func (e *Handler) ServeNames(c *gin.Context, reg registries.Registry) {
+	all, err := e.Store.ListAllVersions(c.Request.Context(), reg.TenantID, reg.ID)
+	if err != nil {
+		lookupFailed(c, "names", err)
+		return
+	}
+	serveCompact(c, namesBody(all))
+}
+
+// ServeInfo serves name's info document from the hosted registry reg. The
+// document exists only at the gem's own spelling. A gem with no ready version,
+// or none, is a 404; it never reaches an upstream.
+func (e *Handler) ServeInfo(c *gin.Context, reg registries.Registry, name string) {
+	pkg, versions, err := e.Store.ListVersions(c.Request.Context(), reg.TenantID, reg.ID, name)
 	switch {
-	case err == nil:
 	case errors.Is(err, rubygemspackage.ErrNotFound):
-		return false
-	default:
-		slog.WarnContext(ctx, "rubygems published-gem lookup failed", "filename", filename, "err", err)
-		return false
+		c.String(http.StatusNotFound, "gem not found")
+		return
+	case err != nil:
+		lookupFailed(c, "info "+name, err)
+		return
+	}
+	if pkg.Name != name {
+		c.String(http.StatusNotFound, "gem not found")
+		return
+	}
+	serveCompact(c, infoBody(versions))
+}
+
+// ServeGemFile serves a pushed .gem from the hosted registry reg, found by its
+// filename. A yanked version is a 404, as on rubygems.org, and so is anything
+// the registry does not have: a miss never reaches an upstream. A storage
+// failure is not a miss: it is answered as the failure it is.
+func (e *Handler) ServeGemFile(c *gin.Context, reg registries.Registry, filename string) {
+	ctx := c.Request.Context()
+	nv, err := e.Store.GetByFilename(ctx, reg.TenantID, reg.ID, filename)
+	switch {
+	case errors.Is(err, rubygemspackage.ErrNotFound):
+		c.String(http.StatusNotFound, "gem not found")
+		return
+	case err != nil:
+		lookupFailed(c, "download "+filename, err)
+		return
 	}
 	if nv.Yanked {
 		c.String(http.StatusNotFound, "gem has been yanked")
-		return true
+		return
 	}
 
-	rc, err := e.Gateway.GetDirect(ctx, principal, storageArtifact(nv.Name, nv.Version))
-	if err != nil {
+	rc, err := e.Gateway.GetDirect(ctx, api.PrincipalFrom(c), gemArtifact(reg, nv.Name, nv.Version))
+	switch {
+	case errors.Is(err, storage.ErrNotFound):
 		c.String(http.StatusNotFound, "gem not found")
-		return true
+		return
+	case api.IsBucketNotConfigured(err):
+		c.String(api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
+		return
+	case err != nil:
+		slog.WarnContext(ctx, "rubygems hosted gem read failed", "filename", filename, "err", err)
+		c.String(http.StatusBadGateway, "gem storage unavailable")
+		return
 	}
 	defer func() { _ = rc.Close() }()
 
+	c.Header("Content-Type", "application/octet-stream")
+	c.Header("Content-Length", strconv.FormatInt(nv.SizeBytes, 10))
 	n, copyErr := io.Copy(c.Writer, rc)
 	if copyErr != nil {
-		slog.WarnContext(ctx, "rubygems published gem copy interrupted", "filename", filename, "err", copyErr)
+		slog.WarnContext(ctx, "rubygems pushed gem copy interrupted", "filename", filename, "err", copyErr)
 	}
-	if err := e.Usage.RecordRequest(ctx, principal.TenantID, rubygemsPublishedEcosystem, n, true); err != nil {
+	if err := e.Usage.RecordRequest(ctx, reg.TenantID, rubygemsPublishedEcosystem, n, true); err != nil {
 		slog.WarnContext(ctx, "usage record failed", "err", err)
 	}
-	return true
 }
 
-func storageArtifact(name string, v rubygemspackage.Version) registry.Artifact {
-	return registry.Artifact{Ecosystem: rubygemsPublishedEcosystem, Name: name, Version: versionToken(v), Path: v.Filename(name)}
+// gemArtifact is the gateway artifact for a pushed .gem: its key is derived
+// from the content digest, under the registry's storage prefix.
+func gemArtifact(reg registries.Registry, name string, v rubygemspackage.Version) registry.Artifact {
+	return registry.Artifact{
+		Ecosystem:  rubygemsPublishedEcosystem,
+		Name:       name,
+		Version:    versionToken(v),
+		Path:       v.Filename(name),
+		StorageKey: rubygemspackage.BlobKey(reg.ID, v.ContentDigest),
+	}
 }
 
-// HandlePush serves `gem push` — POST /api/v1/gems, body is the raw .gem.
-// Name/version/platform/dependencies are read from the gem's own
-// metadata; checksums are always computed here from the actual bytes.
+// HandleYank serves `gem yank` — DELETE /rubygems/{slug}/api/v1/gems/yank
+// (gem_name, version, optional platform).
 //
-// @Summary		gem push
+// @Summary		gem yank
+// @Description	Takes a version out of service: it leaves the info document, is marked
+// @Description	with a "-" in versions and its .gem answers 404, so new resolutions skip it
+// @Description	and it can be un-yanked. Parameters come from the query or a form body. Not
+// @Description	gated by the license.
 // @Tags			rubygems
 // @Security		ApiKeyAuth
-// @Success		200	{string}	string	"Successfully registered gem"
-// @Failure		400	{string}	string	"invalid gem"
-// @Failure		403	{string}	string	"not licensed"
-// @Failure		409	{string}	string	"version already published"
-// @Router			/rubygems/api/v1/gems [post]
-func (e *Handler) HandlePush(c *gin.Context) {
-	if !e.requireHostedLicensed(c) {
-		return
-	}
-
-	body, err := io.ReadAll(io.LimitReader(c.Request.Body, maxGemBytes+1))
-	if err != nil {
-		c.String(http.StatusBadRequest, "read body: "+err.Error())
-		return
-	}
-	if len(body) > maxGemBytes {
-		c.String(http.StatusRequestEntityTooLarge, "gem too large")
-		return
-	}
-
-	name, v, err := parseGem(body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid gem: "+err.Error())
-		return
-	}
-	if !gemNamePattern.MatchString(name) || registry.HasPathTraversalSegment(name) ||
-		registry.HasPathTraversalSegment(v.Version) || registry.HasPathTraversalSegment(v.Platform) {
-		c.String(http.StatusBadRequest, "invalid gem name, version, or platform")
-		return
-	}
-
-	sum := sha256.Sum256(body)
-	v.ContentDigest = hex.EncodeToString(sum[:])
-	v.SizeBytes = int64(len(body))
-
-	principal := api.PrincipalFrom(c)
-	art := storageArtifact(name, v)
-	// The version row is the claim: the .gem is written only
-	// once it's held, so a duplicate or a concurrent loser gets 409 before
-	// touching storage and nothing here ever deletes a key another push owns.
-	// PutFromBytes overwrites any orphan of an earlier failed attempt and
-	// records the catalog row the console's package-detail page reads.
-	storeGem := func(ctx context.Context) error {
-		return e.Gateway.PutFromBytes(ctx, principal, art, body)
-	}
-	if err := e.Store.PutVersion(c.Request.Context(), principal.TenantID, name, v, storeGem); err != nil {
-		if errors.Is(err, rubygemspackage.ErrVersionExists) {
-			c.String(http.StatusConflict, "Repushing of gem versions is not allowed.")
-			return
-		}
-		if api.IsBucketNotConfigured(err) {
-			c.String(api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
-			return
-		}
-		slog.WarnContext(c.Request.Context(), "rubygems push failed", "name", name, "err", err)
-		c.String(http.StatusBadGateway, "push failed")
-		return
-	}
-	c.String(http.StatusOK, "Successfully registered gem: %s (%s)", name, v.Version)
-}
-
-// HandleYank serves `gem yank` — DELETE /api/v1/gems/yank
-// (gem_name, version, optional platform).
+// @Param			slug		path		string	true	"Registry slug"
+// @Param			gem_name	formData	string	true	"Gem name"
+// @Param			version		formData	string	true	"Version"
+// @Param			platform	formData	string	false	"Platform, ruby when omitted"
+// @Success		200			{string}	string	"Successfully yanked gem"
+// @Failure		400			{string}	string	"gem_name and version are required"
+// @Failure		404			{string}	string	"unknown registry or version"
+// @Failure		405			{string}	string	"the registry is a mirror"
+// @Router			/rubygems/{slug}/api/v1/gems/yank [delete]
 func (e *Handler) HandleYank(c *gin.Context) { e.setYanked(c, true) }
 
-// HandleUnyank serves PUT /api/v1/gems/unyank. No current `gem` client calls it (un-yank was removed from the client), so it is only reachable directly.
+// HandleUnyank serves PUT /rubygems/{slug}/api/v1/gems/unyank. No current
+// `gem` client calls it (un-yank was removed from the client), so it is only
+// reachable directly.
+//
+// @Summary		gem un-yank
+// @Tags			rubygems
+// @Security		ApiKeyAuth
+// @Param			slug		path		string	true	"Registry slug"
+// @Param			gem_name	formData	string	true	"Gem name"
+// @Param			version		formData	string	true	"Version"
+// @Param			platform	formData	string	false	"Platform, ruby when omitted"
+// @Success		200			{string}	string	"Successfully updated gem"
+// @Failure		400			{string}	string	"gem_name and version are required"
+// @Failure		404			{string}	string	"unknown registry or version"
+// @Failure		405			{string}	string	"the registry is a mirror"
+// @Router			/rubygems/{slug}/api/v1/gems/unyank [put]
 func (e *Handler) HandleUnyank(c *gin.Context) { e.setYanked(c, false) }
 
 // setYanked is never license-gated: yank is how a gem client takes a version
 // out of service, so a lapsed organization can still do it.
 func (e *Handler) setYanked(c *gin.Context, yanked bool) {
+	reg := api.RegistryFrom(c)
 	params := requestParams(c)
 	name, version, platform := params.Get("gem_name"), params.Get("version"), params.Get("platform")
 	if name == "" || version == "" {
 		c.String(http.StatusBadRequest, "gem_name and version are required")
 		return
 	}
-	if platform == "" {
-		platform = "ruby"
-	}
-	err := e.Store.SetYanked(c.Request.Context(), api.PrincipalFrom(c).TenantID, name, version, platform, yanked)
+	_, err := e.Store.SetYanked(c.Request.Context(), reg.TenantID, reg.ID, name, version, platform, yanked)
 	if errors.Is(err, rubygemspackage.ErrNotFound) {
 		c.String(http.StatusNotFound, "no such published version")
 		return
 	}
 	if err != nil {
-		slog.WarnContext(c.Request.Context(), "rubygems yank failed", "name", name, "err", err)
+		slog.WarnContext(c.Request.Context(), "rubygems yank failed", "name", name, "version", version, "yanked", yanked, "err", err)
 		c.String(http.StatusBadGateway, "yank failed")
+		return
+	}
+	if yanked {
+		c.String(http.StatusOK, "Successfully yanked gem: %s (%s)", name, version)
 		return
 	}
 	c.String(http.StatusOK, "Successfully updated gem: %s (%s)", name, version)
 }
 
+// maxParamsBytes bounds the form body of a yank request.
+const maxParamsBytes = 1 << 20
+
 // requestParams merges URL query and form-encoded body params. `gem yank`
-// sends its params in a DELETE body, which net/http's ParseForm ignores
-// for DELETE, so the body is parsed by hand.
+// sends its params in a DELETE body, which net/http's ParseForm ignores for
+// DELETE, so the body is parsed by hand.
 func requestParams(c *gin.Context) url.Values {
 	params := c.Request.URL.Query()
 	if c.Request.Body == nil {
 		return params
 	}
-	body, err := io.ReadAll(io.LimitReader(c.Request.Body, 1<<20))
+	body, err := io.ReadAll(io.LimitReader(c.Request.Body, maxParamsBytes))
 	if err != nil {
 		return params
 	}
@@ -344,100 +377,4 @@ func requestParams(c *gin.Context) url.Values {
 		}
 	}
 	return params
-}
-
-// gemSpec is the subset of a gem's metadata.gz (a YAML-serialized
-// Gem::Specification) kurra reads. yaml.v3 — unlike goccy/go-yaml —
-// tolerates Ruby's "!ruby/object:..." tags.
-type gemSpec struct {
-	Name     string `yaml:"name"`
-	Version  tagged `yaml:"version"`
-	Platform string `yaml:"platform"`
-	Deps     []struct {
-		Name        string `yaml:"name"`
-		Requirement tagged `yaml:"requirement"`
-		Type        string `yaml:"type"`
-	} `yaml:"dependencies"`
-	RubyVersion tagged `yaml:"required_ruby_version"`
-}
-
-// tagged covers Gem::Version ({version: "1.0.0"}) and Gem::Requirement
-// ({requirements: [[">=", {version: "2.7"}], ...]}).
-type tagged struct {
-	Version      any     `yaml:"version"`
-	Requirements [][]any `yaml:"requirements"`
-}
-
-func (t tagged) requirement() string {
-	var parts []string
-	for _, r := range t.Requirements {
-		if len(r) != 2 {
-			continue
-		}
-		v := ""
-		if m, ok := r[1].(map[string]any); ok {
-			v = fmt.Sprint(m["version"])
-		}
-		parts = append(parts, fmt.Sprintf("%v %s", r[0], v))
-	}
-	return strings.Join(parts, "&")
-}
-
-// parseGem reads name/version/platform/deps out of a .gem (an
-// uncompressed tar holding metadata.gz and data.tar.gz).
-func parseGem(gem []byte) (string, rubygemspackage.Version, error) {
-	tr := tar.NewReader(bytes.NewReader(gem))
-	var metadata []byte
-	sawData := false
-	for {
-		hdr, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return "", rubygemspackage.Version{}, fmt.Errorf("read gem archive: %w", err)
-		}
-		switch hdr.Name {
-		case "metadata.gz":
-			zr, err := gzip.NewReader(tr)
-			if err != nil {
-				return "", rubygemspackage.Version{}, fmt.Errorf("open metadata.gz: %w", err)
-			}
-			metadata, err = io.ReadAll(io.LimitReader(zr, 4<<20))
-			_ = zr.Close()
-			if err != nil {
-				return "", rubygemspackage.Version{}, fmt.Errorf("read metadata.gz: %w", err)
-			}
-		case "data.tar.gz":
-			sawData = true
-		}
-	}
-	if metadata == nil || !sawData {
-		return "", rubygemspackage.Version{}, errors.New("missing metadata.gz or data.tar.gz")
-	}
-
-	var spec gemSpec
-	if err := yaml.Unmarshal(metadata, &spec); err != nil {
-		return "", rubygemspackage.Version{}, fmt.Errorf("parse gem metadata: %w", err)
-	}
-	version := fmt.Sprint(spec.Version.Version)
-	if spec.Name == "" || spec.Version.Version == nil || version == "" {
-		return "", rubygemspackage.Version{}, errors.New("gem metadata missing name or version")
-	}
-	platform := spec.Platform
-	if platform == "" {
-		platform = "ruby"
-	}
-
-	v := rubygemspackage.Version{Version: version, Platform: platform, RubyVersion: spec.RubyVersion.requirement()}
-	if v.RubyVersion == ">= 0" {
-		v.RubyVersion = ""
-	}
-	for _, d := range spec.Deps {
-		if d.Type != ":runtime" {
-			continue
-		}
-		v.Dependencies = append(v.Dependencies, rubygemspackage.Dependency{Name: d.Name, Requirements: d.Requirement.requirement()})
-	}
-	return spec.Name, v, nil
 }
