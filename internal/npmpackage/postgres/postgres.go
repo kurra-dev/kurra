@@ -8,7 +8,6 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
-	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -878,24 +877,6 @@ func (s *Store) AllVersionsPurged(ctx context.Context, tenantID, name string) (b
 	return !left, err
 }
 
-// likeFromGlob turns a glob ("*" any run of characters) into a LIKE pattern
-// matching the same names, escaping LIKE's own wildcards.
-func likeFromGlob(glob string) string {
-	var b strings.Builder
-	for _, r := range glob {
-		switch r {
-		case '*':
-			b.WriteByte('%')
-		case '%', '_', '\\':
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
-
 // zeroUUID stands in for "no registry to exclude".
 const zeroUUID = "00000000-0000-0000-0000-000000000000"
 
@@ -909,7 +890,7 @@ func (s *Store) FindHostedName(ctx context.Context, tenantID string, globs []str
 	}
 	patterns := make([]string, len(globs))
 	for i, g := range globs {
-		patterns[i] = likeFromGlob(g)
+		patterns[i] = reservations.LikePattern(g)
 	}
 	var found reservations.HostedName
 	err := s.db.NewRaw(`SELECT p.tenant_id, p.registry_id, p.name FROM npm_packages p

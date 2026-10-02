@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/uptrace/bun"
 	"golang.org/x/crypto/blake2b"
 
 	"github.com/kurra-dev/kurra/internal/api"
@@ -32,6 +33,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/pypi"
+	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -356,6 +358,12 @@ func (f *fakeRegistries) add(r registries.Registry) registries.Registry {
 	r.Addressing = registries.AddressingPath
 	r.State = registries.StateActive
 	r.RetentionDays = 30
+	if r.Kind == registries.KindHosted && r.StrictMode == nil {
+		// Strict mode is off unless a test turns it on, so the upload
+		// tests need no reservations.
+		off := false
+		r.StrictMode = &off
+	}
 	f.rows = append(f.rows, r)
 	return r
 }
@@ -391,6 +399,23 @@ func (f *fakeRegistries) FindBySlug(_ context.Context, tenantID, ecosystem, slug
 		}
 	}
 	return registries.Registry{}, registries.ErrNotFound
+}
+
+// List makes the fake serve the mirror listing the probe reads.
+func (f *fakeRegistries) List(_ context.Context, tenantID string, filter registries.ListFilter) (registries.Page, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var page registries.Page
+	for _, r := range f.rows {
+		if r.TenantID != tenantID || r.State != registries.StateActive {
+			continue
+		}
+		if (filter.Ecosystem != "" && r.Ecosystem != filter.Ecosystem) || (filter.Kind != "" && r.Kind != filter.Kind) {
+			continue
+		}
+		page.Records = append(page.Records, r)
+	}
+	return page, nil
 }
 
 func (f *fakeRegistries) remove(id string) registries.Registry {
@@ -430,6 +455,13 @@ type env struct {
 	ent      *fakeEntitlement
 	// upstreamHits counts the requests that reached the fake pypi.org.
 	upstreamHits atomic.Int64
+	// upstream is the fake pypi.org the mirror points at; it serves only
+	// left-pad until a test adds names.
+	upstream *fakeUpstream
+	// namespace is set by enableNamespace.
+	namespace *namespaceWiring
+	// database is set by newPostgresEnv only.
+	database *bun.DB
 	// tenant and hosted are the tenant and hosted registry the admin routes
 	// of the tests address; ageRemovals moves the removal of a project's
 	// content back in time to pass a retention period.
@@ -442,12 +474,9 @@ func newEnv(t *testing.T) *env {
 	e := &env{blobs: memstore.New(), packages: newFakeStore(), regs: &fakeRegistries{}, ent: &fakeEntitlement{licensed: true}, tenant: "t1", hosted: hostedID}
 	e.ageRemovals = func(name string, d time.Duration) { e.packages.backdate("t1", hostedID, name, d) }
 
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		e.upstreamHits.Add(1)
-		w.Header().Set("Content-Type", "application/vnd.pypi.simple.v1+json")
-		_, _ = w.Write([]byte(`{"meta":{"api-version":"1.1"},"name":"left-pad","files":[{"filename":"left-pad-1.0.0.tar.gz","url":"https://files.pythonhosted.org/packages/ab/left-pad-1.0.0.tar.gz","hashes":{}}]}`))
-	}))
-	t.Cleanup(upstream.Close)
+	e.upstream = newFakeUpstream(t, &e.upstreamHits)
+	e.upstream.setPublic("left-pad")
+	upstream := e.upstream.Server
 
 	reg := registry.NewManager()
 	reg.Register(&pypi.Adapter{Upstream: upstream.URL, Client: upstream.Client()})
@@ -458,6 +487,9 @@ func newEnv(t *testing.T) *env {
 	e.resolver = registries.NewResolver(e.regs)
 
 	e.handler = &pypihosted.Handler{Store: e.packages, Gateway: gw, Usage: &fakeUsageStore{}, Entitlement: e.ent, BaseURL: publicBase}
+	// Uploads need a reservation store; the guardrail and the rest of the
+	// namespace and trust wiring come with enableNamespace.
+	e.handler.Reservations = &reservationstest.Reservations{Regs: e.regs}
 	e.deps = api.Deps{
 		Registry: reg,
 		Gateway:  gw,

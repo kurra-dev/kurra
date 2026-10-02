@@ -2,12 +2,14 @@ package pypihosted_test
 
 import (
 	"context"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
@@ -286,6 +288,30 @@ func (f *fakeStore) ListStalePending(_ context.Context, cutoff time.Time, _ int)
 
 func (f *fakeStore) ReapPending(context.Context, pypipackage.PendingClaim, time.Time, func(context.Context, []string) error) (bool, error) {
 	return false, nil
+}
+
+// FindHostedName treats every tenant of the fake as one organisation.
+func (f *fakeStore) FindHostedName(_ context.Context, _ string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for key, p := range f.packages {
+		if p.RegistryID == excludeRegistryID {
+			continue
+		}
+		held := false
+		for _, file := range f.files[key] {
+			held = held || file.State != pypipackage.StatePurged
+		}
+		if !held {
+			continue
+		}
+		for _, g := range globs {
+			if regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(g), `\*`, ".*") + "$").MatchString(p.NormalizedName) {
+				return reservations.HostedName{TenantID: p.TenantID, RegistryID: p.RegistryID, Name: p.NormalizedName}, true, nil
+			}
+		}
+	}
+	return reservations.HostedName{}, false, nil
 }
 
 func (f *fakeStore) AllVersionsPurged(_ context.Context, tenantID, name string) (bool, error) {

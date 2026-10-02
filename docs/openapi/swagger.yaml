@@ -11393,7 +11393,13 @@ paths:
         blake2_256_digest is required and must match. Uploading the same file again
         answers 200; a different file with the same name answers 400, a claim held by
         another upload of the same file 503 with Retry-After, and a removed filename 400.
-        The hosted-registry license is required; a mirror answers 405.
+        The hosted-registry license is required; a mirror answers 405. With strict mode
+        on (the default) the project name must be covered by one of the registry's
+        reservations, or the upload is a 403. The first upload of a name no mirror of the
+        tenant has been told about is checked against the tenant's PyPI mirrors: when one
+        serves the project the upload is a 409, unless a `registries:admin` user recorded
+        an override for the name. Once a file is stored the name is recorded as hosted, and
+        the tenant's mirrors stop serving it. Both refusals are plain text.
         An `attestations` field (PEP 740, a JSON array of attestations) is handled by the
         registry's `attestations` setting: `ignore` drops it, `accept` (the default)
         stores it and serves it at the integrity route, verifying it without blocking
@@ -11420,7 +11426,8 @@ paths:
           schema:
             type: string
         "403":
-          description: hosted registry not licensed, or the release was removed
+          description: hosted registry not licensed, strict mode is on and no reservation
+            covers the name, or the release was removed
           schema:
             type: string
         "404":
@@ -11429,6 +11436,11 @@ paths:
             type: string
         "405":
           description: the registry is a mirror
+          schema:
+            type: string
+        "409":
+          description: the name is already served by a mirror of the tenant and has
+            no override
           schema:
             type: string
         "413":

@@ -248,6 +248,58 @@ func TestUpstreamHost(t *testing.T) {
 	}
 }
 
+func TestAdapterExists(t *testing.T) {
+	var gotPath, gotAccept, gotAuth string
+	var status int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotAccept, gotAuth = r.URL.Path, r.Header.Get("Accept"), r.Header.Get("Authorization")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"name":"x"}`))
+	}))
+	defer srv.Close()
+	a := NewForUpstream(srv.URL, srv.Client())
+	cred := &registry.Credential{Scheme: "bearer", Token: "tok"}
+
+	for _, tc := range []struct {
+		status    int
+		wantFound bool
+		wantErr   bool
+	}{
+		{http.StatusOK, true, false},
+		{http.StatusNotFound, false, false},
+		{http.StatusInternalServerError, false, true},
+		{http.StatusTooManyRequests, false, true},
+		{http.StatusForbidden, false, true},
+	} {
+		status = tc.status
+		found, err := a.Exists(context.Background(), registry.Artifact{Name: "requests"}, cred)
+		if found != tc.wantFound || (err != nil) != tc.wantErr {
+			t.Fatalf("status %d: found=%v err=%v", tc.status, found, err)
+		}
+		if tc.wantErr {
+			var st *registry.ErrUpstreamStatus
+			if !errors.As(err, &st) || st.StatusCode != tc.status {
+				t.Fatalf("status %d: err = %v, want ErrUpstreamStatus", tc.status, err)
+			}
+		}
+	}
+	if gotPath != "/simple/requests/" {
+		t.Errorf("path = %q, want /simple/requests/", gotPath)
+	}
+	if !strings.HasPrefix(gotAccept, "application/vnd.pypi.simple.v1+json") {
+		t.Errorf("Accept = %q, want the PEP 691 JSON type first", gotAccept)
+	}
+	if gotAuth != "Bearer tok" {
+		t.Errorf("Authorization = %q, want the credential", gotAuth)
+	}
+
+	// Without a credential the request is anonymous.
+	status = http.StatusOK
+	if _, err := a.Exists(context.Background(), registry.Artifact{Name: "requests"}, nil); err != nil || gotAuth != "" {
+		t.Fatalf("anonymous probe: err=%v auth=%q", err, gotAuth)
+	}
+}
+
 func TestName(t *testing.T) {
 	if (&Adapter{}).Name() != "pypi" {
 		t.Fatal(`expected ecosystem name "pypi"`)
